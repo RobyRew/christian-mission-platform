@@ -65,7 +65,8 @@ stand-in identity provider on `:4403`, and runs the specs under `tests/e2e/specs
   AA and returns the violations; a spec expects an empty list.
 - **Screenshots for a design review.** `npm run screenshots --workspace @platform/e2e -- --out <directory>
   <address>...` writes the first viewport and the whole page of each address at the six review widths of
-  `plan/05-design.md` §10, in WebKit. An address must be on this machine, and requests to other hosts are
+  `plan/05-design.md` §10, in WebKit. With `--reduced-motion` the pages are loaded as for a visitor who
+  asked the system for less motion. An address must be on this machine, and requests to other hosts are
   aborted as in the tests.
 - **Projects.** `webkit-phone` is the gate on the development machine. `chromium-phone` runs in CI only.
 - **One worker locally.** On the development machine a WebKit instance needed 15 to 25 seconds for its first

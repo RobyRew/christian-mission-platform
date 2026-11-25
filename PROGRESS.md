@@ -186,8 +186,8 @@ Part 1 only. The concepts themselves are instance material and are not in this r
 - 2026-11-25 · `npm run check:deps` · exit 0
 - 2026-11-25 · `npm run typecheck` · exit 0
 - 2026-11-25 · `npm run test:unit` · exit 0 · 128 tests in 15 files
-- 2026-11-25 · `npm run test -w @platform/e2e` (WebKit, iPhone 14 viewport, one worker) · exit 0 · 20 tests,
-  6 of them on the screenshot tool
+- 2026-11-25 · `npm run test -w @platform/e2e` (WebKit, iPhone 14 viewport, one worker) · exit 0 · 21 tests,
+  7 of them on the screenshot tool
 - 2026-11-25 · `node tools/screenshots.ts` against a page served on this machine · exit 0 · 12 files, the
   first viewport and the whole page at each of the six review widths
 - 2026-11-25 · the orange of the existing logo read from its file: `#f8981d`; white on it 2.21:1, ink

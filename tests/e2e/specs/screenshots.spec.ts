@@ -76,6 +76,39 @@ test.describe('the screenshot tool', () => {
     }
   });
 
+  test('loads a page as for a visitor who asked for less motion, when told to', async ({
+    browser,
+  }) => {
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      response.end(
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+          '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Fixture</title>' +
+          '<style>body{margin:0;background:#fff}div{height:100vh;background:#000}' +
+          '@media (prefers-reduced-motion: reduce){div{background:#fff}}</style></head>' +
+          '<body><div></div></body></html>',
+      );
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const { port } = server.address() as AddressInfo;
+    const address = `http://127.0.0.1:${port}/`;
+    const size = REVIEW_SIZES.slice(0, 1);
+
+    try {
+      const [moving] = await capture(browser, [address], join(out, 'moving'), size);
+      const [still] = await capture(browser, [address], join(out, 'still'), size, {
+        reducedMotion: true,
+      });
+
+      // The page paints black, and white under the reduced-motion preference: the two files differ.
+      expect(readFileSync(moving?.top ?? '').equals(readFileSync(still?.top ?? ''))).toBe(false);
+    } finally {
+      server.close();
+    }
+  });
+
   test('refuses an address on another host before it opens anything', async ({ browser }) => {
     await expect(capture(browser, ['https://example.com/'], out)).rejects.toThrow(
       'Not an address on this machine: https://example.com/',
@@ -112,7 +145,11 @@ test.describe('the screenshot tool', () => {
     expect(parseArguments(['--out', '/tmp/shots', 'http://127.0.0.1:4500/a/'])).toEqual({
       out: '/tmp/shots',
       addresses: ['http://127.0.0.1:4500/a/'],
+      reducedMotion: false,
     });
+    expect(
+      parseArguments(['--reduced-motion', '--out', '/tmp/shots', 'http://127.0.0.1:4500/a/']),
+    ).toEqual({ out: '/tmp/shots', addresses: ['http://127.0.0.1:4500/a/'], reducedMotion: true });
     expect(parseArguments(['http://127.0.0.1:4500/a/', '--out', '/tmp/shots'])?.addresses).toEqual([
       'http://127.0.0.1:4500/a/',
     ]);

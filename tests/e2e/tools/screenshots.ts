@@ -2,7 +2,10 @@
  * Takes the screenshots a design review needs: each address at each review width of
  * docs/plan/05-design.md §10, once for the first viewport and once for the whole page, in WebKit.
  *
- *   npm run screenshots --workspace @platform/e2e -- --out <directory> <address> [<address> ...]
+ *   npm run screenshots --workspace @platform/e2e -- --out <directory> [--reduced-motion] <address> [<address> ...]
+ *
+ * With --reduced-motion the pages are loaded as for a visitor who asked the system for less motion, which is
+ * the form a design review checks beside the moving one (docs/plan/05-design.md §3 and §9).
  *
  * An address must be on this machine. While a page is captured, requests to any other host are aborted,
  * as in the browser tests.
@@ -70,6 +73,7 @@ export async function capture(
   addresses: readonly string[],
   out: string,
   sizes: readonly ReviewSize[] = REVIEW_SIZES,
+  options: { reducedMotion?: boolean } = {},
 ): Promise<Shot[]> {
   const foreign = addresses.filter((address) => !isOnThisMachine(address));
   if (foreign.length > 0) {
@@ -85,6 +89,7 @@ export async function capture(
       deviceScaleFactor: phone ? 2 : 1,
       isMobile: phone,
       hasTouch: phone,
+      reducedMotion: options.reducedMotion === true ? 'reduce' : 'no-preference',
     });
     await context.route('**/*', async (route) => {
       const url = route.request().url();
@@ -110,29 +115,38 @@ export async function capture(
 interface Arguments {
   out: string;
   addresses: string[];
+  reducedMotion: boolean;
 }
 
-/** Reads `--out <directory> <address>...`. Returns null when the arguments cannot be used. */
+/**
+ * Reads `--out <directory> [--reduced-motion] <address>...`.
+ * Returns null when the arguments cannot be used.
+ */
 export function parseArguments(argv: readonly string[]): Arguments | null {
   const position = argv.indexOf('--out');
   const out = position === -1 ? undefined : argv[position + 1];
   if (out === undefined || out.startsWith('--')) return null;
-  const addresses = argv.filter((_, index) => index !== position && index !== position + 1);
+  const addresses = argv.filter(
+    (argument, index) =>
+      index !== position && index !== position + 1 && argument !== '--reduced-motion',
+  );
   if (addresses.length === 0 || addresses.some((address) => !isOnThisMachine(address))) return null;
-  return { out: resolve(out), addresses };
+  return { out: resolve(out), addresses, reducedMotion: argv.includes('--reduced-motion') };
 }
 
 if (import.meta.main) {
   const parsed = parseArguments(process.argv.slice(2));
   if (parsed === null) {
     process.stderr.write(
-      'Usage: screenshots --out <directory> <address> [<address> ...]\nEvery address must be on this machine.\n',
+      'Usage: screenshots --out <directory> [--reduced-motion] <address> [<address> ...]\nEvery address must be on this machine.\n',
     );
     process.exitCode = 2;
   } else {
     const browser = await webkit.launch();
     try {
-      const shots = await capture(browser, parsed.addresses, parsed.out);
+      const shots = await capture(browser, parsed.addresses, parsed.out, REVIEW_SIZES, {
+        reducedMotion: parsed.reducedMotion,
+      });
       for (const shot of shots) process.stdout.write(`${shot.top}\n${shot.full}\n`);
     } finally {
       await browser.close();
