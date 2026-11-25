@@ -6,7 +6,8 @@
   "scripts": {
     "test": "playwright test --project=webkit-phone",
     "test:ci": "playwright test",
-    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json",
+    "screenshots": "node tools/screenshots.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
