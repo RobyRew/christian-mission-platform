@@ -10,48 +10,48 @@ not be run is recorded as not run, with the reason.
 
 ## Phase 0 — Foundations
 
-| Slice                       | Status  | Built by              | Commit                         | Notes                                                                                                                                                           |
-| --------------------------- | ------- | --------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P0-01 Scaffold              | done    | orchestrator          | `51a9ad9`                      | Spec: [docs/slices/P0-01.md](docs/slices/P0-01.md)                                                                                                              |
-| P0-03a Local database       | blocked |                       |                                | I-17: may PostgreSQL be installed with Homebrew?                                                                                                                |
-| P0-02a Schema base          | todo    |                       |                                | Needs P0-03a                                                                                                                                                    |
-| P0-03b Seed and CI database | todo    |                       |                                | Needs P0-02a                                                                                                                                                    |
-| P0-02b Permissions          | todo    |                       |                                | Needs P0-02a                                                                                                                                                    |
-| P0-02c Routes               | todo    |                       |                                | Needs P0-02b. Carries from P0-01: `app`'s `/healthz` enters the manifest as public, with a matrix row                                                           |
-| P0-04 Upstream              | waiting | builder, orchestrator | upstream: `84ef8c5`, `672c840` | Spec: [docs/slices/P0-04.md](docs/slices/P0-04.md). Waits for I-18: neither upstream commit is pushed or tagged, and the design system's 0.5.0 is not published |
-| P0-05 Identity              | todo    |                       |                                | Needs P0-01                                                                                                                                                     |
-| P0-06 Design pass 1         | todo    |                       |                                | Needs P0-01; the owner picks a concept by 2026-12-10                                                                                                            |
-| P0-07 Server                | todo    |                       |                                | Needs I-12, I-14, P0-04 released                                                                                                                                |
-| P0-08 Email                 | todo    |                       |                                | Needs P0-03b                                                                                                                                                    |
-| P0-08b Email on staging     | todo    |                       |                                | Needs P0-08, P0-07, I-19                                                                                                                                        |
-| P0-09 Queue                 | todo    |                       |                                | Needs P0-03b                                                                                                                                                    |
-| P0-10 Security base         | todo    |                       |                                | Needs P0-02c                                                                                                                                                    |
+| Slice                       | Status  | Built by              | Commit                         | Notes                                                                                                                                                                                                                            |
+| --------------------------- | ------- | --------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0-01 Scaffold              | done    | orchestrator          | `51a9ad9`                      | Spec: [docs/slices/P0-01.md](docs/slices/P0-01.md)                                                                                                                                                                               |
+| P0-03a Local database       | blocked |                       |                                | I-17: may PostgreSQL be installed with Homebrew?                                                                                                                                                                                 |
+| P0-02a Schema base          | todo    |                       |                                | Needs P0-03a                                                                                                                                                                                                                     |
+| P0-03b Seed and CI database | todo    |                       |                                | Needs P0-02a                                                                                                                                                                                                                     |
+| P0-02b Permissions          | todo    |                       |                                | Needs P0-02a                                                                                                                                                                                                                     |
+| P0-02c Routes               | todo    |                       |                                | Needs P0-02b. Carries from P0-01: `app`'s `/healthz` enters the manifest as public, with a matrix row. Also carries, from P0-05 (P-27): the session, the sign-in, callback and sign-out routes and the webhook receiver of `app` |
+| P0-04 Upstream              | waiting | builder, orchestrator | upstream: `84ef8c5`, `672c840` | Spec: [docs/slices/P0-04.md](docs/slices/P0-04.md). Waits for I-18: neither upstream commit is pushed or tagged, and the design system's 0.5.0 is not published                                                                  |
+| P0-05 Identity              | done    | orchestrator          | (next commit)                  | Spec: [docs/slices/P0-05.md](docs/slices/P0-05.md). The script has run against a stand-in only; its first run against a provider is P0-07's                                                                                      |
+| P0-06 Design pass 1         | todo    |                       |                                | Needs P0-01; the owner picks a concept by 2026-12-10                                                                                                                                                                             |
+| P0-07 Server                | todo    |                       |                                | Needs I-12, I-14, P0-04 released. From P0-05: the first run of the provisioning script against the staging provider is `--dry-run`; the size of the blocked-domains list is tried there                                          |
+| P0-08 Email                 | todo    |                       |                                | Needs P0-03b                                                                                                                                                                                                                     |
+| P0-08b Email on staging     | todo    |                       |                                | Needs P0-08, P0-07, I-19                                                                                                                                                                                                         |
+| P0-09 Queue                 | todo    |                       |                                | Needs P0-03b                                                                                                                                                                                                                     |
+| P0-10 Security base         | todo    |                       |                                | Needs P0-02c                                                                                                                                                                                                                     |
 
 ## Phase 1 — Public site, season, applications
 
-| Slice                                                          | Status | Built by | Commit | Notes                                            |
-| -------------------------------------------------------------- | ------ | -------- | ------ | ------------------------------------------------ |
-| P1-01 Season engine and editor                                 | todo   |          |        | Needs P0-02c, P0-10                              |
-| P1-02 Roles                                                    | todo   |          |        | Needs P0-02b, P0-05                              |
-| P1-03 Files and the image pipeline                             | todo   |          |        | Needs P0-02a                                     |
-| P1-04 Page content v1                                          | todo   |          |        | Needs P1-03                                      |
-| P1-05 Public shell                                             | todo   |          |        | Needs P0-06                                      |
-| P1-06 Home page (design pass 2)                                | todo   |          |        | Needs P1-01, P1-04, P1-05                        |
-| P1-07 About, Mission, Rules & preparation, Get involved, legal | todo   |          |        | Needs P1-04, P1-05                               |
-| P1-08 Public resources and their admin                         | todo   |          |        | Needs P1-01, P1-03                               |
-| P1-09 Contact page, form and inbox                             | todo   |          |        | Needs P1-05, P0-08, P1-02                        |
-| P1-10 Donate and its counter                                   | todo   |          |        | Needs P1-05                                      |
-| P1-11 Form engine and builder                                  | todo   |          |        | Needs P0-02a                                     |
-| P1-12 Apply                                                    | todo   |          |        | Needs P1-11, P1-01, P0-05, P0-08, P0-10          |
-| P1-13 Staff applications                                       | todo   |          |        | Needs P1-12, P1-02                               |
-| P1-14 Transactional templates, daily digest, contact alerts    | todo   |          |        | Needs P0-08                                      |
-| P1-15 Romanian and Spanish complete; content; redirects        | todo   |          |        | Needs P1-06, P1-07, P1-08                        |
-| P1-16 Launch readiness                                         | todo   |          |        | Needs P1-01…P1-15, P0-07, P0-08b, I-20           |
-| P1-17 Production                                               | todo   |          |        | Needs P1-16, I-05, I-06, I-09; the owner decides |
-| P1-S1 Testimonials and gallery pages (stretch)                 | todo   |          |        | Needs P1-04                                      |
-| P1-S2 Key dates list (stretch)                                 | todo   |          |        | Needs P1-01                                      |
-| P1-S3 Newsletter box and confirmation (stretch)                | todo   |          |        | Needs P1-14                                      |
-| P1-S4 Saved views (stretch)                                    | todo   |          |        | Needs P1-13                                      |
+| Slice                                                          | Status | Built by | Commit | Notes                                                                                                     |
+| -------------------------------------------------------------- | ------ | -------- | ------ | --------------------------------------------------------------------------------------------------------- |
+| P1-01 Season engine and editor                                 | todo   |          |        | Needs P0-02c, P0-10                                                                                       |
+| P1-02 Roles                                                    | todo   |          |        | Needs P0-02b, P0-05. From P0-05: the path by which staff enrol a second factor                            |
+| P1-03 Files and the image pipeline                             | todo   |          |        | Needs P0-02a                                                                                              |
+| P1-04 Page content v1                                          | todo   |          |        | Needs P1-03                                                                                               |
+| P1-05 Public shell                                             | todo   |          |        | Needs P0-06                                                                                               |
+| P1-06 Home page (design pass 2)                                | todo   |          |        | Needs P1-01, P1-04, P1-05                                                                                 |
+| P1-07 About, Mission, Rules & preparation, Get involved, legal | todo   |          |        | Needs P1-04, P1-05                                                                                        |
+| P1-08 Public resources and their admin                         | todo   |          |        | Needs P1-01, P1-03                                                                                        |
+| P1-09 Contact page, form and inbox                             | todo   |          |        | Needs P1-05, P0-08, P1-02                                                                                 |
+| P1-10 Donate and its counter                                   | todo   |          |        | Needs P1-05                                                                                               |
+| P1-11 Form engine and builder                                  | todo   |          |        | Needs P0-02a                                                                                              |
+| P1-12 Apply                                                    | todo   |          |        | Needs P1-11, P1-01, P0-05, P0-08, P0-10                                                                   |
+| P1-13 Staff applications                                       | todo   |          |        | Needs P1-12, P1-02                                                                                        |
+| P1-14 Transactional templates, daily digest, contact alerts    | todo   |          |        | Needs P0-08. From P0-05: the designed versions of the provider's verification emails                      |
+| P1-15 Romanian and Spanish complete; content; redirects        | todo   |          |        | Needs P1-06, P1-07, P1-08. From P0-05: Romanian phrases for the provider's sign-in pages, which ship none |
+| P1-16 Launch readiness                                         | todo   |          |        | Needs P1-01…P1-15, P0-07, P0-08b, I-20                                                                    |
+| P1-17 Production                                               | todo   |          |        | Needs P1-16, I-05, I-06, I-09; the owner decides                                                          |
+| P1-S1 Testimonials and gallery pages (stretch)                 | todo   |          |        | Needs P1-04                                                                                               |
+| P1-S2 Key dates list (stretch)                                 | todo   |          |        | Needs P1-01                                                                                               |
+| P1-S3 Newsletter box and confirmation (stretch)                | todo   |          |        | Needs P1-14                                                                                               |
+| P1-S4 Saved views (stretch)                                    | todo   |          |        | Needs P1-13                                                                                               |
 
 ## Phase 2 — Portal and operations
 
@@ -152,3 +152,27 @@ Both:
   PostgreSQL (I-17); the tests use an engine inside the test process.
 - Not done: the push and tags of both repositories and the design system's release. They need the owner's
   word (I-18).
+
+### P0-05 Identity
+
+Gates 3, 4, 8 and 9 of `08-phases.md` do not apply: the slice adds no route, no text to translate, no page and
+no list view. Gate 5 applies to pages and the slice has none.
+
+- 2026-11-25 · `npm run lint` · exit 0
+- 2026-11-25 · `npm run format:check` · exit 0
+- 2026-11-25 · `npm run check:deps` · exit 0
+- 2026-11-25 · `npm run typecheck` · exit 0
+- 2026-11-25 · `npm run test:unit` · exit 0 · 128 tests in 15 files
+- 2026-11-25 · `npm run build` · exit 0
+- 2026-11-25 · `npm run test -w @platform/e2e` (WebKit, iPhone 14 viewport, one worker) · exit 0 · 14 tests
+- 2026-11-25 · `npm audit --audit-level=high` · exit 0 · 0 vulnerabilities reported
+- 2026-11-25 · the bundled script, started with `node .` from a directory holding only its `package.json`
+  and `dist`, against the stand-in: `--dry-run` sent 0 writes; the first run sent 6 and exited 0; the second
+  sent 0 and reported every resource unchanged; an unknown argument and an empty environment each exited 2
+- 2026-11-25 · gate 7, the closed checklist of `04-security-privacy.md` §7, by a reviewer that did not write
+  the slice, with two further reviewers (secrets and reconciliation; specification and plan) and a second
+  reader for every point raised: 18 points held and were changed before the commit, 8 did not hold. A second
+  round over the changed code found the ten changes in place and raised 3 more points, all changed.
+- Not run: the script against a real identity provider. None exists for this deployment before P0-07, and
+  the owner's other instance serves other applications.
+- Not yet run: the image build, the vulnerability scan and the Chromium run (CI-only; nothing is pushed).

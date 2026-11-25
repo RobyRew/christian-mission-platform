@@ -40,26 +40,26 @@ alias is removed.
 
 `npm run check` runs the first five in order. Each can be run alone.
 
-| Command                | What it checks                                                                                             |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `npm run lint`         | ESLint with type-aware rules, zero warnings allowed.                                                       |
-| `npm run format:check` | Prettier. `npm run format` rewrites. The planning set under `docs/plan` keeps its own layout.              |
-| `npm run check:deps`   | Every declared dependency has a row in [dependencies.md](dependencies.md), and every row has a dependency. |
-| `npm run typecheck`    | Per project: `astro sync`, TypeScript 7's `tsc`, then `astro check` for the Astro services.                |
-| `npm run test:unit`    | Vitest: every `*.test.ts` under `apps`, `packages` and `tools`.                                            |
-| `npm run test:e2e`     | Builds the services, starts them, and runs the browser tests in WebKit on a phone viewport.                |
+| Command                | What it checks                                                                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint`         | ESLint with type-aware rules, zero warnings allowed.                                                                                                                            |
+| `npm run format:check` | Prettier. `npm run format` rewrites. The planning set under `docs/plan` keeps its own layout. `private/` and `gitdir/` are left out of the walk itself, not only of the result. |
+| `npm run check:deps`   | Every declared dependency has a row in [dependencies.md](dependencies.md), and every row has a dependency.                                                                      |
+| `npm run typecheck`    | Per project: `astro sync`, TypeScript 7's `tsc`, then `astro check` for the Astro services.                                                                                     |
+| `npm run test:unit`    | Vitest: every `*.test.ts` under `apps`, `packages` and `tools`.                                                                                                                 |
+| `npm run test:e2e`     | Builds the services, starts them, and runs the browser tests in WebKit on a phone viewport.                                                                                     |
 
 A file under `src/pages` of an Astro service is a route, so a service's unit tests live in its `test`
 directory.
 
 ## Browser tests
 
-`tests/e2e/playwright.config.ts` starts the built `web` and `app` on `127.0.0.1:4401` and `:4402` and runs
-the specs under `tests/e2e/specs`.
+`tests/e2e/playwright.config.ts` starts the built `web` and `app` on `127.0.0.1:4401` and `:4402`, the
+stand-in identity provider on `:4403`, and runs the specs under `tests/e2e/specs`.
 
 - **External hosts are blocked.** A spec imports `test` and `expect` from `tests/e2e/support/fixtures.ts`,
   never from `@playwright/test`. The fixture aborts every request and closes every WebSocket whose target
-  is not one of the two local servers, and lists what it stopped in `blockedRequests`. A page that depends
+  is not one of the local servers, and lists what it stopped in `blockedRequests`. A page that depends
   on another host must therefore behave without it, and a test can assert what it tried to reach.
 - **Accessibility.** `a11yViolations(page)` from `tests/e2e/support/a11y.ts` runs axe-core against WCAG 2.2
   AA and returns the violations; a spec expects an empty list.
@@ -80,6 +80,32 @@ has to be named as external in that service's Vite settings and installed in the
 
 `web` and `app` use Astro's pass-through image service: they transform no image when they answer a request.
 Images are re-encoded by the worker (`plan/02-architecture.md` §5).
+
+## The identity provider
+
+`apps/idp-provision` configures a deployment's identity provider in one run: the email connector and its
+templates, the application, the bot check, the sign-in experience and the webhook
+(`slices/P0-05.md` lists what it sets and why). It reads what the provider holds, writes only what
+differs, and logs one line per resource with the names of the fields that differed and no value.
+
+```sh
+npm run build --workspace @platform/idp-provision
+node apps/idp-provision --dry-run   # reads and compares, writes nothing
+node apps/idp-provision
+```
+
+Its settings are in `infra/.env.example`. Exit code 0 means done, 1 that the provider refused or did not
+answer, 2 that a setting cannot be used.
+
+The paths the provider and the services must agree on (the sign-in callback, the webhook, the terms and
+privacy pages) are in `packages/core/src/identity.ts`. The script registers them from there, and the
+services take them from there when they serve them (P0-02c).
+
+Its tests run against `apps/idp-provision/test/fake-management-api.ts`, a stand-in for the provider's
+Management API that applies the provider's rules the script depends on.
+
+In the browser tests the provider is the session helper's testing module, started on `127.0.0.1:4403`
+with the invented accounts of `tests/e2e/support/servers.ts`.
 
 ## Continuous integration
 

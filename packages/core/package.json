@@ -4,9 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./log": "./src/log.ts"
+    "./identity": "./src/identity.ts",
+    "./log": "./src/log.ts",
+    "./settings": "./src/settings.ts"
   },
   "scripts": {
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

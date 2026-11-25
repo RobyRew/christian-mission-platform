@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 import { defineConfig, devices } from '@playwright/test';
 
-import { APP_ORIGIN, WEB_ORIGIN } from './support/servers.ts';
+import { APP_ORIGIN, IDP_ORIGIN, WEB_ORIGIN } from './support/servers.ts';
 
 const ci = Boolean(process.env['CI']);
 
@@ -41,5 +41,17 @@ export default defineConfig({
     // Runs in CI only (docs/plan/02-architecture.md §13).
     { name: 'chromium-phone', use: { ...devices['Pixel 7'] } },
   ],
-  webServer: [service('web', WEB_ORIGIN), service('app', APP_ORIGIN)],
+  webServer: [
+    service('web', WEB_ORIGIN),
+    service('app', APP_ORIGIN),
+    {
+      // The stand-in identity provider, with invented accounts (support/fake-idp.ts).
+      command: 'node support/fake-idp.ts',
+      cwd: fileURLToPath(new URL('./', import.meta.url)),
+      url: `${IDP_ORIGIN}/oidc/.well-known/openid-configuration`,
+      reuseExistingServer: false,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+  ],
 });

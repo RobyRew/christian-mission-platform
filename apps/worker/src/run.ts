@@ -1,10 +1,11 @@
 import { createLogger } from '@platform/core/log';
+import { type Environment, SettingsError } from '@platform/core/settings';
 
-import { ConfigError, loadConfig, type WorkerConfig } from './config.ts';
+import { loadConfig, type WorkerConfig } from './config.ts';
 import { type SignalSource, untilShutdownSignal } from './shutdown.ts';
 
 export interface RunOptions {
-  env: Readonly<Record<string, string | undefined>>;
+  env: Environment;
   /** Receives each log line. Defaults to standard output. */
   write?: (line: string) => void;
   /** Where stop signals come from. Defaults to the process. */
@@ -23,7 +24,7 @@ export async function run(options: RunOptions): Promise<number> {
   try {
     config = loadConfig(options.env);
   } catch (error) {
-    if (!(error instanceof ConfigError)) throw error;
+    if (!(error instanceof SettingsError)) throw error;
     createLogger({ service: 'worker', ...write }).error('invalid settings', {
       settings: error.settings.join(','),
     });

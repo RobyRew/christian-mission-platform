@@ -58,6 +58,14 @@ Pro licence unlocks. The owner's instance hides it through the sign-in experienc
 applies the same setting. If a Logto release stops honouring it without a licence, the choice returns to the
 owner.
 
+**Found on 2026-11-25, while building P0-05.** The provider refuses the setting on a self-hosted instance
+without a licence: version 1.40.1 rejects it outside the vendor's cloud, and version 1.46.0 accepts it only
+when an installed licence grants it and masks it on read otherwise (the provider's source at both tags). The
+owner's existing instance answers `hideLogtoBranding: false` at its public settings address and carries no
+custom CSS. So the premise above does not hold, and the choice returns to the owner *(I-23)*. The
+provisioning script asks the provider to hide the mark only when a deployment sets that, shows it otherwise,
+writes it last, and reports a refusal as such.
+
 ## A — assumed where the owner gave no answer, or added by review (he can veto any)
 
 | Id | Assumption |
@@ -128,6 +136,10 @@ Choices made during the build, each with its date and reason.
 | P-24 | 2026-11-25 | The calendar-file generator is released from inside the calendar application's repository: the package lives in `packages/ics-generator`, and a release is a tag on the commit that `git subtree split --prefix=packages/ics-generator` produces. | npm installs a git dependency from the root of the tagged commit, and the root of that repository is the application with its own dependencies. The split commit has the package at its root, so the platform can pin it by git tag *(02 §2)* without a registry account and without the application's dependencies. |
 | P-25 | 2026-11-25 | The platform pins the design system at its release candidates (`web-config` v0.5.0-rc.1, which brings `ui` v0.5.0-rc.1) until 0.5.0 is published. | The platform needs no change in the design system: an application overrides any token in its own `:root` block and sets `data-theme="light"`. Only the release is owed (I-18), and the candidate tags are public, so a fresh clone can install them. |
 | P-26 | 2026-11-25 | The session helper's PostgreSQL store is tested on PGlite, a PostgreSQL engine that runs inside the test process. | The helper's tests then need no database server on a development machine or in its CI. The platform's own integration tests still use a PostgreSQL server *(02 §13)*. |
+| P-27 | 2026-11-25 | P0-05 delivers the provisioning script and the stand-in provider in the browser tests. The session, the sign-in, callback and sign-out routes and the webhook receiver of `app` are built in P0-02c, with the guard. | They need the database and the session store, which P0-05 does not have (its Needs name P0-01 only), and the guard is the first code that reads a session. |
+| P-28 | 2026-11-25 | The provisioning script is a workspace, `apps/idp-provision`, built and started like a service. | It is then linted, type-checked, tested and bundled by what already exists, and can run from one file anywhere. How a deployment runs it is decided in P0-07. |
+| P-29 | 2026-11-25 | The blocklist of disposable email domains is a file in this repository (a snapshot of the public-domain `disposable-email-domains` list), uploaded by the provisioning script as the provider's custom blocklist. | The provider's own list is available on the vendor's cloud only (its API description, version 1.40.1). Custom lists are not gated. Whether the provider accepts a list of this size is tried on the staging instance. *(02 §4)* |
+| P-30 | 2026-11-25 | Second factors at the provider: TOTP, passkey and backup codes, policy `NoPrompt`. | The provider cannot know who is staff, so it asks nobody to enrol; the platform asks staff *(03 §4)*. The mandatory policy also needs a licence on a self-hosted instance (source of version 1.46.0). |
 
 ## I — inputs owed by the owner
 
@@ -155,3 +167,5 @@ Choices made during the build, each with its date and reason.
 | I-20 | His own check of the apply path on an iPhone, on staging. | 2027-01-24 |
 | I-21 | Standing permission, in the chat repository, to push commits that passed their gates and to release its packages under neutral names. | First session |
 | I-22 | Whether the build's local tool settings may be committed to this public repository. Until he answers they stay out of it, excluded in the local git metadata. | 2026-12-10 |
+| I-23 | The provider's mark on the sign-in pages: buy the vendor's self-hosted licence that allows hiding it, or keep the mark. | 2027-01-17 |
+| I-24 | Keys for the bot check (a Turnstile site key and secret from a Cloudflare account) for production. Staging can run on the vendor's published test keys. | 2027-01-17 |

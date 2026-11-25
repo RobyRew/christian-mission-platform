@@ -1,4 +1,5 @@
 import { LOG_LEVELS, type LogLevel } from '@platform/core/log';
+import { type Environment, readSettings } from '@platform/core/settings';
 import { z } from 'zod';
 
 const settings = z.object({
@@ -9,22 +10,8 @@ export interface WorkerConfig {
   logLevel: LogLevel;
 }
 
-/** Thrown when the environment holds a setting the worker cannot use. Names the settings, never their values. */
-export class ConfigError extends Error {
-  readonly settings: readonly string[];
-
-  constructor(names: readonly string[]) {
-    super(`Invalid settings: ${names.join(', ')}`);
-    this.name = 'ConfigError';
-    this.settings = names;
-  }
-}
-
-export function loadConfig(env: Readonly<Record<string, string | undefined>>): WorkerConfig {
-  const parsed = settings.safeParse(env);
-  if (!parsed.success) {
-    const names = new Set(parsed.error.issues.map((issue) => issue.path.join('.')));
-    throw new ConfigError([...names].sort());
-  }
-  return { logLevel: parsed.data.LOG_LEVEL };
+/** Reads the worker's settings. Throws a `SettingsError` naming a setting it cannot use. */
+export function loadConfig(env: Environment): WorkerConfig {
+  const parsed = readSettings(settings, env);
+  return { logLevel: parsed.LOG_LEVEL };
 }
