@@ -10,22 +10,22 @@ not be run is recorded as not run, with the reason.
 
 ## Phase 0 — Foundations
 
-| Slice                       | Status  | Built by     | Commit    | Notes                                                                                                 |
-| --------------------------- | ------- | ------------ | --------- | ----------------------------------------------------------------------------------------------------- |
-| P0-01 Scaffold              | done    | orchestrator | `51a9ad9` | Spec: [docs/slices/P0-01.md](docs/slices/P0-01.md)                                                    |
-| P0-03a Local database       | blocked |              |           | I-17: may PostgreSQL be installed with Homebrew?                                                      |
-| P0-02a Schema base          | todo    |              |           | Needs P0-03a                                                                                          |
-| P0-03b Seed and CI database | todo    |              |           | Needs P0-02a                                                                                          |
-| P0-02b Permissions          | todo    |              |           | Needs P0-02a                                                                                          |
-| P0-02c Routes               | todo    |              |           | Needs P0-02b. Carries from P0-01: `app`'s `/healthz` enters the manifest as public, with a matrix row |
-| P0-04 Upstream              | todo    |              |           | Needs P0-01; releases need I-18                                                                       |
-| P0-05 Identity              | todo    |              |           | Needs P0-01                                                                                           |
-| P0-06 Design pass 1         | todo    |              |           | Needs P0-01; the owner picks a concept by 2026-12-10                                                  |
-| P0-07 Server                | todo    |              |           | Needs I-12, I-14, P0-04 released                                                                      |
-| P0-08 Email                 | todo    |              |           | Needs P0-03b                                                                                          |
-| P0-08b Email on staging     | todo    |              |           | Needs P0-08, P0-07, I-19                                                                              |
-| P0-09 Queue                 | todo    |              |           | Needs P0-03b                                                                                          |
-| P0-10 Security base         | todo    |              |           | Needs P0-02c                                                                                          |
+| Slice                       | Status  | Built by              | Commit                         | Notes                                                                                                                                                           |
+| --------------------------- | ------- | --------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0-01 Scaffold              | done    | orchestrator          | `51a9ad9`                      | Spec: [docs/slices/P0-01.md](docs/slices/P0-01.md)                                                                                                              |
+| P0-03a Local database       | blocked |                       |                                | I-17: may PostgreSQL be installed with Homebrew?                                                                                                                |
+| P0-02a Schema base          | todo    |                       |                                | Needs P0-03a                                                                                                                                                    |
+| P0-03b Seed and CI database | todo    |                       |                                | Needs P0-02a                                                                                                                                                    |
+| P0-02b Permissions          | todo    |                       |                                | Needs P0-02a                                                                                                                                                    |
+| P0-02c Routes               | todo    |                       |                                | Needs P0-02b. Carries from P0-01: `app`'s `/healthz` enters the manifest as public, with a matrix row                                                           |
+| P0-04 Upstream              | waiting | builder, orchestrator | upstream: `84ef8c5`, `672c840` | Spec: [docs/slices/P0-04.md](docs/slices/P0-04.md). Waits for I-18: neither upstream commit is pushed or tagged, and the design system's 0.5.0 is not published |
+| P0-05 Identity              | todo    |                       |                                | Needs P0-01                                                                                                                                                     |
+| P0-06 Design pass 1         | todo    |                       |                                | Needs P0-01; the owner picks a concept by 2026-12-10                                                                                                            |
+| P0-07 Server                | todo    |                       |                                | Needs I-12, I-14, P0-04 released                                                                                                                                |
+| P0-08 Email                 | todo    |                       |                                | Needs P0-03b                                                                                                                                                    |
+| P0-08b Email on staging     | todo    |                       |                                | Needs P0-08, P0-07, I-19                                                                                                                                        |
+| P0-09 Queue                 | todo    |                       |                                | Needs P0-03b                                                                                                                                                    |
+| P0-10 Security base         | todo    |                       |                                | Needs P0-02c                                                                                                                                                    |
 
 ## Phase 1 — Public site, season, applications
 
@@ -120,3 +120,35 @@ tests run with gate 6.
 - Not yet run: the image build, the vulnerability scan and the Chromium run. They are CI-only and nothing has
   been pushed (I-14).
 - Could not run: `infra/docker/service.Dockerfile`. The development machine has no container runtime.
+
+### P0-04 Upstream
+
+The work is in two other repositories, committed there and not pushed. Gates 3 to 6, 8 and 9 of `08-phases.md`
+do not apply: the slice adds no route, text, page or list view to this repository.
+
+Session helper, commit `84ef8c5` in its repository:
+
+- 2026-11-25 · `npm run typecheck` · exit 0
+- 2026-11-25 · `npm test` · exit 0 · 63 tests in 7 files, 12 of them on the PostgreSQL store
+- 2026-11-25 · `npm run check:dist` after the commit · exit 0
+- 2026-11-25 · the store with its expiry check loosened, then with its retry removed: one test failed each
+  time, and all 12 passed again on the committed source
+
+Calendar-file generator, commit `672c840` in its repository:
+
+- 2026-11-25 · `npm run check` · exit 0
+- 2026-11-25 · `npm test` · exit 0 · 258 tests in each of three time zones
+- 2026-11-25 · `npm run check:ics-package` · exit 0 · the tarball was installed into an empty directory,
+  generated a calendar there and type-checked a consumer
+- 2026-11-25 · `astro build` of the application · exit 0
+
+Both:
+
+- 2026-11-25 · a closed-checklist review of each change by a reviewer that did not write it, and a second
+  reader for every point raised: 7 points held (the store's expiry check, three missing tests, one README
+  sentence in each repository, application-only constants in the package) and were changed before the
+  commits; 1 did not hold
+- Not run: the store against a PostgreSQL server and the `pg` driver. The development machine has no
+  PostgreSQL (I-17); the tests use an engine inside the test process.
+- Not done: the push and tags of both repositories and the design system's release. They need the owner's
+  word (I-18).
