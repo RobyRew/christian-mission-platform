@@ -1,0 +1,19 @@
+# Instance-specific and personal material: interview sources, people, the build prompt.
+# Nothing under private/ may ever be committed.
+private/
+
+# Git metadata kept outside .git while the sandbox refuses writes there.
+gitdir/
+
+node_modules/
+dist/
+.astro/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# Browser test output.
+test-results/
+playwright-report/

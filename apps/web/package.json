@@ -1,0 +1,17 @@
+{
+  "name": "@platform/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/server/entry.mjs",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "start": "node .",
+    "typecheck": "astro sync && node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json && astro check"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.1.14",
+    "astro": "^7.4.13"
+  }
+}

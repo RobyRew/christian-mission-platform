@@ -1,0 +1,10 @@
+# The planning set keeps its own hand-wrapped layout.
+docs/plan/
+LICENSE
+package-lock.json
+private/
+gitdir/
+dist/
+.astro/
+test-results/
+playwright-report/

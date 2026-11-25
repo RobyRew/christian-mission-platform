@@ -1,0 +1,45 @@
+{
+  "name": "christian-mission-platform",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A platform for a missions organisation: public site, applications, portal and administration.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tests/e2e"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w @platform/web",
+    "dev:app": "npm run dev -w @platform/app",
+    "dev:worker": "npm run dev -w @platform/worker",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:root",
+    "typecheck:root": "node node_modules/typescript-7/bin/tsc -p tsconfig.json",
+    "test:unit": "vitest run",
+    "test:e2e": "npm run build && npm run test -w @platform/e2e",
+    "check:deps": "node tools/check-dependencies.ts",
+    "check": "npm run lint && npm run format:check && npm run check:deps && npm run typecheck && npm run test:unit"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.10",
+    "eslint": "^10.15.0",
+    "eslint-plugin-astro": "^3.2.1",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "prettier-plugin-astro": "^1.1.2",
+    "typescript": "^6.0.3",
+    "typescript-7": "npm:typescript@^7.0.2",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

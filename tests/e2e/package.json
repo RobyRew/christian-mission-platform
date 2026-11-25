@@ -1,0 +1,15 @@
+{
+  "name": "@platform/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test --project=webkit-phone",
+    "test:ci": "playwright test",
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1"
+  }
+}

@@ -1,0 +1,240 @@
+# Design
+
+## 1. Direction
+
+The owner's brief: detailed, modern and professional in the way Apple's pages are; elegant, refined and
+minimal; beautiful effects; one visual language across the whole platform; everything considered two or three
+times.
+
+Translated into rules:
+
+1. **Content first.** Photographs of the mission and a few confident words carry each screen. Interface chrome
+   steps back.
+2. **Few elements, each finished.** One idea per section, one primary action per view, generous empty space.
+3. **Large, calm typography.** Big display sizes with tight tracking, short lines, strong hierarchy.
+4. **One accent.** A neutral canvas with the brand orange used sparingly: the main action, a key number, focus.
+5. **Motion with a purpose.** Movement explains (where something came from, what changed) or tells the story
+   (the home page). It never delays the reader.
+6. **One system everywhere.** Every surface listed in section 7 uses the same tokens, type and shapes.
+7. **Phone first.** Every screen is designed at 375–430 px first and enlarged from there.
+
+## 2. Foundations
+
+Built on the owner's design system (Apple-style controls, glass material, behaviours) through an instance theme
+that overrides tokens. Glass is for floating chrome only — the navigation bar, sheets, the command palette —
+never for content. Starting values; pass 1 (section 8) settles them and publishes them as theme constants.
+
+| Token group | Starting point |
+|---|---|
+| Canvas | White and a very light neutral grey; whether to warm it slightly is decided beside the photographs. |
+| Ink | Near-black for text, two greys for secondary text, all at AA contrast or better. |
+| Accent | The logo orange. Text on orange is dark ink: white on that orange measured about 2.4:1 in the owner's earlier work. Pass 1 decides between an orange pill with dark text and an ink pill for the main action, by the contrast script and by eye. |
+| Type | The system font stack, which renders San Francisco on Apple devices without shipping a font file; one self-hosted open variable font, subset for English, Romanian and Spanish, elsewhere. Tabular numerals for the countdown and money. |
+| Scale | Fluid and in `rem`: display 3→6, title 2→3.5, heading 1.5→2, body 1.0625, small 0.8125–0.9375. Display line height near 1.05; body near 1.45; lines of at most 65 characters. |
+| Space | A 4 px scale. Sections breathe: 64–96 px between them on phones, 96–160 on wide screens. |
+| Shape | Continuous corners: 12 px controls, 20 px cards, 28–32 px large media; pill buttons. |
+| Depth | Almost none on content; soft shadows only under floating elements. |
+| Buttons | Primary (filled), secondary (ink outline), quiet (text). Minimum height 44 pt. Donate uses the secondary style, apply the primary. |
+| Icons | The design system's line set at one stroke weight. No emoji as interface. |
+| Theme | Light on every surface in v1. Tokens are semantic, so a dark set can be added later; none is defined now. *(D-30, A-06)* |
+
+Only tokens appear in components: a lint rule rejects raw colours and pixel values outside the theme.
+
+## 3. Motion
+
+Starting values, fixed in pass 1 and published as CSS custom properties and GSAP constants.
+
+| Token | Value |
+|---|---|
+| Entrance easing | `cubic-bezier(0.22, 1, 0.36, 1)` |
+| Interface easing | `cubic-bezier(0.4, 0, 0.2, 1)` |
+| Durations | 150 ms small feedback · 250–350 ms interface changes · 600–900 ms hero reveals |
+| Stagger between lines | 60 ms |
+| Sheet spring | stiffness 300, damping 30 |
+| Story scene | pinned for one viewport height of scroll each, cross-fade over the middle 40% |
+| Photograph drift | at most 4% of the viewport, vertical |
+| Count-up | 1.2 s, once |
+| Countdown digit roll | 300 ms |
+
+Rules:
+
+- Nothing in the first viewport starts invisible. The headline is rendered by the server and painted at once;
+  its entrance moves it a few pixels and unmasks it, using transform and clip only.
+- GSAP loads after first paint. Scroll choreography exists only on the home page.
+- Between pages: the View Transitions API where the browser has it (a cross-fade, and a shared element when a
+  card opens its detail).
+- Small interactions: pressed states, the navigation bar turning to glass on scroll, sheets following the
+  finger.
+- Reduced motion is honoured: scroll choreography becomes plain fades, digits change without rolling, and the
+  hero shows its poster frame. *(A-05)*
+- When text is enlarged, or a scene's content is taller than the viewport, pinned scenes become ordinary
+  stacked sections.
+- Only transform and opacity animate. The reference devices for smoothness are an iPhone SE (2nd generation)
+  and a Pixel 6a.
+
+## 4. Photography and video
+
+- Source: the organisation's own photographs and clips. The 2026 set measured on 2026-11-25: 714 photographs,
+  about two thirds portrait, long edge near 2048 px, and 287 short clips. The old site has no photograph wider
+  than 1600 px.
+- Minimum source sizes: 1290 px wide for a full-bleed portrait slot on phones; 2560 px wide for a full-bleed
+  slot on wide screens. The current set meets the first and not the second, so until originals arrive *(I-03)*
+  wide screens show hero and story media inset in a rounded frame of at most 1200 px instead of full bleed.
+- Selection: 30–40 photographs proposed from contact sheets, approved by the owner. Faces, connection, light.
+- One grade, defined once as a preset and applied to every chosen photograph: natural, warm, slightly lifted
+  shadows.
+- Synced social images are not regraded: they get a fixed square crop and a neutral frame.
+- Portraits of people (contact cards, people grids, testimonial avatars): square crop, eyes at about 40% of the
+  height, a neutral or blurred background, the same grade; a monogram on a canvas tint when there is no photo.
+- The site's own captions do not name a child. Synced posts keep their captions as published. *(A-23)*
+- Hero video: a 6–10 second muted loop cut from the clips; a phone variant of at most 2.5 MB loaded after first
+  paint. Its poster is the page's largest element: AVIF of at most 120 KB on phones, preloaded. When autoplay
+  is refused (for example in low-power mode) the poster stays, with no play symbol.
+- Delivery: AVIF and WebP in responsive sizes, explicit dimensions, lazy below the fold.
+
+## 5. The home page
+
+Specified for the "registration open" state.
+
+| # | Section | Content and behaviour |
+|---|---|---|
+| 0 | Navigation | Transparent over the hero, a glass bar after scrolling. Logo, at most four links, a quiet donate link, language switch, the apply pill — which stays hidden while the hero's own apply action is on screen. On phones: logo, apply pill, and a menu sheet that includes donate. |
+| 1 | Hero | Height `100svh`. Video or photograph with a scrim for legibility. Season name above the headline, one sentence beneath, the apply action and a quiet "see the mission" link, the countdown. The apply action is on screen at load on a 375×667 display. |
+| 2 | Facts | Dates, place, who can come, the contribution for the visitor's region (detected, changeable). |
+| 3 | Story | Three or four pinned scenes — teach, play, serve, grow — each a photograph with a few large words, cross-fading with the scroll. On phones each scene is a snap card. |
+| 4 | Numbers | Camps, children, missionaries, years. Counted up on entry. Editable values that default to the season's and the archive's figures. |
+| 5 | How it works | Five steps with the season's dates: apply, accepted, prepare, training day, mission. |
+| 6 | Voices | Testimonial cards that snap horizontally: portrait, quote, first name, season and place. |
+| 7 | Gallery | A bento grid of uploads and synced posts with a filter (all, ours, Instagram, Facebook). On pointer devices a tile grows slightly on hover and reveals its caption and counts. Opening a tile shows it large, with swipe. |
+| 8 | Prepare | Three cards to Resources, Rules & preparation, Calendar. |
+| 9 | Give | One sentence, the donate action, a link to other ways. |
+| 10 | Questions | Five to seven, as an accordion. |
+| 11 | Final call | A large line and the apply action again. Then the footer: contact, donate, newsletter box, social, legal, language. |
+
+**Countdown.** Counts to the season's start instant (a date and hour in the season's time zone), so it shows
+the same remaining time everywhere; beneath it the start is written in the visitor's own time zone. Days are
+the large figure; hours, minutes and seconds are small. The server renders the day count, so nothing jumps when
+the script takes over. Digits sit in fixed-width boxes. Screen readers get one sentence ("100 days until the
+mission") that is not announced on every tick. At zero the section switches to the "in mission" wording.
+Without a start date it is not shown.
+
+**By season state**
+
+| State | What changes |
+|---|---|
+| Announced | Main action "Get notified" (newsletter). The facts show the dates and when registration opens. |
+| Registration open | As specified above. |
+| Preparation | Registration is closed. Main action "Sign in". Countdown stays. Public announcements appear. |
+| In mission | "We are there now": recent gallery and social posts first, then give and pray. |
+| Thanks | A thank-you headline, the season's numbers, gallery, voices, and "be told about next year" (newsletter). |
+| No featured season | An evergreen hero about the organisation, with "Get notified" as the main action. |
+
+**When content is missing or a source fails**
+
+| Section | Rule |
+|---|---|
+| Voices | Hidden with fewer than three published testimonials. |
+| Gallery | Falls back to uploads when the social sync has nothing or has failed; hidden with fewer than six items. |
+| Numbers | A figure of zero is not shown; the section hides with fewer than three figures. |
+| Facts | A missing value is omitted, never shown as a dash or "to be announced" unless staff typed that. |
+| Questions, Prepare | Hidden when empty. |
+| Give | If the payment page cannot be reached the action still leads to the "other ways" block. |
+
+**Length limits**, enforced by the editor in every language and tested with the longest Romanian string:
+headline 40 characters, sentence beneath 120, button label 18, scene words 24, fact value 28, step label 22,
+quote 220, question 90. A string that still overflows steps the type down one size; nothing is ever truncated.
+
+## 6. The application flow
+
+The page everything else leads to.
+
+- Sign-in (email, then the code) happens on the identity provider's pages, themed to match (section 7).
+- The form is a sequence of short screens on phones — about you; contact and where you live; church; experience
+  and how you want to help; health and emergency contact; consents; review — with a progress bar and a
+  "saved" mark after each step. On wide screens the same groups sit in one column with a sticky summary.
+- One primary button per screen, fixed above the keyboard. Back never loses data.
+- Each input uses the right keyboard and autocomplete token. Validation runs when a field loses focus; the
+  message appears under the field in plain words; on submit, focus moves to the first field with an error.
+- Guardian and dependents groups appear only when they apply.
+- No visible puzzle or checkbox challenge.
+- The review screen shows every answer with an edit link per group.
+- The confirmation screen says what happens next and when, offers the season's dates as a calendar file, and
+  links to the rules and checklists.
+- Returning to the page later shows the status, not an empty form.
+
+## 7. One system: every surface
+
+| Surface | Rule |
+|---|---|
+| Portal on phones | A bottom tab bar (Home, Team, Chat, Resources, More), large titles that collapse on scroll, inset grouped lists, sheets for actions. On wide screens the same with a side bar. |
+| Administration | The same tokens at a tighter density. Tables with sticky headers and inline edit on wide screens become cards on phones; filters open in a sheet; the action bar for a selection sits above the tab bar. |
+| Sign-in pages | Logo, accent and custom CSS so type, shapes and spacing match. Reviewed against section 9 like any screen. |
+| Chat | Message bubbles, composer, conversation list and system messages have component specs in the theme; the frame is visually seamless with the portal. |
+| Calendar | Month grid and list have component specs. |
+| Donate | The platform's own button posting to the payment provider; never the provider's image button. |
+| Emails | One 600 px column, the system font stack, the mark at the top, one accent button, a plain footer; colours that survive dark mode. |
+| Documents | PDF reports and spreadsheet exports use the same type, colour and spacing. |
+| Installed app | Theme and background colours, maskable icons and splash screens come from the tokens; notifications use the mark. |
+| Empty, loading, error, offline | Empty states say what to do next. Loading shows skeletons in the shape of the content. Errors use plain sentences. The offline page is designed. |
+
+Phone rules for every surface: `env(safe-area-inset-*)` on the navigation bar, tab bar and sheets; sheets
+resize with the visual viewport when the keyboard opens; nothing depends on hover; landscape phones get the
+phone layout.
+
+## 8. Process: three passes
+
+1. **Concepts.** Three independent concepts of the home page (hero plus two sections) built as static pages
+   with real photographs and real words. The owner picks a direction or a mix by 2026-12-10; if no answer comes
+   by then, the build continues with the concept its critic ranks first and the existing orange, and records
+   that. Tokens of sections 2 and 3 are fixed after this.
+2. **System.** Components and the whole home page built. A critic that did not build them reviews screenshots
+   of every page at every width in section 10 against the checklist in section 9; the fix list is worked
+   through. Two rounds at most before the remaining points go to the owner.
+3. **Polish.** After real content and all three languages are in: a typography, spacing and motion audit; the
+   long-text check; the budgets of section 10; accessibility including 200% text at 375 px. The owner reviews
+   before launch.
+
+Each later phase repeats pass 2 for its new screens.
+
+## 9. Review checklist
+
+1. One primary action per view; it is at least 44 pt high, meets 4.5:1 contrast and is the largest filled
+   element on screen.
+2. The apply action is on screen at load and again at the end of the home page; donate is reachable from the
+   navigation on every public page.
+3. Only theme tokens are used (the lint rule passes).
+4. No line exceeds 65 characters; nothing is truncated or overflows in Romanian or Spanish at any review width.
+5. Edges align to one grid at every width.
+6. The accent fills at most one element per view, small states aside.
+7. Every image has dimensions, a fitting crop for the width, and an alternative text or an empty one.
+8. Motion uses the tokens of section 3 and has its reduced-motion form.
+9. Contrast AA or better; visible focus; everything reachable by keyboard; touch targets at least 44 pt.
+10. Glass appears only on floating chrome.
+11. Empty, loading and error states exist for the screen.
+12. Safe areas are respected on a notched phone, with the keyboard open and closed.
+
+## 10. Budgets and devices
+
+| Measure | Budget |
+|---|---|
+| Largest contentful paint, home page, reference phone on 4G | ≤ 2.0 s at the 75th percentile |
+| Layout shift | ≤ 0.05 |
+| Interaction to next paint | ≤ 200 ms |
+| Script on the home page | ≤ 120 KB compressed in total, of which GSAP with ScrollTrigger ≤ 45 KB |
+| Hero poster on phones | ≤ 120 KB |
+| Hero video, phone variant | ≤ 2.5 MB, never blocking first paint |
+
+Review widths: 375×667, 390×844, 430×932, 768×1024, 1280×800, 1440×900. Safari on iPhone is the primary
+browser; Chrome on Android and Safari, Chrome and Firefox on desktop are checked.
+
+## 11. Accessibility
+
+WCAG 2.2 level AA: contrast, visible focus, labels and landmarks, keyboard paths, text that resizes to 200%
+without loss, a pause control on moving media, reduced motion. Accessibility never removes an interaction for
+other users.
+
+## 12. Owed by the owner
+
+The logo as a vector file, confirmation of the orange and the hand mark, two or three sites he likes, and the
+originals of the chosen photographs. *(I-01, I-02, I-03)* Until they arrive the build uses the orange from the
+existing logo and a text wordmark.

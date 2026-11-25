@@ -1,0 +1,20 @@
+{
+  "name": "@platform/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "build": "vite build",
+    "start": "node .",
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@platform/core": "*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vite": "^8.3.8"
+  }
+}

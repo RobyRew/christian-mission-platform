@@ -1,0 +1,154 @@
+# Decisions
+
+From the planning interview of 2026-11-25. Sources: **B** the owner's brief, **R1** his first round of answers,
+**N** a note he added mid-session, **R2** his second round of answers. A default he left untouched counts as his
+decision. The plan was then reviewed through five lenses and revised; choices that review added are in the A
+and P tables.
+
+## D — decided by the owner
+
+| Id | Decision | Source |
+|---|---|---|
+| D-01 | Built from scratch. The earlier site code is not reused. | B |
+| D-02 | Plan first, then build in gated phases from this plan, with no limit on effort until it is complete. | B, R1, R2 |
+| D-03 | A new server hosts everything. | N |
+| D-04 | One repository: an Astro public site, an Astro application, and Logto, on one PostgreSQL server. | R1 |
+| D-05 | Logto is the identity provider. Whoever verifies an email becomes a Logto user. The "Powered by Logto" mark is hidden the way the owner's existing instance hides it. | R1, R2 |
+| D-06 | Staging on `kingdomskids.robyrew.com` (with `app.` and `auth.`), then production on `kingdomskids.org` (with `app.` and `auth.`). Real users only on the final domain. | B, R1 |
+| D-07 | The repository lives in the owner's account, is public, and is named `christian-mission-platform`. The earlier collaborator has no part in it. | R2 |
+| D-08 | English, Romanian and Spanish. No locale in paths; the browser's language decides; a `?lang=` parameter switches. | B, R1 |
+| D-09 | Everything hangs off a Season with states; announcement and thank-you are states. Seasons can overlap. Past seasons are archived and stay readable to staff and to those who took part; future ones can be drafted. | B, R1 |
+| D-10 | 2027: the new site is live in early February 2027 and registration opens that day (his first placeholder was 1 January) and closes on 31 May. Training day and start 15 July; ten days; evaluation 25 July. The countdown runs to 15 July. | R1, R2 |
+| D-11 | Roles: System Admin, Director, Coordinator, Treasurer, Regional Coordinator, Editor, Team Leader, Missionary, Alumni, Applicant; visitors have no role. The System Admin has everything; the Director is above everyone organisationally. Roles are fixed, yet a System Admin can change them and add more, and can never remove their own. There is a second System Admin. | B, R1, R2 |
+| D-12 | A team is a location in a season: 8–14 people with two leaders and sometimes an assistant leader. 90–200 people apply per season. Region of origin is a second grouping. Coordinators and Directors assign people to teams. | R1 |
+| D-13 | Application: email and code first, then the form. Fixed core fields plus per-season questions. The old form's fields stay, with country, emergency contact, medical needs, languages, photo consent and code of conduct added. The pastor's details are stored, not used to contact him. Rules and checklists are usable by people who have applied, not only by those accepted. | B, R1 |
+| D-14 | The form asks for age. Someone under 18 can still send it and staff evaluate, speaking with the parents; guardian name and phone or email are then mandatory. | R1, N, R2 |
+| D-15 | Statuses: submitted, in review, accepted, waitlisted, declined, withdrawn, each with an automatic, editable email. No hard quota. The Coordinator decides by default and can delegate that for a time or for good. | R1, R2 |
+| D-16 | Medical and allergy details are visible to Coordinator, Director and the person's team leaders, during the season only. | R2 |
+| D-17 | After acceptance: a travel form. The application has a free-text "I would like to serve with…". | R2 |
+| D-18 | Contributions are tracked in the administration, with no online payment; Treasurer and Coordinator mark paid or scholarship. | R1, R2 |
+| D-19 | Newsletter: an optional checkbox on the form and a public box. It carries notices of seasons and events only. Publishing one offers a notification that can be switched off. | N, R2 |
+| D-20 | Data is kept. Top administrators may delete after 24 months, with a ZIP export first. | R1 |
+| D-21 | Earlier participants exist in a workbook and are imported to prefill returning people. | R2 |
+| D-22 | Chat is required by July 2027 and extends the owner's existing chat technology (the harder of two routes offered). The product never names that technology. | B, R1, R2 |
+| D-23 | Chat is end-to-end encrypted, and "staff can see everything" excludes messages. A one-to-one chat with a minor is unencrypted and monitored; group chats with minors stay encrypted. | R1 |
+| D-24 | One-to-one chat is allowed within a team, with one's leaders, and with coordinators, administrators and directors. | R2 |
+| D-25 | Channels per season: one per team, one for leaders with coordination, and read-only announcements to everyone in the season with a checkbox to email them too. | R2 |
+| D-26 | Losing every device and the recovery phrase loses the history. An administrator can restore access; the old messages stay lost. | R2 |
+| D-27 | Attachments: compressed photographs and voice notes; no video. | R2 |
+| D-28 | After a season its chats stay usable and turn read-only after 12 months; a message in the chat says so when the season ends. | R2 |
+| D-29 | Supervised chats can be read by Director, Coordinator, administrator and the team leader; each access is logged. | R2 |
+| D-30 | Public site: a short video hero with a photograph fallback; striking motion only in the hero; light theme only. | R2 |
+| D-31 | Design: detailed, modern and professional in the way Apple's pages are; elegant, refined, minimal; one theme across the whole platform; considered two or three times. | R2 |
+| D-32 | Finance: a season budget, allocations to teams, expenses from a catalogue of about ten types, cash handed to leaders in advance, four currencies, filters and exports with chosen columns and formats. Receipts by code or reading are always editable; expenses can also be typed by hand. | R1 |
+| D-33 | Director and Coordinator set and allocate the budget; the Treasurer records cash. Base currency US dollars, each expense at the National Bank of Moldova's rate of its day. The leader submits, the Treasurer reviews, the Coordinator closes. The ten proposed categories stand. The export should be "something nice". | R2 |
+| D-34 | Tasks are simple but well presented. | R1 |
+| D-35 | A leader evaluation at the end of the camp: about 20 questions, named, with notes per day, sent by email and in the app, readable per person and per team. | R1 |
+| D-36 | Installable and usable offline as far as possible. | R1 |
+| D-37 | Pages are edited with pre-designed blocks, with draft, preview and history. A season can be set up for the next year without a developer. | B, R1 |
+| D-38 | Songs have lyrics and audio, well presented, with optional video. | R2 |
+| D-39 | Resources from 2022 onwards are imported into archived seasons. | R2 |
+| D-40 | Emails go in each recipient's language, from `missions@` the organisation's domain, with replies to the Coordinator. | R2 |
+| D-41 | Staging data is always invented. | R2 |
+| D-42 | Also asked for in the brief: a contact page with faces and a form protected against spam and bots; a donate button on the main page with anonymous click statistics; testimonials; a gallery joined with the social accounts, where hovering a picture enlarges it and shows caption and likes; public resources with season tags; packing list and missionary support letter; an events calendar with restricted events; a rules and preparation page with checklists; staff notification settings and a daily digest; emails to administrators with health, monitoring and statistics; system panels; sharing by link; email campaigns to all accepted or to chosen teams, in the spirit of the organisation's welcome and final-logistics emails. | B |
+| D-43 | Photographs of the children at the camps: consent exists and the organisation sets no restriction. | R1 |
+
+**On D-05.** Logto's documentation, read on 2026-11-25, lists hiding the mark among the features a self-hosted
+Pro licence unlocks. The owner's instance hides it through the sign-in experience setting, and the platform
+applies the same setting. If a Logto release stops honouring it without a licence, the choice returns to the
+owner.
+
+## A — assumed where the owner gave no answer, or added by review (he can veto any)
+
+| Id | Assumption |
+|---|---|
+| A-01 | Licence Apache-2.0 with a NOTICE file, as on the owner's other projects. |
+| A-02 | No client framework in the public site or the application. React only inside the chat client. |
+| A-03 | Applications can list accompanying dependents. The 2025 participant list shows children travelling with parents. |
+| A-04 | The camp logistics the organisation plans in a workbook (transport, water, train tickets) is not in scope; a board is a candidate for phase 4. |
+| A-05 | Reduced-motion preferences are honoured. |
+| A-06 | Every surface is light-themed in v1, like the public site. |
+| A-07 | Work is committed to `main`. Once the owner has answered I-14 with yes, commits that passed their gates are pushed to the public repository without asking again. Every production deploy waits for his word. |
+| A-08 | Contribution tiers for 2027 stay at 300 USD (America), 100 EUR (Spain) and a voluntary amount (Romania, Moldova), editable per season. |
+| A-09 | The seed grants roles only to the two System Admins, the Director and the Coordinator. Everyone else is assigned in the panel. |
+| A-10 | An expense without a document is allowed with a note and is flagged for review. |
+| A-11 | Donate uses the existing PayPal hosted button plus an editable "other ways to give" block. |
+| A-12 | The historical import covers the 2023–2025 lists; older sheets are left out. |
+| A-13 | The earlier repository's coding rules (function and file length limits, pull requests only, a ban on reduced-motion handling, a proprietary web font) are not inherited. |
+| A-14 | Resend carries email in development; the production provider is chosen at I-05. |
+| A-15 | The season kind "mission" is implemented; "event" and "training" exist as kinds for later. |
+| A-16 | The countdown targets 10:00 Chișinău time on the start date until the organisation gives the hour. |
+| A-17 | Social sign-in is off in v1. |
+| A-18 | The Regional Coordinator sees applicants of their region without any C3 data. |
+| A-19 | The meaning of "experience level" (1–3) is the organisation's; the field is stored and shown, nothing is derived from it. |
+| A-20 | A System Admin opens medical, guardian and other C3 data only through a step that records a reason and notifies the Director. D-16 does not name the System Admin; D-11 gives that role everything. |
+| A-21 | The identity provider is an instance of its own from staging onward, at the `auth.` host the owner listed, rather than his existing instance: sign-in methods, languages and branding apply to a whole instance. In round 1 he had thought of using the existing one for a while. |
+| A-22 | An assistant leader can create and assign tasks in the team and see its roster; no medical details, no money, not in the leaders' conversation. |
+| A-23 | The site's own captions do not name a child; synced social posts keep their captions as published. He can drop the first half (D-43). |
+| A-24 | A minor's application can be reviewed but not accepted, and chat does not open for the minor, until a guardian's consent is recorded: confirmed by the guardian through an emailed link, or recorded by staff after a call or on paper. This formalises the conversation with the parents of D-14. |
+| A-25 | Sensitive data is not kept as long as the rest, which narrows D-20 for it: unsent drafts are deleted 90 days after registration closes; the application's sensitive data (medical, guardian, pastor, notes) of declined or withdrawn applicants 90 days after the season ends, and of participants when the season is archived; supervised conversations 24 months after the season ends. Everything else follows D-20 and D-28. |
+| A-26 | Once the owner has approved the first staging deploy, later staging deploys of commits that passed their gates need no further word. Production always does. |
+| A-27 | Social posts come through the official interfaces, not a scraper: from a server a scraper is blocked and breaks, and it puts the account at risk. If the official route fails its test, the gallery uses uploads and posts added by pasting their links, and the choice returns to him. |
+| A-28 | At launch the public site has: home, about, mission, apply, resources, rules and preparation, get involved and donate, contact, legal. Testimonials, gallery, key dates and the newsletter box are built before launch only if time allows, otherwise first in phase 2; the full calendar and social sync are phase 2. |
+| A-29 | "During the season only" in D-16 is read as: Coordinator and Director from the moment an application is sent until the season is archived; team leaders while the season is in preparation or in mission. |
+| A-30 | If the launch date is at risk, cuts are proposed to the owner in a fixed order (08-phases.md, phase 1), and the security gates, the application flow, status emails, contact and donate are never cut. |
+
+## P — design choices made while planning
+
+| Id | Choice | Where |
+|---|---|---|
+| P-01 | Public site and application are separate services with separate database roles. | 02 §1 |
+| P-02 | Roles and scopes live in the platform database, not in the identity provider. | 02 §4, 03 §4 |
+| P-03 | Granting follows an explicit table; nobody grants to themselves; staff need a second factor. | 03 §4 |
+| P-04 | The identity provider is configured by script, never by hand. | 02 §4 |
+| P-05 | Forced row security with the actor's scopes set per transaction; named system contexts for jobs. | 03 §3 |
+| P-06 | One form engine for applications, surveys, travel details and testimonials. | 01 §5, §9 |
+| P-07 | Chat identities: an account identity key and a signed device list; devices outside the list are refused. | 06 §3.2 |
+| P-08 | Chat history: a per-person vault, an escrow of each device's group state, and retained traffic, all under a recovery phrase. | 06 §3.3–3.4 |
+| P-09 | Group changes travel in the clear to a gateway that enforces a policy; commits are provisional until acknowledged. | 06 §3.5 |
+| P-10 | Supervised conversations are not end-to-end encrypted, and say so; group conversations need three members, two of them adults. Announcements live in the platform and are only displayed in chat. | 06 §3.7, 03 §2 |
+| P-11 | Reports are checked against a tag signed with each message. A reset waits 24 hours, can be cancelled by the person, and re-entry is an addition made by a leader's own device. | 06 §3.8, §3.10 |
+| P-12 | Receipt codes are decoded on the phone; the server never calls the tax authority. One receipt-reading provider processing in the EU; no routing by the user's region. | 07 §2–3 |
+| P-13 | The code is organisation-neutral; the first organisation is an instance. Jobs queue in PostgreSQL; files sit on a volume behind an interface. | 01 §1, 02 §5, §7 |
+| P-14 | Chat is a service of its own on a fourth host, `chat.`, so that a script injected into the portal cannot reach message keys. | 06 §3.1, 02 §11 |
+| P-15 | Each kind of sensitive data has its own table, policy and key. | 03 §1–2 |
+| P-16 | The season carries the training venue, hour and regional contacts as variables; two starter campaign templates come from the organisation's own emails. | 01 SEA-01, COM-11 |
+
+Choices made during the build, each with its date and reason.
+
+| Id | Date | Choice | Reason |
+|---|---|---|---|
+| P-17 | 2026-11-25 | Two TypeScript compilers are installed: `typescript-7` (an alias of `typescript@7`) runs every type check; `typescript` stays at 6. | typescript-eslint 8.74 and `@astrojs/check` 0.9.12 load the compiler's JavaScript API under the name `typescript`, which TypeScript 7 does not ship, and their peer ranges stop at 6. Keeping 6 under that name lets both tools run unpatched. To revisit when both accept 7. *(02 §2)* |
+| P-18 | 2026-11-25 | CI workflows live in `.github/workflows/`, not in `infra/`. | GitHub reads workflows only from that directory. `infra/` keeps the container file and the environment template. |
+| P-19 | 2026-11-25 | Internal packages are named `@platform/<name>` and export TypeScript source; nothing is compiled before it is imported. Relative imports carry `.ts`; only erasable syntax is used. | One source serves Vite (which compiles it when it builds a service) and Node's own type stripping (which runs the worker and the tools in development), with no build order between packages. |
+| P-20 | 2026-11-25 | A workspace is created by the slice that first gives it content. P0-01 creates `apps/web`, `apps/app`, `apps/worker`, `packages/core` and `tests/e2e`. | An empty package would be a placeholder. The workspace globs of the root manifest pick up a new package without a change to shared files. |
+| P-21 | 2026-11-25 | Every service with an HTTP listener answers `GET /healthz` with 200 and `{"status":"ok","service":"<name>"}`, uncached. It reports the process only. | The host probes health over HTTP *(02 §12)*; the probe needs one address that is the same on every service. |
+| P-22 | 2026-11-25 | `docs/dependencies.md` holds one row per declared dependency, and `npm run check:deps` fails when the manifests and the table differ. | "Dependencies justified one by one" *(04 §2)* is then a gate, not a habit. |
+| P-23 | 2026-11-25 | Each service's build bundles every package it imports; an image holds the Node runtime, the service's `package.json` and its `dist`, and no `node_modules`. `npm audit` on the lockfile gates library vulnerabilities; the image scan covers the operating-system layer and the runtime. | Installed for production, the public site's `node_modules` measured 162 MB in 176 packages, nearly all of it build tooling that never runs; the bundled build measured under 1 MB. The image scan then reports only what the image executes. A package that cannot be bundled is named as external and installed by an added stage. |
+
+## I — inputs owed by the owner
+
+| Id | Input | Needed by |
+|---|---|---|
+| I-01 | The logo as a vector file. | 2026-12-10 |
+| I-02 | Confirmation of the orange and the hand mark; two or three sites he likes. | 2026-12-10 |
+| I-03 | Full-resolution originals of the chosen photographs. | 2027-01-10 |
+| I-04 | Five to ten photographs of real receipts from different shops. | 2027-03-15 |
+| I-05 | The production email provider and who owns the account. | 2027-01-17 |
+| I-06 | Who controls the organisation's DNS, and which mailboxes on its domain are in use. | 2027-01-17 |
+| I-07 | Whether the Instagram account is a professional one, who administers the Facebook page, and access to create the app. | 2027-02-15 |
+| I-08 | Roles for the remaining staff. | 2027-01-10 |
+| I-09 | The data controller's legal identity, a privacy contact, and review of the privacy notice, terms, guardian consent text and code of conduct. | 2027-01-17 |
+| I-10 | The 2027 locations; whether other kinds of season are expected. | 2027-03-01 |
+| I-11 | What experience levels 1–3 mean. | 2027-03-01 |
+| I-12 | Purchase of the server and DNS records for the staging hosts. | 2026-12-05 |
+| I-13 | The text for "other ways to give". | 2027-01-17 |
+| I-14 | Standing permission to create the public repository and to push commits that passed their gates. | First session |
+| I-15 | The resource samples he meant to attach in the earlier conversation. | 2027-01-10 |
+| I-16 | The photo-album link of each team. | 2027-03-01 |
+| I-17 | Approval to install PostgreSQL on the development machine. | First session |
+| I-18 | Approval to release the three upstream packages (session helper, calendar-file generator, design system) once their changes pass their own checks. | 2026-12-10 |
+| I-19 | A staging email provider account and its DNS records. | 2026-12-13 |
+| I-20 | His own check of the apply path on an iPhone, on staging. | 2027-01-24 |
+| I-21 | Standing permission, in the chat repository, to push commits that passed their gates and to release its packages under neutral names. | First session |
+| I-22 | Whether the build's local tool settings may be committed to this public repository. Until he answers they stay out of it, excluded in the local git metadata. | 2026-12-10 |

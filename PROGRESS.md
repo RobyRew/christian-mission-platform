@@ -1,0 +1,122 @@
+# Progress — platform track
+
+One row per slice of [docs/plan/08-phases.md](docs/plan/08-phases.md). The chat track keeps its own file.
+
+**Status:** `todo` · `doing` · `review` · `done` · `blocked` (waits for the owner; the question is in the
+notes) · `waiting` (built against a local stand-in until something outside arrives).
+
+An evidence line records a command and its result on a date. It makes no claim beyond that. A gate that could
+not be run is recorded as not run, with the reason.
+
+## Phase 0 — Foundations
+
+| Slice                       | Status  | Built by     | Commit        | Notes                                                                                                 |
+| --------------------------- | ------- | ------------ | ------------- | ----------------------------------------------------------------------------------------------------- |
+| P0-01 Scaffold              | done    | orchestrator | (next commit) | Spec: [docs/slices/P0-01.md](docs/slices/P0-01.md)                                                    |
+| P0-03a Local database       | blocked |              |               | I-17: may PostgreSQL be installed with Homebrew?                                                      |
+| P0-02a Schema base          | todo    |              |               | Needs P0-03a                                                                                          |
+| P0-03b Seed and CI database | todo    |              |               | Needs P0-02a                                                                                          |
+| P0-02b Permissions          | todo    |              |               | Needs P0-02a                                                                                          |
+| P0-02c Routes               | todo    |              |               | Needs P0-02b. Carries from P0-01: `app`'s `/healthz` enters the manifest as public, with a matrix row |
+| P0-04 Upstream              | todo    |              |               | Needs P0-01; releases need I-18                                                                       |
+| P0-05 Identity              | todo    |              |               | Needs P0-01                                                                                           |
+| P0-06 Design pass 1         | todo    |              |               | Needs P0-01; the owner picks a concept by 2026-12-10                                                  |
+| P0-07 Server                | todo    |              |               | Needs I-12, I-14, P0-04 released                                                                      |
+| P0-08 Email                 | todo    |              |               | Needs P0-03b                                                                                          |
+| P0-08b Email on staging     | todo    |              |               | Needs P0-08, P0-07, I-19                                                                              |
+| P0-09 Queue                 | todo    |              |               | Needs P0-03b                                                                                          |
+| P0-10 Security base         | todo    |              |               | Needs P0-02c                                                                                          |
+
+## Phase 1 — Public site, season, applications
+
+| Slice                                                          | Status | Built by | Commit | Notes                                            |
+| -------------------------------------------------------------- | ------ | -------- | ------ | ------------------------------------------------ |
+| P1-01 Season engine and editor                                 | todo   |          |        | Needs P0-02c, P0-10                              |
+| P1-02 Roles                                                    | todo   |          |        | Needs P0-02b, P0-05                              |
+| P1-03 Files and the image pipeline                             | todo   |          |        | Needs P0-02a                                     |
+| P1-04 Page content v1                                          | todo   |          |        | Needs P1-03                                      |
+| P1-05 Public shell                                             | todo   |          |        | Needs P0-06                                      |
+| P1-06 Home page (design pass 2)                                | todo   |          |        | Needs P1-01, P1-04, P1-05                        |
+| P1-07 About, Mission, Rules & preparation, Get involved, legal | todo   |          |        | Needs P1-04, P1-05                               |
+| P1-08 Public resources and their admin                         | todo   |          |        | Needs P1-01, P1-03                               |
+| P1-09 Contact page, form and inbox                             | todo   |          |        | Needs P1-05, P0-08, P1-02                        |
+| P1-10 Donate and its counter                                   | todo   |          |        | Needs P1-05                                      |
+| P1-11 Form engine and builder                                  | todo   |          |        | Needs P0-02a                                     |
+| P1-12 Apply                                                    | todo   |          |        | Needs P1-11, P1-01, P0-05, P0-08, P0-10          |
+| P1-13 Staff applications                                       | todo   |          |        | Needs P1-12, P1-02                               |
+| P1-14 Transactional templates, daily digest, contact alerts    | todo   |          |        | Needs P0-08                                      |
+| P1-15 Romanian and Spanish complete; content; redirects        | todo   |          |        | Needs P1-06, P1-07, P1-08                        |
+| P1-16 Launch readiness                                         | todo   |          |        | Needs P1-01…P1-15, P0-07, P0-08b, I-20           |
+| P1-17 Production                                               | todo   |          |        | Needs P1-16, I-05, I-06, I-09; the owner decides |
+| P1-S1 Testimonials and gallery pages (stretch)                 | todo   |          |        | Needs P1-04                                      |
+| P1-S2 Key dates list (stretch)                                 | todo   |          |        | Needs P1-01                                      |
+| P1-S3 Newsletter box and confirmation (stretch)                | todo   |          |        | Needs P1-14                                      |
+| P1-S4 Saved views (stretch)                                    | todo   |          |        | Needs P1-13                                      |
+
+## Phase 2 — Portal and operations
+
+| Slice                                                         | Status | Built by | Commit | Notes                                 |
+| ------------------------------------------------------------- | ------ | -------- | ------ | ------------------------------------- |
+| P2-01 People directory, historical import, churches list      | todo   |          |        | Needs P1-13                           |
+| P2-02 Portal shell, install, dashboard, the applicant's area  | todo   |          |        | Needs P1-12                           |
+| P2-03 Locations, teams, functions, assignment board           | todo   |          |        | Needs P1-13; by 2027-04-01            |
+| P2-04 Travel form, contributions, T-shirt summary             | todo   |          |        | Needs P2-03, P1-11                    |
+| P2-05 Resources by level, songs, offline reading              | todo   |          |        | Needs P2-02, P1-08                    |
+| P2-06 Checklists and rules acknowledgement                    | todo   |          |        | Needs P2-02                           |
+| P2-07 Events, calendar views, feeds                           | todo   |          |        | Needs P2-02, P0-04                    |
+| P2-08 Campaigns, starter templates, announcements             | todo   |          |        | Needs P1-14, P2-03                    |
+| P2-09 Testimonial submission, gallery, social sync            | todo   |          |        | Needs P1-03, I-07                     |
+| P2-10 Full block editor; season clone                         | todo   |          |        | Needs P1-04, P1-01                    |
+| P2-11 Delegation, role editor, notification settings          | todo   |          |        | Needs P1-02                           |
+| P2-12 In-app notifications and web push                       | todo   |          |        | Needs P2-02                           |
+| P2-13 Statistics, audit explorer, system panels, health email | todo   |          |        | Needs P1-13                           |
+| P2-14 Chat in the portal                                      | todo   |          |        | Needs P2-02, P2-03, C0; by 2027-04-15 |
+
+## Phase 3 — Money, tasks, surveys, offline writing
+
+| Slice                                          | Status | Built by | Commit | Notes                             |
+| ---------------------------------------------- | ------ | -------- | ------ | --------------------------------- |
+| P3-01 Budgets, allocations, advances, expenses | todo   |          |        | Needs P2-03                       |
+| P3-02 Receipt capture                          | todo   |          |        | Needs P3-01, I-04                 |
+| P3-03 Exchange rates and conversion            | todo   |          |        | Needs P3-01                       |
+| P3-04 Review, reconciliation, closing, export  | todo   |          |        | Needs P3-01, P3-02, P3-03         |
+| P3-05 Tasks                                    | todo   |          |        | Needs P2-03                       |
+| P3-06 Offline writing and sync                 | todo   |          |        | Needs P3-01, P3-05, P2-06         |
+| P3-07 Surveys and the leader evaluation        | todo   |          |        | Needs P1-11, P2-03; by 2027-07-10 |
+
+## Phase 4 — After the mission
+
+| Slice                                      | Status | Built by | Commit | Notes                  |
+| ------------------------------------------ | ------ | -------- | ------ | ---------------------- |
+| P4-01 Thanks state, archive, alumni access | todo   |          |        | Needs P2-02            |
+| P4-02 Data lifecycle                       | todo   |          |        | Needs P2-13            |
+| P4-03 Season comparison statistics         | todo   |          |        | Needs P2-13            |
+| P4-04 Rehearsal: clone the season for 2028 | todo   |          |        | Needs P2-10            |
+| P4-05 Camp logistics board                 | todo   |          |        | Only if the owner asks |
+
+## Evidence
+
+### P0-01 Scaffold
+
+Gates 3, 4, 8 and 9 of `08-phases.md` do not apply: the slice has no route with a guard, no user-facing text,
+no interface and no list view. Gate 5 applies to pages and the slice has none; the accessibility helper's own
+tests run with gate 6.
+
+- 2026-11-25 · `npm ci` in a fresh export of the staged files · exit 0
+- 2026-11-25 · `npm run lint` · exit 0
+- 2026-11-25 · `npm run format:check` · exit 0
+- 2026-11-25 · `npm run check:deps` · exit 0
+- 2026-11-25 · `npm run typecheck` · exit 0
+- 2026-11-25 · `npm run test:unit` · exit 0 · 24 tests in 7 files
+- 2026-11-25 · `npm run build` · exit 0
+- 2026-11-25 · `npm run test -w @platform/e2e` (WebKit, iPhone 14 viewport, one worker) · exit 0 · 12 tests
+- 2026-11-25 · `npm audit --audit-level=high` · exit 0 · 0 vulnerabilities reported
+- 2026-11-25 · `git check-ignore private gitdir` · printed both paths
+- 2026-11-25 · each built service started with `node .` from a directory holding only its `package.json` and
+  `dist`: `web` and `app` answered `/healthz` with 200; `worker` logged `started`, and `stopped` after SIGTERM,
+  exit 0
+- 2026-11-25 · gate 7, the closed checklist of `04-security-privacy.md` §7, by a reviewer that did not write
+  the slice: items 2 and 3 pass; items 4 to 9 not applicable; item 1 is carried to P0-02c (see its row)
+- Not yet run: the image build, the vulnerability scan and the Chromium run. They are CI-only and nothing has
+  been pushed (I-14).
+- Could not run: `infra/docker/service.Dockerfile`. The development machine has no container runtime.

@@ -1,0 +1,18 @@
+# The build context is the repository root (see infra/docker/service.Dockerfile).
+# Every workspace's package.json must stay in the context: `npm ci` reads them all.
+
+.git
+gitdir
+private
+.github
+docs
+*.md
+
+.env
+.env.*
+
+**/node_modules
+**/dist
+**/.astro
+**/test-results
+**/playwright-report

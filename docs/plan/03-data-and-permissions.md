@@ -1,0 +1,224 @@
+# Data and permissions
+
+This is the first cut. Phase 0 turns it into the Drizzle schema and the permission catalogue in code; from then
+on the code is the source and this file is kept in step with it.
+
+## 1. Data classes
+
+| Class | What | Handling |
+|---|---|---|
+| C0 public | Published pages, public resources, public events, published testimonials and gallery. | Readable by the `web` role through views of published rows. |
+| C1 internal | Seasons, teams as structures, tasks, budgets, drafts, templates, queue state. | `app` and `worker` roles. |
+| C2 personal | Names, birth date and the minor flag, contact details, application answers, team membership, contributions, expenses with their author, contact messages, newsletter addresses. | Row security by the actor's scopes. Detail reads and exports are logged. |
+| C3 sensitive | Medical needs, allergies and diet; guardian details and consent evidence; the pastor's contact; internal notes about a person; answers to questions an author marked sensitive; and, in the chat service, supervised conversations. | Everything of C2, plus: one table, one row-security policy and one encryption key per kind (AES-256-GCM, a data key per kind wrapped by a master key from the environment, key id stored for rotation). Never written to logs or to the audit trail. |
+
+The platform never stores personal data of the children who attend a camp. It stores counts.
+
+## 2. Entities
+
+Key columns and constraints only.
+
+**People and identity**
+- `person` — one per human. Names, birth date, country (ISO), region, city, locale, T-shirt size and fit,
+  experience level, `source` (self, imported, staff), `account_sub` (unique, nullable).
+- `person_contact` — email (normalised, unique among verified ones), phone (E.164).
+- `dependent` — child travelling with a person in a season: name, age, T-shirt size. No account.
+- `church` — canonical entries; `church_alias` — spelling variants pointing to one church.
+- `consent` — person, kind, text version, given or withdrawn, time, `given_by` (self or guardian), evidence.
+- `data_request` — a person's request to export or erase their data, its state and who handled it.
+
+**Seasons and teams**
+- `season` — SEA-01 fields, the training venue, address and hour, and `state`.
+- `season_cost` — season, region, amount, currency, note. `season_region_contact` — season, region, person.
+- `season_transition` — from, to, who, when, automatic or manual.
+- `region` — configurable list; `country_region` — ISO country → region.
+- `location` — catalogue; `team` — season × location, expected children, age groups (JSON), album link.
+- `team_member` — team, person, function (leader, assistant leader, teacher, helper, other). Unique (team,
+  person).
+
+**Forms**
+- `form_definition` — kind (application, survey, testimonial, travel), season, version, schema (JSON; each
+  question carries its data class), status. A published row is immutable.
+- `application` — season, person, status, flags (minor, returning), form version, core snapshot and extra
+  answers (JSON, C2 only), submitted time, decision (who, when). **Unique (season, person).**
+  `idempotency_key` unique.
+- `application_medical`, `application_guardian`, `application_pastor`, `application_note`,
+  `application_sensitive_answer` — the C3 kinds, each in its own table.
+- `application_event` — history. `document` — a file attached to an application or a team.
+- `travel_details`, `contribution` (expected amount and currency, state, who set it).
+- `survey_assignment`, `survey_response` — named responses, optional per-day entries.
+
+**Access**
+- `role` — key, name, `system` flag, `automatic` flag; `permission` — key; `role_permission`.
+- `role_assignment` — person, role, scope type (org, region, season, team), scope id, starts, ends, granted by,
+  delegated from, reason, revoked at, active.
+- `c3_access_reason` — who, why, when; referenced by the access context of §3.
+- `saved_view` — owner, screen, the view's URL state, name.
+
+**Content**
+- `page`, `page_revision` (blocks as JSON, translations inside each block, status, schedule).
+- `media_asset` (hash, type, size, variants, visibility), `resource` (kind, season tags, access level, offline
+  flag, files per language), `song` (lyrics per language, chords, audio, video link), `season_setlist`.
+- `event` (times with zone, kind, visibility scopes, season), `calendar_feed_token` (hashed, revocable).
+- `testimonial` (author, season, place, text, photo, status), `gallery_item` (source: upload, instagram,
+  facebook), `social_post` cache.
+- `checklist_template`, `checklist_item`, `checklist_state` (person, season, item).
+- `rules_version`, `rules_ack` (person, version, time).
+
+**Communication**
+- `email_template` (key, optional season for an override, translations), `email_outbox` (priority, state,
+  provider id, attempts), `email_suppression`, `campaign` (audience definition, translations, schedule),
+  `campaign_recipient`.
+- `newsletter_subscription` (email, locale, source, confirmed at, unsubscribed at, consent text version).
+- `announcement` (season, text per language, emailed flag) — the only home of announcements; the chat
+  interface reads them from here. `notification`, `notification_pref`, `push_subscription`.
+- `contact_message` (addressed role or person, status, assignee), `contact_reply`.
+
+**Tasks** — `task` (team, state, due), `task_assignee`, `task_check_item`.
+
+**Money** — in [07-finance.md](07-finance.md). **Chat** — in [06-chat.md](06-chat.md) §4, in the chat
+service's own database.
+
+**Records**
+- `audit_event` — actor, action, entity, the ids and names of the fields changed (never their values), time.
+  Append-only.
+- `data_access_event` — actor, what was read or exported, filter, row count, time. Append-only.
+- `stat_counter` — day, kind, country, referrer host, count. No identifiers.
+
+## 3. Database roles and row security
+
+| Role | Rights |
+|---|---|
+| `migrator` | Owns the schema. Used only by the migration step. |
+| `web_ro` | `SELECT` on views of published rows; `EXECUTE` on three insert functions (contact message, newsletter request, counter). Nothing else. |
+| `app_rw` | Data changes on platform tables, under row security. No schema changes. Insert-only on the two record tables. |
+| `worker_rw` | The queue, the outbox, caches and derived tables; other tables under row security. |
+| `backup_ro` | Reads everything and bypasses row security. Reachable only from the host; its credential is guarded like the master key. |
+
+- Row security is enabled and forced on every table holding C2 or C3 data. At the start of each transaction the
+  application sets the actor's context: the person, the organisation-wide permissions, the sets of region,
+  season and team ids the actor may act in, and — only after the step of note 2 in §5 — the id of a recorded
+  reason. Policies compare a row's scope columns with those sets. A query that forgets its filter returns
+  nothing instead of everything.
+- The medical policy also tests the season's state; the policies on C3 tables admit a System Admin only when
+  the context carries a reason id.
+- A job that acts for a person (an export, a campaign someone sent) runs under that person's context.
+- A job with no person behind it runs under a named system context with its own narrow policy and its own
+  audit entries: `digest`, `campaign-delivery`, `reminders` (events, surveys, tasks due), `season-advance`,
+  `retention`, `import-link`, `guardian-consent` (the guardian's confirmation link), `idp-webhook`,
+  `mail-webhook`, `social-sync`. There is no general bypass for application code.
+- Updates and deletes on the record tables are refused by trigger for every role.
+- Uniqueness, foreign keys and check constraints carry the invariants (one application per season and person,
+  one membership per team and person, amounts in minor units ≥ 0, valid state values).
+
+## 4. Roles and scopes
+
+| Role | Granted in | How it is obtained |
+|---|---|---|
+| System Admin | Organisation | Granted by a System Admin. Holds every permission. |
+| Director | Organisation | Granted by a System Admin. Holds every organisational permission: all except the system panels and editing role definitions. |
+| Coordinator | Organisation, or one season | Granted (table below). |
+| Treasurer | Organisation, or one season | Granted. |
+| Regional Coordinator | One region | Granted. |
+| Editor | Organisation | Granted. |
+| Team Leader | One team in one season | Automatic: follows the function "leader" (TEA-06). |
+| Assistant Leader | One team in one season | Automatic: follows the function "assistant leader". |
+| Missionary | One season | Automatic: on acceptance. |
+| Alumni | One past season | Automatic: when the season is archived. |
+| Applicant | One season | Automatic: when the person creates a draft application for it. |
+
+Before any role exists, a signed-in person is just an account: they can start an application and nothing else.
+Automatic roles are never granted, revoked or delegated by hand.
+
+**Staff** means Team Leader, Editor, Regional Coordinator, Treasurer, Coordinator, Director and System Admin.
+Staff need a second factor, and the platform enforces it:
+
+- when a session is created the platform asks the identity provider whether the account has a second factor
+  enrolled, and stores the answer in the session; the provider challenges enrolled accounts at every sign-in;
+- `authorize` refuses every staff permission to a session without it;
+- the provider's "user updated" webhook, and a periodic check, clear the mark if the enrolment is removed;
+- a staff role assigned to an account without a second factor — by grant, by delegation, or automatically
+  through the leader function — is stored inactive, and becomes active when the person enrols one. The person
+  and whoever assigned it are told.
+
+A person can hold several assignments: Coordinator for the organisation and Team Leader of one team. An
+assignment can have an end date.
+
+**Who can grant what** (granted roles only)
+
+| Granter | Can grant |
+|---|---|
+| System Admin | System Admin, Director, Coordinator, Treasurer, Regional Coordinator, Editor, in any scope. |
+| Director | Coordinator, Treasurer, Regional Coordinator, Editor, in any scope. |
+| Coordinator of the organisation | Coordinator of one season, Treasurer, Regional Coordinator, Editor. |
+| Coordinator of one season | Treasurer for that season. |
+
+- Delegation: a Coordinator, Treasurer or Regional Coordinator can pass their role, or one of its permissions,
+  to another person inside their own scope, for a period or for good. A delegation never reaches beyond what
+  the table lets the delegator grant, except their own role in their own scope. It records its source and ends
+  when the source assignment ends. System Admin and Director are not delegated; they are granted.
+- Nobody grants or delegates to themselves.
+- A role added by a System Admin can be granted only by someone who holds every permission in it, in that scope.
+- When a System Admin changes a role's permissions, existing grants and the table above are checked again.
+
+**Invariants**, enforced in code and tested:
+1. A System Admin cannot revoke or shorten their own System Admin assignment.
+2. The last System Admin cannot be removed.
+3. The System Admin role's permission set cannot be edited.
+4. Nobody reviews their own expense or decides their own application.
+5. Every grant, change and revocation is an `audit_event`.
+
+## 5. Permission matrix
+
+● yes within the role's scope · ◐ limited as noted · — no. The catalogue in code is finer-grained
+(`applications.read`, `applications.decide`…); this table is its summary. Columns: **SA** System Admin, **Dir**
+Director, **Coo** Coordinator, **Tre** Treasurer, **Reg** Regional Coordinator, **Edi** Editor, **TL** Team
+Leader, **AL** Assistant Leader, **Mis** Missionary, **Alu** Alumni, **App** Applicant.
+
+| Capability | SA | Dir | Coo | Tre | Reg | Edi | TL | AL | Mis | Alu | App |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Seasons: create, edit, change state, clone, archive | ● | ● | ● | — | — | — | — | — | — | — | — |
+| Public content, resources, events, gallery | ● | ● | ● | — | ◐ events of own region | ● | — | — | — | — | — |
+| Testimonials: moderate | ● | ● | ● | — | — | ● | — | — | — | — | — |
+| Testimonials: submit or add | ● | ● | ● | — | — | ● | ● | ● | ● | ● | — |
+| Applications: list and detail | ● | ● | ● | ◐ name and contribution | ◐ own region | — | ◐ own team once assignments are published | — | ◐ own | ◐ own | ◐ own |
+| Applications: decide status | ● | ● | ● delegable | — | — | — | — | — | — | — | — |
+| Guardian consent: record | ● | ● | ● | — | — | — | — | — | — | — | — |
+| Medical details | ◐ note 2 | ● note 1 | ● note 1 | — | — | — | ◐ own team, note 1 | — | ◐ own | — | ◐ own |
+| Guardian details, pastor's contact, internal notes | ◐ note 2 | ● | ● | — | — | — | — | — | — | — | — |
+| Teams and assignment | ● | ● | ● | — | — | — | ◐ view own | ◐ view own | ◐ view own | ◐ view own past | — |
+| Campaigns and newsletter | ● | ● | ● | — | ◐ campaigns to own region | — | — | — | — | — | — |
+| Announcements | ● | ● | ● | — | — | — | — | — | — | — | — |
+| Contact inbox | ● | ● | ● | ◐ addressed to them | ◐ addressed to them | — | — | — | — | — | — |
+| Budgets and allocations: set | ● | ● | ● | — | — | — | — | — | — | — | — |
+| Money: view | ● | ● | ● | ● | — | — | ◐ own team | — | — | — | — |
+| Cash advances: record | ● | ● | ● | ● | — | — | — | — | — | — | — |
+| Contributions: set state | ● | ● | ● | ● | — | — | — | — | — | — | — |
+| Expenses: enter | ● | ● | ● | ● | — | — | ● own team | — | — | — | — |
+| Expenses: review | ● | ◐ those a Treasurer entered | ◐ those a Treasurer entered | ● never their own | — | — | — | — | — | — | — |
+| Reconciliation: close | ● | ● | ● | — | — | — | — | — | — | — | — |
+| Tasks: create and assign | ● | ● | ● | — | — | — | ● own team | ● own team | ◐ update own | — | — |
+| Supervised conversations: read | ◐ note 2 | ● | ● | — | — | — | ◐ minors of own team | — | — | — | — |
+| Chat access: reset | ● | ● | — | — | — | — | — | — | — | — | — |
+| Surveys: define, send, read results | ● | ● | ● | — | — | — | ◐ answer | — | — | — | — |
+| Statistics | ● | ● | ● | ◐ money | ◐ own region | ◐ visits | — | — | — | — | — |
+| Exports of personal data | ● | ● | ● | ◐ money | ◐ own region | — | — | — | — | — | — |
+| Season data deletion after 24 months | ● | ● | — | — | — | — | — | — | — | — | — |
+| Audit explorer | ● | ◐ read | — | — | — | — | — | — | — | — | — |
+| System panels, health email, role definitions | ● | — | — | — | — | — | — | — | — | — | — |
+| Rules and checklists | ● | ● | ● | ● | ● | ● | ● | ● | ● | ◐ past seasons | ● |
+| Portal of a season: resources by level, calendar | ● | ● | ● | ● | ● | ● | ● | ● | ● | ◐ read, past seasons | — |
+| Portal of a season: team page, tasks | ● | ● | ● | — | — | — | ● own team | ● own team | ● own team | ◐ read, past seasons | — |
+| Chat of a season | ● | ● | ● | — | — | — | ● | ● | ● | ◐ until 12 months after its end | — |
+
+Notes:
+1. **Medical details** — "during the season only" (D-16) is read as: Director and Coordinator from submission
+   until the season is archived; a team's leaders for their own members while the season is in preparation or
+   in mission. *(A-29)*
+2. **System Admin and class C3.** A System Admin opens C3 data — medical, guardian, pastor, notes, supervised
+   conversations — only through a step that records a reason and notifies the Director. *(A-20)*
+3. **Assistant leaders** see no medical details and no money and are not in the leaders' conversation. *(A-22)*
+4. **Editors** see no personal data beyond the name and photo an author attached to a testimonial.
+5. **Chat** follows season end plus 12 months, not the role (CHT-09), and opens for a minor only after the
+   guardian's consent (CHT-11).
+6. Every C2 or C3 detail read, by anyone, produces a `data_access_event`.
