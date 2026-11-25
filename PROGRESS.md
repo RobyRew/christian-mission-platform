@@ -10,22 +10,22 @@ not be run is recorded as not run, with the reason.
 
 ## Phase 0 — Foundations
 
-| Slice                       | Status  | Built by     | Commit        | Notes                                                                                                 |
-| --------------------------- | ------- | ------------ | ------------- | ----------------------------------------------------------------------------------------------------- |
-| P0-01 Scaffold              | done    | orchestrator | (next commit) | Spec: [docs/slices/P0-01.md](docs/slices/P0-01.md)                                                    |
-| P0-03a Local database       | blocked |              |               | I-17: may PostgreSQL be installed with Homebrew?                                                      |
-| P0-02a Schema base          | todo    |              |               | Needs P0-03a                                                                                          |
-| P0-03b Seed and CI database | todo    |              |               | Needs P0-02a                                                                                          |
-| P0-02b Permissions          | todo    |              |               | Needs P0-02a                                                                                          |
-| P0-02c Routes               | todo    |              |               | Needs P0-02b. Carries from P0-01: `app`'s `/healthz` enters the manifest as public, with a matrix row |
-| P0-04 Upstream              | todo    |              |               | Needs P0-01; releases need I-18                                                                       |
-| P0-05 Identity              | todo    |              |               | Needs P0-01                                                                                           |
-| P0-06 Design pass 1         | todo    |              |               | Needs P0-01; the owner picks a concept by 2026-12-10                                                  |
-| P0-07 Server                | todo    |              |               | Needs I-12, I-14, P0-04 released                                                                      |
-| P0-08 Email                 | todo    |              |               | Needs P0-03b                                                                                          |
-| P0-08b Email on staging     | todo    |              |               | Needs P0-08, P0-07, I-19                                                                              |
-| P0-09 Queue                 | todo    |              |               | Needs P0-03b                                                                                          |
-| P0-10 Security base         | todo    |              |               | Needs P0-02c                                                                                          |
+| Slice                       | Status  | Built by     | Commit    | Notes                                                                                                 |
+| --------------------------- | ------- | ------------ | --------- | ----------------------------------------------------------------------------------------------------- |
+| P0-01 Scaffold              | done    | orchestrator | `51a9ad9` | Spec: [docs/slices/P0-01.md](docs/slices/P0-01.md)                                                    |
+| P0-03a Local database       | blocked |              |           | I-17: may PostgreSQL be installed with Homebrew?                                                      |
+| P0-02a Schema base          | todo    |              |           | Needs P0-03a                                                                                          |
+| P0-03b Seed and CI database | todo    |              |           | Needs P0-02a                                                                                          |
+| P0-02b Permissions          | todo    |              |           | Needs P0-02a                                                                                          |
+| P0-02c Routes               | todo    |              |           | Needs P0-02b. Carries from P0-01: `app`'s `/healthz` enters the manifest as public, with a matrix row |
+| P0-04 Upstream              | todo    |              |           | Needs P0-01; releases need I-18                                                                       |
+| P0-05 Identity              | todo    |              |           | Needs P0-01                                                                                           |
+| P0-06 Design pass 1         | todo    |              |           | Needs P0-01; the owner picks a concept by 2026-12-10                                                  |
+| P0-07 Server                | todo    |              |           | Needs I-12, I-14, P0-04 released                                                                      |
+| P0-08 Email                 | todo    |              |           | Needs P0-03b                                                                                          |
+| P0-08b Email on staging     | todo    |              |           | Needs P0-08, P0-07, I-19                                                                              |
+| P0-09 Queue                 | todo    |              |           | Needs P0-03b                                                                                          |
+| P0-10 Security base         | todo    |              |           | Needs P0-02c                                                                                          |
 
 ## Phase 1 — Public site, season, applications
 
