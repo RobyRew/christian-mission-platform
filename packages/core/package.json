@@ -6,6 +6,7 @@
   "exports": {
     "./identity": "./src/identity.ts",
     "./log": "./src/log.ts",
+    "./origin": "./src/origin.ts",
     "./settings": "./src/settings.ts"
   },
   "scripts": {

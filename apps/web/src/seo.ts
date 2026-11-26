@@ -1,0 +1,71 @@
+/**
+ * What a search engine and a link preview read of a page (PUB-14): the title, the page's own address, the
+ * organisation as structured data, the sitemap and the robots file.
+ */
+import { alternates, LANGUAGE_PARAMETER, type Locale } from '@platform/i18n';
+
+/** The title of a page: its own, then the organisation's name; or the name alone. */
+export function pageTitle(page: string | undefined, organisation: string): string {
+  return page === undefined || page === '' ? organisation : `${page} · ${organisation}`;
+}
+
+/**
+ * The address a page declares as its own: on the site's public origin, without parameters, and with
+ * `?lang=` when the request named a language, so that each alternate is its own canonical address.
+ */
+export function canonicalAddress(origin: string, pathname: string, requested?: Locale): string {
+  const address = `${origin}${pathname}`;
+  return requested === undefined ? address : `${address}?${LANGUAGE_PARAMETER}=${requested}`;
+}
+
+/** The organisation as schema.org describes one. */
+export function organisationData(name: string, origin: string): Record<string, string> {
+  return { '@context': 'https://schema.org', '@type': 'Organization', name, url: `${origin}/` };
+}
+
+/**
+ * A value as JSON for a script element. The characters that could end the element or start markup are
+ * written as escapes, so a value can hold `</script>` and stay data.
+ */
+export function jsonForScript(value: unknown): string {
+  return JSON.stringify(value).replace(
+    /[<>&\u2028\u2029]/g,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}
+
+function xml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** The sitemap: every page with its address in each language. */
+export function sitemap(origin: string, paths: readonly string[]): string {
+  const entries = paths.map((path) => {
+    const address = new URL(path, origin);
+    const links = alternates(address).map(
+      ({ hreflang, href }) =>
+        `    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${xml(href)}"/>`,
+    );
+    return ['  <url>', `    <loc>${xml(`${origin}${path}`)}</loc>`, ...links, '  </url>'].join(
+      '\n',
+    );
+  });
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ...entries,
+    '</urlset>',
+    '',
+  ].join('\n');
+}
+
+/** The robots file: everything and the sitemap when the site may be indexed, nothing otherwise. */
+export function robots(origin: string, indexed: boolean): string {
+  return indexed
+    ? `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`
+    : 'User-agent: *\nDisallow: /\n';
+}

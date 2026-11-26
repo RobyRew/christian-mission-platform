@@ -2,17 +2,27 @@ import { fileURLToPath } from 'node:url';
 
 import { defineConfig, devices } from '@playwright/test';
 
-import { APP_ORIGIN, IDP_ORIGIN, WEB_ORIGIN } from './support/servers.ts';
+import {
+  ANALYTICS,
+  APP_ORIGIN,
+  IDP_ORIGIN,
+  ORGANISATION,
+  WEB_LIVE_ORIGIN,
+  WEB_ORIGIN,
+} from './support/servers.ts';
 
 const ci = Boolean(process.env['CI']);
 
-/** Starts a built service from its own directory (`node .` reads the entry from its package.json). */
-function service(name: string, origin: string) {
+/**
+ * Starts a built service from its own directory (`node .` reads the entry from its package.json), with the
+ * settings given besides the address it listens on.
+ */
+function service(name: string, origin: string, settings: Record<string, string> = {}) {
   const { hostname, port } = new URL(origin);
   return {
     command: 'node .',
     cwd: fileURLToPath(new URL(`../../apps/${name}/`, import.meta.url)),
-    env: { HOST: hostname, PORT: port },
+    env: { HOST: hostname, PORT: port, ...settings },
     url: `${origin}/healthz`,
     // A run always starts the build it is about to test; a server left over on the port fails the run.
     reuseExistingServer: false,
@@ -42,7 +52,16 @@ export default defineConfig({
     { name: 'chromium-phone', use: { ...devices['Pixel 7'] } },
   ],
   webServer: [
-    service('web', WEB_ORIGIN),
+    // The public site as a deployment under test: hidden from search engines, with the preview pages.
+    service('web', WEB_ORIGIN, { WEB_ORIGIN, ORG_NAME: ORGANISATION, WEB_PREVIEW: 'on' }),
+    // The same build as a deployment that is indexed and counts its visits.
+    service('web', WEB_LIVE_ORIGIN, {
+      WEB_ORIGIN: WEB_LIVE_ORIGIN,
+      ORG_NAME: ORGANISATION,
+      WEB_ROBOTS: 'index',
+      ANALYTICS_SCRIPT_URL: ANALYTICS.script,
+      ANALYTICS_WEBSITE_ID: ANALYTICS.websiteId,
+    }),
     service('app', APP_ORIGIN),
     {
       // The stand-in identity provider, with invented accounts (support/fake-idp.ts).

@@ -1,0 +1,63 @@
+---
+/**
+ * The footer (docs/plan/05-design.md §5, row 11): the pages of the site with donate at their end, the
+ * legal pages, the language switch and the organisation's name. A group without an entry is not shown.
+ */
+import { translator } from '@platform/i18n';
+
+import type { Navigation } from '../navigation.ts';
+import LanguageSwitch from './LanguageSwitch.astro';
+
+interface Props {
+  navigation: Navigation;
+  donate?: string | undefined;
+}
+
+const { navigation, donate } = Astro.props;
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const year = new Date().getFullYear();
+
+const links = (pages: Navigation['site']) =>
+  pages.map((page) => ({ label: t(page.name), href: page.path }));
+const groups = [
+  {
+    title: t('footer.site'),
+    links: [
+      ...links(navigation.site),
+      ...(donate === undefined ? [] : [{ label: t('shell.donate'), href: donate }]),
+    ],
+  },
+  { title: t('footer.legal'), links: links(navigation.legal) },
+].filter((group) => group.links.length > 0);
+---
+
+<footer class="mt-section bg-ground-2 pb-[env(safe-area-inset-bottom)]">
+  <div class="frame grid gap-8 py-12">
+    {groups.length > 0 && (
+      <nav aria-label={t('footer.label')} class="grid gap-8 sm:grid-cols-3">
+        {groups.map((group) => (
+          <div>
+            <h2 class="text-small font-semibold text-ink-3">{group.title}</h2>
+            <ul class="mt-2 grid">
+              {group.links.map(({ label, href }) => (
+                <li>
+                  <a
+                    href={href}
+                    class="inline-flex min-h-target items-center text-small font-semibold text-ink-2 no-underline hover:text-ink"
+                  >
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+    )}
+    <LanguageSwitch form="pills" />
+    <p class="text-small text-ink-3">
+      © {year} {settings.organisation}
+    </p>
+  </div>
+</footer>

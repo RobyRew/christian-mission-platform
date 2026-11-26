@@ -1,0 +1,22 @@
+---
+import { translator } from '@platform/i18n';
+
+import Site from '../layouts/Site.astro';
+
+const t = translator(Astro.locals.locale);
+---
+
+<Site title={t('error.notFound.title')}>
+  <section class="frame pt-section">
+    <h1 class="text-title">{t('error.notFound.title')}</h1>
+    <p class="mt-4 max-w-measure text-ink-2">{t('error.notFound.text')}</p>
+    <p class="mt-8">
+      <a
+        href="/"
+        class="inline-flex min-h-target items-center font-semibold text-ink underline underline-offset-4"
+      >
+        {t('error.home')}
+      </a>
+    </p>
+  </section>
+</Site>

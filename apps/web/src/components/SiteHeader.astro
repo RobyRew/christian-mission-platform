@@ -1,0 +1,180 @@
+---
+/**
+ * The navigation bar and its menu (docs/plan/05-design.md §5, row 0).
+ *
+ * On a wide screen: the wordmark, at most four links, donate as a quiet link, the language switch and the
+ * apply pill. On a phone: the wordmark, the apply pill and a menu button that opens a sheet with every
+ * link, donate and the languages. The bar is clear at the top of a page and takes the glass material once
+ * the page has scrolled: the dense glass, because photographs pass under it.
+ */
+import { translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+import GlassSheet from '@robyrew/ui/components/GlassSheet.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { Navigation } from '../navigation.ts';
+import LanguageSwitch from './LanguageSwitch.astro';
+
+interface Props {
+  navigation: Navigation;
+  /** Where the apply action leads, when registration is open. */
+  apply?: string | undefined;
+  /** Where the donate action leads. */
+  donate?: string | undefined;
+}
+
+const { navigation, apply, donate } = Astro.props;
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const here = Astro.url.pathname;
+const MENU = 'site-menu';
+---
+
+<header class="group sticky top-0 z-40 pt-[env(safe-area-inset-top)]" data-site-bar>
+  <div
+    class="rw-glass rw-glass--dense pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-interface ease-interface [--r:0] group-data-scrolled:opacity-100"
+    aria-hidden="true"
+  ></div>
+  <div class="frame relative flex h-bar items-center gap-2">
+    <a
+      href="/"
+      class="inline-flex min-h-target items-center text-body font-bold tracking-tight whitespace-nowrap text-ink no-underline"
+      aria-label={t('shell.home', { organisation: settings.organisation })}
+    >
+      {settings.organisation}
+    </a>
+
+    {navigation.bar.length > 0 && (
+      <nav aria-label={t('shell.main')} class="ms-4 hidden items-center gap-1 lg:flex">
+        {navigation.bar.map((page) => (
+          <a
+            href={page.path}
+            aria-current={page.path === here ? 'page' : undefined}
+            class="inline-flex min-h-target items-center rounded-full px-3 text-small font-semibold whitespace-nowrap text-ink-2 no-underline hover:text-ink aria-[current=page]:text-ink"
+          >
+            {t(page.name)}
+          </a>
+        ))}
+      </nav>
+    )}
+
+    <div class="ms-auto flex items-center gap-1">
+      {apply && (
+        <Button
+          href={apply}
+          size="small"
+          class="transition-opacity duration-interface ease-interface data-hidden:invisible data-hidden:opacity-0"
+          data-bar-apply
+        >
+          {t('shell.apply')}
+        </Button>
+      )}
+      {donate && (
+        <a
+          href={donate}
+          class="hidden min-h-target items-center rounded-full px-3 text-small font-semibold whitespace-nowrap text-ink-2 no-underline hover:text-ink lg:inline-flex"
+        >
+          {t('shell.donate')}
+        </a>
+      )}
+      <LanguageSwitch form="menu" class="hidden lg:block" />
+      <button
+        type="button"
+        class="inline-flex min-h-target min-w-target cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-small font-semibold text-ink lg:hidden"
+        commandfor={MENU}
+        command="show-modal"
+        aria-haspopup="dialog"
+        aria-controls={MENU}
+        aria-expanded="false"
+        data-menu-button
+      >
+        <Icon name="menu" size={20} />
+        <span class="sr-only sm:not-sr-only">{t('shell.menu')}</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<GlassSheet
+  modal
+  id={MENU}
+  title={t('shell.menu')}
+  labels={{ close: t('shell.close') }}
+  class="rw-glass--dense"
+>
+  {(navigation.site.length > 0 || donate) && (
+    <nav aria-label={t('shell.main')} class="grid">
+      {navigation.site.map((page) => (
+        <a
+          href={page.path}
+          aria-current={page.path === here ? 'page' : undefined}
+          class="flex min-h-14 items-center border-b border-hair text-heading text-ink no-underline"
+        >
+          {t(page.name)}
+        </a>
+      ))}
+      {donate && (
+        <a
+          href={donate}
+          class="flex min-h-14 items-center border-b border-hair text-heading text-ink no-underline"
+        >
+          {t('shell.donate')}
+        </a>
+      )}
+    </nav>
+  )}
+  <LanguageSwitch form="pills" class="mt-6" />
+</GlassSheet>
+
+<script>
+  /**
+   * The bar's three behaviours. Without this script the bar stays clear, the apply pill stays in view and
+   * the menu button still opens the sheet where the browser knows the command attribute.
+   */
+  const bar = document.querySelector<HTMLElement>('[data-site-bar]');
+  const pill = document.querySelector<HTMLElement>('[data-bar-apply]');
+  const anchor = document.querySelector('[data-apply-anchor]');
+  const button = document.querySelector<HTMLElement>('[data-menu-button]');
+  const menu = document.querySelector<HTMLDialogElement>('#site-menu');
+
+  // Glass once the page has scrolled.
+  if (bar) {
+    const mark = (): void => {
+      bar.toggleAttribute('data-scrolled', window.scrollY > 8);
+    };
+    window.addEventListener('scroll', mark, { passive: true });
+    mark();
+  }
+
+  // The pill of the bar is hidden while the page's own apply action is on screen.
+  if (pill && anchor && 'IntersectionObserver' in window) {
+    new IntersectionObserver((entries) => {
+      const onScreen = entries.some((entry) => entry.isIntersecting);
+      pill.toggleAttribute('data-hidden', onScreen);
+      pill.inert = onScreen;
+    }).observe(anchor);
+  }
+
+  // The button says whether the menu is open; a link followed inside the menu closes it.
+  if (button && menu) {
+    new MutationObserver(() => {
+      button.setAttribute('aria-expanded', String(menu.open));
+    }).observe(menu, { attributes: true, attributeFilter: ['open'] });
+    menu.addEventListener('click', (event) => {
+      if (event.target instanceof Element && event.target.closest('a')) menu.close();
+    });
+  }
+
+  // The language menu of the bar closes on a click outside it and on Escape.
+  const languages = document.querySelector<HTMLDetailsElement>('[data-language-menu]');
+  if (languages) {
+    document.addEventListener('click', (event) => {
+      if (event.target instanceof Node && !languages.contains(event.target)) languages.open = false;
+    });
+    languages.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !languages.open) return;
+      languages.open = false;
+      languages.querySelector('summary')?.focus();
+    });
+  }
+</script>

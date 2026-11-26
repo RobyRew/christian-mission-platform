@@ -1,0 +1,99 @@
+import { describe, expect, test } from 'vitest';
+
+import {
+  canonicalAddress,
+  jsonForScript,
+  organisationData,
+  pageTitle,
+  robots,
+  sitemap,
+} from '../src/seo.ts';
+
+const ORIGIN = 'https://example.org';
+
+describe('pageTitle', () => {
+  test("puts the page's own title before the organisation's name", () => {
+    expect(pageTitle('About', 'Harvest Road Mission')).toBe('About · Harvest Road Mission');
+  });
+
+  test('is the name alone for a page without a title of its own', () => {
+    expect(pageTitle(undefined, 'Harvest Road Mission')).toBe('Harvest Road Mission');
+    expect(pageTitle('', 'Harvest Road Mission')).toBe('Harvest Road Mission');
+  });
+});
+
+describe('canonicalAddress', () => {
+  test('is the page on the public origin, without parameters', () => {
+    expect(canonicalAddress(ORIGIN, '/about')).toBe('https://example.org/about');
+    expect(canonicalAddress(ORIGIN, '/')).toBe('https://example.org/');
+  });
+
+  test('carries the language the request named', () => {
+    expect(canonicalAddress(ORIGIN, '/about', 'ro')).toBe('https://example.org/about?lang=ro');
+  });
+});
+
+describe('the organisation as structured data', () => {
+  test('gives its name and the address of the site', () => {
+    expect(organisationData('Harvest Road Mission', ORIGIN)).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: 'Harvest Road Mission',
+      url: 'https://example.org/',
+    });
+  });
+});
+
+describe('jsonForScript', () => {
+  test('writes a value as JSON that reads back the same', () => {
+    const value = { name: 'A & B <Mission> "quoted" \u2028 line', count: 3 };
+    expect(JSON.parse(jsonForScript(value))).toEqual(value);
+  });
+
+  test('holds no character that could end the script element or start markup', () => {
+    const written = jsonForScript({
+      name: '</script><script>alert(1)</script> & <!-- \u2028\u2029',
+    });
+    expect(written).not.toMatch(/[<>&\u2028\u2029]/);
+    expect(written).toContain('\\u003c/script\\u003e');
+  });
+});
+
+describe('sitemap', () => {
+  test('lists every page with its address in each language', () => {
+    const written = sitemap(ORIGIN, ['/', '/about']);
+    expect(written.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<urlset ')).toBe(true);
+    expect(written).toContain('<loc>https://example.org/</loc>');
+    expect(written).toContain('<loc>https://example.org/about</loc>');
+    expect(written).toContain(
+      '<xhtml:link rel="alternate" hreflang="ro" href="https://example.org/about?lang=ro"/>',
+    );
+    expect(written).toContain(
+      '<xhtml:link rel="alternate" hreflang="x-default" href="https://example.org/about"/>',
+    );
+    expect(written.match(/<url>/g)).toHaveLength(2);
+    expect(written.match(/<xhtml:link /g)).toHaveLength(8);
+    expect(written.endsWith('</urlset>\n')).toBe(true);
+  });
+
+  test('is an empty set for a site without pages', () => {
+    expect(sitemap(ORIGIN, []).match(/<url>/g)).toBeNull();
+    expect(sitemap(ORIGIN, [])).toContain('</urlset>');
+  });
+
+  test('writes the characters XML reserves as entities', () => {
+    expect(sitemap(ORIGIN, ['/a&b'])).toContain('<loc>https://example.org/a&amp;b</loc>');
+  });
+});
+
+describe('robots', () => {
+  test('allows everything and names the sitemap when the site may be indexed', () => {
+    expect(robots(ORIGIN, true)).toBe(
+      'User-agent: *\nAllow: /\n\nSitemap: https://example.org/sitemap.xml\n',
+    );
+  });
+
+  test('disallows everything otherwise', () => {
+    expect(robots(ORIGIN, false)).toBe('User-agent: *\nDisallow: /\n');
+  });
+});

@@ -1,0 +1,67 @@
+---
+/**
+ * The frame with every entry of the navigation, an apply and a donate action, and enough text to scroll:
+ * what the browser tests and the design review look at before the pages of the site exist
+ * (docs/slices/P1-05.md). It is answered only when the setting WEB_PREVIEW is on (src/middleware.ts). Its
+ * text is invented, in English only, and is not part of the site.
+ */
+import Button from '@platform/ui/components/Button.astro';
+
+import Site from '../../layouts/Site.astro';
+import { LAUNCH_PAGES, navigation } from '../../navigation.ts';
+
+const everyPage = navigation(new Set(LAUNCH_PAGES.map(({ path }) => path)));
+const sections = [
+  {
+    id: 'apply',
+    title: 'Ten days in a village',
+    text: 'A team arrives on a Thursday, sets up in the school yard and opens the gate the next morning. For ten days there are stories, songs and games from nine until the afternoon heat, and visits in the evening.',
+  },
+  {
+    id: 'donate',
+    title: 'What a gift pays for',
+    text: 'Paper, paint and footballs; bread and fruit at eleven; the minibus from the city. Every team writes down what it spends, and the sums are read again when the season closes.',
+  },
+  {
+    id: 'more',
+    title: 'Before you come',
+    text: 'There is a training day in spring, a list of what to pack and a short set of rules that keep the children and the team safe. Nobody is asked to know everything on the first morning.',
+  },
+];
+---
+
+<Site
+  title="The frame"
+  description="A page for looking at the navigation, the footer and the type of the site."
+  apply="#apply"
+  donate="#donate"
+  navigation={everyPage}
+>
+  <section class="frame pt-12">
+    <p class="text-small font-semibold text-ink-2">Harvest Road · Summer</p>
+    <h1 class="mt-2 max-w-[16ch] text-display">A page to look at the frame.</h1>
+    <p class="mt-4 max-w-measure text-ink-2">
+      The bar is clear here and takes the glass once the page has scrolled. The apply action of the
+      bar appears when this one has left the screen.
+    </p>
+    <div class="mt-8 flex flex-wrap items-center gap-4">
+      <Button href="#apply" data-apply-anchor>
+        Apply
+      </Button>
+      <Button variant="secondary" href="#donate">
+        Donate
+      </Button>
+      <Button variant="quiet" href="#more">
+        Read more
+      </Button>
+    </div>
+  </section>
+
+  {sections.map(({ id, title, text }) => (
+    <section id={id} class="frame scroll-mt-bar pt-section">
+      <h2 class="text-title">{title}</h2>
+      <p class="mt-4 max-w-measure text-ink-2">{text}</p>
+      <p class="mt-4 max-w-measure text-ink-2">{text}</p>
+    </section>
+  ))}
+</Site>

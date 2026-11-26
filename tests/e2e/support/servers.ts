@@ -4,7 +4,29 @@ export const APP_ORIGIN = 'http://127.0.0.1:4402';
 /** The stand-in identity provider (see fake-idp.ts). */
 export const IDP_ORIGIN = 'http://127.0.0.1:4403';
 
-export const LOCAL_ORIGINS: readonly string[] = [WEB_ORIGIN, APP_ORIGIN, IDP_ORIGIN];
+/**
+ * A second instance of the public site, set up as a deployment that search engines may index and that
+ * counts its visits. The first one is set up as a deployment under test: hidden, counting nothing, and
+ * answering the preview pages.
+ */
+export const WEB_LIVE_ORIGIN = 'http://127.0.0.1:4404';
+
+/** An invented organisation: the name the public site is started with. */
+export const ORGANISATION = 'Harvest Road Mission';
+
+/** The statistics script the second instance is told to load. Nothing listens there: a test answers it. */
+export const ANALYTICS = {
+  script: 'http://127.0.0.1:4405/script.js',
+  websiteId: '0b5b4d0e-6a56-4d1c-9a55-2f7f3a2f9d10',
+} as const;
+
+export const LOCAL_ORIGINS: readonly string[] = [
+  WEB_ORIGIN,
+  APP_ORIGIN,
+  IDP_ORIGIN,
+  WEB_LIVE_ORIGIN,
+  new URL(ANALYTICS.script).origin,
+];
 
 /**
  * What the stand-in provider is started with. The accounts are invented: no real person has these names

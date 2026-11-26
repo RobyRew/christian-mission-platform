@@ -1,4 +1,5 @@
 import node from '@astrojs/node';
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, passthroughImageService } from 'astro/config';
 
 export default defineConfig({
@@ -6,7 +7,11 @@ export default defineConfig({
   adapter: node({ mode: 'standalone' }),
   // Images are re-encoded by the worker (docs/plan/02-architecture.md §5); this service transforms none.
   image: { service: passthroughImageService() },
-  // The server build carries every package it imports, so the image needs no node_modules at run time.
-  vite: { ssr: { noExternal: true } },
+  vite: {
+    // Tailwind compiles src/styles/site.css, which brings the theme in.
+    plugins: [tailwindcss()],
+    // The server build carries every package it imports, so the image needs no node_modules at run time.
+    ssr: { noExternal: true },
+  },
   server: { port: 4321 },
 });

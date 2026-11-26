@@ -1,0 +1,61 @@
+---
+/**
+ * The language switch (PUB-12): one link per language, each the current page with `?lang=`. The server
+ * sets the language cookie when it answers the link, so the switch needs no script.
+ *
+ * `menu` is a disclosure for the bar; `pills` a row for the menu sheet and the footer.
+ */
+import { LOCALE_NAMES, LOCALES, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  form: 'menu' | 'pills';
+  class?: string;
+}
+
+const { form, class: extra } = Astro.props;
+const { locale } = Astro.locals;
+const t = translator(locale);
+const page = Astro.url.pathname;
+---
+
+{form === 'menu' ? (
+  <details class:list={['relative', extra]} data-language-menu>
+    <summary class="flex min-h-target cursor-pointer list-none items-center gap-1 rounded-full px-3 text-small font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+      <span class="rw-sr-only">{t('shell.language')}:</span>
+      <span>{LOCALE_NAMES[locale]}</span>
+      <Icon name="chevronDown" size={14} />
+    </summary>
+    <ul class="absolute end-0 top-full z-10 mt-1 min-w-40 rounded-card border border-hair bg-panel p-1 shadow-e3">
+      {LOCALES.map((other) => (
+        <li>
+          <a
+            href={`${page}?lang=${other}`}
+            hreflang={other}
+            lang={other}
+            aria-current={other === locale ? 'true' : undefined}
+            class="flex min-h-target items-center rounded-ctl px-3 text-small font-semibold text-ink-2 hover:bg-fill aria-[current=true]:text-ink"
+          >
+            {LOCALE_NAMES[other]}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </details>
+) : (
+  <ul class:list={['flex flex-wrap gap-2', extra]} aria-label={t('shell.language')}>
+    {LOCALES.map((other) => (
+      <li>
+        <a
+          href={`${page}?lang=${other}`}
+          hreflang={other}
+          lang={other}
+          aria-current={other === locale ? 'true' : undefined}
+          class="inline-flex min-h-target items-center rounded-full border border-ink-3 px-4 text-small font-semibold text-ink aria-[current=true]:border-ink aria-[current=true]:bg-ink aria-[current=true]:text-ground"
+        >
+          {LOCALE_NAMES[other]}
+        </a>
+      </li>
+    ))}
+  </ul>
+)}

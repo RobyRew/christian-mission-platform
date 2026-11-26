@@ -1,0 +1,39 @@
+---
+/**
+ * The platform's button, over the design system's (docs/plan/05-design.md §2): a pill in three kinds.
+ *
+ * - `primary`: filled with the orange. The main action of a view, once in a view. Large unless told
+ *   otherwise.
+ * - `secondary`: an ink outline.
+ * - `quiet`: text only.
+ *
+ * With an address it is a link, otherwise a button. Any other attribute goes to the element.
+ */
+import type { HTMLAttributes } from 'astro/types';
+
+interface Shared {
+  variant?: 'primary' | 'secondary' | 'quiet';
+  size?: 'small' | 'regular' | 'large';
+  class?: string;
+}
+type Props = Shared & (HTMLAttributes<'a'> | HTMLAttributes<'button'>);
+
+const { variant = 'primary', size, class: extra, ...attributes } = Astro.props;
+const height = size ?? (variant === 'primary' ? 'large' : 'regular');
+const href = 'href' in attributes ? attributes.href : undefined;
+const Element = href === undefined || href === null ? 'button' : 'a';
+
+const classes = [
+  'rw-btn rounded-full',
+  variant === 'primary' && 'rw-btn--primary',
+  variant === 'secondary' && 'border-ink bg-transparent hover:bg-fill',
+  variant === 'quiet' && 'rw-btn--plain',
+  height === 'large' && 'rw-btn--lg px-7 text-body',
+  height === 'small' && 'px-4',
+  extra,
+];
+---
+
+<Element class:list={classes} {...attributes}>
+  <slot />
+</Element>

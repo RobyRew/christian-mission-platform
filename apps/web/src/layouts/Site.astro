@@ -1,0 +1,54 @@
+---
+/**
+ * The frame of every public page: the head, the skip link, the navigation, the page itself and the footer
+ * (docs/slices/P1-05.md). The page declares the light theme, which the design system's tokens need.
+ */
+import '../styles/site.css';
+
+import { translator } from '@platform/i18n';
+
+import Head from '../components/Head.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import { navigation as navigationOf, type Navigation } from '../navigation.ts';
+import { PAGE_PATHS } from '../routes.ts';
+
+interface Props {
+  /** The page's own title; without it the title is the organisation's name. */
+  title?: string;
+  description?: string;
+  /** The address of the picture a link preview shows. */
+  image?: string;
+  /** Where the apply action leads, when registration is open. */
+  apply?: string;
+  /** Where the donate action leads. */
+  donate?: string;
+  /** Another navigation than the site's own. Only the preview page gives one. */
+  navigation?: Navigation;
+}
+
+const { title, description, image, apply, donate, navigation } = Astro.props;
+const { locale } = Astro.locals;
+const t = translator(locale);
+const shown = navigation ?? navigationOf(new Set(PAGE_PATHS));
+---
+
+<!doctype html>
+<html lang={locale} data-theme="light">
+  <head>
+    <Head title={title} description={description} image={image} />
+  </head>
+  <body class="flex min-h-dvh flex-col bg-ground font-sans text-body text-ink antialiased">
+    <a
+      href="#main"
+      class="sr-only z-50 rounded-ctl bg-ink text-small font-semibold text-ground focus:not-sr-only focus:fixed focus:start-gutter focus:top-2 focus:px-4 focus:py-3"
+    >
+      {t('shell.skip')}
+    </a>
+    <SiteHeader navigation={shown} apply={apply} donate={donate} />
+    <main id="main" tabindex="-1" class="flex-1 outline-none">
+      <slot />
+    </main>
+    <SiteFooter navigation={shown} donate={donate} />
+  </body>
+</html>

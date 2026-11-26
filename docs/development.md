@@ -58,7 +58,9 @@ directory.
 ## Browser tests
 
 `tests/e2e/playwright.config.ts` starts the built `web` and `app` on `127.0.0.1:4401` and `:4402`, the
-stand-in identity provider on `:4403`, and runs the specs under `tests/e2e/specs`.
+stand-in identity provider on `:4403`, and runs the specs under `tests/e2e/specs`. The public site is
+started twice from the same build: on `:4401` as a deployment under test (hidden from search engines, with
+the preview pages), and on `:4404` as one that is indexed and counts its visits.
 
 - **External hosts are blocked.** A spec imports `test` and `expect` from `tests/e2e/support/fixtures.ts`,
   never from `@playwright/test`. The fixture aborts every request and closes every WebSocket whose target
@@ -71,6 +73,8 @@ stand-in identity provider on `:4403`, and runs the specs under `tests/e2e/specs
   `plan/05-design.md` §10, in WebKit. With `--reduced-motion` the pages are loaded as for a visitor who
   asked the system for less motion. An address must be on this machine, and requests to other hosts are
   aborted as in the tests.
+  The capture does not draw the blur of the glass material (seen on 2026-11-26: the style was computed and
+  a browser drew it): a bar or a sheet shows more of what is behind it in a screenshot than on a screen.
 - **Projects.** `webkit-phone` is the gate on the development machine. `chromium-phone` runs in CI only.
 - **One worker locally.** On the development machine a WebKit instance needed 15 to 25 seconds for its first
   connection to a local server (measured 2026-11-25), so the configuration uses one worker there and a
@@ -150,6 +154,39 @@ adds the combination to the list in the same change.
 from the `inter-ui` package. The characters and the layout features it keeps are listed in
 `packages/ui/scripts/cut-font.ts`. A test cuts the font again and compares the bytes, so after a change to
 the list, or an update of `inter-ui` or `subset-font`, the script is run and the file committed with it.
+
+## The public site's frame
+
+`apps/web/src/layouts/Site.astro` is the frame of every public page: the head, the skip link, the
+navigation, the page and the footer ([slices/P1-05.md](slices/P1-05.md)). A page is written inside it:
+
+```astro
+---
+import Site from '../layouts/Site.astro';
+---
+
+<Site title="About" description="Who we are and what we do.">
+  <section class="frame pt-section">…</section>
+</Site>
+```
+
+- **Language.** The middleware resolves the language of each request (the `?lang=` parameter, the `lang`
+  cookie, then the browser's list) and gives it to the page as `Astro.locals.locale`. Words come from
+  `@platform/i18n`: `translator(locale)` gives a function from a key to the text. A new key is added to
+  `packages/i18n/src/messages/en.ts`, and the type checker then asks for it in the other two languages.
+- **Navigation.** `apps/web/src/navigation.ts` lists the launch pages. An entry appears in the bar, the
+  menu, the footer and the sitemap when a page file exists at its address, so adding `pages/about.astro`
+  is all it takes. The layout takes `apply` and `donate` addresses from the page that knows them.
+- **Reading only.** The site answers `GET` and `HEAD`. A slice that adds a form adds its address to
+  `WRITE_ROUTES` in `apps/web/src/middleware.ts`.
+- **The preview page.** `/preview/shell` shows the frame with every entry of the navigation. It is answered
+  when the service is started with `WEB_PREVIEW=on`, as the browser tests do, and is not found otherwise.
+- **`frame`** is the column every band of a page sits in: the content width, centred, with the gutter or
+  the screen's safe area at each side.
+
+To look at it: `npm run build -w @platform/web`, then from `apps/web`
+`WEB_ORIGIN=http://127.0.0.1:4321 ORG_NAME="Example Missions" WEB_PREVIEW=on node .` and open
+`http://127.0.0.1:4321/preview/shell`.
 
 ## Services and their images
 

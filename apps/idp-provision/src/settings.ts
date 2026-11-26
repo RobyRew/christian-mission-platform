@@ -1,9 +1,7 @@
 import { LOG_LEVELS, type LogLevel } from '@platform/core/log';
+import { isOrigin } from '@platform/core/origin';
 import { type Environment, readSettings } from '@platform/core/settings';
 import { z } from 'zod';
-
-/** Hosts that name the machine itself. A local test server may be reached over plain HTTP. */
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 function parseUrl(value: string): URL | null {
   try {
@@ -11,21 +9,6 @@ function parseUrl(value: string): URL | null {
   } catch {
     return null;
   }
-}
-
-/** True for `https://host[:port]`, or `http://` on the loopback interface, with nothing after the host. */
-function isOrigin(value: string): boolean {
-  const url = parseUrl(value);
-  if (!url) return false;
-  const encrypted =
-    url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
-  const bare =
-    url.pathname === '/' &&
-    url.search === '' &&
-    url.hash === '' &&
-    url.username === '' &&
-    url.password === '';
-  return encrypted && bare;
 }
 
 const origin = z

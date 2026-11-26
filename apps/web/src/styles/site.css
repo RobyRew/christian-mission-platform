@@ -1,0 +1,20 @@
+/**
+ * The style sheet of the public site: Tailwind, then the theme (packages/ui), which brings the design
+ * system in. The components of packages/ui are read for the classes they use.
+ */
+@import 'tailwindcss';
+@import '@platform/ui/theme.css';
+
+@source '../../../../packages/ui/src/components';
+
+/*
+ * The column every band of a page sits in: as wide as the content may be, centred, with the gutter at each
+ * side, or the safe area of the screen where that is wider.
+ */
+@utility frame {
+  width: 100%;
+  max-width: calc(var(--site-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
+}
