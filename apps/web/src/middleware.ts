@@ -19,13 +19,19 @@ const settings = loadSettings(process.env);
 
 /** A visitor reads (PUB-13). */
 const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
-/** Addresses that take another method: the forms a visitor may send. None exists yet. */
+/**
+ * Routes are told apart by the pattern the router matched, not by the address as it was written: the router
+ * decodes an address before it matches, so `/%70review/shell` is the preview page too.
+ */
+/** Routes that take another method: the forms a visitor may send. None exists yet. */
 const WRITE_ROUTES: ReadonlySet<string> = new Set();
-/** Addresses that are not pages: they are answered the same in every language and set no cookie. */
+/** Routes that are not pages: they are answered the same in every language and set no cookie. */
 const NOT_PAGES: ReadonlySet<string> = new Set(['/healthz', '/robots.txt', '/sitemap.xml']);
+/** The routes of the preview pages start with this. */
+const PREVIEW_ROUTES = '/preview/';
 
 const methods = defineMiddleware((context, next) => {
-  if (READ_METHODS.has(context.request.method) || WRITE_ROUTES.has(context.url.pathname)) {
+  if (READ_METHODS.has(context.request.method) || WRITE_ROUTES.has(context.routePattern)) {
     return next();
   }
   return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
@@ -33,7 +39,7 @@ const methods = defineMiddleware((context, next) => {
 
 const language = defineMiddleware(async (context, next) => {
   context.locals.settings = settings;
-  if (NOT_PAGES.has(context.url.pathname)) return next();
+  if (NOT_PAGES.has(context.routePattern)) return next();
 
   const parameter = context.url.searchParams.get(LANGUAGE_PARAMETER);
   const requested = isLocale(parameter) ? parameter : undefined;
@@ -60,7 +66,7 @@ const language = defineMiddleware(async (context, next) => {
  * to. Otherwise the address is answered like any address without a page.
  */
 const preview = defineMiddleware((context, next) => {
-  if (context.url.pathname.startsWith('/preview/') && !settings.preview) {
+  if (context.routePattern.startsWith(PREVIEW_ROUTES) && !settings.preview) {
     return context.rewrite('/404');
   }
   return next();

@@ -45,7 +45,7 @@ function xml(text: string): string {
 /** The sitemap: every page with its address in each language. */
 export function sitemap(origin: string, paths: readonly string[]): string {
   const entries = paths.map((path) => {
-    const address = new URL(path, origin);
+    const address = new URL(`${origin}${path}`);
     const links = alternates(address).map(
       ({ hreflang, href }) =>
         `    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${xml(href)}"/>`,

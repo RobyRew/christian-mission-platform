@@ -135,10 +135,14 @@ test.describe('the screenshot tool', () => {
     expect(isOnThisMachine('not an address')).toBe(false);
   });
 
-  test('names files after the port and the path', () => {
+  test('names files after the port, the path and the parameters', () => {
     expect(fileStem('http://127.0.0.1:4500/concepts/a/')).toBe('4500-concepts-a');
     expect(fileStem('http://127.0.0.1:4401/')).toBe('4401');
     expect(fileStem('http://localhost/')).toBe('page');
+    expect(fileStem('http://127.0.0.1:4401/preview/shell?lang=ro')).toBe(
+      '4401-preview-shell-lang-ro',
+    );
+    expect(fileStem('http://127.0.0.1:4401/?lang=es&x=1#top')).toBe('4401-lang-es-x-1');
   });
 
   test('reads its arguments, and refuses them without a directory or with a foreign address', () => {

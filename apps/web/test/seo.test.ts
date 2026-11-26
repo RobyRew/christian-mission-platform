@@ -31,6 +31,13 @@ describe('canonicalAddress', () => {
   test('carries the language the request named', () => {
     expect(canonicalAddress(ORIGIN, '/about', 'ro')).toBe('https://example.org/about?lang=ro');
   });
+
+  test('stays on the public origin whatever the path looks like', () => {
+    expect(canonicalAddress(ORIGIN, '//evil.example/x')).toBe(
+      'https://example.org//evil.example/x',
+    );
+    expect(new URL(canonicalAddress(ORIGIN, '//evil.example/x')).host).toBe('example.org');
+  });
 });
 
 describe('the organisation as structured data', () => {
@@ -79,6 +86,12 @@ describe('sitemap', () => {
   test('is an empty set for a site without pages', () => {
     expect(sitemap(ORIGIN, []).match(/<url>/g)).toBeNull();
     expect(sitemap(ORIGIN, [])).toContain('</urlset>');
+  });
+
+  test('keeps every address on the public origin', () => {
+    const written = sitemap(ORIGIN, ['//evil.example/x']);
+    expect(written).toContain('<loc>https://example.org//evil.example/x</loc>');
+    expect(written).not.toContain('"https://evil.example');
   });
 
   test('writes the characters XML reserves as entities', () => {

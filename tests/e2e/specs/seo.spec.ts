@@ -117,10 +117,19 @@ test.describe('a deployment that is indexed and counts its visits', () => {
     expect(blockedRequests).toEqual([]);
   });
 
-  test('does not answer the preview pages', async ({ request }) => {
-    const response = await request.get(`${WEB_LIVE_ORIGIN}/preview/shell`);
+  for (const path of [
+    '/preview/shell',
+    '/%70review/shell',
+    '/preview/%73hell',
+    '/preview/shell/',
+  ]) {
+    test(`does not answer the preview page at ${path}`, async ({ request }) => {
+      const response = await request.get(`${WEB_LIVE_ORIGIN}${path}`);
 
-    expect(response.status()).toBe(404);
-    expect(await response.text()).toContain('Page not found');
-  });
+      expect(response.status()).toBe(404);
+      const text = await response.text();
+      expect(text).toContain('Page not found');
+      expect(text).not.toContain('A page to look at the frame');
+    });
+  }
 });

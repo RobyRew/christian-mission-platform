@@ -19,7 +19,8 @@ const { locale, requestedLocale, settings } = Astro.locals;
 
 const fullTitle = pageTitle(title, settings.organisation);
 const canonical = canonicalAddress(settings.origin, Astro.url.pathname, requestedLocale);
-const languages = alternates(new URL(Astro.url.pathname, settings.origin));
+// Joined as text: a path given to URL beside a base could name another host.
+const languages = alternates(new URL(`${settings.origin}${Astro.url.pathname}`));
 /** The locale as Open Graph writes it. */
 const OPEN_GRAPH_LOCALE: Record<Locale, string> = { en: 'en_GB', ro: 'ro_RO', es: 'es_ES' };
 // Written by jsonForScript, which leaves no character that could end the element or start markup.

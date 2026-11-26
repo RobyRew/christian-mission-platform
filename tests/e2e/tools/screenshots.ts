@@ -48,11 +48,15 @@ export function isOnThisMachine(address: string): boolean {
   );
 }
 
-/** A file name stem for an address: its port and path, with everything but letters and digits as dashes. */
+/**
+ * A file name stem for an address: its port, its path and its parameters, with everything but letters and
+ * digits as dashes. The parameters count, so that one page in two languages gives two sets of files.
+ */
 export function fileStem(address: string): string {
-  const { port, pathname } = new URL(address);
-  const path = pathname.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  return [port, path].filter((part) => part !== '').join('-') || 'page';
+  const { port, pathname, search } = new URL(address);
+  const dashed = (text: string): string =>
+    text.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return [port, dashed(pathname), dashed(search)].filter((part) => part !== '').join('-') || 'page';
 }
 
 export interface Shot {
