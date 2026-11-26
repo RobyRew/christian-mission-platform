@@ -118,6 +118,8 @@ function render(
   const organisation = singleLine(organisationName);
   // A function, so that `$&` and the like in a name are text and not replacement patterns.
   const subject = wording.subject.replace('{organisation}', () => organisation);
+  // theme-lint-allow-start: an email is not a page of the platform, and mail clients read neither custom
+  // properties nor the theme attribute, so its sizes are written out here.
   const content = [
     '<!doctype html>',
     `<html lang="${HTML_LANGUAGE[language]}">`,
@@ -134,6 +136,7 @@ function render(
     '</body>',
     '</html>',
   ].join('\n');
+  // theme-lint-allow-end
   return { languageTag: language, templateType: type, subject, content };
 }
 

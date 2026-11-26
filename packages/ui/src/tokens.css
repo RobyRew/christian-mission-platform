@@ -1,0 +1,217 @@
+/**
+ * The instance theme: the values that give the design system this organisation's look
+ * (docs/plan/05-design.md §2 and §3, fixed after design pass 1; the direction is decision D-44).
+ *
+ * An organisation that runs its own deployment changes its look in this file.
+ *
+ * It is plain CSS with no Tailwind in it, so the contrast check (`npm run check:contrast`) and any other
+ * reader can parse it. theme.css brings the design system in and gives these values their Tailwind names.
+ *
+ * The block is declared on :root outside any cascade layer. The design system's own blocks sit inside a
+ * layer, so a value written here wins whatever the order or the specificity. A token that is not written
+ * here keeps the design system's value for its light theme, which applies when the page says so:
+ *
+ *     <html data-theme="light">
+ *
+ * Names starting with --mp- are tokens this platform adds. Every other name is the design system's own.
+ *
+ * This file, theme.css and reset.css are the only interface sources where a raw colour or a pixel value may
+ * be written: `npm run lint:theme` rejects them anywhere else.
+ */
+:root {
+  /* ---- Colour. One light theme; a dark set can be added later under the same names. ---- */
+
+  /* The canvas: a warm, very light paper. */
+  --ground: #fbf8f3;
+  /* The canvas one step down: bands and wells. */
+  --ground-2: #f3ede4;
+  /* Cards, sheets and fields that sit on the canvas. */
+  --panel: #ffffff;
+  /* Separators: ink at 14% and at 8% over the canvas, written opaque. */
+  --hair: #dcd9d5;
+  --hair-soft: #e9e6e2;
+
+  /* Text: near-black, and two warm greys for secondary text. */
+  --ink: #1d1d1f;
+  --ink-2: #48453f;
+  --ink-3: #625e57;
+
+  /*
+   * The organisation's orange, read from its mark. It fills the one main action of a view and nothing else.
+   * Text on it is ink: white on it measures 2.2:1. It is never a text colour: on the canvas it measures
+   * 2.1:1.
+   */
+  --mp-brand: #f8981d;
+  --mp-on-brand: #1d1d1f;
+
+  /*
+   * The design system's accent is the colour of everything active: links, plain buttons, selected states.
+   * It writes text in that colour, so the accent has to be readable on the canvas, which the orange is not.
+   * In this theme the accent is ink, except on the filled button (the rule after this block).
+   */
+  --accent: var(--ink);
+  --on-accent: var(--ground);
+
+  /*
+   * States, as text and as small marks. They are darker than the design system's: its badges and its
+   * destructive button write a state in its own colour over a 14% wash of that colour, and on the second
+   * surface that needs these values to reach 4.5:1.
+   */
+  --rw-ok: #006b3e;
+  --rw-warn: #895001;
+  --rw-danger: #b60126;
+
+  /*
+   * The line that shows where an input control is: the outline of a field, the track of a switch that is
+   * off. 3:1 or better on every surface, where a separator (--hair) is far below that on purpose.
+   */
+  --mp-control-line: #7c776f;
+
+  /*
+   * The focus ring is ink everywhere. Without this line it would take the accent of the element it is
+   * drawn on, which on the main action is the orange.
+   */
+  --rw-focus: var(--ink);
+
+  /* Glass takes the colour of the canvas, so floating chrome reads as the same paper. */
+  --glass-rgb: 251 248 243;
+
+  /* ---- Type. ---- */
+
+  /*
+   * The system font on Apple devices, where the first two names resolve and no font file is fetched; Inter,
+   * served by the platform itself, on every other device.
+   */
+  --g-font:
+    -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+
+  /* Fluid sizes in rem. Display is the headline of a page; scene is the single word of a story scene. */
+  --mp-text-display: clamp(2.5rem, 1.5rem + 4.2vw, 6rem);
+  --mp-text-scene: clamp(3.75rem, 0.5rem + 16vw, 9rem);
+  --mp-text-title: clamp(1.75rem, 1.2rem + 2.2vw, 3rem);
+  --mp-text-heading: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  --mp-text-body: 1.0625rem;
+  --mp-text-small: 0.875rem;
+
+  --mp-leading-display: 1.04;
+  --mp-leading-scene: 0.92;
+  --mp-leading-title: 1.08;
+  --mp-leading-heading: 1.15;
+  --mp-leading-body: 1.45;
+
+  --mp-tracking-display: -0.035em;
+  --mp-tracking-scene: -0.05em;
+  --mp-tracking-title: -0.03em;
+  --mp-tracking-heading: -0.02em;
+
+  --mp-weight-display: 800;
+  --mp-weight-heading: 700;
+
+  /*
+   * The widest a column of running text becomes. In em, so it follows the size of the text. At this width
+   * sample prose in the three languages set 50 to 59 characters to a line on average, and its longest line
+   * held 64, under the 65 of the plan. A line of narrow letters can hold more. A column of 65ch held 84 to
+   * 94: the unit ch is the width of a zero.
+   */
+  --mp-measure: 27em;
+
+  /* ---- Space. Steps of 4 px come from the spacing scale; these are the named distances. ---- */
+
+  /* The margin between content and the edge of the screen. */
+  --gutter: 1rem;
+  /* The widest a column of content, or a photograph on a wide screen, becomes: 1200 px. */
+  --site-max: 75rem;
+  /* The height of the platform's navigation bar. */
+  --mp-bar: 3.5rem;
+  /* The distance between two sections: 64 px on a small phone, up to 160 px on a wide screen. */
+  --mp-section: clamp(4rem, 2rem + 8vw, 10rem);
+  /* The smallest side of anything a finger has to hit: 44 px. */
+  --mp-target: 2.75rem;
+
+  /* ---- Shape. Continuous corners for controls, cards and large media. ---- */
+
+  --rw-r-ctl: 12px;
+  --rw-r-card: 20px;
+  --mp-radius-media: 32px;
+
+  /*
+   * The button and the field are 44 px high whatever points at them, where the design system gives 44 px
+   * to a finger only; the large button, which the main action uses, is 52 px. The small button keeps the
+   * design system's size.
+   */
+  --rw-ctl-h: 2.75rem;
+  --rw-ctl-h-lg: 3.25rem;
+
+  /* ---- Motion (docs/plan/05-design.md §3). src/motion.ts carries the same values for scripts. ---- */
+
+  /* Things changing in place. */
+  --rw-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Things arriving: quick at first, settling slowly. */
+  --rw-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* A press, a toggle. */
+  --rw-dur-1: 150ms;
+  /* A sheet opening, a panel changing. */
+  --rw-dur-3: 300ms;
+  /* The reveal of a hero. */
+  --mp-duration-hero: 800ms;
+  /* The delay between two lines that enter one after the other. */
+  --mp-stagger: 60ms;
+  /* A figure counting up to its value, once. */
+  --mp-duration-count-up: 1200ms;
+  /* One digit of the countdown rolling to the next. */
+  --mp-duration-digit: 300ms;
+  /* The furthest a photograph drifts while the page scrolls. */
+  --mp-drift: 4vh;
+}
+
+/*
+ * The main action. The design system's filled button reads its fill and its label from the accent pair; on
+ * that button the pair is the orange and its ink. Under a pointer the design system mixes ink into the fill.
+ */
+.rw-btn--primary {
+  --accent: var(--mp-brand);
+  --on-accent: var(--mp-on-brand);
+}
+
+/*
+ * Input controls. The design system draws a field as a faint fill inside a separator line, and a switch
+ * that is off as a faint track; neither can be told from the surface at 3:1. Each takes the control line
+ * in place of the token it reads.
+ */
+.rw-field {
+  --hair: var(--mp-control-line);
+}
+
+.rw-switch {
+  --rw-fill-3: var(--mp-control-line);
+}
+
+/*
+ * A visitor who asks for more contrast: the design system then draws a field's outline in a fixed mix of
+ * ink, lighter than the control line. Here it becomes the second ink. The states that colour the outline
+ * themselves, focus and an invalid value, are left to the design system.
+ */
+@media (prefers-contrast: more) {
+  .rw-field:not(:focus, :focus-visible, [aria-invalid='true'], :user-invalid) {
+    border-color: var(--ink-2);
+  }
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --gutter: 2.5rem;
+    --mp-bar: 4rem;
+  }
+}
+
+/* Less motion asked for: fades stay, travel goes. Figures and digits change at once, photographs hold still. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --mp-duration-hero: 300ms;
+    --mp-stagger: 0ms;
+    --mp-duration-count-up: 0ms;
+    --mp-duration-digit: 0ms;
+    --mp-drift: 0vh;
+  }
+}

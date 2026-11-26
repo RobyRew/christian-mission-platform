@@ -19,6 +19,7 @@ lists every slice of that plan with its state, its commit and the commands run f
 | `apps/app`    | Applications, portal and administration. Astro on the Node adapter.      |
 | `apps/worker` | Background jobs.                                                         |
 | `packages/*`  | Code shared by the services, imported as TypeScript source.              |
+| `packages/ui` | The theme: the values every interface takes its look from.               |
 | `tests/e2e`   | Browser tests.                                                           |
 | `tools/`      | Checks run by the gates.                                                 |
 | `infra/`      | The container file and the environment template.                         |

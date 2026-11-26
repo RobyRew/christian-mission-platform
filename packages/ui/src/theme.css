@@ -1,0 +1,78 @@
+/**
+ * The theme as an application imports it:
+ *
+ *     @import 'tailwindcss';
+ *     @import '@platform/ui/theme.css';
+ *
+ * and the page declares the light theme on its root element: <html data-theme="light">.
+ *
+ * In order: Tailwind's own scales are taken out (reset.css); the design system comes in with its controls,
+ * its glass material and the Tailwind names of its tokens (bg-ground, text-ink-2, rounded-card, shadow-e2
+ * and the rest); the font for devices without the system font (fonts.css); this instance's values
+ * (tokens.css); and below, the Tailwind names of what this platform adds.
+ */
+@import './reset.css';
+@import '@robyrew/web-config/theme.css';
+@import './fonts.css';
+@import './tokens.css';
+
+@theme {
+  /* bg-brand with text-on-brand: the main action of a view. */
+  --color-brand: var(--mp-brand);
+  --color-on-brand: var(--mp-on-brand);
+  /* outline-focus */
+  --color-focus: var(--rw-focus);
+
+  /*
+   * No utility is called accent. The plan calls the orange the accent, the design system gives that name to
+   * the colour of active things, which here is ink; a utility of that name would be read both ways. A fill
+   * is `brand` or `ink`, and its label `on-brand` or `ground`.
+   */
+  --color-accent: initial;
+  --color-accent-soft: initial;
+  --color-on-accent: initial;
+
+  /* text-display, text-scene, text-title, text-heading, text-body, text-small */
+  --text-display: var(--mp-text-display);
+  --text-display--line-height: var(--mp-leading-display);
+  --text-display--letter-spacing: var(--mp-tracking-display);
+  --text-display--font-weight: var(--mp-weight-display);
+  --text-scene: var(--mp-text-scene);
+  --text-scene--line-height: var(--mp-leading-scene);
+  --text-scene--letter-spacing: var(--mp-tracking-scene);
+  --text-scene--font-weight: var(--mp-weight-display);
+  --text-title: var(--mp-text-title);
+  --text-title--line-height: var(--mp-leading-title);
+  --text-title--letter-spacing: var(--mp-tracking-title);
+  --text-title--font-weight: var(--mp-weight-display);
+  --text-heading: var(--mp-text-heading);
+  --text-heading--line-height: var(--mp-leading-heading);
+  --text-heading--letter-spacing: var(--mp-tracking-heading);
+  --text-heading--font-weight: var(--mp-weight-heading);
+  --text-body: var(--mp-text-body);
+  --text-body--line-height: var(--mp-leading-body);
+  --text-small: var(--mp-text-small);
+  --text-small--line-height: var(--mp-leading-body);
+
+  /* px-gutter, py-section, h-bar, min-h-target, max-w-content, max-w-measure */
+  --spacing-gutter: var(--gutter);
+  --spacing-section: var(--mp-section);
+  --spacing-bar: var(--mp-bar);
+  --spacing-target: var(--mp-target);
+  --container-content: var(--site-max);
+  --container-measure: var(--mp-measure);
+
+  /* rounded-media */
+  --radius-media: var(--mp-radius-media);
+
+  /* ease-interface, ease-entrance; duration-feedback, duration-interface, duration-hero */
+  --ease-interface: var(--rw-ease);
+  --ease-entrance: var(--rw-ease-out);
+  --transition-duration-feedback: var(--rw-dur-1);
+  --transition-duration-interface: var(--rw-dur-3);
+  --transition-duration-hero: var(--mp-duration-hero);
+
+  /* What a bare `transition` utility takes. */
+  --default-transition-duration: var(--rw-dur-1);
+  --default-transition-timing-function: var(--rw-ease);
+}

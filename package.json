@@ -19,6 +19,7 @@
     "dev:worker": "npm run dev -w @platform/worker",
     "build": "npm run build --workspaces --if-present",
     "lint": "eslint . --max-warnings 0",
+    "lint:theme": "node tools/lint-theme.ts",
     "format": "prettier --write . \"!private/**\" \"!gitdir/**\"",
     "format:check": "prettier --check . \"!private/**\" \"!gitdir/**\"",
     "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:root",
@@ -26,7 +27,8 @@
     "test:unit": "vitest run",
     "test:e2e": "npm run build && npm run test -w @platform/e2e",
     "check:deps": "node tools/check-dependencies.ts",
-    "check": "npm run lint && npm run format:check && npm run check:deps && npm run typecheck && npm run test:unit"
+    "check:contrast": "node packages/ui/scripts/check-contrast.ts",
+    "check": "npm run lint && npm run lint:theme && npm run format:check && npm run check:deps && npm run check:contrast && npm run typecheck && npm run test:unit"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
@@ -35,8 +37,10 @@
     "eslint": "^10.15.0",
     "eslint-plugin-astro": "^3.2.1",
     "globals": "^17.14.0",
+    "postcss": "^8.5.33",
     "prettier": "^3.10.1",
     "prettier-plugin-astro": "^1.1.2",
+    "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "typescript-7": "npm:typescript@^7.0.2",
     "typescript-eslint": "^8.74.0",

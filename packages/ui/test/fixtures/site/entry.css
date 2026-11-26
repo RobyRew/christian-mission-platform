@@ -1,0 +1,15 @@
+/* A stand-in for an application's stylesheet: Tailwind, then the theme, as an application imports them. */
+@import 'tailwindcss' source(none);
+@import '@platform/ui/theme.css';
+
+/* Utilities the theme defines. */
+@source inline('bg-ground text-ink-2 border-hair bg-brand text-on-brand outline-focus');
+@source inline('text-display text-scene text-title text-heading text-body text-small');
+@source inline('px-gutter py-section h-bar min-h-target max-w-content max-w-measure p-4 md:px-gutter');
+@source inline('rounded-media rounded-card rounded-ctl shadow-e2 font-sans font-semibold');
+@source inline('max-w-md aspect-video leading-tight tracking-tight');
+@source inline('transition ease-entrance ease-interface duration-feedback duration-interface duration-hero');
+
+/* Utilities the theme has taken out. */
+@source inline('bg-red-500 text-white bg-accent text-on-accent bg-accent-soft');
+@source inline('text-xl rounded-lg shadow-md ease-out animate-spin font-serif blur-sm perspective-near');

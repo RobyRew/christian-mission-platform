@@ -35,8 +35,10 @@ jobs:
       - name: Audit dependencies
         run: npm audit --audit-level=high
       - run: npm run lint
+      - run: npm run lint:theme
       - run: npm run format:check
       - run: npm run check:deps
+      - run: npm run check:contrast
       - run: npm run typecheck
       - run: npm run test:unit
 

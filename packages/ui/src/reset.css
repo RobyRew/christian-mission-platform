@@ -1,0 +1,27 @@
+/**
+ * Takes Tailwind's own colours, type sizes, font families, radii, shadows, easings, animations, blurs and
+ * perspectives out, so that a utility for one of those exists only when the design system or this theme
+ * defines the value (docs/plan/05-design.md §2: only tokens appear in components).
+ *
+ * After this file `bg-red-500`, `text-xl`, `font-serif`, `rounded-lg`, `shadow-md`, `ease-out`,
+ * `animate-spin`, `blur-sm` and `perspective-near` produce nothing. The spacing scale in steps of 4 px, the
+ * breakpoints, the container widths, the aspect ratios, the font weights, the line heights and the letter
+ * spacings stay.
+ *
+ * theme.css imports it before the design system's theme, which then adds its own names to the emptied
+ * groups.
+ */
+@theme {
+  --color-*: initial;
+  --text-*: initial;
+  --font-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+  --ease-*: initial;
+  --animate-*: initial;
+  --blur-*: initial;
+  --perspective-*: initial;
+}

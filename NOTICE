@@ -6,3 +6,9 @@ Original source: https://github.com/RobyRew/christian-mission-platform
 
 If you use or redistribute this software, you must retain this notice
 and give appropriate credit to the original author and project.
+
+This product serves a cut of the Inter typeface
+(https://github.com/rsms/inter) as
+packages/ui/src/fonts/inter-en-ro-es.woff2, under the SIL Open Font License,
+Version 1.1. The font's copyright notice and the licence are in
+packages/ui/src/fonts/inter-LICENSE.txt.

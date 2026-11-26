@@ -1,0 +1,26 @@
+{
+  "name": "@platform/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./theme.css": "./src/theme.css",
+    "./tokens.css": "./src/tokens.css",
+    "./motion": "./src/motion.ts"
+  },
+  "scripts": {
+    "cut:font": "node scripts/cut-font.ts",
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@robyrew/web-config": "github:RobyRew/web-config#v0.5.0-rc.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "inter-ui": "^4.1.1",
+    "postcss": "^8.5.33",
+    "subset-font": "^2.9.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.3.8"
+  }
+}

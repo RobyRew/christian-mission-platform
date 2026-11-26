@@ -38,16 +38,19 @@ alias is removed.
 
 ## Gates on the development machine
 
-`npm run check` runs the first five in order. Each can be run alone.
+`npm run check` runs every command of the table except the last, in the order of its script. Each can be run
+alone.
 
-| Command                | What it checks                                                                                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run lint`         | ESLint with type-aware rules, zero warnings allowed.                                                                                                                            |
-| `npm run format:check` | Prettier. `npm run format` rewrites. The planning set under `docs/plan` keeps its own layout. `private/` and `gitdir/` are left out of the walk itself, not only of the result. |
-| `npm run check:deps`   | Every declared dependency has a row in [dependencies.md](dependencies.md), and every row has a dependency.                                                                      |
-| `npm run typecheck`    | Per project: `astro sync`, TypeScript 7's `tsc`, then `astro check` for the Astro services.                                                                                     |
-| `npm run test:unit`    | Vitest: every `*.test.ts` under `apps`, `packages` and `tools`.                                                                                                                 |
-| `npm run test:e2e`     | Builds the services, starts them, and runs the browser tests in WebKit on a phone viewport.                                                                                     |
+| Command                  | What it checks                                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint`           | ESLint with type-aware rules, zero warnings allowed.                                                                                                                            |
+| `npm run lint:theme`     | No colour or pixel value is written out in a source outside the theme, and every root element declares the light theme. See [The theme](#the-theme).                            |
+| `npm run format:check`   | Prettier. `npm run format` rewrites. The planning set under `docs/plan` keeps its own layout. `private/` and `gitdir/` are left out of the walk itself, not only of the result. |
+| `npm run check:deps`     | Every declared dependency has a row in [dependencies.md](dependencies.md), and every row has a dependency.                                                                      |
+| `npm run check:contrast` | Every listed combination of text and background reaches its contrast, computed from the tokens a page ends up with.                                                             |
+| `npm run typecheck`      | Per project: `astro sync`, TypeScript 7's `tsc`, then `astro check` for the Astro services.                                                                                     |
+| `npm run test:unit`      | Vitest: every `*.test.ts` under `apps`, `packages` and `tools`.                                                                                                                 |
+| `npm run test:e2e`       | Builds the services, starts them, and runs the browser tests in WebKit on a phone viewport.                                                                                     |
 
 A file under `src/pages` of an Astro service is a route, so a service's unit tests live in its `test`
 directory.
@@ -72,6 +75,81 @@ stand-in identity provider on `:4403`, and runs the specs under `tests/e2e/specs
 - **One worker locally.** On the development machine a WebKit instance needed 15 to 25 seconds for its first
   connection to a local server (measured 2026-11-25), so the configuration uses one worker there and a
   60-second test timeout. CI uses Playwright's default.
+
+## The theme
+
+`packages/ui` holds the values every interface takes its look from: the owner's design system with this
+instance's values over it (`plan/05-design.md` §2 and §3). The slice specification
+[slices/P0-06.md](slices/P0-06.md) lists the values.
+
+**Using it.** A service's style sheet imports Tailwind and then the theme, and its root layout declares the
+light theme:
+
+```css
+@import 'tailwindcss';
+@import '@platform/ui/theme.css';
+```
+
+```html
+<html lang="en" data-theme="light"></html>
+```
+
+**The words to build with.**
+
+| For                   | Utilities                                                                                                                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surfaces              | `bg-ground` (the canvas), `bg-ground-2` (bands, wells), `bg-panel` (cards, sheets, fields)                                                                                                                       |
+| Text                  | `text-ink`, `text-ink-2`, `text-ink-3`                                                                                                                                                                           |
+| The main action       | `rw-btn rw-btn--primary rw-btn--lg`: the design system's filled button, which this theme gives the orange, at its large size (52 px). Or `bg-brand` with `text-on-brand`. Once in a view, never as a text colour |
+| Another filled action | `bg-ink` with `text-ground`                                                                                                                                                                                      |
+| Lines                 | `border-hair`, `border-hair-soft`                                                                                                                                                                                |
+| Input controls        | the design system's `rw-field` and `rw-switch`, whose outline and off track this theme draws at 3:1                                                                                                              |
+| States                | `text-ok`, `text-warn`, `text-danger`                                                                                                                                                                            |
+| Type                  | `text-display`, `text-scene`, `text-title`, `text-heading`, `text-body`, `text-small`; `tabular-nums`                                                                                                            |
+| Space                 | the spacing scale (`p-4` is 16 px); `px-gutter`, `py-section`, `h-bar` (the navigation bar), `min-h-target`                                                                                                      |
+| Widths                | `max-w-content` (1200 px); `max-w-measure` on running text (27 em: 50 to 59 characters to a line on average)                                                                                                     |
+| Shape                 | `rounded-ctl`, `rounded-card`, `rounded-media`, `rounded-full` for a pill                                                                                                                                        |
+| Depth                 | `shadow-e1` to `shadow-e4`, under floating elements only                                                                                                                                                         |
+| Motion                | `ease-interface`, `ease-entrance`; `duration-feedback`, `duration-interface`, `duration-hero`                                                                                                                    |
+| Focus                 | `outline-focus`                                                                                                                                                                                                  |
+
+No utility is called `accent`: the plan gives that name to the orange and the design system to the colour
+of active things, which in this theme is ink _(P-31)_. Tailwind's own colours, type sizes, font families,
+radii, shadows, easings, animations, blurs and perspectives are taken out, so `bg-red-500` or `text-xl`
+produce nothing; its spacing scale, breakpoints, container widths and aspect ratios stay _(P-32)_.
+
+A script takes the motion values from `@platform/ui/motion`: a curve as its four numbers, a time in seconds,
+each in the designed form and in the form for a visitor who asked for less motion.
+
+**The lint rule.** `npm run lint:theme` rejects a colour or a pixel value written out in any source file
+under `apps` or `packages`, tests left out. The values live in `packages/ui/src/tokens.css`. A style sheet —
+a `.css` file, a `<style>` element, a `style` attribute — is parsed, so a value is found in any property
+and any layout; markup, class names and scripts are read as text. Where a value has to be written out — an
+email, a setting the identity provider takes as a hex colour — a comment gives the reason. A marker without
+a reason is itself reported, and so is an end without a start:
+
+```css
+width: 37.5rem; /* theme-lint-allow: <reason>, for this line */
+```
+
+```ts
+// theme-lint-allow: <reason>, for the next line, when the comment is alone on its line
+// theme-lint-allow-start: <reason>, for every line up to and including the end marker
+// theme-lint-allow-end
+```
+
+In markup and scripts the rule takes `#` and three, four, six or eight of 0-9 and a-f for a colour, so a
+comment such as "see #123" is reported: reword it. It does not find a colour name in a script unless the
+name is the value of a property of colour (`color: 'red'`) or stands in the brackets of a Tailwind class.
+
+**The contrast check.** `npm run check:contrast` prints the ratio of every combination in
+`packages/ui/src/contrast-pairs.ts`. A component that puts a text colour on a background not listed there
+adds the combination to the list in the same change.
+
+**The served font.** `npm run cut:font -w @platform/ui` writes `packages/ui/src/fonts/inter-en-ro-es.woff2`
+from the `inter-ui` package. The characters and the layout features it keeps are listed in
+`packages/ui/scripts/cut-font.ts`. A test cuts the font again and compares the bytes, so after a change to
+the list, or an update of `inter-ui` or `subset-font`, the script is run and the file committed with it.
 
 ## Services and their images
 
