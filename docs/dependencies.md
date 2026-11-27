@@ -35,6 +35,8 @@ Adding a dependency means adding its row in the same change. Removing the last u
 | `prettier`              | root                                                             | The formatter.                                                                                                                                                                                                                          |
 | `prettier-plugin-astro` | root                                                             | Formats `.astro` files.                                                                                                                                                                                                                 |
 | `vitest`                | root                                                             | The unit-test runner.                                                                                                                                                                                                                   |
+| `pg`                    | `packages/db`                                                    | The PostgreSQL driver: the migration runner, the tools of the local database and the integration tests connect through it (P-46).                                                                                                       |
+| `@types/pg`             | `packages/db`                                                    | The types of `pg`, which ships none.                                                                                                                                                                                                    |
 
 ## Data files
 

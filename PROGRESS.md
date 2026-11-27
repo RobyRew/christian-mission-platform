@@ -13,7 +13,7 @@ not be run is recorded as not run, with the reason.
 | Slice                       | Status  | Built by                                | Commit                          | Notes                                                                                                                                                                                                                                                               |
 | --------------------------- | ------- | --------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P0-01 Scaffold              | done    | orchestrator                            | `51a9ad9`                       | Spec: [docs/slices/P0-01.md](docs/slices/P0-01.md)                                                                                                                                                                                                                  |
-| P0-03a Local database       | blocked |                                         |                                 | I-17: may PostgreSQL be installed with Homebrew?                                                                                                                                                                                                                    |
+| P0-03a Local database       | review  | orchestrator, tester                    | (next commit)                   | Spec: [docs/slices/P0-03a.md](docs/slices/P0-03a.md). I-17 answered on 2026-11-28. Gate 7 is still to run                                                                                                                                                           |
 | P0-02a Schema base          | todo    |                                         |                                 | Needs P0-03a                                                                                                                                                                                                                                                        |
 | P0-03b Seed and CI database | todo    |                                         |                                 | Needs P0-02a                                                                                                                                                                                                                                                        |
 | P0-02b Permissions          | todo    |                                         |                                 | Needs P0-02a                                                                                                                                                                                                                                                        |
@@ -40,7 +40,7 @@ not be run is recorded as not run, with the reason.
 | P1-07 About, Mission, Rules & preparation, Get involved, legal | todo   |                               |                                            | Needs P1-04, P1-05                                                                                                                                                                                                                                                                                                |
 | P1-08 Public resources and their admin                         | todo   |                               |                                            | Needs P1-01, P1-03                                                                                                                                                                                                                                                                                                |
 | P1-09 Contact page, form and inbox                             | todo   |                               |                                            | Needs P1-05, P0-08, P1-02                                                                                                                                                                                                                                                                                         |
-| P1-10 Donate and its counter                                   | doing  | builder, tester, orchestrator | (next commit)                              | Spec: [docs/slices/P1-10.md](docs/slices/P1-10.md). Part 1, the donate action in the frame, is built. Part 2 waits: the counter for P0-02b and a way to derive a country, the donate section for P1-04, P1-06 and P1-07, `form-action` for P0-10                                                                  |
+| P1-10 Donate and its counter                                   | doing  | builder, tester, orchestrator | `53efba4`                                  | Spec: [docs/slices/P1-10.md](docs/slices/P1-10.md). Part 1, the donate action in the frame, is built. Part 2 waits: the counter for P0-02b and a way to derive a country, the donate section for P1-04, P1-06 and P1-07, `form-action` for P0-10                                                                  |
 | P1-11 Form engine and builder                                  | todo   |                               |                                            | Needs P0-02a                                                                                                                                                                                                                                                                                                      |
 | P1-12 Apply                                                    | todo   |                               |                                            | Needs P1-11, P1-01, P0-05, P0-08, P0-10                                                                                                                                                                                                                                                                           |
 | P1-13 Staff applications                                       | todo   |                               |                                            | Needs P1-12, P1-02                                                                                                                                                                                                                                                                                                |
@@ -305,3 +305,26 @@ Part 1. Gates 3, 4 and 9 of `08-phases.md` do not apply: no route with a guard, 
 - Not run: the form against the provider. The tests stop the request before it leaves the machine; that the
   provider accepts this form for this button is read from the present site, which carries it
 - Not yet run: the image build, the vulnerability scan and the Chromium run (CI-only; nothing is pushed)
+
+### P0-03a Local database
+
+Gates 3 to 6, 8 and 9 of `08-phases.md` do not apply: the slice adds no route, no text, no page and no list
+view.
+
+- 2026-11-28 · `brew install postgresql@19` · exit 0 · PostgreSQL 19.0
+- 2026-11-28 · `npm run db:setup` from nothing · exit 0 · a cluster at
+  `/opt/homebrew/var/mission-platform-postgres`, the server on `127.0.0.1:5440`, the role `migrator` (it may
+  log in and nothing more) and the database `platform` that it owns (UTF-8, the built-in `C.UTF-8` locale)
+- 2026-11-28 · `npm run check`, which now ends with the integration tests · exit 0 · 556 unit tests in 33
+  files; 12 integration tests in 2 files against the local server
+- 2026-11-28 · `npm run build` · exit 0
+- 2026-11-28 · `npm audit --audit-level=high` · exit 0 · 0 vulnerabilities reported
+- 2026-11-28 · `node --env-file=.env packages/db/src/cli.ts migrate` · exit 0; without the address · exit 1;
+  with an unknown command · exit 2
+- 2026-11-28 · the tests were written from the acceptance list by a tester that did not see the
+  implementation. Two were changed afterwards: the attributes of `migrator`, after the role lost the right
+  to create roles (P-47), and an address without a host, which is compared as text because the URL standard
+  does not read it
+- Not yet run: gate 7
+- Not run: the runner bundled into an image, and the bootstrap on a server (P0-07); the PostgreSQL service
+  in CI (P0-03b)

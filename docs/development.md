@@ -41,16 +41,17 @@ alias is removed.
 `npm run check` runs every command of the table except the last, in the order of its script. Each can be run
 alone.
 
-| Command                  | What it checks                                                                                                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run lint`           | ESLint with type-aware rules, zero warnings allowed.                                                                                                                            |
-| `npm run lint:theme`     | No colour or pixel value is written out in a source outside the theme, and every root element declares the light theme. See [The theme](#the-theme).                            |
-| `npm run format:check`   | Prettier. `npm run format` rewrites. The planning set under `docs/plan` keeps its own layout. `private/` and `gitdir/` are left out of the walk itself, not only of the result. |
-| `npm run check:deps`     | Every declared dependency has a row in [dependencies.md](dependencies.md), and every row has a dependency.                                                                      |
-| `npm run check:contrast` | Every listed combination of text and background reaches its contrast, computed from the tokens a page ends up with.                                                             |
-| `npm run typecheck`      | Per project: `astro sync`, TypeScript 7's `tsc`, then `astro check` for the Astro services.                                                                                     |
-| `npm run test:unit`      | Vitest: every `*.test.ts` under `apps`, `packages` and `tools`.                                                                                                                 |
-| `npm run test:e2e`       | Builds the services, starts them, and runs the browser tests in WebKit on a phone viewport.                                                                                     |
+| Command                    | What it checks                                                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint`             | ESLint with type-aware rules, zero warnings allowed.                                                                                                                            |
+| `npm run lint:theme`       | No colour or pixel value is written out in a source outside the theme, and every root element declares the light theme. See [The theme](#the-theme).                            |
+| `npm run format:check`     | Prettier. `npm run format` rewrites. The planning set under `docs/plan` keeps its own layout. `private/` and `gitdir/` are left out of the walk itself, not only of the result. |
+| `npm run check:deps`       | Every declared dependency has a row in [dependencies.md](dependencies.md), and every row has a dependency.                                                                      |
+| `npm run check:contrast`   | Every listed combination of text and background reaches its contrast, computed from the tokens a page ends up with.                                                             |
+| `npm run typecheck`        | Per project: `astro sync`, TypeScript 7's `tsc`, then `astro check` for the Astro services.                                                                                     |
+| `npm run test:unit`        | Vitest: every `*.test.ts` under `apps`, `packages` and `tools`, the integration tests aside.                                                                                    |
+| `npm run test:integration` | Vitest: every `*.integration.test.ts`, against the local PostgreSQL. See [The local database](#the-local-database).                                                             |
+| `npm run test:e2e`         | Builds the services, starts them, and runs the browser tests in WebKit on a phone viewport.                                                                                     |
 
 A file under `src/pages` of an Astro service is a route, so a service's unit tests live in its `test`
 directory.
@@ -214,6 +215,36 @@ import Site from '../layouts/Site.astro';
 To look at it: `npm run build -w @platform/web`, then from `apps/web`
 `WEB_ORIGIN=http://127.0.0.1:4321 ORG_NAME="Example Missions" WEB_PREVIEW=on node .` and open
 `http://127.0.0.1:4321/preview/shell`.
+
+## The local database
+
+The platform's database is PostgreSQL 19 ([slices/P0-03a.md](slices/P0-03a.md)). On a development machine
+the repository keeps a cluster of its own, apart from any other PostgreSQL on the machine: on the loopback
+address, port 5440, with its data outside the synced documents folder. Install PostgreSQL once
+(`brew install postgresql@19`), then:
+
+| Command                    | What it does                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `npm run db:setup`         | From nothing to a prepared database: `init`, `start`, `bootstrap`, `migrate`.                       |
+| `npm run db:start`         | Starts the server. It is not started at login.                                                      |
+| `npm run db:stop`          | Stops it.                                                                                           |
+| `npm run db:status`        | Says whether it runs, where its data is and on which port.                                          |
+| `npm run db:migrate`       | Applies the migrations that are not applied yet.                                                    |
+| `npm run db:reset`         | Drops the database, creates it again and migrates. Only on this machine.                            |
+| `npm run test:integration` | Runs the tests that need the database (`*.integration.test.ts`), each file in databases of its own. |
+
+`db:init` writes the addresses into `.env` (ignored by git, readable by its owner only) with a generated
+password; `PLATFORM_PGDATA`, `PLATFORM_PGBIN` and `PLATFORM_PGPORT` move the data, the programs and the port.
+
+- **Migrations** are SQL files in `packages/db/migrations`, named `NNNN_<name>.sql` and numbered without a
+  gap. The runner (`packages/db/src/migrate.ts`) applies each once, in a transaction of its own, and records
+  it in the table `schema_migration`. An applied file is never changed: a change is a new file. The runner
+  stops when the ledger and the directory disagree.
+- **Who creates what.** The bootstrap, run with the cluster's superuser, creates the roles and the
+  database; everything inside the database is a migration, run as `migrator`.
+- **A test that needs the database** is named `*.integration.test.ts` and takes its database from
+  `packages/db/test/support/database.ts`. `npm run check` runs these tests after the unit tests, so the
+  server has to be running: `npm run db:start`.
 
 ## Services and their images
 

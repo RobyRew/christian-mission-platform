@@ -25,10 +25,19 @@
     "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:root",
     "typecheck:root": "node node_modules/typescript-7/bin/tsc -p tsconfig.json",
     "test:unit": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "npm run build && npm run test -w @platform/e2e",
     "check:deps": "node tools/check-dependencies.ts",
     "check:contrast": "node packages/ui/scripts/check-contrast.ts",
-    "check": "npm run lint && npm run lint:theme && npm run format:check && npm run check:deps && npm run check:contrast && npm run typecheck && npm run test:unit"
+    "check": "npm run lint && npm run lint:theme && npm run format:check && npm run check:deps && npm run check:contrast && npm run typecheck && npm run test:unit && npm run test:integration",
+    "db:setup": "node tools/db/local.ts setup",
+    "db:init": "node tools/db/local.ts init",
+    "db:start": "node tools/db/local.ts start",
+    "db:stop": "node tools/db/local.ts stop",
+    "db:status": "node tools/db/local.ts status",
+    "db:bootstrap": "node tools/db/local.ts bootstrap",
+    "db:migrate": "node tools/db/local.ts migrate",
+    "db:reset": "node tools/db/local.ts reset"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

@@ -1,0 +1,197 @@
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, test } from 'vitest';
+import { isLocalAddress, mergeEnv, reset, withDatabase, writeEnvFile } from './local.ts';
+
+const directories: string[] = [];
+
+function scratchDirectory(): string {
+  const directory = mkdtempSync(join(tmpdir(), 'local-env-'));
+  directories.push(directory);
+  return directory;
+}
+
+function linesOf(text: string): string[] {
+  return text.split('\n').filter((line) => line !== '');
+}
+
+function namesOf(text: string): string[] {
+  return linesOf(text)
+    .filter((line) => !line.startsWith('#') && line.includes('='))
+    .map((line) => line.slice(0, line.indexOf('=')));
+}
+
+afterEach(() => {
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+describe('the .env writer', () => {
+  test('adds the entries that are missing at the end, one NAME=value per line', () => {
+    const existing = 'A=1\nB=2\n';
+
+    const merged = mergeEnv(existing, { C: '3', D: 'four=4' });
+
+    expect(merged.startsWith(existing)).toBe(true);
+    expect(linesOf(merged)).toEqual(['A=1', 'B=2', 'C=3', 'D=four=4']);
+  });
+
+  test('keeps the lines that are there, comments and order too', () => {
+    const existing = '# the database\nZ=last-name-first\n\n# a note\nA=1\n  # indented note\nM=3\n';
+
+    const merged = mergeEnv(existing, { N: '4' });
+
+    expect(merged.startsWith(existing)).toBe(true);
+    expect(merged.slice(existing.length)).toBe('N=4\n');
+  });
+
+  test('writes no entry twice and leaves the value that is there', () => {
+    const existing = 'A=1\nB=kept\n';
+
+    const merged = mergeEnv(existing, { A: 'other', B: 'changed', C: '3' });
+
+    expect(merged.startsWith(existing)).toBe(true);
+    expect(namesOf(merged)).toEqual(['A', 'B', 'C']);
+    expect(merged).not.toContain('other');
+    expect(merged).not.toContain('changed');
+    expect(mergeEnv(merged, { A: 'other', B: 'changed', C: 'again' })).toBe(merged);
+  });
+
+  test('puts an entry on its own line after a text that does not end with a newline', () => {
+    const merged = mergeEnv('A=1', { B: '2' });
+
+    expect(linesOf(merged)).toEqual(['A=1', 'B=2']);
+  });
+
+  test('starts a file from the entries when nothing is there', () => {
+    const merged = mergeEnv('', { A: '1', B: '2' });
+
+    expect(linesOf(merged)).toEqual(['A=1', 'B=2']);
+  });
+
+  test('creates the file readable by its owner only', () => {
+    const path = join(scratchDirectory(), '.env');
+
+    writeEnvFile(path, { A: '1', B: '2' });
+
+    expect(readFileSync(path, 'utf8')).toBe(mergeEnv('', { A: '1', B: '2' }));
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  test('merges into a file that is there, keeps its lines and narrows its mode to the owner', () => {
+    const path = join(scratchDirectory(), '.env');
+    const existing = '# local settings\nB=2\nA=1\n';
+    writeFileSync(path, existing);
+    chmodSync(path, 0o644);
+
+    writeEnvFile(path, { A: 'other', C: '3' });
+
+    const text = readFileSync(path, 'utf8');
+    expect(text.startsWith(existing)).toBe(true);
+    expect(namesOf(text)).toEqual(['B', 'A', 'C']);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  test('writes no entry twice when it runs again', () => {
+    const path = join(scratchDirectory(), '.env');
+
+    writeEnvFile(path, { A: '1', B: '2' });
+    const once = readFileSync(path, 'utf8');
+    writeEnvFile(path, { A: '1', B: '2', C: '3' });
+    writeEnvFile(path, { A: '1', B: '2', C: '3' });
+
+    const text = readFileSync(path, 'utf8');
+    expect(text.startsWith(once)).toBe(true);
+    expect(namesOf(text)).toEqual(['A', 'B', 'C']);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe('the address of a database', () => {
+  test('is derived from another address by replacing the database name and nothing else', () => {
+    const address =
+      'postgres://migrator:p%40ss%2Fword@127.0.0.1:5440/platform?sslmode=disable&application_name=tools';
+
+    const derived = withDatabase(address, 'test_other');
+
+    expect(derived).toBe(
+      'postgres://migrator:p%40ss%2Fword@127.0.0.1:5440/test_other?sslmode=disable&application_name=tools',
+    );
+    const before = new URL(address);
+    const after = new URL(derived);
+    expect(after.pathname).toBe('/test_other');
+    expect(after.username).toBe(before.username);
+    expect(after.password).toBe(before.password);
+    expect(after.host).toBe(before.host);
+    expect(after.search).toBe(before.search);
+  });
+
+  test('keeps the socket directory of an address that names one', () => {
+    const address = 'postgres://postgres@/postgres?host=/tmp/mission-pg';
+
+    const derived = withDatabase(address, 'test_other');
+
+    // An address without a host is not one the URL standard reads, so the text itself is compared.
+    expect(derived).toBe('postgres://postgres@/test_other?host=/tmp/mission-pg');
+  });
+
+  test('gives back the original address when the name is put back', () => {
+    const address = 'postgres://migrator:secret@localhost:5440/platform';
+
+    expect(withDatabase(withDatabase(address, 'test_other'), 'platform')).toBe(address);
+  });
+});
+
+describe('isLocalAddress', () => {
+  test.each([
+    'postgres://migrator:pw@127.0.0.1:5440/platform',
+    'postgres://migrator:pw@[::1]:5440/platform',
+    'postgres://migrator:pw@localhost:5440/platform',
+    'postgres://migrator:pw@localhost/platform',
+    'postgres://postgres@/postgres?host=/tmp/mission-pg',
+    'postgres://postgres@localhost/postgres?host=/opt/homebrew/var/mission-platform-postgres',
+  ])('takes %s for local', (address) => {
+    expect(isLocalAddress(address)).toBe(true);
+  });
+
+  test.each([
+    'postgres://migrator:pw@db.example.com:5432/platform',
+    'postgres://migrator:pw@10.0.0.5:5432/platform',
+    'postgres://migrator:pw@192.168.1.20:5440/platform',
+    'postgres://migrator:pw@localhost.example.com:5440/platform',
+    'postgres://migrator:pw@127.0.0.1.example.com:5440/platform',
+    'postgres://migrator:pw@0.0.0.0:5440/platform',
+    'postgres://migrator:pw@db.example.com/platform?host=remote.example.com',
+  ])('takes %s for not local', (address) => {
+    expect(isLocalAddress(address)).toBe(false);
+  });
+});
+
+describe('reset', () => {
+  test.each([
+    'postgres://migrator:pw@db.example.com:5432/platform',
+    'postgres://migrator:pw@10.0.0.5:5432/platform',
+    'postgres://migrator:pw@localhost.example.com:5440/platform',
+  ])(
+    'refuses an address whose host is not the loopback address or a socket: %s',
+    async (migratorUrl) => {
+      // The superuser address points at a port nothing listens on, so a reset that went on would fail
+      // with a connection error instead of the refusal.
+      const outcome = await reset({
+        adminUrl: 'postgres://postgres@127.0.0.1:1/postgres',
+        migratorUrl,
+        migrations: [],
+      }).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+
+      expect(outcome).toBeInstanceOf(Error);
+      const message = (outcome as Error).message;
+      expect(message).not.toMatch(/ECONNREFUSED/);
+      expect(message).not.toContain('pw@');
+    },
+  );
+});
