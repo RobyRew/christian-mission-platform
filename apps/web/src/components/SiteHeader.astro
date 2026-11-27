@@ -2,10 +2,16 @@
 /**
  * The navigation bar and its menu (docs/plan/05-design.md §5, row 0).
  *
- * On a wide screen: the wordmark, at most four links, donate as a quiet link, the language switch and the
- * apply pill. On a phone: the wordmark, the apply pill and a menu button that opens a sheet with every
- * link, donate and the languages. The bar is clear at the top of a page and takes the glass material once
- * the page has scrolled: the dense glass, because photographs pass under it.
+ * On a wide screen: the wordmark, at most four links, donate as a quiet link, the language switch and, last,
+ * the apply pill. On a phone: the wordmark, the apply pill and a menu button that opens a sheet with the
+ * pages of the site, donate and the languages. The bar is clear at the top of a page and takes the glass
+ * material once the page has scrolled: the dense glass, because photographs pass under it.
+ *
+ * The apply pill is hidden while the page shows an apply action of its own (the `pill-hidden` variant of
+ * src/styles/site.css, and the rules beside it for the time before this script has looked). It keeps its
+ * width in the bar meanwhile, so the wordmark and the links beside it never reflow; on a wide screen it
+ * stands before the links then, and they end on the edge of the bar. A wordmark too long for its line runs
+ * onto a second.
  */
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
@@ -17,31 +23,36 @@ import LanguageSwitch from './LanguageSwitch.astro';
 
 interface Props {
   navigation: Navigation;
-  /** Where the apply action leads, when registration is open. */
+  organisation: string;
+  /** Where the apply action leads, while registration is open. */
   apply?: string | undefined;
   /** Where the donate action leads. */
   donate?: string | undefined;
 }
 
-const { navigation, apply, donate } = Astro.props;
-const { locale, settings } = Astro.locals;
-const t = translator(locale);
-const here = Astro.url.pathname;
+const { navigation, organisation, apply, donate } = Astro.props;
+const t = translator(Astro.locals.locale);
+const here = Astro.locals.path;
 const MENU = 'site-menu';
+// Without a page and without donate the menu would hold the languages alone, which the footer shows.
+const hasMenu = navigation.site.length > 0 || donate !== undefined;
+const quiet =
+  'inline-flex min-h-target items-center rounded-full px-3 text-small font-semibold whitespace-nowrap text-ink-2 no-underline hover:text-ink';
 ---
 
 <header class="group sticky top-0 z-40 pt-[env(safe-area-inset-top)]" data-site-bar>
   <div
-    class="rw-glass rw-glass--dense pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-interface ease-interface [--r:0] group-data-scrolled:opacity-100"
+    class="rw-glass rw-glass--dense pointer-events-none absolute inset-0 border-b border-hair opacity-0 shadow-e1 transition-opacity duration-interface ease-interface [--r:0] group-data-scrolled:opacity-100 after:hidden"
     aria-hidden="true"
   ></div>
-  <div class="frame relative flex h-bar items-center gap-2">
+  <div class="frame relative flex min-h-bar items-center gap-2">
     <a
       href="/"
-      class="inline-flex min-h-target items-center text-body font-bold tracking-tight whitespace-nowrap text-ink no-underline"
-      aria-label={t('shell.home', { organisation: settings.organisation })}
+      class="inline-flex min-h-target min-w-0 items-center py-2 text-body leading-tight font-bold tracking-tight text-balance text-ink no-underline"
+      aria-label={t('shell.home', { organisation })}
+      data-wordmark
     >
-      {settings.organisation}
+      {organisation}
     </a>
 
     {navigation.bar.length > 0 && (
@@ -50,7 +61,7 @@ const MENU = 'site-menu';
           <a
             href={page.path}
             aria-current={page.path === here ? 'page' : undefined}
-            class="inline-flex min-h-target items-center rounded-full px-3 text-small font-semibold whitespace-nowrap text-ink-2 no-underline hover:text-ink aria-[current=page]:text-ink"
+            class:list={[quiet, 'aria-[current=page]:text-ink']}
           >
             {t(page.name)}
           </a>
@@ -58,51 +69,64 @@ const MENU = 'site-menu';
       </nav>
     )}
 
-    <div class="ms-auto flex items-center gap-1">
+    <div class="ms-auto flex flex-none items-center gap-1">
+      {/*
+        The last control of the bar ends on the edge by what is drawn of it: these move out by the padding
+        of the language switch and by the margin its chevron keeps inside its own box, while no pill stands
+        after them.
+      */}
+      <div
+        class:list={[
+          'hidden items-center gap-1 lg:flex',
+          apply ? 'pill-hidden:translate-x-[0.9375rem]' : 'translate-x-[0.9375rem]',
+        ]}
+        data-bar-links
+      >
+        {donate && (
+          <a href={donate} class={quiet}>
+            {t('shell.donate')}
+          </a>
+        )}
+        <LanguageSwitch form="menu" />
+      </div>
       {apply && (
         <Button
           href={apply}
           size="small"
-          class="transition-opacity duration-interface ease-interface data-hidden:invisible data-hidden:opacity-0"
+          class="transition-[opacity,visibility] duration-interface ease-interface pill-hidden:invisible pill-hidden:-order-1 pill-hidden:opacity-0 pill-hidden:transition-none lg:delay-(--rw-dur-1)"
           data-bar-apply
         >
           {t('shell.apply')}
         </Button>
       )}
-      {donate && (
-        <a
-          href={donate}
-          class="hidden min-h-target items-center rounded-full px-3 text-small font-semibold whitespace-nowrap text-ink-2 no-underline hover:text-ink lg:inline-flex"
+      {/* On a phone the menu icon is last: out by the button's padding and by the margin inside the icon. */}
+      {hasMenu && (
+        <button
+          type="button"
+          class="-me-[0.9125rem] inline-flex min-h-target min-w-target cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-small font-semibold text-ink sm:-me-3 lg:hidden"
+          commandfor={MENU}
+          command="show-modal"
+          aria-haspopup="dialog"
+          aria-controls={MENU}
+          aria-expanded="false"
+          data-menu-button
         >
-          {t('shell.donate')}
-        </a>
+          <Icon name="menu" size={20} />
+          <span class="sr-only sm:not-sr-only">{t('shell.menu')}</span>
+        </button>
       )}
-      <LanguageSwitch form="menu" class="hidden lg:block" />
-      <button
-        type="button"
-        class="inline-flex min-h-target min-w-target cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-small font-semibold text-ink lg:hidden"
-        commandfor={MENU}
-        command="show-modal"
-        aria-haspopup="dialog"
-        aria-controls={MENU}
-        aria-expanded="false"
-        data-menu-button
-      >
-        <Icon name="menu" size={20} />
-        <span class="sr-only sm:not-sr-only">{t('shell.menu')}</span>
-      </button>
     </div>
   </div>
 </header>
 
-<GlassSheet
-  modal
-  id={MENU}
-  title={t('shell.menu')}
-  labels={{ close: t('shell.close') }}
-  class="rw-glass--dense"
->
-  {(navigation.site.length > 0 || donate) && (
+{hasMenu && (
+  <GlassSheet
+    modal
+    id={MENU}
+    title={t('shell.menu')}
+    labels={{ close: t('shell.close') }}
+    class="rw-glass--dense"
+  >
     <nav aria-label={t('shell.main')} class="grid">
       {navigation.site.map((page) => (
         <a
@@ -122,16 +146,19 @@ const MENU = 'site-menu';
         </a>
       )}
     </nav>
-  )}
-  <LanguageSwitch form="pills" class="mt-6" />
-</GlassSheet>
+    <LanguageSwitch form="pills" class="mt-6" />
+  </GlassSheet>
+)}
 
 <script>
   /**
-   * The bar's three behaviours. Without this script the bar stays clear, the apply pill stays in view and
-   * the menu button still opens the sheet where the browser knows the command attribute.
+   * The bar's behaviours. Without this script the bar stays clear, the apply pill stays in view and the
+   * menu button still opens the sheet where the browser knows the command attribute.
    */
+  import { cubicBezier, EASE_INTERFACE, MOTION, REDUCED_MOTION_QUERY } from '@platform/ui/motion';
+
   const bar = document.querySelector<HTMLElement>('[data-site-bar]');
+  const links = document.querySelector<HTMLElement>('[data-bar-links]');
   const pill = document.querySelector<HTMLElement>('[data-bar-apply]');
   const anchor = document.querySelector('[data-apply-anchor]');
   const button = document.querySelector<HTMLElement>('[data-menu-button]');
@@ -146,12 +173,26 @@ const MENU = 'site-menu';
     mark();
   }
 
-  // The pill of the bar is hidden while the page's own apply action is on screen.
-  if (pill && anchor && 'IntersectionObserver' in window) {
+  // The pill of the bar is hidden while the page's own apply action is on screen. Where each thing stands
+  // in either state is the style sheet's doing, also before this has run; what is added here is the travel
+  // of the links from one place to the other, which a visitor who asked for less motion does not get.
+  if (bar && pill && anchor && 'IntersectionObserver' in window) {
+    let looked = false;
+    let travel: Animation | undefined;
     new IntersectionObserver((entries) => {
-      const onScreen = entries.some((entry) => entry.isIntersecting);
-      pill.toggleAttribute('data-hidden', onScreen);
-      pill.inert = onScreen;
+      const onScreen = entries.at(-1)?.isIntersecting ?? false;
+      const from = links?.getBoundingClientRect().left ?? 0;
+      travel?.cancel();
+      bar.toggleAttribute('data-pill-hidden', onScreen);
+      bar.setAttribute('data-pill-ready', '');
+      const moved = from - (links?.getBoundingClientRect().left ?? 0);
+      if (links && looked && moved !== 0 && !window.matchMedia(REDUCED_MOTION_QUERY).matches) {
+        travel = links.animate(
+          [{ transform: `translateX(${String(moved)}px)` }, { transform: 'none' }],
+          { duration: MOTION.interface * 1000, easing: cubicBezier(EASE_INTERFACE) },
+        );
+      }
+      looked = true;
     }).observe(anchor);
   }
 

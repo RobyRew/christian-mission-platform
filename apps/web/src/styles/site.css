@@ -18,3 +18,40 @@
   padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
   padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
 }
+
+/*
+ * `pill-hidden:` styles the bar while its apply pill is hidden, which is while the page shows an apply
+ * action of its own (src/components/SiteHeader.astro). The bar's script marks the bar.
+ */
+@custom-variant pill-hidden ([data-site-bar][data-pill-hidden] &);
+
+/*
+ * Before that script has looked, a page that holds such an action starts with the pill hidden, since the
+ * action is in the first screen: the pill does not show and then leave while a page loads. The hidden state
+ * is the first frame of an animation that waits four seconds and has no length; what it leaves behind is the
+ * bar as it is drawn without it, the pill in view. So a page whose script never marks the bar gets its pill
+ * after the wait, and where scripts are off the rule does not apply at all.
+ */
+@media (scripting: enabled) {
+  html:has([data-apply-anchor]) [data-site-bar]:not([data-pill-ready]) [data-bar-apply] {
+    animation: bar-pill-wait 0s 4s both;
+  }
+  html:has([data-apply-anchor]) [data-site-bar]:not([data-pill-ready]) [data-bar-links] {
+    animation: bar-links-wait 0s 4s both;
+  }
+}
+
+/* The pill as `pill-hidden:` draws it, and the links as it places them (SiteHeader.astro). */
+@keyframes bar-pill-wait {
+  from {
+    visibility: hidden;
+    opacity: 0;
+    order: -1;
+  }
+}
+
+@keyframes bar-links-wait {
+  from {
+    translate: 0.9375rem 0;
+  }
+}

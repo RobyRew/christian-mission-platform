@@ -2,15 +2,29 @@
 /**
  * The frame with every entry of the navigation, an apply and a donate action, and enough text to scroll:
  * what the browser tests and the design review look at before the pages of the site exist
- * (docs/slices/P1-05.md). It is answered only when the setting WEB_PREVIEW is on (src/middleware.ts). Its
- * text is invented, in English only, and is not part of the site.
+ * (docs/slices/P1-05.md). With `?long` the wordmark is a long name, to see what the bar does with one.
+ *
+ * It is answered only on a deployment started with WEB_PREVIEW=on. On any other this address is answered
+ * like one without a page. Its text is invented, in English only, and is not part of the site.
  */
+import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
+import ErrorMessage from '../../components/ErrorMessage.astro';
 import Site from '../../layouts/Site.astro';
-import { LAUNCH_PAGES, navigation } from '../../navigation.ts';
+import { PREVIEW_FRAME } from '../../preview.ts';
 
-const everyPage = navigation(new Set(LAUNCH_PAGES.map(({ path }) => path)));
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const answered = settings.preview;
+if (!answered) {
+  Astro.response.status = 404;
+  Astro.response.statusText = 'Not Found';
+}
+
+const organisation = Astro.url.searchParams.has('long')
+  ? 'Harvest Road Mission to the Children of the Valley'
+  : undefined;
 const sections = [
   {
     id: 'apply',
@@ -30,38 +44,42 @@ const sections = [
 ];
 ---
 
-<Site
-  title="The frame"
-  description="A page for looking at the navigation, the footer and the type of the site."
-  apply="#apply"
-  donate="#donate"
-  navigation={everyPage}
->
-  <section class="frame pt-12">
-    <p class="text-small font-semibold text-ink-2">Harvest Road · Summer</p>
-    <h1 class="mt-2 max-w-[16ch] text-display">A page to look at the frame.</h1>
-    <p class="mt-4 max-w-measure text-ink-2">
-      The bar is clear here and takes the glass once the page has scrolled. The apply action of the
-      bar appears when this one has left the screen.
-    </p>
-    <div class="mt-8 flex flex-wrap items-center gap-4">
-      <Button href="#apply" data-apply-anchor>
-        Apply
-      </Button>
-      <Button variant="secondary" href="#donate">
-        Donate
-      </Button>
-      <Button variant="quiet" href="#more">
-        Read more
-      </Button>
-    </div>
-  </section>
-
-  {sections.map(({ id, title, text }) => (
-    <section id={id} class="frame scroll-mt-bar pt-section">
-      <h2 class="text-title">{title}</h2>
-      <p class="mt-4 max-w-measure text-ink-2">{text}</p>
-      <p class="mt-4 max-w-measure text-ink-2">{text}</p>
+{answered ? (
+  <Site
+    title="The frame"
+    description="A page for looking at the navigation, the footer and the type of the site."
+    preview={{ ...PREVIEW_FRAME, apply: '#apply', donate: '#donate', organisation }}
+  >
+    <section class="frame pt-12">
+      <p class="text-small font-semibold text-ink-2">Harvest Road · Summer</p>
+      <h1 class="mt-2 max-w-[16ch] text-display">A page to look at the frame.</h1>
+      <p class="mt-4 max-w-measure text-ink-2">
+        The bar is clear here and takes the glass once the page has scrolled. The apply action of
+        the bar appears when this one has left the screen.
+      </p>
+      <div class="mt-8 flex flex-wrap items-center gap-4">
+        <Button href="#apply" data-apply-anchor>
+          Apply
+        </Button>
+        <Button variant="secondary" href="#donate">
+          Donate
+        </Button>
+        <Button variant="quiet" href="#more">
+          Read more
+        </Button>
+      </div>
     </section>
-  ))}
-</Site>
+
+    {sections.map(({ id, title, text }) => (
+      <section id={id} class="frame scroll-mt-bar pt-section">
+        <h2 class="text-title">{title}</h2>
+        <p class="mt-4 max-w-measure text-ink-2">{text}</p>
+        <p class="mt-4 max-w-measure text-ink-2">{text}</p>
+      </section>
+    ))}
+  </Site>
+) : (
+  <Site title={t('error.notFound.title')} error>
+    <ErrorMessage kind="notFound" />
+  </Site>
+)}

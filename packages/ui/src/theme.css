@@ -76,3 +76,15 @@
   --default-transition-duration: var(--rw-dur-1);
   --default-transition-timing-function: var(--rw-ease);
 }
+
+/*
+ * One focus ring for everything a keyboard reaches. The design system's controls draw it with these tokens
+ * themselves; a plain link or button outside them would get the browser's own ring, a light blue that
+ * measures about 2:1 on the canvas.
+ */
+@layer base {
+  :focus-visible {
+    outline: var(--rw-focus-w) solid var(--rw-focus);
+    outline-offset: var(--rw-focus-o);
+  }
+}

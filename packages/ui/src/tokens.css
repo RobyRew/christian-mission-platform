@@ -188,6 +188,22 @@
 }
 
 /*
+ * The close button of a sheet. The design system draws it 30 px across with a small grey cross and gives a
+ * finger no larger area; here it is as large as anything a finger has to hit, with its cross in ink and
+ * about as wide as the lines of the menu icon that opened the sheet. The cross is a character, so its size
+ * is a size of type.
+ *
+ * Two classes in the selector: the sheet's own style sheet is loaded with its component, after this file,
+ * and with one class each the later rule would win.
+ */
+.rw-sheet .rw-sheet__close {
+  width: var(--mp-target);
+  height: var(--mp-target);
+  color: var(--g-ink);
+  font-size: 1.5rem;
+}
+
+/*
  * A visitor who asks for more contrast: the design system then draws a field's outline in a fixed mix of
  * ink, lighter than the control line. Here it becomes the second ink. The states that colour the outline
  * themselves, focus and an invalid value, are left to the design system.

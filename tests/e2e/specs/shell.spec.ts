@@ -1,21 +1,93 @@
+import type { Locator, Page } from '@playwright/test';
+
 import { a11yViolations } from '../support/a11y.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { ORGANISATION, WEB_ORIGIN } from '../support/servers.ts';
 
 const PREVIEW = `${WEB_ORIGIN}/preview/shell`;
+/** The page for an address without one, in a frame filled as the finished site will fill it. */
+const PREVIEW_NOT_FOUND = `${WEB_ORIGIN}/preview/not-found`;
 const NOWHERE = `${WEB_ORIGIN}/an-address-without-a-page`;
 
+/** What a finger has to be able to hit, in CSS pixels (docs/plan/05-design.md §7). */
+const TARGET = 44;
+/** The ink of the theme, as a browser reports a colour. */
+const INK = 'rgb(29, 29, 31)';
+
+/** How a browser reports that nothing is drawn: `none`, or a list of shadows without colour or size. */
+const NO_SHADOW = /^(none|(rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?)+)$/;
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The box of an element that is laid out. */
+async function box(locator: Locator): Promise<Box> {
+  const found = await locator.boundingBox();
+  if (found === null) throw new Error('The element is not laid out.');
+  return found;
+}
+
+const rightOf = (measured: Box): number => measured.x + measured.width;
+
+/**
+ * Where the strokes of an icon end on the right. An icon keeps a margin inside its own box, and what lines up
+ * with an edge is what is drawn: the path and the round cap that ends it, half a stroke wide. The path is
+ * measured in the icon's own units, where its box leaves the stroke out in every browser.
+ */
+function strokesEnd(icon: Locator): Promise<number> {
+  return icon.evaluate((svg) => {
+    const path = svg.querySelector('path');
+    if (!(svg instanceof SVGSVGElement) || !(path instanceof SVGGraphicsElement)) {
+      throw new Error('Not an icon.');
+    }
+    const frame = svg.getBoundingClientRect();
+    const scale = frame.width / svg.viewBox.baseVal.width;
+    const drawn = path.getBBox();
+    const cap = parseFloat(getComputedStyle(path).strokeWidth) / 2;
+    return frame.left + (drawn.x + drawn.width + cap) * scale;
+  });
+}
+
+/** Whether the page is no wider than the screen: nothing to scroll sideways. */
+function fitsTheScreen(page: Page): Promise<boolean> {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  );
+}
+
+/** Waits until the bar's script has looked at the page, and until nothing in the bar is still moving. */
+async function settled(page: Page): Promise<void> {
+  await expect(page.locator('[data-site-bar]')).toHaveAttribute('data-pill-ready', '');
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running'),
+  );
+}
+
+async function scrollPastTheHero(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.scrollTo(0, 900);
+  });
+  await expect(page.locator('[data-bar-apply]')).toBeVisible();
+  await settled(page);
+}
+
 test.describe('an address without a page', () => {
-  test('answers 404 inside the frame, in plain words', async ({ page, blockedRequests }) => {
+  test('answers 404 inside the frame, in plain words, with the way home as a button', async ({
+    page,
+    blockedRequests,
+  }) => {
     const response = await page.goto(NOWHERE);
 
     expect(response?.status()).toBe(404);
     await expect(page).toHaveTitle(`Page not found · ${ORGANISATION}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
-    await expect(page.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute(
-      'href',
-      '/',
-    );
+    const home = page.getByRole('main').getByRole('link', { name: 'Home page' });
+    await expect(home).toHaveAttribute('href', '/');
+    expect((await box(home)).height).toBeGreaterThanOrEqual(TARGET);
     await expect(page.getByRole('banner')).toContainText(ORGANISATION);
     await expect(page.getByRole('contentinfo')).toContainText(ORGANISATION);
     expect(blockedRequests).toEqual([]);
@@ -33,11 +105,44 @@ test.describe('an address without a page', () => {
     });
   }
 
-  test('shows no navigation entry for a page the site does not have yet', async ({ page }) => {
+  test('shows no navigation entry and no menu button while the site has no page', async ({
+    page,
+  }) => {
     await page.goto(NOWHERE);
+    const bar = page.getByRole('banner');
+    const footer = page.getByRole('contentinfo');
 
-    await expect(page.getByRole('banner').getByRole('link')).toHaveText([ORGANISATION]);
-    await expect(page.getByRole('contentinfo').getByRole('navigation')).toHaveCount(0);
+    await expect(bar.getByRole('link')).toHaveText([ORGANISATION]);
+    // A menu would hold the languages alone, and the footer shows them on the same screen.
+    await expect(bar.getByRole('button')).toHaveCount(0);
+    await expect(page.locator('dialog')).toHaveCount(0);
+    await expect(footer.getByRole('navigation')).toHaveCount(0);
+    await expect(footer.getByRole('list', { name: 'Language' }).getByRole('link')).toHaveText([
+      'English',
+      'Română',
+      'Español',
+    ]);
+  });
+
+  test('keeps the navigation, the menu and donate once the site has them', async ({ page }) => {
+    const response = await page.goto(PREVIEW_NOT_FOUND);
+
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+    await page.getByRole('button', { name: 'Menu' }).click();
+    const menu = page.getByRole('dialog', { name: 'Menu' });
+    await expect(menu.getByRole('navigation').getByRole('link')).toHaveText([
+      'Mission',
+      'About',
+      'Resources',
+      'Get involved',
+      'Rules & preparation',
+      'Contact',
+      'Donate',
+    ]);
+    await expect(
+      page.getByRole('contentinfo').getByRole('link', { name: 'Donate' }),
+    ).toBeAttached();
   });
 });
 
@@ -80,7 +185,21 @@ test.describe('the frame on a phone', () => {
     await expect(bar.getByRole('link', { name: 'Mission', exact: true })).toBeHidden();
   });
 
-  test('opens the menu with every page, donate and the languages', async ({ page }) => {
+  test('ends its bar on the gutter at both sides', async ({ page }) => {
+    await page.goto(PREVIEW);
+    const width = page.viewportSize()?.width ?? 0;
+    const wordmark = await box(page.locator('[data-wordmark]'));
+    const button = await box(page.locator('[data-menu-button]'));
+
+    // The strokes of the last control end where the wordmark starts at the other side; the area a finger
+    // hits is larger than the icon and reaches into the gutter.
+    const end = await strokesEnd(page.locator('[data-menu-button] svg'));
+    expect(Math.abs(end - (width - wordmark.x))).toBeLessThanOrEqual(0.5);
+    expect(button.width).toBeGreaterThanOrEqual(TARGET);
+    expect(button.height).toBeGreaterThanOrEqual(TARGET);
+  });
+
+  test('opens the menu with the pages of the site, donate and the languages', async ({ page }) => {
     await page.goto(PREVIEW);
     const button = page.getByRole('button', { name: 'Menu' });
     await expect(button).toHaveAttribute('aria-expanded', 'false');
@@ -89,6 +208,7 @@ test.describe('the frame on a phone', () => {
     const menu = page.getByRole('dialog', { name: 'Menu' });
     await expect(menu).toBeVisible();
     await expect(button).toHaveAttribute('aria-expanded', 'true');
+    // The legal pages are the footer's.
     await expect(menu.getByRole('navigation').getByRole('link')).toHaveText([
       'Mission',
       'About',
@@ -122,13 +242,20 @@ test.describe('the frame on a phone', () => {
     await expect(button).toBeFocused();
   });
 
-  test('closes the menu with its close button and with a tap outside it', async ({ page }) => {
+  test('closes the menu with a close button a finger can hit, and with a tap outside it', async ({
+    page,
+  }) => {
     await page.goto(PREVIEW);
     const button = page.getByRole('button', { name: 'Menu' });
     const menu = page.getByRole('dialog', { name: 'Menu' });
 
     await button.click();
-    await menu.getByRole('button', { name: 'Close' }).click();
+    const close = menu.getByRole('button', { name: 'Close' });
+    const closeBox = await box(close);
+    expect(closeBox.width).toBeGreaterThanOrEqual(TARGET);
+    expect(closeBox.height).toBeGreaterThanOrEqual(TARGET);
+    await expect(close).toHaveCSS('color', INK);
+    await close.click();
     await expect(menu).toBeHidden();
 
     await button.click();
@@ -148,16 +275,27 @@ test.describe('the frame on a phone', () => {
     await expect(page).toHaveURL(`${PREVIEW}#donate`);
   });
 
-  test('changes the language from the menu and marks the one in use', async ({ page }) => {
+  test('changes the language from the menu and marks the one in use by more than a colour', async ({
+    page,
+  }) => {
     await page.goto(PREVIEW);
     await page.getByRole('button', { name: 'Menu' }).click();
     const languages = page
       .getByRole('dialog', { name: 'Menu' })
       .getByRole('list', { name: 'Language' });
-    await expect(languages.getByRole('link', { name: 'English' })).toHaveAttribute(
-      'aria-current',
-      'true',
+    const english = languages.getByRole('link', { name: 'English' });
+    await expect(english).toHaveAttribute('aria-current', 'true');
+    // A check mark and an outline in ink; no fill, which is kept for actions, and no heavier line, which
+    // is the focus ring's.
+    await expect(english.locator('svg')).toHaveCount(1);
+    await expect(english).toHaveCSS('border-top-width', '1px');
+    await expect(english).toHaveCSS('border-top-color', INK);
+    await expect(languages.getByRole('link', { name: 'Română' })).not.toHaveCSS(
+      'border-top-color',
+      INK,
     );
+    await expect(english).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(languages.getByRole('link', { name: 'Română' }).locator('svg')).toHaveCount(0);
 
     await languages.getByRole('link', { name: 'Română' }).click();
 
@@ -173,53 +311,187 @@ test.describe('the frame on a phone', () => {
     await expect(menu.getByRole('link', { name: 'Misiunea' })).toBeVisible();
   });
 
-  test('takes the glass once the page has scrolled', async ({ page }) => {
+  test('takes the glass once the page has scrolled, with a line under it and none around it', async ({
+    page,
+  }) => {
     await page.goto(PREVIEW);
     const bar = page.locator('[data-site-bar]');
+    const glass = bar.locator('.rw-glass');
     await expect(bar).not.toHaveAttribute('data-scrolled');
+    await expect(glass).toHaveCSS('opacity', '0');
 
     await page.evaluate(() => {
       window.scrollTo(0, 400);
     });
 
     await expect(bar).toHaveAttribute('data-scrolled', '');
-    await expect(bar.locator('.rw-glass')).toHaveCSS('opacity', '1');
+    await expect(glass).toHaveCSS('opacity', '1');
+    await expect(glass).toHaveCSS('border-bottom-width', '1px');
+    await expect(glass).toHaveCSS('border-top-width', '0px');
+    await expect(glass).toHaveCSS('border-left-width', '0px');
+    await expect(glass).toHaveCSS('border-top-left-radius', '0px');
+    // A bar, not a card: no rim drawn inside its edges.
+    expect(await glass.evaluate((element) => getComputedStyle(element).boxShadow)).not.toContain(
+      'inset',
+    );
   });
 
-  test("shows the bar's apply action only when the page's own has left the screen", async ({
+  test("shows the bar's apply action only when the page's own has left the screen, in the place it kept", async ({
     page,
   }) => {
     await page.goto(PREVIEW);
+    await settled(page);
     const pill = page.locator('[data-bar-apply]');
-    await expect(pill).toHaveAttribute('data-hidden', '');
-    await expect(pill).toHaveJSProperty('inert', true);
+    const wordmark = page.locator('[data-wordmark]');
+    await expect(pill).toBeHidden();
+    const kept = { pill: await box(pill), wordmark: await box(wordmark) };
 
-    await page.evaluate(() => {
-      window.scrollTo(0, 900);
-    });
+    await scrollPastTheHero(page);
 
-    await expect(pill).not.toHaveAttribute('data-hidden');
-    await expect(pill).toHaveJSProperty('inert', false);
     await expect(pill).toHaveText('Apply');
     await expect(pill).toHaveAttribute('href', '#apply');
+    // Nothing made room for it: it stands where it stood, and so does the wordmark.
+    expect(await box(pill)).toEqual(kept.pill);
+    expect(await box(wordmark)).toEqual(kept.wordmark);
+
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
+    await expect(pill).toBeHidden();
   });
 
-  test('lets a keyboard skip to the content', async ({ page }) => {
+  test('starts with that action hidden before its script has looked, and shows it after a wait if the script never does', async ({
+    page,
+  }) => {
+    await page.goto(PREVIEW);
+    await settled(page);
+    const pill = page.locator('[data-bar-apply]');
+
+    // The bar as the style sheet alone shows it, without the marks the script leaves on it.
+    await page.locator('[data-site-bar]').evaluate((bar) => {
+      bar.removeAttribute('data-pill-ready');
+      bar.removeAttribute('data-pill-hidden');
+    });
+
+    await expect(pill).toBeHidden();
+    // Two seconds in, still hidden; the style sheet waits four before it gives the pill up.
+    await page.waitForTimeout(2000);
+    await expect(pill).toBeHidden();
+    await expect(pill).toBeVisible({ timeout: 4000 });
+  });
+
+  test('keeps a flat fill on the main action of the page', async ({ page }) => {
+    await page.goto(PREVIEW);
+
+    // Depth belongs to what floats (docs/plan/05-design.md §2).
+    const shadow = await page
+      .locator('[data-apply-anchor]')
+      .evaluate((element) => getComputedStyle(element).boxShadow);
+    expect(shadow).toMatch(NO_SHADOW);
+  });
+
+  test('lets a keyboard skip to the content, with the one focus ring of the frame', async ({
+    page,
+  }) => {
     await page.goto(PREVIEW);
     const skip = page.getByRole('link', { name: 'Skip to content' });
     // The first link of the page. It is focused here directly: which key reaches a link is the browser's
     // setting, not the page's.
     await expect(page.getByRole('link').first()).toHaveText('Skip to content');
     // Out of sight until it has the focus: a box of one pixel.
-    expect((await skip.boundingBox())?.width).toBeLessThanOrEqual(1);
+    expect((await box(skip)).width).toBeLessThanOrEqual(1);
 
     await skip.focus();
     await expect(skip).toBeInViewport();
-    expect((await skip.boundingBox())?.width).toBeGreaterThan(44);
+    await expect(skip).toHaveCSS('outline-color', INK);
+    await expect(skip).toHaveCSS('outline-style', 'solid');
+    await expect(skip).toHaveCSS('outline-width', '2px');
+    // It lies over the whole wordmark, not over a part of it.
+    const shown = await box(skip);
+    const wordmark = await box(page.locator('[data-wordmark]'));
+    expect(shown.height).toBeGreaterThanOrEqual(TARGET);
+    expect(shown.x).toBeLessThanOrEqual(wordmark.x);
+    expect(rightOf(shown)).toBeGreaterThanOrEqual(rightOf(wordmark));
     await page.keyboard.press('Enter');
 
     await expect(page).toHaveURL(`${PREVIEW}#main`);
   });
+
+  test.describe('where scripts do not run', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('keeps the apply action of the bar in view and still opens the menu', async ({ page }) => {
+      await page.goto(PREVIEW);
+
+      await expect(page.locator('[data-bar-apply]')).toBeVisible();
+      await page.getByRole('button', { name: 'Menu' }).click();
+      await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    });
+  });
+});
+
+/** The bar's three parts on a phone, once the apply pill is in view. */
+async function barParts(page: Page): Promise<{ wordmark: Box; pill: Box; button: Box }> {
+  return {
+    wordmark: await box(page.locator('[data-wordmark]')),
+    pill: await box(page.locator('[data-bar-apply]')),
+    button: await box(page.locator('[data-menu-button]')),
+  };
+}
+
+// docs/plan/05-design.md §5: a label holds 18 characters at most; the name is the organisation's own.
+test.describe('a name or a label too long for one line of the bar', () => {
+  const LONG_NAME = 'Harvest Road Mission for Youth';
+  const LONG_LABEL = 'Apply for the camp';
+
+  for (const width of [375, 320]) {
+    test.describe(`on a screen ${String(width)} wide`, () => {
+      test.use({ viewport: { width, height: 667 } });
+
+      test('runs a long name onto further lines beside the pill and the menu button', async ({
+        page,
+      }) => {
+        await page.goto(`${PREVIEW}?long&lang=ro`);
+        await scrollPastTheHero(page);
+
+        const { wordmark, pill, button } = await barParts(page);
+        expect(rightOf(wordmark)).toBeLessThanOrEqual(pill.x);
+        expect(rightOf(pill)).toBeLessThanOrEqual(button.x);
+        expect(wordmark.height).toBeGreaterThan(TARGET);
+        expect(await fitsTheScreen(page)).toBe(true);
+      });
+
+      test('holds a label at its limit beside a name of thirty characters', async ({ page }) => {
+        expect(LONG_LABEL).toHaveLength(18);
+        expect(LONG_NAME).toHaveLength(30);
+        await page.goto(PREVIEW);
+        // The words of the bar are the site's own, so the limit is reached here by writing them in.
+        await page.evaluate(
+          ([name, label]) => {
+            const wordmark = document.querySelector('[data-wordmark]');
+            const pill = document.querySelector('[data-bar-apply]');
+            if (!wordmark || !pill) throw new Error('The bar is not there.');
+            wordmark.textContent = name;
+            pill.textContent = label;
+          },
+          [LONG_NAME, LONG_LABEL] as const,
+        );
+        await scrollPastTheHero(page);
+
+        const { wordmark, pill, button } = await barParts(page);
+        expect(rightOf(wordmark)).toBeLessThanOrEqual(pill.x);
+        expect(rightOf(pill)).toBeLessThanOrEqual(button.x);
+        // The label stays on one line, whole.
+        expect(pill.height).toBe(TARGET);
+        expect(
+          await page
+            .locator('[data-bar-apply]')
+            .evaluate((element) => element.scrollWidth <= element.clientWidth),
+        ).toBe(true);
+        expect(await fitsTheScreen(page)).toBe(true);
+      });
+    });
+  }
 });
 
 test.describe('the frame on a wide screen', () => {
@@ -239,20 +511,125 @@ test.describe('the frame on a wide screen', () => {
     await expect(bar.getByRole('button', { name: 'Menu' })).toBeHidden();
   });
 
+  test('ends its bar in the apply pill, after donate and the language switch', async ({ page }) => {
+    await page.goto(PREVIEW);
+    await scrollPastTheHero(page);
+    const bar = page.getByRole('banner');
+    const width = page.viewportSize()?.width ?? 0;
+
+    const wordmark = await box(bar.locator('[data-wordmark]'));
+    const donate = await box(bar.getByRole('link', { name: 'Donate' }));
+    const language = await box(bar.locator('[data-language-menu] summary'));
+    const pill = await box(bar.locator('[data-bar-apply]'));
+    expect(rightOf(donate)).toBeLessThanOrEqual(language.x);
+    expect(rightOf(language)).toBeLessThanOrEqual(pill.x);
+    expect(rightOf(pill)).toBeCloseTo(width - wordmark.x, 0);
+  });
+
+  test('ends on the same edge while the pill is hidden, and moves nothing but the two links when it appears', async ({
+    page,
+  }) => {
+    await page.goto(PREVIEW);
+    await settled(page);
+    const bar = page.getByRole('banner');
+    const width = page.viewportSize()?.width ?? 0;
+    const wordmark = bar.locator('[data-wordmark]');
+    const pages = bar.getByRole('navigation', { name: 'Main menu' });
+    const chevron = bar.locator('[data-language-menu] summary svg');
+    const edge = width - (await box(wordmark)).x;
+
+    await expect(bar.locator('[data-bar-apply]')).toBeHidden();
+    expect(Math.abs((await strokesEnd(chevron)) - edge)).toBeLessThanOrEqual(0.5);
+    const before = { wordmark: await box(wordmark), pages: await box(pages) };
+
+    await scrollPastTheHero(page);
+
+    expect(await box(wordmark)).toEqual(before.wordmark);
+    expect(await box(pages)).toEqual(before.pages);
+    expect(rightOf(await box(chevron))).toBeLessThan(edge - TARGET);
+    expect(rightOf(await box(bar.locator('[data-bar-apply]')))).toBeCloseTo(edge, 0);
+  });
+
   test('changes the language from the bar', async ({ page }) => {
     await page.goto(PREVIEW);
     const languages = page.locator('[data-language-menu]');
 
     await languages.locator('summary').click();
-    await expect(languages.getByRole('link', { name: 'English' })).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
+    const english = languages.getByRole('link', { name: 'English' });
+    await expect(english).toHaveAttribute('aria-current', 'true');
+    await expect(english.locator('svg')).toHaveCount(1);
+    await expect(languages.getByRole('link', { name: 'Español' }).locator('svg')).toHaveCount(0);
     await languages.getByRole('link', { name: 'Español' }).click();
 
     await expect(page).toHaveURL(`${PREVIEW}?lang=es`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
     await expect(page.getByRole('banner').getByRole('link', { name: 'La misión' })).toBeVisible();
+  });
+
+  test('ends in the language switch, by its chevron, on a site that has no apply action', async ({
+    page,
+  }) => {
+    await page.goto(NOWHERE);
+    const bar = page.getByRole('banner');
+    const width = page.viewportSize()?.width ?? 0;
+    const edge = width - (await box(bar.locator('[data-wordmark]'))).x;
+
+    await expect(bar.locator('[data-bar-apply]')).toHaveCount(0);
+    const end = await strokesEnd(bar.locator('[data-language-menu] summary svg'));
+    expect(Math.abs(end - edge)).toBeLessThanOrEqual(0.5);
+  });
+
+  // At the top of the page the switch is the last control, on the edge of the content.
+  test('opens the language list under its trigger, as wide as it, inside the screen', async ({
+    page,
+  }) => {
+    await page.goto(PREVIEW);
+    await settled(page);
+    const menu = page.locator('[data-language-menu]');
+    await menu.locator('summary').click();
+
+    const trigger = await box(menu.locator('summary'));
+    const panel = await box(menu.locator('ul'));
+    // The panel's line lies outside the trigger's box, one pixel at each side.
+    expect(panel.x).toBeCloseTo(trigger.x - 1, 0);
+    expect(rightOf(panel)).toBeCloseTo(rightOf(trigger) + 1, 0);
+    expect(await fitsTheScreen(page)).toBe(true);
+
+    const marks = await menu.evaluate((element) => {
+      const leftOfText = (node: Node | null | undefined): number => {
+        if (!node) throw new Error('No text to measure.');
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect().left;
+      };
+      const rightOfIcon = (icon: Element | null): number => {
+        if (!icon) throw new Error('No icon to measure.');
+        return icon.getBoundingClientRect().right;
+      };
+      return {
+        trigger: leftOfText(element.querySelector('summary span:not(.sr-only)')),
+        rows: [...element.querySelectorAll('li a')].map((row) =>
+          leftOfText([...row.childNodes].find((child) => child.nodeType === Node.TEXT_NODE)),
+        ),
+        chevron: rightOfIcon(element.querySelector('summary svg')),
+        check: rightOfIcon(element.querySelector('li a[aria-current] svg')),
+      };
+    });
+    // A row's name stands under the trigger's name, and the mark of the current row under the chevron.
+    expect(marks.rows).toHaveLength(3);
+    for (const row of marks.rows) expect(row).toBeCloseTo(marks.trigger, 0);
+    expect(marks.check).toBeCloseTo(marks.chevron, 0);
+    await expect(menu.locator('li a[aria-current] svg')).toBeInViewport();
+  });
+
+  test('keeps the trigger of the language list as wide in every language', async ({ page }) => {
+    const widths: number[] = [];
+    for (const locale of ['en', 'ro', 'es']) {
+      await page.goto(`${PREVIEW}?lang=${locale}`);
+      widths.push((await box(page.locator('[data-language-menu] summary'))).width);
+    }
+
+    expect(new Set(widths.map((width) => Math.round(width))).size).toBe(1);
   });
 
   test('closes the language list on Escape and on a click elsewhere', async ({ page }) => {
@@ -307,6 +684,15 @@ test.describe('accessibility of the frame', () => {
     test(`the page for an address without one (${locale})`, async ({ page }) => {
       await page.goto(`${NOWHERE}?lang=${locale}`);
 
+      expect(await a11yViolations(page)).toEqual([]);
+    });
+
+    test(`that page in a filled frame, and its open menu (${locale})`, async ({ page }) => {
+      await page.goto(`${PREVIEW_NOT_FOUND}?lang=${locale}`);
+      expect(await a11yViolations(page)).toEqual([]);
+
+      await page.locator('[data-menu-button]').click();
+      await expect(page.getByRole('dialog')).toBeVisible();
       expect(await a11yViolations(page)).toEqual([]);
     });
   }

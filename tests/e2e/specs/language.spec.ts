@@ -42,11 +42,12 @@ test.describe('the language of a page', () => {
     expect(parameter.headers()['content-language']).toBe('en');
   });
 
-  test('says which headers it depends on', async ({ request }) => {
+  test('says which headers it depends on, each once', async ({ request }) => {
     const response = await request.get(PAGE);
 
-    expect(response.headers()['vary']).toContain('Accept-Language');
-    expect(response.headers()['vary']).toContain('Cookie');
+    const names = (response.headers()['vary'] ?? '').split(',').map((name) => name.trim());
+    expect(names.filter((name) => name === 'Accept-Language')).toHaveLength(1);
+    expect(names.filter((name) => name === 'Cookie')).toHaveLength(1);
   });
 
   test('is remembered in a cookie that only the server reads, once a link has named it', async ({
@@ -59,13 +60,21 @@ test.describe('the language of a page', () => {
     );
   });
 
-  test('is not changed, and no cookie is set, by a parameter that names no language of the site', async ({
+  test('passes over a parameter that names no language of the site, and sets no cookie', async ({
     request,
   }) => {
-    const response = await request.get(`${PAGE}?lang=fr`, { headers: { 'Accept-Language': 'en' } });
+    // Were the unknown value to end the search at English, neither of these would be answered as it is.
+    const byBrowser = await request.get(`${PAGE}?lang=fr`, {
+      headers: { 'Accept-Language': 'en, ro;q=0.5' },
+    });
+    const byCookie = await request.get(`${PAGE}?lang=fr`, {
+      headers: { Cookie: 'lang=es', 'Accept-Language': 'ro' },
+    });
 
-    expect(response.headers()['content-language']).toBe('en');
-    expect(response.headers()['set-cookie']).toBeUndefined();
+    expect(byBrowser.headers()['content-language']).toBe('ro');
+    expect(byBrowser.headers()['set-cookie']).toBeUndefined();
+    expect(byCookie.headers()['content-language']).toBe('es');
+    expect(byCookie.headers()['set-cookie']).toBeUndefined();
   });
 
   test('stays the one chosen on the pages that follow', async ({ page, context }) => {
@@ -93,6 +102,42 @@ test.describe('an address that is not a page', () => {
       expect(response.status()).toBe(200);
       expect(response.headers()['set-cookie']).toBeUndefined();
       expect(response.headers()['content-language']).toBeUndefined();
+    });
+  }
+
+  test('/_image sets no cookie and declares no language when it answers a file as markup', async ({
+    request,
+  }) => {
+    // The image route answers a file of the build with the content type its address names.
+    const page = await request.get(`${WEB_ORIGIN}/preview/shell`);
+    const sheet = /\/_astro\/[^"]+\.css/.exec(await page.text())?.[0] ?? '';
+    expect(sheet).not.toBe('');
+
+    const response = await request.get(
+      `${WEB_ORIGIN}/_image?href=${encodeURIComponent(sheet)}&f=html&lang=es`,
+      { headers: { 'Accept-Language': 'ro' } },
+    );
+
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toContain('text/html');
+    expect(response.headers()['set-cookie']).toBeUndefined();
+    expect(response.headers()['content-language']).toBeUndefined();
+    expect(response.headers()['vary']).toBeUndefined();
+  });
+
+  // Two routes the framework adds to every build. They refuse a request like this one; what is checked is
+  // that the refusal is not dressed as a page. Were a route to go, the page for an unknown address would
+  // answer in its place, with the cookie, and the test would say so.
+  for (const path of ['/_image', '/_server-islands/none']) {
+    test(`${path} sets no cookie and declares no language either`, async ({ request }) => {
+      const response = await request.get(`${WEB_ORIGIN}${path}?lang=ro`, {
+        headers: { 'Accept-Language': 'ro' },
+      });
+
+      expect(response.headers()['content-type'] ?? '').not.toContain('text/html');
+      expect(response.headers()['set-cookie']).toBeUndefined();
+      expect(response.headers()['content-language']).toBeUndefined();
+      expect(response.headers()['vary']).toBeUndefined();
     });
   }
 });

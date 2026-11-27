@@ -2,6 +2,8 @@
 /**
  * What a browser, a search engine and a link preview read of a page (PUB-12, PUB-14): its title and
  * description, its own address, its address in each language, and the organisation as structured data.
+ *
+ * An error page is not a page of the site: it declares no address of its own and asks not to be indexed.
  */
 import { alternates, type Locale } from '@platform/i18n';
 
@@ -12,15 +14,18 @@ interface Props {
   description?: string | undefined;
   /** The address of the picture a link preview shows. */
   image?: string | undefined;
+  /** The page says that the address has no page, or that something failed. */
+  error?: boolean | undefined;
 }
 
-const { title, description, image } = Astro.props;
-const { locale, requestedLocale, settings } = Astro.locals;
+const { title, description, image, error = false } = Astro.props;
+const { locale, path, requestedLocale, settings } = Astro.locals;
 
 const fullTitle = pageTitle(title, settings.organisation);
-const canonical = canonicalAddress(settings.origin, Astro.url.pathname, requestedLocale);
+// The route's own path, not the request's: one page, one address, however it was asked for.
+const canonical = canonicalAddress(settings.origin, path, requestedLocale);
 // Joined as text: a path given to URL beside a base could name another host.
-const languages = alternates(new URL(`${settings.origin}${Astro.url.pathname}`));
+const languages = alternates(new URL(`${settings.origin}${path}`));
 /** The locale as Open Graph writes it. */
 const OPEN_GRAPH_LOCALE: Record<Locale, string> = { en: 'en_GB', ro: 'ro_RO', es: 'es_ES' };
 // Written by jsonForScript, which leaves no character that could end the element or start markup.
@@ -31,16 +36,20 @@ const organisation = jsonForScript(organisationData(settings.organisation, setti
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>{fullTitle}</title>
 {description && <meta name="description" content={description} />}
-<link rel="canonical" href={canonical} />
-{languages.map(({ hreflang, href }) => (
-  <link rel="alternate" hreflang={hreflang} href={href} />
-))}
-{!settings.indexed && <meta name="robots" content="noindex, nofollow" />}
+{!error && (
+  <>
+    <link rel="canonical" href={canonical} />
+    {languages.map(({ hreflang, href }) => (
+      <link rel="alternate" hreflang={hreflang} href={href} />
+    ))}
+    <meta property="og:url" content={canonical} />
+  </>
+)}
+{(error || !settings.indexed) && <meta name="robots" content="noindex, nofollow" />}
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content={settings.organisation} />
 <meta property="og:title" content={fullTitle} />
 {description && <meta property="og:description" content={description} />}
-<meta property="og:url" content={canonical} />
 <meta property="og:locale" content={OPEN_GRAPH_LOCALE[locale]} />
 {image && <meta property="og:image" content={image} />}
 <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />

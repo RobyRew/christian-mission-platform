@@ -30,7 +30,7 @@ export const en = {
     'There is no page at this address. It may have moved, or the link may be wrong.',
   'error.server.title': 'Something went wrong',
   'error.server.text': 'This page could not be shown. Please try again in a moment.',
-  'error.home': 'Go to the home page',
+  'error.home': 'Home page',
 } as const;
 
 export type MessageKey = keyof typeof en;

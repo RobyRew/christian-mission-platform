@@ -10,12 +10,12 @@ import LanguageSwitch from './LanguageSwitch.astro';
 
 interface Props {
   navigation: Navigation;
+  organisation: string;
   donate?: string | undefined;
 }
 
-const { navigation, donate } = Astro.props;
-const { locale, settings } = Astro.locals;
-const t = translator(locale);
+const { navigation, organisation, donate } = Astro.props;
+const t = translator(Astro.locals.locale);
 const year = new Date().getFullYear();
 
 const links = (pages: Navigation['site']) =>
@@ -57,7 +57,7 @@ const groups = [
     )}
     <LanguageSwitch form="pills" />
     <p class="text-small text-ink-3">
-      © {year} {settings.organisation}
+      © {year} {organisation}
     </p>
   </div>
 </footer>

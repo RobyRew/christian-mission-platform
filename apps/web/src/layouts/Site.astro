@@ -7,6 +7,7 @@ import '../styles/site.css';
 
 import { translator } from '@platform/i18n';
 
+import { SITE_ACTIONS, type SiteActions } from '../site-actions.ts';
 import Head from '../components/Head.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
@@ -19,36 +20,45 @@ interface Props {
   description?: string;
   /** The address of the picture a link preview shows. */
   image?: string;
-  /** Where the apply action leads, when registration is open. */
-  apply?: string;
-  /** Where the donate action leads. */
-  donate?: string;
-  /** Another navigation than the site's own. Only the preview page gives one. */
-  navigation?: Navigation;
+  /** The page says that the address has no page, or that something failed. */
+  error?: boolean;
+  /**
+   * What the frame shows in place of the site's own navigation, actions and name. Only the preview pages
+   * give it, to show a frame the site does not fill yet.
+   */
+  preview?:
+    (SiteActions & { navigation?: Navigation; organisation?: string | undefined }) | undefined;
 }
 
-const { title, description, image, apply, donate, navigation } = Astro.props;
-const { locale } = Astro.locals;
+const { title, description, image, error = false, preview = {} } = Astro.props;
+const { locale, settings } = Astro.locals;
 const t = translator(locale);
-const shown = navigation ?? navigationOf(new Set(PAGE_PATHS));
+const shown = preview.navigation ?? navigationOf(new Set(PAGE_PATHS));
+const actions = { ...SITE_ACTIONS, ...preview };
+const organisation = preview.organisation ?? settings.organisation;
 ---
 
 <!doctype html>
 <html lang={locale} data-theme="light">
   <head>
-    <Head title={title} description={description} image={image} />
+    <Head title={title} description={description} image={image} error={error} />
   </head>
   <body class="flex min-h-dvh flex-col bg-ground font-sans text-body text-ink antialiased">
     <a
       href="#main"
-      class="sr-only z-50 rounded-ctl bg-ink text-small font-semibold text-ground focus:not-sr-only focus:fixed focus:start-gutter focus:top-2 focus:px-4 focus:py-3"
+      class="sr-only z-50 rounded-ctl bg-ink text-center text-small font-semibold text-ground focus:not-sr-only focus:fixed focus:inset-x-gutter focus:top-2 focus:mt-[env(safe-area-inset-top)] focus:px-4 focus:py-3"
     >
       {t('shell.skip')}
     </a>
-    <SiteHeader navigation={shown} apply={apply} donate={donate} />
+    <SiteHeader
+      navigation={shown}
+      apply={actions.apply}
+      donate={actions.donate}
+      organisation={organisation}
+    />
     <main id="main" tabindex="-1" class="flex-1 outline-none">
       <slot />
     </main>
-    <SiteFooter navigation={shown} donate={donate} />
+    <SiteFooter navigation={shown} donate={actions.donate} organisation={organisation} />
   </body>
 </html>

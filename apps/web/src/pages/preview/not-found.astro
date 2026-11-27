@@ -1,0 +1,25 @@
+---
+/**
+ * The page for an address without one, in the frame as the finished site will fill it: every entry of the
+ * navigation and both actions (docs/slices/P1-05.md). It answers 404, like the page it shows. On a
+ * deployment started without WEB_PREVIEW=on it is that page and nothing more.
+ */
+import { translator } from '@platform/i18n';
+
+import ErrorMessage from '../../components/ErrorMessage.astro';
+import Site from '../../layouts/Site.astro';
+import { PREVIEW_FRAME } from '../../preview.ts';
+
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+Astro.response.status = 404;
+Astro.response.statusText = 'Not Found';
+---
+
+<Site
+  title={t('error.notFound.title')}
+  error
+  preview={settings.preview ? PREVIEW_FRAME : undefined}
+>
+  <ErrorMessage kind="notFound" />
+</Site>

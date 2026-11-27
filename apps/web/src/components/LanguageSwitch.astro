@@ -1,7 +1,9 @@
 ---
 /**
- * The language switch (PUB-12): one link per language, each the current page with `?lang=`. The server
- * sets the language cookie when it answers the link, so the switch needs no script.
+ * The language switch (PUB-12): one link per language, each the page it is on with `?lang=`. The server
+ * sets the language cookie when it answers the link, so the switch needs no script. The language in use
+ * carries a check mark, so it is told from the others by more than a colour, and its outline is the ink's;
+ * a heavier outline is the focus ring's alone.
  *
  * `menu` is a disclosure for the bar; `pills` a row for the menu sheet and the footer.
  */
@@ -16,27 +18,38 @@ interface Props {
 const { form, class: extra } = Astro.props;
 const { locale } = Astro.locals;
 const t = translator(locale);
-const page = Astro.url.pathname;
 ---
 
 {form === 'menu' ? (
   <details class:list={['relative', extra]} data-language-menu>
-    <summary class="flex min-h-target cursor-pointer list-none items-center gap-1 rounded-full px-3 text-small font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
-      <span class="rw-sr-only">{t('shell.language')}:</span>
-      <span>{LOCALE_NAMES[locale]}</span>
+    <summary class="flex min-h-target cursor-pointer list-none items-center gap-2 rounded-full px-3 text-small font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+      <span class="sr-only">{t('shell.language')}:</span>
+      {/* Every name is laid in the same place and one is shown: the trigger is as wide as the longest. */}
+      <span class="grid">
+        {LOCALES.map((other) => (
+          <span
+            class:list={['col-start-1 row-start-1', other !== locale && 'invisible']}
+            aria-hidden={other === locale ? undefined : 'true'}
+          >
+            {LOCALE_NAMES[other]}
+          </span>
+        ))}
+      </span>
       <Icon name="chevronDown" size={14} />
     </summary>
-    <ul class="absolute end-0 top-full z-10 mt-1 min-w-40 rounded-card border border-hair bg-panel p-1 shadow-e3">
+    {/* As wide as the trigger, its line outside it: a row's name stands under the trigger's, its mark under the chevron. */}
+    <ul class="absolute -inset-x-px top-full z-10 mt-1 rounded-card border border-hair bg-ground p-1 shadow-e3">
       {LOCALES.map((other) => (
         <li>
           <a
-            href={`${page}?lang=${other}`}
+            href={`?lang=${other}`}
             hreflang={other}
             lang={other}
             aria-current={other === locale ? 'true' : undefined}
-            class="flex min-h-target items-center rounded-ctl px-3 text-small font-semibold text-ink-2 hover:bg-fill aria-[current=true]:text-ink"
+            class="flex min-h-target items-center justify-between gap-2 rounded-ctl px-2 text-small font-semibold text-ink-2 no-underline hover:bg-fill aria-[current=true]:text-ink"
           >
             {LOCALE_NAMES[other]}
+            {other === locale && <Icon name="check" size={14} />}
           </a>
         </li>
       ))}
@@ -47,12 +60,13 @@ const page = Astro.url.pathname;
     {LOCALES.map((other) => (
       <li>
         <a
-          href={`${page}?lang=${other}`}
+          href={`?lang=${other}`}
           hreflang={other}
           lang={other}
           aria-current={other === locale ? 'true' : undefined}
-          class="inline-flex min-h-target items-center rounded-full border border-ink-3 px-4 text-small font-semibold text-ink aria-[current=true]:border-ink aria-[current=true]:bg-ink aria-[current=true]:text-ground"
+          class="inline-flex min-h-target items-center gap-2 rounded-full border border-ink-3 px-4 text-small font-semibold text-ink no-underline aria-[current=true]:border-ink"
         >
+          {other === locale && <Icon name="check" size={16} />}
           {LOCALE_NAMES[other]}
         </a>
       </li>

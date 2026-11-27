@@ -59,8 +59,10 @@ directory.
 
 `tests/e2e/playwright.config.ts` starts the built `web` and `app` on `127.0.0.1:4401` and `:4402`, the
 stand-in identity provider on `:4403`, and runs the specs under `tests/e2e/specs`. The public site is
-started twice from the same build: on `:4401` as a deployment under test (hidden from search engines, with
-the preview pages), and on `:4404` as one that is indexed and counts its visits.
+started three times from the same build: on `:4401` as a deployment under test (hidden from search engines,
+with the preview pages), on `:4404` as one that is indexed and counts its visits, and on `:4406` as one that
+is indexed and has the preview pages, where a page that is not an error page can be read on an indexed
+deployment before the site has a page of its own.
 
 - **External hosts are blocked.** A spec imports `test` and `expect` from `tests/e2e/support/fixtures.ts`,
   never from `@playwright/test`. The fixture aborts every request and closes every WebSocket whose target
@@ -176,11 +178,23 @@ import Site from '../layouts/Site.astro';
   `packages/i18n/src/messages/en.ts`, and the type checker then asks for it in the other two languages.
 - **Navigation.** `apps/web/src/navigation.ts` lists the launch pages. An entry appears in the bar, the
   menu, the footer and the sitemap when a page file exists at its address, so adding `pages/about.astro`
-  is all it takes. The layout takes `apply` and `donate` addresses from the page that knows them.
+  is all it takes. The apply and donate actions are the site's: their addresses are in
+  `apps/web/src/site-actions.ts`, and the frame shows them on every page. (Not `src/actions.ts`: the
+  framework reads a file of that name as its own.)
+- **A page's own address.** `Astro.locals.path` is the path of the route that answers, `/about` also when
+  the request was for `/about/`. The head builds the canonical address and the alternates on it, and the
+  navigation marks the current page by it; `Astro.url.pathname` is the request's and is not used for either.
+- **The apply pill of the bar.** A page that shows an apply action of its own marks that element with
+  `data-apply-anchor`; the bar hides its pill while the element is on screen. The `pill-hidden:` variant in
+  `apps/web/src/styles/site.css` styles the bar in that state.
 - **Reading only.** The site answers `GET` and `HEAD`. A slice that adds a form adds its address to
   `WRITE_ROUTES` in `apps/web/src/middleware.ts`.
-- **The preview page.** `/preview/shell` shows the frame with every entry of the navigation. It is answered
-  when the service is started with `WEB_PREVIEW=on`, as the browser tests do, and is not found otherwise.
+- **The preview pages.** `/preview/shell` shows the frame with every entry of the navigation and both
+  actions (`?long` gives it a long name), and `/preview/not-found` the page for an unknown address in that
+  frame. They fill the frame when the service is started with `WEB_PREVIEW=on`, as the browser tests do, and
+  are not found otherwise.
+- **A path sent as written.** `rawGet` of `tests/e2e/support/raw-request.ts` sends a path without the
+  rewriting a browser or the test runner applies to it, for tests of what the server does with such a path.
 - **`frame`** is the column every band of a page sits in: the content width, centred, with the gutter or
   the screen's safe area at each side.
 

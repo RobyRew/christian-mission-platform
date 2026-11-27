@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import tailwindcss from '@tailwindcss/vite';
 import { build } from 'vite';
 import { beforeAll, describe, expect, test } from 'vitest';
+
+import { designSystemTokensFile } from '../scripts/lib/tokens.ts';
 
 /**
  * Compiles a stand-in application stylesheet with the plugin the applications use, and reads the result:
@@ -179,6 +183,36 @@ describe('the theme compiled for an application', () => {
     expect(enclosing(track?.index ?? 0)).toEqual([]);
     expect(css).toMatch(/\.rw-field\s*{[^}]*border:\s*1px solid var\(--hair\)/);
     expect(css).toMatch(/\.rw-switch\s*{[^}]*background:\s*var\(--rw-fill-3\)/);
+  });
+
+  test("sizes the close button of a sheet for a finger, with a selector that outweighs the sheet's own", () => {
+    const close = /\.rw-sheet \.rw-sheet__close\s*{([^}]*)}/.exec(css);
+    expect(close?.[1]).toContain('width: var(--mp-target)');
+    expect(close?.[1]).toContain('height: var(--mp-target)');
+    expect(close?.[1]).toContain('color: var(--g-ink)');
+    expect(enclosing(close?.index ?? 0)).toEqual([]);
+  });
+
+  test('outweighs the rule the sheet brings for that button, which names one class', () => {
+    // The sheet's style sheet is loaded with its component, not with the theme, so it is read where it is
+    // installed. Were its selector to grow, the theme's two classes would no longer be sure to win.
+    const sheet = readFileSync(
+      createRequire(designSystemTokensFile()).resolve('@robyrew/ui/components/GlassSheet.css'),
+      'utf8',
+    );
+    const selectors = [
+      ...sheet.matchAll(/(^|})\s*([^{}]*\.rw-sheet__close[^{}]*){[^}]*\bwidth\s*:/g),
+    ].map((match) => match[2]?.trim());
+    expect(selectors).toEqual(['.rw-sheet__close']);
+  });
+
+  test('draws one focus ring from the tokens, in the base layer, where a control may still draw its own', () => {
+    const ring =
+      /\n\s*:focus-visible\s*{\s*outline:\s*var\(--rw-focus-w\) solid var\(--rw-focus\);\s*outline-offset:\s*var\(--rw-focus-o\);\s*}/.exec(
+        css,
+      );
+    expect(ring).not.toBeNull();
+    expect(enclosing(ring?.index ?? 0)).toEqual(['@layer base']);
   });
 
   test('draws the outline of a field in the second ink when more contrast is asked for', () => {

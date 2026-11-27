@@ -7,6 +7,7 @@ import {
   APP_ORIGIN,
   IDP_ORIGIN,
   ORGANISATION,
+  WEB_INDEXED_ORIGIN,
   WEB_LIVE_ORIGIN,
   WEB_ORIGIN,
 } from './support/servers.ts';
@@ -61,6 +62,13 @@ export default defineConfig({
       WEB_ROBOTS: 'index',
       ANALYTICS_SCRIPT_URL: ANALYTICS.script,
       ANALYTICS_WEBSITE_ID: ANALYTICS.websiteId,
+    }),
+    // And as one that is indexed and answers the preview pages (see support/servers.ts).
+    service('web', WEB_INDEXED_ORIGIN, {
+      WEB_ORIGIN: WEB_INDEXED_ORIGIN,
+      ORG_NAME: ORGANISATION,
+      WEB_ROBOTS: 'index',
+      WEB_PREVIEW: 'on',
     }),
     service('app', APP_ORIGIN),
     {

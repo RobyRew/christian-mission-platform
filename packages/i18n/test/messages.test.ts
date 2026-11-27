@@ -14,7 +14,13 @@ import {
 const KEYS = Object.keys(MESSAGES.en) as MessageKey[];
 
 /** Labels of buttons: 18 characters at most in every language (docs/plan/05-design.md §5). */
-const BUTTON_LABELS: MessageKey[] = ['shell.apply', 'shell.donate', 'shell.menu', 'shell.close'];
+const BUTTON_LABELS: MessageKey[] = [
+  'shell.apply',
+  'shell.donate',
+  'shell.menu',
+  'shell.close',
+  'error.home',
+];
 
 /** Keys whose text is the same word in English and in another language. */
 const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', MessageKey[]>> = {

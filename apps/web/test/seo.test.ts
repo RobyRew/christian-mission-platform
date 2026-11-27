@@ -6,6 +6,7 @@ import {
   organisationData,
   pageTitle,
   robots,
+  routePath,
   sitemap,
 } from '../src/seo.ts';
 
@@ -19,6 +20,30 @@ describe('pageTitle', () => {
   test('is the name alone for a page without a title of its own', () => {
     expect(pageTitle(undefined, 'Harvest Road Mission')).toBe('Harvest Road Mission');
     expect(pageTitle('', 'Harvest Road Mission')).toBe('Harvest Road Mission');
+  });
+});
+
+describe('routePath', () => {
+  test('is the pattern itself for a route without parameters', () => {
+    expect(routePath('/', {})).toBe('/');
+    expect(routePath('/about', {})).toBe('/about');
+    expect(routePath('/preview/shell', {})).toBe('/preview/shell');
+  });
+
+  test('fills each parameter in, escaped as an address writes it', () => {
+    expect(routePath('/resources/[slug]', { slug: 'summer camp' })).toBe(
+      '/resources/summer%20camp',
+    );
+    expect(routePath('/[year]/[slug]', { year: '2027', slug: 'a/b?c' })).toBe('/2027/a%2Fb%3Fc');
+  });
+
+  test('keeps the slashes of a parameter that takes the rest of a path', () => {
+    expect(routePath('/files/[...path]', { path: 'a b/c' })).toBe('/files/a%20b/c');
+  });
+
+  test('ends without a slash when such a parameter is empty', () => {
+    expect(routePath('/files/[...path]', { path: undefined })).toBe('/files');
+    expect(routePath('/[...path]', {})).toBe('/');
   });
 });
 

@@ -11,6 +11,13 @@ export const IDP_ORIGIN = 'http://127.0.0.1:4403';
  */
 export const WEB_LIVE_ORIGIN = 'http://127.0.0.1:4404';
 
+/**
+ * A third instance: indexed like the second and answering the preview pages like the first. Until the site
+ * has a page of its own, the preview page is the only page that is not an error page, and what an indexed
+ * deployment writes in such a page is read here.
+ */
+export const WEB_INDEXED_ORIGIN = 'http://127.0.0.1:4406';
+
 /** An invented organisation: the name the public site is started with. */
 export const ORGANISATION = 'Harvest Road Mission';
 
@@ -25,6 +32,7 @@ export const LOCAL_ORIGINS: readonly string[] = [
   APP_ORIGIN,
   IDP_ORIGIN,
   WEB_LIVE_ORIGIN,
+  WEB_INDEXED_ORIGIN,
   new URL(ANALYTICS.script).origin,
 ];
 

@@ -5,7 +5,7 @@ import {
   inLanguage,
   LANGUAGE_COOKIE,
   LANGUAGE_PARAMETER,
-  languageCookieOptions,
+  languageCookie,
   pageAddress,
 } from '../src/index.ts';
 
@@ -46,16 +46,14 @@ describe('the language cookie', () => {
   });
 
   test('lasts a year, for the whole site, out of reach of scripts and of other sites', () => {
-    expect(languageCookieOptions(true)).toEqual({
-      path: '/',
-      maxAge: 31_536_000,
-      sameSite: 'lax',
-      httpOnly: true,
-      secure: true,
-    });
+    expect(languageCookie('ro', false)).toBe(
+      'lang=ro; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax',
+    );
   });
 
   test('is marked secure only when the site is served over HTTPS', () => {
-    expect(languageCookieOptions(false).secure).toBe(false);
+    expect(languageCookie('es', true)).toBe(
+      'lang=es; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax; Secure',
+    );
   });
 });

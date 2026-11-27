@@ -1,5 +1,12 @@
 import { expect, test } from '../support/fixtures.ts';
-import { ANALYTICS, ORGANISATION, WEB_LIVE_ORIGIN, WEB_ORIGIN } from '../support/servers.ts';
+import { rawGet } from '../support/raw-request.ts';
+import {
+  ANALYTICS,
+  ORGANISATION,
+  WEB_INDEXED_ORIGIN,
+  WEB_LIVE_ORIGIN,
+  WEB_ORIGIN,
+} from '../support/servers.ts';
 
 // docs/plan/01-product.md PUB-12 and PUB-14.
 test.describe('what a page declares about itself', () => {
@@ -30,8 +37,29 @@ test.describe('what a page declares about itself', () => {
       'href',
       `${WEB_ORIGIN}/preview/shell?lang=es`,
     );
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+      'content',
+      `${WEB_ORIGIN}/preview/shell?lang=es`,
+    );
     await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'es_ES');
   });
+
+  // The router answers each of these with the page; the page keeps one address.
+  for (const path of ['/preview/shell/', '/preview//shell', '/%70review/shell']) {
+    test(`the same address when it is asked for as ${path}`, async ({ request }) => {
+      const response = await request.get(`${WEB_ORIGIN}${path}?lang=ro`);
+
+      expect(response.status()).toBe(200);
+      const text = await response.text();
+      expect(text).toContain(`<link rel="canonical" href="${WEB_ORIGIN}/preview/shell?lang=ro">`);
+      expect(text).toContain(
+        `<link rel="alternate" hreflang="x-default" href="${WEB_ORIGIN}/preview/shell">`,
+      );
+      expect(text).toContain(
+        `<meta property="og:url" content="${WEB_ORIGIN}/preview/shell?lang=ro">`,
+      );
+    });
+  }
 
   test('its title with the organisation, and the organisation as data', async ({ page }) => {
     await page.goto(`${WEB_ORIGIN}/preview/shell`);
@@ -49,6 +77,26 @@ test.describe('what a page declares about itself', () => {
       url: `${WEB_ORIGIN}/`,
     });
   });
+});
+
+test.describe('the page for an address without one', () => {
+  for (const [deployment, origin] of [
+    ['hidden from search engines', WEB_ORIGIN],
+    ['indexed', WEB_LIVE_ORIGIN],
+  ] as const) {
+    test(`declares no address of its own and asks not to be indexed, on a deployment that is ${deployment}`, async ({
+      request,
+    }) => {
+      const response = await request.get(`${origin}/an-address-without-a-page?lang=ro`);
+
+      expect(response.status()).toBe(404);
+      const text = await response.text();
+      expect(text).not.toContain('rel="canonical"');
+      expect(text).not.toContain('rel="alternate"');
+      expect(text).not.toContain('og:url');
+      expect(text).toContain('<meta name="robots" content="noindex, nofollow">');
+    });
+  }
 });
 
 test.describe('a deployment that is not to be indexed', () => {
@@ -73,17 +121,25 @@ test.describe('a deployment that is not to be indexed', () => {
 });
 
 test.describe('a deployment that is indexed and counts its visits', () => {
-  test('allows everything and names its sitemap', async ({ page, request }) => {
+  test('allows everything and names its sitemap', async ({ request }) => {
     const robots = await request.get(`${WEB_LIVE_ORIGIN}/robots.txt`);
+
     expect(await robots.text()).toBe(
       `User-agent: *\nAllow: /\n\nSitemap: ${WEB_LIVE_ORIGIN}/sitemap.xml\n`,
     );
+  });
 
-    await page.route(ANALYTICS.script, (route) =>
-      route.fulfill({ contentType: 'text/javascript', body: '' }),
+  test('asks nothing of a search engine in a page of its own', async ({ page }) => {
+    await page.goto(`${WEB_INDEXED_ORIGIN}/preview/shell`);
+
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'A page to look at the frame.',
     );
-    await page.goto(`${WEB_LIVE_ORIGIN}/an-address-without-a-page`);
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `${WEB_INDEXED_ORIGIN}/preview/shell`,
+    );
   });
 
   test('serves a sitemap of the pages it has', async ({ request }) => {
@@ -116,20 +172,55 @@ test.describe('a deployment that is indexed and counts its visits', () => {
     expect(loaded).toEqual([ANALYTICS.script]);
     expect(blockedRequests).toEqual([]);
   });
+});
 
+test.describe('a deployment started without the preview pages', () => {
   for (const path of [
     '/preview/shell',
     '/%70review/shell',
     '/preview/%73hell',
     '/preview/shell/',
+    '/preview/not-found',
+    '/%70review/not-found',
+    '/preview/not-found/',
   ]) {
-    test(`does not answer the preview page at ${path}`, async ({ request }) => {
-      const response = await request.get(`${WEB_LIVE_ORIGIN}${path}`);
+    test(`answers ${path} as it answers any address without a page`, async ({ request }) => {
+      const preview = await request.get(`${WEB_LIVE_ORIGIN}${path}?lang=ro`);
+      const nowhere = await request.get(`${WEB_LIVE_ORIGIN}/an-address-without-a-page?lang=ro`);
 
-      expect(response.status()).toBe(404);
-      const text = await response.text();
-      expect(text).toContain('Page not found');
+      expect(preview.status()).toBe(404);
+      expect(preview.headers()['content-language']).toBe('ro');
+      expect(preview.headers()['vary']).toBe(nowhere.headers()['vary']);
+      const text = await preview.text();
+      expect(text).toContain('Pagina nu a fost găsită');
       expect(text).not.toContain('A page to look at the frame');
+      // The same page to the byte: nothing of the frame the preview fills, no address declared.
+      expect(text).toBe(await nowhere.text());
     });
+  }
+});
+
+// A redirect the server writes from the path of a request must stay on the site. The paths are sent as
+// written (support/raw-request.ts).
+test.describe('a path written to lead off the site', () => {
+  for (const origin of [WEB_ORIGIN, WEB_LIVE_ORIGIN]) {
+    for (const path of [
+      '//example.org/',
+      '//example.org/%2e%2e/',
+      '//example.org/%2e%2e',
+      '//example.org//',
+      '/%2F%2Fexample.org/',
+      '/%5Cexample.org/',
+      '/\\example.org/',
+      '/preview/shell//',
+    ]) {
+      test(`${path} is not answered with a redirect to another host (${origin})`, async () => {
+        const { status, location } = await rawGet(origin, path);
+
+        expect(status).toBeLessThan(500);
+        // No redirect, or one to a path of this site: a single slash, then no second slash or backslash.
+        expect(location ?? '/').toMatch(/^\/(?![/\\])/);
+      });
+    }
   }
 });

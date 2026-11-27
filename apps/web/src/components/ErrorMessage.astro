@@ -1,0 +1,24 @@
+---
+/**
+ * What an error page says (docs/plan/05-design.md §7): a plain sentence and the way home.
+ */
+import { translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+interface Props {
+  kind: 'notFound' | 'server';
+}
+
+const { kind } = Astro.props;
+const t = translator(Astro.locals.locale);
+---
+
+<section class="frame pt-section">
+  <h1 class="text-title">{t(`error.${kind}.title`)}</h1>
+  <p class="mt-4 max-w-measure text-ink-2">{t(`error.${kind}.text`)}</p>
+  <p class="mt-8">
+    <Button variant="secondary" href="/">
+      {t('error.home')}
+    </Button>
+  </p>
+</section>

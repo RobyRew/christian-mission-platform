@@ -9,7 +9,7 @@ export const es: Record<MessageKey, string> = {
   'shell.home': '{organisation}, página principal',
   'shell.language': 'Idioma',
   'shell.apply': 'Inscríbete',
-  'shell.donate': 'Donar',
+  'shell.donate': 'Dona',
 
   'nav.mission': 'La misión',
   'nav.about': 'Quiénes somos',
@@ -30,5 +30,5 @@ export const es: Record<MessageKey, string> = {
   'error.server.title': 'Algo ha fallado',
   'error.server.text':
     'No se ha podido mostrar la página. Inténtalo de nuevo dentro de un momento.',
-  'error.home': 'Ir a la página principal',
+  'error.home': 'Página principal',
 };

@@ -30,5 +30,5 @@ export const ro: Record<MessageKey, string> = {
   'error.server.title': 'Ceva nu a mers bine',
   'error.server.text':
     'Pagina nu a putut fi afișată. Te rugăm să încerci din nou peste câteva momente.',
-  'error.home': 'Mergi la pagina principală',
+  'error.home': 'Pagina principală',
 };

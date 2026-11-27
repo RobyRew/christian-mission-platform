@@ -10,6 +10,28 @@ export function pageTitle(page: string | undefined, organisation: string): strin
 }
 
 /**
+ * The path a route answers, as the site writes it: the route's pattern with each parameter filled in. A page
+ * declares this one as its own whatever the request looked like, because the router also answers a path
+ * with a slash at its end, a doubled slash or an escaped letter.
+ */
+export function routePath(
+  pattern: string,
+  parameters: Readonly<Record<string, string | undefined>>,
+): string {
+  const path = pattern.replace(
+    /\[(\.\.\.)?([^\]]+)\]/g,
+    (_whole, rest: string | undefined, name: string) => {
+      const value = parameters[name] ?? '';
+      // A parameter that takes the rest of a path keeps its slashes.
+      return rest === undefined
+        ? encodeURIComponent(value)
+        : value.split('/').map(encodeURIComponent).join('/');
+    },
+  );
+  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+}
+
+/**
  * The address a page declares as its own: on the site's public origin, without parameters, and with
  * `?lang=` when the request named a language, so that each alternate is its own canonical address.
  */
