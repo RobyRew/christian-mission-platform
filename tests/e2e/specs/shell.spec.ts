@@ -138,10 +138,12 @@ test.describe('an address without a page', () => {
       'Get involved',
       'Rules & preparation',
       'Contact',
-      'Donate',
     ]);
     await expect(
-      page.getByRole('contentinfo').getByRole('link', { name: 'Donate' }),
+      menu.getByRole('navigation').getByRole('button', { name: 'Donate' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('contentinfo').getByRole('button', { name: 'Donate' }),
     ).toBeAttached();
   });
 });
@@ -216,8 +218,10 @@ test.describe('the frame on a phone', () => {
       'Get involved',
       'Rules & preparation',
       'Contact',
-      'Donate',
     ]);
+    await expect(
+      menu.getByRole('navigation').getByRole('button', { name: 'Donate' }),
+    ).toBeVisible();
     await expect(menu.getByRole('list', { name: 'Language' }).getByRole('link')).toHaveText([
       'English',
       'Română',
@@ -268,11 +272,27 @@ test.describe('the frame on a phone', () => {
     await page.goto(PREVIEW);
     await page.getByRole('button', { name: 'Menu' }).click();
     const menu = page.getByRole('dialog', { name: 'Menu' });
+    await expect(menu).toBeVisible();
+    // The link would leave the page, and a page that is loaded again starts with its menu closed whatever
+    // the bar does. The page is held where it is, so that what the click did to the menu can be read.
+    await page.evaluate(() => {
+      document.addEventListener(
+        'click',
+        (event) => {
+          event.preventDefault();
+        },
+        { capture: true },
+      );
+    });
 
-    await menu.getByRole('link', { name: 'Donate' }).click();
+    await menu.getByRole('navigation').getByRole('link', { name: 'Mission', exact: true }).click();
 
     await expect(menu).toBeHidden();
-    await expect(page).toHaveURL(`${PREVIEW}#donate`);
+    await expect(page.getByRole('button', { name: 'Menu' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await expect(page).toHaveURL(PREVIEW);
   });
 
   test('changes the language from the menu and marks the one in use by more than a colour', async ({
@@ -507,7 +527,7 @@ test.describe('the frame on a wide screen', () => {
       'Resources',
       'Get involved',
     ]);
-    await expect(bar.getByRole('link', { name: 'Donate' })).toBeVisible();
+    await expect(bar.getByRole('button', { name: 'Donate' })).toBeVisible();
     await expect(bar.getByRole('button', { name: 'Menu' })).toBeHidden();
   });
 
@@ -518,7 +538,7 @@ test.describe('the frame on a wide screen', () => {
     const width = page.viewportSize()?.width ?? 0;
 
     const wordmark = await box(bar.locator('[data-wordmark]'));
-    const donate = await box(bar.getByRole('link', { name: 'Donate' }));
+    const donate = await box(bar.getByRole('button', { name: 'Donate' }));
     const language = await box(bar.locator('[data-language-menu] summary'));
     const pill = await box(bar.locator('[data-bar-apply]'));
     expect(rightOf(donate)).toBeLessThanOrEqual(language.x);
@@ -648,7 +668,7 @@ test.describe('the frame on a wide screen', () => {
     await expect(languages).not.toHaveAttribute('open');
   });
 
-  test('lists the pages of the site, donate and the legal pages in the footer', async ({
+  test('lists the pages of the site and the legal pages in the footer, with donate as a button', async ({
     page,
   }) => {
     await page.goto(PREVIEW);
@@ -661,10 +681,12 @@ test.describe('the frame on a wide screen', () => {
       'Get involved',
       'Rules & preparation',
       'Contact',
-      'Donate',
       'Privacy',
       'Terms',
     ]);
+    await expect(footer.getByRole('navigation', { name: 'Footer' }).getByRole('button')).toHaveText(
+      ['Donate'],
+    );
     await expect(footer).toContainText(`© ${String(new Date().getFullYear())} ${ORGANISATION}`);
   });
 });

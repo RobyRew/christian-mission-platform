@@ -1,35 +1,34 @@
 ---
 /**
- * The footer (docs/plan/05-design.md §5, row 11): the pages of the site with donate at their end, the
- * legal pages, the language switch and the organisation's name. A group without an entry is not shown.
+ * The footer (docs/plan/05-design.md §5, row 11): the pages of the site with the donate action at their
+ * end, the legal pages, the language switch and the organisation's name. A group without an entry is not
+ * shown.
  */
 import { translator } from '@platform/i18n';
 
 import type { Navigation } from '../navigation.ts';
+import Donate from './Donate.astro';
 import LanguageSwitch from './LanguageSwitch.astro';
+import { FOOTER_LINK } from './looks.ts';
 
 interface Props {
   navigation: Navigation;
   organisation: string;
-  donate?: string | undefined;
+  /** The id of the organisation's hosted donate button, when the site has a donate action. */
+  donateButtonId?: string | undefined;
 }
 
-const { navigation, organisation, donate } = Astro.props;
+const { navigation, organisation, donateButtonId } = Astro.props;
 const t = translator(Astro.locals.locale);
 const year = new Date().getFullYear();
 
 const links = (pages: Navigation['site']) =>
   pages.map((page) => ({ label: t(page.name), href: page.path }));
+// The donate action ends the site's group.
 const groups = [
-  {
-    title: t('footer.site'),
-    links: [
-      ...links(navigation.site),
-      ...(donate === undefined ? [] : [{ label: t('shell.donate'), href: donate }]),
-    ],
-  },
-  { title: t('footer.legal'), links: links(navigation.legal) },
-].filter((group) => group.links.length > 0);
+  { title: t('footer.site'), links: links(navigation.site), donate: donateButtonId },
+  { title: t('footer.legal'), links: links(navigation.legal), donate: undefined },
+].filter((group) => group.links.length > 0 || group.donate !== undefined);
 ---
 
 <footer class="mt-section bg-ground-2 pb-[env(safe-area-inset-bottom)]">
@@ -42,14 +41,16 @@ const groups = [
             <ul class="mt-2 grid">
               {group.links.map(({ label, href }) => (
                 <li>
-                  <a
-                    href={href}
-                    class="inline-flex min-h-target items-center text-small font-semibold text-ink-2 no-underline hover:text-ink"
-                  >
+                  <a href={href} class={FOOTER_LINK}>
                     {label}
                   </a>
                 </li>
               ))}
+              {group.donate && (
+                <li>
+                  <Donate buttonId={group.donate} look="footer" />
+                </li>
+              )}
             </ul>
           </div>
         ))}

@@ -27,6 +27,11 @@ const schema = z
       .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
       .optional(),
     WEB_PREVIEW: z.string().optional(),
+    // The id the payment provider gave the organisation's hosted donate button; it is posted as it is.
+    DONATE_PAYPAL_BUTTON_ID: z
+      .string()
+      .regex(/^[A-Z0-9]{8,20}$/)
+      .optional(),
   })
   .superRefine((settings, context) => {
     // The script without the identifier counts nothing, and the identifier alone loads nothing.
@@ -53,6 +58,8 @@ export interface WebSettings {
   analytics: { script: string; websiteId: string } | undefined;
   /** Whether the preview pages are answered. */
   preview: boolean;
+  /** The organisation's hosted donate button, when the site has a donate action. */
+  donate: { paypalButtonId: string } | undefined;
 }
 
 export function loadSettings(env: Environment): WebSettings {
@@ -68,5 +75,9 @@ export function loadSettings(env: Environment): WebSettings {
     indexed: settings.WEB_ROBOTS === 'index',
     analytics,
     preview: settings.WEB_PREVIEW === 'on',
+    donate:
+      settings.DONATE_PAYPAL_BUTTON_ID === undefined
+        ? undefined
+        : { paypalButtonId: settings.DONATE_PAYPAL_BUTTON_ID },
   };
 }

@@ -10,6 +10,7 @@
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
+import Donate from '../../components/Donate.astro';
 import ErrorMessage from '../../components/ErrorMessage.astro';
 import Site from '../../layouts/Site.astro';
 import { PREVIEW_FRAME } from '../../preview.ts';
@@ -48,7 +49,7 @@ const sections = [
   <Site
     title="The frame"
     description="A page for looking at the navigation, the footer and the type of the site."
-    preview={{ ...PREVIEW_FRAME, apply: '#apply', donate: '#donate', organisation }}
+    preview={{ ...PREVIEW_FRAME, apply: '#apply', organisation }}
   >
     <section class="frame pt-12">
       <p class="text-small font-semibold text-ink-2">Harvest Road · Summer</p>
@@ -61,9 +62,7 @@ const sections = [
         <Button href="#apply" data-apply-anchor>
           Apply
         </Button>
-        <Button variant="secondary" href="#donate">
-          Donate
-        </Button>
+        <Donate buttonId={PREVIEW_FRAME.donateButtonId} look="secondary" />
         <Button variant="quiet" href="#more">
           Read more
         </Button>

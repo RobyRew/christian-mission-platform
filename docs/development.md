@@ -178,9 +178,21 @@ import Site from '../layouts/Site.astro';
   `packages/i18n/src/messages/en.ts`, and the type checker then asks for it in the other two languages.
 - **Navigation.** `apps/web/src/navigation.ts` lists the launch pages. An entry appears in the bar, the
   menu, the footer and the sitemap when a page file exists at its address, so adding `pages/about.astro`
-  is all it takes. The apply and donate actions are the site's: their addresses are in
-  `apps/web/src/site-actions.ts`, and the frame shows them on every page. (Not `src/actions.ts`: the
-  framework reads a file of that name as its own.)
+  is all it takes. The apply and donate actions are the site's, and the frame shows them on every page. The
+  address of apply is in `apps/web/src/site-actions.ts`. (Not `src/actions.ts`: the framework reads a file
+  of that name as its own.)
+- **The donate action.** `apps/web/src/components/Donate.astro` is a form that posts the organisation's
+  hosted button to PayPal (`apps/web/src/donate.ts` gives the address and the two hidden fields) from one
+  button in the platform's style, with no script ([slices/P1-10.md](slices/P1-10.md)). The layout takes the
+  button id from the setting `DONATE_PAYPAL_BUTTON_ID`; without it the site has no donate action. The form
+  takes no room in a layout, so the button stands where a link would: its `look` is `quiet` in the bar,
+  `row` in the menu sheet, `footer` in the footer, each with the classes of the links beside it
+  (`apps/web/src/components/looks.ts`), or `secondary`, the platform's secondary button, in a page:
+
+  ```astro
+  {settings.donate && <Donate buttonId={settings.donate.paypalButtonId} look="secondary" />}
+  ```
+
 - **A page's own address.** `Astro.locals.path` is the path of the route that answers, `/about` also when
   the request was for `/about/`. The head builds the canonical address and the alternates on it, and the
   navigation marks the current page by it; `Astro.url.pathname` is the request's and is not used for either.
@@ -191,8 +203,9 @@ import Site from '../layouts/Site.astro';
   `WRITE_ROUTES` in `apps/web/src/middleware.ts`.
 - **The preview pages.** `/preview/shell` shows the frame with every entry of the navigation and both
   actions (`?long` gives it a long name), and `/preview/not-found` the page for an unknown address in that
-  frame. They fill the frame when the service is started with `WEB_PREVIEW=on`, as the browser tests do, and
-  are not found otherwise.
+  frame. Their donate action carries the invented button id `PREVIEWBUTTON1`, whatever the settings say.
+  They fill the frame when the service is started with `WEB_PREVIEW=on`, as the browser tests do, and are
+  not found otherwise.
 - **A path sent as written.** `rawGet` of `tests/e2e/support/raw-request.ts` sends a path without the
   rewriting a browser or the test runner applies to it, for tests of what the server does with such a path.
 - **`frame`** is the column every band of a page sits in: the content width, centred, with the gutter or
@@ -257,6 +270,10 @@ Third-party actions are pinned to a commit, and the base image to a digest.
 
 `infra/.env.example` lists the names of the settings the code reads. Values are set in each deployment's
 environment and never enter the repository.
+
+The public site's donate action needs `DONATE_PAYPAL_BUTTON_ID`: the id of the organisation's hosted donate
+button at PayPal, 8 to 20 capital letters and digits. Anything else stops the service with the setting's
+name and never its value; absent or empty, the site shows no donate action.
 
 ## Adding a dependency
 

@@ -25,6 +25,7 @@ describe('the settings of the public site', () => {
       indexed: false,
       analytics: undefined,
       preview: false,
+      donate: undefined,
     });
   });
 
@@ -95,6 +96,43 @@ describe('the settings of the public site', () => {
     expect(loadSettings({ ...NEEDED, WEB_PREVIEW: 'on' }).preview).toBe(true);
     expect(loadSettings({ ...NEEDED, WEB_PREVIEW: 'true' }).preview).toBe(false);
     expect(loadSettings({ ...NEEDED, WEB_PREVIEW: '' }).preview).toBe(false);
+  });
+
+  test('take a hosted donate button id of 8 to 20 capital letters and digits', () => {
+    expect(loadSettings({ ...NEEDED, DONATE_PAYPAL_BUTTON_ID: 'TESTBUTTON0001' }).donate).toEqual({
+      paypalButtonId: 'TESTBUTTON0001',
+    });
+    expect(loadSettings({ ...NEEDED, DONATE_PAYPAL_BUTTON_ID: 'AB12CD34' }).donate).toEqual({
+      paypalButtonId: 'AB12CD34',
+    });
+    expect(loadSettings({ ...NEEDED, DONATE_PAYPAL_BUTTON_ID: 'A'.repeat(20) }).donate).toEqual({
+      paypalButtonId: 'A'.repeat(20),
+    });
+  });
+
+  test('have no donate action without a button id or with an empty one', () => {
+    expect(loadSettings(NEEDED).donate).toBeUndefined();
+    expect(loadSettings({ ...NEEDED, DONATE_PAYPAL_BUTTON_ID: '' }).donate).toBeUndefined();
+  });
+
+  test('refuse a malformed button id by its name and never its value', () => {
+    for (const value of [
+      'testbutton0001',
+      'ABC1234',
+      'A'.repeat(21),
+      'TEST BUTTON1',
+      ' TESTBUTTON1',
+      'TESTBUTTON"1',
+    ]) {
+      try {
+        loadSettings({ ...NEEDED, DONATE_PAYPAL_BUTTON_ID: value });
+        expect.unreachable();
+      } catch (error) {
+        expect(error).toBeInstanceOf(SettingsError);
+        expect(String(error)).toBe('SettingsError: Invalid settings: DONATE_PAYPAL_BUTTON_ID');
+        expect(String(error)).not.toContain(value.trim());
+      }
+    }
   });
 
   test('name settings in the error and never a value', () => {

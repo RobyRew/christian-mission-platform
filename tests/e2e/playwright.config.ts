@@ -62,6 +62,7 @@ export default defineConfig({
       WEB_ROBOTS: 'index',
       ANALYTICS_SCRIPT_URL: ANALYTICS.script,
       ANALYTICS_WEBSITE_ID: ANALYTICS.websiteId,
+      DONATE_PAYPAL_BUTTON_ID: 'TESTBUTTON0001',
     }),
     // And as one that is indexed and answers the preview pages (see support/servers.ts).
     service('web', WEB_INDEXED_ORIGIN, {

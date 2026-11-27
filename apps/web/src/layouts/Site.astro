@@ -24,10 +24,16 @@ interface Props {
   error?: boolean;
   /**
    * What the frame shows in place of the site's own navigation, actions and name. Only the preview pages
-   * give it, to show a frame the site does not fill yet.
+   * give it, to show a frame the site does not fill yet. `donateButtonId` stands in for the hosted button
+   * of the settings.
    */
   preview?:
-    (SiteActions & { navigation?: Navigation; organisation?: string | undefined }) | undefined;
+    | (SiteActions & {
+        navigation?: Navigation;
+        organisation?: string | undefined;
+        donateButtonId?: string | undefined;
+      })
+    | undefined;
 }
 
 const { title, description, image, error = false, preview = {} } = Astro.props;
@@ -35,6 +41,8 @@ const { locale, settings } = Astro.locals;
 const t = translator(locale);
 const shown = preview.navigation ?? navigationOf(new Set(PAGE_PATHS));
 const actions = { ...SITE_ACTIONS, ...preview };
+// The donate action is the settings' hosted button, or none.
+const donateButtonId = preview.donateButtonId ?? settings.donate?.paypalButtonId;
 const organisation = preview.organisation ?? settings.organisation;
 ---
 
@@ -53,12 +61,12 @@ const organisation = preview.organisation ?? settings.organisation;
     <SiteHeader
       navigation={shown}
       apply={actions.apply}
-      donate={actions.donate}
+      donateButtonId={donateButtonId}
       organisation={organisation}
     />
     <main id="main" tabindex="-1" class="flex-1 outline-none">
       <slot />
     </main>
-    <SiteFooter navigation={shown} donate={actions.donate} organisation={organisation} />
+    <SiteFooter navigation={shown} donateButtonId={donateButtonId} organisation={organisation} />
   </body>
 </html>

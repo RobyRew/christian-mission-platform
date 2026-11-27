@@ -19,25 +19,25 @@ import GlassSheet from '@robyrew/ui/components/GlassSheet.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { Navigation } from '../navigation.ts';
+import Donate from './Donate.astro';
 import LanguageSwitch from './LanguageSwitch.astro';
+import { BAR_LINK, MENU_ROW } from './looks.ts';
 
 interface Props {
   navigation: Navigation;
   organisation: string;
   /** Where the apply action leads, while registration is open. */
   apply?: string | undefined;
-  /** Where the donate action leads. */
-  donate?: string | undefined;
+  /** The id of the organisation's hosted donate button, when the site has a donate action. */
+  donateButtonId?: string | undefined;
 }
 
-const { navigation, organisation, apply, donate } = Astro.props;
+const { navigation, organisation, apply, donateButtonId } = Astro.props;
 const t = translator(Astro.locals.locale);
 const here = Astro.locals.path;
 const MENU = 'site-menu';
 // Without a page and without donate the menu would hold the languages alone, which the footer shows.
-const hasMenu = navigation.site.length > 0 || donate !== undefined;
-const quiet =
-  'inline-flex min-h-target items-center rounded-full px-3 text-small font-semibold whitespace-nowrap text-ink-2 no-underline hover:text-ink';
+const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
 ---
 
 <header class="group sticky top-0 z-40 pt-[env(safe-area-inset-top)]" data-site-bar>
@@ -61,7 +61,7 @@ const quiet =
           <a
             href={page.path}
             aria-current={page.path === here ? 'page' : undefined}
-            class:list={[quiet, 'aria-[current=page]:text-ink']}
+            class:list={[BAR_LINK, 'aria-[current=page]:text-ink']}
           >
             {t(page.name)}
           </a>
@@ -82,11 +82,7 @@ const quiet =
         ]}
         data-bar-links
       >
-        {donate && (
-          <a href={donate} class={quiet}>
-            {t('shell.donate')}
-          </a>
-        )}
+        {donateButtonId && <Donate buttonId={donateButtonId} look="quiet" />}
         <LanguageSwitch form="menu" />
       </div>
       {apply && (
@@ -129,22 +125,11 @@ const quiet =
   >
     <nav aria-label={t('shell.main')} class="grid">
       {navigation.site.map((page) => (
-        <a
-          href={page.path}
-          aria-current={page.path === here ? 'page' : undefined}
-          class="flex min-h-14 items-center border-b border-hair text-heading text-ink no-underline"
-        >
+        <a href={page.path} aria-current={page.path === here ? 'page' : undefined} class={MENU_ROW}>
           {t(page.name)}
         </a>
       ))}
-      {donate && (
-        <a
-          href={donate}
-          class="flex min-h-14 items-center border-b border-hair text-heading text-ink no-underline"
-        >
-          {t('shell.donate')}
-        </a>
-      )}
+      {donateButtonId && <Donate buttonId={donateButtonId} look="row" />}
     </nav>
     <LanguageSwitch form="pills" class="mt-6" />
   </GlassSheet>
