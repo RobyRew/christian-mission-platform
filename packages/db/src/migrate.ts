@@ -168,7 +168,18 @@ export async function migrate(options: MigrateOptions): Promise<MigrateResult> {
     for (const migration of pending) {
       try {
         await client.query('begin');
+        const began = await client.query<{ id: string }>('select pg_current_xact_id()::text as id');
         await client.query(migration.sql);
+        // A file with a COMMIT or a ROLLBACK of its own ends the transaction it was given: what follows in
+        // it is then applied one statement at a time, and cannot be taken back.
+        const still = await client.query<{ id: string | null }>(
+          'select pg_current_xact_id_if_assigned()::text as id',
+        );
+        if (still.rows[0]?.id !== began.rows[0]?.id) {
+          throw new Error(
+            'the file ended the transaction it ran in; a migration holds no BEGIN, COMMIT or ROLLBACK, and what it applied before that stays applied',
+          );
+        }
         await client.query('insert into schema_migration (name, checksum) values ($1, $2)', [
           migration.name,
           migration.checksum,

@@ -1,9 +1,10 @@
 /**
- * The form in which PostgreSQL stores a password for SCRAM-SHA-256 (RFC 5802, RFC 7677). A role is given its
- * password in this form, so the password itself is never part of a statement and cannot reach a server log.
+ * The form in which PostgreSQL stores a password for SCRAM-SHA-256 (RFC 5802, RFC 7677). The bootstrap gives
+ * a role its password in this form, so that the statement it sends holds the stored form and not the
+ * password.
  *
- * Passwords here are generated from letters and digits, for which the normalisation the RFC asks of other
- * characters changes nothing; it is not applied.
+ * The RFC asks for a password to be normalised first. For printable ASCII the normalisation changes
+ * nothing, and it is not applied here: the bootstrap refuses any other password.
  */
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto';
 

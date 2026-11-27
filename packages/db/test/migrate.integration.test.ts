@@ -275,6 +275,30 @@ describe('migrate', () => {
   );
 
   test(
+    'stops with failed on a migration that ends the transaction it was given, and records nothing for it',
+    async () => {
+      await inDatabase(async (database, directory) => {
+        writeFiles(directory, {
+          [`${ONE}.sql`]: must(FILES[`${ONE}.sql`]),
+          '0002_committing.sql':
+            'CREATE TABLE early (id integer);\nCOMMIT;\nCREATE TABLE late (id integer);\n',
+        });
+
+        const error = await rejection(
+          migrate({ connectionString: database.url, migrations: readMigrations(directory) }),
+        );
+
+        expect(error).toBeInstanceOf(MigrationError);
+        expect((error as MigrationError).code).toBe('failed');
+        expect((error as MigrationError).migration).toBe('0002_committing');
+        // The ledger does not say the migration was applied: the next run stops on it again.
+        expect((await ledger(database.url)).map((row) => row.name)).toEqual([ONE]);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
     'puts the password of the address it was given into no error',
     async () => {
       await inDatabase(async (database, directory) => {
@@ -294,8 +318,29 @@ describe('migrate', () => {
           '0002_broken.sql': 'INSERT INTO table_that_is_not_there VALUES (1);\n',
         });
         const migrations = readMigrations(directory);
+        // The server's message is part of the runner's error. A migration that makes the server say the
+        // password is the one case in which the password would travel in it.
+        const telling = [
+          {
+            name: '0001_telling',
+            sql: `DO $$ BEGIN RAISE EXCEPTION 'the password is ${real}'; END $$;`,
+            checksum: 'e'.repeat(64),
+          },
+        ];
+        expect(real).not.toBe('');
 
         const errors = [
+          // A migration whose failure names the password of the address in use.
+          await rejection(
+            (async () => {
+              const other = await freshDatabase();
+              try {
+                await migrate({ connectionString: other.url, migrations: telling });
+              } finally {
+                await other.drop();
+              }
+            })(),
+          ),
           // A connection that cannot be made.
           await rejection(migrate({ connectionString: unreachable.toString(), migrations })),
           // A migration that fails, over the working address.

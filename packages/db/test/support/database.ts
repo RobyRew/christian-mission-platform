@@ -4,8 +4,14 @@
  */
 import { randomBytes } from 'node:crypto';
 
+import { fileURLToPath } from 'node:url';
+
 import { withDatabase } from '../../src/address.ts';
 import { withClient } from '../../src/client.ts';
+import { migrate, readMigrations } from '../../src/migrate.ts';
+
+/** The platform's migrations. */
+export const MIGRATIONS_DIRECTORY = fileURLToPath(new URL('../../migrations/', import.meta.url));
 
 function setting(name: string): string {
   const value = process.env[name];
@@ -47,5 +53,38 @@ export async function freshDatabase(): Promise<FreshDatabase> {
       withClient(adminUrl(), async (client) => {
         await client.query(`drop database if exists ${client.escapeIdentifier(name)} with (force)`);
       }),
+  };
+}
+
+export interface MigratedDatabase {
+  name: string;
+  /** An address of the database for each role: `admin` is the cluster's superuser. */
+  urls: {
+    admin: string;
+    migrator: string;
+    web: string;
+    app: string;
+    worker: string;
+    backup: string;
+  };
+  drop(): Promise<void>;
+}
+
+/** A database of its own with every migration applied. */
+export async function migratedDatabase(): Promise<MigratedDatabase> {
+  const fresh = await freshDatabase();
+  await migrate({ connectionString: fresh.url, migrations: readMigrations(MIGRATIONS_DIRECTORY) });
+  const here = (name: string): string => withDatabase(setting(name), fresh.name);
+  return {
+    name: fresh.name,
+    urls: {
+      admin: here('DATABASE_ADMIN_URL'),
+      migrator: fresh.url,
+      web: here('DATABASE_WEB_URL'),
+      app: here('DATABASE_APP_URL'),
+      worker: here('DATABASE_WORKER_URL'),
+      backup: here('DATABASE_BACKUP_URL'),
+    },
+    drop: () => fresh.drop(),
   };
 }

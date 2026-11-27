@@ -18,7 +18,7 @@ import {
   passwordOf,
   withDatabase,
 } from '../../packages/db/src/address.ts';
-import { withClient } from '../../packages/db/src/client.ts';
+import { type Client, withClient } from '../../packages/db/src/client.ts';
 import { migrate, type MigrationFile, readMigrations } from '../../packages/db/src/migrate.ts';
 import { scramVerifier } from './scram.ts';
 
@@ -26,6 +26,22 @@ export { isLocalAddress, withDatabase };
 
 /** The role that owns the schema and runs the migrations (docs/plan/03-data-and-permissions.md §3). */
 const MIGRATOR = 'migrator';
+
+/**
+ * The roles the services and the backup connect as, and the setting that holds the address of each
+ * (docs/slices/P0-02a.md). Their rights inside the database are given by the migrations.
+ */
+export const SERVICE_ROLES = {
+  web_ro: 'DATABASE_WEB_URL',
+  app_rw: 'DATABASE_APP_URL',
+  worker_rw: 'DATABASE_WORKER_URL',
+  backup_ro: 'DATABASE_BACKUP_URL',
+} as const;
+
+export type ServiceRole = keyof typeof SERVICE_ROLES;
+
+/** The one role that reads past row security: backups read everything. */
+const BYPASSES_ROW_SECURITY: ServiceRole = 'backup_ro';
 /** The superuser of the local cluster. It is reached over the socket only. */
 const SUPERUSER = 'postgres';
 /** The database of the platform. */
@@ -33,6 +49,9 @@ const DATABASE = 'platform';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const MIGRATIONS_DIRECTORY = join(ROOT, 'packages/db/migrations');
+
+/** An absolute path of letters, digits and the few marks a path needs. */
+const SAFE_PATH = /^\/[A-Za-z0-9._@+/-]+$/;
 
 export interface LocalSettings {
   /** The cluster's directory. */
@@ -52,18 +71,21 @@ export function localSettings(
     throw new Error('PLATFORM_PGPORT is not a port between 1024 and 65535');
   }
   const data = env['PLATFORM_PGDATA'] ?? '/opt/homebrew/var/mission-platform-postgres';
-  // The directory is written into the server's options and into an address.
-  if (!data.startsWith('/') || /[\s'"\\?&#%]/.test(data)) {
-    throw new Error(
-      'PLATFORM_PGDATA is not an absolute path free of spaces, quotes and the characters \\ ? & # %',
-    );
+  const bin = env['PLATFORM_PGBIN'] ?? '/opt/homebrew/opt/postgresql@19/bin';
+  // pg_ctl starts the server through a shell, with the data directory in its command line, and the directory
+  // is also written into an address. So a path here holds what a path needs and nothing a shell or an
+  // address reads as more: no space, quote, dollar sign, comma or the like.
+  for (const [name, path] of [
+    ['PLATFORM_PGDATA', data],
+    ['PLATFORM_PGBIN', bin],
+  ] as const) {
+    if (!SAFE_PATH.test(path)) {
+      throw new Error(
+        `${name} is not an absolute path of letters, digits and the characters . _ @ + - /`,
+      );
+    }
   }
-  return {
-    data,
-    bin: env['PLATFORM_PGBIN'] ?? '/opt/homebrew/opt/postgresql@19/bin',
-    port,
-    envFile: join(ROOT, '.env'),
-  };
+  return { data, bin, port, envFile: join(ROOT, '.env') };
 }
 
 // --- the settings file ----------------------------------------------------------------------------------
@@ -88,9 +110,10 @@ export function mergeEnv(existing: string, entries: Readonly<Record<string, stri
 
 /** Adds the entries a settings file lacks, creating it if need be, and leaves it readable by its owner only. */
 export function writeEnvFile(path: string, entries: Readonly<Record<string, string>>): void {
+  // A file that is there is narrowed first: the mode given to a write counts only when it creates the file.
+  if (existsSync(path)) chmodSync(path, 0o600);
   const existing = existsSync(path) ? readFileSync(path, 'utf8') : '';
   writeFileSync(path, mergeEnv(existing, entries), { mode: 0o600 });
-  chmodSync(path, 0o600);
 }
 
 // --- the server -----------------------------------------------------------------------------------------
@@ -157,9 +180,14 @@ function init(settings: LocalSettings): string {
     );
     done = 'cluster created';
   }
+  const address = (role: string): string =>
+    `postgres://${role}:${randomBytes(24).toString('hex')}@127.0.0.1:${String(settings.port)}/${DATABASE}`;
   writeEnvFile(settings.envFile, {
     DATABASE_ADMIN_URL: adminAddress(settings),
-    DATABASE_MIGRATOR_URL: `postgres://${MIGRATOR}:${randomBytes(24).toString('hex')}@127.0.0.1:${String(settings.port)}/${DATABASE}`,
+    DATABASE_MIGRATOR_URL: address(MIGRATOR),
+    ...Object.fromEntries(
+      Object.entries(SERVICE_ROLES).map(([role, name]) => [name, address(role)]),
+    ),
   });
   return done;
 }
@@ -203,13 +231,54 @@ export interface BootstrapOptions {
   adminUrl: string;
   /** The address of the migration step: its password becomes the role's, its database is created. */
   migratorUrl: string;
+  /** The address of each service's role: its password becomes the role's. A role left out is left alone. */
+  serviceUrls?: Partial<Record<ServiceRole, string>> | undefined;
 }
 
 /**
- * What only a superuser can do, and nothing else: the role that owns the schema, and the database. Everything
- * inside the database is a migration.
+ * The steps here act as the superuser of a development machine or of a CI job. An address that leads
+ * anywhere else is refused before anything is sent to it; a server gets its roles and its database from its
+ * own provisioning.
+ */
+function requireLocal(url: string, what: string): void {
+  if (!isLocalAddress(url)) {
+    throw new Error(`${what} does not lead to this machine: the step is refused`);
+  }
+}
+
+/** A password as the stored form is computed for: printable ASCII, no space (scram.ts). */
+const PLAIN_PASSWORD = /^[\x21-\x7e]+$/;
+
+/**
+ * Makes sure a role is there, may log in, has exactly these rights and this password. The password is
+ * given in the form the server stores, so the statement holds that form and not the password.
+ */
+export async function ensureRole(
+  client: Client,
+  role: string,
+  rights: { bypassRowSecurity: boolean },
+  password: string,
+): Promise<void> {
+  if (!PLAIN_PASSWORD.test(password)) {
+    throw new Error(`The password of ${role} holds a space or a character outside printable ASCII`);
+  }
+  const name = client.escapeIdentifier(role);
+  const known = await client.query('select 1 from pg_roles where rolname = $1', [role]);
+  if (known.rowCount === 0) await client.query(`create role ${name}`);
+  await client.query(
+    `alter role ${name} with login nocreaterole nosuperuser nocreatedb noreplication ${
+      rights.bypassRowSecurity ? 'bypassrls' : 'nobypassrls'
+    } password ${client.escapeLiteral(scramVerifier(password))}`,
+  );
+}
+
+/**
+ * What only a superuser can do, and nothing else: the roles, which belong to the whole cluster, and the
+ * database. Everything inside the database is a migration. `migrator` may log in and nothing more: it owns
+ * the schema and creates no role.
  */
 export async function bootstrap(options: BootstrapOptions): Promise<void> {
+  requireLocal(options.adminUrl, 'The address of the superuser');
   const password = passwordOf(options.migratorUrl);
   if (password === undefined)
     throw new Error('The address of the migration step holds no password');
@@ -217,13 +286,21 @@ export async function bootstrap(options: BootstrapOptions): Promise<void> {
   if (database === '') throw new Error('The address of the migration step names no database');
 
   await withClient(options.adminUrl, async (client) => {
-    const role = await client.query('select 1 from pg_roles where rolname = $1', [MIGRATOR]);
-    if (role.rowCount === 0) await client.query(`create role ${MIGRATOR}`);
-    // It may log in, and nothing more: it owns the schema and creates no role. The password is given in the
-    // form the server stores, so the statement holds no password.
-    await client.query(
-      `alter role ${MIGRATOR} with login nocreaterole nosuperuser nocreatedb noreplication nobypassrls password ${client.escapeLiteral(scramVerifier(password))}`,
-    );
+    await ensureRole(client, MIGRATOR, { bypassRowSecurity: false }, password);
+    for (const role of Object.keys(SERVICE_ROLES) as ServiceRole[]) {
+      const address = options.serviceUrls?.[role];
+      if (address === undefined) continue;
+      const servicePassword = passwordOf(address);
+      if (servicePassword === undefined) {
+        throw new Error(`The address of ${role} holds no password`);
+      }
+      await ensureRole(
+        client,
+        role,
+        { bypassRowSecurity: role === BYPASSES_ROW_SECURITY },
+        servicePassword,
+      );
+    }
     const existing = await client.query('select 1 from pg_database where datname = $1', [database]);
     if (existing.rowCount === 0) {
       await client.query(
@@ -239,9 +316,9 @@ export interface ResetOptions extends BootstrapOptions {
 
 /** Drops the database, creates it again and migrates it. Only on this machine. */
 export async function reset(options: ResetOptions): Promise<void> {
-  if (!isLocalAddress(options.migratorUrl)) {
-    throw new Error('reset is refused: the database is not on this machine');
-  }
+  // Both addresses: the database is dropped through the superuser's.
+  requireLocal(options.migratorUrl, 'The address of the migration step');
+  requireLocal(options.adminUrl, 'The address of the superuser');
   const database = databaseOf(options.migratorUrl);
   await withClient(options.adminUrl, async (client) => {
     await client.query(`drop database if exists ${client.escapeIdentifier(database)} with (force)`);
@@ -281,6 +358,21 @@ function readEnvFile(settings: LocalSettings): void {
   if (existsSync(settings.envFile)) process.loadEnvFile(settings.envFile);
 }
 
+/** The addresses of the services' roles, from the environment. */
+export function serviceUrls(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Record<ServiceRole, string> {
+  const urls = {} as Record<ServiceRole, string>;
+  for (const [role, name] of Object.entries(SERVICE_ROLES) as [ServiceRole, string][]) {
+    const value = env[name];
+    if (value === undefined || value === '') {
+      throw new Error(`${name} is not set: run npm run db:init`);
+    }
+    urls[role] = value;
+  }
+  return urls;
+}
+
 async function run(step: Step, settings: LocalSettings): Promise<number> {
   switch (step) {
     case 'init':
@@ -304,8 +396,9 @@ async function run(step: Step, settings: LocalSettings): Promise<number> {
       await bootstrap({
         adminUrl: setting('DATABASE_ADMIN_URL'),
         migratorUrl: setting('DATABASE_MIGRATOR_URL'),
+        serviceUrls: serviceUrls(),
       });
-      say('role and database are there');
+      say('roles and database are there');
       return 0;
     case 'migrate': {
       readEnvFile(settings);
@@ -322,6 +415,7 @@ async function run(step: Step, settings: LocalSettings): Promise<number> {
       await reset({
         adminUrl: setting('DATABASE_ADMIN_URL'),
         migratorUrl: setting('DATABASE_MIGRATOR_URL'),
+        serviceUrls: serviceUrls(),
         migrations: readMigrations(MIGRATIONS_DIRECTORY),
       });
       say('database dropped, created and migrated');

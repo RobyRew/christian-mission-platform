@@ -6,7 +6,8 @@ import pg from 'pg';
 import { describe, expect, test } from 'vitest';
 import { readMigrations } from '../../packages/db/src/migrate.ts';
 import { adminUrl, migratorUrl } from '../../packages/db/test/support/database.ts';
-import { bootstrap, reset, withDatabase } from './local.ts';
+import { withClient } from '../../packages/db/src/client.ts';
+import { bootstrap, ensureRole, reset, withDatabase } from './local.ts';
 
 const LONG_TIMEOUT = 60_000;
 
@@ -117,6 +118,66 @@ describe('bootstrap', () => {
         const [session] = await rows<{ who: string }>(url, 'SELECT current_user AS who');
         expect(session).toEqual({ who: 'migrator' });
       });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('a role of the cluster', () => {
+  // `migrator` is there before any test runs, so the bootstrap never has to create it here. The same
+  // function is given a role that does not exist.
+  test(
+    'is created when missing, with exactly its rights and its password, and is one role after a second run',
+    async () => {
+      const role = `test_role_${randomBytes(6).toString('hex')}`;
+      const password = randomBytes(12).toString('hex');
+      const attributes = (): Promise<
+        { login: boolean; superuser: boolean; creates: boolean; bypasses: boolean }[]
+      > =>
+        rows(
+          adminUrl(),
+          `SELECT rolcanlogin AS login, rolsuper AS superuser, rolcreaterole OR rolcreatedb AS creates,
+                  rolbypassrls AS bypasses
+             FROM pg_roles WHERE rolname = '${role}'`,
+        );
+      const connectAs = async (secret: string): Promise<void> => {
+        const address = new URL(withDatabase(migratorUrl(), 'postgres'));
+        address.username = role;
+        address.password = secret;
+        const client = new pg.Client({ connectionString: address.toString() });
+        await client.connect();
+        await client.end();
+      };
+      try {
+        expect(await attributes()).toEqual([]);
+
+        await withClient(adminUrl(), (client) =>
+          ensureRole(client, role, { bypassRowSecurity: false }, password),
+        );
+        await withClient(adminUrl(), (client) =>
+          ensureRole(client, role, { bypassRowSecurity: false }, password),
+        );
+
+        expect(await attributes()).toEqual([
+          { login: true, superuser: false, creates: false, bypasses: false },
+        ]);
+        await connectAs(password);
+        await expect(connectAs(`${password}x`)).rejects.toThrow();
+
+        await withClient(adminUrl(), (client) =>
+          ensureRole(client, role, { bypassRowSecurity: true }, password),
+        );
+        expect((await attributes())[0]?.bypasses).toBe(true);
+        await expect(
+          withClient(adminUrl(), (client) =>
+            ensureRole(client, role, { bypassRowSecurity: false }, 'with a space'),
+          ),
+        ).rejects.toThrow(/printable ASCII/);
+      } finally {
+        await withClient(adminUrl(), async (client) => {
+          await client.query(`drop role if exists ${client.escapeIdentifier(role)}`);
+        });
+      }
     },
     LONG_TIMEOUT,
   );

@@ -2,7 +2,15 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { isLocalAddress, mergeEnv, reset, withDatabase, writeEnvFile } from './local.ts';
+import {
+  bootstrap,
+  isLocalAddress,
+  localSettings,
+  mergeEnv,
+  reset,
+  withDatabase,
+  writeEnvFile,
+} from './local.ts';
 
 const directories: string[] = [];
 
@@ -194,4 +202,64 @@ describe('reset', () => {
       expect(message).not.toContain('pw@');
     },
   );
+});
+
+describe('the settings of the local server', () => {
+  test('take the defaults when nothing is set', () => {
+    expect(localSettings({})).toMatchObject({
+      data: '/opt/homebrew/var/mission-platform-postgres',
+      bin: '/opt/homebrew/opt/postgresql@19/bin',
+      port: 5440,
+    });
+  });
+
+  // The data directory reaches a shell through pg_ctl, and an address; the programs' directory is run from.
+  test.each([
+    'relative/data',
+    '/tmp/data with a space',
+    '/tmp/$(id)',
+    '/tmp/`id`',
+    '/tmp/a;b',
+    '/tmp/a,b',
+    '/tmp/a|b',
+    '/tmp/a>b',
+    "/tmp/a'b",
+    '/tmp/a"b',
+    '/tmp/${IFS}x',
+    '',
+  ])('refuse the path %j for the data and for the programs', (path) => {
+    expect(() => localSettings({ PLATFORM_PGDATA: path })).toThrow(/PLATFORM_PGDATA/);
+    expect(() => localSettings({ PLATFORM_PGBIN: path })).toThrow(/PLATFORM_PGBIN/);
+  });
+
+  test('take a path of letters, digits and the marks a path needs', () => {
+    const settings = localSettings({
+      PLATFORM_PGDATA: '/Users/someone/pg-data_19/main.d',
+      PLATFORM_PGBIN: '/opt/homebrew/opt/postgresql@19/bin',
+    });
+
+    expect(settings.data).toBe('/Users/someone/pg-data_19/main.d');
+  });
+
+  test.each(['0', '80', '70000', '5440.5', 'port'])('refuse the port %j', (port) => {
+    expect(() => localSettings({ PLATFORM_PGPORT: port })).toThrow(/PLATFORM_PGPORT/);
+  });
+});
+
+describe('the steps that act as the superuser', () => {
+  const LOCAL_MIGRATOR = 'postgres://migrator:pw@127.0.0.1:1/platform';
+  const REMOTE_ADMIN = 'postgres://postgres:pw@db.example.org:5432/postgres';
+
+  // Port 1 answers nothing: a step that went on would fail with a connection error instead.
+  test('bootstrap refuses a superuser address that does not lead to this machine', async () => {
+    await expect(
+      bootstrap({ adminUrl: REMOTE_ADMIN, migratorUrl: LOCAL_MIGRATOR }),
+    ).rejects.toThrow(/does not lead to this machine/);
+  });
+
+  test('reset refuses a superuser address that does not lead to this machine', async () => {
+    await expect(
+      reset({ adminUrl: REMOTE_ADMIN, migratorUrl: LOCAL_MIGRATOR, migrations: [] }),
+    ).rejects.toThrow(/does not lead to this machine/);
+  });
 });
