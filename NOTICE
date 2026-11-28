@@ -12,3 +12,12 @@ This product serves a cut of the Inter typeface
 packages/ui/src/fonts/inter-en-ro-es.woff2, under the SIL Open Font License,
 Version 1.1. The font's copyright notice and the licence are in
 packages/ui/src/fonts/inter-LICENSE.txt.
+
+The worker's container image holds sharp (https://github.com/lovell/sharp),
+under the Apache License, Version 2.0, with the prebuilt libvips
+(https://github.com/libvips/libvips) under the GNU Lesser General Public
+License, version 3 or later, and the libraries libvips is built with, each
+under its own licence. They sit in the image's /srv/node_modules/ beside the
+worker's bundle, which loads them unmodified; their licences and the table of
+libraries with the licence of each are in the packages under
+/srv/node_modules/@img/ and /srv/node_modules/sharp/.

@@ -16,13 +16,18 @@ describe('run', () => {
   test('logs the start, waits for a stop signal, logs the stop and returns 0', async () => {
     const { exit, signals, messages } = harness({});
 
-    expect(messages()).toMatchObject([{ level: 'info', service: 'worker', msg: 'started' }]);
+    // Without the media settings the worker says once, after `started`, that it processes no image.
+    expect(messages()).toMatchObject([
+      { level: 'info', service: 'worker', msg: 'started' },
+      { level: 'info', service: 'worker', msg: 'media processing off' },
+    ]);
 
     signals.emit('SIGTERM');
 
     await expect(exit).resolves.toBe(0);
     expect(messages()).toMatchObject([
       { msg: 'started' },
+      { msg: 'media processing off' },
       { level: 'info', msg: 'stopped', signal: 'SIGTERM' },
     ]);
   });

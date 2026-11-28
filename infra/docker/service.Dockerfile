@@ -4,8 +4,10 @@
 #
 # SERVICE is web, app or worker. Each service's build bundles every package it imports, so the image holds
 # the Node runtime, the service's package.json (which names the built entry in "main") and its dist
-# directory, and no node_modules. Library vulnerabilities are therefore gated by `npm audit` on the
-# lockfile; the image scan covers the operating-system layer and the runtime.
+# directory. Its node_modules is empty, except in the worker's image, which holds the one package its bundle
+# cannot carry (`sharp`, with its native binary and libvips) and that package's run-time dependencies,
+# copied from the lockfile's install. Library vulnerabilities are therefore gated by `npm audit` on the
+# lockfile; the image scan covers the operating-system layer, the runtime and that copy.
 #
 # The image carries no HEALTHCHECK: health is probed from the host over HTTP
 # (docs/plan/02-architecture.md §12). Run it with an init process (`docker run --init`, or `init: true` in a
@@ -26,6 +28,15 @@ RUN apk add --no-cache python3 make g++
 COPY . .
 RUN npm ci
 RUN npm run build --workspace "@platform/${SERVICE}"
+# A package that cannot be bundled is copied, with what it needs at run time, out of the tree npm ci has
+# just installed on this platform; nothing is installed a second time (P-23, P-83). The worker's bundle
+# imports `sharp`, whose native binary and libvips are copied here; web and app get an empty directory, so
+# that the runtime stage copies the same path for every service.
+RUN if [ "$SERVICE" = "worker" ]; then \
+      node tools/image/natives.ts sharp /natives; \
+    else \
+      mkdir -p /natives/node_modules; \
+    fi
 
 FROM ${NODE_IMAGE} AS runtime
 ARG SERVICE
@@ -39,6 +50,8 @@ ENV NODE_ENV=production \
 WORKDIR /srv
 COPY --from=build /repo/apps/${SERVICE}/package.json ./package.json
 COPY --from=build /repo/apps/${SERVICE}/dist ./dist
+# Empty for web and app; for the worker, `sharp` and the packages it loads, found by the bundle in dist/.
+COPY --from=build /natives/node_modules ./node_modules
 USER node
 EXPOSE 8080
 HEALTHCHECK NONE

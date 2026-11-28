@@ -75,7 +75,9 @@ create table media_asset (
   height integer check (height > 0),
   -- The work list of the image pipeline: an accepted image waits as pending.
   state text not null default 'pending' check (state in ('pending', 'ready', 'failed')),
-  failure text check (failure in ('decode', 'pixels')),
+  -- Why an image has no variants: it does not decode, it declares more pixels than are taken, or its
+  -- original is not in the store.
+  failure text check (failure in ('decode', 'pixels', 'missing')),
   variants jsonb not null default '[]',
   -- The name of a published PDF's copy in the public store; an image's copies are named in its variants.
   public_name text check (public_name ~ '^[0-9a-f]{32}\.pdf$'),

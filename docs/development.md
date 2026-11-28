@@ -276,6 +276,47 @@ password; `PLATFORM_PGDATA`, `PLATFORM_PGBIN` and `PLATFORM_PGPORT` move the dat
   `packages/db/test/support/database.ts`. `npm run check` runs these tests after the unit tests, so the
   server has to be running: `npm run db:start`.
 
+## Files and images
+
+The platform keeps files through `packages/media` (`@platform/media`, [slices/P1-03.md](slices/P1-03.md)).
+
+- **Two stores**, each behind the one `BlobStore` interface of `src/store.ts` and each on a directory of its
+  own, so that a deployment gives them separate volumes. The private store (`FILES_PRIVATE_DIR`) holds every
+  original, as uploaded and with its metadata, and the variants of images; it is never mounted in `web`. The
+  public store (`FILES_PUBLIC_DIR`) holds the published copies and nothing else; `web` mounts it read-only.
+  The driver is a directory: the bytes of a key at `<root>/<key>`, its content type at `<root>/.types/<key>`,
+  written to a temporary file and renamed into place. `test/store-contract.ts` holds the tests any driver
+  has to pass.
+- **Keys** are checked against a pattern before they reach the disk: lower-case letters, digits and hyphens,
+  segments joined by `/`, one extension at the end, at most 200 characters. Private keys are
+  `<asset id>/original` and `<asset id>/<width>.<avif|webp>`; a public key is the first 32 hexadecimal
+  characters of the SHA-256 of the copied bytes and the extension.
+- **Kinds and limits** are constants of `src/kinds.ts`, not settings. A file's kind is decided from its first
+  32 bytes, never from what the browser declares: `image` (JPEG, PNG, WebP, AVIF; at most 25 MiB and
+  50 000 000 pixels) and `pdf` (at most 20 MiB). SVG, GIF and HEIC are refused on purpose. A new kind is an
+  entry added by the slice that needs it. `acceptUpload` stores the original with its SHA-256 and adds a
+  `media_asset` row: an image `pending`, a PDF `ready`. Two uploads of one file are two assets.
+- **Variants.** The worker re-encodes each pending image into AVIF (quality 50) and WebP (quality 75) at
+  the widths 320, 640, 960, 1290, 1920 and 2560 that are not above the source (a source under 320 gets its
+  own width), upright, in sRGB, from the first frame, with no metadata written, and records each variant's
+  size in bytes. An image whose header declares more than the pixel limit, or that does not decode, ends
+  `failed` with no variant. Until the queue of P0-09 exists the worker looks for pending images on a timer:
+  `DATABASE_WORKER_URL` and `FILES_PRIVATE_DIR` together turn it on, `MEDIA_PROCESS_INTERVAL_SECONDS`
+  (default 30) sets the pause between rounds.
+- **Publishing and withdrawing.** `publishAsset` copies a ready image's variants (never its original), or a
+  PDF's file, into the public store under names made from their content and marks the asset public;
+  `withdrawAsset` marks it private and removes each public copy no other public asset names, since two
+  assets of one file share their copies. Both, and `deleteAsset`, change the public store under one advisory
+  lock. `web` reads published assets through the view `media_public`, never the table.
+- **Routes** come with the slices that serve files (P1-04, P1-13). Each answer carrying a file takes its
+  headers from `src/serve.ts`: `privateFileHeaders` for a private file after a permission check in `app`
+  (always an attachment, never cached), `publicFileHeaders` for a published copy (cached for a year; a PDF
+  is an attachment). Both set `nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`.
+- **Only the worker imports `@platform/media/process`**, the one module that imports `sharp`, so neither
+  `web` nor `app` bundles the image library. The worker's Vite settings name `sharp` as external, and
+  `tools/image/natives.ts` copies it, with its prebuilt libvips and what it loads, from the build stage's
+  install into the worker's image.
+
 ## Permissions
 
 Who may do what is decided in one place, `packages/core/src/access` ([slices/P0-02b.md](slices/P0-02b.md)).
@@ -313,9 +354,11 @@ Each service is started with `node .` from its directory: `main` in its `package
 Each answers `GET /healthz` once it has an HTTP listener _(P-21)_.
 
 The builds bundle every package they import (`ssr.noExternal` in the Vite settings), so
-`infra/docker/service.Dockerfile` copies only a service's `package.json` and `dist` into the image, and the
-image has no `node_modules` _(P-23)_. A package that cannot be bundled, such as one with a native binary,
-has to be named as external in that service's Vite settings and installed in the image by an added stage.
+`infra/docker/service.Dockerfile` copies a service's `package.json` and `dist` into the image, and the
+images of `web` and `app` hold no package beside them _(P-23)_. A package that cannot be bundled, such as one
+with a native binary, is named as external in that service's Vite settings and copied into the image out of
+the packages the build stage installed from the lockfile, by `tools/image/natives.ts`; it is not installed a
+second time _(P-83)_. The worker's image holds `sharp` that way, under `/srv/node_modules`.
 
 `web` and `app` use Astro's pass-through image service: they transform no image when they answer a request.
 Images are re-encoded by the worker (`plan/02-architecture.md` §5).

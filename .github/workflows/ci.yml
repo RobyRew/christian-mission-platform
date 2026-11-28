@@ -175,9 +175,21 @@ jobs:
               sleep 1
             done
             test "$started" = "yes"
+            # The bundle imports `sharp` from the image's /srv/node_modules (docs/slices/P1-03.md): the
+            # copy there must load its native binary and libvips on this platform and encode both formats
+            # of the image variants. A throw exits Node with a non-zero code and fails the step.
+            docker exec service node --input-type=module -e "
+              import sharp from 'sharp';
+              const pixel = sharp({ create: { width: 1, height: 1, channels: 3, background: '#000000' } });
+              await pixel.clone().avif().toBuffer();
+              await pixel.clone().webp().toBuffer();
+            "
           else
             curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors \
               http://127.0.0.1:8080/healthz | grep --fixed-strings "\"service\":\"$SERVICE\""
+            # Only the worker's image holds packages beside its bundle.
+            docker exec service test -d /srv/node_modules
+            test -z "$(docker exec service ls -A /srv/node_modules)"
           fi
           test "$(docker exec service id -u)" != "0"
           docker stop --time 10 service

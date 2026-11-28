@@ -7,11 +7,15 @@ export type StoreErrorCode = 'key' | 'content_type' | 'io';
 
 const STORE_MESSAGES: Readonly<Record<StoreErrorCode, string>> = {
   key: 'The key of a file is not of the form the store takes',
-  content_type: 'The content type of a file is not of the form the store takes',
+  content_type:
+    'The content type of a file is not of the form the store takes, or not the one its key holds',
   io: 'The file store could not be read or written',
 };
 
-/** A key out of pattern, a content type out of form, or a failure of the medium. */
+/**
+ * A key out of pattern, a content type out of form or other than the one the key holds, or a failure of
+ * the medium.
+ */
 export class StoreError extends Error {
   readonly code: StoreErrorCode;
   /** The key the store was asked for, as it was given. */
@@ -63,5 +67,22 @@ export class AssetError extends Error {
     this.name = 'AssetError';
     this.code = code;
     this.id = id;
+  }
+}
+
+/**
+ * A round of processing in which the processing of an image threw. The other images were processed and
+ * their outcomes are kept: `outcomes` holds them, `first` the first error that was thrown. The message says
+ * nothing of either.
+ */
+export class PendingError<Outcome> extends Error {
+  readonly outcomes: readonly Outcome[];
+  readonly first: unknown;
+
+  constructor(outcomes: readonly Outcome[], first: unknown) {
+    super('An image could not be processed; the others of the round were');
+    this.name = 'PendingError';
+    this.outcomes = outcomes;
+    this.first = first;
   }
 }
