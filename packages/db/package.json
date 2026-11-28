@@ -6,6 +6,13 @@
   "exports": {
     "./actor": "./src/actor.ts",
     "./address": "./src/address.ts",
+    "./c3/core": "./src/c3/core.ts",
+    "./c3/guardian": "./src/c3/guardian.ts",
+    "./c3/helper": "./src/c3/helper.ts",
+    "./c3/medical": "./src/c3/medical.ts",
+    "./c3/note": "./src/c3/note.ts",
+    "./c3/pastor": "./src/c3/pastor.ts",
+    "./c3/sensitive-answer": "./src/c3/sensitive-answer.ts",
     "./classes": "./src/classes.ts",
     "./client": "./src/client.ts",
     "./context": "./src/context.ts",

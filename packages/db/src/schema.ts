@@ -304,6 +304,20 @@ export const rateCounter = pgTable(
   (table) => [primaryKey({ columns: [table.name, table.subject, table.windowStart] })],
 );
 
+/**
+ * The data keys of the sensitive kinds (docs/slices/P0-10.md): each wrapped under the master key, which
+ * the database never holds.
+ */
+export const c3Key = pgTable('c3_key', {
+  id: uuid('id').primaryKey(),
+  kind: text('kind').notNull(),
+  masterKeyId: text('master_key_id').notNull(),
+  wrapped: bytes('wrapped').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  /** Null while new rows are sealed under the key. */
+  retiredAt: instant('retired_at'),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -322,4 +336,5 @@ export const TABLES = {
   email_outbox: emailOutbox,
   email_suppression: emailSuppression,
   rate_counter: rateCounter,
+  c3_key: c3Key,
 } as const;

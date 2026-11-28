@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import { TABLE_CLASSES } from '../src/classes.ts';
+import { sealColumnsMissing, TABLE_CLASSES } from '../src/classes.ts';
 import { TABLES } from '../src/schema.ts';
 import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
 
@@ -61,5 +61,83 @@ describe('the tables as Drizzle describes them', () => {
       .sort();
 
     expect(described).toEqual(classed);
+  });
+});
+
+describe('the sealed columns of a table of class C3 (docs/slices/P0-10.md, decision 14)', () => {
+  interface Column {
+    name: string;
+    nullable: boolean;
+  }
+
+  // The columns of the tables of a database as the rule reads them.
+  async function columnsOf(table: string): Promise<Column[]> {
+    const found = await rows<{ name: string; nullable: string }>(
+      `select column_name as name, is_nullable as nullable
+         from information_schema.columns
+        where table_schema = 'public' and table_name = '${table}'`,
+    );
+    return found.map((column) => ({ name: column.name, nullable: column.nullable === 'YES' }));
+  }
+
+  test('lacks nothing on every table of class C3 the database holds', async () => {
+    const c3Tables = Object.keys(TABLE_CLASSES).filter((name) => TABLE_CLASSES[name] === 'C3');
+    for (const table of c3Tables) {
+      expect(sealColumnsMissing(await columnsOf(table)), table).toEqual([]);
+    }
+  });
+
+  test('passes c3_key and rate_counter as class C1, and both are tables of the database', async () => {
+    expect(TABLE_CLASSES['c3_key']).toBe('C1');
+    expect(TABLE_CLASSES['rate_counter']).toBe('C1');
+    expect((await columnsOf('c3_key')).length).toBeGreaterThan(0);
+    expect((await columnsOf('rate_counter')).length).toBeGreaterThan(0);
+  });
+
+  test('names what a table lacks: a missing column, and a column that may be null', () => {
+    const column = (name: string, nullable = false): Column => ({ name, nullable });
+    const person = column('person');
+
+    expect(sealColumnsMissing([person, column('key_id'), column('sealed')])).toEqual([]);
+    expect(sealColumnsMissing([person, column('sealed')])).toEqual(['key_id']);
+    expect(sealColumnsMissing([person, column('key_id')])).toEqual(['sealed']);
+    expect(sealColumnsMissing([person])).toEqual(['key_id', 'sealed']);
+    expect(sealColumnsMissing([person, column('key_id', true), column('sealed')])).toEqual([
+      'key_id',
+    ]);
+    expect(sealColumnsMissing([person, column('key_id'), column('sealed', true)])).toEqual([
+      'sealed',
+    ]);
+  });
+
+  test('fails on tables built as a C3 table could be, without key_id, without sealed, or with either nullable', async () => {
+    const client = new pg.Client({ connectionString: database.urls.admin });
+    await client.connect();
+    try {
+      await client.query(
+        'create temp table seal_ok (id uuid, key_id uuid not null, sealed bytea not null)',
+      );
+      await client.query('create temp table seal_no_key (id uuid, sealed bytea not null)');
+      await client.query('create temp table seal_no_sealed (id uuid, key_id uuid not null)');
+      await client.query('create temp table seal_null (id uuid, key_id uuid, sealed bytea)');
+      const missing = async (table: string): Promise<string[]> => {
+        const found = await client.query<{ name: string; nullable: string }>(
+          `select column_name as name, is_nullable as nullable
+             from information_schema.columns
+            where table_name = $1 and table_schema like 'pg_temp%'`,
+          [table],
+        );
+        return sealColumnsMissing(
+          found.rows.map((column) => ({ name: column.name, nullable: column.nullable === 'YES' })),
+        );
+      };
+
+      expect(await missing('seal_ok')).toEqual([]);
+      expect(await missing('seal_no_key')).toEqual(['key_id']);
+      expect(await missing('seal_no_sealed')).toEqual(['sealed']);
+      expect(await missing('seal_null')).toEqual(['key_id', 'sealed']);
+    } finally {
+      await client.end();
+    }
   });
 });

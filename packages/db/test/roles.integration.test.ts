@@ -114,6 +114,10 @@ async function seed(url: string): Promise<void> {
        VALUES ('test.limit', decode(repeat('ab', 32), 'hex'), date_trunc('minute', now()), 1)`,
     );
     await client.query(
+      `INSERT INTO c3_key (id, kind, master_key_id, wrapped)
+       VALUES (gen_random_uuid(), 'medical', 'test-1', decode(repeat('cd', 60), 'hex'))`,
+    );
+    await client.query(
       `INSERT INTO form_definition (season_id, kind, version, schema, created_by)
        VALUES ($1, 'application', 1, '{"questions":[]}', $2)`,
       [seasonId, personId],

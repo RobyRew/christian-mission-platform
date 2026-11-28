@@ -39,4 +39,18 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   email_suppression: 'C2',
   // Counts of hits under a limit: what is counted is kept as an HMAC, never as an address or an id.
   rate_counter: 'C1',
+  // Keys wrapped under the master key: no personal data, and nothing opens without that key.
+  c3_key: 'C1',
 };
+
+/**
+ * What a table of class C3 lacks to hold a sealed value (docs/slices/P0-10.md, decision 14): `key_id` and
+ * `sealed`, both of which a row must have. Nothing when the table has both.
+ */
+export function sealColumnsMissing(
+  columns: readonly { name: string; nullable: boolean }[],
+): string[] {
+  return ['key_id', 'sealed'].filter(
+    (name) => !columns.some((column) => column.name === name && !column.nullable),
+  );
+}

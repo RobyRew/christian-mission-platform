@@ -1,13 +1,23 @@
 /**
- * The migration step as a command (docs/slices/P0-03a.md):
+ * The steps that act as the owner of the schema, as commands.
  *
  *   node packages/db/src/cli.ts migrate
  *
- * It reads DATABASE_MIGRATOR_URL, applies the migrations of this package and exits 0, or says in one line
- * what stopped it and exits 1.
+ * The migration step (docs/slices/P0-03a.md): it reads DATABASE_MIGRATOR_URL, applies the migrations of
+ * this package and exits 0, or says in one line what stopped it and exits 1.
+ *
+ *   node packages/db/src/cli.ts c3-keys
+ *
+ * The key step (docs/slices/P0-10.md, decision 13): with DATABASE_MIGRATOR_URL, C3_MASTER_KEY and
+ * C3_MASTER_KEY_ID, it adds a data key for each kind of sensitive data that has none and prints each kind
+ * with the id of its new key, never key material. Run again, it adds none.
  */
 import { fileURLToPath } from 'node:url';
 
+import { SettingsError } from '@platform/core/settings';
+
+import { createKeys, loadMasterKey } from './c3/core.ts';
+import { withClient } from './client.ts';
 import { migrate, MigrationError, readMigrations } from './migrate.ts';
 
 /** The directory of the platform's migrations. */
@@ -21,9 +31,31 @@ function complain(line: string): void {
   process.stderr.write(`${line}\n`);
 }
 
+/** Adds the data keys that are missing and prints each kind with the id of its new key. */
+async function keys(connectionString: string): Promise<number> {
+  try {
+    const master = loadMasterKey(process.env);
+    const created = await withClient(connectionString, (client) => createKeys(client, master));
+    for (const { kind, id } of created) say(`${kind} ${id}`);
+    say(`${String(created.length)} added`);
+    return 0;
+  } catch (error) {
+    // A setting at fault is named; nothing of a key is ever written.
+    complain(
+      error instanceof SettingsError
+        ? `invalid settings: ${error.settings.join(', ')}`
+        : error instanceof Error
+          ? error.name
+          : 'the key step failed',
+    );
+    return 1;
+  }
+}
+
 export async function main(argv: readonly string[]): Promise<number> {
-  if (argv.length !== 1 || argv[0] !== 'migrate') {
-    complain('usage: node packages/db/src/cli.ts migrate');
+  const [command] = argv;
+  if (argv.length !== 1 || (command !== 'migrate' && command !== 'c3-keys')) {
+    complain('usage: node packages/db/src/cli.ts migrate | c3-keys');
     return 2;
   }
   const connectionString = process.env['DATABASE_MIGRATOR_URL'];
@@ -31,6 +63,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     complain('DATABASE_MIGRATOR_URL is not set');
     return 1;
   }
+  if (command === 'c3-keys') return keys(connectionString);
   try {
     const { applied, already } = await migrate({
       connectionString,
