@@ -9,7 +9,7 @@ import {
   languageCookie,
   resolveLocale,
 } from '@platform/i18n';
-import { policyHeader } from '@platform/core/http/headers';
+import { pagePolicy, type PolicyOptions, policyHeader } from '@platform/core/http/headers';
 import { checkOrigin } from '@platform/core/http/origin-check';
 import { requestId } from '@platform/core/http/request-id';
 import { defineMiddleware, sequence } from 'astro:middleware';
@@ -78,13 +78,20 @@ const language = defineMiddleware(async (context, next) => {
   return response;
 });
 
-/** What a meta policy cannot carry, and where a form may post: the same for every answer of this process. */
-const POLICY = policyHeader({
+/** What the policy of an answer is made from: the same for every answer of this process. */
+const POLICY_OPTIONS: PolicyOptions = {
   service: 'web',
   // The donate action is in the frame of every page when the deployment has one, and the preview pages
   // show a frame that has one whatever the deployment has.
   donate: settings.donate !== undefined || settings.preview,
-});
+  // The statistics script reports to the host it was loaded from.
+  ...(settings.analytics === undefined
+    ? {}
+    : { statisticsOrigin: new URL(settings.analytics.script).origin }),
+};
+
+/** The policy of an answer that is not a page. */
+const POLICY = policyHeader(POLICY_OPTIONS);
 
 /** The proxy's id of the request when it is in form, a new one otherwise; sent back with the answer. */
 const requestIds = defineMiddleware(async (context, next) => {
@@ -95,10 +102,18 @@ const requestIds = defineMiddleware(async (context, next) => {
   return response;
 });
 
-/** Added beside any policy the answer already carries: a browser enforces each of them. */
+/**
+ * One policy for each answer (docs/slices/P0-10.md, decision 4). A page comes back with the policy the
+ * framework wrote for it, its scripts and styles by their hashes, and leaves with that policy completed;
+ * any other answer comes back with none and leaves with the directives that need no page.
+ */
 const policy = defineMiddleware(async (_context, next) => {
   const response = await next();
-  response.headers.append('Content-Security-Policy', POLICY);
+  const written = response.headers.get('Content-Security-Policy');
+  response.headers.set(
+    'Content-Security-Policy',
+    written === null ? POLICY : pagePolicy(written, POLICY_OPTIONS),
+  );
   return response;
 });
 

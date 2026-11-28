@@ -431,12 +431,33 @@ What a route, a form or a sensitive field leans on ([slices/P0-10.md](slices/P0-
   route and the method, and refuses with 403 `origin`; a route of the kind `webhook` is exempt. In `web` a
   middleware asks it after the methods. The framework's own check is switched off in both: behind the
   reverse proxy it compares with the address the proxy reached. `app` reads `APP_ORIGIN` for it.
-- **The content policy header** (`policyHeader`) carries what a meta tag cannot and where a form may post:
-  `frame-ancestors`, `base-uri`, `object-src`, `form-action`, `frame-src`. It holds no `default-src` and
-  nothing of what a page loads: a browser enforces every policy an answer carries, and scripts and styles
-  are allowed by the framework's policy. The payment provider's host is in `form-action` of the public site
-  when the deployment has a donate action, or shows the preview pages. No host is written in the code but
-  that one.
+- **The server each service runs** (`apps/web/src/server.ts`, `apps/app/src/server.ts`, built into
+  `dist/server.mjs`, which `main` names) wraps the adapter's handler in `serve` of
+  `packages/core/src/http/server.ts`. Before the framework reads a request it answers 400, with no body, to
+  a request target that is not in normal form (`isNormalTarget`): more than one leading slash, a `\`, an
+  empty segment, a `.` or `..` segment, an escape of an ASCII character (`%2e`, `%2f`, `%70`), an escape
+  that is not UTF-8, a control character. A slash at the end stays allowed, and the query is not checked.
+  It logs `listening` once, as a line of the services' log.
+- **The base headers** (`baseHeaders`) are set by that server on every answer, a file of the build and a
+  refusal included: `X-Content-Type-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`,
+  `Permissions-Policy`, and `Strict-Transport-Security` when the service's origin is `https`. The reverse
+  proxy adds none of them.
+- **The content policy** is one policy for each answer, written by the `policy` step of each middleware.
+  The framework allows the scripts and styles of a page by their hashes and refuses a `style` attribute
+  (`security.csp` in `astro.config.ts`), and writes that as a header of the page's answer; the step reads
+  it and writes `pagePolicy` in its place: the framework's directives, `default-src 'self'` with images,
+  fonts and connections from the service itself, the statistics origin of the deployment in `script-src`
+  and `connect-src`, and `base-uri`, `object-src`, `frame-ancestors`, `form-action` and `frame-src`. An
+  answer that is not a page carries those last five alone (`policyHeader`). The payment provider's host is
+  in `form-action` of the public site when the deployment has a donate action, or shows the preview pages;
+  no host is written in the code but that one. A page that needs another origin (a picture, a frame, a
+  script, a connection) gets it as an option of `pagePolicy`, read from a setting: nothing else widens the
+  policy, and a route does not write one of its own. Under `astro dev` the framework writes no policy, so a
+  page carries the five directives only: what a policy refuses is seen in a build (`npm run build`, then
+  `node .`), and the browser tests run against one.
+  Consequences for a page: no `style` attribute and no handler attribute in markup, and scripts in a
+  component's `<script>`, which the framework processes and allows by its hash. A script may still set a
+  property through an element's `style` object. The browser tests show each of these.
 - **The request id**: the proxy's `X-Request-Id` when it is 8 to 64 letters, digits and hyphens, a new UUID
   otherwise; on `locals.requestId` and sent back with the answer.
 - **Primitives a limit is built from** (`packages/core/src/http/`): `TokenBucket` for a limit inside one
@@ -445,13 +466,21 @@ What a route, a form or a sensitive field leans on ([slices/P0-10.md](slices/P0-
   must outlive a restart counts in the database: `hitCounter` of `packages/db/src/rate-counter.ts` keeps one
   row per limit, subject and window, the subject as an HMAC under a secret, never an address or an id. No
   route has a limit yet: the slice that adds the route names it.
-- **The path rule** (`isNormalTarget`) and the server that applies it before the framework reads a request
-  (`serve`) are written; the services start through them with the next part of the slice.
 - **The two records.** `recordChange(client, { action, entity, entityId, fields })` writes the audit trail:
   the names of the fields that changed, never their values. `recordAccess(client, { kind, subject, filter,
 rowCount })` writes that personal data was read or exported; a search in free text is `{ search: true }`.
   Both are called on the connection `withContext` gives, so that the record commits or rolls back with what
   it describes, and both refuse, before any statement, what could carry a value instead of a name.
+- **Sensitive data** (class C3) is sealed and opened only through the helper of its kind
+  (`packages/db/src/c3/medical.ts`, `guardian.ts`, `pastor.ts`, `note.ts`, `sensitive-answer.ts`), which is
+  the one source file that names the kind's table. `seal(ring, rowId, value)` gives the two columns of a
+  row, `key_id` and `sealed`; `open` and `openMany` take the connection of a live context and write the
+  record of the read before they give a value. The keys: a master key from the environment
+  (`C3_MASTER_KEY`, 32 random bytes in base64, with `C3_MASTER_KEY_ID`), and one data key per kind in
+  `c3_key`, wrapped under it. `node packages/db/src/cli.ts c3-keys`, run with the migrator's address and
+  the master key, adds a key for each kind that has none and prints the kinds with their key ids; a
+  service's role only reads the table. The tables of the five kinds and the services' settings for the
+  master key come with the application form (P1-12).
 
 ## Jobs
 
@@ -627,7 +656,9 @@ own SMTP account (`IDP_SMTP_*`).
 ## Services and their images
 
 Each service is started with `node .` from its directory: `main` in its `package.json` names the built entry.
-Each answers `GET /healthz` once it has an HTTP listener _(P-21)_.
+For `web` and `app` that entry is the server that wraps the adapter's handler (see "Security base"), built
+by a second step of `npm run build` beside the framework's own output. Each answers `GET /healthz` once it
+has an HTTP listener _(P-21)_.
 
 The builds bundle every package they import (`ssr.noExternal` in the Vite settings), so
 `infra/docker/service.Dockerfile` copies a service's `package.json` and `dist` into the image, and the

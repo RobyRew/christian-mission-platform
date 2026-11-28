@@ -44,8 +44,10 @@ test.describe('what a page declares about itself', () => {
     await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'es_ES');
   });
 
-  // The router answers each of these with the page; the page keeps one address.
-  for (const path of ['/preview/shell/', '/preview//shell', '/%70review/shell']) {
+  // The router answers this with the page; the page keeps one address. A doubled slash and an escaped
+  // letter, which the router also answered with the page, are refused before it reads them
+  // (docs/slices/P0-10.md, decision 1; security-base.spec.ts).
+  for (const path of ['/preview/shell/']) {
     test(`the same address when it is asked for as ${path}`, async ({ request }) => {
       const response = await request.get(`${WEB_ORIGIN}${path}?lang=ro`);
 
@@ -175,13 +177,12 @@ test.describe('a deployment that is indexed and counts its visits', () => {
 });
 
 test.describe('a deployment started without the preview pages', () => {
+  // The same addresses with an escaped letter are not in normal form: they are refused with 400 before the
+  // site reads them, with the preview pages and without (security-base.spec.ts).
   for (const path of [
     '/preview/shell',
-    '/%70review/shell',
-    '/preview/%73hell',
     '/preview/shell/',
     '/preview/not-found',
-    '/%70review/not-found',
     '/preview/not-found/',
   ]) {
     test(`answers ${path} as it answers any address without a page`, async ({ request }) => {

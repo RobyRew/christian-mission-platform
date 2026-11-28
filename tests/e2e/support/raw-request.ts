@@ -1,9 +1,12 @@
-import { request } from 'node:http';
+import { type IncomingHttpHeaders, request } from 'node:http';
 
 export interface RawAnswer {
   status: number;
   /** The `Location` header, when the answer is a redirect. */
   location: string | undefined;
+  headers: IncomingHttpHeaders;
+  /** The number of bytes of the body. */
+  length: number;
 }
 
 /**
@@ -15,9 +18,17 @@ export function rawGet(origin: string, path: string): Promise<RawAnswer> {
   const { hostname, port } = new URL(origin);
   return new Promise((resolve, reject) => {
     const sent = request({ hostname, port, path, method: 'GET' }, (response) => {
-      response.resume();
+      let length = 0;
+      response.on('data', (chunk: Buffer) => {
+        length += chunk.length;
+      });
       response.on('end', () => {
-        resolve({ status: response.statusCode ?? 0, location: response.headers.location });
+        resolve({
+          status: response.statusCode ?? 0,
+          location: response.headers.location,
+          headers: response.headers,
+          length,
+        });
       });
     });
     sent.on('error', reject);

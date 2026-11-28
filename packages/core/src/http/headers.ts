@@ -1,8 +1,8 @@
 /**
- * The headers every answer carries and the content policy header (docs/slices/P0-10.md, decisions 3 and
- * 4).
+ * The headers every answer carries and the content policy of an answer (docs/slices/P0-10.md, decisions 3
+ * and 4).
  *
- * Every host in the policy comes from the caller's settings (docs/plan/02-architecture.md §11), but
+ * Every host in a policy comes from the caller's settings (docs/plan/02-architecture.md §11), but
  * PayPal's, which the donate action posts to (P-49).
  */
 
@@ -37,6 +37,8 @@ export interface PolicyOptions {
   chatOrigin?: string;
   /** `app`: the identity provider's origin, which the sign-in form posts to. */
   identityOrigin?: string;
+  /** `web`: the origin a page loads the statistics script from, and the script sends its counts to. */
+  statisticsOrigin?: string;
 }
 
 /**
@@ -57,16 +59,11 @@ function directive(name: string, values: readonly (string | undefined)[]): strin
 }
 
 /**
- * The `Content-Security-Policy` header of decision 4: the directives a meta policy cannot carry, and where
- * a form may post and what may be framed. An option that belongs to the other service is checked as an
- * origin and left out.
- *
- * It holds no `default-src` and no directive of what a page loads (scripts, styles, images, fonts,
- * connections): those are the framework's policy's, which allows scripts and styles by their hashes. A
- * browser enforces every policy an answer carries, so a `default-src` here would refuse what that policy
- * allows.
+ * Where a form may post and what may frame or be framed, with the two directives that close what no page
+ * uses: the part of a policy that is the same for a page and for any other answer. An option that belongs
+ * to the other service is checked as an origin and left out.
  */
-export function policyHeader(options: PolicyOptions): string {
+function fixedDirectives(options: PolicyOptions): string[] {
   const chat = source('chatOrigin', options.chatOrigin);
   const identity = source('identityOrigin', options.identityOrigin);
   const web = options.service === 'web';
@@ -82,5 +79,90 @@ export function policyHeader(options: PolicyOptions): string {
     directive('frame-ancestors', ["'none'"]),
     directive('form-action', formAction),
     directive('frame-src', frameSrc),
+  ];
+}
+
+/** The statistics origin as a source: of `web` alone, and checked as an origin for either service. */
+function statisticsSource(options: PolicyOptions): string | undefined {
+  const statistics = source('statisticsOrigin', options.statisticsOrigin);
+  return options.service === 'web' ? statistics : undefined;
+}
+
+/**
+ * The `Content-Security-Policy` of an answer that is not a page the framework rendered: a probe, a file
+ * written by a route, a refusal, a redirect. It says where a form may post and what may frame or be
+ * framed, and holds no directive of what a document loads.
+ *
+ * The same text is the policy of a page while the framework writes none of its own, which is the case
+ * under its development server: a `default-src` here would then refuse what that server puts in a page.
+ */
+export function policyHeader(options: PolicyOptions): string {
+  statisticsSource(options);
+  return fixedDirectives(options).join('; ');
+}
+
+/**
+ * The directives `pagePolicy` writes itself. One of these names in the framework's policy is left out, so
+ * that no directive is written twice: a browser reads the first of a name and ignores the others.
+ */
+const OWN_DIRECTIVES: ReadonlySet<string> = new Set([
+  'default-src',
+  'img-src',
+  'font-src',
+  'connect-src',
+  'base-uri',
+  'object-src',
+  'frame-ancestors',
+  'form-action',
+  'frame-src',
+]);
+
+/** The directives a `<script>` element is allowed by: the statistics script is one. */
+const SCRIPT_ELEMENT_DIRECTIVES: ReadonlySet<string> = new Set(['script-src', 'script-src-elem']);
+
+/**
+ * The `Content-Security-Policy` of a page: one policy, made of the policy the framework wrote for it and
+ * of what this repository adds.
+ *
+ * The framework's part is the scripts and styles the page may run, each by its hash, and the refusal of a
+ * `style` attribute (`security.csp` in the service's configuration). On a page rendered on demand the
+ * framework writes that policy as a header of its own answer, and `framework` is that header as read.
+ * Added here: everything else loads from the service itself (`default-src`, images, fonts, connections);
+ * the statistics origin, known only at run time, may serve a script and receive a connection; and the
+ * directives of `policyHeader`.
+ *
+ * One policy and not two beside each other, because a browser enforces each policy of an answer apart: a
+ * `default-src` in a second policy refuses the inline scripts the first allows by their hashes, and a
+ * frame or a script from another origin has to be named in both.
+ *
+ * `framework` has to be one policy. A text holding a comma is a list of policies, which means something
+ * else wrote one too; that is refused, since adding to a list would widen only one of its policies. The
+ * result holds each directive once.
+ */
+export function pagePolicy(framework: string, options: PolicyOptions): string {
+  if (framework.includes(',')) throw new TypeError('The policy of a page is a list of policies');
+  const statistics = statisticsSource(options);
+
+  const kept: string[] = [];
+  const seen = new Set<string>();
+  for (const part of framework.split(';')) {
+    const [name, ...values] = part.trim().split(/\s+/);
+    if (name === undefined || name === '') continue;
+    const lower = name.toLowerCase();
+    // The first of a name is the one a browser reads; a second is left out, not joined to it.
+    if (OWN_DIRECTIVES.has(lower) || seen.has(lower)) continue;
+    seen.add(lower);
+    kept.push(
+      directive(lower, SCRIPT_ELEMENT_DIRECTIVES.has(lower) ? [...values, statistics] : values),
+    );
+  }
+
+  return [
+    directive('default-src', ["'self'"]),
+    ...kept,
+    directive('img-src', ["'self'"]),
+    directive('font-src', ["'self'"]),
+    directive('connect-src', ["'self'", statistics]),
+    ...fixedDirectives(options),
   ].join('; ');
 }

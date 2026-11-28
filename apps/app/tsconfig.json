@@ -5,6 +5,12 @@
     "erasableSyntaxOnly": true,
     "noPropertyAccessFromIndexSignature": true
   },
-  "include": [".astro/types.d.ts", "src/**/*", "test/**/*", "astro.config.ts"],
+  "include": [
+    ".astro/types.d.ts",
+    "src/**/*",
+    "test/**/*",
+    "astro.config.ts",
+    "vite.server.config.ts"
+  ],
   "exclude": ["dist"]
 }

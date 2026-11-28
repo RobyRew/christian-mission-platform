@@ -62,7 +62,7 @@ describe('baseHeaders', () => {
   });
 });
 
-/** Directives of what a page loads: the framework's policy holds them, this header must not. */
+/** Directives of what a page loads: the policy of a page holds them (page-policy.test.ts), this header must not. */
 const LOADING = ['default-src', 'script-src', 'style-src', 'img-src', 'font-src', 'connect-src'];
 
 describe('policyHeader for web', () => {
@@ -97,9 +97,10 @@ describe('policyHeader for web', () => {
     expect([...donate.keys()]).toEqual([...plain.keys()]);
   });
 
-  // A browser enforces every policy an answer carries. A `default-src` in this header would refuse the
-  // scripts and styles the framework's policy allows by their hashes.
-  test.each(LOADING)('leaves %s to the framework policy', (name) => {
+  // This header is the policy of an answer that is not a page, and of a page while the framework writes
+  // no policy of its own (its development server): a `default-src` here would refuse what such a page
+  // loads.
+  test.each(LOADING)('leaves %s to the policy of a page', (name) => {
     expect(directives(policyHeader({ service: 'web', donate: true })).has(name)).toBe(false);
   });
 });
@@ -150,7 +151,7 @@ describe('policyHeader for app', () => {
     expect(policyHeader({ service: 'app', donate: true })).not.toContain('paypal');
   });
 
-  test.each(LOADING)('leaves %s to the framework policy', (name) => {
+  test.each(LOADING)('leaves %s to the policy of a page', (name) => {
     expect(directives(policyHeader({ service: 'app' })).has(name)).toBe(false);
   });
 
@@ -208,5 +209,28 @@ describe('policyHeader leaves out what belongs to the other service', () => {
       policyHeader({ service: 'web', chatOrigin: 'https://chat.example.org/x' }),
     ).toThrow();
     expect(() => policyHeader({ service: 'web', identityOrigin: 'id.example.org' })).toThrow();
+  });
+});
+
+// The statistics origin is a source of a page's policy alone (page-policy.test.ts). This header takes the
+// option so that one set of options serves both, checks it as an origin, and writes nothing of it.
+describe('policyHeader and the statistics origin', () => {
+  test.each(['web', 'app'] as const)('%s: names it in no directive', (service) => {
+    const plain = policyHeader({ service });
+    const counted = policyHeader({ service, statisticsOrigin: 'https://stats.example.org' });
+    expect(counted).toBe(plain);
+    expect(counted).not.toContain('stats.example.org');
+  });
+
+  test.each(['web', 'app'] as const)('%s: throws for one out of form', (service) => {
+    for (const statisticsOrigin of [
+      'https://stats.example.org/script.js',
+      'http://stats.example.org',
+      'stats.example.org',
+      '',
+      "https://stats.example.org; script-src 'unsafe-inline'",
+    ]) {
+      expect(() => policyHeader({ service, statisticsOrigin }), statisticsOrigin).toThrow();
+    }
   });
 });

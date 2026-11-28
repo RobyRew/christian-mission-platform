@@ -188,6 +188,19 @@ jobs:
           else
             curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors \
               http://127.0.0.1:8080/healthz | grep --fixed-strings "\"service\":\"$SERVICE\""
+            # The server that wraps the framework (docs/slices/P0-10.md): its line at the start, the base
+            # headers of a service whose origin is https, which the browser tests cannot reach, and the
+            # refusal of a path that is not in normal form, sent as written.
+            docker logs service 2>&1 | grep --fixed-strings '"msg":"listening"'
+            answer="$(curl --silent --show-error --dump-header - --output /dev/null \
+              http://127.0.0.1:8080/healthz)"
+            echo "$answer" | grep --ignore-case --fixed-strings 'strict-transport-security: max-age=31536000'
+            echo "$answer" | grep --ignore-case --fixed-strings 'x-content-type-options: nosniff'
+            refusal="$(curl --silent --show-error --path-as-is --dump-header - --output /dev/null \
+              --write-out '%{http_code}' 'http://127.0.0.1:8080//example.org/%2e%2e/')"
+            test "$(echo "$refusal" | tail -n 1)" = "400"
+            echo "$refusal" | grep --ignore-case --fixed-strings 'strict-transport-security: max-age=31536000'
+            test -z "$(echo "$refusal" | grep --ignore-case '^location:' || true)"
             # Only the worker's image holds packages beside its bundle.
             docker exec service test -d /srv/node_modules
             test -z "$(docker exec service ls -A /srv/node_modules)"

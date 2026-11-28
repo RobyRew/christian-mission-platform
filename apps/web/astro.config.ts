@@ -10,7 +10,18 @@ export default defineConfig({
   // The origin of a request that changes something is checked by this site's own middleware
   // (docs/slices/P0-10.md): behind the reverse proxy the framework's check compares with the address the
   // proxy reached, not the one the browser used.
-  security: { checkOrigin: false },
+  //
+  // The framework allows the scripts and styles of a page by their hashes and refuses a `style` attribute;
+  // the middleware completes that policy with everything else a page may load (decision 4 there).
+  security: {
+    checkOrigin: false,
+    csp: {
+      algorithm: 'SHA-256',
+      styleDirective: { resources: [{ resource: "'none'", kind: 'attribute' }] },
+    },
+  },
+  // No page is written in Markdown, and the highlighter the framework would use writes `style` attributes.
+  markdown: { syntaxHighlight: false },
   vite: {
     // Tailwind compiles src/styles/site.css, which brings the theme in.
     plugins: [tailwindcss()],

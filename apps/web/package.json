@@ -3,10 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "main": "dist/server/entry.mjs",
+  "main": "dist/server.mjs",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && vite build --config vite.server.config.ts",
     "start": "node .",
     "typecheck": "astro sync && node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json && astro check"
   },
@@ -19,5 +19,8 @@
     "astro": "^7.4.13",
     "tailwindcss": "^4.3.5",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vite": "^8.3.8"
   }
 }

@@ -18,6 +18,12 @@ export const WEB_LIVE_ORIGIN = 'http://127.0.0.1:4404';
  */
 export const WEB_INDEXED_ORIGIN = 'http://127.0.0.1:4406';
 
+/**
+ * A fourth instance, started with nothing a deployment may leave out: no preview pages, no donate action,
+ * no statistics. What an answer names only when a setting asks for it is read here as absent.
+ */
+export const WEB_PLAIN_ORIGIN = 'http://127.0.0.1:4407';
+
 /** An invented organisation: the name the public site is started with. */
 export const ORGANISATION = 'Harvest Road Mission';
 
@@ -33,6 +39,7 @@ export const LOCAL_ORIGINS: readonly string[] = [
   IDP_ORIGIN,
   WEB_LIVE_ORIGIN,
   WEB_INDEXED_ORIGIN,
+  WEB_PLAIN_ORIGIN,
   new URL(ANALYTICS.script).origin,
 ];
 

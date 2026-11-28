@@ -3,7 +3,7 @@
  * request id, the content policy header, and the guard of the route it reached. A route that is not in the
  * manifest is refused here, before any of its code runs.
  */
-import { policyHeader } from '@platform/core/http/headers';
+import { pagePolicy, type PolicyOptions, policyHeader } from '@platform/core/http/headers';
 import { checkOrigin } from '@platform/core/http/origin-check';
 import { requestId } from '@platform/core/http/request-id';
 import { defineMiddleware, sequence } from 'astro:middleware';
@@ -16,12 +16,15 @@ import { loadSettings } from './settings.ts';
 // probe included, so a deployment with a wrong environment is not put into service.
 const settings = loadSettings(process.env);
 
-/** What a meta policy cannot carry, and where a form may post: the same for every answer of this process. */
-const POLICY = policyHeader({
+/** What the policy of an answer is made from: the same for every answer of this process. */
+const POLICY_OPTIONS: PolicyOptions = {
   service: 'app',
   ...(settings.identityOrigin === undefined ? {} : { identityOrigin: settings.identityOrigin }),
   ...(settings.chatOrigin === undefined ? {} : { chatOrigin: settings.chatOrigin }),
-});
+};
+
+/** The policy of an answer that is not a page. */
+const POLICY = policyHeader(POLICY_OPTIONS);
 
 function unreached(): Promise<never> {
   return Promise.reject(new Error('No session exists in this build, so nothing leads here'));
@@ -49,10 +52,18 @@ const requestIds = defineMiddleware(async (context, next) => {
   return response;
 });
 
-/** Added beside any policy the answer already carries: a browser enforces each of them. */
+/**
+ * One policy for each answer (docs/slices/P0-10.md, decision 4). A page comes back with the policy the
+ * framework wrote for it, its scripts and styles by their hashes, and leaves with that policy completed;
+ * any other answer comes back with none and leaves with the directives that need no page.
+ */
 const policy = defineMiddleware(async (_context, next) => {
   const response = await next();
-  response.headers.append('Content-Security-Policy', POLICY);
+  const written = response.headers.get('Content-Security-Policy');
+  response.headers.set(
+    'Content-Security-Policy',
+    written === null ? POLICY : pagePolicy(written, POLICY_OPTIONS),
+  );
   return response;
 });
 

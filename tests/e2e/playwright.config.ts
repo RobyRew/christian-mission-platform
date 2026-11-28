@@ -10,6 +10,7 @@ import {
   WEB_INDEXED_ORIGIN,
   WEB_LIVE_ORIGIN,
   WEB_ORIGIN,
+  WEB_PLAIN_ORIGIN,
 } from './support/servers.ts';
 
 const ci = Boolean(process.env['CI']);
@@ -71,6 +72,8 @@ export default defineConfig({
       WEB_ROBOTS: 'index',
       WEB_PREVIEW: 'on',
     }),
+    // And as one with nothing a deployment may leave out (see support/servers.ts).
+    service('web', WEB_PLAIN_ORIGIN, { WEB_ORIGIN: WEB_PLAIN_ORIGIN, ORG_NAME: ORGANISATION }),
     service('app', APP_ORIGIN, { APP_ORIGIN }),
     {
       // The stand-in identity provider, with invented accounts (support/fake-idp.ts).
