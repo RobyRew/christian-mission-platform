@@ -34,6 +34,7 @@ describe('a name every object carries', () => {
         method,
         params: {},
         url: new URL('https://app.example.org/healthz'),
+        origin: 'pass',
         loaders: NO_LOADERS,
       });
       expect(outcome, method).toEqual({
@@ -51,6 +52,7 @@ describe('a name every object carries', () => {
       method: 'get',
       params: {},
       url: new URL('https://app.example.org/healthz'),
+      origin: 'pass',
       loaders: NO_LOADERS,
     });
     expect(outcome).toMatchObject({ pass: false, status: 405 });

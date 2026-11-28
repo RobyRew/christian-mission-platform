@@ -9,6 +9,9 @@ import {
   languageCookie,
   resolveLocale,
 } from '@platform/i18n';
+import { policyHeader } from '@platform/core/http/headers';
+import { checkOrigin } from '@platform/core/http/origin-check';
+import { requestId } from '@platform/core/http/request-id';
 import { defineMiddleware, sequence } from 'astro:middleware';
 
 import { methodsFor, ROUTES } from './routes.ts';
@@ -75,4 +78,37 @@ const language = defineMiddleware(async (context, next) => {
   return response;
 });
 
-export const onRequest = sequence(methods, language);
+/** What a meta policy cannot carry, and where a form may post: the same for every answer of this process. */
+const POLICY = policyHeader({
+  service: 'web',
+  // The donate action is in the frame of every page when the deployment has one, and the preview pages
+  // show a frame that has one whatever the deployment has.
+  donate: settings.donate !== undefined || settings.preview,
+});
+
+/** The proxy's id of the request when it is in form, a new one otherwise; sent back with the answer. */
+const requestIds = defineMiddleware(async (context, next) => {
+  const id = requestId(context.request.headers.get('x-request-id'));
+  context.locals.requestId = id;
+  const response = await next();
+  response.headers.set('X-Request-Id', id);
+  return response;
+});
+
+/** Added beside any policy the answer already carries: a browser enforces each of them. */
+const policy = defineMiddleware(async (_context, next) => {
+  const response = await next();
+  response.headers.append('Content-Security-Policy', POLICY);
+  return response;
+});
+
+/**
+ * A request that changes something has to come from a page of this site (docs/slices/P0-10.md, decision
+ * 5). Every read passes; no route of the site takes anything else yet.
+ */
+const origin = defineMiddleware((context, next) => {
+  if (checkOrigin(context.request, settings.origin) === 'pass') return next();
+  return new Response(null, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+});
+
+export const onRequest = sequence(requestIds, policy, methods, origin, language);

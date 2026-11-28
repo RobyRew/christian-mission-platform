@@ -157,14 +157,15 @@ jobs:
 
       # Starts the image the way a deployment does: as its non-root user, on a read-only root file system,
       # with an init process. web and app are probed over HTTP from outside the container. The worker has no
-      # HTTP listener and is checked by the line it logs once it has started. The two settings are the ones
-      # the public site cannot answer without, with invented values; the other services do not read them.
+      # HTTP listener and is checked by the line it logs once it has started. The settings are the ones
+      # the public site and `app` cannot answer without, with invented values; a service reads its own.
       - name: Start the image and check it
         env:
           IMAGE: ${{ steps.image.outputs.ref }}
         run: |
           docker run --detach --name service --init --read-only --publish 127.0.0.1:8080:8080 \
-            --env WEB_ORIGIN=https://example.org --env "ORG_NAME=Example Missions" "$IMAGE"
+            --env WEB_ORIGIN=https://example.org --env APP_ORIGIN=https://app.example.org \
+            --env "ORG_NAME=Example Missions" "$IMAGE"
           if [ "$SERVICE" = "worker" ]; then
             started=no
             for attempt in $(seq 1 20); do

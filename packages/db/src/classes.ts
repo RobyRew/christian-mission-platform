@@ -37,4 +37,6 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // Addresses, and until a message is sent its words: read by the worker's lane alone, under its context.
   email_outbox: 'C2',
   email_suppression: 'C2',
+  // Counts of hits under a limit: what is counted is kept as an HMAC, never as an address or an id.
+  rate_counter: 'C1',
 };

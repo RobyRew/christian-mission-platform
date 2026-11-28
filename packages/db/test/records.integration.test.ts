@@ -2,6 +2,8 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { withContext } from '../src/context.ts';
+import type { Context } from '../src/context.ts';
+import { recordAccess, recordChange } from '../src/records.ts';
 import { migratedDatabase } from './support/database.ts';
 
 type Migrated = Awaited<ReturnType<typeof migratedDatabase>>;
@@ -183,6 +185,228 @@ describe('record tables', () => {
         await client.query(insertInto('audit_event', null, 'seed'));
       });
       expect((await snapshot('data_access_event')).length).toBe(beforeAccess + 2);
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+const PERSON_CONTEXT: Context = {
+  actor: { person: ACTOR, permissions: [], regions: [], seasons: [], teams: [] },
+};
+const SYSTEM_CONTEXT: Context = { system: 'retention' };
+const TEAM = '8c1d5e42-6f0b-4f43-9a3e-1b7d2c9e4a55';
+
+interface AuditRow {
+  actor_person: string | null;
+  actor_system: string | null;
+  action: string;
+  entity: string;
+  entity_id: string | null;
+  fields: string[];
+}
+
+interface AccessRow {
+  actor_person: string | null;
+  actor_system: string | null;
+  kind: string;
+  subject: string;
+  filter: unknown;
+  row_count: number;
+}
+
+async function auditRows(entity: string): Promise<AuditRow[]> {
+  const client = new pg.Client({ connectionString: database.urls.admin });
+  await client.connect();
+  try {
+    const result = await client.query<AuditRow>(
+      'SELECT actor_person, actor_system, action, entity, entity_id, fields FROM audit_event WHERE entity = $1 ORDER BY id',
+      [entity],
+    );
+    return result.rows;
+  } finally {
+    await client.end();
+  }
+}
+
+async function accessRows(subject: string): Promise<AccessRow[]> {
+  const client = new pg.Client({ connectionString: database.urls.admin });
+  await client.connect();
+  try {
+    const result = await client.query<AccessRow>(
+      'SELECT actor_person, actor_system, kind, subject, filter, row_count FROM data_access_event WHERE subject = $1 ORDER BY id',
+      [subject],
+    );
+    return result.rows;
+  } finally {
+    await client.end();
+  }
+}
+
+// The one row of a list, or a failed test.
+function only<T>(list: T[]): T {
+  const [first, ...rest] = list;
+  if (first === undefined || rest.length > 0) {
+    throw new Error(`expected one row, found ${String(list.length)}`);
+  }
+  return first;
+}
+
+describe('recordChange and recordAccess against the record tables', () => {
+  test.each(['app', 'worker'] as const)(
+    'recordChange as %s_rw under a person writes a row whose actor is the context person',
+    async (which) => {
+      const entity = `example_change_person_${which}`;
+      await withClient(database.urls[which], (client) =>
+        withContext(client, PERSON_CONTEXT, (inside) =>
+          recordChange(inside, {
+            action: 'example_change.update',
+            entity,
+            entityId: TEAM,
+            fields: ['given_name', 'family_name'],
+          }),
+        ),
+      );
+      expect(only(await auditRows(entity))).toEqual({
+        actor_person: ACTOR,
+        actor_system: null,
+        action: 'example_change.update',
+        entity,
+        entity_id: TEAM,
+        fields: ['given_name', 'family_name'],
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test.each(['app', 'worker'] as const)(
+    'recordChange as %s_rw under a system context writes a row whose actor is the context name',
+    async (which) => {
+      const entity = `example_change_system_${which}`;
+      await withClient(database.urls[which], (client) =>
+        withContext(client, SYSTEM_CONTEXT, (inside) =>
+          recordChange(inside, { action: 'example_change.purge', entity }),
+        ),
+      );
+      expect(only(await auditRows(entity))).toEqual({
+        actor_person: null,
+        actor_system: 'retention',
+        action: 'example_change.purge',
+        entity,
+        entity_id: null,
+        fields: [],
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test.each(['app', 'worker'] as const)(
+    'recordChange as %s_rw with no context is refused and leaves no row',
+    async (which) => {
+      const entity = `example_change_bare_${which}`;
+      await withClient(database.urls[which], async (client) => {
+        await expect(
+          recordChange(client, { action: 'example_change.update', entity }),
+        ).rejects.toThrow();
+      });
+      expect(await auditRows(entity)).toEqual([]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a change whose transaction is rolled back leaves no record, and one that commits leaves one',
+    async () => {
+      const entity = 'example_change_rollback';
+      await withClient(database.urls.app, async (client) => {
+        await expect(
+          withContext(client, PERSON_CONTEXT, async (inside) => {
+            await recordChange(inside, { action: 'example_change.update', entity });
+            throw new Error('the work after the record fails');
+          }),
+        ).rejects.toThrow('the work after the record fails');
+        expect(await auditRows(entity)).toEqual([]);
+
+        await withContext(client, PERSON_CONTEXT, (inside) =>
+          recordChange(inside, { action: 'example_change.update', entity }),
+        );
+      });
+      expect(await auditRows(entity)).toHaveLength(1);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test.each(['app', 'worker'] as const)(
+    'recordAccess as %s_rw writes kind, subject, filter and row_count as given',
+    async (which) => {
+      const subject = `example_access_${which}`;
+      await withClient(database.urls[which], (client) =>
+        withContext(client, PERSON_CONTEXT, async (inside) => {
+          await recordAccess(inside, {
+            kind: 'read',
+            subject,
+            filter: { team: TEAM, search: true, active: false, ids: [1, 2] },
+            rowCount: 3,
+          });
+          await recordAccess(inside, { kind: 'export', subject, rowCount: 0 });
+        }),
+      );
+      const written = await accessRows(subject);
+      expect(written).toHaveLength(2);
+      expect(written[0]).toEqual({
+        actor_person: ACTOR,
+        actor_system: null,
+        kind: 'read',
+        subject,
+        filter: { team: TEAM, search: true, active: false, ids: [1, 2] },
+        row_count: 3,
+      });
+      expect(written[1]).toEqual({
+        actor_person: ACTOR,
+        actor_system: null,
+        kind: 'export',
+        subject,
+        filter: {},
+        row_count: 0,
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'recordAccess under a system context writes the context name, and with no context it is refused',
+    async () => {
+      const subject = 'example_access_system';
+      await withClient(database.urls.worker, async (client) => {
+        await withContext(client, SYSTEM_CONTEXT, (inside) =>
+          recordAccess(inside, { kind: 'read', subject, rowCount: 5 }),
+        );
+        await expect(
+          recordAccess(client, { kind: 'read', subject: `${subject}_bare`, rowCount: 1 }),
+        ).rejects.toThrow();
+      });
+      expect(only(await accessRows(subject))).toMatchObject({
+        actor_person: null,
+        actor_system: 'retention',
+        row_count: 5,
+      });
+      expect(await accessRows(`${subject}_bare`)).toEqual([]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'an access rolled back with its transaction leaves no record',
+    async () => {
+      const subject = 'example_access_rollback';
+      await withClient(database.urls.app, async (client) => {
+        await expect(
+          withContext(client, PERSON_CONTEXT, async (inside) => {
+            await recordAccess(inside, { kind: 'read', subject, rowCount: 1 });
+            throw new Error('the read after the record fails');
+          }),
+        ).rejects.toThrow('the read after the record fails');
+      });
+      expect(await accessRows(subject)).toEqual([]);
     },
     LONG_TIMEOUT,
   );

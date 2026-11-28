@@ -71,7 +71,7 @@ export default defineConfig({
       WEB_ROBOTS: 'index',
       WEB_PREVIEW: 'on',
     }),
-    service('app', APP_ORIGIN),
+    service('app', APP_ORIGIN, { APP_ORIGIN }),
     {
       // The stand-in identity provider, with invented accounts (support/fake-idp.ts).
       command: 'node support/fake-idp.ts',

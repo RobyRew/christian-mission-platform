@@ -1,11 +1,27 @@
 /**
- * What every request to this service passes through (docs/slices/P0-02c.md): the guard of the route it
- * reached. A route that is not in the manifest is refused here, before any of its code runs.
+ * What every request to this service passes through (docs/slices/P0-02c.md, docs/slices/P0-10.md): a
+ * request id, the content policy header, and the guard of the route it reached. A route that is not in the
+ * manifest is refused here, before any of its code runs.
  */
-import { defineMiddleware } from 'astro:middleware';
+import { policyHeader } from '@platform/core/http/headers';
+import { checkOrigin } from '@platform/core/http/origin-check';
+import { requestId } from '@platform/core/http/request-id';
+import { defineMiddleware, sequence } from 'astro:middleware';
 
 import { guard, type Loaders, refusal } from './guard.ts';
 import { routeOf } from './routes.ts';
+import { loadSettings } from './settings.ts';
+
+// Read once, when the server takes its first request. A setting at fault fails every request, the health
+// probe included, so a deployment with a wrong environment is not put into service.
+const settings = loadSettings(process.env);
+
+/** What a meta policy cannot carry, and where a form may post: the same for every answer of this process. */
+const POLICY = policyHeader({
+  service: 'app',
+  ...(settings.identityOrigin === undefined ? {} : { identityOrigin: settings.identityOrigin }),
+  ...(settings.chatOrigin === undefined ? {} : { chatOrigin: settings.chatOrigin }),
+});
 
 function unreached(): Promise<never> {
   return Promise.reject(new Error('No session exists in this build, so nothing leads here'));
@@ -24,7 +40,24 @@ const LOADERS: Loaders = {
   secondFactor: unreached,
 };
 
-export const onRequest = defineMiddleware(async (context, next) => {
+/** The proxy's id of the request when it is in form, a new one otherwise; sent back with the answer. */
+const requestIds = defineMiddleware(async (context, next) => {
+  const id = requestId(context.request.headers.get('x-request-id'));
+  context.locals.requestId = id;
+  const response = await next();
+  response.headers.set('X-Request-Id', id);
+  return response;
+});
+
+/** Added beside any policy the answer already carries: a browser enforces each of them. */
+const policy = defineMiddleware(async (_context, next) => {
+  const response = await next();
+  response.headers.append('Content-Security-Policy', POLICY);
+  return response;
+});
+
+const guarded = defineMiddleware(async (context, next) => {
+  context.locals.settings = settings;
   const outcome = await guard({
     // A route is named by the pattern the router matched, not by the address as written: the router
     // decodes an address before it matches it.
@@ -32,9 +65,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
     method: context.request.method,
     params: context.params,
     url: context.url,
+    origin: checkOrigin(context.request, settings.origin),
     loaders: LOADERS,
   });
   if (!outcome.pass) return refusal(outcome);
   context.locals.access = outcome.access;
   return next();
 });
+
+export const onRequest = sequence(requestIds, policy, guarded);

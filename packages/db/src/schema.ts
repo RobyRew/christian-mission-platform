@@ -6,6 +6,7 @@
 import {
   bigint,
   boolean,
+  customType,
   date,
   integer,
   jsonb,
@@ -20,6 +21,9 @@ import {
 } from 'drizzle-orm/pg-core';
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
+
+/** A column of bytes. */
+const bytes = customType<{ data: Uint8Array }>({ dataType: () => 'bytea' });
 
 /** One row per human, with or without an account. */
 export const person = pgTable('person', {
@@ -284,6 +288,22 @@ export const emailSuppression = pgTable('email_suppression', {
   createdAt: instant('created_at').notNull().defaultNow(),
 });
 
+/**
+ * How many times one subject asked under one limit in one window (docs/slices/P0-10.md): the counters of
+ * the limits that must outlive a process.
+ */
+export const rateCounter = pgTable(
+  'rate_counter',
+  {
+    name: text('name').notNull(),
+    /** The HMAC-SHA256 of what is counted, never the address or the id itself. */
+    subject: bytes('subject').notNull(),
+    windowStart: instant('window_start').notNull(),
+    hits: integer('hits').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.name, table.subject, table.windowStart] })],
+);
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -301,4 +321,5 @@ export const TABLES = {
   job_schedule: jobSchedule,
   email_outbox: emailOutbox,
   email_suppression: emailSuppression,
+  rate_counter: rateCounter,
 } as const;

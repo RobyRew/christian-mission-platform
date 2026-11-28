@@ -53,6 +53,10 @@ function problemsOf(routes: Readonly<Record<string, RouteEntry>>): string[] {
       const where = `${pattern} ${method}`;
       if (!isMethod(method)) problems.push(`${where} is no method`);
       if (!KINDS.includes(guard.kind)) problems.push(`${where} has a guard of no kind`);
+      // A webhook is exempt from the origin check: it takes what its sender posts and nothing else.
+      if (guard.kind === 'webhook' && method !== 'POST') {
+        problems.push(`${where} is a webhook on a method other than POST`);
+      }
       if (guard.kind !== 'permission') continue;
       if (!isPermissionKey(guard.permission)) problems.push(`${where} names no permission`);
       if (typeof guard.target !== 'function') problems.push(`${where} has no target`);
@@ -103,6 +107,7 @@ describe('every entry of the manifest', () => {
         },
       },
       '/page': { methods: { GET: PUBLIC }, page: 'yes' },
+      '/hooks/read': { methods: { GET: { kind: 'webhook' }, POST: { kind: 'webhook' } } },
     } as unknown as Readonly<Record<string, RouteEntry>>;
 
     expect(problemsOf(broken)).toEqual([
@@ -113,6 +118,7 @@ describe('every entry of the manifest', () => {
       '/target GET has no target',
       '/holds GET holds a condition that is none',
       '/page marks a page with something that is no boolean',
+      '/hooks/read GET is a webhook on a method other than POST',
     ]);
   });
 });

@@ -12,6 +12,7 @@ import {
 import { actorOf, PERSONAS, PLACES, type Persona } from '@platform/core/access/harness';
 import { ROLE_GRANTS } from '@platform/core/access/matrix';
 import { ORGANISATION, type Scope, type Target } from '@platform/core/access/scopes';
+import type { OriginAnswer } from '@platform/core/http/origin-check';
 import { IDENTITY_PATHS } from '@platform/core/identity';
 
 import { type Loaders, type Outcome, type Session, guard, refusal } from '../src/guard.ts';
@@ -93,13 +94,14 @@ const URL_OF = new URL('https://app.example.org/seasons/x/edit?tab=1&note=a b');
 function run(
   entry: RouteEntry | undefined,
   loaders: Loaders,
-  options: { method?: string; params?: Params; url?: URL } = {},
+  options: { method?: string; params?: Params; url?: URL; origin?: OriginAnswer } = {},
 ): Promise<Outcome> {
   return guard({
     entry,
     method: options.method ?? 'GET',
     params: options.params ?? {},
     url: options.url ?? URL_OF,
+    origin: options.origin ?? 'pass',
     loaders,
   });
 }
@@ -405,6 +407,63 @@ describe('a season named by a parameter', () => {
     const access = passed(await run(SEASON_ENTRY, loaders, { params: { season: PLACES.seasonA } }));
     expect(access.decision?.allowed).toBe(true);
     expect(access.decision?.alternatives.map((way) => way.role)).toEqual(['missionary']);
+  });
+});
+
+describe('a request that changes something and does not come from a page of this service', () => {
+  // docs/slices/P0-10.md, decision 5 and acceptance test 10. The answers of the origin check that are
+  // not a pass: no origin sent, another origin, another host.
+  const FAILED: OriginAnswer[] = ['no-origin', 'origin', 'host'];
+  const PLAIN = 'seasons.manage';
+
+  test('is refused with 403 origin on a public, a session and a permission route, and nothing is read', async () => {
+    const entries = [
+      entryOf({ POST: PUBLIC }),
+      entryOf({ POST: SESSION_GUARD }),
+      entryOf({ POST: permission(PLAIN, organisation) }),
+      entryOf({ DELETE: permission(PLAIN, seasonOf) }),
+    ];
+    for (const entry of entries) {
+      for (const origin of FAILED) {
+        const method = Object.keys(entry.methods)[0] ?? 'POST';
+        const outcome = refused(await run(entry, throwing(), { method, origin }));
+        expect(outcome, `${method} ${origin}`).toEqual({
+          pass: false,
+          status: 403,
+          error: 'origin',
+        });
+      }
+    }
+  });
+
+  test('passes a webhook route, which no browser calls and which checks its sender itself', async () => {
+    const entry = entryOf({ POST: { kind: 'webhook' } });
+    for (const origin of FAILED) {
+      passed(await run(entry, throwing(), { method: 'POST', origin }));
+    }
+  });
+
+  test('is still a 404 on a route that is not listed and a 405 for a method that is not named', async () => {
+    for (const origin of FAILED) {
+      expect(refused(await run(undefined, throwing(), { method: 'POST', origin })).status).toBe(
+        404,
+      );
+      const outcome = refused(
+        await run(entryOf({ GET: PUBLIC }), throwing(), { method: 'POST', origin }),
+      );
+      expect(outcome.status).toBe(405);
+    }
+  });
+
+  test('is answered by refusal() as 403 with the one word and no-store', async () => {
+    const outcome = await run(entryOf({ POST: PUBLIC }), throwing(), {
+      method: 'POST',
+      origin: 'origin',
+    });
+    const response = refusal(notPassed(outcome));
+    expect(response.status).toBe(403);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    await expect(response.json()).resolves.toEqual({ error: 'origin' });
   });
 });
 

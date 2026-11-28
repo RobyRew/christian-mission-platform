@@ -55,6 +55,8 @@ async function call(
     method,
     params: paramsOf(target),
     url: urlFor(pattern, target),
+    // The matrix is of who may do what: every request in it comes from a page of the service.
+    origin: 'pass',
     loaders: loadersOf(who, overrides),
   });
 }
@@ -247,6 +249,7 @@ describe('the named cases of the route matrix', () => {
       method: 'GET',
       params: { season: 'not-an-id' },
       url: new URL('https://app.example.org/seasons/not-an-id/testimonials'),
+      origin: 'pass',
       loaders: loadersOf(persona('director'), {
         person: () => Promise.reject(new Error('The person was read.')),
       }),

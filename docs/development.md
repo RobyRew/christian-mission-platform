@@ -422,6 +422,37 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   person of an account by `findPerson`. The worker reads it the same way for a job that acts for a person
   (`apps/worker/src/queue/resolver.ts`).
 
+## Security base
+
+What a route, a form or a sensitive field leans on ([slices/P0-10.md](slices/P0-10.md)).
+
+- **The origin of a write.** A request that changes something has to come from a page of the service it is
+  sent to. In `app` the guard asks `checkOrigin` (`packages/core/src/http/origin-check.ts`) once it knows the
+  route and the method, and refuses with 403 `origin`; a route of the kind `webhook` is exempt. In `web` a
+  middleware asks it after the methods. The framework's own check is switched off in both: behind the
+  reverse proxy it compares with the address the proxy reached. `app` reads `APP_ORIGIN` for it.
+- **The content policy header** (`policyHeader`) carries what a meta tag cannot and where a form may post:
+  `frame-ancestors`, `base-uri`, `object-src`, `form-action`, `frame-src`. It holds no `default-src` and
+  nothing of what a page loads: a browser enforces every policy an answer carries, and scripts and styles
+  are allowed by the framework's policy. The payment provider's host is in `form-action` of the public site
+  when the deployment has a donate action, or shows the preview pages. No host is written in the code but
+  that one.
+- **The request id**: the proxy's `X-Request-Id` when it is 8 to 64 letters, digits and hyphens, a new UUID
+  otherwise; on `locals.requestId` and sent back with the answer.
+- **Primitives a limit is built from** (`packages/core/src/http/`): `TokenBucket` for a limit inside one
+  process, `clientAddress` and `addressKey` for whom to count (the last entry of `X-Forwarded-For` when
+  the peer is a trusted proxy, an IPv6 address by its /64), `tooManyRequests` for the answer. A limit that
+  must outlive a restart counts in the database: `hitCounter` of `packages/db/src/rate-counter.ts` keeps one
+  row per limit, subject and window, the subject as an HMAC under a secret, never an address or an id. No
+  route has a limit yet: the slice that adds the route names it.
+- **The path rule** (`isNormalTarget`) and the server that applies it before the framework reads a request
+  (`serve`) are written; the services start through them with the next part of the slice.
+- **The two records.** `recordChange(client, { action, entity, entityId, fields })` writes the audit trail:
+  the names of the fields that changed, never their values. `recordAccess(client, { kind, subject, filter,
+rowCount })` writes that personal data was read or exported; a search in free text is `{ search: true }`.
+  Both are called on the connection `withContext` gives, so that the record commits or rolls back with what
+  it describes, and both refuse, before any statement, what could carry a value instead of a name.
+
 ## Jobs
 
 Work done later or on a schedule is a job on the queue of [slices/P0-09.md](slices/P0-09.md): a row of the

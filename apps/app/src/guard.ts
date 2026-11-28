@@ -10,6 +10,7 @@ import {
   type Decision,
 } from '@platform/core/access/authorize';
 import { isId, type Target } from '@platform/core/access/scopes';
+import type { OriginAnswer } from '@platform/core/http/origin-check';
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import { allowedMethods, isMethod, type Method, METHODS } from '@platform/core/routes';
 
@@ -49,6 +50,7 @@ export interface Loaders {
 export type Refusal =
   | 'not-found'
   | 'method-not-allowed'
+  | 'origin'
   | 'unauthenticated'
   | 'forbidden'
   | 'second-factor'
@@ -128,6 +130,11 @@ function heldWays(
 /**
  * Whether a request passes the guard of the route it reached, and what its route is handed.
  *
+ * A request that changes something has to come from a page of this service: `origin` is the answer of the
+ * origin check for it (docs/slices/P0-10.md, decision 5), which is `pass` for every read. It is asked once
+ * the route and the method are known and before a session is read. A `webhook` route is exempt: no browser
+ * calls it, and it checks its sender's signature itself.
+ *
  * A request without a session learns nothing of what the route takes: the session is read before the
  * target. The second factor is asked only when the actor holds a staff role, since nothing else could
  * change the answer. When it cannot be learnt the guard decides as without one: what then passes stands,
@@ -140,9 +147,11 @@ export async function guard(input: {
   method: string;
   params: Params;
   url: URL;
+  /** What the origin check says of the request: `checkOrigin` of `@platform/core/http/origin-check`. */
+  origin: OriginAnswer;
   loaders: Loaders;
 }): Promise<Outcome> {
-  const { entry, method, params, url, loaders } = input;
+  const { entry, method, params, url, origin, loaders } = input;
   if (entry === undefined) return refuse(404, 'not-found');
   const taken = guardOf(entry, method);
   if (taken === undefined) {
@@ -153,6 +162,7 @@ export async function guard(input: {
       allow: allowedMethods(namedMethods(entry)).join(', '),
     };
   }
+  if (taken.kind !== 'webhook' && origin !== 'pass') return refuse(403, 'origin');
   if (taken.kind === 'public' || taken.kind === 'webhook') return { pass: true, access: NOTHING };
 
   const session = await loaders.session();

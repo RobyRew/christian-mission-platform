@@ -110,6 +110,10 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO email_suppression (address, reason, source) VALUES ('gone@example.org', 'hard_bounce', 'smtp')`,
     );
     await client.query(
+      `INSERT INTO rate_counter (name, subject, window_start, hits)
+       VALUES ('test.limit', decode(repeat('ab', 32), 'hex'), date_trunc('minute', now()), 1)`,
+    );
+    await client.query(
       `INSERT INTO form_definition (season_id, kind, version, schema, created_by)
        VALUES ($1, 'application', 1, '{"questions":[]}', $2)`,
       [seasonId, personId],

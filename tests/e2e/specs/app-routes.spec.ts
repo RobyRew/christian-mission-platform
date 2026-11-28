@@ -44,3 +44,41 @@ test('web refuses a write of a route that is only read, and says which methods i
   expect(response.status()).toBe(405);
   expect(response.headers()['allow']).toBe('GET, HEAD');
 });
+
+// docs/slices/P0-10.md, part A: what every answer of both services carries.
+for (const [name, origin] of [
+  ['web', WEB_ORIGIN],
+  ['app', APP_ORIGIN],
+] as const) {
+  test(`${name} sends back the id of a request that came with one in form, and a new one otherwise`, async ({
+    request,
+  }) => {
+    const kept = await request.get(`${origin}/healthz`, {
+      headers: { 'X-Request-Id': 'abcdef-0123456789' },
+    });
+    expect(kept.headers()['x-request-id']).toBe('abcdef-0123456789');
+
+    const replaced = await request.get(`${origin}/healthz`, {
+      headers: { 'X-Request-Id': 'not in form' },
+    });
+    expect(replaced.headers()['x-request-id']).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+
+    const given = await request.get(`${origin}/healthz`);
+    expect(given.headers()['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  test(`${name} carries the content policy header on a route and on a refusal`, async ({
+    request,
+  }) => {
+    for (const path of ['/healthz', '/no-such-route']) {
+      const response = await request.get(`${origin}${path}`);
+      const policy = response.headers()['content-security-policy'] ?? '';
+      expect(policy, path).toContain("frame-ancestors 'none'");
+      expect(policy, path).toContain("base-uri 'none'");
+      expect(policy, path).toContain("object-src 'none'");
+      expect(policy, path).toContain("form-action 'self'");
+    }
+  });
+}
