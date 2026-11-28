@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { withDatabase } from '../../src/address.ts';
 import { withClient } from '../../src/client.ts';
 import { migrate, readMigrations } from '../../src/migrate.ts';
+import { secureDatabase } from '../../src/secure.ts';
 
 /** The platform's migrations. */
 export const MIGRATIONS_DIRECTORY = fileURLToPath(new URL('../../migrations/', import.meta.url));
@@ -46,6 +47,8 @@ export async function freshDatabase(): Promise<FreshDatabase> {
       `create database ${client.escapeIdentifier(name)} owner migrator template template0`,
     ),
   );
+  // As the bootstrap does for the platform's own database.
+  await withClient(withDatabase(adminUrl(), name), secureDatabase);
   return {
     name,
     url: withDatabase(migratorUrl(), name),

@@ -46,73 +46,169 @@ export class ContextError extends Error {
   }
 }
 
-/** What a connection has to be able to do: a client of the driver, or one taken from a pool. */
+/**
+ * What a context is written through: one connection, for the length of one transaction. A pool is not one:
+ * each query of a pool may go out on another connection, and a transaction begun on one of them would stay
+ * open there with its context. `withContext` takes a connection out of a pool it is given, and gives it
+ * back.
+ */
 export interface Queryable {
   query(text: string, values?: unknown[]): Promise<unknown>;
 }
 
+type NoticeListener = (notice: { code?: string }) => void;
+
+/** How the driver's clients tell of the server's warnings. */
+interface NoticeEmitter {
+  on(event: 'notice', listener: NoticeListener): unknown;
+  off(event: 'notice', listener: NoticeListener): unknown;
+}
+
+function noticesOf(client: object): NoticeEmitter | undefined {
+  const emitter = client as Partial<NoticeEmitter>;
+  return typeof emitter.on === 'function' && typeof emitter.off === 'function'
+    ? (emitter as NoticeEmitter)
+    : undefined;
+}
+
+/** A pool of the driver: it hands out connections. */
+export interface Pool<C extends Queryable> {
+  connect(): Promise<C & { release(): void }>;
+  totalCount: number;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A list is written as its items joined by commas, so an item holds none. */
-const PERMISSION_KEY = /^[a-z][a-z0-9._-]*$/;
+const PERMISSION_KEY = /^[a-z][a-z0-9._-]{0,99}$/;
+/** More items than any actor holds; a list beyond it is a mistake, not a context. */
+const MOST_ITEMS = 2000;
+
+/** Every setting a policy reads. Each is written in every context, so that none is left from before. */
+const SETTINGS = [
+  'platform.person',
+  'platform.system',
+  'platform.permissions',
+  'platform.regions',
+  'platform.seasons',
+  'platform.teams',
+  'platform.reason',
+] as const;
+
+type Setting = (typeof SETTINGS)[number];
 
 function uuid(value: string, what: string): string {
   if (!UUID.test(value)) throw new ContextError(`The ${what} of a context is not a UUID`);
   return value;
 }
 
-function uuids(values: readonly string[], what: string): string {
-  return values.map((value) => uuid(value, what)).join(',');
+function listOf(values: readonly string[], what: string): readonly string[] {
+  if (values.length > MOST_ITEMS) {
+    throw new ContextError(`A context holds more than ${String(MOST_ITEMS)} ${what}s`);
+  }
+  return values;
 }
 
-/** The settings of a context, as the names and values the database functions read. */
-function settingsOf(context: Context): [name: string, value: string][] {
+function uuids(values: readonly string[], what: string): string {
+  return listOf(values, what)
+    .map((value) => uuid(value, what))
+    .join(',');
+}
+
+/** The value of every setting for a context: the ones it does not use are empty. */
+function settingsOf(context: Context): Record<Setting, string> {
+  const settings = Object.fromEntries(SETTINGS.map((name) => [name, ''])) as Record<
+    Setting,
+    string
+  >;
   if ('system' in context) {
     if (!SYSTEM_CONTEXTS.some((name) => name === context.system)) {
       throw new ContextError('The system context is not one of the named ones');
     }
-    return [['platform.system', context.system]];
+    settings['platform.system'] = context.system;
+    return settings;
   }
   const { actor } = context;
-  for (const key of actor.permissions) {
+  for (const key of listOf(actor.permissions, 'permission')) {
     if (!PERMISSION_KEY.test(key)) {
       throw new ContextError(
-        'A permission key of a context is not lower-case letters, digits, dots, underscores and hyphens',
+        'A permission key of a context is not lower-case letters, digits, dots, underscores and hyphens, a hundred at most',
       );
     }
   }
-  const settings: [string, string][] = [
-    ['platform.person', uuid(actor.person, 'person')],
-    ['platform.permissions', actor.permissions.join(',')],
-    ['platform.regions', uuids(actor.regions, 'region')],
-    ['platform.seasons', uuids(actor.seasons, 'season')],
-    ['platform.teams', uuids(actor.teams, 'team')],
-  ];
-  if (actor.reason !== undefined) settings.push(['platform.reason', uuid(actor.reason, 'reason')]);
+  settings['platform.person'] = uuid(actor.person, 'person');
+  settings['platform.permissions'] = actor.permissions.join(',');
+  settings['platform.regions'] = uuids(actor.regions, 'region');
+  settings['platform.seasons'] = uuids(actor.seasons, 'season');
+  settings['platform.teams'] = uuids(actor.teams, 'team');
+  if (actor.reason !== undefined) settings['platform.reason'] = uuid(actor.reason, 'reason');
   return settings;
 }
 
-/**
- * Runs `work` in a transaction of its own that acts for `context`, and commits. Whatever `work` throws
- * rolls the transaction back and is thrown on. The context ends with the transaction: the connection
- * carries nothing of it to whoever uses it next.
- */
-export async function withContext<T, C extends Queryable>(
+function isPool<C extends Queryable>(target: C | Pool<C>): target is Pool<C> {
+  return 'connect' in target && 'totalCount' in target;
+}
+
+/** The code of the server's warning that BEGIN was sent inside a transaction. */
+const ALREADY_IN_TRANSACTION = '25001';
+
+async function inTransaction<T, C extends Queryable>(
   client: C,
-  context: Context,
+  settings: Record<Setting, string>,
   work: (client: C) => Promise<T>,
 ): Promise<T> {
-  // Read first: a context that cannot be written is refused before a transaction is begun.
-  const settings = settingsOf(context);
-  await client.query('begin');
+  // A BEGIN inside a transaction begins nothing: the server warns and goes on, and the COMMIT below would
+  // end the caller's transaction. The warning is listened for, and such a call is refused.
+  const seen = { nested: false };
+  const listener: NoticeListener = (notice) => {
+    if (notice.code === ALREADY_IN_TRANSACTION) seen.nested = true;
+  };
+  const notices = noticesOf(client);
+  notices?.on('notice', listener);
   try {
-    for (const [name, value] of settings) {
-      await client.query('select set_config($1, $2, true)', [name, value]);
-    }
+    await client.query('begin');
+  } finally {
+    notices?.off('notice', listener);
+  }
+  if (seen.nested) {
+    throw new ContextError(
+      'The connection is in a transaction already: a context begins a transaction of its own',
+    );
+  }
+  try {
+    // With the settings goes the moment this transaction began: the database reads a context only in the
+    // transaction that wrote it (migrations/0002_context.sql).
+    await client.query(
+      `select set_config('platform.at', now()::text, true), ${SETTINGS.map((_, index) => `set_config($${String(index * 2 + 1)}, $${String(index * 2 + 2)}, true)`).join(', ')}`,
+      SETTINGS.flatMap((name) => [name, settings[name]]),
+    );
     const result = await work(client);
     await client.query('commit');
     return result;
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
     throw error;
+  }
+}
+
+/**
+ * Runs `work` in a transaction of its own that acts for `context`, and commits. Whatever `work` throws
+ * rolls the transaction back and is thrown on. The context ends with the transaction: the connection
+ * carries nothing of it to whoever uses it next.
+ *
+ * Given a pool, it takes one connection for the whole of it and gives it back at the end.
+ */
+export async function withContext<T, C extends Queryable>(
+  target: C | Pool<C>,
+  context: Context,
+  work: (client: C) => Promise<T>,
+): Promise<T> {
+  // Read first: a context that cannot be written is refused before anything is sent.
+  const settings = settingsOf(context);
+  if (!isPool(target)) return inTransaction(target, settings, work);
+  const client = await target.connect();
+  try {
+    return await inTransaction(client, settings, work);
+  } finally {
+    client.release();
   }
 }

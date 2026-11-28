@@ -141,15 +141,20 @@ describe('a role of the cluster', () => {
              FROM pg_roles WHERE rolname = '${role}'`,
         );
       const connectAs = async (secret: string): Promise<void> => {
-        const address = new URL(withDatabase(migratorUrl(), 'postgres'));
+        const address = new URL(withDatabase(migratorUrl(), home));
         address.username = role;
         address.password = secret;
         const client = new pg.Client({ connectionString: address.toString() });
         await client.connect();
         await client.end();
       };
+      // A database of its own to connect to: the two a cluster starts with let no role in.
+      const home = `test_home_${randomBytes(6).toString('hex')}`;
       try {
         expect(await attributes()).toEqual([]);
+        await withClient(adminUrl(), async (client) => {
+          await client.query(`create database ${client.escapeIdentifier(home)} template template0`);
+        });
 
         await withClient(adminUrl(), (client) =>
           ensureRole(client, role, { bypassRowSecurity: false }, password),
@@ -163,6 +168,17 @@ describe('a role of the cluster', () => {
         ]);
         await connectAs(password);
         await expect(connectAs(`${password}x`)).rejects.toThrow();
+        // No role of the platform is let into the cluster's own database.
+        await expect(
+          (async () => {
+            const address = new URL(withDatabase(migratorUrl(), 'postgres'));
+            address.username = role;
+            address.password = password;
+            const client = new pg.Client({ connectionString: address.toString() });
+            await client.connect();
+            await client.end();
+          })(),
+        ).rejects.toMatchObject({ code: '42501' });
 
         await withClient(adminUrl(), (client) =>
           ensureRole(client, role, { bypassRowSecurity: true }, password),
@@ -175,6 +191,9 @@ describe('a role of the cluster', () => {
         ).rejects.toThrow(/printable ASCII/);
       } finally {
         await withClient(adminUrl(), async (client) => {
+          await client.query(
+            `drop database if exists ${client.escapeIdentifier(home)} with (force)`,
+          );
           await client.query(`drop role if exists ${client.escapeIdentifier(role)}`);
         });
       }

@@ -1,5 +1,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+
+import { withContext } from '../src/context.ts';
 import { migratedDatabase } from './support/database.ts';
 
 type Migrated = Awaited<ReturnType<typeof migratedDatabase>>;
@@ -77,8 +79,40 @@ describe('record tables', () => {
       const url = database.urls[which];
       for (const table of RECORD_TABLES) {
         const before = (await snapshot(table)).length;
-        await withClient(url, (client) => client.query(insertInto(table, ACTOR, null)));
+        // What a service may give a row: what it says. The actor is its context's.
+        const says =
+          table === 'audit_event'
+            ? `INSERT INTO audit_event (action, entity, entity_id, fields)
+               VALUES ('update', 'person', 'p-1', '{given_name}')`
+            : `INSERT INTO data_access_event (kind, subject, filter, row_count)
+               VALUES ('read', 'person', '{}', 2)`;
+        await withClient(url, (client) =>
+          withContext(
+            client,
+            { actor: { person: ACTOR, permissions: [], regions: [], seasons: [], teams: [] } },
+            (inside) => inside.query(says),
+          ),
+        );
+        const after = await rows<{ actor_person: string | null; actor_system: string | null }>(
+          database.urls.admin,
+          `SELECT actor_person, actor_system FROM ${table} ORDER BY id DESC LIMIT 1`,
+        );
         expect((await snapshot(table)).length, table).toBe(before + 1);
+        expect(after[0], table).toEqual({ actor_person: ACTOR, actor_system: null });
+
+        // Naming an actor, a time or a number is not a service's to do; and with no context a row has no
+        // actor, which the table refuses.
+        expect(await refusal(url, insertInto(table, ACTOR, null)), table).toBe(
+          INSUFFICIENT_PRIVILEGE,
+        );
+        expect(
+          await refusal(
+            url,
+            says.replace('(', '(occurred_at, ').replace('VALUES (', 'VALUES (now(), '),
+          ),
+          table,
+        ).toBe(INSUFFICIENT_PRIVILEGE);
+        expect(await refusal(url, says), table).toBe('23514');
 
         expect(await refusal(url, `SELECT * FROM ${table}`), table).toBe(INSUFFICIENT_PRIVILEGE);
         expect(await refusal(url, `SELECT count(*) FROM ${table}`), table).toBe(

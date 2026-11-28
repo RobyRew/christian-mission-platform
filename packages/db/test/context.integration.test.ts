@@ -272,7 +272,11 @@ describe('the context and row security', () => {
       await connected(db().urls.app, async (client) => {
         await client.query('begin');
         try {
-          await client.query(`select set_config('platform.person', 'not-a-uuid', true)`);
+          // With the moment of the transaction, as the helper writes it: without it the context is not
+          // read at all.
+          await client.query(
+            `select set_config('platform.at', now()::text, true), set_config('platform.person', 'not-a-uuid', true)`,
+          );
           const error = await rejection(client.query('select id from person'));
           expect(codeOf(error)).toBe('22P02');
         } finally {

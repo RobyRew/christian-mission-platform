@@ -22,6 +22,22 @@ jobs:
     name: Lint, types, unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # The integration tests need a real PostgreSQL: they exercise roles and row security
+    # (docs/slices/P0-03a.md). The same major as on a development machine and on the server (P-44).
+    services:
+      postgres:
+        image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+        env:
+          # The password of the service's superuser, for the length of the job. Nothing outside the job
+          # reaches this server.
+          POSTGRES_PASSWORD: ci-superuser
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,6 +57,22 @@ jobs:
       - run: npm run check:contrast
       - run: npm run typecheck
       - run: npm run test:unit
+      - name: Addresses of the database, with a password made for this job
+        run: |
+          password="$(openssl rand -hex 24)"
+          at="127.0.0.1:5432/platform"
+          {
+            echo "DATABASE_ADMIN_URL=postgres://postgres:ci-superuser@127.0.0.1:5432/postgres"
+            echo "DATABASE_MIGRATOR_URL=postgres://migrator:${password}@${at}"
+            echo "DATABASE_WEB_URL=postgres://web_ro:${password}@${at}"
+            echo "DATABASE_APP_URL=postgres://app_rw:${password}@${at}"
+            echo "DATABASE_WORKER_URL=postgres://worker_rw:${password}@${at}"
+            echo "DATABASE_BACKUP_URL=postgres://backup_ro:${password}@${at}"
+          } >> "$GITHUB_ENV"
+      - name: Roles and database
+        run: npm run db:bootstrap
+      - run: npm run db:migrate
+      - run: npm run test:integration
 
   browser:
     name: Browser tests (WebKit, Chromium)

@@ -28,18 +28,33 @@ create policy person_self on person
 
 grant select on person to app_rw, worker_rw;
 
+-- A text in the languages of the platform (docs/plan/01-product.md PUB-12): an object with a text for
+-- English, the base language, and for no key but en, ro and es, each a text that is not empty and no longer
+-- than `longest`.
+create function is_translation(value jsonb, longest integer) returns boolean
+language sql immutable
+as $$
+  select case
+    when jsonb_typeof(value) = 'object' then
+      value ? 'en'
+      and not exists (
+        select
+          from jsonb_each(value) as entry (language, words)
+         where entry.language not in ('en', 'ro', 'es')
+            or jsonb_typeof(entry.words) <> 'string'
+            or entry.words #>> '{}' = ''
+            or length(entry.words #>> '{}') > longest
+      )
+    else false
+  end
+$$;
+
 -- One mission trip or event (SEA-01, SEA-02). Its dates are days in its own time zone.
 create table season (
   id uuid primary key default gen_random_uuid(),
   slug text not null unique check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(slug) <= 60),
   -- A text per language; English, the base language, is always there.
-  -- `?` first: without the key the other tests are null, and a check that is null lets the row in.
-  name jsonb not null check (
-    jsonb_typeof(name) = 'object'
-    and name ? 'en'
-    and jsonb_typeof(name -> 'en') = 'string'
-    and name ->> 'en' <> ''
-  ),
+  name jsonb not null check (is_translation(name, 200)),
   kind text not null default 'mission' check (kind in ('mission', 'event', 'training')),
   time_zone text not null check (time_zone <> '' and length(time_zone) <= 64),
   featured boolean not null default false,

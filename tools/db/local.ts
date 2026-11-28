@@ -20,6 +20,7 @@ import {
 } from '../../packages/db/src/address.ts';
 import { type Client, withClient } from '../../packages/db/src/client.ts';
 import { migrate, type MigrationFile, readMigrations } from '../../packages/db/src/migrate.ts';
+import { secureDatabase } from '../../packages/db/src/secure.ts';
 import { scramVerifier } from './scram.ts';
 
 export { isLocalAddress, withDatabase };
@@ -301,6 +302,9 @@ export async function bootstrap(options: BootstrapOptions): Promise<void> {
         servicePassword,
       );
     }
+    // The databases every cluster starts with let every role connect and make temporary objects. No role of
+    // the platform has business there.
+    await client.query('revoke all on database postgres, template1 from public');
     const existing = await client.query('select 1 from pg_database where datname = $1', [database]);
     if (existing.rowCount === 0) {
       await client.query(
@@ -308,6 +312,7 @@ export async function bootstrap(options: BootstrapOptions): Promise<void> {
       );
     }
   });
+  await withClient(withDatabase(options.adminUrl, database), secureDatabase);
 }
 
 export interface ResetOptions extends BootstrapOptions {
