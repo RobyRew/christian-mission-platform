@@ -41,17 +41,17 @@ alias is removed.
 `npm run check` runs every command of the table except the last, in the order of its script. Each can be run
 alone.
 
-| Command                    | What it checks                                                                                                                                                                                        |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run lint`             | ESLint with type-aware rules, zero warnings allowed.                                                                                                                                                  |
-| `npm run lint:theme`       | No colour or pixel value is written out in a source outside the theme, and every root element declares the light theme. See [The theme](#the-theme).                                                  |
-| `npm run format:check`     | Prettier. `npm run format` rewrites. The planning set under `docs/plan` keeps its own layout. `private/` and `gitdir/` are left out of the walk itself, not only of the result.                       |
-| `npm run check:deps`       | Every declared dependency has a row in [dependencies.md](dependencies.md), and every row has a dependency.                                                                                            |
-| `npm run check:contrast`   | Every listed combination of text and background reaches its contrast, computed from the tokens a page ends up with.                                                                                   |
-| `npm run typecheck`        | Per project: `astro sync`, TypeScript 7's `tsc`, then `astro check` for the Astro services and for the packages that hold components (`packages/ui`, `packages/forms`): `tsc` reads no `.astro` file. |
-| `npm run test:unit`        | Vitest: every `*.test.ts` under `apps`, `packages` and `tools`, the integration tests aside. The tests of `packages/forms` run as a project of their own, under Astro's settings.                     |
-| `npm run test:integration` | Vitest: every `*.integration.test.ts`, against the local PostgreSQL. See [The local database](#the-local-database).                                                                                   |
-| `npm run test:e2e`         | Builds the services, starts them, and runs the browser tests in WebKit on a phone viewport.                                                                                                           |
+| Command                    | What it checks                                                                                                                                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint`             | ESLint with type-aware rules, zero warnings allowed. The script gives Node a heap of 4 GB: the rules hold the types of every project at once, which is more than Node allows itself on a machine with 8 GB of memory. |
+| `npm run lint:theme`       | No colour or pixel value is written out in a source outside the theme, and every root element declares the light theme. See [The theme](#the-theme).                                                                  |
+| `npm run format:check`     | Prettier. `npm run format` rewrites. The planning set under `docs/plan` keeps its own layout. `private/` and `gitdir/` are left out of the walk itself, not only of the result.                                       |
+| `npm run check:deps`       | Every declared dependency has a row in [dependencies.md](dependencies.md), and every row has a dependency.                                                                                                            |
+| `npm run check:contrast`   | Every listed combination of text and background reaches its contrast, computed from the tokens a page ends up with.                                                                                                   |
+| `npm run typecheck`        | Per project: `astro sync`, TypeScript 7's `tsc`, then `astro check` for the Astro services and for the packages that hold components (`packages/ui`, `packages/forms`): `tsc` reads no `.astro` file.                 |
+| `npm run test:unit`        | Vitest: every `*.test.ts` under `apps`, `packages` and `tools`, the integration tests aside. The tests of `packages/forms` run as a project of their own, under Astro's settings.                                     |
+| `npm run test:integration` | Vitest: every `*.integration.test.ts`, against the local PostgreSQL. See [The local database](#the-local-database).                                                                                                   |
+| `npm run test:e2e`         | Builds the services, starts them, and runs the browser tests in WebKit on a phone viewport.                                                                                                                           |
 
 A file under `src/pages` of an Astro service is a route, so a service's unit tests live in its `test`
 directory.

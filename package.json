@@ -18,7 +18,7 @@
     "dev:app": "npm run dev -w @platform/app",
     "dev:worker": "npm run dev -w @platform/worker",
     "build": "npm run build --workspaces --if-present",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . --max-warnings 0",
     "lint:theme": "node tools/lint-theme.ts",
     "format": "prettier --write . \"!private/**\" \"!gitdir/**\"",
     "format:check": "prettier --check . \"!private/**\" \"!gitdir/**\"",
