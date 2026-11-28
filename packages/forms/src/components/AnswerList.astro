@@ -1,0 +1,57 @@
+---
+/**
+ * The answers to a definition, read-only (docs/slices/P1-11.md): every question in the definition's order,
+ * its label and its answer as `formatAnswer` writes it, or the words for "not answered". The staff view of
+ * an application (P1-13) uses it.
+ *
+ * Every text is drawn as an expression, which Astro escapes: an answer or a label is never drawn as markup.
+ * A long text keeps its line breaks: each line is drawn as text, with a `<br>` between lines.
+ */
+import { translator, type Locale } from '@platform/i18n';
+
+import { textIn, type Definition } from '../definition.ts';
+import { formatAnswer } from '../format.ts';
+import type { Answer, Answers } from '../validate.ts';
+
+interface Props {
+  definition: Definition;
+  answers: Answers;
+  locale: Locale;
+}
+
+const { definition, answers, locale } = Astro.props;
+const t = translator(locale);
+
+/** An empty text or an empty selection counts as no answer, as `validateAnswers` leaves such keys out. */
+function given(answer: Answer | undefined): answer is Answer {
+  if (answer === undefined) return false;
+  if (typeof answer === 'string') return answer !== '';
+  if (Array.isArray(answer)) return answer.length > 0;
+  return true;
+}
+---
+
+<dl class="flex flex-col gap-4">
+  {definition.questions.map((question) => {
+    const answer = answers[question.key];
+    return (
+      <div class="flex flex-col gap-1">
+        <dt class="text-small font-semibold text-ink-2">{textIn(question.label, locale)}</dt>
+        {given(answer) ? (
+          <dd class="text-body text-ink">
+            {formatAnswer(question, answer, locale)
+              .split('\n')
+              .map((line, index) => (
+                <>
+                  {index > 0 && <br />}
+                  {line}
+                </>
+              ))}
+          </dd>
+        ) : (
+          <dd class="text-body text-ink-2">{t('forms.notAnswered')}</dd>
+        )}
+      </div>
+    );
+  })}
+</dl>

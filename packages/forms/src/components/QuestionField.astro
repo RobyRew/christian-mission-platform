@@ -1,0 +1,271 @@
+---
+/**
+ * One question of a form definition as an input (docs/slices/P1-11.md, decision 14).
+ *
+ * - A single input (short text, long text, number, date, file) has a `<label for>` naming it; a group of
+ *   radios or checkboxes (yes/no, rating, single and multiple choice) is a `fieldset` whose `legend` is
+ *   the label.
+ * - The input's id is `name` with each dot turned into a dash; the hint is `<id>-hint` and the message
+ *   `<id>-error`. The browser script (`../client.ts`) finds the field by `data-field` and `data-question`.
+ * - The message element (`data-field-error`) is drawn always, with `aria-live="polite"`: empty, and hidden,
+ *   while there is nothing to say, and holding the message of `messageFor` with an error (decision 28). The
+ *   script writes into it when a field is left, so a screen reader says the message then. `empty:hidden`
+ *   hides it while it has no content; Astro writes no white space around the expression inside it, so an
+ *   element without a message has none. `aria-describedby` names it only while it holds a message.
+ * - No input carries the `required` attribute: the engine's messages replace the browser's own, and a
+ *   draft is saved incomplete. A required question carries `aria-required="true"` instead.
+ * - Every text is drawn as an expression, which Astro escapes; nothing here is drawn as markup.
+ */
+import { translator, type Locale } from '@platform/i18n';
+
+import { textIn, type Question } from '../definition.ts';
+import { messageFor } from '../messages.ts';
+import type { AnswerError } from '../validate.ts';
+
+interface Props {
+  question: Question;
+  locale: Locale;
+  name: string;
+  value?: unknown;
+  error?: AnswerError | undefined;
+}
+
+const { question, locale, name, value, error } = Astro.props;
+const t = translator(locale);
+
+const id = name.replaceAll('.', '-');
+const hintId = `${id}-hint`;
+const errorId = `${id}-error`;
+
+const label = textIn(question.label, locale);
+const hint = question.hint === undefined ? '' : textIn(question.hint, locale);
+/** A hint may hold line breaks; each line is drawn as text, with a `<br>` between lines. */
+const hintLines = hint.split('\n');
+const message = error === undefined ? '' : messageFor(question, error, locale);
+const describedBy =
+  [hint === '' ? '' : hintId, message === '' ? '' : errorId]
+    .filter((part) => part !== '')
+    .join(' ') || undefined;
+const invalid = message === '' ? undefined : 'true';
+const requirement = question.required ? t('forms.required') : t('forms.optional');
+
+/** The value drawn back into a text, number or date input. */
+const text =
+  typeof value === 'string'
+    ? value
+    : typeof value === 'number' && Number.isFinite(value)
+      ? String(value)
+      : '';
+
+/** The values drawn back as checked radios or checkboxes. */
+const chosen = new Set<string>(
+  Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
+      ? [String(value)]
+      : [],
+);
+if (question.type === 'yes_no') {
+  chosen.clear();
+  if (value === true || value === 'yes') chosen.add('yes');
+  if (value === false || value === 'no') chosen.add('no');
+}
+
+/** A group's choices: the value posted and the words beside it. */
+interface Choice {
+  value: string;
+  label: string;
+}
+let choices: Choice[] = [];
+let multiple = false;
+switch (question.type) {
+  case 'yes_no':
+    choices = [
+      { value: 'yes', label: t('forms.yes') },
+      { value: 'no', label: t('forms.no') },
+    ];
+    break;
+  case 'rating':
+    choices = Array.from({ length: question.scale }, (_, index) => ({
+      value: String(index + 1),
+      label: String(index + 1),
+    }));
+    break;
+  case 'single_choice':
+    choices = question.options.map((option) => ({
+      value: option.key,
+      label: textIn(option.label, locale),
+    }));
+    break;
+  case 'multiple_choice':
+    multiple = true;
+    choices = question.options.map((option) => ({
+      value: option.key,
+      label: textIn(option.label, locale),
+    }));
+    break;
+  default:
+    break;
+}
+const isGroup = choices.length > 0;
+
+/** Decision 19: a phone's number pad has no minus sign, so a field that may be negative gets none. */
+let inputMode: 'numeric' | 'decimal' | undefined;
+if (question.type === 'number' && question.min !== undefined && question.min >= 0) {
+  inputMode = question.integer ? 'numeric' : 'decimal';
+}
+
+/** Decision 26: the stored file's id, sent back in a hidden input beside the file input. */
+const storedFile = question.type === 'file' && typeof value === 'string' ? value : '';
+const accept =
+  question.type === 'file'
+    ? question.kinds.map((kind) => (kind === 'image' ? 'image/*' : 'application/pdf')).join(',')
+    : undefined;
+const ariaRequired = question.required ? 'true' : undefined;
+
+const fieldClass = 'rw-field min-h-target w-full';
+---
+
+<div class="flex flex-col gap-2" data-field={name} data-question={question.key}>
+  {isGroup ? (
+    <fieldset class="flex min-w-0 flex-col gap-2" aria-describedby={describedBy}>
+      <legend class="text-body font-semibold text-ink">
+        {label} <span class="text-small font-normal text-ink-2">{requirement}</span>
+      </legend>
+      {hint !== '' && (
+        <p id={hintId} class="text-small text-ink-2">
+          {hintLines.map((line, index) => (
+            <>
+              {index > 0 && <br />}
+              {line}
+            </>
+          ))}
+        </p>
+      )}
+      <div class:list={['flex flex-wrap', question.type === 'rating' ? 'gap-4' : 'flex-col gap-1']}>
+        {choices.map((choice) => (
+          <label
+            for={`${id}-${choice.value}`}
+            class="flex min-h-target cursor-pointer items-center gap-3 text-body text-ink"
+          >
+            <input
+              type={multiple ? 'checkbox' : 'radio'}
+              id={`${id}-${choice.value}`}
+              name={name}
+              value={choice.value}
+              checked={chosen.has(choice.value)}
+              aria-invalid={invalid}
+              class="accent-ink"
+            />
+            <span>{choice.label}</span>
+          </label>
+        ))}
+      </div>
+      <p
+        id={errorId}
+        class="text-small text-danger empty:hidden"
+        aria-live="polite"
+        data-field-error
+      >
+        {message}
+      </p>
+    </fieldset>
+  ) : (
+    <>
+      <label for={id} class="text-body font-semibold text-ink">
+        {label} <span class="text-small font-normal text-ink-2">{requirement}</span>
+      </label>
+      {hint !== '' && (
+        <p id={hintId} class="text-small text-ink-2">
+          {hintLines.map((line, index) => (
+            <>
+              {index > 0 && <br />}
+              {line}
+            </>
+          ))}
+        </p>
+      )}
+      {question.type === 'short_text' && (
+        <input
+          type="text"
+          id={id}
+          name={name}
+          value={text}
+          maxlength={question.maxLength}
+          autocomplete="off"
+          aria-required={ariaRequired}
+          aria-invalid={invalid}
+          aria-describedby={describedBy}
+          class={fieldClass}
+        />
+      )}
+      {question.type === 'long_text' && <textarea
+        id={id}
+        name={name}
+        maxlength={question.maxLength}
+        autocomplete="off"
+        aria-required={ariaRequired}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
+        class={fieldClass}
+      >{text}</textarea>}
+      {question.type === 'number' && (
+        <input
+          type="text"
+          id={id}
+          name={name}
+          value={text}
+          inputmode={inputMode}
+          autocomplete="off"
+          aria-required={ariaRequired}
+          aria-invalid={invalid}
+          aria-describedby={describedBy}
+          class={fieldClass}
+        />
+      )}
+      {question.type === 'date' && (
+        <input
+          type="date"
+          id={id}
+          name={name}
+          value={text}
+          min={question.min}
+          max={question.max}
+          autocomplete="off"
+          aria-required={ariaRequired}
+          aria-invalid={invalid}
+          aria-describedby={describedBy}
+          class={fieldClass}
+        />
+      )}
+      {question.type === 'file' && (
+        <>
+          <input
+            type="file"
+            id={id}
+            name={`${name}.file`}
+            accept={accept}
+            aria-required={storedFile === '' ? ariaRequired : undefined}
+            aria-invalid={invalid}
+            aria-describedby={describedBy}
+            class="min-h-target text-small text-ink"
+          />
+          {storedFile !== '' && (
+            <>
+              <input type="hidden" name={name} value={storedFile} />
+              <p class="text-small text-ink-2">{t('forms.fileAttached')}</p>
+            </>
+          )}
+        </>
+      )}
+      <p
+        id={errorId}
+        class="text-small text-danger empty:hidden"
+        aria-live="polite"
+        data-field-error
+      >
+        {message}
+      </p>
+    </>
+  )}
+</div>

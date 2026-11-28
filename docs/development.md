@@ -317,6 +317,44 @@ The platform keeps files through `packages/media` (`@platform/media`, [slices/P1
   `tools/image/natives.ts` copies it, with its prebuilt libvips and what it loads, from the build stage's
   install into the worker's image.
 
+## Forms
+
+The form engine is `packages/forms` (`@platform/forms`, [slices/P1-11.md](slices/P1-11.md)): a season's
+extra questions, and later the travel form and the surveys, are described as data and checked and drawn
+from that data.
+
+- **What the package holds.** `src/definition.ts` the shape of a definition (`definitionSchema`, nine
+  question types, stable keys `q…` and `o…`) with its limits in `src/limits.ts`; `src/validate.ts` the check
+  of answers; `src/form-data.ts` the reading of a posted form; `src/split.ts` the split of answers into
+  their C2 and C3 parts; `src/format.ts` and `src/messages.ts` an answer and an error in words of a
+  language; `src/builder.ts` the builder's changes to a list of questions, as pure functions;
+  `src/store.ts` the table `form_definition` in raw SQL, run on a client inside a transaction its caller
+  opened; `src/components/` the Astro components `QuestionField`, `FormFields` and `AnswerList`; and
+  `src/client.ts` the browser script. The package has no `.` export, so the store is imported by name only
+  (`@platform/forms/store`).
+- **Two modes of checking.** `validateAnswers(definition, input, mode)` checks, in `draft` mode, the type,
+  form and limits of every answer given, and lets a required question stay unanswered, so a draft saves
+  incomplete; in `submit` mode it also requires every required question. Both refuse a name the
+  definition lacks. The browser runs the same `validateAnswer` on leaving a field and on submitting:
+  `client.ts` imports `validate.ts`, which imports nothing of the database and nothing of
+  `@platform/i18n`, and the words of the messages reach the page in the payload element that `FormFields`
+  draws.
+- **What a text is refused for.** Every text, an answer or a label, is turned to NFC, its line breaks to
+  `\n`, and trimmed (`normaliseText` of `src/text.ts`). It is refused with `control_character` when it holds
+  a control character (a line break is allowed in a long text and a hint only), a character that turns the
+  direction of text (U+202A to U+202E, U+2066 to U+2069) or half of a surrogate pair on its own; and with
+  `markup` when it holds `<` followed by a letter, `/`, `!` or `?`. `a < b` and `<3` pass. Lengths count
+  code points. No component draws a text as markup: none uses `set:html`, and the script writes through
+  `textContent`.
+- **A component in a test** is drawn with Astro's container API: `render(component, props)` of
+  `packages/forms/test/support/render.ts` gives the markup as text, and `test/support/markup.ts` reads it
+  back into elements, so an assertion does not depend on the order of attributes.
+- **The tests of this package run as the project `forms`**: `npx vitest run --project forms`. Its settings
+  (`packages/forms/vitest.config.ts`) are built with Astro's `getViteConfig`, since a `.astro` file compiles
+  only under them; the root `vitest.config.ts` lists it beside the project `unit`, which leaves
+  `packages/forms` out. The store's tests are `*.integration.test.ts` and run with the other integration
+  tests.
+
 ## Permissions
 
 Who may do what is decided in one place, `packages/core/src/access` ([slices/P0-02b.md](slices/P0-02b.md)).

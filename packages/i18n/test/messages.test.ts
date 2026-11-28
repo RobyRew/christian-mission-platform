@@ -25,6 +25,8 @@ const BUTTON_LABELS: MessageKey[] = [
 /** Keys whose text is the same word in English and in another language. */
 const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', MessageKey[]>> = {
   ro: ['nav.contact'],
+  // "No" is the Spanish word too.
+  es: ['forms.no'],
 };
 
 describe('the languages', () => {

@@ -1,0 +1,74 @@
+---
+/**
+ * Every question of a definition, in order, for a page that holds the form (docs/slices/P1-11.md): the
+ * application (P1-12), the travel form (P2-04), a survey (P3-07), the builder's preview. It draws no
+ * `<form>` and no button; the page does.
+ *
+ * - Each question is named `prefix + key`, and draws back `values[key]` and the first error under its key.
+ * - An error under the key `''` belongs to no question (an answer to a question the definition lacks, an
+ *   input that is no set of answers). It is drawn first, above the fields, as a paragraph with
+ *   `role="alert"` that can take focus (decision 29); the browser script moves focus to it when no field
+ *   has an error.
+ * - The definition, the mode and the messages of the page's language go to the browser script
+ *   (`../client.ts`) as JSON in the attribute `data-form-payload` of the wrapper (decision 27). Astro escapes
+ *   an attribute's value as it escapes every value, so no label, hint or option can end the attribute or
+ *   become markup; nothing here is written past that escaping.
+ * - `data-has-errors` on the wrapper tells the script to move focus to the first error on load.
+ */
+import type { Locale } from '@platform/i18n';
+
+import type { Definition } from '../definition.ts';
+import { clientPayload, formErrorMessage, payloadJson } from '../messages.ts';
+import type { AnswerError } from '../validate.ts';
+import QuestionField from './QuestionField.astro';
+
+interface Props {
+  definition: Definition;
+  locale: Locale;
+  values?: Record<string, unknown> | undefined;
+  errors?: AnswerError[] | undefined;
+  prefix?: string | undefined;
+  mode?: 'draft' | 'submit' | undefined;
+}
+
+const {
+  definition,
+  locale,
+  values = {},
+  errors = [],
+  prefix = 'q.',
+  mode = 'submit',
+} = Astro.props;
+
+/** The first error of each question; an error under no question's key (`''`) belongs to no field. */
+const errorOf = new Map<string, AnswerError>();
+for (const error of errors) {
+  if (!errorOf.has(error.key)) errorOf.set(error.key, error);
+}
+
+const formError = errorOf.get('');
+const payload = payloadJson(clientPayload(definition, locale, mode));
+---
+
+<div
+  class="flex flex-col gap-8"
+  data-form-fields
+  data-prefix={prefix}
+  data-form-payload={payload}
+  data-has-errors={errors.length > 0 ? '' : undefined}
+>
+  {formError !== undefined && (
+    <p data-form-error role="alert" tabindex="-1" class="text-body text-danger">
+      {formErrorMessage(formError, locale)}
+    </p>
+  )}
+  {definition.questions.map((question) => (
+    <QuestionField
+      question={question}
+      locale={locale}
+      name={`${prefix}${question.key}`}
+      value={values[question.key]}
+      error={errorOf.get(question.key)}
+    />
+  ))}
+</div>
