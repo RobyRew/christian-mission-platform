@@ -4,15 +4,18 @@
 -- lane of the worker sends it under the system context `mail-delivery`. Both tables hold addresses and are
 -- class C2: row security is enabled and forced, and every policy reads the context of the transaction.
 
--- An address as the outbox keeps one: trimmed and in lower case, one `@`, no space, `<`, `>` or comma, 3 to
--- 254 characters. False, never null, for anything else: a check that is null passes.
+-- An address as the outbox keeps one, 3 to 254 characters: before the one `@`, lower-case letters, digits
+-- and the signs an address holds without quotes; after it, a host of lower-case letters, digits, hyphens
+-- and dots. The form is a list of what an address may hold, not of what it may not: a mail client reads
+-- brackets, quotes, colons and semicolons in an address as comments, names and groups, so two spellings
+-- could name one mailbox, and the suppression list and the limit per address compare spellings.
+-- False, never null, for anything else: a check that is null passes.
 create function is_mail_address(value text) returns boolean
 language sql immutable
 as $$
   select coalesce(
     length(value) between 3 and 254
-      and value ~ '^[^\s<>,@]+@[^\s<>,@]+$'
-      and value = lower(btrim(value)),
+      and value ~ '^[a-z0-9.!#$%&''*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)*$',
     false
   )
 $$;

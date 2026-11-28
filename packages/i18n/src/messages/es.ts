@@ -58,4 +58,6 @@ export const es: Record<MessageKey, string> = {
   'forms.error.unknown_question':
     'El formulario ha cambiado. Recarga la página e inténtalo de nuevo.',
   'forms.error.wrong_type': 'No se ha podido leer la respuesta. Responde de nuevo a la pregunta.',
+
+  'email.footer.automatic': 'Este mensaje lo ha enviado {organisation}.',
 };

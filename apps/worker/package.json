@@ -13,6 +13,7 @@
   "dependencies": {
     "@platform/core": "*",
     "@platform/db": "*",
+    "@platform/email": "*",
     "@platform/media": "*",
     "zod": "^4.6.7"
   },

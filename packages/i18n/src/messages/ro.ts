@@ -57,4 +57,6 @@ export const ro: Record<MessageKey, string> = {
   'forms.error.not_a_file': 'Atașează din nou fișierul.',
   'forms.error.unknown_question': 'Formularul s-a schimbat. Reîncarcă pagina și încearcă din nou.',
   'forms.error.wrong_type': 'Răspunsul nu a putut fi citit. Răspunde din nou la întrebare.',
+
+  'email.footer.automatic': 'Acest mesaj a fost trimis de {organisation}.',
 };

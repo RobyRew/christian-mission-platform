@@ -5,6 +5,7 @@ import { type Environment, SettingsError } from '@platform/core/settings';
 import { createPool } from '@platform/db/client';
 
 import { loadConfig, type WorkerConfig } from './config.ts';
+import { startMail } from './mail/start.ts';
 import { handlersFor, schedulesFor } from './queue/kinds.ts';
 import { type Queue, type QueuePool, startQueue } from './queue/loop.ts';
 import { resolveActor } from './queue/resolver.ts';
@@ -46,7 +47,9 @@ const NEVER = new Promise<void>(() => undefined);
  * With the database address the job queue runs from the start (docs/slices/P0-09.md); with the private
  * directory too, so does its `media-processing` job, which processes pending images
  * (docs/slices/P1-03.md). Without the address the worker says once that the queue is off. At a stop signal
- * the job in progress ends before `stopped` is logged, and the exit code is 0.
+ * the job in progress ends before `stopped` is logged, and the exit code is 0. With the mail settings the
+ * lane sends from the outbox from the start (docs/slices/P0-08.md), and at a stop signal the message in
+ * flight ends before `stopped`.
  *
  * When a job's attempt outruns its lease (the queue's `overrun`), before a stop signal or while the job in
  * progress is awaited after one, `stopped` is logged at level `error` with the reason `job overrun` and the
@@ -95,6 +98,8 @@ export async function run(options: RunOptions): Promise<number> {
     });
   }
   if (media === undefined) log.info('media processing off');
+  const mail = config.mail === undefined ? undefined : startMail(config.mail, log);
+  if (mail === undefined) log.warn('mail lane off');
 
   const ending = await untilEnded({
     signal: untilShutdownSignal(options.signals),
@@ -105,6 +110,7 @@ export async function run(options: RunOptions): Promise<number> {
     log.error('stopped', { reason: 'job overrun' });
     return 1;
   }
+  await mail?.stop();
   await pool?.end();
   log.info('stopped', { signal: ending });
   return 0;

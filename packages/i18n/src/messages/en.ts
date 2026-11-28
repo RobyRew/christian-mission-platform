@@ -58,6 +58,9 @@ export const en = {
   'forms.error.not_a_file': 'Attach the file again.',
   'forms.error.unknown_question': 'This form has changed. Reload the page and try again.',
   'forms.error.wrong_type': 'This answer could not be read. Answer the question again.',
+
+  // The footer of every email (docs/slices/P0-08.md): the base template's one line under the message.
+  'email.footer.automatic': 'This message was sent by {organisation}.',
 } as const;
 
 export type MessageKey = keyof typeof en;

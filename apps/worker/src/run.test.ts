@@ -24,11 +24,12 @@ describe('run', () => {
     const { exit, signals, messages } = harness({});
 
     // Without a database address the worker says once, after `started`, that it has no queue and so
-    // processes no image.
+    // processes no image; without the mail host it says that the mail lane is off, at level warn.
     expect(messages()).toMatchObject([
       { level: 'info', service: 'worker', msg: 'started' },
       { level: 'info', service: 'worker', msg: 'queue off' },
       { level: 'info', service: 'worker', msg: 'media processing off' },
+      { level: 'warn', service: 'worker', msg: 'mail lane off' },
     ]);
 
     signals.emit('SIGTERM');
@@ -38,8 +39,40 @@ describe('run', () => {
       { msg: 'started' },
       { msg: 'queue off' },
       { msg: 'media processing off' },
+      { msg: 'mail lane off' },
       { level: 'info', msg: 'stopped', signal: 'SIGTERM' },
     ]);
+  });
+
+  test('logs mail lane off at level warn after the other lines of start-up when MAIL_SMTP_HOST is not set, and returns 0 at SIGTERM', async () => {
+    const { exit, signals, messages } = harness({ MAIL_FROM: 'missions@example.org' });
+
+    expect(messages().map((line) => (line as { msg: string }).msg)).toEqual([
+      'started',
+      'queue off',
+      'media processing off',
+      'mail lane off',
+    ]);
+    expect(messages().at(-1)).toMatchObject({ level: 'warn', service: 'worker' });
+
+    signals.emit('SIGTERM');
+
+    await expect(exit).resolves.toBe(0);
+  });
+
+  test('returns 1 and names MAIL_FROM, with no lane started, when MAIL_SMTP_HOST is set and MAIL_FROM is not', async () => {
+    const { exit, signals, messages } = harness({
+      MAIL_SMTP_HOST: 'smtp.example.org',
+      ORG_NAME: 'Example Mission',
+      DATABASE_WORKER_URL: 'postgres://worker_rw:pw-placeholder@127.0.0.1:1/none',
+    });
+
+    await expect(exit).resolves.toBe(1);
+    expect(messages()).toMatchObject([
+      { level: 'error', service: 'worker', msg: 'invalid settings', settings: 'MAIL_FROM' },
+    ]);
+    expect(JSON.stringify(messages())).not.toContain('pw-placeholder');
+    expect(signals.listenerCount('SIGTERM')).toBe(0);
   });
 
   test('applies the configured log level', async () => {
@@ -133,6 +166,7 @@ describe('run', () => {
     expect(messages()).toMatchObject([
       { level: 'info', msg: 'started' },
       { level: 'info', msg: 'media processing off' },
+      { level: 'warn', msg: 'mail lane off' },
       { level: 'error', msg: 'stopped', reason: 'job overrun' },
     ]);
     expect(queue.stop).not.toHaveBeenCalled();

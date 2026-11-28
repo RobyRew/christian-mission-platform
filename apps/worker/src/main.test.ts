@@ -80,6 +80,7 @@ describe('main, as a process', () => {
         { level: 'info', msg: 'started' },
         { level: 'info', msg: 'queue off' },
         { level: 'info', msg: 'media processing off' },
+        { level: 'warn', msg: 'mail lane off' },
         { level: 'info', msg: 'stopped', signal: 'SIGTERM' },
       ]);
     },

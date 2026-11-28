@@ -157,6 +157,7 @@ describe('run, the media settings', () => {
         'started',
         'queue off',
         'media processing off',
+        'mail lane off',
       ]);
     });
 
@@ -167,9 +168,10 @@ describe('run, the media settings', () => {
       'started',
       'queue off',
       'media processing off',
+      'mail lane off',
       'stopped',
     ]);
-    expect(messages()[3]).toMatchObject({ signal: 'SIGTERM' });
+    expect(messages().at(-1)).toMatchObject({ msg: 'stopped', signal: 'SIGTERM' });
   });
 
   test('logs media processing off once', async () => {

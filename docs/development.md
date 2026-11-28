@@ -511,6 +511,88 @@ permission?, maxAttempts?, leaseSeconds?, transaction? })` and add it to `JOB_KI
   whose claim was already on its way at the call does not count. Once the loop has stopped (after `stop()`
   or an overrun) it resolves at once.
 
+## Email
+
+A message the platform sends is written into the outbox, the table `email_outbox`, by the code that causes
+it, and the worker's mail lane sends it later ([slices/P0-08.md](slices/P0-08.md)). The identity provider's
+sign-in and verification codes do not pass through the outbox: the provider sends them itself, through its
+own SMTP account (`IDP_SMTP_*`).
+
+- **Queueing.** The caller renders the message in the recipient's language with `renderLayout` of
+  `@platform/email/layout` (plain text in, escaped HTML and a text part out, one optional button whose
+  address lies on an allowed origin) and calls `enqueue(client, message)` of `@platform/email/outbox` inside
+  `withContext`, on the client it gives. The row records that context (`queued_by_person` or
+  `queued_by_system`), which no statement can name; outside a context, and under `mail-delivery` or
+  `mail-webhook`, the database refuses the row. `app_rw` may insert but read nothing back, so `enqueue`
+  makes the id. The message is kept as rendered: a template changed afterwards does not change it. The
+  table holds the limits: one recipient, a subject of 1 to 200 characters with no control character, HTML
+  and text of 100,000 bytes each, and a `List-Unsubscribe` address on `https` for a `bulk` message.
+- **The form of an address.** Before the one `@`, lower-case letters, digits and the signs
+  ``. ! # $ % & ' * + / = ? ^ _ ` { | } ~ -``; after it, lower-case letters, digits and hyphens in labels
+  joined by dots; 3 to 254 characters. `MAIL_ADDRESS` of `@platform/email/message` and the database's
+  `is_mail_address` are that one rule, and a test asks the database to hold them together. `enqueue` trims
+  and lower-cases the recipient and the reply-to address first; a letter outside ASCII, a comment in
+  brackets, a quoted part, a colon, a semicolon, a square bracket or a backslash is refused. One stored
+  text then names one mailbox, which is what the suppression list and the per-recipient limit compare.
+- **Priorities.** `transactional` (0), `digest` (1), `bulk` (2, campaigns and newsletters). The lane takes
+  the lowest number first, then the earliest due, then the earliest queued.
+- **The lane** (`apps/worker/src/mail`) runs under the system context `mail-delivery` on a pool of its own
+  of two connections. A step claims up to 20 due rows, marks them `sending` with a lease of 5 minutes and
+  sends them one at a time, outside any transaction; the next step comes 5 seconds after a step ends, or at
+  once after a full batch. A step sends nothing once half the lease has passed since its claim, and gives
+  the rows it did not reach back to `queued`, their attempt not counted; so does a stop of the worker, after
+  the message in flight. A row left in `sending` past its lease is due again, with the same Message-ID, made
+  from the row's id: delivery is at least once. When a row reaches a final state the database clears its
+  subject and bodies.
+- **One step at a time.** A step begins by trying a session lock of the database
+  (`pg_try_advisory_lock` with the key `LANE_LOCK` of `@platform/email/outbox`) on one connection of the
+  lane's pool, which it keeps until its end; its other statements use the second connection. A step that
+  does not get the lock claims and sends nothing and returns `busy: true`. So two lanes, or a job calling
+  `step()` beside the loop, never count the daily budget or the per-recipient limit without each other's
+  sends. The lock is given back at the end of every step, one that threw included; a lock whose unlock
+  fails, or one still held when `stop()` stops waiting for the message in flight, goes with its connection,
+  which is ended. A worker that dies gives it up with its session.
+- **Handing a message to the mail library.** The mailer gives Nodemailer the recipient and the reply-to
+  address as address objects, never as a text to read, and names the envelope with them. Nodemailer
+  still rewrites a few texts the form takes (it quotes a local part with a dot at an end or two in a row,
+  and reads a domain whose last label is a number, such as `0x7f.1`, as an IPv4 address), so a plugin on
+  its `stream` step compares the built envelope and the `To` and `Reply-To` fields with the stored
+  addresses, character for character; a message that differs is not sent, and its row is `failed` with
+  `address`, at once.
+- **Retries.** An attempt is counted when its row is claimed. A refused connection, a timeout, a 4xx answer
+  and a 5xx answer to anything but `RCPT TO` put the row back to `queued`, due again 1, 5, 15, 60 or 240
+  minutes after attempts 1 to 5 (each with up to a tenth more); after the sixth it is `failed`.
+- **The suppression list** (`email_suppression`) holds addresses, trimmed and in lower case, with the reason
+  `hard_bounce` or `complaint`. A 5xx answer to `RCPT TO` puts the address there and the row is `bounced`,
+  with no retry; a report of a bounce or a complaint by the provider will reach the same function,
+  `applyMailEvent` of `@platform/email/events`, which runs under `mail-webhook` (the provider's webhook
+  comes with P0-08b). A message to a suppressed address is not sent and its row is `suppressed`; one to an
+  address that received 20 messages in the last 24 hours is `limited`.
+- **The budget and the rate.** `MAIL_DAILY_CAP` (empty: no cap) is the provider's daily cap; with it, a step
+  claims at most the cap less `MAIL_SIGNIN_RESERVE` (20 by default, left to the identity provider's codes)
+  less the messages sent since 00:00 UTC, and logs `mail budget reached` once per UTC day. At 0 every row
+  waits for the next day. `MAIL_RATE_PER_MINUTE` (60 by default) is spread as an even gap between sends.
+- **Settings.** The lane runs only when `MAIL_SMTP_HOST` is set; without it the worker logs `mail lane off`
+  (warn) and runs as before. With it, `DATABASE_WORKER_URL`, `MAIL_FROM` and `ORG_NAME` (the sender's name)
+  are required. `MAIL_SMTP_PORT` (587), `MAIL_SMTP_SECURE` (`false`: STARTTLS, required to any host but the
+  loopback address), `MAIL_SMTP_USER` and `MAIL_SMTP_PASSWORD` (both or neither). The server's certificate
+  is always checked. `infra/.env.example` lists them.
+- **Logs.** `mail sent` (info), `mail retry` (warn), `mail failed` (error), `mail bounced` (warn),
+  `mail suppressed` (info) and `mail limited` (warn), each with `id`, `kind`, `priority`, `attempts` and,
+  where there is one, `error`; `mail lane on`, `mail lane off`, `mail budget reached`, and `mail lane failed`
+  (error, with the error's name and, for the database, its SQLSTATE in `code`) for a step that threw or a
+  connection of the pool. No line, and no `last_error`, holds an address, a subject or a body: an SMTP fault
+  is kept as `smtp <code>` with its enhanced status, or as `connection`, `timeout`, `tls` or `other`, and an
+  address the mail library would rewrite as `address`.
+- **The catcher in the tests.** `startCatcher()` of `@platform/email/testing` starts an SMTP server inside
+  the test process on `127.0.0.1` on a free port; it can refuse a recipient, answer 4xx or drop the
+  connection, and reads each message with `postal-mime`. No container and no second program runs beside
+  the tests, and CI runs them as they are. No module the worker's entry reaches imports it.
+- **Looking at messages by hand.** `npm run mail:catch` starts the same catcher on port 1025 and writes each
+  message as an `.eml` file into a directory under the system's temporary directory, printed at start, which
+  the system mail program opens. Point the worker at it with `MAIL_SMTP_HOST=127.0.0.1` and
+  `MAIL_SMTP_PORT=1025`.
+
 ## Services and their images
 
 Each service is started with `node .` from its directory: `main` in its `package.json` names the built entry.

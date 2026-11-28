@@ -3,6 +3,8 @@ import { type Environment, readSettings, SettingsError } from '@platform/core/se
 import { readPrivateDir } from '@platform/media/settings';
 import { z } from 'zod';
 
+import { type MailConfig, type MailSettings, readMailConfig } from './mail/config.ts';
+
 /** The scheme of an address the PostgreSQL driver connects to. */
 const POSTGRES_ADDRESS = /^postgres(?:ql)?:\/\//;
 
@@ -44,6 +46,8 @@ export interface WorkerConfig {
   queue?: QueueConfig;
   /** Present only with `queue` and the private directory. */
   media?: MediaConfig;
+  /** Absent when `MAIL_SMTP_HOST` is not set. */
+  mail?: MailConfig;
 }
 
 /** A setting left empty, as `NAME=` in an environment file, counts as not set, as `readSettings` counts it. */
@@ -54,7 +58,8 @@ function isSet(env: Environment, name: string): boolean {
 
 /**
  * Reads the worker's settings. Throws a `SettingsError` naming every setting it cannot use: one that is
- * out of form, or `DATABASE_WORKER_URL` when `FILES_PRIVATE_DIR` is set without it.
+ * out of form, or `DATABASE_WORKER_URL` when `FILES_PRIVATE_DIR` is set without it. It also reads the mail
+ * settings of `mail/config.ts`.
  */
 export function loadConfig(env: Environment): WorkerConfig {
   const faults = new Set<string>();
@@ -82,6 +87,13 @@ export function loadConfig(env: Environment): WorkerConfig {
     }
   }
 
+  let mail: MailSettings | undefined;
+  try {
+    mail = readMailConfig(env);
+  } catch (error) {
+    collect(error);
+  }
+
   if (faults.size > 0 || parsed === undefined) throw new SettingsError([...faults].sort());
 
   const config: WorkerConfig = { logLevel: parsed.LOG_LEVEL };
@@ -91,6 +103,9 @@ export function loadConfig(env: Environment): WorkerConfig {
       pollSeconds: parsed.QUEUE_POLL_SECONDS ?? DEFAULT_POLL_SECONDS,
     };
     if (privateDir !== undefined) config.media = { privateDir };
+  }
+  if (mail !== undefined && parsed.DATABASE_WORKER_URL !== undefined) {
+    config.mail = { ...mail, databaseUrl: parsed.DATABASE_WORKER_URL };
   }
   return config;
 }
