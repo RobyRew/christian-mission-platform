@@ -23,7 +23,8 @@ create table job (
   lease_seconds integer not null default 300 check (lease_seconds between 10 and 3600),
   locked_until timestamptz,
   -- Of two jobs of one kind with one key, only one waits or runs at a time.
-  dedupe_key text check (dedupe_key <> '' and length(dedupe_key) <= 200),
+  -- An id, a date, the instant of a slot: never free text.
+  dedupe_key text check (dedupe_key ~ '^[A-Za-z0-9_.:-]{1,200}$'),
   -- The name and the code of the last error, never its message.
   last_error text check (last_error ~ '^[A-Za-z0-9_.:-]{1,200}$'),
   created_at timestamptz not null default now(),

@@ -300,9 +300,9 @@ The platform keeps files through `packages/media` (`@platform/media`, [slices/P1
   the widths 320, 640, 960, 1290, 1920 and 2560 that are not above the source (a source under 320 gets its
   own width), upright, in sRGB, from the first frame, with no metadata written, and records each variant's
   size in bytes. An image whose header declares more than the pixel limit, or that does not decode, ends
-  `failed` with no variant. Until the queue of P0-09 exists the worker looks for pending images on a timer:
-  `DATABASE_WORKER_URL` and `FILES_PRIVATE_DIR` together turn it on, `MEDIA_PROCESS_INTERVAL_SECONDS`
-  (default 30) sets the pause between rounds.
+  `failed` with no variant. The worker looks for pending images in a `media-processing` job, which its
+  schedule queues every 30 seconds (see [Jobs](#jobs)); each job takes up to ten images, one after another.
+  `DATABASE_WORKER_URL` and `FILES_PRIVATE_DIR` together turn it on.
 - **Publishing and withdrawing.** `publishAsset` copies a ready image's variants (never its original), or a
   PDF's file, into the public store under names made from their content and marks the asset public;
   `withdrawAsset` marks it private and removes each public copy no other public asset names, since two
@@ -385,6 +385,93 @@ addressed_to = ctx_person()`. Asked without, the functions answer a limited cont
 - **A test of who may reach a route** is written with `harness.ts`: `PERSONAS` (a visitor, an account
   without a role, each role in its scope, roles held elsewhere, staff without a second factor) and
   `expectedAccess`, which reads the matrix and knows nothing of `authorize`.
+
+## Jobs
+
+Work done later or on a schedule is a job on the queue of [slices/P0-09.md](slices/P0-09.md): a row of the
+table `job` in the platform's PostgreSQL, which the worker claims, runs and marks done. There is no other
+queue and no Redis.
+
+- **A job runs as the context that queued it.** `enqueue(client, kind, payload, { runAt?, dedupeKey? })` of
+  `@platform/db/queue` is called inside `withContext`, on the client it gives, so the job is queued with the
+  change that asked for it or not at all. The database writes the actor on the row from the live context
+  (`actor_person` or `actor_system`); no statement can name it, and an insert outside a context is refused.
+  A kind that runs as a person is queued under that person's context and runs under the plain context of the
+  permission it declares (or the person's own context when it declares none), built again from the
+  person's roles at each attempt; a kind with no person behind it runs under a named system context of
+  `SYSTEM_CONTEXTS`. Until P0-02c gives the worker a resolver, jobs that run as a person are not claimed.
+  Before a job runs, the loop checks the actor on its row against its kind: a person for a person's kind,
+  the very system context the kind names for a system's kind. A job that does not fit (queued by a plain
+  insert, or by a caller that caught the refusal of `enqueue` and committed) ends dead with `ActorMisfit`.
+  A person who no longer holds the kind's permission plainly anywhere (the plain context names neither the
+  permission nor a place) ends the job dead with `PermissionGone`; one whose actor the resolver no longer
+  gives, with `ActorGone`. None of the three runs the handler. A job whose system context this build does
+  not know is not claimed and waits for a build that knows it.
+- **To add a kind**: declare it in `packages/db/src/queue.ts` with `defineJob({ kind, runsAs, payload,
+permission?, maxAttempts?, leaseSeconds?, transaction? })` and add it to `JOB_KINDS`; add its handler to
+  `handlersFor` in `apps/worker/src/queue/kinds.ts`. A kind with no person behind it needs a system context
+  of its own: a name added to `SYSTEM_CONTEXTS` and to the list in `plan/03-data-and-permissions.md` §3,
+  with its policy in a migration.
+- **To add a schedule**: an entry of `SCHEDULES` in `apps/worker/src/queue/kinds.ts`, made with
+  `defineSchedule({ name, kind, everySeconds, atUtc?, payload? })`, of a kind that runs as a system context.
+  It falls at the instants `offset + k × everySeconds` since the Unix epoch, where `offset` is `atUtc` (a
+  time of day in UTC, allowed only for a whole number of days) or 0. A daily job at 03:30 UTC is
+  `{ name: 'retention', kind: RETENTION_JOB, everySeconds: 86_400, atUtc: '03:30' }`; a time in UTC does
+  not follow summer time. Each turn of the loop queues one job for the current slot, with the dedupe key
+  `<name>:<slot>`; slots missed while no worker ran are not caught up.
+- **What a payload may carry**: ids (UUIDs), whole numbers, booleans, dates, instants and keys from a list
+  the kind declares, built with `jobPayload({...})` and the `field` builders, which offer no field for text.
+  `defineJob` refuses any other schema, a plain Zod object or one extended from a `jobPayload` schema
+  included, with `QueueError('kind')`. `jobPayload` keeps a frozen copy of the fields it is given, so a
+  field added afterwards to that object, or to the schema's `shape`, is no part of the payload. Names,
+  addresses, message text and file names stay in their tables,
+  and the handler reads them under its context. A payload is checked when it is queued (at most 4,000
+  characters of JSON) and again before its handler runs; one its kind refuses then ends the job dead with
+  `PayloadInvalid`.
+- **A dedupe key** is letters, digits and `_ . : -`, 200 at most: an id, a date, the instant of a slot, never
+  free text, since `job` has no row security. `enqueue` refuses another with `QueueError('dedupe')` before
+  anything is sent, and the table holds the same form.
+- **`'job'` and `'own'` kinds.** A `'job'` kind (the default) runs its handler inside the job's transaction,
+  under its context, and the job is marked done in that same transaction: its database writes and its
+  `done` commit together. An `'own'` kind, which only a system context can run, is given a connection in no
+  transaction and opens `withContext` where it needs one; the job is marked done after the handler
+  returns. That connection is closed after the handler, never given back to the pool, so a transaction the
+  handler leaves open ends with it; the resolver's connection is closed the same way. Effects outside the
+  database can repeat after a crash, so every handler is written to be run twice without harm.
+- **Time limits.** The queue's pool (`createPool`) gives up on a connection it cannot open within 10
+  seconds, keeps TCP alive, and has the server end a statement after 60 seconds and a session idle inside a
+  transaction after 60 seconds. Before a handler runs, the loop raises the idle limit to the job's lease:
+  in the job's transaction for a `'job'` kind, on the connection for an `'own'` kind. A handler with a
+  statement that needs longer than 60 seconds raises `statement_timeout` in its own transaction
+  (`select set_config('statement_timeout', '…', true)`).
+- **The lease is a promise of the kind.** `leaseSeconds` (10 to 3600, 300 by default) is longer than any
+  attempt of the kind can take. An attempt that runs for its whole lease, counted from before its claim is
+  sent, since the lease runs from the claim's statement on the server, is logged `job overrun` (error,
+  with `kind`, `id`, `attempt`), the loop claims nothing more, the queue's `overrun` resolves, and the
+  worker logs `stopped` at level
+  `error` with `reason: 'job overrun'` and exits with code 1 without waiting for the handler, which the
+  loop cannot stop; its service starts it again, and the job comes back through its lease as a new attempt
+  or ends dead with `LeaseExpired`. A handler that waits on something outside the database bounds that
+  wait well inside the lease.
+- **States, retries and dead jobs.** A job is `pending`, `running` (until its lease, `leaseSeconds`, ends),
+  `done` or `dead`. A failed attempt with attempts left goes back to `pending` after 30 s, 1 min, 2 min,
+  4 min and so on, up to an hour; past `maxAttempts`, or ended by `ActorGone`, `PayloadInvalid` or
+  `LeaseExpired`, it is `dead` and stays so: running it again is queueing it again. A running job past its
+  lease is claimed again as a new attempt. A job keeps the name and code of its last error, never the
+  message. The loop deletes done jobs after 7 days and dead ones after 30, at most once an hour.
+- **The loop** runs one job at a time and, with none due, waits `QUEUE_POLL_SECONDS` (default 5). It claims
+  only kinds it has a handler for. Each schedule, the purge, the expiry of spent leases and the claim are
+  tried apart: one that throws is a `queue error` line with `step` (`schedule`, with the schedule's name in
+  `schedule`; `purge`; `expire`; `claim`; `job`, with the job's fields, when the outcome of a claimed job
+  cannot be recorded), and the turn goes on; a purge that failed waits its hour. Its
+  lines never hold a payload: `job done` (debug), `job retry` (warn), `job dead` (error), `job lease lost`
+  (warn), `job overrun` (error), each with `kind`, `id` and `attempt` and, for an error, its summary;
+  `queue error` (error) for an error of the loop itself or of the pool's connections. Without
+  `DATABASE_WORKER_URL` the worker logs `queue off` once and runs no queue.
+- **Testing a kind**: queue its jobs, await the queue's `idle()`, then read what they did. `idle()` ends the
+  loop's wait and resolves at the end of the first turn that began after the call and ran no job: a turn
+  whose claim was already on its way at the call does not count. Once the loop has stopped (after `stop()`
+  or an overrun) it resolves at once.
 
 ## Services and their images
 

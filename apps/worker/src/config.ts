@@ -9,32 +9,40 @@ const POSTGRES_ADDRESS = /^postgres(?:ql)?:\/\//;
 const settings = z.object({
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   DATABASE_WORKER_URL: z.string().regex(POSTGRES_ADDRESS).optional(),
-  // Digits only: `Number` would also take ` 30`, `3e1` or `0x1e`.
-  MEDIA_PROCESS_INTERVAL_SECONDS: z
+  // Digits only: `Number` would also take ` 5`, `5e0` or `0x5`.
+  QUEUE_POLL_SECONDS: z
     .string()
-    .regex(/^[0-9]{1,4}$/)
+    .regex(/^[0-9]{1,2}$/)
     .transform(Number)
-    .pipe(z.number().int().min(5).max(3600))
+    .pipe(z.number().int().min(1).max(60))
     .optional(),
 });
 
-/** Seconds between the end of one round of image processing and the start of the next, when not set. */
-const DEFAULT_INTERVAL_SECONDS = 30;
+/** Seconds the queue's loop waits, when no job is due, before it looks again, when not set. */
+const DEFAULT_POLL_SECONDS = 5;
 
 /**
- * The image processing of docs/slices/P1-03.md: the worker's database address, the private file store's
- * directory, and how often pending images are looked for. The settings and the timer they drive go when the
- * queue of P0-09 calls `processPending`.
+ * The job queue of docs/slices/P0-09.md: the worker's database address, and how long its loop waits when
+ * no job is due.
+ */
+export interface QueueConfig {
+  databaseUrl: string;
+  pollSeconds: number;
+}
+
+/**
+ * The image processing of docs/slices/P1-03.md: the private file store's directory. With it, the
+ * `media-processing` handler and its schedule run on the queue.
  */
 export interface MediaConfig {
-  databaseUrl: string;
   privateDir: string;
-  intervalSeconds: number;
 }
 
 export interface WorkerConfig {
   logLevel: LogLevel;
-  /** Absent when neither the database address nor the private directory is set. */
+  /** Absent when the database address is not set. */
+  queue?: QueueConfig;
+  /** Present only with `queue` and the private directory. */
   media?: MediaConfig;
 }
 
@@ -46,7 +54,7 @@ function isSet(env: Environment, name: string): boolean {
 
 /**
  * Reads the worker's settings. Throws a `SettingsError` naming every setting it cannot use: one that is
- * out of form, or one of `DATABASE_WORKER_URL` and `FILES_PRIVATE_DIR` set without the other.
+ * out of form, or `DATABASE_WORKER_URL` when `FILES_PRIVATE_DIR` is set without it.
  */
 export function loadConfig(env: Environment): WorkerConfig {
   const faults = new Set<string>();
@@ -65,7 +73,6 @@ export function loadConfig(env: Environment): WorkerConfig {
   const hasDatabase = isSet(env, 'DATABASE_WORKER_URL');
   const hasDirectory = isSet(env, 'FILES_PRIVATE_DIR');
   let privateDir: string | undefined;
-  if (hasDatabase && !hasDirectory) faults.add('FILES_PRIVATE_DIR');
   if (hasDirectory && !hasDatabase) faults.add('DATABASE_WORKER_URL');
   if (hasDirectory) {
     try {
@@ -78,12 +85,12 @@ export function loadConfig(env: Environment): WorkerConfig {
   if (faults.size > 0 || parsed === undefined) throw new SettingsError([...faults].sort());
 
   const config: WorkerConfig = { logLevel: parsed.LOG_LEVEL };
-  if (parsed.DATABASE_WORKER_URL !== undefined && privateDir !== undefined) {
-    config.media = {
+  if (parsed.DATABASE_WORKER_URL !== undefined) {
+    config.queue = {
       databaseUrl: parsed.DATABASE_WORKER_URL,
-      privateDir,
-      intervalSeconds: parsed.MEDIA_PROCESS_INTERVAL_SECONDS ?? DEFAULT_INTERVAL_SECONDS,
+      pollSeconds: parsed.QUEUE_POLL_SECONDS ?? DEFAULT_POLL_SECONDS,
     };
+    if (privateDir !== undefined) config.media = { privateDir };
   }
   return config;
 }

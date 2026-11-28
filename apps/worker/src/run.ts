@@ -2,10 +2,12 @@ import { statSync } from 'node:fs';
 
 import { createLogger } from '@platform/core/log';
 import { type Environment, SettingsError } from '@platform/core/settings';
+import { createPool } from '@platform/db/client';
 
 import { loadConfig, type WorkerConfig } from './config.ts';
-import { type MediaTimer, mediaTick, startMediaTimer } from './media.ts';
-import { type SignalSource, untilShutdownSignal } from './shutdown.ts';
+import { handlersFor, schedulesFor } from './queue/kinds.ts';
+import { type Queue, type QueuePool, startQueue } from './queue/loop.ts';
+import { type SignalSource, untilEnded, untilShutdownSignal } from './shutdown.ts';
 
 export interface RunOptions {
   env: Environment;
@@ -13,7 +15,16 @@ export interface RunOptions {
   write?: (line: string) => void;
   /** Where stop signals come from. Defaults to the process. */
   signals?: SignalSource;
+  /** Starts the job queue. Defaults to `startQueue`; a test gives its own queue. */
+  startQueue?: typeof startQueue;
 }
+
+/**
+ * The most connections the queue's pool holds open (docs/slices/P0-09.md, decision 25). The loop runs one
+ * job at a time and takes one connection at a time; the pool is its own even when another part of the
+ * worker opens one on the same address.
+ */
+const QUEUE_POOL_SIZE = 2;
 
 /** Whether `path` names a directory. Read synchronously, so that nothing is awaited before `started`. */
 function isDirectory(path: string): boolean {
@@ -24,12 +35,23 @@ function isDirectory(path: string): boolean {
   }
 }
 
+/** A promise that never resolves: the overrun of a worker that runs no queue. */
+const NEVER = new Promise<void>(() => undefined);
+
 /**
  * Runs the worker until it receives a stop signal and returns the process exit code.
  *
  * Settings that cannot be used are reported as one log line naming them, and the worker does not start.
- * With the media settings, pending images are processed on a timer from the start (docs/slices/P1-03.md);
- * at a stop signal the round in progress ends before `stopped` is logged.
+ * With the database address the job queue runs from the start (docs/slices/P0-09.md); with the private
+ * directory too, so does its `media-processing` job, which processes pending images
+ * (docs/slices/P1-03.md). Without the address the worker says once that the queue is off. At a stop signal
+ * the job in progress ends before `stopped` is logged, and the exit code is 0.
+ *
+ * When a job's attempt outruns its lease (the queue's `overrun`), before a stop signal or while the job in
+ * progress is awaited after one, `stopped` is logged at level `error` with the reason `job overrun` and the
+ * exit code is 1, without waiting for the handler or the pool: the handler cannot be stopped and would keep
+ * the process open, so the caller ends the process (main.ts), and the job comes back through its lease
+ * once the worker is started again.
  */
 export async function run(options: RunOptions): Promise<number> {
   const write = options.write === undefined ? {} : { write: options.write };
@@ -53,19 +75,35 @@ export async function run(options: RunOptions): Promise<number> {
   }
 
   log.info('started');
-  let timer: MediaTimer | undefined;
-  if (media === undefined) {
-    log.info('media processing off');
+  let pool: QueuePool | undefined;
+  let queue: Queue | undefined;
+  if (config.queue === undefined) {
+    log.info('queue off');
   } else {
-    timer = startMediaTimer({
-      intervalSeconds: media.intervalSeconds,
-      tick: mediaTick(media),
+    pool = createPool(config.queue.databaseUrl, QUEUE_POOL_SIZE);
+    const handlers = handlersFor({ privateDir: media?.privateDir });
+    // No resolver yet: jobs that run as a person wait until P0-02c gives one.
+    const start = options.startQueue ?? startQueue;
+    queue = start({
+      pool,
+      handlers,
+      schedules: schedulesFor(handlers),
+      pollSeconds: config.queue.pollSeconds,
       log,
     });
   }
+  if (media === undefined) log.info('media processing off');
 
-  const signal = await untilShutdownSignal(options.signals);
-  await timer?.stop();
-  log.info('stopped', { signal });
+  const ending = await untilEnded({
+    signal: untilShutdownSignal(options.signals),
+    overrun: queue?.overrun ?? NEVER,
+    stop: () => queue?.stop() ?? Promise.resolve(),
+  });
+  if (ending === 'overrun') {
+    log.error('stopped', { reason: 'job overrun' });
+    return 1;
+  }
+  await pool?.end();
+  log.info('stopped', { signal: ending });
   return 0;
 }

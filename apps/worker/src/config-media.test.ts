@@ -16,68 +16,63 @@ function failure(env: Record<string, string>): SettingsError {
   throw new Error('loadConfig did not throw');
 }
 
-describe('loadConfig, the media settings', () => {
-  test('gives no media when neither the database address nor the private directory is set', () => {
-    expect(loadConfig({}).media).toBeUndefined();
-    expect(loadConfig({ LOG_LEVEL: 'debug' }).media).toBeUndefined();
+describe('loadConfig, the queue settings', () => {
+  test('gives no queue and no media when neither the database address nor the private directory is set', () => {
+    const config = loadConfig({});
+
+    expect(config.queue).toBeUndefined();
+    expect(config.media).toBeUndefined();
+    expect(loadConfig({ LOG_LEVEL: 'debug' }).queue).toBeUndefined();
   });
 
-  test('gives media with the interval of 30 seconds when both are set and the interval is absent', () => {
+  test('gives the queue with a poll of 5 seconds, and no media, for the database address alone', () => {
+    const config = loadConfig({ DATABASE_WORKER_URL: DATABASE });
+
+    expect(config.queue).toEqual({ databaseUrl: DATABASE, pollSeconds: 5 });
+    expect(config.media).toBeUndefined();
+  });
+
+  test('gives media beside the queue when the private directory is set too', () => {
     const config = loadConfig({ DATABASE_WORKER_URL: DATABASE, FILES_PRIVATE_DIR: DIRECTORY });
 
-    expect(config.media).toEqual({
-      databaseUrl: DATABASE,
-      privateDir: DIRECTORY,
-      intervalSeconds: 30,
-    });
+    expect(config.queue).toEqual({ databaseUrl: DATABASE, pollSeconds: 5 });
+    expect(config.media).toEqual({ privateDir: DIRECTORY });
   });
 
-  test('keeps the log level beside media', () => {
-    const config = loadConfig({
-      LOG_LEVEL: 'warn',
-      DATABASE_WORKER_URL: DATABASE,
-      FILES_PRIVATE_DIR: DIRECTORY,
-    });
+  test('keeps the log level beside the queue', () => {
+    const config = loadConfig({ LOG_LEVEL: 'warn', DATABASE_WORKER_URL: DATABASE });
 
     expect(config.logLevel).toBe('warn');
-    expect(config.media).toBeDefined();
+    expect(config.queue).toBeDefined();
   });
 
-  test('reads the interval as a whole number of seconds', () => {
+  test.each(['1', '5', '30', '60'])('reads the poll of %s seconds', (poll) => {
+    const config = loadConfig({ DATABASE_WORKER_URL: DATABASE, QUEUE_POLL_SECONDS: poll });
+
+    expect(config.queue?.pollSeconds).toBe(Number(poll));
+  });
+
+  test.each(['0', '61', '2.5', ' 5', '5 ', 'abc', '-1', '100', '1e1'])(
+    'refuses the poll %j, names the setting and not its value',
+    (poll) => {
+      const error = failure({ DATABASE_WORKER_URL: DATABASE, QUEUE_POLL_SECONDS: poll });
+
+      expect(error.settings).toEqual(['QUEUE_POLL_SECONDS']);
+      expect(error.message).toContain('QUEUE_POLL_SECONDS');
+      expect(error.message).not.toContain(`'${poll}'`);
+    },
+  );
+
+  test('does not refuse MEDIA_PROCESS_INTERVAL_SECONDS, which it no longer reads', () => {
     const config = loadConfig({
       DATABASE_WORKER_URL: DATABASE,
       FILES_PRIVATE_DIR: DIRECTORY,
       MEDIA_PROCESS_INTERVAL_SECONDS: '120',
     });
 
-    expect(config.media?.intervalSeconds).toBe(120);
-  });
-
-  test.each(['5', '3600'])('accepts the interval %s at the edge of its range', (interval) => {
-    const config = loadConfig({
-      DATABASE_WORKER_URL: DATABASE,
-      FILES_PRIVATE_DIR: DIRECTORY,
-      MEDIA_PROCESS_INTERVAL_SECONDS: interval,
-    });
-
-    expect(config.media?.intervalSeconds).toBe(Number(interval));
-  });
-
-  test.each(['4', '3601', 'abc', '0', '-30', '10.5', '1e2', '30 seconds'])(
-    'refuses the interval %s and names the setting',
-    (interval) => {
-      const error = failure({
-        DATABASE_WORKER_URL: DATABASE,
-        FILES_PRIVATE_DIR: DIRECTORY,
-        MEDIA_PROCESS_INTERVAL_SECONDS: interval,
-      });
-
-      expect(error.settings).toEqual(['MEDIA_PROCESS_INTERVAL_SECONDS']);
-    },
-  );
-
-  test('names the private directory when only the database address is set', () => {
-    expect(failure({ DATABASE_WORKER_URL: DATABASE }).settings).toEqual(['FILES_PRIVATE_DIR']);
+    expect(config.queue).toEqual({ databaseUrl: DATABASE, pollSeconds: 5 });
+    expect(config.media).toEqual({ privateDir: DIRECTORY });
+    expect(() => loadConfig({ MEDIA_PROCESS_INTERVAL_SECONDS: 'abc' })).not.toThrow();
   });
 
   test('names the database address when only the private directory is set', () => {
@@ -85,25 +80,28 @@ describe('loadConfig, the media settings', () => {
   });
 
   test('counts a setting left empty as not set', () => {
-    expect(failure({ DATABASE_WORKER_URL: DATABASE, FILES_PRIVATE_DIR: '' }).settings).toEqual([
-      'FILES_PRIVATE_DIR',
+    expect(failure({ DATABASE_WORKER_URL: '', FILES_PRIVATE_DIR: DIRECTORY }).settings).toEqual([
+      'DATABASE_WORKER_URL',
     ]);
-    expect(loadConfig({ DATABASE_WORKER_URL: '', FILES_PRIVATE_DIR: '' }).media).toBeUndefined();
+    const config = loadConfig({ DATABASE_WORKER_URL: DATABASE, FILES_PRIVATE_DIR: '' });
+    expect(config.queue).toBeDefined();
+    expect(config.media).toBeUndefined();
+    expect(loadConfig({ DATABASE_WORKER_URL: '', FILES_PRIVATE_DIR: '' }).queue).toBeUndefined();
   });
 
   test.each(['postgres://u:p@host/db', 'postgresql://u:p@host:5432/db'])(
     'accepts the database address %s',
     (address) => {
-      const config = loadConfig({ DATABASE_WORKER_URL: address, FILES_PRIVATE_DIR: DIRECTORY });
+      const config = loadConfig({ DATABASE_WORKER_URL: address });
 
-      expect(config.media?.databaseUrl).toBe(address);
+      expect(config.queue?.databaseUrl).toBe(address);
     },
   );
 
   test.each(['mysql://u:p@host/db', 'http://host/db', 'not an address', 'host/db'])(
     'refuses the database address %s without repeating it',
     (address) => {
-      const error = failure({ DATABASE_WORKER_URL: address, FILES_PRIVATE_DIR: DIRECTORY });
+      const error = failure({ DATABASE_WORKER_URL: address });
 
       expect(error.settings).toEqual(['DATABASE_WORKER_URL']);
       expect(error.message).not.toContain(address);
@@ -124,18 +122,21 @@ describe('loadConfig, the media settings', () => {
     const error = failure({
       DATABASE_WORKER_URL: 'mysql://host/db',
       FILES_PRIVATE_DIR: 'relative',
-      MEDIA_PROCESS_INTERVAL_SECONDS: 'abc',
+      QUEUE_POLL_SECONDS: 'abc',
     });
 
     expect([...error.settings].sort()).toEqual([
       'DATABASE_WORKER_URL',
       'FILES_PRIVATE_DIR',
-      'MEDIA_PROCESS_INTERVAL_SECONDS',
+      'QUEUE_POLL_SECONDS',
     ]);
   });
 
   test('does not repeat the database address, which holds a password, in a refusal', () => {
-    const error = failure({ DATABASE_WORKER_URL: DATABASE });
+    const error = failure({
+      FILES_PRIVATE_DIR: DIRECTORY,
+      DATABASE_WORKER_URL: 'mysql://u:pw-placeholder@h/d',
+    });
 
     expect(error.message).not.toContain('pw-placeholder');
   });

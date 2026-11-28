@@ -33,3 +33,24 @@ export function untilShutdownSignal(source: SignalSource = process): Promise<Shu
     }
   });
 }
+
+/** How the worker's wait ends: a stop signal, or an attempt that outran its job's lease. */
+export type Ending = ShutdownSignal | 'overrun';
+
+/**
+ * What `run` waits for once the worker has started (docs/slices/P0-09.md, "After the review" 3): the first
+ * of a stop signal and the queue's `overrun`. After a signal it calls `stop` and waits for it, but no longer
+ * than the overrun, since a handler past its lease may never end. Gives the signal when `stop` ends first,
+ * and `'overrun'` when the overrun comes first, before the signal or during `stop`; `stop` is not called
+ * after an overrun.
+ */
+export async function untilEnded(options: {
+  signal: Promise<ShutdownSignal>;
+  overrun: Promise<void>;
+  stop: () => Promise<void>;
+}): Promise<Ending> {
+  const overrun = options.overrun.then((): Ending => 'overrun');
+  const first = await Promise.race([options.signal, overrun]);
+  if (first === 'overrun') return first;
+  return Promise.race([options.stop().then((): Ending => first), overrun]);
+}

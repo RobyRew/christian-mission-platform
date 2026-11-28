@@ -1,0 +1,59 @@
+/**
+ * What this worker runs on the queue (docs/slices/P0-09.md): a handler for each job kind it knows, and the
+ * schedules that queue jobs of those kinds. The kinds themselves are declared in `@platform/db/queue`, so
+ * that `app` and `worker` share one definition of each; a slice that adds a kind adds its handler to
+ * `handlersFor` and, for work on a schedule, an entry to `SCHEDULES`.
+ */
+import type { Logger } from '@platform/core/log';
+import type { PoolClient } from '@platform/db/client';
+import type { Context } from '@platform/db/context';
+import {
+  defineSchedule,
+  type JobKind,
+  MEDIA_PROCESSING_JOB,
+  type Schedule,
+} from '@platform/db/queue';
+
+import { mediaHandler } from '../media.ts';
+
+export interface JobHandler<P> {
+  kind: JobKind<P>;
+  /**
+   * Does the job's work. For a kind whose `transaction` is `'job'`, `client` is inside the job's
+   * transaction, which carries `context` and in which the loop marks the job done; for an `'own'` kind it
+   * is in no transaction, and the handler opens `withContext` with `context` where it needs one.
+   */
+  handle(
+    job: { id: string; payload: P; attempt: number },
+    tools: { client: PoolClient; context: Context; log: Logger },
+  ): Promise<void>;
+}
+
+/**
+ * The handlers of this worker. Image processing needs the private file store, so without its directory
+ * the `media-processing` kind has no handler, and its jobs are neither queued by a schedule nor claimed.
+ */
+export function handlersFor(options: {
+  privateDir: string | undefined;
+}): readonly JobHandler<unknown>[] {
+  const handlers: JobHandler<unknown>[] = [];
+  if (options.privateDir !== undefined) handlers.push(mediaHandler(options.privateDir));
+  return handlers;
+}
+
+/**
+ * Every schedule this build knows. Each falls at the instants `offset + k × everySeconds` since the Unix
+ * epoch, in UTC (decision 7). The `media-processing` schedule falls every 30 seconds, the interval of the
+ * timer it replaces.
+ */
+export const SCHEDULES: readonly Schedule<unknown>[] = [
+  defineSchedule({ name: 'media-processing', kind: MEDIA_PROCESSING_JOB, everySeconds: 30 }),
+];
+
+/** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */
+export function schedulesFor(
+  handlers: readonly JobHandler<unknown>[],
+): readonly Schedule<unknown>[] {
+  const kinds = new Set(handlers.map((handler) => handler.kind.kind));
+  return SCHEDULES.filter((schedule) => kinds.has(schedule.kind.kind));
+}
