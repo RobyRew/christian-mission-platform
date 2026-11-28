@@ -51,7 +51,7 @@ satisfy P0-07's first staging deploy, P1-16 or P1-17.
 | P1-06 Home page (design pass 2) | PUB-01, SEA-09 | P1-01, P1-04, P1-05 |
 | P1-07 About, Mission, Rules & preparation (reading), Get involved, legal pages | PUB-02, 05, 16 | P1-04, P1-05 |
 | P1-08 Public resources and their admin | PUB-04 | P1-01, P1-03 |
-| P1-09 Contact page, form and inbox | PUB-10, COM-07 | P1-05, P0-08, P1-02 |
+| P1-09 Contact page, form and inbox; the form to propose a location | PUB-10, PUB-17, COM-07 | P1-05, P0-08, P1-02 |
 | P1-10 Donate and its counter | PUB-09 | P1-05 |
 | P1-11 Form engine and the builder for per-season questions | APL-05 | P0-02a |
 | P1-12 Apply: sign-in, draft, core form, consents, minors and guardian consent, dependents, submit, the applicant's page | APL-01…04, 06…12, 14 | P1-11, P1-01, P0-05, P0-08, P0-10 |

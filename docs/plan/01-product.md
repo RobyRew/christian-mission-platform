@@ -102,12 +102,17 @@ in everything organisational. Roles, scopes, who can grant what, and the permiss
   `?lang=` parameter, then the language cookie, then the browser's list (the first of Romanian or Spanish found
   anywhere in it, otherwise English). The switcher sets the cookie. Every page declares `hreflang` alternates
   built with `?lang=`.
-- **PUB-13** A visitor can do nothing except read public pages and send the contact, newsletter and (after
-  email verification) application forms.
+- **PUB-13** A visitor can do nothing except read public pages and send the contact, location-proposal,
+  newsletter and (after email verification) application forms.
 - **PUB-14** Social preview images, a sitemap and structured data for the organisation and its events.
 - **PUB-15** Old WordPress addresses that still receive visits redirect to their new equivalents.
 - **PUB-16** Get involved carries the packing list and the missionary support letter: a template per season and
   language that a participant downloads to ask for sponsorship. Both are also in the portal.
+- **PUB-17** Propose a location: a form, reached from the contact page, with which anyone can suggest a place
+  for a mission: who proposes it and how to reach them, the place (country, region, town or village), the site
+  there (a school, a church, a yard), what a mission would aim at there, and why. It is protected like the
+  contact form (PUB-10) and arrives in the inbox as a message of its own kind (COM-07), from which staff can
+  open a location in the catalogue. *(D-46)*
 
 ## 5. Applications — APL
 
@@ -122,7 +127,9 @@ in everything organisational. Roles, scopes, who can grant what, and the permiss
   church or community, experience with children, earlier mission trips, preferred ways to help during the trip
   (multiple choice), ways to help before it (multiple choice), languages spoken, T-shirt size and fit, emergency
   contact (name, relationship, phone), medical needs, allergies and diet, "I would like to serve with…" (free
-  text), accompanying dependents (APL-09), guardian (APL-08), consents (APL-10).
+  text), a preferred location (optional: one of the season's locations once the season lists them, a short
+  text until then; a wish for the assignment, which binds nobody; D-45), accompanying dependents (APL-09),
+  guardian (APL-08), consents (APL-10).
 - **APL-05** Per-season extra questions come from the season's form definition: short text, long text, single
   choice, multiple choice, number, date, yes/no, rating, file. A published definition is immutable; editing it
   creates a new version, and every response records the version it answered.
