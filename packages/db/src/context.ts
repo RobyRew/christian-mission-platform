@@ -19,6 +19,8 @@ export const SYSTEM_CONTEXTS = [
   'idp-webhook',
   'mail-webhook',
   'social-sync',
+  // The image pipeline, once its work is a job of the queue (docs/slices/P0-09.md).
+  'media-processing',
 ] as const;
 
 export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];

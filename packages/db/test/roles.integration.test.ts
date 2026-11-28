@@ -94,6 +94,14 @@ async function seed(url: string): Promise<void> {
        VALUES ('pdf', 'application/pdf', repeat('a', 64), 1, 'ready', $1)`,
       [personId],
     );
+    // A job is queued inside a context: the table's trigger refuses one outside, a superuser's included.
+    await client.query('BEGIN');
+    await client.query(
+      `SELECT set_config('platform.at', now()::text, true), set_config('platform.system', 'digest', true)`,
+    );
+    await client.query(`INSERT INTO job (kind) VALUES ('digest')`);
+    await client.query('COMMIT');
+    await client.query(`INSERT INTO job_schedule (name, last_slot) VALUES ('digest', now())`);
     await client.query(
       `INSERT INTO form_definition (season_id, kind, version, schema, created_by)
        VALUES ($1, 'application', 1, '{"questions":[]}', $2)`,

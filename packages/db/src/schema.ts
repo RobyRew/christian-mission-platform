@@ -11,6 +11,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   time,
   timestamp,
@@ -213,6 +214,36 @@ export const formDefinition = pgTable('form_definition', {
   publishedBy: uuid('published_by').references(() => person.id),
 });
 
+/**
+ * Work the platform does later or on a schedule (docs/slices/P0-09.md). A job belongs to the context that
+ * queued it: the trigger of the table writes the actor.
+ */
+export const job = pgTable('job', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  kind: text('kind').notNull(),
+  payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+  actorPerson: uuid('actor_person'),
+  actorSystem: text('actor_system'),
+  state: text('state').notNull().default('pending'),
+  runAt: instant('run_at').notNull().defaultNow(),
+  attempts: integer('attempts').notNull().default(0),
+  maxAttempts: smallint('max_attempts').notNull().default(5),
+  leaseSeconds: integer('lease_seconds').notNull().default(300),
+  lockedUntil: instant('locked_until'),
+  dedupeKey: text('dedupe_key'),
+  /** The name and the code of the last error, never its message. */
+  lastError: text('last_error'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  finishedAt: instant('finished_at'),
+});
+
+/** The last slot of each schedule that was turned into a job. */
+export const jobSchedule = pgTable('job_schedule', {
+  name: text('name').primaryKey(),
+  lastSlot: instant('last_slot').notNull(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -226,4 +257,6 @@ export const TABLES = {
   role_scope: roleScope,
   permission,
   role_permission: rolePermission,
+  job,
+  job_schedule: jobSchedule,
 } as const;

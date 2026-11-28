@@ -31,4 +31,7 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   role_scope: 'C1',
   permission: 'C1',
   role_permission: 'C1',
+  // The queue: ids and small values, no personal data.
+  job: 'C1',
+  job_schedule: 'C1',
 };

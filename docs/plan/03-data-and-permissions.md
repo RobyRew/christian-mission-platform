@@ -112,7 +112,8 @@ service's own database.
 - A job with no person behind it runs under a named system context with its own narrow policy and its own
   audit entries: `digest`, `campaign-delivery`, `reminders` (events, surveys, tasks due), `season-advance`,
   `retention`, `import-link`, `guardian-consent` (the guardian's confirmation link), `idp-webhook`,
-  `mail-webhook`, `social-sync`. There is no general bypass for application code.
+  `mail-webhook`, `social-sync`, `media-processing` *(P-122)*. There is no general bypass for application
+  code.
 - Updates and deletes on the record tables are refused by trigger for every role.
 - Uniqueness, foreign keys and check constraints carry the invariants (one application per season and person,
   one membership per team and person, amounts in minor units ≥ 0, valid state values).
