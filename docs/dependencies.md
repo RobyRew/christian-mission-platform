@@ -37,6 +37,7 @@ Adding a dependency means adding its row in the same change. Removing the last u
 | `vitest`                | root                                                             | The unit-test runner.                                                                                                                                                                                                                   |
 | `pg`                    | `packages/db`                                                    | The PostgreSQL driver: the migration runner, the tools of the local database and the integration tests connect through it (P-46).                                                                                                       |
 | `@types/pg`             | `packages/db`                                                    | The types of `pg`, which ships none.                                                                                                                                                                                                    |
+| `drizzle-orm`           | `packages/db`                                                    | Describes the tables for queries (`docs/plan/02-architecture.md` §2). The migrations are SQL written by hand (P-45); a test compares the two.                                                                                           |
 
 ## Data files
 

@@ -13,8 +13,8 @@ not be run is recorded as not run, with the reason.
 | Slice                       | Status  | Built by                                | Commit                          | Notes                                                                                                                                                                                                                                                               |
 | --------------------------- | ------- | --------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P0-01 Scaffold              | done    | orchestrator                            | `51a9ad9`                       | Spec: [docs/slices/P0-01.md](docs/slices/P0-01.md)                                                                                                                                                                                                                  |
-| P0-03a Local database       | review  | orchestrator, tester                    | (next commit)                   | Spec: [docs/slices/P0-03a.md](docs/slices/P0-03a.md). I-17 answered on 2026-11-28. Gate 7 is still to run                                                                                                                                                           |
-| P0-02a Schema base          | todo    |                                         |                                 | Needs P0-03a                                                                                                                                                                                                                                                        |
+| P0-03a Local database       | done    | orchestrator, tester, auditor           | `29ec8a5`, `cac3bbe`            | Spec: [docs/slices/P0-03a.md](docs/slices/P0-03a.md). I-17 answered on 2026-11-28                                                                                                                                                                                   |
+| P0-02a Schema base          | review  | orchestrator, two testers               | (this commit)                   | Spec: [docs/slices/P0-02a.md](docs/slices/P0-02a.md). Gate 7 is still to run                                                                                                                                                                                        |
 | P0-03b Seed and CI database | todo    |                                         |                                 | Needs P0-02a                                                                                                                                                                                                                                                        |
 | P0-02b Permissions          | todo    |                                         |                                 | Needs P0-02a                                                                                                                                                                                                                                                        |
 | P0-02c Routes               | todo    |                                         |                                 | Needs P0-02b. Carries from P0-01: `app`'s `/healthz` enters the manifest as public, with a matrix row. Also carries, from P0-05 (P-27): the session, the sign-in, callback and sign-out routes and the webhook receiver of `app`                                    |
@@ -325,6 +325,33 @@ view.
   implementation. Two were changed afterwards: the attributes of `migrator`, after the role lost the right
   to create roles (P-47), and an address without a host, which is compared as text because the URL standard
   does not read it
-- Not yet run: gate 7
+- 2026-11-28 · gate 7 by a reviewer that did not write the slice, on its first commit: 8 points, all held
+  and were changed in the commit after it. `reset` looked at the migration address and dropped through the
+  superuser's; the two directory settings reached a shell with more than a path allows; a migration with a
+  `COMMIT` of its own was not caught; `.env` was narrowed after the password was written; two tests could
+  not fail (the password in an error, the creation of a role); three sentences said how the code behaves
+  instead of what was changed, one of them in the commit message, which was written again
+- 2026-11-28 · after those changes, on the tree that also holds P0-02a: `npm run check` · exit 0 · 583 unit
+  tests in 34 files; 44 integration tests in 8 files
 - Not run: the runner bundled into an image, and the bootstrap on a server (P0-07); the PostgreSQL service
   in CI (P0-03b)
+
+### P0-02a Schema base
+
+Gates 3 to 6, 8 and 9 of `08-phases.md` do not apply: the slice adds no route, no text, no page and no list
+view.
+
+- 2026-11-28 · `npm run db:reset` · exit 0 · the four migrations applied to a new database
+- 2026-11-28 · `npm run check` · exit 0 · 583 unit tests in 34 files; 44 integration tests in 8 files
+  against the local server
+- 2026-11-28 · `npm run build` · exit 0
+- 2026-11-28 · `npm audit --audit-level=high` · exit 0 · 0 vulnerabilities reported
+- 2026-11-28 · the tests of the roles, the record tables, the context and the three tables were written from
+  the acceptance list by two test writers that did not see the implementation. One of them found a gap
+  before the migration was first committed: a season's name without English was let in, since a check that
+  is null passes. Changed in the tests afterwards: rows that lacked a required column, a parameter used as
+  two types, and updates that named the identity column, which the server refuses before it looks at a
+  right or runs a trigger
+- Not yet run: gate 7
+- Not run: the policies against a session of a service (P0-02c brings the session and builds the context);
+  the roles on a server (P0-07)

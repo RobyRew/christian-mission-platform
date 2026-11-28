@@ -1,0 +1,25 @@
+/**
+ * The class of every table of the platform's database (docs/plan/03-data-and-permissions.md §1). A table
+ * gets its class here in the migration that creates it; a test reads the database against this list and
+ * fails on a table without a class, and on a C2 or C3 table without forced row security
+ * (docs/slices/P0-02a.md).
+ */
+
+/**
+ * - `C0` public: published rows, which the public site reads through views.
+ * - `C1` internal.
+ * - `C2` personal: row security by the actor's scopes.
+ * - `C3` sensitive: C2, and one table, one policy and one key per kind.
+ * - `record`: rows are added and never changed (the audit trail and the record of reads).
+ * - `ledger`: the migration runner's own table.
+ */
+export type TableClass = 'C0' | 'C1' | 'C2' | 'C3' | 'record' | 'ledger';
+
+export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
+  schema_migration: 'ledger',
+  audit_event: 'record',
+  data_access_event: 'record',
+  person: 'C2',
+  season: 'C1',
+  role_assignment: 'C2',
+};

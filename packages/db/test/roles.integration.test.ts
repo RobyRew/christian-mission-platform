@@ -1,0 +1,339 @@
+import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { withDatabase } from '../src/address.ts';
+import { readMigrations } from '../src/migrate.ts';
+import { adminUrl, freshDatabase, migratedDatabase } from './support/database.ts';
+
+type Migrated = Awaited<ReturnType<typeof migratedDatabase>>;
+
+const LONG_TIMEOUT = 60_000;
+const INSUFFICIENT_PRIVILEGE = '42501';
+const ROLES = ['migrator', 'web_ro', 'app_rw', 'worker_rw', 'backup_ro'] as const;
+
+let database: Migrated;
+
+beforeAll(async () => {
+  database = await migratedDatabase();
+  await seed(database.urls.admin);
+}, LONG_TIMEOUT);
+
+afterAll(async () => {
+  await database.drop();
+}, LONG_TIMEOUT);
+
+// A value the test relies on, or a failed test.
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('A value the test relies on is missing.');
+  return value;
+}
+
+// Runs work on one connection to the address and closes it afterwards.
+async function withClient<T>(url: string, work: (client: pg.Client) => Promise<T>): Promise<T> {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    return await work(client);
+  } finally {
+    await client.end();
+  }
+}
+
+async function rows<T extends pg.QueryResultRow>(url: string, text: string): Promise<T[]> {
+  return withClient(url, async (client) => (await client.query<T>(text)).rows);
+}
+
+// The PostgreSQL error code a statement ends with; fails the test when the statement succeeds.
+async function refusal(url: string, text: string): Promise<string | undefined> {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query(text);
+  } catch (error) {
+    return (error as { code?: string }).code ?? 'no-code';
+  } finally {
+    await client.end();
+  }
+  throw new Error(`the statement was not refused: ${text}`);
+}
+
+// One row in each of the five tables, put in through the superuser, so that the readers have something to see.
+async function seed(url: string): Promise<void> {
+  await withClient(url, async (client) => {
+    const person = await client.query<{ id: string }>(
+      `INSERT INTO person (given_name, family_name, birth_date, country, city, source)
+       VALUES ('Ada', 'Seed', '1990-01-01', 'PT', 'Braga', 'staff') RETURNING id`,
+    );
+    const personId = must(person.rows[0]).id;
+    const season = await client.query<{ id: string }>(
+      `INSERT INTO season (slug, name, time_zone, featured, registration_opens_on, registration_closes_on,
+         training_day, starts_on, ends_on, evaluation_day, training_venue, training_address, training_hour)
+       VALUES ('seed-season', '{"en":"Seed"}', 'Europe/Lisbon', false, '2027-01-01', '2027-02-01',
+         '2027-03-01', '2027-07-01', '2027-07-15', '2027-09-01', 'Hall', 'Street 1', '10:00') RETURNING id`,
+    );
+    const seasonId = must(season.rows[0]).id;
+    await client.query(
+      `INSERT INTO role_assignment (person_id, role, scope_type, season_id, starts_at, granted_by)
+       VALUES ($1, 'volunteer', 'season', $2, now(), $1)`,
+      [personId, seasonId],
+    );
+    await client.query(
+      `INSERT INTO audit_event (actor_person, action, entity, entity_id, fields)
+       VALUES ($1::uuid, 'create', 'person', $1::text, '{given_name}')`,
+      [personId],
+    );
+    await client.query(
+      `INSERT INTO data_access_event (actor_person, kind, subject, filter, row_count)
+       VALUES ($1, 'read', 'person', '{}', 1)`,
+      [personId],
+    );
+  });
+}
+
+// Every table of the database, the ledger included.
+async function allTables(url: string): Promise<{ name: string; column: string }[]> {
+  const found = await rows<{ name: string; column: string }>(
+    url,
+    `SELECT t.table_name AS name,
+            (SELECT c.column_name FROM information_schema.columns c
+             WHERE c.table_schema = t.table_schema AND c.table_name = t.table_name
+               -- An identity column is refused before any right is looked at.
+               AND c.is_identity = 'NO'
+             ORDER BY c.ordinal_position LIMIT 1) AS "column"
+     FROM information_schema.tables t
+     WHERE t.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+     ORDER BY t.table_name`,
+  );
+  return found;
+}
+
+describe('roles and rights', () => {
+  test(
+    'each of the five roles has exactly the attributes of the bootstrap',
+    async () => {
+      const found = await rows<{
+        rolname: string;
+        rolsuper: boolean;
+        rolcreaterole: boolean;
+        rolcreatedb: boolean;
+        rolcanlogin: boolean;
+        rolreplication: boolean;
+        rolbypassrls: boolean;
+      }>(
+        database.urls.admin,
+        `SELECT rolname, rolsuper, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication, rolbypassrls
+         FROM pg_roles WHERE rolname IN (${ROLES.map((role) => `'${role}'`).join(', ')}) ORDER BY rolname`,
+      );
+
+      expect(found.map((row) => row.rolname)).toEqual([...ROLES].sort());
+      for (const role of found) {
+        // The four service roles log in and are no superuser, create no role or database, do not replicate.
+        expect(role.rolcanlogin, role.rolname).toBe(true);
+        expect(role.rolsuper, role.rolname).toBe(false);
+        expect(role.rolcreaterole, role.rolname).toBe(false);
+        expect(role.rolreplication, role.rolname).toBe(false);
+        // Only backup_ro bypasses row security.
+        expect(role.rolbypassrls, role.rolname).toBe(role.rolname === 'backup_ro');
+        if (role.rolname !== 'migrator') expect(role.rolcreatedb, role.rolname).toBe(false);
+      }
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a role that is none of the five cannot connect to the database',
+    async () => {
+      const name = `stray_${randomBytes(6).toString('hex')}`;
+      const password = randomBytes(12).toString('hex');
+      const app = new URL(database.urls.app);
+      const config = (user: string, secret: string): pg.ClientConfig => ({
+        host: app.hostname,
+        port: Number(app.port),
+        user,
+        password: secret,
+        database: database.name,
+      });
+      await withClient(database.urls.admin, (client) =>
+        client.query(`CREATE ROLE ${name} LOGIN PASSWORD '${password}'`),
+      );
+      try {
+        // The same address with the password of app_rw is the control: the refusal is about the role.
+        const control = new pg.Client(
+          config(decodeURIComponent(app.username), decodeURIComponent(app.password)),
+        );
+        await control.connect();
+        await control.end();
+
+        const stray = new pg.Client(config(name, password));
+        let code: string | undefined;
+        try {
+          await stray.connect();
+        } catch (error) {
+          code = (error as { code?: string }).code;
+        } finally {
+          await stray.end().catch(() => undefined);
+        }
+        expect(code).toBeDefined();
+        expect([INSUFFICIENT_PRIVILEGE, '28000', '28P01']).toContain(code);
+      } finally {
+        await withClient(database.urls.admin, (client) => client.query(`DROP ROLE ${name}`));
+      }
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'web_ro connects and can read no table, create nothing and execute no ctx_ function',
+    async () => {
+      const web = database.urls.web;
+      expect(await rows(web, 'SELECT 1 AS one')).toEqual([{ one: 1 }]);
+
+      const tables = await allTables(database.urls.admin);
+      expect(tables.length).toBeGreaterThanOrEqual(6);
+      for (const table of tables) {
+        expect(await refusal(web, `SELECT * FROM public.${table.name}`), table.name).toBe(
+          INSUFFICIENT_PRIVILEGE,
+        );
+      }
+
+      expect(await refusal(web, 'CREATE TABLE public.web_made (id integer)')).toBe(
+        INSUFFICIENT_PRIVILEGE,
+      );
+      expect(await refusal(web, 'CREATE SCHEMA web_made')).toBe(INSUFFICIENT_PRIVILEGE);
+      expect(await refusal(web, 'CREATE TEMPORARY TABLE web_made (id integer)')).toBe(
+        INSUFFICIENT_PRIVILEGE,
+      );
+
+      const functions = await rows<{ proname: string }>(
+        database.urls.admin,
+        `SELECT proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public' AND proname LIKE 'ctx\\_%' ORDER BY proname`,
+      );
+      expect(functions.map((row) => row.proname)).toContain('ctx_person');
+      for (const { proname } of functions) {
+        const call = proname === 'ctx_has' ? `public.${proname}('x')` : `public.${proname}()`;
+        expect(await refusal(web, `SELECT ${call}`), proname).toBe(INSUFFICIENT_PRIVILEGE);
+        // The same call as app_rw is the control: the refusal is about the role.
+        expect(await rows(database.urls.app, `SELECT ${call}`), proname).toHaveLength(1);
+      }
+    },
+    LONG_TIMEOUT,
+  );
+
+  test.each(['app', 'worker'] as const)(
+    '%s_rw cannot create a table, alter one, or read the ledger',
+    async (which) => {
+      const url = database.urls[which];
+      expect(await refusal(url, 'CREATE TABLE public.service_made (id integer)')).toBe(
+        INSUFFICIENT_PRIVILEGE,
+      );
+      expect(await refusal(url, 'CREATE SCHEMA service_made')).toBe(INSUFFICIENT_PRIVILEGE);
+      expect(await refusal(url, 'ALTER TABLE public.person ADD COLUMN extra integer')).toBe(
+        INSUFFICIENT_PRIVILEGE,
+      );
+      expect(await refusal(url, 'ALTER TABLE public.season DISABLE ROW LEVEL SECURITY')).toBe(
+        INSUFFICIENT_PRIVILEGE,
+      );
+      expect(await refusal(url, 'DROP TABLE public.season')).toBe(INSUFFICIENT_PRIVILEGE);
+      expect(await refusal(url, 'SELECT * FROM public.schema_migration')).toBe(
+        INSUFFICIENT_PRIVILEGE,
+      );
+      // A table it may read is the control: the refusals are about the table and not the connection.
+      expect(await rows(url, 'SELECT id FROM public.season')).toHaveLength(1);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'backup_ro reads every row of every table with no context, and can insert, update and delete nothing',
+    async () => {
+      const tables = await allTables(database.urls.admin);
+      const names = tables.map((table) => table.name);
+      for (const expected of [
+        'person',
+        'season',
+        'role_assignment',
+        'audit_event',
+        'data_access_event',
+        'schema_migration',
+      ]) {
+        expect(names).toContain(expected);
+      }
+
+      for (const table of tables) {
+        const [mine, theirs] = await Promise.all([
+          rows<{ n: string }>(
+            database.urls.backup,
+            `SELECT count(*) AS n FROM public.${table.name}`,
+          ),
+          rows<{ n: string }>(
+            database.urls.admin,
+            `SELECT count(*) AS n FROM public.${table.name}`,
+          ),
+        ]);
+        expect(Number(must(theirs[0]).n), table.name).toBeGreaterThan(0);
+        expect(mine, table.name).toEqual(theirs);
+      }
+
+      for (const table of tables) {
+        const target = `public.${table.name}`;
+        const statements = [
+          `INSERT INTO ${target} DEFAULT VALUES`,
+          `UPDATE ${target} SET "${table.column}" = "${table.column}"`,
+          `DELETE FROM ${target}`,
+          `TRUNCATE ${target}`,
+        ];
+        for (const statement of statements) {
+          expect(await refusal(database.urls.backup, statement), statement).toBe(
+            INSUFFICIENT_PRIVILEGE,
+          );
+        }
+      }
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'the first migration, run where a role is missing, stops with a message that names the bootstrap',
+    async () => {
+      const fresh = await freshDatabase();
+      try {
+        const migration = must(
+          readMigrations(fileURLToPath(new URL('../migrations/', import.meta.url))).find(
+            (candidate) => candidate.name === '0001_roles',
+          ),
+        );
+        const gone = `renamed_${randomBytes(6).toString('hex')}`;
+        const client = new pg.Client({
+          connectionString: withDatabase(adminUrl(), fresh.name),
+        });
+        await client.connect();
+        let message: string | undefined;
+        try {
+          // The rename lives in a transaction that is never committed, so no other connection sees the role gone.
+          await client.query('BEGIN');
+          await client.query(`ALTER ROLE web_ro RENAME TO ${gone}`);
+          try {
+            await client.query(migration.sql);
+          } catch (error) {
+            message = (error as Error).message;
+          }
+        } finally {
+          await client.query('ROLLBACK').catch(() => undefined);
+          await client.end();
+        }
+        expect(message).toBeDefined();
+        expect(message).toMatch(/bootstrap/i);
+        const present = await rows<{ rolname: string }>(
+          database.urls.admin,
+          `SELECT rolname FROM pg_roles WHERE rolname = 'web_ro'`,
+        );
+        expect(present).toHaveLength(1);
+      } finally {
+        await fresh.drop();
+      }
+    },
+    LONG_TIMEOUT,
+  );
+});

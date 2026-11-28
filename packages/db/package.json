@@ -5,14 +5,18 @@
   "type": "module",
   "exports": {
     "./address": "./src/address.ts",
+    "./classes": "./src/classes.ts",
     "./client": "./src/client.ts",
-    "./migrate": "./src/migrate.ts"
+    "./context": "./src/context.ts",
+    "./migrate": "./src/migrate.ts",
+    "./schema": "./src/schema.ts"
   },
   "scripts": {
     "migrate": "node src/cli.ts migrate",
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
   },
   "dependencies": {
+    "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1"
   },
   "devDependencies": {

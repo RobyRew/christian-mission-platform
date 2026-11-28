@@ -50,8 +50,9 @@ Key columns and constraints only.
 
 **Access**
 - `role` — key, name, `system` flag, `automatic` flag; `permission` — key; `role_permission`.
-- `role_assignment` — person, role, scope type (org, region, season, team), scope id, starts, ends, granted by,
-  delegated from, reason, revoked at, active.
+- `role_assignment` — person, role, scope type (org, region, season, team) with the id of that scope in a
+  column of its own kind (`season_id`, and the columns for a region and a team when their tables arrive; P-52),
+  starts, ends, granted by, delegated from, reason, revoked at, active.
 - `c3_access_reason` — who, why, when; referenced by the access context of §3.
 - `saved_view` — owner, screen, the view's URL state, name.
 

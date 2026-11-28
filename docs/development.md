@@ -240,8 +240,16 @@ password; `PLATFORM_PGDATA`, `PLATFORM_PGBIN` and `PLATFORM_PGPORT` move the dat
   gap. The runner (`packages/db/src/migrate.ts`) applies each once, in a transaction of its own, and records
   it in the table `schema_migration`. An applied file is never changed: a change is a new file. The runner
   stops when the ledger and the directory disagree.
-- **Who creates what.** The bootstrap, run with the cluster's superuser, creates the roles and the
-  database; everything inside the database is a migration, run as `migrator`.
+- **Who creates what.** The bootstrap, run with the cluster's superuser, creates the roles (`migrator`,
+  `web_ro`, `app_rw`, `worker_rw`, `backup_ro`) and the database; everything inside the database is a
+  migration, run as `migrator`. The bootstrap and `db:reset` act only on a server of this machine.
+- **For whom a transaction acts.** A query on personal data reads nothing unless its transaction says for
+  whom it acts ([slices/P0-02a.md](slices/P0-02a.md)): `withContext(client, { actor }, work)` of
+  `packages/db/src/context.ts` begins a transaction, writes the context, runs `work` and commits. The
+  policies of the database read the context through the `ctx_` functions.
+- **A new table** is created by a migration, described in `packages/db/src/schema.ts`, and given its class
+  in `packages/db/src/classes.ts`; a table of class C2 or C3 has row security enabled and forced in the
+  migration that creates it. Tests fail on a table that misses one of the three.
 - **A test that needs the database** is named `*.integration.test.ts` and takes its database from
   `packages/db/test/support/database.ts`. `npm run check` runs these tests after the unit tests, so the
   server has to be running: `npm run db:start`.
