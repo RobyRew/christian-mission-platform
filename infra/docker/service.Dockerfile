@@ -18,6 +18,11 @@ FROM ${NODE_IMAGE} AS build
 ARG SERVICE
 ENV ASTRO_TELEMETRY_DISABLED=1
 WORKDIR /repo
+# The session helper is installed from its repository until it is released as a package (I-18). npm prepares
+# such a dependency by installing what the helper itself is developed with, and one of those is a native
+# module with no ready-made build for this image: the install stopped for want of a compiler. This stage gets
+# one; nothing of this stage but the service's dist and package.json reaches the image.
+RUN apk add --no-cache python3 make g++
 COPY . .
 RUN npm ci
 RUN npm run build --workspace "@platform/${SERVICE}"
