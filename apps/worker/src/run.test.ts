@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, test, vi } from 'vitest';
 
 import type { startQueue } from './queue/loop.ts';
+import { resolveActor } from './queue/resolver.ts';
 import { run } from './run.ts';
 
 function harness(env: Record<string, string>, start?: typeof startQueue) {
@@ -64,6 +65,28 @@ describe('run', () => {
   // An address in form: createPool opens no connection until one is asked for, and the queue below asks
   // for none.
   const ADDRESS = 'postgres://worker_rw:pw-placeholder@127.0.0.1:1/none';
+
+  test("starts the queue with the resolver that reads a person's actor from the database", async () => {
+    let given: Parameters<typeof startQueue>[0] | undefined;
+    const start: typeof startQueue = (options) => {
+      given = options;
+      return {
+        stop: () => Promise.resolve(),
+        idle: () => Promise.resolve(),
+        overrun: new Promise<void>(() => undefined),
+      };
+    };
+    const { exit, signals } = harness({ DATABASE_WORKER_URL: ADDRESS }, start);
+
+    signals.emit('SIGTERM');
+
+    await expect(exit).resolves.toBe(0);
+    // Without it the worker would claim no job of a kind that runs as a person.
+    expect(given?.resolveActor).toBe(resolveActor);
+    expect(given?.pollSeconds).toBe(5);
+    expect(given?.handlers).toEqual([]);
+    expect(given?.schedules).toEqual([]);
+  });
 
   /**
    * A queue whose `overrun` resolves when the test says, whose `stop()` never ends, and whose pool's `end()`

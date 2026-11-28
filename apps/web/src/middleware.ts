@@ -11,6 +11,7 @@ import {
 } from '@platform/i18n';
 import { defineMiddleware, sequence } from 'astro:middleware';
 
+import { methodsFor, ROUTES } from './routes.ts';
 import { routePath } from './seo.ts';
 import { loadSettings } from './settings.ts';
 
@@ -18,20 +19,11 @@ import { loadSettings } from './settings.ts';
 // probe included, so a deployment with a wrong environment is not put into service.
 const settings = loadSettings(process.env);
 
-/** A visitor reads (PUB-13). */
-const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
-/**
- * Routes that take another method: the forms a visitor may send. None exists yet. A route is named by the
- * pattern the router matched, not by the address as written: the router decodes an address before it
- * matches it.
- */
-const WRITE_ROUTES: ReadonlySet<string> = new Set();
-
+/** A method passes when the list of routes names it for the route the request reached (src/routes.ts). */
 const methods = defineMiddleware((context, next) => {
-  if (READ_METHODS.has(context.request.method) || WRITE_ROUTES.has(context.routePattern)) {
-    return next();
-  }
-  return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
+  const allowed: readonly string[] = methodsFor(ROUTES, context.routePattern);
+  if (allowed.includes(context.request.method)) return next();
+  return new Response(null, { status: 405, headers: { Allow: allowed.join(', ') } });
 });
 
 /**

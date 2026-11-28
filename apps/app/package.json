@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@astrojs/node": "^11.1.14",
+    "@platform/core": "*",
     "astro": "^7.4.13"
   }
 }

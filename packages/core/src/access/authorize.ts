@@ -281,7 +281,10 @@ export function plainContext(
   return first?.conditions.length === 0 ? first : emptyContext(actor.person, []);
 }
 
-/** The context of a transaction in which a person reads or changes what is their own, and nothing else. */
-export function ownContext(actor: Actor): AccessContext {
+/**
+ * The context of a transaction in which a person reads or changes what is their own, and nothing else. It
+ * takes whoever has a person: an actor, or a route that knows the person of its session and no more.
+ */
+export function ownContext(actor: { person: string }): AccessContext {
   return emptyContext(actor.person, []);
 }

@@ -7,8 +7,12 @@
 
 /** Paths served by the `app` service. */
 export const IDENTITY_PATHS = {
+  /** Where a sign-in starts. The guard sends a page's reader here when there is no session. */
+  signIn: '/auth/sign-in',
   /** Where the provider sends the browser back after a sign-in. */
   callback: '/auth/callback',
+  /** Where a sign-out is posted. */
+  signOut: '/auth/sign-out',
   /** Where the provider sends the browser after a sign-out. */
   afterSignOut: '/',
   /** Where the provider posts user events: deleted, suspended, data updated. */

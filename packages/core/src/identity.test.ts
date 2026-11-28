@@ -21,6 +21,12 @@ describe('urlAt', () => {
 });
 
 describe('the paths', () => {
+  test('of a sign-in and a sign-out are served beside the callback', () => {
+    expect(IDENTITY_PATHS.signIn).toBe('/auth/sign-in');
+    expect(IDENTITY_PATHS.signOut).toBe('/auth/sign-out');
+    expect(new Set(Object.values(IDENTITY_PATHS)).size).toBe(Object.keys(IDENTITY_PATHS).length);
+  });
+
   test('start at the root of their service, so that they resolve against an origin alone', () => {
     for (const path of [...Object.values(IDENTITY_PATHS), ...Object.values(LEGAL_PATHS)]) {
       expect(path.startsWith('/')).toBe(true);

@@ -7,6 +7,7 @@ import { createPool } from '@platform/db/client';
 import { loadConfig, type WorkerConfig } from './config.ts';
 import { handlersFor, schedulesFor } from './queue/kinds.ts';
 import { type Queue, type QueuePool, startQueue } from './queue/loop.ts';
+import { resolveActor } from './queue/resolver.ts';
 import { type SignalSource, untilEnded, untilShutdownSignal } from './shutdown.ts';
 
 export interface RunOptions {
@@ -82,12 +83,13 @@ export async function run(options: RunOptions): Promise<number> {
   } else {
     pool = createPool(config.queue.databaseUrl, QUEUE_POOL_SIZE);
     const handlers = handlersFor({ privateDir: media?.privateDir });
-    // No resolver yet: jobs that run as a person wait until P0-02c gives one.
     const start = options.startQueue ?? startQueue;
     queue = start({
       pool,
       handlers,
       schedules: schedulesFor(handlers),
+      // A job that acts for a person runs as the actor the database gives for that person at each attempt.
+      resolveActor,
       pollSeconds: config.queue.pollSeconds,
       log,
     });

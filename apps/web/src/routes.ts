@@ -1,8 +1,52 @@
 /**
- * The page files of this service and the addresses they answer, read when the service is built. The
- * navigation and the sitemap are made from them, so a page appears in both by existing.
+ * The routes of this service (docs/slices/P0-02c.md): each with the methods it answers, and the page files
+ * among them with the addresses they answer, read when the service is built. The navigation and the sitemap
+ * are made from the page files, so a page appears in both by existing.
+ *
+ * The public site holds no session, so every route here is open to a visitor and the list names no guard.
+ * A test fails when a route file has no entry or an entry no file.
  */
+import { allowedMethods, type Method } from '@platform/core/routes';
+
 import { pagePaths } from './navigation.ts';
+
+/**
+ * Every route of the site, under the pattern the router matches it by, with the methods it answers.
+ * `HEAD` goes wherever `GET` does. A visitor reads (PUB-13): a route that takes another method is a form a
+ * visitor may send, and names it here.
+ */
+export const ROUTES: Readonly<Record<string, readonly Method[]>> = {
+  '/404': ['GET'],
+  '/500': ['GET'],
+  '/healthz': ['GET'],
+  '/preview/not-found': ['GET'],
+  '/preview/shell': ['GET'],
+  '/robots.txt': ['GET'],
+  '/sitemap.xml': ['GET'],
+};
+
+/** What a route without an entry answers: one the framework adds to a build (`/_image`) is only read. */
+const READ: readonly Method[] = ['GET', 'HEAD'];
+
+/**
+ * The methods a route answers by a list of routes: those of its entry with `HEAD` wherever `GET` is, and a
+ * read only for a route without an entry. A route is named by the pattern the router matched, not by the
+ * address as written: the router decodes an address before it matches it. The middleware asks with
+ * `ROUTES`.
+ */
+export function methodsFor(
+  routes: Readonly<Record<string, readonly Method[]>>,
+  pattern: string,
+): readonly Method[] {
+  const named = Object.hasOwn(routes, pattern) ? routes[pattern] : undefined;
+  return named === undefined ? READ : allowedMethods(named);
+}
+
+/**
+ * Every file under the pages, as its place under this directory. Each is a route: a test fails for a file
+ * that is neither an `.astro` page nor a `.ts` endpoint.
+ */
+export const ROUTE_FILES: readonly string[] = Object.keys(import.meta.glob('./pages/**/*'));
 
 /** Every page file, as its place under this directory. */
 export const PAGE_FILES: readonly string[] = Object.keys(import.meta.glob('./pages/**/*.astro'));

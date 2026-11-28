@@ -1,0 +1,208 @@
+/**
+ * The guard every request to this service passes (docs/slices/P0-02c.md, docs/plan/02-architecture.md §3).
+ * It is chosen by the route the request reached, reads the session, the person and the person's roles
+ * through the loaders it is given, and asks `authorize`: nothing else decides access.
+ */
+import {
+  type Actor,
+  type Alternative,
+  authorize,
+  type Decision,
+} from '@platform/core/access/authorize';
+import { isId, type Target } from '@platform/core/access/scopes';
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { allowedMethods, isMethod, type Method, METHODS } from '@platform/core/routes';
+
+import type { Guard, Params, RouteEntry } from './routes.ts';
+
+/** A signed-in account. */
+export interface Session {
+  /** The identity provider's id of the account. */
+  sub: string;
+}
+
+/**
+ * What a route is handed once its guard passed. A `public` or a `webhook` route gets nothing; a `session`
+ * route the session and the person linked to its account, if any; a `permission` route all four.
+ */
+export interface Access {
+  session: Session | undefined;
+  person: string | undefined;
+  /** The person's actor, with the second factor of the session. */
+  actor: Actor | undefined;
+  /** The ways the actor holds the route's permission for its target, under conditions the route holds. */
+  decision: Extract<Decision, { allowed: true }> | undefined;
+}
+
+/** What the guard reads with. A guard that needs none of them calls none. */
+export interface Loaders {
+  session(): Promise<Session | undefined>;
+  /** The person an account is linked to, or nothing. */
+  person(sub: string): Promise<string | undefined>;
+  /** The person's actor as without a second factor, or nothing for a person that is not there. */
+  actor(person: string): Promise<Actor | undefined>;
+  /** Whether the session has a second factor; `unknown` when it could not be learnt. */
+  secondFactor(session: Session): Promise<boolean | 'unknown'>;
+}
+
+/** The word of a refusal. It names no permission, role, person or scope. */
+export type Refusal =
+  | 'not-found'
+  | 'method-not-allowed'
+  | 'unauthenticated'
+  | 'forbidden'
+  | 'second-factor'
+  | 'identity-provider-unavailable';
+
+export type Outcome =
+  | { pass: true; access: Access }
+  /** A page read without a session: where the browser is sent to sign in. */
+  | { pass: false; redirect: string }
+  | {
+      pass: false;
+      status: 401 | 403 | 404 | 405 | 503;
+      error: Refusal;
+      /** With a 405: the methods the route answers. */
+      allow?: string;
+    };
+
+const NOTHING: Access = {
+  session: undefined,
+  person: undefined,
+  actor: undefined,
+  decision: undefined,
+};
+
+function refuse(status: 401 | 403 | 404 | 503, error: Refusal): Outcome {
+  return { pass: false, status, error };
+}
+
+/** The methods an entry names itself. */
+function namedMethods(entry: RouteEntry): Method[] {
+  return METHODS.filter((method) => Object.hasOwn(entry.methods, method));
+}
+
+/** The guard a method of an entry passes: its own, or for `HEAD` that of `GET`. */
+function guardOf(entry: RouteEntry, method: string): Guard | undefined {
+  if (!isMethod(method)) return undefined;
+  if (Object.hasOwn(entry.methods, method)) return entry.methods[method];
+  if (method === 'HEAD' && Object.hasOwn(entry.methods, 'GET')) return entry.methods.GET;
+  return undefined;
+}
+
+/**
+ * Where a page's reader is sent to sign in, with the address to come back to: the path and query of the
+ * request. A path that begins with two slashes, or a slash and a backslash, would be read by a browser as
+ * another host; such a request is sent to the sign-in with no address to come back to.
+ */
+function signInAddress(url: URL): string {
+  const back = url.pathname + url.search;
+  if (!/^\/(?![/\\])/.test(back)) return IDENTITY_PATHS.signIn;
+  return `${IDENTITY_PATHS.signIn}?returnTo=${encodeURIComponent(back)}`;
+}
+
+/**
+ * Whether every scope a target names is an id as ids are compared: `seasonTarget` gives no other, and a
+ * target function a route writes itself is held to the same.
+ */
+function namesOnlyIds(target: Target): boolean {
+  return [target.season, target.region, target.team].every(
+    (scope) => scope === undefined || isId(scope),
+  );
+}
+
+/** The ways the actor holds the permission for the target under conditions the route holds. */
+function heldWays(
+  actor: Actor,
+  guard: Extract<Guard, { kind: 'permission' }>,
+  target: Target,
+): Alternative[] {
+  const decision = authorize(actor, guard.permission, target);
+  if (!decision.allowed) return [];
+  const holds: readonly string[] = guard.holds ?? [];
+  return decision.alternatives.filter((way) =>
+    way.conditions.every((condition) => holds.includes(condition)),
+  );
+}
+
+/**
+ * Whether a request passes the guard of the route it reached, and what its route is handed.
+ *
+ * A request without a session learns nothing of what the route takes: the session is read before the
+ * target. The second factor is asked only when the actor holds a staff role, since nothing else could
+ * change the answer. When it cannot be learnt the guard decides as without one: what then passes stands,
+ * and only where a second factor would have opened a way is the request told that the identity provider
+ * is not there.
+ */
+export async function guard(input: {
+  /** The entry of the route the router matched; nothing for a route that is not listed. */
+  entry: RouteEntry | undefined;
+  method: string;
+  params: Params;
+  url: URL;
+  loaders: Loaders;
+}): Promise<Outcome> {
+  const { entry, method, params, url, loaders } = input;
+  if (entry === undefined) return refuse(404, 'not-found');
+  const taken = guardOf(entry, method);
+  if (taken === undefined) {
+    return {
+      pass: false,
+      status: 405,
+      error: 'method-not-allowed',
+      allow: allowedMethods(namedMethods(entry)).join(', '),
+    };
+  }
+  if (taken.kind === 'public' || taken.kind === 'webhook') return { pass: true, access: NOTHING };
+
+  const session = await loaders.session();
+  if (session === undefined) {
+    const reads = method === 'GET' || method === 'HEAD';
+    if (entry.page === true && reads) return { pass: false, redirect: signInAddress(url) };
+    return refuse(401, 'unauthenticated');
+  }
+  if (taken.kind === 'session') {
+    const person = await loaders.person(session.sub);
+    return { pass: true, access: { session, person, actor: undefined, decision: undefined } };
+  }
+
+  const target = taken.target(params);
+  if (target === undefined || !namesOnlyIds(target)) return refuse(404, 'not-found');
+  // An account linked to no person is a session without an actor: it holds no permission.
+  const person = await loaders.person(session.sub);
+  if (person === undefined) return refuse(403, 'forbidden');
+  const loaded = await loaders.actor(person);
+  if (loaded === undefined) return refuse(403, 'forbidden');
+
+  const factor = loaded.assignments.some((assignment) => assignment.staff)
+    ? await loaders.secondFactor(session)
+    : false;
+  const actor: Actor = { ...loaded, secondFactor: factor === true };
+  const ways = heldWays(actor, taken, target);
+  if (ways.length > 0) {
+    return {
+      pass: true,
+      access: { session, person, actor, decision: { allowed: true, alternatives: ways } },
+    };
+  }
+  // Refused. Whether a second factor is all that is missing: with one, a way the route holds would be open.
+  if (factor !== true && heldWays({ ...loaded, secondFactor: true }, taken, target).length > 0) {
+    return factor === 'unknown'
+      ? refuse(503, 'identity-provider-unavailable')
+      : refuse(403, 'second-factor');
+  }
+  return refuse(403, 'forbidden');
+}
+
+/** The answer of a request that did not pass: a redirect to the sign-in, or one word and its status. */
+export function refusal(outcome: Exclude<Outcome, { pass: true }>): Response {
+  if ('redirect' in outcome) {
+    return new Response(null, {
+      status: 303,
+      headers: { location: outcome.redirect, 'cache-control': 'no-store' },
+    });
+  }
+  const headers = new Headers({ 'cache-control': 'no-store' });
+  if (outcome.allow !== undefined) headers.set('allow', outcome.allow);
+  return Response.json({ error: outcome.error }, { status: outcome.status, headers });
+}

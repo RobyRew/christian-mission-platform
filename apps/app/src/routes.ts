@@ -1,0 +1,79 @@
+/**
+ * Every route of this service, with the guard each of its methods passes (docs/slices/P0-02c.md,
+ * docs/plan/02-architecture.md §3). A route that is not listed here is refused, and a test fails when a
+ * route file has no entry or an entry no file. Changed only by whoever leads the build
+ * (docs/plan/08-phases.md).
+ */
+import type { Condition, PermissionKey } from '@platform/core/access/catalogue';
+import { normalId, ORGANISATION, type Target } from '@platform/core/access/scopes';
+import type { Method } from '@platform/core/routes';
+
+/** The parameters the router read from an address, by their names in the route's pattern. */
+export type Params = Readonly<Record<string, string | undefined>>;
+
+/**
+ * What a request has to pass before its route runs.
+ *
+ * - `public`: nothing. No session is read and no database is touched.
+ * - `webhook`: no session; the route itself checks the sender's signature.
+ * - `session`: a signed-in account, whether or not a person is linked to it. A route that serves what is a
+ *   person's own is of this kind.
+ * - `permission`: the permission, for the target the route's parameters name. `holds` lists the conditions
+ *   the route finds true itself; a way held under any other condition counts as closed.
+ */
+export type Guard =
+  | { kind: 'public' }
+  | { kind: 'webhook' }
+  | { kind: 'session' }
+  | {
+      kind: 'permission';
+      permission: PermissionKey;
+      /** The target the parameters name, or nothing when they name none: the route then answers 404. */
+      target: (params: Params) => Target | undefined;
+      holds?: readonly Condition[];
+    };
+
+export interface RouteEntry {
+  /** The guard of each method the route answers. `HEAD` takes the guard of `GET` when it is not named. */
+  methods: Partial<Record<Method, Guard>>;
+  /** A page a person opens: a read of it without a session is sent to the sign-in. */
+  page?: boolean;
+}
+
+export const PUBLIC: Guard = { kind: 'public' };
+export const SESSION: Guard = { kind: 'session' };
+
+/** The target of a route that acts on the organisation itself. */
+export function organisation(): Target {
+  return ORGANISATION;
+}
+
+/**
+ * The target of a route that acts in the season one of its parameters names. The parameter passes through
+ * `normalId`; a text that is no id names no season.
+ */
+export function seasonTarget(name: string): (params: Params) => Target | undefined {
+  return (params) => {
+    const value = params[name];
+    const season = value === undefined ? undefined : normalId(value);
+    return season === undefined ? undefined : { season };
+  };
+}
+
+/** The routes, each under the pattern the router matches it by. */
+export const ROUTES: Readonly<Record<string, RouteEntry>> = {
+  '/healthz': { methods: { GET: PUBLIC } },
+};
+
+/**
+ * The entry a pattern has of its own. A name every object carries, such as `constructor`, is no entry.
+ */
+export function routeOf(pattern: string): RouteEntry | undefined {
+  return Object.hasOwn(ROUTES, pattern) ? ROUTES[pattern] : undefined;
+}
+
+/**
+ * Every file under the pages of this service, as its place under this directory, read when the service is
+ * built. Each is a route: a test fails for a file that is neither an `.astro` page nor a `.ts` endpoint.
+ */
+export const ROUTE_FILES: readonly string[] = Object.keys(import.meta.glob('./pages/**/*'));

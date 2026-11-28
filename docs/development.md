@@ -386,6 +386,42 @@ addressed_to = ctx_person()`. Asked without, the functions answer a limited cont
   without a role, each role in its scope, roles held elsewhere, staff without a second factor) and
   `expectedAccess`, which reads the matrix and knows nothing of `authorize`.
 
+## Routes
+
+Every request to `app` passes one guard, chosen by the route it reached ([slices/P0-02c.md](slices/P0-02c.md)).
+
+- **The manifest** (`apps/app/src/routes.ts`) lists every route of `app` under the pattern the router
+  matches it by (`/seasons/[season]`), with a guard for each method it answers. A route that is not listed
+  answers 404, and a method that is not named 405; `HEAD` takes the guard of `GET`. A test fails when a file
+  under `src/pages` has no entry, or an entry no file, and the route matrix test runs every entry as every
+  persona of the access harness.
+- **Four kinds of guard.** `public` reads no session. `webhook` reads none either: the route checks its
+  sender's signature itself. `session` takes any signed-in account, and is the kind of a route that serves
+  what is a person's own. `permission` names a key of the catalogue, the target (`organisation`,
+  `seasonTarget('season')`, or a function of the route's parameters that passes each id through `normalId`),
+  and in `holds` the conditions the route finds true itself: a way held under any other condition counts as
+  closed.
+- **To add a route**: its file under `src/pages`, and its entry in the manifest, with `page: true` for a
+  page a person opens (a read of it without a session is sent to the sign-in). The two tests cover it. A
+  route with a parameter of a new kind teaches the matrix test's support (`test/support/expected.ts`) to
+  fill it.
+- **What a route is handed**: `locals.access`, with the session, the person, the actor and the decision, as
+  far as its kind of guard reads them. A `permission` route opens its transactions with
+  `contextsFor(access.actor, permission)` and `withContext`; a `session` route with
+  `ownContext({ person })`.
+- **A refusal** is one word in a JSON body, with its status: `not-found` (404), `method-not-allowed` (405,
+  with `Allow`), `unauthenticated` (401), `forbidden` (403), `second-factor` (403: a second factor is all
+  that is missing), `identity-provider-unavailable` (503). It names no permission, role or person.
+- **No sign-in yet.** The session comes with the release of the session helper (part 2 of the slice): until
+  then every request to `app` is signed out, and a route of the kinds `session` and `permission` answers as
+  to a visitor.
+- **The public site** has a list of its own (`apps/web/src/routes.ts`): each route with its methods and no
+  guard, since `web` holds no session. Its middleware reads the methods from it (`methodsFor`), and the same test
+  compares it with the files. What both lists share is in `packages/core/src/routes.ts`.
+- **A person's actor** is read from the database by `loadActor` of `packages/db` (`src/actor.ts`), and the
+  person of an account by `findPerson`. The worker reads it the same way for a job that acts for a person
+  (`apps/worker/src/queue/resolver.ts`).
+
 ## Jobs
 
 Work done later or on a schedule is a job on the queue of [slices/P0-09.md](slices/P0-09.md): a row of the
@@ -399,7 +435,9 @@ queue and no Redis.
   A kind that runs as a person is queued under that person's context and runs under the plain context of the
   permission it declares (or the person's own context when it declares none), built again from the
   person's roles at each attempt; a kind with no person behind it runs under a named system context of
-  `SYSTEM_CONTEXTS`. Until P0-02c gives the worker a resolver, jobs that run as a person are not claimed.
+  `SYSTEM_CONTEXTS`. The worker reads a person's actor with `resolveActor`
+  (`apps/worker/src/queue/resolver.ts`): a job has no session, and in a job a staff role counts as it would
+  in a session with a second factor, while the role is active and not revoked.
   Before a job runs, the loop checks the actor on its row against its kind: a person for a person's kind,
   the very system context the kind names for a system's kind. A job that does not fit (queued by a plain
   insert, or by a caller that caught the refusal of `enqueue` and committed) ends dead with `ActorMisfit`.

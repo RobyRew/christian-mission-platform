@@ -34,8 +34,8 @@ export type QueuePool = ReturnType<typeof createPool>;
 /**
  * Builds the `Actor` of the person a job acts for, at the start of each attempt, so that a role revoked
  * while the job waited is not carried into it (decision 3). `undefined` means the person has no actor any
- * more (suspended or erased). P0-02c writes one. The connection it is given is closed after it, never given
- * back to the pool, so a transaction it leaves open ends with it.
+ * more (suspended or erased). The worker's is `resolveActor` of `resolver.ts`. The connection it is given
+ * is closed after it, never given back to the pool, so a transaction it leaves open ends with it.
  */
 export type ResolveActor = (person: string, client: PoolClient) => Promise<Actor | undefined>;
 
