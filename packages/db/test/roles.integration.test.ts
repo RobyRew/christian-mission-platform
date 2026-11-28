@@ -58,7 +58,8 @@ async function refusal(url: string, text: string): Promise<string | undefined> {
   throw new Error(`the statement was not refused: ${text}`);
 }
 
-// One row in each of the five tables, put in through the superuser, so that the readers have something to see.
+// One row in each table, put in through the superuser, so that the readers have something to see. A slice
+// that adds a table adds its row here: the test of backup_ro below fails on a table without one.
 async function seed(url: string): Promise<void> {
   await withClient(url, async (client) => {
     const person = await client.query<{ id: string }>(
@@ -87,6 +88,16 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO data_access_event (actor_person, kind, subject, filter, row_count)
        VALUES ($1, 'read', 'person', '{}', 1)`,
       [personId],
+    );
+    await client.query(
+      `INSERT INTO media_asset (kind, content_type, hash, byte_size, state, uploaded_by)
+       VALUES ('pdf', 'application/pdf', repeat('a', 64), 1, 'ready', $1)`,
+      [personId],
+    );
+    await client.query(
+      `INSERT INTO form_definition (season_id, kind, version, schema, created_by)
+       VALUES ($1, 'application', 1, '{"questions":[]}', $2)`,
+      [seasonId, personId],
     );
   });
 }

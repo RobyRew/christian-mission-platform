@@ -102,6 +102,66 @@ export const dataAccessEvent = pgTable('data_access_event', {
   rowCount: integer('row_count').notNull(),
 });
 
+/** One variant of an image, as the list in `media_asset.variants` holds it. */
+export interface MediaVariantRow {
+  format: 'avif' | 'webp';
+  width: number;
+  height: number;
+  bytes: number;
+  /** The name of the variant's copy in the public store, once the file is published. */
+  public_name?: string;
+}
+
+/**
+ * One file the platform keeps: what it is, how large, whether the variants of an image were made, whether it
+ * is published. The bytes are in the file stores (docs/slices/P1-03.md).
+ */
+export const mediaAsset = pgTable('media_asset', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  kind: text('kind').notNull(),
+  contentType: text('content_type').notNull(),
+  /** The SHA-256 of the file as it was uploaded. */
+  hash: text('hash').notNull(),
+  byteSize: bigint('byte_size', { mode: 'number' }).notNull(),
+  /** The name a download is offered under; none for a file that belongs to one person. */
+  name: text('name'),
+  width: integer('width'),
+  height: integer('height'),
+  state: text('state').notNull().default('pending'),
+  failure: text('failure'),
+  variants: jsonb('variants').$type<MediaVariantRow[]>().notNull().default([]),
+  /** The name of a published PDF's copy in the public store. */
+  publicName: text('public_name'),
+  visibility: text('visibility').notNull().default('private'),
+  uploadedBy: uuid('uploaded_by').references(() => person.id, { onDelete: 'set null' }),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  processedAt: instant('processed_at'),
+  publishedAt: instant('published_at'),
+});
+
+/**
+ * The questions of one of a season's forms, in versions: a draft may change, a published version never does
+ * (docs/slices/P1-11.md).
+ */
+export const formDefinition = pgTable('form_definition', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  kind: text('kind').notNull(),
+  version: integer('version').notNull(),
+  status: text('status').notNull().default('draft'),
+  /** The questions as the form engine describes them. */
+  schema: jsonb('schema').$type<{ questions: unknown[] }>().notNull(),
+  createdBy: uuid('created_by')
+    .notNull()
+    .references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+  publishedAt: instant('published_at'),
+  publishedBy: uuid('published_by').references(() => person.id),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -109,4 +169,6 @@ export const TABLES = {
   role_assignment: roleAssignment,
   audit_event: auditEvent,
   data_access_event: dataAccessEvent,
+  media_asset: mediaAsset,
+  form_definition: formDefinition,
 } as const;

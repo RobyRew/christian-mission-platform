@@ -1,0 +1,29 @@
+{
+  "name": "@platform/media",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./assets": "./src/assets.ts",
+    "./errors": "./src/errors.ts",
+    "./kinds": "./src/kinds.ts",
+    "./process": "./src/process.ts",
+    "./publish": "./src/publish.ts",
+    "./serve": "./src/serve.ts",
+    "./settings": "./src/settings.ts",
+    "./store": "./src/store.ts",
+    "./upload": "./src/upload.ts",
+    "./variants": "./src/variants.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@platform/core": "*",
+    "sharp": "^0.35.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@platform/db": "*"
+  }
+}

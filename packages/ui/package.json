@@ -11,13 +11,14 @@
   },
   "scripts": {
     "cut:font": "node scripts/cut-font.ts",
-    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json && astro check"
   },
   "dependencies": {
     "@robyrew/web-config": "github:RobyRew/web-config#v0.5.0-rc.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.4.13",
     "inter-ui": "^4.1.1",
     "postcss": "^8.5.33",
     "subset-font": "^2.9.0",

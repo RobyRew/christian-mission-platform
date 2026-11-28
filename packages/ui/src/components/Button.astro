@@ -16,12 +16,13 @@ interface Shared {
   size?: 'small' | 'regular' | 'large';
   class?: string;
 }
-type Props = Shared & (HTMLAttributes<'a'> | HTMLAttributes<'button'>);
+/** With an address it is a link; without one, a button, and a button has no address. */
+type Link = HTMLAttributes<'a'> & { href: string | URL };
+type Plain = HTMLAttributes<'button'> & { href?: never };
+type Props = Shared & (Link | Plain);
 
 const { variant = 'primary', size, class: extra, ...attributes } = Astro.props;
 const height = size ?? (variant === 'primary' ? 'large' : 'regular');
-const href = 'href' in attributes ? attributes.href : undefined;
-const Element = href === undefined || href === null ? 'button' : 'a';
 
 const classes = [
   'rw-btn rounded-full',
@@ -34,6 +35,12 @@ const classes = [
 ];
 ---
 
-<Element class:list={classes} {...attributes}>
-  <slot />
-</Element>
+{attributes.href === undefined ? (
+  <button class:list={classes} {...attributes}>
+    <slot />
+  </button>
+) : (
+  <a class:list={classes} {...attributes}>
+    <slot />
+  </a>
+)}

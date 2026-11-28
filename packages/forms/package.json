@@ -1,0 +1,33 @@
+{
+  "name": "@platform/forms",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./builder": "./src/builder.ts",
+    "./client": "./src/client.ts",
+    "./components/*": "./src/components/*",
+    "./definition": "./src/definition.ts",
+    "./errors": "./src/errors.ts",
+    "./form-data": "./src/form-data.ts",
+    "./format": "./src/format.ts",
+    "./limits": "./src/limits.ts",
+    "./messages": "./src/messages.ts",
+    "./split": "./src/split.ts",
+    "./store": "./src/store.ts",
+    "./text": "./src/text.ts",
+    "./validate": "./src/validate.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json && astro check"
+  },
+  "dependencies": {
+    "@platform/i18n": "*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@platform/db": "*",
+    "astro": "^7.4.13",
+    "vite": "^8.3.8"
+  }
+}
