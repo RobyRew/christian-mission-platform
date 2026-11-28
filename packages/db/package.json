@@ -8,9 +8,12 @@
     "./classes": "./src/classes.ts",
     "./client": "./src/client.ts",
     "./context": "./src/context.ts",
+    "./database": "./src/database.ts",
     "./migrate": "./src/migrate.ts",
     "./schema": "./src/schema.ts",
-    "./secure": "./src/secure.ts"
+    "./secure": "./src/secure.ts",
+    "./seed": "./src/seed/seed.ts",
+    "./seed/data": "./src/seed/data.ts"
   },
   "scripts": {
     "migrate": "node src/cli.ts migrate",
@@ -18,7 +21,8 @@
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "pg-connection-string": "^2.14.1"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1"

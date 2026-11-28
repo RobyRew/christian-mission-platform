@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { withDatabase } from '../../src/address.ts';
 import { withClient } from '../../src/client.ts';
+import { createDatabase } from '../../src/database.ts';
 import { migrate, readMigrations } from '../../src/migrate.ts';
 import { secureDatabase } from '../../src/secure.ts';
 
@@ -39,14 +40,27 @@ export interface FreshDatabase {
   drop(): Promise<void>;
 }
 
+export interface DatabaseOptions {
+  /**
+   * The mark `platform.environment` written on the database right after it is created, as a bootstrap does
+   * (docs/slices/P0-03b.md P-56). Any text, so that a test can mark one `production`; left out, the database
+   * carries no mark.
+   */
+  environment?: string | undefined;
+}
+
 /** An empty database with a random name, owned by `migrator`. */
-export async function freshDatabase(): Promise<FreshDatabase> {
+export async function freshDatabase(options: DatabaseOptions = {}): Promise<FreshDatabase> {
   const name = `test_${randomBytes(8).toString('hex')}`;
-  await withClient(adminUrl(), (client) =>
-    client.query(
-      `create database ${client.escapeIdentifier(name)} owner migrator template template0`,
-    ),
-  );
+  const { environment } = options;
+  await withClient(adminUrl(), async (client) => {
+    await createDatabase(client, name, 'migrator');
+    if (environment !== undefined) {
+      await client.query(
+        `alter database ${client.escapeIdentifier(name)} set platform.environment = ${client.escapeLiteral(environment)}`,
+      );
+    }
+  });
   // As the bootstrap does for the platform's own database.
   await withClient(withDatabase(adminUrl(), name), secureDatabase);
   return {
@@ -74,8 +88,8 @@ export interface MigratedDatabase {
 }
 
 /** A database of its own with every migration applied. */
-export async function migratedDatabase(): Promise<MigratedDatabase> {
-  const fresh = await freshDatabase();
+export async function migratedDatabase(options: DatabaseOptions = {}): Promise<MigratedDatabase> {
+  const fresh = await freshDatabase(options);
   await migrate({ connectionString: fresh.url, migrations: readMigrations(MIGRATIONS_DIRECTORY) });
   const here = (name: string): string => withDatabase(setting(name), fresh.name);
   return {

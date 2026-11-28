@@ -225,12 +225,13 @@ address, port 5440, with its data outside the synced documents folder. Install P
 
 | Command                    | What it does                                                                                        |
 | -------------------------- | --------------------------------------------------------------------------------------------------- |
-| `npm run db:setup`         | From nothing to a prepared database: `init`, `start`, `bootstrap`, `migrate`.                       |
+| `npm run db:setup`         | From nothing to the demo: `init`, `start`, `bootstrap`, `migrate`, `seed`.                          |
 | `npm run db:start`         | Starts the server. It is not started at login.                                                      |
 | `npm run db:stop`          | Stops it.                                                                                           |
 | `npm run db:status`        | Says whether it runs, where its data is and on which port.                                          |
 | `npm run db:migrate`       | Applies the migrations that are not applied yet.                                                    |
-| `npm run db:reset`         | Drops the database, creates it again and migrates. Only on this machine.                            |
+| `npm run db:reset`         | Drops the database, creates it again and migrates, with no rows. Only on this machine.              |
+| `npm run db:seed`          | Fills the database with the invented demo organisation. Only on this machine.                       |
 | `npm run test:integration` | Runs the tests that need the database (`*.integration.test.ts`), each file in databases of its own. |
 
 `db:init` writes the addresses into `.env` (ignored by git, readable by its owner only) with a generated
@@ -250,6 +251,27 @@ password; `PLATFORM_PGDATA`, `PLATFORM_PGBIN` and `PLATFORM_PGPORT` move the dat
 - **A new table** is created by a migration, described in `packages/db/src/schema.ts`, and given its class
   in `packages/db/src/classes.ts`; a table of class C2 or C3 has row security enabled and forced in the
   migration that creates it. Tests fail on a table that misses one of the three.
+- **The demo organisation** ([slices/P0-03b.md](slices/P0-03b.md)) is written by `npm run db:seed` from
+  `packages/db/src/seed/data.ts`: eight invented people, all with the family name Example, one season
+  (Summer Camps 2027) and four role assignments, two System Admins and the Director in the organisation and
+  the Coordinator in the season. Ana Example and Sam Example sign in through the stand-in identity provider
+  (`user-ana`, `user-sam`); the other six have no account. The organisation's name is the setting `ORG_NAME`
+  of the services, not a row. Every row has a fixed id and is inserted only when its id is not there, in one
+  transaction, so a second run writes nothing; a changed seed reaches the database through `db:reset` and
+  `db:seed`. `db:reset` leaves the database without rows.
+- **The seed's two guards.** It writes only to a database whose stored mark `platform.environment` is
+  `development`, `ci` or `staging`. The bootstrap writes the mark on every run from `PLATFORM_DB_ENVIRONMENT`
+  (`development` when unset, `ci` in CI). And it stops before writing anything when `person`, `season` or
+  `role_assignment` holds a row whose id is not one of the seed's, or when a record table holds a record
+  of something a person outside the seed did. A database that was used with other people is therefore
+  reset before it is seeded again: `npm run db:reset`, then `npm run db:seed`. The rows go in through the
+  superuser's address, with no context, since no other role writes past forced row security.
+- **An address is read as the driver reads it** (`packages/db/src/address.ts`): the steps that act as the
+  superuser refuse an address whose host, as `pg` would take it, is not the loopback address or a socket
+  directory. A `host` parameter of the query counts before the host of the address, the last of several
+  counts, and an address without a host is refused.
+- **A database is created with its locale named** (`packages/db/src/database.ts`): UTF-8 and the built-in
+  locale `C.UTF-8`, so that text compares the same here and in CI. Two bootstraps at once take turns.
 - **A test that needs the database** is named `*.integration.test.ts` and takes its database from
   `packages/db/test/support/database.ts`. `npm run check` runs these tests after the unit tests, so the
   server has to be running: `npm run db:start`.
@@ -297,7 +319,9 @@ with the invented accounts of `tests/e2e/support/servers.ts`.
 
 `.github/workflows/ci.yml` runs on every push to `main` and on pull requests:
 
-1. `check` — install from the lockfile, `npm audit` at level high, then the gates above.
+1. `check` — install from the lockfile, `npm audit` at level high, then the gates above. Against its
+   PostgreSQL service, with `PLATFORM_DB_ENVIRONMENT=ci`, it bootstraps the database (marked `ci`),
+   migrates it, seeds it with `npm run db:seed`, and runs the integration tests.
 2. `browser` — the browser tests in WebKit and Chromium.
 3. `images` — for each service: build the image, scan it for vulnerabilities, start it as a deployment
    would (non-root, read-only root file system, an init process) and probe it; on `main`, push it to the

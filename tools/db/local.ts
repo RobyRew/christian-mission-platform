@@ -2,9 +2,10 @@
  * The PostgreSQL server of a development machine (docs/slices/P0-03a.md): a cluster of the project's own,
  * created, started, stopped and prepared by these steps.
  *
- *   node tools/db/local.ts <init|start|stop|status|bootstrap|migrate|reset|setup>
+ *   node tools/db/local.ts <init|start|stop|status|bootstrap|migrate|reset|seed|setup>
  *
- * Each step is an npm script of the root: `npm run db:setup` goes from nothing to a prepared database.
+ * Each step is an npm script of the root: `npm run db:setup` goes from nothing to a database filled with the
+ * invented demo organisation (docs/slices/P0-03b.md).
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -13,13 +14,17 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  addressProblem,
   databaseOf,
   isLocalAddress,
   passwordOf,
   withDatabase,
 } from '../../packages/db/src/address.ts';
 import { type Client, withClient } from '../../packages/db/src/client.ts';
+import { createDatabase } from '../../packages/db/src/database.ts';
 import { migrate, type MigrationFile, readMigrations } from '../../packages/db/src/migrate.ts';
+import { type SeedData } from '../../packages/db/src/seed/data.ts';
+import { seed, type SeedResult } from '../../packages/db/src/seed/seed.ts';
 import { secureDatabase } from '../../packages/db/src/secure.ts';
 import { scramVerifier } from './scram.ts';
 
@@ -227,6 +232,41 @@ function stop(settings: LocalSettings): string {
 
 // --- the database ---------------------------------------------------------------------------------------
 
+/**
+ * The marks this repository's bootstrap writes on a database (docs/slices/P0-03b.md P-56): a development
+ * machine's, or a CI job's. The seed writes only to a marked database. A server's bootstrap marks staging
+ * (P0-07); production is marked by nothing.
+ */
+export const DATABASE_ENVIRONMENTS = ['development', 'ci'] as const;
+
+export type DatabaseEnvironment = (typeof DATABASE_ENVIRONMENTS)[number];
+
+function isDatabaseEnvironment(value: string): value is DatabaseEnvironment {
+  return (DATABASE_ENVIRONMENTS as readonly string[]).includes(value);
+}
+
+/** Why a value is not a mark this bootstrap writes, and where the mark of staging comes from. */
+function environmentRefusal(what: string, value: string): string {
+  const staging =
+    value === 'staging' ? "; a server's bootstrap marks staging (P0-07), this one does not" : '';
+  return `${what} is ${JSON.stringify(value)}: it is development or ci${staging}`;
+}
+
+/**
+ * The mark of the database from `PLATFORM_DB_ENVIRONMENT`: `development` when the setting is unset or empty.
+ * The value is matched exactly, so `CI` or a value with a space is refused.
+ */
+export function databaseEnvironment(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): DatabaseEnvironment {
+  const value = env['PLATFORM_DB_ENVIRONMENT'];
+  if (value === undefined || value === '') return 'development';
+  if (!isDatabaseEnvironment(value)) {
+    throw new Error(environmentRefusal('PLATFORM_DB_ENVIRONMENT', value));
+  }
+  return value;
+}
+
 export interface BootstrapOptions {
   /** The superuser's address. */
   adminUrl: string;
@@ -234,6 +274,8 @@ export interface BootstrapOptions {
   migratorUrl: string;
   /** The address of each service's role: its password becomes the role's. A role left out is left alone. */
   serviceUrls?: Partial<Record<ServiceRole, string>> | undefined;
+  /** The mark written on the database; `development` when left out. */
+  environment?: DatabaseEnvironment | undefined;
 }
 
 /**
@@ -242,6 +284,9 @@ export interface BootstrapOptions {
  * own provisioning.
  */
 function requireLocal(url: string, what: string): void {
+  // An address the driver cannot read is said to be that, in words that hold no part of it.
+  const problem = addressProblem(url);
+  if (problem !== undefined) throw new Error(`${what} cannot be read: ${problem}`);
   if (!isLocalAddress(url)) {
     throw new Error(`${what} does not lead to this machine: the step is refused`);
   }
@@ -274,27 +319,80 @@ export async function ensureRole(
 }
 
 /**
- * What only a superuser can do, and nothing else: the roles, which belong to the whole cluster, and the
- * database. Everything inside the database is a migration. `migrator` may log in and nothing more: it owns
- * the schema and creates no role.
+ * The superuser's address for another database of the same server. It is checked as the address it was made
+ * from is: it is the one connected to.
  */
-export async function bootstrap(options: BootstrapOptions): Promise<void> {
+function localDatabase(adminUrl: string, database: string): string {
+  const address = withDatabase(adminUrl, database);
+  requireLocal(address, 'The address of the superuser');
+  return address;
+}
+
+/**
+ * The key of the advisory lock a bootstrap holds from its first statement to its last, the ones it sends
+ * into the platform's database included. Two bootstraps at once would change the same roles of the cluster,
+ * create the same database and take the same rights away in it, and the server refuses the second writer of
+ * one row ("tuple concurrently updated"). The lock belongs to the database the superuser's address names, so
+ * it puts in turn the bootstraps that go through one address, as the steps of this repository do. The number
+ * has no meaning; it only has to be the same in every run.
+ */
+const BOOTSTRAP_LOCK = '4823190119';
+
+/** What a bootstrap needs, read from its options and refused here when it is not all there. */
+interface BootstrapPlan {
+  environment: DatabaseEnvironment;
+  /** The password of `migrator`. */
+  password: string;
+  /** The platform's database. */
+  database: string;
+  /** The superuser's address for that database. */
+  inside: string;
+  /** The password of each service's role that is to be made sure of. */
+  services: [ServiceRole, string][];
+}
+
+/**
+ * Everything a bootstrap refuses, before anything is sent anywhere. `reset` asks it before it drops the
+ * database: a reset that dropped first and was refused afterwards would leave no database, and the same
+ * refusal would meet every later run.
+ */
+function planBootstrap(options: BootstrapOptions): BootstrapPlan {
+  const environment = options.environment ?? 'development';
+  // The type keeps other values out of the code of this repository; a value from elsewhere is checked here.
+  if (!isDatabaseEnvironment(environment)) {
+    throw new Error(environmentRefusal('The environment of the bootstrap', environment));
+  }
   requireLocal(options.adminUrl, 'The address of the superuser');
   const password = passwordOf(options.migratorUrl);
   if (password === undefined)
     throw new Error('The address of the migration step holds no password');
   const database = databaseOf(options.migratorUrl);
   if (database === '') throw new Error('The address of the migration step names no database');
+  const inside = localDatabase(options.adminUrl, database);
+  const services: [ServiceRole, string][] = [];
+  for (const role of Object.keys(SERVICE_ROLES) as ServiceRole[]) {
+    const address = options.serviceUrls?.[role];
+    if (address === undefined) continue;
+    const servicePassword = passwordOf(address);
+    if (servicePassword === undefined) throw new Error(`The address of ${role} holds no password`);
+    services.push([role, servicePassword]);
+  }
+  return { environment, password, database, inside, services };
+}
+
+/**
+ * What only a superuser can do, and nothing else: the roles, which belong to the whole cluster, and the
+ * database. Everything inside the database is a migration. `migrator` may log in and nothing more: it owns
+ * the schema and creates no role.
+ */
+export async function bootstrap(options: BootstrapOptions): Promise<void> {
+  const { environment, password, database, inside, services } = planBootstrap(options);
 
   await withClient(options.adminUrl, async (client) => {
+    // Held by the session: it goes when this connection is closed, whatever happened.
+    await client.query('select pg_advisory_lock($1)', [BOOTSTRAP_LOCK]);
     await ensureRole(client, MIGRATOR, { bypassRowSecurity: false }, password);
-    for (const role of Object.keys(SERVICE_ROLES) as ServiceRole[]) {
-      const address = options.serviceUrls?.[role];
-      if (address === undefined) continue;
-      const servicePassword = passwordOf(address);
-      if (servicePassword === undefined) {
-        throw new Error(`The address of ${role} holds no password`);
-      }
+    for (const [role, servicePassword] of services) {
       await ensureRole(
         client,
         role,
@@ -306,13 +404,15 @@ export async function bootstrap(options: BootstrapOptions): Promise<void> {
     // the platform has business there.
     await client.query('revoke all on database postgres, template1 from public');
     const existing = await client.query('select 1 from pg_database where datname = $1', [database]);
-    if (existing.rowCount === 0) {
-      await client.query(
-        `create database ${client.escapeIdentifier(database)} owner ${MIGRATOR} encoding 'UTF8' template template0`,
-      );
-    }
+    if (existing.rowCount === 0) await createDatabase(client, database, MIGRATOR);
+    // Written on every run, so that a database made before the mark existed is marked by the next bootstrap.
+    // The seed reads this stored value (packages/db/src/seed/seed.ts).
+    await client.query(
+      `alter database ${client.escapeIdentifier(database)} set platform.environment = ${client.escapeLiteral(environment)}`,
+    );
+    // On a connection of its own, since it is another database; inside the lock, which this one holds.
+    await withClient(inside, secureDatabase);
   });
-  await withClient(withDatabase(options.adminUrl, database), secureDatabase);
 }
 
 export interface ResetOptions extends BootstrapOptions {
@@ -323,13 +423,33 @@ export interface ResetOptions extends BootstrapOptions {
 export async function reset(options: ResetOptions): Promise<void> {
   // Both addresses: the database is dropped through the superuser's.
   requireLocal(options.migratorUrl, 'The address of the migration step');
-  requireLocal(options.adminUrl, 'The address of the superuser');
-  const database = databaseOf(options.migratorUrl);
+  // Whatever the bootstrap would refuse is refused now, while the database is still there.
+  const { database } = planBootstrap(options);
   await withClient(options.adminUrl, async (client) => {
     await client.query(`drop database if exists ${client.escapeIdentifier(database)} with (force)`);
   });
   await bootstrap(options);
   await migrate({ connectionString: options.migratorUrl, migrations: options.migrations });
+}
+
+export interface SeedLocalOptions {
+  /** The superuser's address. */
+  adminUrl: string;
+  /** The address of the migration step: its database is the one seeded. */
+  migratorUrl: string;
+  /** The rows to write; the demo organisation when left out. */
+  data?: SeedData | undefined;
+}
+
+/**
+ * Fills the platform's database of this machine with the invented demo organisation. Only on this machine:
+ * the superuser's address is refused before anything is sent to it when it leads elsewhere (P-58).
+ */
+export async function seedLocal(options: SeedLocalOptions): Promise<SeedResult> {
+  requireLocal(options.adminUrl, 'The address of the superuser');
+  const database = databaseOf(options.migratorUrl);
+  if (database === '') throw new Error('The address of the migration step names no database');
+  return seed({ adminUrl: localDatabase(options.adminUrl, database), data: options.data });
 }
 
 // --- the command ----------------------------------------------------------------------------------------
@@ -342,6 +462,7 @@ const STEPS = [
   'bootstrap',
   'migrate',
   'reset',
+  'seed',
   'setup',
 ] as const;
 type Step = (typeof STEPS)[number];
@@ -402,6 +523,7 @@ async function run(step: Step, settings: LocalSettings): Promise<number> {
         adminUrl: setting('DATABASE_ADMIN_URL'),
         migratorUrl: setting('DATABASE_MIGRATOR_URL'),
         serviceUrls: serviceUrls(),
+        environment: databaseEnvironment(),
       });
       say('roles and database are there');
       return 0;
@@ -421,12 +543,25 @@ async function run(step: Step, settings: LocalSettings): Promise<number> {
         adminUrl: setting('DATABASE_ADMIN_URL'),
         migratorUrl: setting('DATABASE_MIGRATOR_URL'),
         serviceUrls: serviceUrls(),
+        environment: databaseEnvironment(),
         migrations: readMigrations(MIGRATIONS_DIRECTORY),
       });
       say('database dropped, created and migrated');
       return 0;
+    case 'seed': {
+      readEnvFile(settings);
+      const { environment, inserted } = await seedLocal({
+        adminUrl: setting('DATABASE_ADMIN_URL'),
+        migratorUrl: setting('DATABASE_MIGRATOR_URL'),
+      });
+      say(`environment ${environment}`);
+      for (const [table, rows] of Object.entries(inserted)) {
+        say(`${table} ${String(rows)} inserted`);
+      }
+      return 0;
+    }
     case 'setup':
-      for (const each of ['init', 'start', 'bootstrap', 'migrate'] as const) {
+      for (const each of ['init', 'start', 'bootstrap', 'migrate', 'seed'] as const) {
         await run(each, settings);
       }
       return 0;

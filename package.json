@@ -37,7 +37,8 @@
     "db:status": "node tools/db/local.ts status",
     "db:bootstrap": "node tools/db/local.ts bootstrap",
     "db:migrate": "node tools/db/local.ts migrate",
-    "db:reset": "node tools/db/local.ts reset"
+    "db:reset": "node tools/db/local.ts reset",
+    "db:seed": "node tools/db/local.ts seed"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

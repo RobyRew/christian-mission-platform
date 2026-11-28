@@ -1,0 +1,235 @@
+/**
+ * Writes the invented organisation of data.ts into a database (docs/slices/P0-03b.md).
+ *
+ * The rows go in through the superuser's address (P-55): the superuser is the only role that writes past
+ * forced row security without a policy, and a policy or a right made for the seed would exist in production
+ * too. So the seed sets no context and writes no record.
+ *
+ * Two guards stand before any write. The database has to carry the mark of a database without real people
+ * (`platform.environment`, written by a bootstrap: P-56), and it may hold no row of the seeded tables that the
+ * seed did not write, nor a record of something a person outside the seed did (P-57). Where the address leads is the caller's to check: `npm run db:seed` acts only on
+ * this machine (tools/db/local.ts), and a server's provisioning calls this function with its own address.
+ */
+import { and, count, DrizzleQueryError, isNotNull, notInArray } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import pg from 'pg';
+
+import { databaseOf, passwordOf } from '../address.ts';
+import { type Client } from '../client.ts';
+import { auditEvent, dataAccessEvent, person, roleAssignment, season } from '../schema.ts';
+import { SEED_DATA, type SeedData } from './data.ts';
+
+/** The marks of a database the seed writes to. */
+export const SEED_ENVIRONMENTS = ['development', 'ci', 'staging'] as const;
+
+export type SeedEnvironment = (typeof SEED_ENVIRONMENTS)[number];
+
+/** The tables the seed writes, by their names in the database. */
+export type SeedTable = 'person' | 'season' | 'role_assignment';
+
+/** The tables the seed looks at before it writes: the ones it writes, and the two record tables. */
+export type GuardedTable = SeedTable | 'audit_event' | 'data_access_event';
+
+export type SeedErrorCode = 'environment' | 'foreign-rows' | 'failed';
+
+export class SeedError extends Error {
+  readonly code: SeedErrorCode;
+  /** The table that holds rows the seed did not write; set for `foreign-rows` only. */
+  readonly table: GuardedTable | undefined;
+
+  constructor(code: SeedErrorCode, message: string, table?: GuardedTable) {
+    super(message);
+    this.name = 'SeedError';
+    this.code = code;
+    this.table = table;
+  }
+}
+
+export interface SeedOptions {
+  /** The superuser's address of the database to seed: its database name is the one written to. */
+  adminUrl: string;
+  /** The rows to write; `SEED_DATA` when left out. */
+  data?: SeedData | undefined;
+}
+
+export interface SeedResult {
+  database: string;
+  environment: SeedEnvironment;
+  /** The rows written in this run, per table; a row that was there already is not counted. */
+  inserted: Record<SeedTable, number>;
+}
+
+/** The setting a bootstrap writes on a database to say which environment it is. */
+const MARK = 'platform.environment';
+
+/**
+ * The key of the advisory lock a run holds for the length of its transaction, so that two runs on one
+ * database take turns: the second then finds the first one's rows and writes none. The number has no
+ * meaning; it only has to be the same in every run.
+ */
+const LOCK_KEY = '5733120417';
+
+/**
+ * The mark stored for the whole database the client is connected to: the entry of `platform.environment` in
+ * the row of `pg_db_role_setting` for that database and for no particular role. A value a session sees can
+ * come from a connection option or from a setting given to a role, and neither says what the database is.
+ */
+export async function environmentOf(client: Client): Promise<string | undefined> {
+  const result = await client.query<{ setconfig: string[] | null }>(
+    `select setconfig
+       from pg_db_role_setting
+      where setrole = 0
+        and setdatabase = (select oid from pg_database where datname = current_database())`,
+  );
+  const prefix = `${MARK}=`;
+  const entry = result.rows[0]?.setconfig?.find((each) => each.startsWith(prefix));
+  if (entry === undefined) return undefined;
+  const value = entry.slice(prefix.length);
+  return value === '' ? undefined : value;
+}
+
+/** The ids of the rows of `data`, per table, in the order of `data`. */
+export function seedIds(data: SeedData): Record<SeedTable, string[]> {
+  return {
+    person: data.people.map((row) => row.id),
+    season: data.seasons.map((row) => row.id),
+    role_assignment: data.assignments.map((row) => row.id),
+  };
+}
+
+function isSeedEnvironment(value: string): value is SeedEnvironment {
+  return (SEED_ENVIRONMENTS as readonly string[]).includes(value);
+}
+
+/**
+ * What a thrown value says, without the password of the address. A failed query of the query builder
+ * carries the statement and its values in its own message; the server's message is its cause, and only that
+ * is kept, so that no row's content is repeated.
+ */
+function messageOf(error: unknown, adminUrl: string): string {
+  const source =
+    error instanceof DrizzleQueryError && error.cause !== undefined ? error.cause : error;
+  const message = source instanceof Error ? source.message : String(source);
+  const password = passwordOf(adminUrl);
+  if (password === undefined) return message;
+  return message.replaceAll(password, '***').replaceAll(encodeURIComponent(password), '***');
+}
+
+export async function seed(options: SeedOptions): Promise<SeedResult> {
+  const { adminUrl } = options;
+  const data = options.data ?? SEED_DATA;
+  const ids = seedIds(data);
+
+  let client: pg.Client;
+  let database: string;
+  try {
+    database = databaseOf(adminUrl);
+    client = new pg.Client({ connectionString: adminUrl });
+    await client.connect();
+  } catch (error) {
+    // A new error without the driver's as its cause: the error that says an address cannot be read carries
+    // the address whole, password included.
+    throw new SeedError('failed', `The seed could not connect: ${messageOf(error, adminUrl)}`);
+  }
+
+  try {
+    await client.query('begin');
+    await client.query('select pg_advisory_xact_lock($1)', [LOCK_KEY]);
+
+    const mark = await environmentOf(client);
+    if (mark === undefined || !isSeedEnvironment(mark)) {
+      throw new SeedError(
+        'environment',
+        `The database ${database} ${
+          mark === undefined ? 'carries no environment mark' : `is marked ${mark}`
+        }: the seed writes only to a database marked development, ci or staging, which the bootstrap marks`,
+      );
+    }
+
+    const db = drizzle({ client });
+
+    // Every table is looked at before anything is written.
+    const tables = [
+      ['person', person],
+      ['season', season],
+      ['role_assignment', roleAssignment],
+    ] as const;
+    for (const [name, table] of tables) {
+      const [row] = await db
+        .select({ rows: count() })
+        .from(table)
+        .where(notInArray(table.id, ids[name]));
+      const foreign = row?.rows ?? 0;
+      if (foreign > 0) {
+        throw new SeedError(
+          'foreign-rows',
+          `The table ${name} holds ${String(foreign)} ${
+            foreign === 1 ? 'row' : 'rows'
+          } the seed did not write: the seed writes only to a database that holds its own rows or none`,
+          name,
+        );
+      }
+    }
+
+    // The record tables keep what was done after the rows it was done to are gone, and no row of theirs is
+    // ever removed. What a person of the seed did, or a job with no person behind it, is the demo's own
+    // history; a record of anyone else's doing says the database has held other people.
+    const records = [
+      ['audit_event', auditEvent],
+      ['data_access_event', dataAccessEvent],
+    ] as const;
+    for (const [name, table] of records) {
+      const [row] = await db
+        .select({ rows: count() })
+        .from(table)
+        .where(and(isNotNull(table.actorPerson), notInArray(table.actorPerson, ids.person)));
+      const foreign = row?.rows ?? 0;
+      if (foreign > 0) {
+        throw new SeedError(
+          'foreign-rows',
+          `The table ${name} holds ${String(foreign)} ${
+            foreign === 1 ? 'record' : 'records'
+          } of what people outside the seed did: the seed writes only to a database that holds its own rows or none`,
+          name,
+        );
+      }
+    }
+
+    // In the order the foreign keys need: an assignment names a person and a season.
+    const inserted: Record<SeedTable, number> = { person: 0, season: 0, role_assignment: 0 };
+    if (data.people.length > 0) {
+      const written = await db
+        .insert(person)
+        .values([...data.people])
+        .onConflictDoNothing({ target: person.id })
+        .returning({ id: person.id });
+      inserted.person = written.length;
+    }
+    if (data.seasons.length > 0) {
+      const written = await db
+        .insert(season)
+        .values([...data.seasons])
+        .onConflictDoNothing({ target: season.id })
+        .returning({ id: season.id });
+      inserted.season = written.length;
+    }
+    if (data.assignments.length > 0) {
+      const written = await db
+        .insert(roleAssignment)
+        .values([...data.assignments])
+        .onConflictDoNothing({ target: roleAssignment.id })
+        .returning({ id: roleAssignment.id });
+      inserted.role_assignment = written.length;
+    }
+
+    await client.query('commit');
+    return { database, environment: mark, inserted };
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    if (error instanceof SeedError) throw error;
+    // As above, the driver's error is not kept as the cause: it could carry the address.
+    throw new SeedError('failed', `The seed failed: ${messageOf(error, adminUrl)}`);
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+}

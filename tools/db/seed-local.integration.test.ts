@@ -1,0 +1,255 @@
+import { randomBytes } from 'node:crypto';
+
+import type pg from 'pg';
+import { describe, expect, test } from 'vitest';
+
+import { withClient } from '../../packages/db/src/client.ts';
+import { migrate, readMigrations } from '../../packages/db/src/migrate.ts';
+import { environmentOf } from '../../packages/db/src/seed/seed.ts';
+import {
+  adminUrl,
+  MIGRATIONS_DIRECTORY,
+  migratorUrl,
+} from '../../packages/db/test/support/database.ts';
+import { bootstrap, reset, seedLocal, withDatabase } from './local.ts';
+
+// docs/slices/P0-03b.md, acceptance tests 20 to 24.
+
+const LONG_TIMEOUT = 60_000;
+const COUNTS = { person: 8, season: 1, role_assignment: 4 };
+const NONE = { person: 0, season: 0, role_assignment: 0 };
+
+// Works in a database named for this test alone, never the one called platform, and drops it at the end
+// through the superuser's address.
+async function inNamedDatabase(
+  work: (name: string, migrator: string, admin: string) => Promise<void>,
+): Promise<void> {
+  const name = `test_seed_${randomBytes(6).toString('hex')}`;
+  try {
+    await work(name, withDatabase(migratorUrl(), name), withDatabase(adminUrl(), name));
+  } finally {
+    await withClient(adminUrl(), async (client) => {
+      await client.query(`drop database if exists ${client.escapeIdentifier(name)} with (force)`);
+    });
+  }
+}
+
+async function storedMark(admin: string): Promise<string | undefined> {
+  return withClient(admin, (client) => environmentOf(client));
+}
+
+async function markRows(name: string): Promise<number> {
+  return withClient(adminUrl(), async (client: pg.Client) => {
+    const found = await client.query<{ n: string }>(
+      `select count(*) as n
+         from pg_db_role_setting s
+         join pg_database d on d.oid = s.setdatabase
+        where d.datname = $1 and s.setrole = 0`,
+      [name],
+    );
+    return Number(found.rows[0]?.n);
+  });
+}
+
+async function counts(admin: string): Promise<Record<string, number>> {
+  return withClient(admin, async (client) => {
+    const found = await client.query<{ person: string; season: string; role_assignment: string }>(
+      `select (select count(*) from person) as person,
+              (select count(*) from season) as season,
+              (select count(*) from role_assignment) as role_assignment`,
+    );
+    const row = found.rows[0];
+    return {
+      person: Number(row?.person),
+      season: Number(row?.season),
+      role_assignment: Number(row?.role_assignment),
+    };
+  });
+}
+
+describe('the mark the bootstrap writes', () => {
+  test(
+    'is the environment given, rewritten on every run, in one row of the database settings',
+    async () => {
+      await inNamedDatabase(async (name, migrator, admin) => {
+        await bootstrap({ adminUrl: adminUrl(), migratorUrl: migrator, environment: 'ci' });
+
+        expect(await storedMark(admin)).toBe('ci');
+        expect(await markRows(name)).toBe(1);
+
+        await bootstrap({
+          adminUrl: adminUrl(),
+          migratorUrl: migrator,
+          environment: 'development',
+        });
+
+        expect(await storedMark(admin)).toBe('development');
+        expect(await markRows(name)).toBe(1);
+
+        await bootstrap({ adminUrl: adminUrl(), migratorUrl: migrator, environment: 'ci' });
+        await bootstrap({ adminUrl: adminUrl(), migratorUrl: migrator });
+
+        expect(await storedMark(admin)).toBe('development');
+        expect(await markRows(name)).toBe(1);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('four bootstraps at the same moment', () => {
+  test(
+    'on one database that is not there yet all end without error, and leave one database with the last mark',
+    async () => {
+      await inNamedDatabase(async (name, migrator, admin) => {
+        // Without their lock the four change the same roles and create the same database.
+        await Promise.all(
+          [1, 2, 3, 4].map(() =>
+            bootstrap({ adminUrl: adminUrl(), migratorUrl: migrator, environment: 'ci' }),
+          ),
+        );
+
+        expect(await storedMark(admin)).toBe('ci');
+        expect(await markRows(name)).toBe(1);
+        const found = await withClient(adminUrl(), (client) =>
+          client.query('select 1 from pg_database where datname = $1', [name]),
+        );
+        expect(found.rowCount).toBe(1);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('the database a bootstrap creates', () => {
+  test(
+    'is UTF-8 and compares text by the built-in locale C.UTF-8, whatever the locale of its cluster',
+    async () => {
+      // In CI the cluster has its image's locale, so this fails there when the statement names none; the
+      // local cluster has the built-in one already (packages/db/test/database.test.ts reads the statement).
+      await inNamedDatabase(async (name, migrator) => {
+        await bootstrap({ adminUrl: adminUrl(), migratorUrl: migrator });
+
+        const found = await withClient(adminUrl(), (client) =>
+          client.query<{ provider: string; locale: string | null; encoding: string }>(
+            `select datlocprovider as provider, datlocale as locale,
+                    pg_encoding_to_char(encoding) as encoding
+               from pg_database where datname = $1`,
+            [name],
+          ),
+        );
+
+        expect(found.rows).toEqual([{ provider: 'b', locale: 'C.UTF-8', encoding: 'UTF8' }]);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('seedLocal', () => {
+  test(
+    'writes 8, 1 and 4 rows into the database of the migration address, and none the second time',
+    async () => {
+      await inNamedDatabase(async (_name, migrator, admin) => {
+        await bootstrap({ adminUrl: adminUrl(), migratorUrl: migrator });
+        await migrate({
+          connectionString: migrator,
+          migrations: readMigrations(MIGRATIONS_DIRECTORY),
+        });
+
+        const first = await seedLocal({ adminUrl: adminUrl(), migratorUrl: migrator });
+
+        expect(first.inserted).toEqual(COUNTS);
+        expect(first.environment).toBe('development');
+        expect(await counts(admin)).toEqual(COUNTS);
+
+        const second = await seedLocal({ adminUrl: adminUrl(), migratorUrl: migrator });
+
+        expect(second.inserted).toEqual(NONE);
+        expect(await counts(admin)).toEqual(COUNTS);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'names the database of the migration address in its result, whatever database the superuser address names',
+    async () => {
+      await inNamedDatabase(async (name, migrator) => {
+        await bootstrap({ adminUrl: adminUrl(), migratorUrl: migrator, environment: 'ci' });
+        await migrate({
+          connectionString: migrator,
+          migrations: readMigrations(MIGRATIONS_DIRECTORY),
+        });
+
+        const result = await seedLocal({ adminUrl: adminUrl(), migratorUrl: migrator });
+
+        expect(result.database).toBe(name);
+        expect(result.environment).toBe('ci');
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('a reset that is refused', () => {
+  test(
+    'leaves the database and its rows as they were',
+    async () => {
+      await inNamedDatabase(async (name, migrator, admin) => {
+        await bootstrap({ adminUrl: adminUrl(), migratorUrl: migrator });
+        await migrate({
+          connectionString: migrator,
+          migrations: readMigrations(MIGRATIONS_DIRECTORY),
+        });
+        await seedLocal({ adminUrl: adminUrl(), migratorUrl: migrator });
+
+        // What the bootstrap inside a reset refuses: an environment it does not write.
+        const outcome = await reset({
+          adminUrl: adminUrl(),
+          migratorUrl: migrator,
+          migrations: readMigrations(MIGRATIONS_DIRECTORY),
+          environment: 'staging' as unknown as 'ci',
+        }).then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+
+        expect(outcome).toBeInstanceOf(Error);
+        expect((outcome as Error).message).toContain('staging');
+        expect(await markRows(name)).toBe(1);
+        expect(await counts(admin)).toEqual(COUNTS);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('reset of a seeded database', () => {
+  test(
+    'leaves it marked, with its three tables empty',
+    async () => {
+      await inNamedDatabase(async (name, migrator, admin) => {
+        await bootstrap({ adminUrl: adminUrl(), migratorUrl: migrator });
+        await migrate({
+          connectionString: migrator,
+          migrations: readMigrations(MIGRATIONS_DIRECTORY),
+        });
+        await seedLocal({ adminUrl: adminUrl(), migratorUrl: migrator });
+        expect(await counts(admin)).toEqual(COUNTS);
+
+        await reset({
+          adminUrl: adminUrl(),
+          migratorUrl: migrator,
+          migrations: readMigrations(MIGRATIONS_DIRECTORY),
+          environment: 'ci',
+        });
+
+        expect(await storedMark(admin)).toBe('ci');
+        expect(await markRows(name)).toBe(1);
+        expect(await counts(admin)).toEqual(NONE);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});

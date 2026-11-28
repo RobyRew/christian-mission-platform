@@ -172,6 +172,11 @@ describe('isLocalAddress', () => {
     'postgres://migrator:pw@127.0.0.1.example.com:5440/platform',
     'postgres://migrator:pw@0.0.0.0:5440/platform',
     'postgres://migrator:pw@db.example.com/platform?host=remote.example.com',
+    // The driver counts a host of the query before the one of the address, and the last of several.
+    'postgres://migrator:pw@127.0.0.1:5440/platform?host=db.example.com',
+    'postgres://migrator:pw@127.0.0.1:5440/platform?host=/tmp&host=db.example.com',
+    // No host: the driver would take one from its environment.
+    'postgres://migrator:pw@/platform',
   ])('takes %s for not local', (address) => {
     expect(isLocalAddress(address)).toBe(false);
   });

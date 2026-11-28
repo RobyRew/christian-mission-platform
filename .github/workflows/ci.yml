@@ -19,9 +19,12 @@ env:
 
 jobs:
   check:
-    name: Lint, types, unit tests
+    name: Lint, types, unit and integration tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      # The mark the bootstrap writes on the database, which the seed reads (docs/slices/P0-03b.md).
+      PLATFORM_DB_ENVIRONMENT: ci
     # The integration tests need a real PostgreSQL: they exercise roles and row security
     # (docs/slices/P0-03a.md). The same major as on a development machine and on the server (P-44).
     services:
@@ -72,6 +75,7 @@ jobs:
       - name: Roles and database
         run: npm run db:bootstrap
       - run: npm run db:migrate
+      - run: npm run db:seed
       - run: npm run test:integration
 
   browser:
