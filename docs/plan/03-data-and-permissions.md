@@ -49,7 +49,9 @@ Key columns and constraints only.
 - `survey_assignment`, `survey_response` — named responses, optional per-day entries.
 
 **Access**
-- `role` — key, name, `system` flag, `automatic` flag; `permission` — key; `role_permission`.
+- `role` — key, name, `system` flag, `automatic` flag, `staff` flag; `role_scope` — the kinds of scope a
+  role is held in; `permission` — key; `role_permission` — with the conditions that limit it and how far it
+  reaches from the role's scope *(P-100, P-106, P-110)*.
 - `role_assignment` — person, role, scope type (org, region, season, team) with the id of that scope in a
   column of its own kind (`season_id`, and the columns for a region and a team when their tables arrive; P-52),
   starts, ends, granted by, delegated from, reason, revoked at, active.
@@ -100,7 +102,10 @@ service's own database.
   application sets the actor's context: the person, the organisation-wide permissions, the sets of region,
   season and team ids the actor may act in, and — only after the step of note 2 in §5 — the id of a recorded
   reason. Policies compare a row's scope columns with those sets. A query that forgets its filter returns
-  nothing instead of everything.
+  nothing instead of everything. The context is made for the permission the transaction uses: the sets are
+  the places where the actor holds that permission, not every place where they hold anything *(P-103)*. It
+  also says under which conditions the actor holds it, and a policy that does not name those conditions is
+  answered as if the context opened nothing *(P-111)*.
 - The medical policy also tests the season's state; the policies on C3 tables admit a System Admin only when
   the context carries a reason id.
 - A job that acts for a person (an export, a campaign someone sent) runs under that person's context.

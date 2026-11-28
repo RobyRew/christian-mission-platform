@@ -86,7 +86,7 @@ async function fixture(): Promise<Fixture> {
     const assign = async (personId: string, scope: 'org' | 'season'): Promise<string> => {
       const result = await client.query<{ id: string }>(
         `insert into role_assignment (person_id, role, scope_type, season_id, starts_at)
-         values ($1, 'volunteer', $2, $3, now()) returning id::text as id`,
+         values ($1, 'coordinator', $2, $3, now()) returning id::text as id`,
         [personId, scope, scope === 'season' ? season : null],
       );
       const row = result.rows[0];
@@ -301,7 +301,7 @@ describe('the context and row security', () => {
         [`update person set given_name = 'Changed' where id = $1`, [ana]],
         [`delete from person where id = $1`, [ana]],
         [
-          `insert into role_assignment (person_id, role, scope_type, starts_at) values ($1, 'volunteer', 'org', now())`,
+          `insert into role_assignment (person_id, role, scope_type, starts_at) values ($1, 'coordinator', 'org', now())`,
           [ana],
         ],
         [`update role_assignment set role = 'changed' where id = $1`, [assignment]],
@@ -333,7 +333,7 @@ describe('the context and row security', () => {
           'select role from role_assignment where id = $1',
           [assignment],
         );
-        expect(rows.rows).toEqual([{ role: 'volunteer' }]);
+        expect(rows.rows).toEqual([{ role: 'coordinator' }]);
         const eve = await client.query(`select id from person where given_name = 'Eve'`);
         expect(eve.rows).toEqual([]);
         const count = await client.query<{ n: number }>(

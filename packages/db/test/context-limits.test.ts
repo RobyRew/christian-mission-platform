@@ -78,6 +78,56 @@ describe('the bounds of a context', () => {
       '',
       'platform.reason',
       '',
+      'platform.conditions',
+      '',
     ]);
+  });
+
+  test('the conditions of an actor are written joined by commas, and none when it names none', async () => {
+    const PERSON = '5ca1e001-0000-4000-8000-000000000001';
+    const actor = {
+      person: PERSON,
+      permissions: ['inbox.manage'],
+      regions: [],
+      seasons: [],
+      teams: [],
+    };
+    const written = async (conditions: string[] | undefined): Promise<unknown> => {
+      const { client, sent } = recording();
+      await withContext(client, { actor: { ...actor, conditions } }, () => Promise.resolve());
+      const values = sent[1]?.[1] as string[] | undefined;
+      return values?.[values.indexOf('platform.conditions') + 1];
+    };
+
+    expect(await written(['addressed_to_actor', 'season_not_archived'])).toBe(
+      'addressed_to_actor,season_not_archived',
+    );
+    expect(await written([])).toBe('');
+    expect(await written(undefined)).toBe('');
+  });
+
+  test.each([
+    ['a comma', ['a,b']],
+    ['a capital letter', ['Addressed']],
+    ['a space', ['addressed to actor']],
+    ['a quote', ["addressed'"]],
+    ['nothing in it', ['']],
+    ['more than sixty characters', ['a'.repeat(61)]],
+    ['more than twenty of them', Array.from({ length: 21 }, (_, index) => `c${String(index)}`)],
+  ])('a condition with %s is refused before any query', async (_, conditions) => {
+    const { client, sent } = recording();
+    const actor = {
+      person: '5ca1e001-0000-4000-8000-000000000001',
+      permissions: [],
+      regions: [],
+      seasons: [],
+      teams: [],
+      conditions,
+    };
+
+    await expect(withContext(client, { actor }, () => Promise.resolve())).rejects.toBeInstanceOf(
+      ContextError,
+    );
+    expect(sent).toEqual([]);
   });
 });

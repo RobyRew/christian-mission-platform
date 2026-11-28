@@ -235,7 +235,8 @@ describe('role_assignment', () => {
       const season = await insert('season', seasonRow());
       const assignment = (overrides: Row = {}): Row => ({
         person_id: person,
-        role: 'volunteer',
+        // A role held in the organisation and in a season, the two shapes below.
+        role: 'coordinator',
         scope_type: 'org',
         season_id: null,
         starts_at: '2027-01-01T00:00:00Z',

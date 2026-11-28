@@ -76,7 +76,7 @@ async function seed(url: string): Promise<void> {
     const seasonId = must(season.rows[0]).id;
     await client.query(
       `INSERT INTO role_assignment (person_id, role, scope_type, season_id, starts_at, granted_by)
-       VALUES ($1, 'volunteer', 'season', $2, now(), $1)`,
+       VALUES ($1, 'missionary', 'season', $2, now(), $1)`,
       [personId, seasonId],
     );
     await client.query(

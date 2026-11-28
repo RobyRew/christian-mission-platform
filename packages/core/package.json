@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./access/authorize": "./src/access/authorize.ts",
+    "./access/catalogue": "./src/access/catalogue.ts",
+    "./access/grants": "./src/access/grants.ts",
+    "./access/harness": "./src/access/harness.ts",
+    "./access/matrix": "./src/access/matrix.ts",
+    "./access/scopes": "./src/access/scopes.ts",
     "./identity": "./src/identity.ts",
     "./log": "./src/log.ts",
     "./origin": "./src/origin.ts",

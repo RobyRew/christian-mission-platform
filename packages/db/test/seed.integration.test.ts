@@ -474,7 +474,7 @@ describe('rows the seed did not write', () => {
             [ana.id, ana.givenName, ana.familyName, ana.source],
           );
           await client.query(
-            `insert into role_assignment (person_id, role, scope_type) values ($1, 'volunteer', 'org')`,
+            `insert into role_assignment (person_id, role, scope_type) values ($1, 'editor', 'org')`,
             [ana.id],
           );
         });

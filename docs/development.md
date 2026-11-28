@@ -276,6 +276,37 @@ password; `PLATFORM_PGDATA`, `PLATFORM_PGBIN` and `PLATFORM_PGPORT` move the dat
   `packages/db/test/support/database.ts`. `npm run check` runs these tests after the unit tests, so the
   server has to be running: `npm run db:start`.
 
+## Permissions
+
+Who may do what is decided in one place, `packages/core/src/access` ([slices/P0-02b.md](slices/P0-02b.md)).
+
+- **The catalogue** (`catalogue.ts`) names every permission, each belonging to one row of the matrix of
+  `plan/03-data-and-permissions.md` §5, and the eleven roles. **The matrix** (`matrix.ts`) says, row by row,
+  what each role holds and how: through permissions, as a person's own, or as a member of a team. What a
+  built-in role holds is read out of it. A test reads the plan's tables as they are written and compares
+  them with the code cell by cell: a change of one without the other fails.
+- **A permission a role holds has conditions and a reach.** A condition is a named fact the code that uses
+  the permission has to find true (the season's state, a message addressed to the person). The reach says
+  how far the permission goes from the scope the role is held in: what lies in it, the whole season of a
+  team, or everything.
+- **`authorize(actor, permission, target)`** (`authorize.ts`) is what a route's guard asks. It lists every
+  way the actor holds the permission for the target, each with its conditions; a way with conditions is a
+  yes only once the route has found them true. A staff role counts only in a session with a second factor.
+- **The context of a transaction** is made by `contextsFor(actor, permission)`: one for each set of
+  conditions the actor holds the permission under. It goes to `withContext` of `packages/db`. A policy reads
+  it with `ctx_has('<permission>')`, `ctx_seasons()`, `ctx_regions()` and `ctx_teams()`, and names the
+  conditions it holds as their last argument: `ctx_has('inbox.manage', array['addressed_to_actor']) and
+addressed_to = ctx_person()`. Asked without, the functions answer a limited context as if it opened
+  nothing, so a policy that forgets a condition shows a limited actor no row. No policy reads
+  `ctx_permissions()`.
+- **To add a permission**: its entry in the catalogue, its place in a cell of the matrix, a migration with
+  its rows in `permission` and `role_permission` (a test compares the tables with the code), and the plan's
+  table when a row of it changes. A requirement the matrix has no row for gets its permission by a decision
+  (P-109).
+- **A test of who may reach a route** is written with `harness.ts`: `PERSONAS` (a visitor, an account
+  without a role, each role in its scope, roles held elsewhere, staff without a second factor) and
+  `expectedAccess`, which reads the matrix and knows nothing of `authorize`.
+
 ## Services and their images
 
 Each service is started with `node .` from its directory: `main` in its `package.json` names the built entry.

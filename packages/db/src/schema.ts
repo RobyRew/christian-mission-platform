@@ -10,6 +10,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   time,
   timestamp,
@@ -59,12 +60,62 @@ export const season = pgTable('season', {
   updatedAt: instant('updated_at').notNull().defaultNow(),
 });
 
+/**
+ * A role: one of those the platform came with, or one a System Admin added. The catalogue in code
+ * (packages/core/src/access) is the source of the built-in ones (docs/slices/P0-02b.md).
+ */
+export const role = pgTable('role', {
+  key: text('key').primaryKey(),
+  name: text('name').notNull(),
+  /** It came with the platform. */
+  system: boolean('system').notNull().default(false),
+  /** Given by the platform when something else happens, never by hand. */
+  automatic: boolean('automatic').notNull().default(false),
+  /** A staff role counts only in a session with a second factor. */
+  staff: boolean('staff').notNull().default(true),
+});
+
+/** A kind of scope a role is held in: org, season, region or team. */
+export const roleScope = pgTable(
+  'role_scope',
+  {
+    role: text('role')
+      .notNull()
+      .references(() => role.key, { onDelete: 'cascade' }),
+    scopeType: text('scope_type').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.role, table.scopeType] })],
+);
+
+/** A permission of the catalogue, by its key. */
+export const permission = pgTable('permission', {
+  key: text('key').primaryKey(),
+});
+
+/** What a role holds, and what limits it beyond the scope the role is held in. */
+export const rolePermission = pgTable(
+  'role_permission',
+  {
+    role: text('role')
+      .notNull()
+      .references(() => role.key, { onDelete: 'cascade' }),
+    permission: text('permission')
+      .notNull()
+      .references(() => permission.key, { onDelete: 'cascade' }),
+    conditions: text('conditions').array().notNull().default([]),
+    /** How far the permission reaches from the role's scope: scope, season or org. */
+    reach: text('reach').notNull().default('scope'),
+  },
+  (table) => [primaryKey({ columns: [table.role, table.permission] })],
+);
+
 /** A role a person holds, in a scope: the organisation, or a season. */
 export const roleAssignment = pgTable('role_assignment', {
   id: uuid('id').primaryKey().defaultRandom(),
   personId: uuid('person_id')
     .notNull()
     .references(() => person.id),
+  /** With `scopeType`, a kind of scope the role is held in (`role_scope`). */
   role: text('role').notNull(),
   scopeType: text('scope_type').notNull(),
   seasonId: uuid('season_id').references(() => season.id),
@@ -171,4 +222,8 @@ export const TABLES = {
   data_access_event: dataAccessEvent,
   media_asset: mediaAsset,
   form_definition: formDefinition,
+  role,
+  role_scope: roleScope,
+  permission,
+  role_permission: rolePermission,
 } as const;

@@ -1,3 +1,4 @@
+import { isRoleKey, ROLES } from '@platform/core/access/catalogue';
 import { getTableColumns } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
 
@@ -257,6 +258,14 @@ describe('the role assignments of the seed', () => {
     for (const holder of holders) expect(people.has(holder)).toBe(true);
     expect(new Set(holders).size).toBe(holders.length);
     expect(SEED_PEOPLE.filter((row) => !holders.includes(row.id))).toHaveLength(4);
+  });
+
+  test('are of roles of the catalogue, each in a kind of scope its role is held in', () => {
+    for (const row of SEED_ASSIGNMENTS) {
+      expect(isRoleKey(row.role), row.role).toBe(true);
+      if (!isRoleKey(row.role)) continue;
+      expect(ROLES[row.role].scopes as readonly string[], row.role).toContain(row.scopeType);
+    }
   });
 
   test('carry the reason of the demo and no grantor, delegation, end or revocation', () => {

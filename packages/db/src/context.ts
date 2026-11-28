@@ -34,6 +34,12 @@ export interface ActorContext {
   teams: readonly string[];
   /** The id of the recorded reason for reading sensitive data, once the actor has given one. */
   reason?: string | undefined;
+  /**
+   * What limits everything the context opens: the conditions under which the actor holds the permission
+   * (docs/slices/P0-02b.md). The database answers a policy that does not name every one of them as held as
+   * if the context opened nothing.
+   */
+  conditions?: readonly string[] | undefined;
 }
 
 export type Context = { actor: ActorContext } | { system: string };
@@ -79,7 +85,11 @@ export interface Pool<C extends Queryable> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A list is written as its items joined by commas, so an item holds none. */
-const PERMISSION_KEY = /^[a-z][a-z0-9._-]{0,99}$/;
+export const PERMISSION_KEY = /^[a-z][a-z0-9._-]{0,99}$/;
+/** The name of a condition: lower-case letters, digits and underscores. */
+export const CONDITION_NAME = /^[a-z][a-z0-9_]{0,59}$/;
+/** More conditions than any permission is held under. */
+const MOST_CONDITIONS = 20;
 /** More items than any actor holds; a list beyond it is a mistake, not a context. */
 const MOST_ITEMS = 2000;
 
@@ -92,6 +102,7 @@ const SETTINGS = [
   'platform.seasons',
   'platform.teams',
   'platform.reason',
+  'platform.conditions',
 ] as const;
 
 type Setting = (typeof SETTINGS)[number];
@@ -141,6 +152,18 @@ function settingsOf(context: Context): Record<Setting, string> {
   settings['platform.seasons'] = uuids(actor.seasons, 'season');
   settings['platform.teams'] = uuids(actor.teams, 'team');
   if (actor.reason !== undefined) settings['platform.reason'] = uuid(actor.reason, 'reason');
+  const conditions = actor.conditions ?? [];
+  if (conditions.length > MOST_CONDITIONS) {
+    throw new ContextError(`A context holds more than ${String(MOST_CONDITIONS)} conditions`);
+  }
+  for (const condition of conditions) {
+    if (!CONDITION_NAME.test(condition)) {
+      throw new ContextError(
+        'A condition of a context is not lower-case letters, digits and underscores, sixty at most',
+      );
+    }
+  }
+  settings['platform.conditions'] = conditions.join(',');
   return settings;
 }
 

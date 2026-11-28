@@ -26,4 +26,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   media_asset: 'C1',
   // Questions, not answers.
   form_definition: 'C1',
+  // The roles and what they hold: no person is in them.
+  role: 'C1',
+  role_scope: 'C1',
+  permission: 'C1',
+  role_permission: 'C1',
 };
