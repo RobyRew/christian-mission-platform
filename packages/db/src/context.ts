@@ -21,6 +21,8 @@ export const SYSTEM_CONTEXTS = [
   'social-sync',
   // The image pipeline, once its work is a job of the queue (docs/slices/P0-09.md).
   'media-processing',
+  // The lane that sends the outbox (docs/slices/P0-08.md). It queues nothing: it never makes mail.
+  'mail-delivery',
 ] as const;
 
 export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];

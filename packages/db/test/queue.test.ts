@@ -672,10 +672,9 @@ describe('errorSummary', () => {
 });
 
 describe('the catalogue of kinds', () => {
-  test('SYSTEM_CONTEXTS holds eleven names, media-processing among them', () => {
-    expect(SYSTEM_CONTEXTS).toHaveLength(11);
+  test('SYSTEM_CONTEXTS holds media-processing, and no name twice', () => {
     expect(SYSTEM_CONTEXTS).toContain('media-processing');
-    expect(new Set(SYSTEM_CONTEXTS).size).toBe(11);
+    expect(new Set(SYSTEM_CONTEXTS).size).toBe(SYSTEM_CONTEXTS.length);
   });
 
   test('JOB_KINDS holds each kind once, and the media kind among them', () => {

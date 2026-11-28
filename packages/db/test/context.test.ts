@@ -57,7 +57,7 @@ describe('withContext', () => {
     expect(first.sent.length).toBeGreaterThan(0);
 
     // The ten of docs/plan/03-data-and-permissions.md §3, and the image pipeline's (docs/slices/P0-09.md).
-    expect(SYSTEM_CONTEXTS).toHaveLength(11);
+    expect(SYSTEM_CONTEXTS).toHaveLength(12);
     expect(SYSTEM_CONTEXTS).toContain('media-processing');
     for (const name of SYSTEM_CONTEXTS) {
       const each = recordingClient();

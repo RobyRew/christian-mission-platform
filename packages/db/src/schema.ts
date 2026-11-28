@@ -244,6 +244,46 @@ export const jobSchedule = pgTable('job_schedule', {
   updatedAt: instant('updated_at').notNull().defaultNow(),
 });
 
+/**
+ * The messages the platform sends (docs/slices/P0-08.md): each as it will be sent, written inside a context
+ * by the code that causes it, and sent by a lane of the worker. The subject and the bodies are emptied by
+ * the database when a message reaches a final state.
+ */
+export const emailOutbox = pgTable('email_outbox', {
+  /** Made by the code that queues the message. */
+  id: uuid('id').primaryKey(),
+  /** 0 transactional, 1 digest, 2 bulk. */
+  priority: smallint('priority').notNull(),
+  kind: text('kind').notNull(),
+  state: text('state').notNull().default('queued'),
+  recipient: text('recipient').notNull(),
+  locale: text('locale').notNull(),
+  replyTo: text('reply_to'),
+  subject: text('subject'),
+  bodyText: text('body_text'),
+  bodyHtml: text('body_html'),
+  listUnsubscribe: text('list_unsubscribe'),
+  /** The context that queued the message: the database writes it, no statement can. */
+  queuedByPerson: uuid('queued_by_person').references(() => person.id, { onDelete: 'set null' }),
+  queuedBySystem: text('queued_by_system'),
+  attempts: smallint('attempts').notNull().default(0),
+  nextAttemptAt: instant('next_attempt_at').notNull().defaultNow(),
+  lockedUntil: instant('locked_until'),
+  providerId: text('provider_id'),
+  /** A short form of the last error, never a server's answer in full. */
+  lastError: text('last_error'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  sentAt: instant('sent_at'),
+});
+
+/** The addresses that get no mail: a server refused the recipient for good, or the recipient complained. */
+export const emailSuppression = pgTable('email_suppression', {
+  address: text('address').primaryKey(),
+  reason: text('reason').notNull(),
+  source: text('source').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -259,4 +299,6 @@ export const TABLES = {
   role_permission: rolePermission,
   job,
   job_schedule: jobSchedule,
+  email_outbox: emailOutbox,
+  email_suppression: emailSuppression,
 } as const;

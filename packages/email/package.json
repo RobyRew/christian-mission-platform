@@ -1,0 +1,29 @@
+{
+  "name": "@platform/email",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./errors": "./src/errors.ts",
+    "./events": "./src/events.ts",
+    "./layout": "./src/layout.ts",
+    "./mailer": "./src/mailer.ts",
+    "./message": "./src/message.ts",
+    "./outbox": "./src/outbox.ts",
+    "./testing": "./src/testing/catcher.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@platform/core": "*",
+    "@platform/db": "*",
+    "@platform/i18n": "*",
+    "nodemailer": "^10.6.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "postal-mime": "^4.2.1",
+    "smtp-server": "^3.21.7"
+  }
+}

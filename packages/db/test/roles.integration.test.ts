@@ -103,6 +103,13 @@ async function seed(url: string): Promise<void> {
     await client.query('COMMIT');
     await client.query(`INSERT INTO job_schedule (name, last_slot) VALUES ('digest', now())`);
     await client.query(
+      `INSERT INTO email_outbox (id, priority, kind, recipient, locale, subject, body_text, body_html, queued_by_system)
+       VALUES (gen_random_uuid(), 0, 'test', 'ana@example.org', 'en', 'A subject', 'A text', '<p>A text</p>', 'digest')`,
+    );
+    await client.query(
+      `INSERT INTO email_suppression (address, reason, source) VALUES ('gone@example.org', 'hard_bounce', 'smtp')`,
+    );
+    await client.query(
       `INSERT INTO form_definition (season_id, kind, version, schema, created_by)
        VALUES ($1, 'application', 1, '{"questions":[]}', $2)`,
       [seasonId, personId],

@@ -34,4 +34,7 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // The queue: ids and small values, no personal data.
   job: 'C1',
   job_schedule: 'C1',
+  // Addresses, and until a message is sent its words: read by the worker's lane alone, under its context.
+  email_outbox: 'C2',
+  email_suppression: 'C2',
 };
