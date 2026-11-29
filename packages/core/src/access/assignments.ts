@@ -17,9 +17,10 @@ export const GRANT_PERMISSION = 'roles.assign';
 
 /**
  * The kinds of scope `role_assignment` has a column for (P-52). A grant in another kind is refused before
- * the database: the slice that creates the table of a region or a team adds its column and its kind here.
+ * the database: the slice that creates the table of a team adds its column and its kind here. A region's
+ * came with the season engine (docs/slices/P1-01.md, decision 4).
  */
-export const STORED_SCOPE_TYPES: readonly ScopeType[] = ['org', 'season'];
+export const STORED_SCOPE_TYPES: readonly ScopeType[] = ['org', 'season', 'region'];
 
 /** An assignment as these rules read it. */
 export interface AssignmentFacts {

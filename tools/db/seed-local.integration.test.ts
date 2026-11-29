@@ -24,6 +24,11 @@ const COUNTS = {
   page_revision: 2,
   person_contact: 8,
   notification_pref: 1,
+  region: 3,
+  country_region: 5,
+  season_cost: 3,
+  season_state_text: 2,
+  season_region_contact: 1,
 };
 const NONE = {
   person: 0,
@@ -33,6 +38,11 @@ const NONE = {
   page_revision: 0,
   person_contact: 0,
   notification_pref: 0,
+  region: 0,
+  country_region: 0,
+  season_cost: 0,
+  season_state_text: 0,
+  season_region_contact: 0,
 };
 
 // Works in a database named for this test alone, never the one called platform, and drops it at the end
@@ -76,7 +86,12 @@ async function counts(admin: string): Promise<Record<string, number>> {
               (select count(*) from page) as page,
               (select count(*) from page_revision) as page_revision,
               (select count(*) from person_contact) as person_contact,
-              (select count(*) from notification_pref) as notification_pref`,
+              (select count(*) from notification_pref) as notification_pref,
+              (select count(*) from region) as region,
+              (select count(*) from country_region) as country_region,
+              (select count(*) from season_cost) as season_cost,
+              (select count(*) from season_state_text) as season_state_text,
+              (select count(*) from season_region_contact) as season_region_contact`,
     );
     const row = found.rows[0];
     return {
@@ -87,6 +102,11 @@ async function counts(admin: string): Promise<Record<string, number>> {
       page_revision: Number(row?.page_revision),
       person_contact: Number(row?.person_contact),
       notification_pref: Number(row?.notification_pref),
+      region: Number(row?.region),
+      country_region: Number(row?.country_region),
+      season_cost: Number(row?.season_cost),
+      season_state_text: Number(row?.season_state_text),
+      season_region_contact: Number(row?.season_region_contact),
     };
   });
 }

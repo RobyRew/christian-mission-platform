@@ -51,6 +51,14 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   notification_pref: 'C2',
   person_contact: 'C2',
   notification_state: 'C2',
+  // Seasons, their regions, costs, words and history: the organisation's facts, no person's data.
+  region: 'C1',
+  country_region: 'C1',
+  season_transition: 'C1',
+  season_cost: 'C1',
+  season_state_text: 'C1',
+  // A person tied to a region of a season.
+  season_region_contact: 'C2',
 };
 
 /**

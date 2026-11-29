@@ -217,8 +217,21 @@ export const MEDIA_PROCESSING_JOB: JobKind<Record<string, never>> = defineJob<
   transaction: 'own',
 });
 
+/**
+ * The auto-advance of seasons (docs/slices/P1-01.md, decision 8): each run compares every season's dates
+ * with the moment, so each slot of its schedule is its retry.
+ */
+export const SEASON_ADVANCE_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'season-advance',
+  runsAs: 'season-advance',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 120,
+  transaction: 'own',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
-export const JOB_KINDS: readonly JobKind<unknown>[] = [MEDIA_PROCESSING_JOB];
+export const JOB_KINDS: readonly JobKind<unknown>[] = [MEDIA_PROCESSING_JOB, SEASON_ADVANCE_JOB];
 
 // --- queueing -----------------------------------------------------------------------------------------
 

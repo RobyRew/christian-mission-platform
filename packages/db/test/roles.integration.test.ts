@@ -153,6 +153,39 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO notification_state (person_id, kind, sent_on_day) VALUES ($1, 'contact_alert', 1)`,
       [personId],
     );
+    // docs/slices/P1-01.md, part 1.
+    const region = await client.query<{ id: string }>(
+      `INSERT INTO region (key, name) VALUES ('east', '{"en":"East"}') RETURNING id`,
+    );
+    const regionId = must(region.rows[0]).id;
+    await client.query(`INSERT INTO country_region (country, region_id) VALUES ('RO', $1)`, [
+      regionId,
+    ]);
+    await client.query(
+      `INSERT INTO season_cost (season_id, region_id, amount_minor, currency) VALUES ($1, $2, 10000, 'EUR')`,
+      [seasonId, regionId],
+    );
+    await client.query(
+      `INSERT INTO season_region_contact (season_id, region_id, person_id) VALUES ($1, $2, $3)`,
+      [seasonId, regionId, personId],
+    );
+    await client.query(
+      `INSERT INTO season_state_text (season_id, state, headline) VALUES ($1, 'announced', '{"en":"Soon"}')`,
+      [seasonId],
+    );
+    // A change of state, inside a context, writes the one row of the history.
+    await client.query('BEGIN');
+    await client.query(
+      `SELECT set_config('platform.at', now()::text, true), set_config('platform.person', $1, true),
+              set_config('platform.permissions', 'seasons.manage', true)`,
+      [personId],
+    );
+    await client.query(
+      `UPDATE season SET state = 'announced', registration_opens_on = '2027-01-01',
+              starts_on = '2027-07-01', ends_on = '2027-07-10', version = version + 1 WHERE id = $1`,
+      [seasonId],
+    );
+    await client.query('COMMIT');
   });
 }
 

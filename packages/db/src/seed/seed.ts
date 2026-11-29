@@ -18,14 +18,19 @@ import { databaseOf, passwordOf } from '../address.ts';
 import { type Client } from '../client.ts';
 import {
   auditEvent,
+  countryRegion,
   dataAccessEvent,
   notificationPref,
   page,
   pageRevision,
   person,
   personContact,
+  region,
   roleAssignment,
   season,
+  seasonCost,
+  seasonRegionContact,
+  seasonStateText,
 } from '../schema.ts';
 import { SEED_DATA, type SeedData } from './data.ts';
 
@@ -42,7 +47,12 @@ export type SeedTable =
   | 'page'
   | 'page_revision'
   | 'person_contact'
-  | 'notification_pref';
+  | 'notification_pref'
+  | 'region'
+  | 'country_region'
+  | 'season_cost'
+  | 'season_state_text'
+  | 'season_region_contact';
 
 /** The tables the seed looks at before it writes: the ones it writes, and the two record tables. */
 export type GuardedTable = SeedTable | 'audit_event' | 'data_access_event';
@@ -116,6 +126,12 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     // Rows of a person: named by the person they belong to.
     person_contact: data.contacts.map((row) => row.personId),
     notification_pref: [...new Set(data.notificationPrefs.map((row) => row.personId))],
+    region: data.regions.map((row) => row.id),
+    // Rows of a region or a season: named by the region or the season they belong to.
+    country_region: [...new Set(data.countryRegions.map((row) => row.regionId))],
+    season_cost: [...new Set(data.seasonCosts.map((row) => row.seasonId))],
+    season_state_text: [...new Set(data.seasonStateTexts.map((row) => row.seasonId))],
+    season_region_contact: [...new Set(data.seasonContacts.map((row) => row.seasonId))],
   };
 }
 
@@ -184,13 +200,20 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['person_contact', personContact],
       ['notification_pref', notificationPref],
     ] as const;
+    // The rows of a region or of a season are the seed's when the region or the season is.
+    const owned = [
+      ['region', region, region.id, ids.region],
+      ['country_region', countryRegion, countryRegion.regionId, ids.region],
+      ['season_cost', seasonCost, seasonCost.seasonId, ids.season],
+      ['season_state_text', seasonStateText, seasonStateText.seasonId, ids.season],
+      ['season_region_contact', seasonRegionContact, seasonRegionContact.seasonId, ids.season],
+    ] as const;
     const checks = [
-      ...tables.map(([name, table]) => [name, table, table.id] as const),
-      ...personal.map(([name, table]) => [name, table, table.personId] as const),
+      ...tables.map(([name, table]) => [name, table, table.id, ids[name]] as const),
+      ...personal.map(([name, table]) => [name, table, table.personId, ids.person] as const),
+      ...owned,
     ];
-    for (const [name, table, column] of checks) {
-      const kept =
-        name === 'person_contact' || name === 'notification_pref' ? ids.person : ids[name];
+    for (const [name, table, column, kept] of checks) {
       const [row] = await db.select({ rows: count() }).from(table).where(notInArray(column, kept));
       const foreign = row?.rows ?? 0;
       if (foreign > 0) {
@@ -238,6 +261,11 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       page_revision: 0,
       person_contact: 0,
       notification_pref: 0,
+      region: 0,
+      country_region: 0,
+      season_cost: 0,
+      season_state_text: 0,
+      season_region_contact: 0,
     };
     if (data.people.length > 0) {
       const written = await db
@@ -296,6 +324,49 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: [notificationPref.personId, notificationPref.kind] })
         .returning({ id: notificationPref.personId });
       inserted.notification_pref = written.length;
+    }
+    // Regions before the rows that name them; the season is written above.
+    if (data.regions.length > 0) {
+      const written = await db
+        .insert(region)
+        .values([...data.regions])
+        .onConflictDoNothing({ target: region.id })
+        .returning({ id: region.id });
+      inserted.region = written.length;
+    }
+    if (data.countryRegions.length > 0) {
+      const written = await db
+        .insert(countryRegion)
+        .values([...data.countryRegions])
+        .onConflictDoNothing({ target: countryRegion.country })
+        .returning({ id: countryRegion.country });
+      inserted.country_region = written.length;
+    }
+    if (data.seasonCosts.length > 0) {
+      const written = await db
+        .insert(seasonCost)
+        .values([...data.seasonCosts])
+        .onConflictDoNothing({ target: [seasonCost.seasonId, seasonCost.regionId] })
+        .returning({ id: seasonCost.seasonId });
+      inserted.season_cost = written.length;
+    }
+    if (data.seasonStateTexts.length > 0) {
+      const written = await db
+        .insert(seasonStateText)
+        .values([...data.seasonStateTexts])
+        .onConflictDoNothing({ target: [seasonStateText.seasonId, seasonStateText.state] })
+        .returning({ id: seasonStateText.seasonId });
+      inserted.season_state_text = written.length;
+    }
+    if (data.seasonContacts.length > 0) {
+      const written = await db
+        .insert(seasonRegionContact)
+        .values([...data.seasonContacts])
+        .onConflictDoNothing({
+          target: [seasonRegionContact.seasonId, seasonRegionContact.regionId],
+        })
+        .returning({ id: seasonRegionContact.seasonId });
+      inserted.season_region_contact = written.length;
     }
 
     await client.query('commit');

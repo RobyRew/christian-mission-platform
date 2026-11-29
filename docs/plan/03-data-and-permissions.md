@@ -33,6 +33,9 @@ Key columns and constraints only.
 - `season_cost` — season, region, amount, currency, note. `season_region_contact` — season, region, person.
 - `season_transition` — from, to, who, when, automatic or manual.
 - `region` — configurable list; `country_region` — ISO country → region.
+- `season_state_text` — season, public state, headline and sentence per language: the words the home page
+  shows of a season in each state (docs/slices/P1-01.md, decision 11). The season also holds its start hour,
+  whether it advances by itself, a version every write raises, and its hero picture.
 - `location` — catalogue; `team` — season × location, expected children, age groups (JSON), album link.
 - `team_member` — team, person, function (leader, assistant leader, teacher, helper, other). Unique (team,
   person).

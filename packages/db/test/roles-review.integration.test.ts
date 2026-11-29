@@ -570,6 +570,8 @@ describe('the rights on assignments', () => {
       'INSERT granted_by',
       'INSERT person_id',
       'INSERT reason',
+      // docs/slices/P1-01.md: the region scope.
+      'INSERT region_id',
       'INSERT role',
       'INSERT scope_type',
       'INSERT season_id',

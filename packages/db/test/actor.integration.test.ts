@@ -177,6 +177,31 @@ describe.each([
     ]);
   });
 
+  // docs/slices/P1-01.md, decision 4: a role held in a region.
+  test('gives a role held in a region its region as its scope', async () => {
+    const regional = await withClient(database.urls.admin, async (client) => {
+      const person = await client.query<{ id: string }>(
+        `insert into person (given_name, family_name, source) values ('Reza', 'Example', 'staff') returning id`,
+      );
+      // This test runs once for each role that reads an actor: each run has a region of its own.
+      const region = await client.query<{ id: string }>(
+        `insert into region (key, name) values ($1, '{"en":"North"}') returning id`,
+        [`test-${randomUUID().slice(0, 8)}`],
+      );
+      const personId = person.rows[0]?.id ?? '';
+      const regionId = region.rows[0]?.id ?? '';
+      await client.query(
+        `insert into role_assignment (person_id, role, scope_type, region_id) values ($1, 'regional_coordinator', 'region', $2)`,
+        [personId, regionId],
+      );
+      return { personId, regionId };
+    });
+    const actor = await actorOf(regional.personId);
+    expect(actor?.assignments.map((each) => [each.role, each.scope])).toEqual([
+      ['regional_coordinator', { type: 'region', id: regional.regionId }],
+    ]);
+  });
+
   test('gives nothing for a row that is revoked, ended, not yet begun or inactive', async () => {
     const actor = await actorOf(mixed);
     expect(actor?.assignments.map((each) => each.role)).toEqual(['treasurer']);

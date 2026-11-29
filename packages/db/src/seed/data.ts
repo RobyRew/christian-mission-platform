@@ -12,11 +12,16 @@
  * The organisation's name is not here: it is the setting ORG_NAME of the services (P-61).
  */
 import {
+  type countryRegion,
   type notificationPref,
   type person,
   type personContact,
+  type region,
   type roleAssignment,
   type season,
+  type seasonCost,
+  type seasonRegionContact,
+  type seasonStateText,
 } from '../schema.ts';
 import { SEED_PAGES, type SeedPage, type SeedPageRevision, seedPageRevisions } from './pages.ts';
 
@@ -27,6 +32,11 @@ export type SeedSeason = typeof season.$inferInsert & { id: string };
 export type SeedAssignment = typeof roleAssignment.$inferInsert & { id: string };
 export type SeedContact = typeof personContact.$inferInsert;
 export type SeedNotificationPref = typeof notificationPref.$inferInsert;
+export type SeedRegion = typeof region.$inferInsert & { id: string };
+export type SeedCountryRegion = typeof countryRegion.$inferInsert;
+export type SeedSeasonCost = typeof seasonCost.$inferInsert;
+export type SeedSeasonStateText = typeof seasonStateText.$inferInsert;
+export type SeedSeasonContact = typeof seasonRegionContact.$inferInsert;
 
 export interface SeedData {
   people: readonly SeedPerson[];
@@ -36,6 +46,11 @@ export interface SeedData {
   pageRevisions: readonly SeedPageRevision[];
   contacts: readonly SeedContact[];
   notificationPrefs: readonly SeedNotificationPref[];
+  regions: readonly SeedRegion[];
+  countryRegions: readonly SeedCountryRegion[];
+  seasonCosts: readonly SeedSeasonCost[];
+  seasonStateTexts: readonly SeedSeasonStateText[];
+  seasonContacts: readonly SeedSeasonContact[];
 }
 
 const ANA = '5eed0001-0000-4000-8000-000000000001';
@@ -224,6 +239,62 @@ export const SEED_NOTIFICATION_PREFS: readonly SeedNotificationPref[] = [
   { personId: MARA, kind: 'contact_alert', enabled: false },
 ];
 
+const EAST = '5eed0006-0000-4000-8000-000000000001';
+const WEST = '5eed0006-0000-4000-8000-000000000002';
+const AMERICAS = '5eed0006-0000-4000-8000-000000000003';
+
+/**
+ * Three invented regions (docs/slices/P1-01.md, decision 4), each with the countries of the seed's people;
+ * the organisation's own regions are its to enter (P1-15).
+ */
+export const SEED_REGIONS: readonly SeedRegion[] = [
+  { id: EAST, key: 'east', name: { en: 'East', ro: 'Est', es: 'Este' }, position: 0 },
+  { id: WEST, key: 'west', name: { en: 'West', ro: 'Vest', es: 'Oeste' }, position: 1 },
+  { id: AMERICAS, key: 'americas', name: { en: 'Americas', ro: 'Americi' }, position: 2 },
+];
+
+export const SEED_COUNTRY_REGIONS: readonly SeedCountryRegion[] = [
+  { country: 'RO', regionId: EAST },
+  { country: 'MD', regionId: EAST },
+  { country: 'ES', regionId: WEST },
+  { country: 'US', regionId: AMERICAS },
+  { country: 'CA', regionId: AMERICAS },
+];
+
+/** The season's cost in each region: two amounts and a voluntary contribution (decision 5). */
+export const SEED_SEASON_COSTS: readonly SeedSeasonCost[] = [
+  {
+    seasonId: SUMMER_CAMPS,
+    regionId: EAST,
+    note: { en: 'A voluntary contribution', ro: 'O contribuție benevolă' },
+  },
+  { seasonId: SUMMER_CAMPS, regionId: WEST, amountMinor: 10000, currency: 'EUR' },
+  { seasonId: SUMMER_CAMPS, regionId: AMERICAS, amountMinor: 30000, currency: 'USD' },
+];
+
+/**
+ * The words of the season's present state, in English with Romanian, and of its thanks, in English only, so
+ * that the readiness check has warnings to show (decision 11).
+ */
+export const SEED_SEASON_STATE_TEXTS: readonly SeedSeasonStateText[] = [
+  {
+    seasonId: SUMMER_CAMPS,
+    state: 'registration_open',
+    headline: { en: 'Applications are open', ro: 'Înscrierile sunt deschise' },
+    sentence: { en: 'Join a team for ten days of summer camps.' },
+  },
+  {
+    seasonId: SUMMER_CAMPS,
+    state: 'thanks',
+    headline: { en: 'Thank you for this summer' },
+  },
+];
+
+/** Sam, the season's Coordinator, is its contact for the East (decision 6, P-64). */
+export const SEED_SEASON_CONTACTS: readonly SeedSeasonContact[] = [
+  { seasonId: SUMMER_CAMPS, regionId: EAST, personId: SAM },
+];
+
 export const SEED_DATA: SeedData = {
   people: SEED_PEOPLE,
   seasons: SEED_SEASONS,
@@ -232,4 +303,9 @@ export const SEED_DATA: SeedData = {
   pageRevisions: SEED_PAGE_REVISIONS,
   contacts: SEED_CONTACTS,
   notificationPrefs: SEED_NOTIFICATION_PREFS,
+  regions: SEED_REGIONS,
+  countryRegions: SEED_COUNTRY_REGIONS,
+  seasonCosts: SEED_SEASON_COSTS,
+  seasonStateTexts: SEED_SEASON_STATE_TEXTS,
+  seasonContacts: SEED_SEASON_CONTACTS,
 };

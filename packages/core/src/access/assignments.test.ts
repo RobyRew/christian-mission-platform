@@ -75,8 +75,8 @@ describe('constants', () => {
     expect(GRANT_PERMISSION).toBe('roles.assign');
   });
 
-  test('the scopes that can be stored are the organisation and a season', () => {
-    expect([...STORED_SCOPE_TYPES]).toEqual(['org', 'season']);
+  test('the scopes that can be stored are the organisation, a season and a region', () => {
+    expect([...STORED_SCOPE_TYPES]).toEqual(['org', 'season', 'region']);
   });
 });
 
@@ -293,10 +293,11 @@ describe('checkGrant', () => {
     );
   });
 
-  test('a region scope is refused with scope-not-stored for a granter who may grant it', () => {
+  // Changed by P1-01 (decision 4): a region's assignment is stored.
+  test('a region scope is allowed for a granter who may grant it', () => {
     expect(
       checkGrant(sysadmin, request({ role: 'regional_coordinator', scope: IN_REGION_A }), [], NOW),
-    ).toEqual(refused('scope-not-stored'));
+    ).toEqual(allowed);
   });
 
   // Changed after the review: no granted role is held in a team, so the table of who can grant what
@@ -341,7 +342,8 @@ describe('checkGrant', () => {
     expect(checkGrant(sysadmin, request({ endsAt: UNREADABLE }), [], NOW)).toEqual(refused('end'));
   });
 
-  test('an end in the past on a region scope gives scope-not-stored first', () => {
+  // Changed by P1-01 (decision 4): a region is stored, so the end is what is refused.
+  test('an end in the past on a region scope is refused with end', () => {
     expect(
       checkGrant(
         sysadmin,
@@ -349,7 +351,14 @@ describe('checkGrant', () => {
         [],
         NOW,
       ),
-    ).toEqual(refused('scope-not-stored'));
+    ).toEqual(refused('end'));
+  });
+
+  test('a standing assignment of the same role and region is refused with already-held', () => {
+    const regional = { role: 'regional_coordinator', scope: IN_REGION_A };
+    expect(checkGrant(sysadmin, request(regional), [row(regional)], NOW)).toEqual(
+      refused('already-held'),
+    );
   });
 
   test('a standing assignment of the same role and scope is refused with already-held', () => {

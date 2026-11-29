@@ -29,6 +29,11 @@ const COUNTS = {
   page_revision: 2,
   person_contact: 8,
   notification_pref: 1,
+  region: 3,
+  country_region: 5,
+  season_cost: 3,
+  season_state_text: 2,
+  season_region_contact: 1,
 };
 const NONE = {
   person: 0,
@@ -38,6 +43,11 @@ const NONE = {
   page_revision: 0,
   person_contact: 0,
   notification_pref: 0,
+  region: 0,
+  country_region: 0,
+  season_cost: 0,
+  season_state_text: 0,
+  season_region_contact: 0,
 };
 
 async function on<T>(url: string, work: (client: pg.Client) => Promise<T>): Promise<T> {
@@ -72,7 +82,12 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from page) as page,
               (select count(*) from page_revision) as page_revision,
               (select count(*) from person_contact) as person_contact,
-              (select count(*) from notification_pref) as notification_pref`,
+              (select count(*) from notification_pref) as notification_pref,
+              (select count(*) from region) as region,
+              (select count(*) from country_region) as country_region,
+              (select count(*) from season_cost) as season_cost,
+              (select count(*) from season_state_text) as season_state_text,
+              (select count(*) from season_region_contact) as season_region_contact`,
     );
     const row = found.rows[0];
     return {
@@ -83,6 +98,11 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       page_revision: Number(row?.page_revision),
       person_contact: Number(row?.person_contact),
       notification_pref: Number(row?.notification_pref),
+      region: Number(row?.region),
+      country_region: Number(row?.country_region),
+      season_cost: Number(row?.season_cost),
+      season_state_text: Number(row?.season_state_text),
+      season_region_contact: Number(row?.season_region_contact),
     };
   });
 }
@@ -139,6 +159,11 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'page_revision',
       'person_contact',
       'notification_pref',
+      'region',
+      'country_region',
+      'season_cost',
+      'season_state_text',
+      'season_region_contact',
     ]) {
       const found = await client.query<{ row: string }>(
         // In the order of the whole row: the rows of a person have no id of their own.
@@ -281,7 +306,7 @@ describe('the seed of a database marked development', () => {
         expect(again.inserted).toEqual(NONE);
         expect(again.environment).toBe('development');
         expect(await everything(database)).toEqual(before);
-        expect(before).toHaveLength(26);
+        expect(before).toHaveLength(40);
       });
     },
     LONG_TIMEOUT,
@@ -828,6 +853,11 @@ describe('a seed that fails', () => {
           pageRevisions: [],
           contacts: [],
           notificationPrefs: [],
+          regions: [],
+          countryRegions: [],
+          seasonCosts: [],
+          seasonStateTexts: [],
+          seasonContacts: [],
         };
 
         const error = await failureOf(seed({ adminUrl: database.urls.admin, data }));
@@ -867,6 +897,11 @@ describe('a seed that fails', () => {
           pageRevisions: [],
           contacts: [],
           notificationPrefs: [],
+          regions: [],
+          countryRegions: [],
+          seasonCosts: [],
+          seasonStateTexts: [],
+          seasonContacts: [],
         };
 
         const error = await failureOf(seed({ adminUrl: address, data }));
@@ -915,6 +950,8 @@ describe('two seeds at the same moment', () => {
         expect(one.inserted.page_revision + two.inserted.page_revision).toBe(2);
         expect(one.inserted.person_contact + two.inserted.person_contact).toBe(8);
         expect(one.inserted.notification_pref + two.inserted.notification_pref).toBe(1);
+        expect(one.inserted.region + two.inserted.region).toBe(3);
+        expect(one.inserted.season_cost + two.inserted.season_cost).toBe(3);
         expect(await counts(database)).toEqual(COUNTS);
         const rows = await rowsOf(database);
         expect(rows.people).toEqual(expectedPeople);

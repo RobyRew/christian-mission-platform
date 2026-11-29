@@ -82,6 +82,11 @@ describe('the ids of the seed', () => {
       page_revision: SEED_PAGE_REVISIONS.map((row) => row.id),
       person_contact: SEED_PEOPLE.map((row) => row.id),
       notification_pref: [first(SEED_PEOPLE.filter((row) => row.givenName === 'Mara')).id],
+      region: SEED_DATA.regions.map((row) => row.id),
+      country_region: [...new Set(SEED_DATA.countryRegions.map((row) => row.regionId))],
+      season_cost: [first(SEED_SEASONS).id],
+      season_state_text: [first(SEED_SEASONS).id],
+      season_region_contact: [first(SEED_SEASONS).id],
     });
     expect(SEED_DATA.people).toBe(SEED_PEOPLE);
     expect(SEED_DATA.seasons).toBe(SEED_SEASONS);
@@ -99,6 +104,11 @@ describe('the ids of the seed', () => {
       pageRevisions: [{ ...first(SEED_PAGE_REVISIONS) }],
       contacts: [],
       notificationPrefs: [],
+      regions: [],
+      countryRegions: [],
+      seasonCosts: [],
+      seasonStateTexts: [],
+      seasonContacts: [],
     };
 
     expect(seedIds(data)).toEqual({
@@ -109,6 +119,11 @@ describe('the ids of the seed', () => {
       page_revision: [first(SEED_PAGE_REVISIONS).id],
       person_contact: [],
       notification_pref: [],
+      region: [],
+      country_region: [],
+      season_cost: [],
+      season_state_text: [],
+      season_region_contact: [],
     });
   });
 });

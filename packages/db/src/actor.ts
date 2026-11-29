@@ -38,6 +38,7 @@ interface AssignmentRecord {
   role: string;
   scope_type: string;
   season_id: string | null;
+  region_id: string | null;
   starts_at: Date;
   ends_at: Date | null;
   revoked_at: Date | null;
@@ -48,7 +49,8 @@ function assignmentOf(row: AssignmentRecord): AssignmentRow {
   return {
     role: row.role,
     scopeType: row.scope_type,
-    scopeId: row.season_id,
+    // The id of the scope's own column: a season's or a region's (docs/slices/P1-01.md, decision 4).
+    scopeId: row.scope_type === 'region' ? row.region_id : row.season_id,
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     revokedAt: row.revoked_at,
@@ -77,7 +79,8 @@ export async function readActor(
 
   const assignments = rowsOf<AssignmentRecord>(
     await client.query(
-      `select role, scope_type, season_id::text as season_id, starts_at, ends_at, revoked_at, active
+      `select role, scope_type, season_id::text as season_id, region_id::text as region_id, starts_at,
+              ends_at, revoked_at, active
        from role_assignment
        where person_id = $1`,
       [id],

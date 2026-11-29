@@ -3,6 +3,7 @@
  * (docs/plan/02-architecture.md §2). The migrations create the tables; a test compares the two
  * (docs/slices/P0-02a.md).
  */
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
@@ -63,6 +64,30 @@ export const season = pgTable('season', {
   trainingHour: time('training_hour'),
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
+  /** The hour of the start day; null means 10:00 in the season's zone (docs/slices/P1-01.md, decision 3). */
+  startHour: time('start_hour'),
+  autoAdvance: boolean('auto_advance').notNull().default(true),
+  /** Raised by one by every write: what an editor saves against. */
+  version: integer('version').notNull().default(1),
+  heroAssetId: uuid('hero_asset_id').references((): AnyPgColumn => mediaAsset.id),
+  heroAlt: jsonb('hero_alt').$type<Record<string, string>>(),
+});
+
+/** A region (03 §2): a configurable list, with the countries that belong to each. */
+export const region = pgTable('region', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  key: text('key').notNull().unique(),
+  name: jsonb('name').$type<Record<string, string>>().notNull(),
+  position: smallint('position').notNull().default(0),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** The region of each country, by its ISO code. */
+export const countryRegion = pgTable('country_region', {
+  country: text('country').primaryKey(),
+  regionId: uuid('region_id')
+    .notNull()
+    .references(() => region.id),
 });
 
 /**
@@ -124,6 +149,7 @@ export const roleAssignment = pgTable('role_assignment', {
   role: text('role').notNull(),
   scopeType: text('scope_type').notNull(),
   seasonId: uuid('season_id').references(() => season.id),
+  regionId: uuid('region_id').references(() => region.id),
   startsAt: instant('starts_at').notNull().defaultNow(),
   endsAt: instant('ends_at'),
   grantedBy: uuid('granted_by').references(() => person.id),
@@ -425,6 +451,71 @@ export const notificationState = pgTable(
   (table) => [primaryKey({ columns: [table.personId, table.kind] })],
 );
 
+/** The history of a season's states, written by a trigger alone (docs/slices/P1-01.md, decision 9). */
+export const seasonTransition = pgTable('season_transition', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  fromState: text('from_state').notNull(),
+  toState: text('to_state').notNull(),
+  actorPerson: uuid('actor_person').references(() => person.id),
+  actorSystem: text('actor_system'),
+  automatic: boolean('automatic').generatedAlwaysAs(sql`actor_system is not null`),
+  occurredAt: instant('occurred_at').notNull().defaultNow(),
+});
+
+/** A season's cost for a region: an amount in minor units with its currency, a note, or both (decision 5). */
+export const seasonCost = pgTable(
+  'season_cost',
+  {
+    seasonId: uuid('season_id')
+      .notNull()
+      .references(() => season.id),
+    regionId: uuid('region_id')
+      .notNull()
+      .references(() => region.id),
+    amountMinor: bigint('amount_minor', { mode: 'number' }),
+    currency: text('currency'),
+    note: jsonb('note').$type<Record<string, string>>(),
+    updatedAt: instant('updated_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.seasonId, table.regionId] })],
+);
+
+/** The contact person of a season for a region (decision 6). */
+export const seasonRegionContact = pgTable(
+  'season_region_contact',
+  {
+    seasonId: uuid('season_id')
+      .notNull()
+      .references(() => season.id),
+    regionId: uuid('region_id')
+      .notNull()
+      .references(() => region.id),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id),
+    updatedAt: instant('updated_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.seasonId, table.regionId] })],
+);
+
+/** The words of a season's public state (decision 11). */
+export const seasonStateText = pgTable(
+  'season_state_text',
+  {
+    seasonId: uuid('season_id')
+      .notNull()
+      .references(() => season.id),
+    state: text('state').notNull(),
+    headline: jsonb('headline').$type<Record<string, string>>().notNull(),
+    sentence: jsonb('sentence').$type<Record<string, string>>(),
+    updatedAt: instant('updated_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.seasonId, table.state] })],
+);
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -451,4 +542,10 @@ export const TABLES = {
   notification_pref: notificationPref,
   person_contact: personContact,
   notification_state: notificationState,
+  region,
+  country_region: countryRegion,
+  season_transition: seasonTransition,
+  season_cost: seasonCost,
+  season_region_contact: seasonRegionContact,
+  season_state_text: seasonStateText,
 } as const;
