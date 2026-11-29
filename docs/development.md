@@ -796,7 +796,9 @@ For `web` and `app` that entry is the server that wraps the adapter's handler (s
 by a second step of `npm run build` beside the framework's own output. Each answers `GET /healthz` once it
 has an HTTP listener _(P-21)_.
 
-The builds bundle every package they import (`ssr.noExternal` in the Vite settings), so
+The builds bundle every package they import (`ssr.noExternal` in the Vite settings; for `web` and `app`
+asked of a build alone, by an integration in `astro.config.ts`, since their development server loads a
+package from `node_modules` as it is and fails on a CommonJS package taken into its module graph), so
 `infra/docker/service.Dockerfile` copies a service's `package.json` and `dist` into the image, and the
 images of `web` and `app` hold no package beside them _(P-23)_. A package that cannot be bundled, such as one
 with a native binary, is named as external in that service's Vite settings and copied into the image out of

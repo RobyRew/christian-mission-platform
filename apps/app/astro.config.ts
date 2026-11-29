@@ -21,7 +21,18 @@ export default defineConfig({
   },
   // No page is written in Markdown, and the highlighter the framework would use writes `style` attributes.
   markdown: { syntaxHighlight: false },
-  // The server build carries every package it imports, so the image needs no node_modules at run time.
-  vite: { ssr: { noExternal: true } },
+  // The server build carries every package it imports, so the image needs no node_modules at run time. It
+  // is asked of the build alone: the development server loads a package from node_modules as it is, and a
+  // CommonJS package taken into its module graph fails there ("require is not defined").
+  integrations: [
+    {
+      name: 'bundle-on-build',
+      hooks: {
+        'astro:config:setup': ({ command, updateConfig }) => {
+          if (command === 'build') updateConfig({ vite: { ssr: { noExternal: true } } });
+        },
+      },
+    },
+  ],
   server: { port: 4322 },
 });
