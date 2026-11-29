@@ -233,6 +233,11 @@ test.describe('how the button looks beside its neighbours', () => {
       .getByRole('dialog', { name: 'Menu' })
       .getByRole('navigation')
       .getByRole('link', { name: 'Mission', exact: true });
+    // The sheet moves as it opens; measured before it stops, a row read a fraction of a pixel off
+    // (56.00006 against 56, seen once on 2026-11-29).
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.playState !== 'running'),
+    );
 
     expect(await look(button)).toEqual(await look(row));
   });
