@@ -249,9 +249,15 @@ describe('the seed of a database marked development', () => {
       await marked('development', async (database) => {
         await seed({ adminUrl: database.urls.admin });
         const gone = first(SEED_ASSIGNMENTS.filter((row) => row.role === 'director'));
-        await on(database.urls.admin, (client) =>
-          client.query('delete from role_assignment where id = $1', [gone.id]),
-        );
+        // An assignment is never deleted (docs/slices/P1-02.md): for a row to be gone, the guard of the
+        // table is taken off for the one statement, as only its owner or a superuser can.
+        await on(database.urls.admin, async (client) => {
+          await client.query('alter table role_assignment disable trigger role_assignment_guard');
+          await client.query('delete from role_assignment where id = $1', [gone.id]);
+          await client.query(
+            'alter table role_assignment enable always trigger role_assignment_guard',
+          );
+        });
         expect((await counts(database))['role_assignment']).toBe(3);
 
         const result = await seed({ adminUrl: database.urls.admin });

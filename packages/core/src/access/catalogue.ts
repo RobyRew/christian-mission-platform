@@ -95,6 +95,10 @@ export const PERMISSIONS = {
   },
   'portal.team': { row: 32, does: "Open a team's page and its tasks." },
   'chat.use': { row: 33, does: "Use a season's chat." },
+  'roles.assign': {
+    row: 34,
+    does: 'Grant, change the end of and revoke a role in a scope, and see the assignments there.',
+  },
 } as const satisfies Record<string, PermissionEntry>;
 
 export type PermissionKey = keyof typeof PERMISSIONS;

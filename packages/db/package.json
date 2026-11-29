@@ -21,6 +21,7 @@
     "./queue": "./src/queue.ts",
     "./rate-counter": "./src/rate-counter.ts",
     "./records": "./src/records.ts",
+    "./roles": "./src/roles.ts",
     "./schema": "./src/schema.ts",
     "./secure": "./src/secure.ts",
     "./seed": "./src/seed/seed.ts",

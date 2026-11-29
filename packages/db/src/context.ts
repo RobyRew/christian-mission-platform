@@ -30,6 +30,12 @@ export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];
 export interface ActorContext {
   /** The acting person's id. */
   person: string;
+  /**
+   * The permission the context was made for (docs/slices/P1-02.md, decision 22); none for a context in
+   * which a person reads or changes what is their own. A policy over the rows of a season, a region or a
+   * team asks for it beside the place (`ctx_for`).
+   */
+  purpose?: string | undefined;
   /** The keys of the permissions the actor holds for the whole organisation. */
   permissions: readonly string[];
   /** The ids of the regions, seasons and teams the actor may act in. */
@@ -101,6 +107,7 @@ const MOST_ITEMS = 2000;
 const SETTINGS = [
   'platform.person',
   'platform.system',
+  'platform.purpose',
   'platform.permissions',
   'platform.regions',
   'platform.seasons',
@@ -151,6 +158,11 @@ function settingsOf(context: Context): Record<Setting, string> {
     }
   }
   settings['platform.person'] = uuid(actor.person, 'person');
+  const purpose = actor.purpose ?? '';
+  if (purpose !== '' && !PERMISSION_KEY.test(purpose)) {
+    throw new ContextError('The permission a context was made for is not a permission key');
+  }
+  settings['platform.purpose'] = purpose;
   settings['platform.permissions'] = actor.permissions.join(',');
   settings['platform.regions'] = uuids(actor.regions, 'region');
   settings['platform.seasons'] = uuids(actor.seasons, 'season');

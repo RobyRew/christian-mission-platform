@@ -197,6 +197,12 @@ export function actorFrom(input: {
  */
 export interface AccessContext {
   person: string;
+  /**
+   * The permission this context was made for; empty for a context in which a person reads or changes what
+   * is their own. A policy over the rows of a season, a region or a team asks for it beside the place, so
+   * that a context made for one permission opens no row of another in the same place.
+   */
+  purpose: string;
   /** The permission, when the actor holds it for the whole organisation. */
   permissions: string[];
   regions: string[];
@@ -211,8 +217,8 @@ export interface AccessContext {
   reason?: string;
 }
 
-function emptyContext(person: string, conditions: string[]): AccessContext {
-  return { person, permissions: [], regions: [], seasons: [], teams: [], conditions };
+function emptyContext(person: string, purpose: string, conditions: string[]): AccessContext {
+  return { person, purpose, permissions: [], regions: [], seasons: [], teams: [], conditions };
 }
 
 /**
@@ -241,7 +247,7 @@ export function contextsFor(
     if (needsReason && reason === undefined) continue;
     const conditions = way.conditions.filter((condition) => condition !== 'reason').sort();
     const key = conditions.join(',');
-    const context = contexts.get(key) ?? emptyContext(actor.person, conditions);
+    const context = contexts.get(key) ?? emptyContext(actor.person, permission, conditions);
     contexts.set(key, context);
     if (needsReason && reason !== undefined) context.reason = reason;
     const { scope } = way;
@@ -278,7 +284,7 @@ export function plainContext(
   options: { reason?: string | undefined } = {},
 ): AccessContext {
   const [first] = contextsFor(actor, permission, options);
-  return first?.conditions.length === 0 ? first : emptyContext(actor.person, []);
+  return first?.conditions.length === 0 ? first : emptyContext(actor.person, permission, []);
 }
 
 /**
@@ -286,5 +292,5 @@ export function plainContext(
  * takes whoever has a person: an actor, or a route that knows the person of its session and no more.
  */
 export function ownContext(actor: { person: string }): AccessContext {
-  return emptyContext(actor.person, []);
+  return emptyContext(actor.person, '', []);
 }

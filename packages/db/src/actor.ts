@@ -57,6 +57,76 @@ function assignmentOf(row: AssignmentRecord): AssignmentRow {
 }
 
 /**
+ * The actor a person is at the moment of the transaction `client` is in, read on that connection, or
+ * nothing for an id with no person. The transaction's context has to name the person, as their own context
+ * does and as every context made for a permission of theirs does: the person's own policies answer it. A
+ * change that depends on what its actor holds reads the actor this way inside its own transaction, after
+ * its lock, so that a role revoked a moment before no longer counts (docs/slices/P1-02.md, "After the
+ * review").
+ */
+export async function readActor(
+  client: Queryable,
+  id: string,
+  options: { secondFactor: boolean },
+): Promise<Actor | undefined> {
+  // The moment the assignments are compared with is the one their `starts_at` came from.
+  const [here] = rowsOf<{ now: Date }>(
+    await client.query('select now() as now from person where id = $1', [id]),
+  );
+  if (here === undefined) return undefined;
+
+  const assignments = rowsOf<AssignmentRecord>(
+    await client.query(
+      `select role, scope_type, season_id::text as season_id, starts_at, ends_at, revoked_at, active
+       from role_assignment
+       where person_id = $1`,
+      [id],
+    ),
+  );
+  const names = [...new Set(assignments.map((row) => row.role))];
+  const roles = new Map<string, RoleRecord>();
+  if (names.length > 0) {
+    const known = rowsOf<{ key: string; staff: boolean }>(
+      await client.query('select key, staff from role where key = any($1::text[])', [names]),
+    );
+    const given = rowsOf<{
+      role: string;
+      permission: string;
+      conditions: string[];
+      reach: string;
+    }>(
+      await client.query(
+        `select role, permission, conditions, reach
+         from role_permission
+         where role = any($1::text[])`,
+        [names],
+      ),
+    );
+    for (const role of known) {
+      roles.set(role.key, {
+        staff: role.staff,
+        // As the tables hold them: `actorFrom` leaves out a grant whose condition or reach it does not
+        // know.
+        grants: given
+          .filter((row) => row.role === role.key)
+          .map((row) => ({
+            permission: row.permission,
+            conditions: row.conditions as HeldGrant['conditions'],
+            reach: row.reach as HeldGrant['reach'],
+          })),
+      });
+    }
+  }
+  return actorFrom({
+    person: id,
+    secondFactor: options.secondFactor,
+    assignments: assignments.map(assignmentOf),
+    roles,
+    now: here.now,
+  });
+}
+
+/**
  * The actor a person is now, or nothing for a text that is no id and for an id with no person. Read in one
  * transaction under a context that names the person and nothing more, which the person's own policies
  * answer: the moment of the database, the person's assignments, and what the roles those name are and
@@ -73,62 +143,6 @@ export async function loadActor(
   return withContext<Actor | undefined, Queryable>(
     target,
     { actor: ownContext({ person: id }) },
-    async (client) => {
-      // The moment the assignments are compared with is the one their `starts_at` came from.
-      const [here] = rowsOf<{ now: Date }>(
-        await client.query('select now() as now from person where id = $1', [id]),
-      );
-      if (here === undefined) return undefined;
-
-      const assignments = rowsOf<AssignmentRecord>(
-        await client.query(
-          `select role, scope_type, season_id::text as season_id, starts_at, ends_at, revoked_at, active
-           from role_assignment
-           where person_id = $1`,
-          [id],
-        ),
-      );
-      const names = [...new Set(assignments.map((row) => row.role))];
-      const roles = new Map<string, RoleRecord>();
-      if (names.length > 0) {
-        const known = rowsOf<{ key: string; staff: boolean }>(
-          await client.query('select key, staff from role where key = any($1::text[])', [names]),
-        );
-        const given = rowsOf<{
-          role: string;
-          permission: string;
-          conditions: string[];
-          reach: string;
-        }>(
-          await client.query(
-            `select role, permission, conditions, reach
-             from role_permission
-             where role = any($1::text[])`,
-            [names],
-          ),
-        );
-        for (const role of known) {
-          roles.set(role.key, {
-            staff: role.staff,
-            // As the tables hold them: `actorFrom` leaves out a grant whose condition or reach it does
-            // not know.
-            grants: given
-              .filter((row) => row.role === role.key)
-              .map((row) => ({
-                permission: row.permission,
-                conditions: row.conditions as HeldGrant['conditions'],
-                reach: row.reach as HeldGrant['reach'],
-              })),
-          });
-        }
-      }
-      return actorFrom({
-        person: id,
-        secondFactor: options.secondFactor,
-        assignments: assignments.map(assignmentOf),
-        roles,
-        now: here.now,
-      });
-    },
+    (client) => readActor(client, id, options),
   );
 }

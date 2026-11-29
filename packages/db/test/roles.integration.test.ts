@@ -246,7 +246,9 @@ describe('roles and rights', () => {
       );
       expect(functions.map((row) => row.proname)).toContain('ctx_person');
       for (const { proname } of functions) {
-        const call = proname === 'ctx_has' ? `public.${proname}('x')` : `public.${proname}()`;
+        const call = ['ctx_has', 'ctx_for'].includes(proname)
+          ? `public.${proname}('x')`
+          : `public.${proname}()`;
         expect(await refusal(web, `SELECT ${call}`), proname).toBe(INSUFFICIENT_PRIVILEGE);
         // The same call as app_rw is the control: the refusal is about the role.
         expect(await rows(database.urls.app, `SELECT ${call}`), proname).toHaveLength(1);

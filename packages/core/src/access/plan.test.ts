@@ -173,8 +173,8 @@ describe('the matrix against the plan (03 §5)', () => {
     ]);
   });
 
-  test('has the 33 rows of the table, numbered in its order, with its words', () => {
-    expect(rows).toHaveLength(33);
+  test('has the 34 rows of the table, numbered in its order, with its words', () => {
+    expect(rows).toHaveLength(34);
     expect(MATRIX.map((row) => row.n)).toEqual(rows.map((_, index) => index + 1));
     expect(MATRIX.map((row) => row.action)).toEqual(rows.map((cells) => cells[0]));
   });
@@ -196,7 +196,7 @@ describe('the matrix against the plan (03 §5)', () => {
     }
 
     expect(fromCode).toEqual(fromPlan);
-    expect(fromPlan).toHaveLength(33 * 11);
+    expect(fromPlan).toHaveLength(34 * 11);
   });
 
   test('reads a cell of the plan with marks the plan uses and no other', () => {

@@ -240,6 +240,9 @@ describe('a role assignment', () => {
   const assign = `insert into role_assignment (person_id, role, scope_type, season_id) values ($1, $2, $3, $4)`;
   const FOREIGN_KEY = '23503';
   const FITS = { code: FOREIGN_KEY, constraint: 'role_assignment_role_scope_fkey' };
+  // Since docs/slices/P1-02.md what an assignment is never changes: its guard refuses a change of role or
+  // scope before the foreign key is asked.
+  const NEVER_CHANGES = { code: '23514', constraint: 'role_assignment_guard' };
 
   test(
     'is of a role that exists',
@@ -257,7 +260,7 @@ describe('a role assignment', () => {
   );
 
   test(
-    'is in a kind of scope its role is held in, when it is made and when it is changed',
+    'is in a kind of scope its role is held in when it is made, and is not changed into another',
     async () => {
       expect(
         await refusal(database.urls.admin, assign, [person, 'editor', 'season', season]),
@@ -271,14 +274,14 @@ describe('a role assignment', () => {
         await client.query(assign, [person, 'coordinator', 'org', null]);
         await client.query(assign, [person, 'missionary', 'season', season]);
       });
-      // Changed afterwards, the role still has to fit: by its role, and by the kind of its scope.
+      // Neither its role nor the kind of its scope changes afterwards, into one that fits or not.
       expect(
         await refusal(
           database.urls.admin,
           `update role_assignment set role = 'editor' where person_id = $1 and scope_type = 'season'`,
           [person],
         ),
-      ).toEqual(FITS);
+      ).toEqual(NEVER_CHANGES);
       expect(
         await refusal(
           database.urls.admin,
@@ -286,7 +289,7 @@ describe('a role assignment', () => {
             where person_id = $1 and role = 'missionary'`,
           [person],
         ),
-      ).toEqual(FITS);
+      ).toEqual(NEVER_CHANGES);
       const kept = await rows<{ role: string; scope_type: string }>(
         database.urls.admin,
         `select role, scope_type from role_assignment order by role, scope_type`,

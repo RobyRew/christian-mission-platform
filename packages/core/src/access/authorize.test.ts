@@ -52,12 +52,18 @@ function actor(assignments: Assignment[], secondFactor = true): Actor {
 
 const NOTHING = {
   person: PERSON,
+  purpose: '',
   permissions: [],
   regions: [],
   seasons: [],
   teams: [],
   conditions: [],
 };
+
+/** A context that opens nothing yet, made for a permission (docs/slices/P1-02.md, decision 22). */
+function madeFor(permission: string): typeof NOTHING {
+  return { ...NOTHING, purpose: permission };
+}
 
 describe('covers and reaches', () => {
   const everywhere: Target = { season: SEASON_A, region: REGION_A, team: TEAM_A };
@@ -403,11 +409,11 @@ describe('contextsFor', () => {
     ]);
 
     expect(contextsFor(person, 'applications.read')).toEqual([
-      { ...NOTHING, regions: [REGION_A], seasons: [SEASON_A, SEASON_B] },
-      { ...NOTHING, teams: [TEAM_A], conditions: ['assignments_published'] },
+      { ...madeFor('applications.read'), regions: [REGION_A], seasons: [SEASON_A, SEASON_B] },
+      { ...madeFor('applications.read'), teams: [TEAM_A], conditions: ['assignments_published'] },
     ]);
     expect(contextsFor(actor([holding('director', ORG)]), 'applications.read')).toEqual([
-      { ...NOTHING, permissions: ['applications.read'] },
+      { ...madeFor('applications.read'), permissions: ['applications.read'] },
     ]);
   });
 
@@ -417,17 +423,25 @@ describe('contextsFor', () => {
 
     // Both hold the inbox for the organisation; the Treasurer only the messages addressed to them.
     expect(contextsFor(director, 'inbox.manage')).toEqual([
-      { ...NOTHING, permissions: ['inbox.manage'] },
+      { ...madeFor('inbox.manage'), permissions: ['inbox.manage'] },
     ]);
     expect(contextsFor(treasurer, 'inbox.manage')).toEqual([
-      { ...NOTHING, permissions: ['inbox.manage'], conditions: ['addressed_to_actor'] },
+      {
+        ...madeFor('inbox.manage'),
+        permissions: ['inbox.manage'],
+        conditions: ['addressed_to_actor'],
+      },
     ]);
     expect(contextsFor(director, 'expenses.review')).toEqual([
-      { ...NOTHING, permissions: ['expenses.review'], conditions: ['entered_by_treasurer'] },
+      {
+        ...madeFor('expenses.review'),
+        permissions: ['expenses.review'],
+        conditions: ['entered_by_treasurer'],
+      },
     ]);
     expect(contextsFor(director, 'applications.read_medical')).toEqual([
       {
-        ...NOTHING,
+        ...madeFor('applications.read_medical'),
         permissions: ['applications.read_medical'],
         conditions: ['application_submitted', 'season_not_archived'],
       },
@@ -439,13 +453,17 @@ describe('contextsFor', () => {
     const regional = actor([holding('regional_coordinator', IN_REGION_A)]);
 
     // The portal is the season's, the tasks are the team's.
-    expect(contextsFor(leader, 'portal.read')).toEqual([{ ...NOTHING, seasons: [SEASON_A] }]);
-    expect(contextsFor(leader, 'tasks.manage')).toEqual([{ ...NOTHING, teams: [TEAM_A] }]);
+    expect(contextsFor(leader, 'portal.read')).toEqual([
+      { ...madeFor('portal.read'), seasons: [SEASON_A] },
+    ]);
+    expect(contextsFor(leader, 'tasks.manage')).toEqual([
+      { ...madeFor('tasks.manage'), teams: [TEAM_A] },
+    ]);
     expect(contextsFor(regional, 'portal.read')).toEqual([
-      { ...NOTHING, permissions: ['portal.read'] },
+      { ...madeFor('portal.read'), permissions: ['portal.read'] },
     ]);
     expect(contextsFor(regional, 'applications.read')).toEqual([
-      { ...NOTHING, regions: [REGION_A] },
+      { ...madeFor('applications.read'), regions: [REGION_A] },
     ]);
   });
 
@@ -453,9 +471,11 @@ describe('contextsFor', () => {
     const person = actor([holding('treasurer', IN_SEASON_A), holding('missionary', IN_SEASON_B)]);
 
     // A Treasurer sees money in season A; being a missionary of season B opens no money there.
-    expect(contextsFor(person, 'money.view')).toEqual([{ ...NOTHING, seasons: [SEASON_A] }]);
+    expect(contextsFor(person, 'money.view')).toEqual([
+      { ...madeFor('money.view'), seasons: [SEASON_A] },
+    ]);
     expect(contextsFor(person, 'portal.read')).toEqual([
-      { ...NOTHING, seasons: [SEASON_A, SEASON_B] },
+      { ...madeFor('portal.read'), seasons: [SEASON_A, SEASON_B] },
     ]);
     expect(contextsFor(person, 'applications.decide')).toEqual([]);
   });
@@ -473,11 +493,15 @@ describe('contextsFor', () => {
     expect(contextsFor(admin, 'applications.read_guardian', { reason: '' })).toEqual([]);
     expect(contextsFor(admin, 'applications.read_guardian', { reason: 'because' })).toEqual([]);
     expect(contextsFor(admin, 'applications.read_guardian', { reason: REASON })).toEqual([
-      { ...NOTHING, permissions: ['applications.read_guardian'], reason: REASON },
+      {
+        ...madeFor('applications.read_guardian'),
+        permissions: ['applications.read_guardian'],
+        reason: REASON,
+      },
     ]);
     // A permission that needs no reason carries none, given or not.
     expect(contextsFor(admin, 'applications.read', { reason: REASON })).toEqual([
-      { ...NOTHING, permissions: ['applications.read'] },
+      { ...madeFor('applications.read'), permissions: ['applications.read'] },
     ]);
   });
 
@@ -485,7 +509,7 @@ describe('contextsFor', () => {
     const adminAndDirector = actor([holding('system_admin', ORG), holding('director', ORG)]);
 
     expect(contextsFor(adminAndDirector, 'applications.read_guardian')).toEqual([
-      { ...NOTHING, permissions: ['applications.read_guardian'] },
+      { ...madeFor('applications.read_guardian'), permissions: ['applications.read_guardian'] },
     ]);
   });
 
@@ -494,14 +518,30 @@ describe('contextsFor', () => {
     const director = actor([holding('director', ORG)]);
 
     expect(plainContext(director, 'inbox.manage')).toEqual({
-      ...NOTHING,
+      ...madeFor('inbox.manage'),
       permissions: ['inbox.manage'],
     });
-    expect(plainContext(treasurer, 'inbox.manage')).toEqual(NOTHING);
-    expect(plainContext(treasurer, 'seasons.manage')).toEqual(NOTHING);
+    expect(plainContext(treasurer, 'inbox.manage')).toEqual(madeFor('inbox.manage'));
+    expect(plainContext(treasurer, 'seasons.manage')).toEqual(madeFor('seasons.manage'));
   });
 
-  test("a person's own context names them and nothing else", () => {
+  test("a person's own context names them and nothing else, and is made for no permission", () => {
     expect(ownContext(actor([holding('system_admin', ORG)]))).toEqual(NOTHING);
+    expect(ownContext({ person: PERSON }).purpose).toBe('');
+  });
+
+  // docs/slices/P1-02.md, decision 22: a context says which permission it was made for.
+  test('names the permission it was made for in every context it gives', () => {
+    const person = actor([
+      holding('coordinator', IN_SEASON_A),
+      holding('team_leader', IN_TEAM_A),
+      holding('treasurer', ORG),
+    ]);
+    for (const permission of ['applications.read', 'inbox.manage', 'money.view', 'portal.read']) {
+      const contexts = contextsFor(person, permission);
+      expect(contexts.length, permission).toBeGreaterThan(0);
+      for (const context of contexts) expect(context.purpose, permission).toBe(permission);
+      expect(plainContext(person, permission).purpose, permission).toBe(permission);
+    }
   });
 });

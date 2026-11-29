@@ -132,6 +132,8 @@ export const roleAssignment = pgTable('role_assignment', {
   revokedAt: instant('revoked_at'),
   active: boolean('active').notNull().default(true),
   createdAt: instant('created_at').notNull().defaultNow(),
+  /** Who revoked it; nobody when a system context did (docs/slices/P1-02.md, decision 15). */
+  revokedBy: uuid('revoked_by').references(() => person.id),
 });
 
 /** Who did what to which thing: the names of the fields changed, never their values. */

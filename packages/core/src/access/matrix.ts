@@ -397,6 +397,16 @@ export const MATRIX: readonly MatrixRow[] = [
       alumni: limited('until 12 months after its end', 'chat.use'),
     },
   },
+  {
+    n: 34,
+    action: 'Roles: grant, change, revoke',
+    cells: {
+      // Which role each of them grants, and where, is the table of who can grant what (grants.ts): a
+      // Director grants no System Admin, a Coordinator of a season a Treasurer of that season only.
+      ...each(['system_admin', 'director'], full('roles.assign')),
+      coordinator: limited('as who can grant what (§4)', 'roles.assign'),
+    },
+  },
 ];
 
 /** A permission a role holds, with what limits it and how far it reaches from the role's scope. */

@@ -54,7 +54,7 @@ Key columns and constraints only.
   reaches from the role's scope *(P-100, P-106, P-110)*.
 - `role_assignment` — person, role, scope type (org, region, season, team) with the id of that scope in a
   column of its own kind (`season_id`, and the columns for a region and a team when their tables arrive; P-52),
-  starts, ends, granted by, delegated from, reason, revoked at, active.
+  starts, ends, granted by, delegated from, reason, revoked at, revoked by, active *(P-168)*.
 - `c3_access_reason` — who, why, when; referenced by the access context of §3.
 - `saved_view` — owner, screen, the view's URL state, name.
 
@@ -104,8 +104,9 @@ service's own database.
   reason. Policies compare a row's scope columns with those sets. A query that forgets its filter returns
   nothing instead of everything. The context is made for the permission the transaction uses: the sets are
   the places where the actor holds that permission, not every place where they hold anything *(P-103)*. It
-  also says under which conditions the actor holds it, and a policy that does not name those conditions is
-  answered as if the context opened nothing *(P-111)*.
+  names that permission, and a policy over the rows of a season, a region or a team asks for it beside the
+  place *(P-169)*. It also says under which conditions the actor holds it, and a policy that does not name
+  those conditions is answered as if the context opened nothing *(P-111)*.
 - The medical policy also tests the season's state; the policies on C3 tables admit a System Admin only when
   the context carries a reason id.
 - A job that acts for a person (an export, a campaign someone sent) runs under that person's context.
@@ -218,6 +219,7 @@ Leader, **AL** Assistant Leader, **Mis** Missionary, **Alu** Alumni, **App** App
 | Portal of a season: resources by level, calendar | ● | ● | ● | ● | ● | ● | ● | ● | ● | ◐ read, past seasons | — |
 | Portal of a season: team page, tasks | ● | ● | ● | — | — | — | ● own team | ● own team | ● own team | ◐ read, past seasons | — |
 | Chat of a season | ● | ● | ● | — | — | — | ● | ● | ● | ◐ until 12 months after its end | — |
+| Roles: grant, change, revoke | ● | ● | ◐ as who can grant what (§4) | — | — | — | — | — | — | — | — |
 
 Notes:
 1. **Medical details** — "during the season only" (D-16) is read as: Director and Coordinator from submission

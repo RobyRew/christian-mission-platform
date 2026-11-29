@@ -382,6 +382,20 @@ addressed_to = ctx_person()`. Asked without, the functions answer a limited cont
   its rows in `permission` and `role_permission` (a test compares the tables with the code), and the plan's
   table when a row of it changes. A requirement the matrix has no row for gets its permission by a decision
   (P-109).
+- **Granting a role** goes through `packages/db/src/roles.ts` and nothing else: `grantRole`,
+  `changeAssignmentEnd`, `revokeAssignment`, `activateWaiting`, `listAssignments`
+  ([slices/P1-02.md](slices/P1-02.md)). They take one lock, read the granter again as the database has them
+  at that moment, decide with the rules of `access/assignments.ts` (who may grant what, nobody on their own
+  assignment, one System Admin always left standing without an end, no second assignment of a role in a
+  scope) and write the change with its audit entry. A hand-written insert or update as `app_rw` passes by
+  those rules: the database holds only that a granter acts within the reach of a context made for
+  `roles.assign`, never on their own row, names themselves as granter or revoker and dates a revocation at
+  its own moment, and that an assignment is never deleted, never changed in what it is, and never changed
+  at all once revoked or ended.
+- **A context names the permission it was made for** (`purpose`, written by `contextsFor`). A policy over
+  the rows of a season, a region or a team asks for it beside the place:
+  `ctx_has('roles.assign') or (ctx_for('roles.assign') and season_id = any (ctx_seasons()))`. Without it a
+  context made for anything else its person holds in that season would open the row.
 - **A test of who may reach a route** is written with `harness.ts`: `PERSONAS` (a visitor, an account
   without a role, each role in its scope, roles held elsewhere, staff without a second factor) and
   `expectedAccess`, which reads the matrix and knows nothing of `authorize`.
