@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { isOrigin, isScriptAddress } from './origin.ts';
+import { isOrigin, isSecureOrigin, isScriptAddress } from './origin.ts';
 
 describe('isOrigin', () => {
   test.each([
@@ -48,5 +48,40 @@ describe('isScriptAddress', () => {
     '',
   ])('refuses %s', (value) => {
     expect(isScriptAddress(value)).toBe(false);
+  });
+});
+
+// Added after the review of the slice (docs/slices/P0-10.md): what decides `Strict-Transport-Security`.
+describe('isSecureOrigin', () => {
+  test.each([
+    'https://example.org',
+    'https://example.org/',
+    'https://example.org:8443',
+    'HTTPS://example.org',
+    'Https://Example.org',
+    ' https://example.org',
+    'https://example.org ',
+    '\thttps://example.org\n',
+  ])('is true for %j, as isOrigin takes it', (value) => {
+    expect(isOrigin(value)).toBe(true);
+    expect(isSecureOrigin(value)).toBe(true);
+  });
+
+  test.each([
+    'http://127.0.0.1:4321',
+    'http://localhost',
+    'HTTP://127.0.0.1',
+    'http://example.org',
+    'example.org',
+    'https',
+    '',
+    'ftp://example.org',
+    'httpsx://example.org',
+  ])('is false for %j', (value) => {
+    expect(isSecureOrigin(value)).toBe(false);
+  });
+
+  test('is false for a setting that is absent', () => {
+    expect(isSecureOrigin(undefined)).toBe(false);
   });
 });

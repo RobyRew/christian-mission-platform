@@ -435,9 +435,12 @@ What a route, a form or a sensitive field leans on ([slices/P0-10.md](slices/P0-
   `dist/server.mjs`, which `main` names) wraps the adapter's handler in `serve` of
   `packages/core/src/http/server.ts`. Before the framework reads a request it answers 400, with no body, to
   a request target that is not in normal form (`isNormalTarget`): more than one leading slash, a `\`, an
-  empty segment, a `.` or `..` segment, an escape of an ASCII character (`%2e`, `%2f`, `%70`), an escape
-  that is not UTF-8, a control character. A slash at the end stays allowed, and the query is not checked.
-  It logs `listening` once, as a line of the services' log.
+  empty segment, a `.` or `..` segment, a character outside printable ASCII written as it is (a letter
+  outside ASCII arrives escaped), an escape of an ASCII character (`%2e`, `%2f`, `%70`), an escape that is
+  not UTF-8, a control character, a `#`. A slash at the end stays allowed, and the query is not checked
+  beyond the last two. The answers Node would write by itself, to a request its parser cannot read and to
+  an expectation it does not meet, are written by this server too, with the base headers; a handler that
+  fails is answered with 500 and no body. It logs `listening` once, as a line of the services' log.
 - **The base headers** (`baseHeaders`) are set by that server on every answer, a file of the build and a
   refusal included: `X-Content-Type-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`,
   `Permissions-Policy`, and `Strict-Transport-Security` when the service's origin is `https`. The reverse
@@ -457,7 +460,8 @@ What a route, a form or a sensitive field leans on ([slices/P0-10.md](slices/P0-
   `node .`), and the browser tests run against one.
   Consequences for a page: no `style` attribute and no handler attribute in markup, and scripts in a
   component's `<script>`, which the framework processes and allows by its hash. A script may still set a
-  property through an element's `style` object. The browser tests show each of these.
+  property through an element's `style` object. `tests/e2e/specs/security-base.spec.ts` holds a case for
+  each of these.
 - **The request id**: the proxy's `X-Request-Id` when it is 8 to 64 letters, digits and hyphens, a new UUID
   otherwise; on `locals.requestId` and sent back with the answer.
 - **Primitives a limit is built from** (`packages/core/src/http/`): `TokenBucket` for a limit inside one
@@ -470,7 +474,10 @@ What a route, a form or a sensitive field leans on ([slices/P0-10.md](slices/P0-
   the names of the fields that changed, never their values. `recordAccess(client, { kind, subject, filter,
 rowCount })` writes that personal data was read or exported; a search in free text is `{ search: true }`.
   Both are called on the connection `withContext` gives, so that the record commits or rolls back with what
-  it describes, and both refuse, before any statement, what could carry a value instead of a name.
+  it describes, and both refuse, before any statement, what could carry a value instead of a name. A
+  record is made from one reading of what the caller gives, copied into plain values. The forms keep free
+  text out; they cannot tell a number, a date or a key that is a person's datum from one that is not, so a
+  read narrowed by a telephone number, a date of birth or a name is recorded as `true`, like a search.
 - **Sensitive data** (class C3) is sealed and opened only through the helper of its kind
   (`packages/db/src/c3/medical.ts`, `guardian.ts`, `pastor.ts`, `note.ts`, `sensitive-answer.ts`), which is
   the one source file that names the kind's table. `seal(ring, rowId, value)` gives the two columns of a
@@ -479,8 +486,11 @@ rowCount })` writes that personal data was read or exported; a search in free te
   (`C3_MASTER_KEY`, 32 random bytes in base64, with `C3_MASTER_KEY_ID`), and one data key per kind in
   `c3_key`, wrapped under it. `node packages/db/src/cli.ts c3-keys`, run with the migrator's address and
   the master key, adds a key for each kind that has none and prints the kinds with their key ids; a
-  service's role only reads the table. The tables of the five kinds and the services' settings for the
-  master key come with the application form (P1-12).
+  service's role only reads the table. A ring of keys (`KeyRing.load`) is the table as it was when the ring
+  was loaded: the service that holds one loads it again to follow a key that was retired. The function
+  that opens a sealed value lives in `c3/sealing.ts`, which the package does not export; only the helpers
+  call it. The tables of the five kinds and the services' settings for the master key come with the
+  application form (P1-12).
 
 ## Jobs
 

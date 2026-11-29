@@ -34,6 +34,15 @@ export function isOrigin(value: string): boolean {
   return isEncryptedOrLocal(url) && bare;
 }
 
+/**
+ * True when a service's origin, as its setting is written, is `https`. The setting is read as `isOrigin`
+ * reads it, so that a scheme in capitals or a space before it does not read as plain HTTP.
+ */
+export function isSecureOrigin(value: string | undefined): boolean {
+  if (value === undefined) return false;
+  return parse(value)?.protocol === 'https:';
+}
+
 /** True for an address a page may load a script from: encrypted or local, without a user name or password. */
 export function isScriptAddress(value: string): boolean {
   const url = parse(value);

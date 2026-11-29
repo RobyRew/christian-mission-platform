@@ -7,6 +7,7 @@
  */
 import { type RequestHandler, serve } from '@platform/core/http/server';
 import { createLogger } from '@platform/core/log';
+import { isSecureOrigin } from '@platform/core/origin';
 
 const SERVICE = 'web';
 
@@ -37,8 +38,9 @@ const log = createLogger({ service: SERVICE });
 const server = serve({
   handler: entry.handler,
   service: SERVICE,
-  // Read as written: a setting out of form fails every request in the middleware, not the start.
-  secure: (process.env['WEB_ORIGIN'] ?? '').startsWith('https://'),
+  // Read as the settings read it. A setting out of form fails every request in the middleware, not the
+  // start.
+  secure: isSecureOrigin(process.env['WEB_ORIGIN']),
   host,
   port,
 });

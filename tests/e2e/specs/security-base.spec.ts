@@ -405,7 +405,9 @@ const OUT_OF_FORM = [
   '/healthz%',
   '/%ff',
   '/%c3%28',
+  '/healthz#/x',
   'http://example.org/healthz',
+  '*',
 ] as const;
 
 test.describe('a path that is not in normal form', () => {

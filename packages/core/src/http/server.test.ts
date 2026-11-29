@@ -206,3 +206,191 @@ describe('serve with several requests on one server', () => {
     expect((await send(app.port, 'GET', '/')).headers.get('referrer-policy')).toBe('same-origin');
   });
 });
+
+// Added after the review of the slice (docs/slices/P0-10.md, "After the review").
+
+// Sends bytes exactly as given and reads the answer until the server closes the connection.
+function sendRaw(port: number, text: string): Promise<Answer & { complete: boolean; raw: string }> {
+  return new Promise((resolve, reject) => {
+    const socket = createConnection({ host: '127.0.0.1', port });
+    const chunks: Buffer[] = [];
+    socket.on('data', (chunk: Buffer) => {
+      chunks.push(chunk);
+    });
+    socket.on('error', reject);
+    socket.on('close', () => {
+      const raw = Buffer.concat(chunks).toString('latin1');
+      const split = raw.indexOf('\r\n\r\n');
+      const head = split === -1 ? raw : raw.slice(0, split);
+      const [statusLine = '', ...lines] = head.split('\r\n');
+      const headers = new Map<string, string>();
+      for (const line of lines) {
+        const colon = line.indexOf(':');
+        if (colon > 0)
+          headers.set(line.slice(0, colon).toLowerCase(), line.slice(colon + 1).trim());
+      }
+      resolve({
+        status: Number(statusLine.split(' ')[1]),
+        headers,
+        body: split === -1 ? '' : raw.slice(split + 4),
+        complete: split !== -1,
+        raw,
+      });
+    });
+    socket.write(text, 'latin1');
+  });
+}
+
+// Starts the server with a handler of the test's own.
+async function startWith(
+  handler: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>,
+): Promise<number> {
+  const server = serve({ handler, service: 'web', secure: true, host: '127.0.0.1', port: 0 });
+  running.push(server);
+  if (!server.listening) {
+    await new Promise<void>((resolve) => {
+      server.once('listening', () => {
+        resolve();
+      });
+    });
+  }
+  return (server.address() as AddressInfo).port;
+}
+
+describe('serve and what never reaches its handler', () => {
+  // A request target has no fragment; the adapter and the router cut a target at a `#`, so one with a
+  // fragment would be a second spelling of the address before it.
+  test.each(['/a#b', '/a#/b', '/robots.txt#/zz', '/about?x=1#y', '/#'])(
+    'answers 400 to %j, which holds a fragment',
+    async (target) => {
+      const { port, seen } = await start('web', true);
+      const answer = await send(port, 'GET', target);
+      expect(answer.status).toBe(400);
+      expectBaseHeaders(answer, 'web', true);
+      expect(answer.body).toBe('');
+      expect(seen).toEqual([]);
+    },
+  );
+
+  // Node's parser refuses these before a request exists; the answer is the server's own all the same.
+  test.each([
+    ['a control character', '/a\u0001b'],
+    ['a delete character', '/a\u007fb'],
+    ['a tab', '/a\tb'],
+    ['a space', '/a b'],
+  ])('answers 400 with the base headers to a target holding %s', async (_what, target) => {
+    const { port, seen } = await start('app', true);
+    const answer = await send(port, 'GET', target);
+    expect(answer.status).toBe(400);
+    expectBaseHeaders(answer, 'app', true);
+    expect(answer.body).toBe('');
+    expect(seen).toEqual([]);
+  });
+
+  test('answers 431 with the base headers to a head longer than the parser takes', async () => {
+    const { port, seen } = await start('web', true);
+    const answer = await sendRaw(
+      port,
+      `GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Long: ${'a'.repeat(70_000)}\r\nConnection: close\r\n\r\n`,
+    );
+    expect(answer.status).toBe(431);
+    expectBaseHeaders(answer, 'web', true);
+    expect(answer.body).toBe('');
+    expect(seen).toEqual([]);
+  });
+
+  // Without a listener Node writes this answer itself, with no header of the service.
+  test('answers 417 with the base headers to an expectation it does not meet', async () => {
+    const { port, seen } = await start('web', true);
+    const answer = await sendRaw(
+      port,
+      'GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: something-else\r\nConnection: close\r\n\r\n',
+    );
+    expect(answer.status).toBe(417);
+    expectBaseHeaders(answer, 'web', true);
+    expect(answer.body).toBe('');
+    expect(seen).toEqual([]);
+  });
+
+  test('applies the path rule to a request that expects to continue', async () => {
+    const { port, seen } = await start('web', true);
+    const refused = await sendRaw(
+      port,
+      'POST /a/../b HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: 100-continue\r\nContent-Length: 0\r\nConnection: close\r\n\r\n',
+    );
+    expect(refused.status).toBe(400);
+    expectBaseHeaders(refused, 'web', true);
+    expect(seen).toEqual([]);
+  });
+});
+
+describe('serve and a request that expects to continue', () => {
+  test('tells the sender to go on, then passes a target in form to the handler', async () => {
+    const { port, seen } = await start('web', true);
+    const answer = await sendRaw(
+      port,
+      'POST /about HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: 100-continue\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok',
+    );
+    expect(answer.raw.startsWith('HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 ')).toBe(true);
+    expect(answer.raw.endsWith('handled')).toBe(true);
+    expect(answer.raw).toContain('X-Content-Type-Options: nosniff');
+    expect(seen).toEqual(['/about']);
+  });
+
+  test('does not tell the sender to go on when it refuses the target', async () => {
+    const { port, seen } = await start('web', true);
+    const answer = await sendRaw(
+      port,
+      'POST //example.org/ HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: 100-continue\r\nContent-Length: 2\r\nConnection: close\r\n\r\n',
+    );
+    expect(answer.raw).not.toContain('100 Continue');
+    expect(answer.status).toBe(400);
+    expect(seen).toEqual([]);
+  });
+});
+
+describe('serve and a handler that fails', () => {
+  test('answers 500 with the base headers and no body when the handler throws', async () => {
+    const port = await startWith(() => {
+      throw new Error('a failure of the handler');
+    });
+    const answer = await send(port, 'GET', '/');
+    expect(answer.status).toBe(500);
+    expectBaseHeaders(answer, 'web', true);
+    expect(answer.body).toBe('');
+  });
+
+  test('answers 500 with the base headers and no body when the handler rejects', async () => {
+    const port = await startWith(() => Promise.reject(new Error('a failure of the handler')));
+    const answer = await send(port, 'GET', '/');
+    expect(answer.status).toBe(500);
+    expectBaseHeaders(answer, 'web', true);
+    expect(answer.body).toBe('');
+  });
+
+  test('ends the connection when the handler fails after it began its answer', async () => {
+    const port = await startWith(async (_request, response) => {
+      response.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Length': '1000' });
+      response.write('begun');
+      await Promise.resolve();
+      throw new Error('a failure of the handler');
+    });
+    const answer = await sendRaw(port, 'GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n');
+    // The answer never reaches the length it announced: a reader takes it as cut, not as whole.
+    expect(answer.status).toBe(200);
+    expect(answer.body.length).toBeLessThan(1000);
+  });
+
+  test('serves the next request after a handler failed', async () => {
+    let calls = 0;
+    const port = await startWith((_request, response) => {
+      calls += 1;
+      if (calls === 1) throw new Error('a failure of the handler');
+      response.end('handled');
+    });
+    expect((await send(port, 'GET', '/')).status).toBe(500);
+    const next = await send(port, 'GET', '/');
+    expect(next.status).toBe(200);
+    expect(next.body).toBe('handled');
+  });
+});

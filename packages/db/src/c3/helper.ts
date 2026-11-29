@@ -6,7 +6,7 @@
  */
 import type { Queryable } from '../context.ts';
 import { type AccessFilter, recordAccess } from '../records.ts';
-import { type C3Kind, type JsonValue, type KeyRing, openSealed, seal } from './core.ts';
+import { type C3Kind, type JsonValue, type KeyRing, openSealed, seal } from './sealing.ts';
 
 /** A sealed value as its row holds it. */
 export interface SealedRow {

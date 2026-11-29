@@ -80,10 +80,71 @@ describe('the sealed columns of a table of class C3 (docs/slices/P0-10.md, decis
     return found.map((column) => ({ name: column.name, nullable: column.nullable === 'YES' }));
   }
 
+  // What each table of class C3 lacks, by the classes given and a reader of a table's columns. The rule
+  // of the class test, apart from the one list of classes it is asked about.
+  async function sealFaults(
+    classes: Readonly<Record<string, string>>,
+    read: (table: string) => Promise<Column[]>,
+  ): Promise<Record<string, string[]>> {
+    const faults: Record<string, string[]> = {};
+    for (const table of Object.keys(classes).filter((name) => classes[name] === 'C3')) {
+      const columns = await read(table);
+      // A table the database does not hold has no column: it lacks both.
+      const missing = sealColumnsMissing(columns);
+      if (missing.length > 0) faults[table] = missing;
+    }
+    return faults;
+  }
+
   test('lacks nothing on every table of class C3 the database holds', async () => {
-    const c3Tables = Object.keys(TABLE_CLASSES).filter((name) => TABLE_CLASSES[name] === 'C3');
-    for (const table of c3Tables) {
-      expect(sealColumnsMissing(await columnsOf(table)), table).toEqual([]);
+    expect(await sealFaults(TABLE_CLASSES, columnsOf)).toEqual({});
+  });
+
+  // Added after the review of the slice: no table is of class C3 yet, so the test above asks about none.
+  // The same rule over a list of classes that names some.
+  test('finds, among tables of several classes, the ones of class C3 that lack a sealed column', async () => {
+    const client = new pg.Client({ connectionString: database.urls.admin });
+    await client.connect();
+    try {
+      await client.query(
+        'create temp table rule_ok (id uuid, key_id uuid not null, sealed bytea not null)',
+      );
+      await client.query('create temp table rule_no_key (id uuid, sealed bytea not null)');
+      await client.query('create temp table rule_null (id uuid, key_id uuid, sealed bytea)');
+      await client.query('create temp table rule_plain (id uuid)');
+      const read = async (table: string): Promise<Column[]> => {
+        const found = await client.query<{ name: string; nullable: string }>(
+          `select column_name as name, is_nullable as nullable
+             from information_schema.columns
+            where table_name = $1 and table_schema like 'pg_temp%'`,
+          [table],
+        );
+        return found.rows.map((column) => ({
+          name: column.name,
+          nullable: column.nullable === 'YES',
+        }));
+      };
+
+      expect(
+        await sealFaults(
+          {
+            rule_ok: 'C3',
+            rule_no_key: 'C3',
+            rule_null: 'C3',
+            // Of another class: not asked about, whatever it lacks.
+            rule_plain: 'C1',
+            // Classed and not in the database.
+            rule_absent: 'C3',
+          },
+          read,
+        ),
+      ).toEqual({
+        rule_no_key: ['key_id'],
+        rule_null: ['key_id', 'sealed'],
+        rule_absent: ['key_id', 'sealed'],
+      });
+    } finally {
+      await client.end();
     }
   });
 

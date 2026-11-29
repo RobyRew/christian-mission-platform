@@ -55,7 +55,7 @@ describe('clientAddress for a trusted peer', () => {
     expect(clientAddress('10.0.0.1', '', TRUSTED)).toBe('10.0.0.1');
   });
 
-  test('works for a trusted IPv6 peer', () => {
+  test('gives the last entry when the trusted peer is an IPv6 address', () => {
     expect(clientAddress('fd00::1', '198.51.100.7', new Set(['fd00::1']))).toBe('198.51.100.7');
   });
 });

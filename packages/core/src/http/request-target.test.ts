@@ -246,3 +246,17 @@ describe('isNormalTarget refuses a control character in the query', () => {
     expect(isNormalTarget('/about?x=%2e%2e%2f')).toBe(true);
   });
 });
+
+// Added after the review of the slice: a request target has no fragment.
+describe('isNormalTarget and a fragment', () => {
+  test.each(['/a#b', '/a#/b', '/#', '/robots.txt#/zz', '/about?x=1#y', '/about?#'])(
+    'refuses %j',
+    (target) => {
+      expect(isNormalTarget(target)).toBe(false);
+    },
+  );
+
+  test('still accepts an escaped number sign in a query, which the route that reads it parses', () => {
+    expect(isNormalTarget('/about?x=%23y')).toBe(true);
+  });
+});

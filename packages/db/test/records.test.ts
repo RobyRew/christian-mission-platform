@@ -308,3 +308,166 @@ describe('recordAccess', () => {
     await expectSent((client) => recordAccess(client, access({ rowCount: 0 })));
   });
 });
+
+// Added after the review of the slice (docs/slices/P0-10.md, "After the review"): what is written is what
+// was checked. A caller's object may answer differently each time it is read (a getter, a proxy) or carry
+// a `toJSON` of its own; a record is built from one reading of it.
+const PERSONAL = 'maria.lopez@example.org';
+
+describe('recordAccess writes what it checked', () => {
+  // The text of the filter as it reached the client.
+  async function written(filter: unknown): Promise<string> {
+    const { client, sent } = recorder();
+    await recordAccess(client, {
+      kind: 'read',
+      subject: 'person',
+      filter: filter as AccessFilter,
+      rowCount: 1,
+    });
+    return String(sent[0]?.values?.[2]);
+  }
+
+  test('ignores a toJSON of the filter itself', async () => {
+    const filter = { season: UUID, toJSON: undefined as unknown };
+    Object.defineProperty(filter, 'toJSON', {
+      enumerable: false,
+      value: () => ({ mail: PERSONAL }),
+    });
+    const text = await written(filter);
+    expect(text).not.toContain(PERSONAL);
+    expect(JSON.parse(text)).toEqual({ season: UUID });
+  });
+
+  test('ignores a toJSON the filter inherits', async () => {
+    const filter = Object.create({ toJSON: () => ({ mail: PERSONAL }) }) as Record<string, unknown>;
+    filter['season'] = UUID;
+    const text = await written(filter);
+    expect(text).not.toContain(PERSONAL);
+    expect(JSON.parse(text)).toEqual({ season: UUID });
+  });
+
+  test('ignores a toJSON of a list in the filter', async () => {
+    const list = [UUID];
+    Object.defineProperty(list, 'toJSON', { value: () => [PERSONAL] });
+    const text = await written({ seasons: list });
+    expect(text).not.toContain(PERSONAL);
+    expect(JSON.parse(text)).toEqual({ seasons: [UUID] });
+  });
+
+  test('reads a value once: a getter that answers otherwise the second time changes nothing', async () => {
+    let reads = 0;
+    const filter = {
+      get status(): string {
+        reads += 1;
+        return reads === 1 ? 'accepted' : PERSONAL;
+      },
+    };
+    const text = await written(filter);
+    expect(text).not.toContain(PERSONAL);
+    expect(JSON.parse(text)).toEqual({ status: 'accepted' });
+  });
+
+  test('reads an item of a list once', async () => {
+    const reads = new Map<string, number>();
+    const list = new Proxy([UUID, UUID], {
+      get(target, property, receiver) {
+        if (property === '0' || property === '1') {
+          const count = (reads.get(property) ?? 0) + 1;
+          reads.set(property, count);
+          return count === 1 ? UUID : PERSONAL;
+        }
+        return Reflect.get(target, property, receiver) as unknown;
+      },
+    });
+    const text = await written({ seasons: list });
+    expect(text).not.toContain(PERSONAL);
+    expect(JSON.parse(text)).toEqual({ seasons: [UUID, UUID] });
+  });
+
+  test('refuses a kind that is neither read nor export, before any statement and without holding it', async () => {
+    for (const kind of [PERSONAL, 'READ', 'delete', '', undefined, 1]) {
+      await expectRefused(
+        (client) =>
+          recordAccess(client, {
+            kind: kind as 'read',
+            subject: 'person',
+            rowCount: 1,
+          }),
+        'kind',
+        [PERSONAL],
+      );
+    }
+  });
+
+  test('reads the kind, the subject and the row count once each', async () => {
+    const counts = { kind: 0, subject: 0, rowCount: 0 };
+    const access = {
+      get kind(): 'read' {
+        counts.kind += 1;
+        return (counts.kind === 1 ? 'read' : PERSONAL) as 'read';
+      },
+      get subject(): string {
+        counts.subject += 1;
+        return counts.subject === 1 ? 'person' : PERSONAL;
+      },
+      get rowCount(): number {
+        counts.rowCount += 1;
+        return counts.rowCount === 1 ? 3 : -1;
+      },
+    };
+    const { client, sent } = recorder();
+    await recordAccess(client, access);
+    expect(sent[0]?.values?.[0]).toBe('read');
+    expect(sent[0]?.values?.[1]).toBe('person');
+    expect(sent[0]?.values?.[3]).toBe(3);
+  });
+});
+
+describe('recordChange writes what it checked', () => {
+  test('reads a field name once: a list that answers otherwise the second time changes nothing', async () => {
+    const reads = new Map<string, number>();
+    const fields = new Proxy(['given_name', 'family_name'], {
+      get(target, property, receiver) {
+        if (property === '0' || property === '1') {
+          const count = (reads.get(property) ?? 0) + 1;
+          reads.set(property, count);
+          return count === 1 ? (Reflect.get(target, property, receiver) as unknown) : PERSONAL;
+        }
+        return Reflect.get(target, property, receiver) as unknown;
+      },
+    });
+    const { client, sent } = recorder();
+    await recordChange(client, { ...GOOD_CHANGE, fields });
+    expect(sent[0]?.values?.[3]).toEqual(['given_name', 'family_name']);
+    expect(JSON.stringify(sent[0]?.values)).not.toContain(PERSONAL);
+  });
+
+  test("does not hand the caller's own list to the client", async () => {
+    const fields = ['given_name'];
+    const { client, sent } = recorder();
+    await recordChange(client, { ...GOOD_CHANGE, fields });
+    expect(sent[0]?.values?.[3]).toEqual(fields);
+    expect(sent[0]?.values?.[3]).not.toBe(fields);
+  });
+
+  test('reads the action, the entity and the entity id once each', async () => {
+    const counts = { action: 0, entity: 0, entityId: 0 };
+    const change = {
+      get action(): string {
+        counts.action += 1;
+        return counts.action === 1 ? 'person.update' : PERSONAL;
+      },
+      get entity(): string {
+        counts.entity += 1;
+        return counts.entity === 1 ? 'person' : PERSONAL;
+      },
+      get entityId(): string {
+        counts.entityId += 1;
+        return counts.entityId === 1 ? UUID : PERSONAL;
+      },
+    };
+    const { client, sent } = recorder();
+    await recordChange(client, change);
+    expect(sent[0]?.values?.slice(0, 3)).toEqual(['person.update', 'person', UUID]);
+  });
+});

@@ -3,15 +3,8 @@ import { inspect } from 'node:util';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
-import {
-  C3_KINDS,
-  C3Error,
-  KeyRing,
-  createKeys,
-  loadMasterKey,
-  openSealed,
-  seal,
-} from '../src/c3/core.ts';
+import { C3_KINDS, C3Error, KeyRing, createKeys, loadMasterKey, seal } from '../src/c3/core.ts';
+import { openSealed } from '../src/c3/sealing.ts';
 import type { KindTable } from '../src/c3/core.ts';
 import { guardian } from '../src/c3/guardian.ts';
 import { c3Helper } from '../src/c3/helper.ts';

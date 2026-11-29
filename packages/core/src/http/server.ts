@@ -4,6 +4,11 @@
  * It refuses a request target outside normal form with 400 and an empty body before the handler, and so
  * the framework, reads it. It sets the base headers before the handler runs, so that every answer carries
  * them: the handler's own, and the files of the build, which the adapter answers without the middleware.
+ *
+ * The answers Node would write by itself are written here instead, with the same headers: to a request
+ * its parser cannot read, and to an expectation the server does not meet. A handler that throws, or whose
+ * promise rejects, is answered with 500 and no body, or has its connection ended when its answer had
+ * begun.
  */
 
 import {
@@ -56,12 +61,18 @@ function clientErrorStatus(error: Error & { code?: string }): { status: number; 
 export function serve(options: ServeOptions): Server {
   const headers = baseHeaders(options.service, options.secure);
 
-  const server = createServer((request, response) => {
+  /** Answers one request. `expectsContinue`: the sender waits for a word before it sends its body. */
+  const answer = (
+    request: IncomingMessage,
+    response: ServerResponse,
+    expectsContinue: boolean,
+  ): void => {
     response.setHeaders(new Map(Object.entries(headers)));
     if (!isNormalTarget(request.url ?? '')) {
       emptyAnswer(response, 400);
       return;
     }
+    if (expectsContinue) response.writeContinue();
     const fail = (): void => {
       if (response.headersSent) response.destroy();
       else emptyAnswer(response, 500);
@@ -72,6 +83,22 @@ export function serve(options: ServeOptions): Server {
     } catch {
       fail();
     }
+  };
+
+  const server = createServer((request, response) => {
+    answer(request, response, false);
+  });
+
+  // With no listener Node tells the sender to go on before the request reaches the listener above; the
+  // path rule comes first here, so a request it refuses is not asked for its body.
+  server.on('checkContinue', (request: IncomingMessage, response: ServerResponse) => {
+    answer(request, response, true);
+  });
+
+  // With no listener Node writes this refusal itself, with no header of the service.
+  server.on('checkExpectation', (_request: IncomingMessage, response: ServerResponse) => {
+    response.setHeaders(new Map(Object.entries(headers)));
+    emptyAnswer(response, 417);
   });
 
   // A request Node's parser cannot read never reaches the handler above, and Node's own answer to it

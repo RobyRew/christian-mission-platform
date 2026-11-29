@@ -25,8 +25,10 @@
  *   letters outside ASCII need escaping, and their escapes have one meaning only if they are valid UTF-8.
  * - The target holds no control character, raw in the target or escaped in the path. A control character
  *   ends or splits a line for some readers and not for others, and has no place in an address.
+ * - The target holds no `#`. A request target has no fragment, and the readers behind this rule cut a
+ *   target at one, so `/a#/b` would be a second spelling of `/a`.
  *
- * The query string is not checked beyond control characters: the route that reads it parses it.
+ * The query string is not checked beyond control characters and `#`: the route that reads it parses it.
  */
 
 /** A control character: U+0000 to U+001F and U+007F to U+009F. */
@@ -47,7 +49,8 @@ const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 /** True when the request target, as it arrives on the wire, is in normal form. */
 export function isNormalTarget(target: string): boolean {
   for (let index = 0; index < target.length; index += 1) {
-    if (isControl(target.charCodeAt(index))) return false;
+    const code = target.charCodeAt(index);
+    if (isControl(code) || code === 0x23) return false;
   }
 
   const queryStart = target.indexOf('?');
