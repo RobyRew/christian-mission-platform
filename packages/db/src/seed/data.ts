@@ -1,8 +1,9 @@
 /**
  * The invented organisation a fresh clone, CI and staging are filled with (docs/slices/P0-03b.md): eight
  * people, all named Example so that none can be taken for someone real, one season, the four role
- * assignments the seed grants (docs/plan/09-decisions.md A-09), and two pages of the public site
- * (pages.ts). Everyone else is assigned in the panel.
+ * assignments the seed grants (docs/plan/09-decisions.md A-09), two pages of the public site (pages.ts),
+ * an address for each person and one choice of notices (docs/slices/P1-14.md). Everyone else is assigned in
+ * the panel.
  *
  * Each row has a fixed id, so that a second run finds it and leaves it as it is. No row sets `createdAt`,
  * `updatedAt` or `startsAt`: the table's defaults give them. A slice that adds a table adds its invented rows
@@ -10,7 +11,13 @@
  *
  * The organisation's name is not here: it is the setting ORG_NAME of the services (P-61).
  */
-import { type person, type roleAssignment, type season } from '../schema.ts';
+import {
+  type notificationPref,
+  type person,
+  type personContact,
+  type roleAssignment,
+  type season,
+} from '../schema.ts';
 import { SEED_PAGES, type SeedPage, type SeedPageRevision, seedPageRevisions } from './pages.ts';
 
 export { SEED_PAGES, type SeedPage, type SeedPageRevision };
@@ -18,6 +25,8 @@ export { SEED_PAGES, type SeedPage, type SeedPageRevision };
 export type SeedPerson = typeof person.$inferInsert & { id: string };
 export type SeedSeason = typeof season.$inferInsert & { id: string };
 export type SeedAssignment = typeof roleAssignment.$inferInsert & { id: string };
+export type SeedContact = typeof personContact.$inferInsert;
+export type SeedNotificationPref = typeof notificationPref.$inferInsert;
 
 export interface SeedData {
   people: readonly SeedPerson[];
@@ -25,6 +34,8 @@ export interface SeedData {
   assignments: readonly SeedAssignment[];
   pages: readonly SeedPage[];
   pageRevisions: readonly SeedPageRevision[];
+  contacts: readonly SeedContact[];
+  notificationPrefs: readonly SeedNotificationPref[];
 }
 
 const ANA = '5eed0001-0000-4000-8000-000000000001';
@@ -187,10 +198,38 @@ export const SEED_ASSIGNMENTS: readonly SeedAssignment[] = [
 /** The published revisions of the two pages, written and published by Ana, a System Admin of the seed. */
 export const SEED_PAGE_REVISIONS: readonly SeedPageRevision[] = seedPageRevisions(ANA);
 
+/** When the addresses of the seed were verified. */
+const VERIFIED_AT = new Date('2026-11-01T09:00:00.000Z');
+
+/**
+ * One verified address for each person, all on `example.org`, which no one receives mail for. Ana's and
+ * Sam's are the addresses of their accounts at the stand-in identity provider (`FAKE_IDP.users`).
+ */
+export const SEED_CONTACTS: readonly SeedContact[] = SEED_PEOPLE.map((row) => ({
+  personId: row.id,
+  email:
+    row.id === ANA
+      ? 'ana@example.org'
+      : row.id === SAM
+        ? 'sam@example.org'
+        : `${row.givenName
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()}.${row.familyName.toLowerCase()}@example.org`,
+  verifiedAt: VERIFIED_AT,
+}));
+
+/** Mara, a System Admin, has switched the contact alerts off: the switch has a row to show. */
+export const SEED_NOTIFICATION_PREFS: readonly SeedNotificationPref[] = [
+  { personId: MARA, kind: 'contact_alert', enabled: false },
+];
+
 export const SEED_DATA: SeedData = {
   people: SEED_PEOPLE,
   seasons: SEED_SEASONS,
   assignments: SEED_ASSIGNMENTS,
   pages: SEED_PAGES,
   pageRevisions: SEED_PAGE_REVISIONS,
+  contacts: SEED_CONTACTS,
+  notificationPrefs: SEED_NOTIFICATION_PREFS,
 };

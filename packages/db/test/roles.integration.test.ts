@@ -135,6 +135,24 @@ async function seed(url: string): Promise<void> {
        SELECT $1, id FROM media_asset LIMIT 1`,
       [must(revision.rows[0]).id],
     );
+    // docs/slices/P1-14.md, part 1.
+    await client.query(
+      `INSERT INTO email_template (key, subject, heading, paragraphs, updated_by)
+       VALUES ('application.accepted', '{"en":"A subject"}', '{"en":"A heading"}', '[{"en":"A text"}]', $1)`,
+      [personId],
+    );
+    await client.query(
+      `INSERT INTO notification_pref (person_id, kind, enabled) VALUES ($1, 'contact_alert', false)`,
+      [personId],
+    );
+    await client.query(
+      `INSERT INTO person_contact (person_id, email, verified_at) VALUES ($1, 'ana@example.org', now())`,
+      [personId],
+    );
+    await client.query(
+      `INSERT INTO notification_state (person_id, kind, sent_on_day) VALUES ($1, 'contact_alert', 1)`,
+      [personId],
+    );
   });
 }
 

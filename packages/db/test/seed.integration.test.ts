@@ -21,8 +21,24 @@ import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
 // pages of the seed). Each test works in a database of its own.
 
 const LONG_TIMEOUT = 60_000;
-const COUNTS = { person: 8, season: 1, role_assignment: 4, page: 2, page_revision: 2 };
-const NONE = { person: 0, season: 0, role_assignment: 0, page: 0, page_revision: 0 };
+const COUNTS = {
+  person: 8,
+  season: 1,
+  role_assignment: 4,
+  page: 2,
+  page_revision: 2,
+  person_contact: 8,
+  notification_pref: 1,
+};
+const NONE = {
+  person: 0,
+  season: 0,
+  role_assignment: 0,
+  page: 0,
+  page_revision: 0,
+  person_contact: 0,
+  notification_pref: 0,
+};
 
 async function on<T>(url: string, work: (client: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client({ connectionString: url });
@@ -54,7 +70,9 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from season) as season,
               (select count(*) from role_assignment) as role_assignment,
               (select count(*) from page) as page,
-              (select count(*) from page_revision) as page_revision`,
+              (select count(*) from page_revision) as page_revision,
+              (select count(*) from person_contact) as person_contact,
+              (select count(*) from notification_pref) as notification_pref`,
     );
     const row = found.rows[0];
     return {
@@ -63,6 +81,8 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       role_assignment: Number(row?.role_assignment),
       page: Number(row?.page),
       page_revision: Number(row?.page_revision),
+      person_contact: Number(row?.person_contact),
+      notification_pref: Number(row?.notification_pref),
     };
   });
 }
@@ -111,9 +131,18 @@ async function rowsOf(database: MigratedDatabase): Promise<Rows> {
 async function everything(database: MigratedDatabase): Promise<string[]> {
   return on(database.urls.admin, async (client) => {
     const out: string[] = [];
-    for (const table of ['person', 'season', 'role_assignment', 'page', 'page_revision']) {
+    for (const table of [
+      'person',
+      'season',
+      'role_assignment',
+      'page',
+      'page_revision',
+      'person_contact',
+      'notification_pref',
+    ]) {
       const found = await client.query<{ row: string }>(
-        `select t::text as row from ${table} t order by id`,
+        // In the order of the whole row: the rows of a person have no id of their own.
+        `select t::text as row from ${table} t order by t::text`,
       );
       out.push(...found.rows.map((each) => each.row));
     }
@@ -252,7 +281,7 @@ describe('the seed of a database marked development', () => {
         expect(again.inserted).toEqual(NONE);
         expect(again.environment).toBe('development');
         expect(await everything(database)).toEqual(before);
-        expect(before).toHaveLength(17);
+        expect(before).toHaveLength(26);
       });
     },
     LONG_TIMEOUT,
@@ -377,6 +406,76 @@ describe('the pages of the seed', () => {
           client.query('select 1 from page_revision_media'),
         );
         expect(media.rows).toEqual([]);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('the addresses and the choices of the seed', () => {
+  test(
+    'are one verified address on example.org for each person, unique, and one choice of notices',
+    async () => {
+      await marked('development', async (database) => {
+        await seed({ adminUrl: database.urls.admin });
+
+        const found = await on(database.urls.admin, async (client) => ({
+          contacts: (
+            await client.query<{ person_id: string; email: string; verified: boolean }>(
+              'select person_id, email, verified_at is not null as verified from person_contact order by person_id',
+            )
+          ).rows,
+          prefs: (
+            await client.query<{ person_id: string; kind: string; enabled: boolean }>(
+              'select person_id, kind, enabled from notification_pref',
+            )
+          ).rows,
+        }));
+
+        expect(found.contacts.map((row) => row.person_id)).toEqual(
+          [...SEED_PEOPLE].map((row) => row.id).sort(),
+        );
+        for (const row of found.contacts) {
+          expect(row.verified).toBe(true);
+          expect(row.email).toMatch(/^[a-z]+(\.example)?@example\.org$/);
+        }
+        expect(new Set(found.contacts.map((row) => row.email)).size).toBe(found.contacts.length);
+        const ana = SEED_PEOPLE.find((row) => row.givenName === 'Ana');
+        expect(found.contacts.find((row) => row.person_id === ana?.id)?.email).toBe(
+          'ana@example.org',
+        );
+        const mara = SEED_PEOPLE.find((row) => row.givenName === 'Mara');
+        expect(found.prefs).toEqual([
+          { person_id: mara?.id, kind: 'contact_alert', enabled: false },
+        ]);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'stop it when an address belongs to a person outside the seed, before anything is written',
+    async () => {
+      await marked('development', async (database) => {
+        const stranger = randomUUID();
+        await on(database.urls.admin, async (client) => {
+          await client.query(
+            `insert into person (id, given_name, family_name, source) values ($1, 'Zephyrine', 'Quillfeather', 'self')`,
+            [stranger],
+          );
+          await client.query(
+            `insert into person_contact (person_id, email) values ($1, 'zq@example.org')`,
+            [stranger],
+          );
+        });
+
+        const error = await failureOf(seed({ adminUrl: database.urls.admin }));
+
+        expect(error).toBeInstanceOf(SeedError);
+        // The person is found first: the seed looks at the people before their rows.
+        expect(error).toMatchObject({ code: 'foreign-rows', table: 'person' });
+        expect((error as SeedError).message).not.toContain('zq@example.org');
+        expect(await counts(database)).toEqual({ ...NONE, person: 1, person_contact: 1 });
       });
     },
     LONG_TIMEOUT,
@@ -727,6 +826,8 @@ describe('a seed that fails', () => {
           ],
           pages: [],
           pageRevisions: [],
+          contacts: [],
+          notificationPrefs: [],
         };
 
         const error = await failureOf(seed({ adminUrl: database.urls.admin, data }));
@@ -764,6 +865,8 @@ describe('a seed that fails', () => {
           assignments: [],
           pages: [],
           pageRevisions: [],
+          contacts: [],
+          notificationPrefs: [],
         };
 
         const error = await failureOf(seed({ adminUrl: address, data }));
@@ -810,6 +913,8 @@ describe('two seeds at the same moment', () => {
         expect(one.inserted.role_assignment + two.inserted.role_assignment).toBe(4);
         expect(one.inserted.page + two.inserted.page).toBe(2);
         expect(one.inserted.page_revision + two.inserted.page_revision).toBe(2);
+        expect(one.inserted.person_contact + two.inserted.person_contact).toBe(8);
+        expect(one.inserted.notification_pref + two.inserted.notification_pref).toBe(1);
         expect(await counts(database)).toEqual(COUNTS);
         const rows = await rowsOf(database);
         expect(rows.people).toEqual(expectedPeople);

@@ -19,9 +19,11 @@ import { type Client } from '../client.ts';
 import {
   auditEvent,
   dataAccessEvent,
+  notificationPref,
   page,
   pageRevision,
   person,
+  personContact,
   roleAssignment,
   season,
 } from '../schema.ts';
@@ -33,7 +35,14 @@ export const SEED_ENVIRONMENTS = ['development', 'ci', 'staging'] as const;
 export type SeedEnvironment = (typeof SEED_ENVIRONMENTS)[number];
 
 /** The tables the seed writes, by their names in the database. */
-export type SeedTable = 'person' | 'season' | 'role_assignment' | 'page' | 'page_revision';
+export type SeedTable =
+  | 'person'
+  | 'season'
+  | 'role_assignment'
+  | 'page'
+  | 'page_revision'
+  | 'person_contact'
+  | 'notification_pref';
 
 /** The tables the seed looks at before it writes: the ones it writes, and the two record tables. */
 export type GuardedTable = SeedTable | 'audit_event' | 'data_access_event';
@@ -104,6 +113,9 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     role_assignment: data.assignments.map((row) => row.id),
     page: data.pages.map((row) => row.id),
     page_revision: data.pageRevisions.map((row) => row.id),
+    // Rows of a person: named by the person they belong to.
+    person_contact: data.contacts.map((row) => row.personId),
+    notification_pref: [...new Set(data.notificationPrefs.map((row) => row.personId))],
   };
 }
 
@@ -166,11 +178,20 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['page', page],
       ['page_revision', pageRevision],
     ] as const;
-    for (const [name, table] of tables) {
-      const [row] = await db
-        .select({ rows: count() })
-        .from(table)
-        .where(notInArray(table.id, ids[name]));
+    // The rows of a person are the seed's when the person is: a choice a person of the seed made later is
+    // the demo's own, as their records are.
+    const personal = [
+      ['person_contact', personContact],
+      ['notification_pref', notificationPref],
+    ] as const;
+    const checks = [
+      ...tables.map(([name, table]) => [name, table, table.id] as const),
+      ...personal.map(([name, table]) => [name, table, table.personId] as const),
+    ];
+    for (const [name, table, column] of checks) {
+      const kept =
+        name === 'person_contact' || name === 'notification_pref' ? ids.person : ids[name];
+      const [row] = await db.select({ rows: count() }).from(table).where(notInArray(column, kept));
       const foreign = row?.rows ?? 0;
       if (foreign > 0) {
         throw new SeedError(
@@ -215,6 +236,8 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       role_assignment: 0,
       page: 0,
       page_revision: 0,
+      person_contact: 0,
+      notification_pref: 0,
     };
     if (data.people.length > 0) {
       const written = await db
@@ -257,6 +280,22 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: pageRevision.id })
         .returning({ id: pageRevision.id });
       inserted.page_revision = written.length;
+    }
+    if (data.contacts.length > 0) {
+      const written = await db
+        .insert(personContact)
+        .values([...data.contacts])
+        .onConflictDoNothing({ target: personContact.personId })
+        .returning({ id: personContact.personId });
+      inserted.person_contact = written.length;
+    }
+    if (data.notificationPrefs.length > 0) {
+      const written = await db
+        .insert(notificationPref)
+        .values([...data.notificationPrefs])
+        .onConflictDoNothing({ target: [notificationPref.personId, notificationPref.kind] })
+        .returning({ id: notificationPref.personId });
+      inserted.notification_pref = written.length;
     }
 
     await client.query('commit');

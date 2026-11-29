@@ -365,6 +365,65 @@ export const pageRevisionMedia = pgTable(
   (table) => [primaryKey({ columns: [table.revisionId, table.assetId] })],
 );
 
+/**
+ * An override of an email template (docs/slices/P1-14.md, decision 6): the organisation's when `seasonId` is
+ * null, a season's otherwise. The defaults are code (packages/email/src/templates).
+ */
+export const emailTemplate = pgTable('email_template', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  key: text('key').notNull(),
+  seasonId: uuid('season_id').references(() => season.id),
+  subject: jsonb('subject').$type<Record<string, string>>().notNull(),
+  preheader: jsonb('preheader').$type<Record<string, string>>(),
+  heading: jsonb('heading').$type<Record<string, string>>().notNull(),
+  paragraphs: jsonb('paragraphs').$type<Record<string, string>[]>().notNull(),
+  action: jsonb('action').$type<Record<string, string>>(),
+  updatedBy: uuid('updated_by')
+    .notNull()
+    .references(() => person.id),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** A notice a person switched off or on (COM-06); no row means on. */
+export const notificationPref = pgTable(
+  'notification_pref',
+  {
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    enabled: boolean('enabled').notNull(),
+    updatedAt: instant('updated_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.personId, table.kind] })],
+);
+
+/** A person's address, and when it was verified (03 §2; docs/slices/P1-14.md, decision 16). */
+export const personContact = pgTable('person_contact', {
+  personId: uuid('person_id')
+    .primaryKey()
+    .references(() => person.id, { onDelete: 'cascade' }),
+  email: text('email').notNull(),
+  verifiedAt: instant('verified_at'),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** When a person was last alerted to contact messages (docs/slices/P1-14.md, decision 20). */
+export const notificationState = pgTable(
+  'notification_state',
+  {
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    alertedUntil: instant('alerted_until'),
+    lastSentAt: instant('last_sent_at'),
+    day: date('day'),
+    sentOnDay: smallint('sent_on_day').notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.personId, table.kind] })],
+);
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -387,4 +446,8 @@ export const TABLES = {
   page,
   page_revision: pageRevision,
   page_revision_media: pageRevisionMedia,
+  email_template: emailTemplate,
+  notification_pref: notificationPref,
+  person_contact: personContact,
+  notification_state: notificationState,
 } as const;

@@ -23,6 +23,8 @@ export const SYSTEM_CONTEXTS = [
   'media-processing',
   // The lane that sends the outbox (docs/slices/P0-08.md). It queues nothing: it never makes mail.
   'mail-delivery',
+  // The job that alerts staff to contact messages addressed to them (docs/slices/P1-14.md, decision 21).
+  'contact-alert',
 ] as const;
 
 export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];

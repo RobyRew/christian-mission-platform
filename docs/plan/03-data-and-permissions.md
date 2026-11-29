@@ -21,7 +21,8 @@ Key columns and constraints only.
 **People and identity**
 - `person` — one per human. Names, birth date, country (ISO), region, city, locale, T-shirt size and fit,
   experience level, `source` (self, imported, staff), `account_sub` (unique, nullable).
-- `person_contact` — email (normalised, unique among verified ones), phone (E.164).
+- `person_contact` — email (normalised, unique among verified ones), phone (E.164). Built with the address and
+  when it was verified (docs/slices/P1-14.md); the phone comes with the slice that first stores one.
 - `dependent` — child travelling with a person in a season: name, age, T-shirt size. No account.
 - `church` — canonical entries; `church_alias` — spelling variants pointing to one church.
 - `consent` — person, kind, text version, given or withdrawn, time, `given_by` (self or guardian), evidence.
@@ -76,7 +77,9 @@ Key columns and constraints only.
   `campaign_recipient`.
 - `newsletter_subscription` (email, locale, source, confirmed at, unsubscribed at, consent text version).
 - `announcement` (season, text per language, emailed flag) — the only home of announcements; the chat
-  interface reads them from here. `notification`, `notification_pref`, `push_subscription`.
+  interface reads them from here. `notification`, `notification_pref`, `push_subscription`. `notification_pref`
+  is built with the two notices of COM-06, and `notification_state` beside it holds when a person was last
+  alerted (docs/slices/P1-14.md).
 - `contact_message` (addressed role or person, status, assignee), `contact_reply`.
 
 **Tasks** — `task` (team, state, due), `task_assignee`, `task_check_item`.
@@ -115,7 +118,8 @@ service's own database.
 - A job with no person behind it runs under a named system context with its own narrow policy and its own
   audit entries: `digest`, `campaign-delivery`, `reminders` (events, surveys, tasks due), `season-advance`,
   `retention`, `import-link`, `guardian-consent` (the guardian's confirmation link), `idp-webhook`,
-  `mail-webhook`, `social-sync`, `media-processing` *(P-122)*, `mail-delivery` *(P-140)*. There is no general
+  `mail-webhook`, `social-sync`, `media-processing` *(P-122)*, `mail-delivery` *(P-140)*, `contact-alert`
+  (the alerts of contact messages to the staff they are addressed to; docs/slices/P1-14.md). There is no general
   bypass for application
   code.
 - Updates and deletes on the record tables are refused by trigger for every role.

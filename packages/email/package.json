@@ -18,6 +18,7 @@
   "dependencies": {
     "@platform/core": "*",
     "@platform/db": "*",
+    "@platform/forms": "*",
     "@platform/i18n": "*",
     "nodemailer": "^10.6.1",
     "zod": "^4.6.7"

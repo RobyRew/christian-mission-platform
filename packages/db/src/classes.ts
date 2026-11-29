@@ -45,6 +45,12 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   page: 'C1',
   page_revision: 'C1',
   page_revision_media: 'C1',
+  // The words of messages a staff member wrote over the defaults: no person's data.
+  email_template: 'C1',
+  // A person's own choice of notices, their address, and when they were last alerted.
+  notification_pref: 'C2',
+  person_contact: 'C2',
+  notification_state: 'C2',
 };
 
 /**

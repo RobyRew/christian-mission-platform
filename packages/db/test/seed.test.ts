@@ -80,6 +80,8 @@ describe('the ids of the seed', () => {
       role_assignment: SEED_ASSIGNMENTS.map((row) => row.id),
       page: SEED_PAGES.map((row) => row.id),
       page_revision: SEED_PAGE_REVISIONS.map((row) => row.id),
+      person_contact: SEED_PEOPLE.map((row) => row.id),
+      notification_pref: [first(SEED_PEOPLE.filter((row) => row.givenName === 'Mara')).id],
     });
     expect(SEED_DATA.people).toBe(SEED_PEOPLE);
     expect(SEED_DATA.seasons).toBe(SEED_SEASONS);
@@ -95,6 +97,8 @@ describe('the ids of the seed', () => {
       assignments: [],
       pages: [],
       pageRevisions: [{ ...first(SEED_PAGE_REVISIONS) }],
+      contacts: [],
+      notificationPrefs: [],
     };
 
     expect(seedIds(data)).toEqual({
@@ -103,6 +107,8 @@ describe('the ids of the seed', () => {
       role_assignment: [],
       page: [],
       page_revision: [first(SEED_PAGE_REVISIONS).id],
+      person_contact: [],
+      notification_pref: [],
     });
   });
 });

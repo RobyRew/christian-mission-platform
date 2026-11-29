@@ -16,8 +16,24 @@ import { bootstrap, reset, seedLocal, withDatabase } from './local.ts';
 // docs/slices/P0-03b.md, acceptance tests 20 to 24.
 
 const LONG_TIMEOUT = 60_000;
-const COUNTS = { person: 8, season: 1, role_assignment: 4, page: 2, page_revision: 2 };
-const NONE = { person: 0, season: 0, role_assignment: 0, page: 0, page_revision: 0 };
+const COUNTS = {
+  person: 8,
+  season: 1,
+  role_assignment: 4,
+  page: 2,
+  page_revision: 2,
+  person_contact: 8,
+  notification_pref: 1,
+};
+const NONE = {
+  person: 0,
+  season: 0,
+  role_assignment: 0,
+  page: 0,
+  page_revision: 0,
+  person_contact: 0,
+  notification_pref: 0,
+};
 
 // Works in a database named for this test alone, never the one called platform, and drops it at the end
 // through the superuser's address.
@@ -58,7 +74,9 @@ async function counts(admin: string): Promise<Record<string, number>> {
               (select count(*) from season) as season,
               (select count(*) from role_assignment) as role_assignment,
               (select count(*) from page) as page,
-              (select count(*) from page_revision) as page_revision`,
+              (select count(*) from page_revision) as page_revision,
+              (select count(*) from person_contact) as person_contact,
+              (select count(*) from notification_pref) as notification_pref`,
     );
     const row = found.rows[0];
     return {
@@ -67,6 +85,8 @@ async function counts(admin: string): Promise<Record<string, number>> {
       role_assignment: Number(row?.role_assignment),
       page: Number(row?.page),
       page_revision: Number(row?.page_revision),
+      person_contact: Number(row?.person_contact),
+      notification_pref: Number(row?.notification_pref),
     };
   });
 }
