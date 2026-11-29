@@ -1,22 +1,27 @@
 /**
  * What the public site reads of its pages (docs/slices/P1-04.md, decisions 16 and 18): the current
- * published revision of a page, through the views the role `web_ro` may read, on a pool of its own made
- * from `DATABASE_WEB_URL`. Without that setting every page reads as having no content, and the page files
- * decide what that shows.
+ * published revision of a page, through the views the role `web_ro` may read, on the pool of `database.ts`
+ * made from `DATABASE_WEB_URL`. Without that setting every page reads as having no content, and the page
+ * files decide what that shows.
  */
 import { type PageKey } from '@platform/content/blocks';
 import { type PublishedPage, readPublishedPage } from '@platform/content/public';
-import { createLogger, type LogFields, type Logger } from '@platform/core/log';
-import { createPool } from '@platform/db/client';
+import { type Logger } from '@platform/core/log';
 
-import { loadSettings } from './settings.ts';
+import {
+  codeOf,
+  failureFields,
+  lazyPool,
+  POOL_SIZE,
+  type PoolSource,
+  webDatabase,
+} from './database.ts';
 
 /**
- * The most connections the pool holds open. A page makes two short reads, each on a connection it takes
- * from the pool and gives back, and the database is shared with every other service of the server
- * (docs/plan/02-architecture.md §12).
+ * The most connections the pool holds open: the pool of `database.ts`, which the reader of the seasons
+ * shares in this process (docs/slices/P1-01.md, "apps/web — part 1").
  */
-export const CONTENT_POOL_SIZE = 4;
+export const CONTENT_POOL_SIZE = POOL_SIZE;
 
 /**
  * The most left-out blocks the reader remembers having named in the log: more than the pages of the site
@@ -54,52 +59,26 @@ export class ContentReadError extends Error {
   }
 }
 
-/** The code of a failure: a SQLSTATE from the server or a code of the system, or `null`. */
-function codeOf(error: unknown): string | null {
-  return typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string'
-    ? error.code
-    : null;
-}
-
-/**
- * The fields a failure is logged by: its name and its code (a SQLSTATE from the server, or a code of the
- * system such as `ECONNREFUSED`). Never its message, which can quote a statement or a value.
- */
-function failureFields(error: unknown): LogFields {
-  const name = error instanceof Error ? error.name : typeof error;
-  return { error: name, code: codeOf(error) };
-}
-
 /**
  * A reader on the database at `database`, or one that finds no page when it is `undefined`. The pool is
- * made at the first read, not before, and kept for the life of the process. Its `error` event (an idle
- * connection the server closed, or one out of the pool, which `createPool` passes on) is logged rather than
- * left to end the process.
+ * the reader's own, made at the first read, not before, and kept for the life of the process; its `error`
+ * event is logged as `content pool error` (`lazyPool`).
  */
 export function contentReader(database: string | undefined, log: Logger): ContentReader {
-  let pool: ReturnType<typeof createPool> | undefined;
+  return readerOn(database === undefined ? undefined : lazyPool(database, log, 'content'), log);
+}
+
+/** A reader on the pool `poolOf` hands out, or one that finds no page without it. */
+function readerOn(poolOf: PoolSource | undefined, log: Logger): ContentReader {
   /** The left-out blocks already named in the log, each as its page, key and type. */
   const named = new Set<string>();
 
-  function poolOf(address: string): ReturnType<typeof createPool> {
-    if (pool === undefined) {
-      pool = createPool(address, CONTENT_POOL_SIZE);
-      pool.on('error', (error: unknown) => {
-        log.error('content pool error', failureFields(error));
-      });
-    }
-    return pool;
-  }
-
   return {
     async pageContent(key) {
-      if (database === undefined) return null;
+      if (poolOf === undefined) return null;
       let page: PublishedPage | null;
       try {
-        page = await readPublishedPage(poolOf(database), key);
+        page = await readPublishedPage(poolOf(), key);
       } catch (error) {
         log.error('content read failed', { page: key, ...failureFields(error) });
         throw new ContentReadError(key, codeOf(error));
@@ -125,8 +104,10 @@ let shared: ContentReader | undefined;
  * the page has none or `DATABASE_WEB_URL` is not set.
  */
 export function pageContent(key: PageKey): Promise<PublishedPage | null> {
-  // Made at the first call: the settings are read as the middleware reads them, which fails every request
-  // before a page is reached when one is at fault.
-  shared ??= contentReader(loadSettings(process.env).database, createLogger({ service: 'web' }));
+  // Made at the first call, on the pool of this process that the reader of the seasons shares.
+  if (shared === undefined) {
+    const database = webDatabase();
+    shared = readerOn(database.pool, database.log);
+  }
   return shared.pageContent(key);
 }

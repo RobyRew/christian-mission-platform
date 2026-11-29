@@ -10,11 +10,12 @@ import { withContext } from '../src/context.ts';
 import {
   changeAssignmentEnd,
   grantRole,
+  listAssignments,
   revokeAssignment,
   ROLE_ASSIGNMENT_LOCK,
   RoleError,
 } from '../src/roles.ts';
-import { SEED_ASSIGNMENTS, SEED_PEOPLE, SEED_SEASONS } from '../src/seed/data.ts';
+import { SEED_ASSIGNMENTS, SEED_PEOPLE, SEED_REGIONS, SEED_SEASONS } from '../src/seed/data.ts';
 import { seed } from '../src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
 
@@ -947,4 +948,67 @@ describe('a connection already inside a transaction (test 21)', () => {
       expect(await counts(world)).toEqual(before);
     },
   );
+});
+
+// Added by the lead with P1-01's region scope (docs/slices/P1-01.md, decision 4): the grant functions store
+// a region's assignment in `region_id` and read it back as a region scope.
+describe('a grant in a region', () => {
+  const east = SEED_REGIONS.find((each) => each.key === 'east')?.id ?? '';
+  const west = SEED_REGIONS.find((each) => each.key === 'west')?.id ?? '';
+  let person: string;
+  let result: { id: string; active: boolean };
+
+  beforeAll(async () => {
+    person = await addPerson(world, 'GranteeRegion');
+    result = await grant(world, ana, {
+      role: 'regional_coordinator',
+      to: person,
+      scope: { type: 'region', id: east },
+    });
+  }, LONG_TIMEOUT);
+
+  test('stores the region and no season', async () => {
+    const row = (await rowById(world, result.id)) as Row & { region_id: string | null };
+    expect([row.role, row.scope_type, row.season_id, row.region_id]).toEqual([
+      'regional_coordinator',
+      'region',
+      null,
+      east,
+    ]);
+  });
+
+  test('names region_id among the fields of its audit entry', async () => {
+    const [entry] = await auditOf(world, result.id);
+    expect(entry?.fields).toContain('region_id');
+    expect(entry?.fields).not.toContain('season_id');
+  });
+
+  test('refuses a second grant in the same region with already-held', async () => {
+    await expectRefused(
+      world,
+      () =>
+        grant(world, ana, {
+          role: 'regional_coordinator',
+          to: person,
+          scope: { type: 'region', id: east },
+        }),
+      'already-held',
+    );
+  });
+
+  test('accepts the same role in another region', async () => {
+    const other = await grant(world, ana, {
+      role: 'regional_coordinator',
+      to: person,
+      scope: { type: 'region', id: west },
+    });
+    const row = (await rowById(world, other.id)) as Row & { region_id: string | null };
+    expect(row.region_id).toBe(west);
+  });
+
+  test('lists the assignment with its region scope', async () => {
+    const views = await listAssignments(world.pool, ana, { include: 'standing' });
+    const found = views.find((view) => view.id === result.id);
+    expect(found?.scope).toEqual({ type: 'region', id: east });
+  });
 });

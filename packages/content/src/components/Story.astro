@@ -8,13 +8,14 @@
  * The words are set at the title size, not at the scene size of the theme: the longest scene words in
  * Romanian at the scene size are wider than a phone's column, and stepping the type down for such a
  * string is the design pass's. A picture whose asset is not in `images` is not drawn; a scene with blank
- * words and no picture is left out, and a block left with no scene is not drawn.
+ * words and no picture is left out, and a block left with no scene is not drawn. A text with a variable
+ * that has no value in `values` is missing (docs/slices/P1-01.md, decision 13): words count as blank, and
+ * a picture whose alternative text is missing is left out.
  */
 import type { Locale } from '@platform/i18n';
-import { textIn } from '@platform/forms/definition';
-
 import type { StoryBlock } from '../blocks.ts';
 import type { PublicImage } from '../public.ts';
+import { resolvedText, type Values } from '../values.ts';
 import Picture from './Picture.astro';
 
 interface Props {
@@ -22,6 +23,8 @@ interface Props {
   locale: Locale;
   images: Map<string, PublicImage>;
   src: (name: string) => string;
+  /** The values of the page's variables (Blocks.astro). */
+  values?: Values | undefined;
   /**
    * The block is the first of its page: the first picture it draws is fetched at once and first, the
    * others lazily (decision 20, as the review's ruling 6 reads it).
@@ -31,15 +34,16 @@ interface Props {
   class?: string;
 }
 
-const { block, locale, images, src, first = false, class: classes } = Astro.props;
+const { block, locale, images, src, values, first = false, class: classes } = Astro.props;
 const scenes = block.scenes
   .map((scene) => {
-    const image = scene.picture === undefined ? undefined : images.get(scene.picture.asset);
     const alt =
       scene.picture === undefined || scene.picture.decorative === true
         ? ''
-        : textIn(scene.picture.alt, locale);
-    return { words: textIn(scene.words, locale), image, alt };
+        : resolvedText(scene.picture.alt, locale, values);
+    const image =
+      scene.picture === undefined || alt === null ? undefined : images.get(scene.picture.asset);
+    return { words: resolvedText(scene.words, locale, values) ?? '', image, alt: alt ?? '' };
   })
   .filter(({ words, image }) => words !== '' || image !== undefined);
 /** The scene whose picture is the first drawn: the only one fetched at once, and only in a first block. */

@@ -3,24 +3,30 @@
  * The questions (docs/plan/05-design.md §5, row 10) as `<details>` and `<summary>`: each opens with the
  * keyboard and the pointer without a script, and the browser says whether it is open (docs/slices/P1-04.md,
  * decision 19). An answer keeps its line breaks. A question whose question or answer is blank is left out,
- * and a block left with no question is not drawn.
+ * and a block left with no question is not drawn. A text with a variable that has no value in `values`
+ * counts as blank (docs/slices/P1-01.md, decision 13).
  */
 import type { Locale } from '@platform/i18n';
-import { textIn } from '@platform/forms/definition';
-
 import type { QuestionsBlock } from '../blocks.ts';
+import { resolvedText, type Values } from '../values.ts';
 
 interface Props {
   block: QuestionsBlock;
   locale: Locale;
+  /** The values of the page's variables (Blocks.astro). */
+  values?: Values | undefined;
   /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
   class?: string;
 }
 
-const { block, locale, class: classes } = Astro.props;
-const heading = block.heading === undefined ? '' : textIn(block.heading, locale);
+const { block, locale, values, class: classes } = Astro.props;
+const heading =
+  block.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
 const questions = block.items
-  .map((item) => ({ question: textIn(item.question, locale), answer: textIn(item.answer, locale) }))
+  .map((item) => ({
+    question: resolvedText(item.question, locale, values) ?? '',
+    answer: resolvedText(item.answer, locale, values) ?? '',
+  }))
   .filter(({ question, answer }) => question !== '' && answer !== '');
 ---
 

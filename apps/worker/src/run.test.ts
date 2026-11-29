@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 
+import { SEASON_ADVANCE_JOB } from '@platform/db/queue';
 import { describe, expect, test, vi } from 'vitest';
 
 import type { startQueue } from './queue/loop.ts';
@@ -117,8 +118,12 @@ describe('run', () => {
     // Without it the worker would claim no job of a kind that runs as a person.
     expect(given?.resolveActor).toBe(resolveActor);
     expect(given?.pollSeconds).toBe(5);
-    expect(given?.handlers).toEqual([]);
-    expect(given?.schedules).toEqual([]);
+    // Without FILES_PRIVATE_DIR no image is processed: the season-advance job is all the queue runs, on its
+    // schedule (docs/slices/P1-01.md, decision 8).
+    expect(given?.handlers.map((handler) => handler.kind.kind)).toEqual([SEASON_ADVANCE_JOB.kind]);
+    expect(given?.schedules.map((schedule) => [schedule.name, schedule.kind.kind])).toEqual([
+      ['season-advance', SEASON_ADVANCE_JOB.kind],
+    ]);
   });
 
   /**

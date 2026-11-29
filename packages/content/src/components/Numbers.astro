@@ -5,26 +5,32 @@
  * page's language (I18N-03), grouped always, so 1250 is `1,250` in English and `1.250` in Romanian and
  * Spanish (Spanish leaves a four-digit figure ungrouped by default). A figure of zero, or one without a
  * label, is not shown, and the block is not drawn with fewer than three figures left (05 §5, "When content
- * is missing").
+ * is missing"). A label with a variable that has no value in `values` counts as blank (docs/slices/P1-01.md,
+ * decision 13).
  */
 import type { Locale } from '@platform/i18n';
-import { textIn } from '@platform/forms/definition';
-
 import type { NumbersBlock } from '../blocks.ts';
+import { resolvedText, type Values } from '../values.ts';
 
 interface Props {
   block: NumbersBlock;
   locale: Locale;
+  /** The values of the page's variables (Blocks.astro). */
+  values?: Values | undefined;
   /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
   class?: string;
 }
 
-const { block, locale, class: classes } = Astro.props;
+const { block, locale, values, class: classes } = Astro.props;
 const format = new Intl.NumberFormat(locale, { useGrouping: 'always' });
-const heading = block.heading === undefined ? '' : textIn(block.heading, locale);
+const heading =
+  block.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
 const figures = block.items
   .filter(({ value }) => value !== 0)
-  .map(({ value, label }) => ({ value: format.format(value), label: textIn(label, locale) }))
+  .map(({ value, label }) => ({
+    value: format.format(value),
+    label: resolvedText(label, locale, values) ?? '',
+  }))
   .filter(({ label }) => label !== '');
 ---
 

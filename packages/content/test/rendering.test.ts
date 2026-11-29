@@ -54,6 +54,7 @@ import {
   STEPS_COUNT,
 } from '../src/limits.ts';
 import { type PublicImage } from '../src/public.ts';
+import { type Values } from '../src/values.ts';
 
 type Component = Parameters<AstroContainer['renderToString']>[0];
 
@@ -223,6 +224,7 @@ interface Props {
   locale: Locale;
   images?: Map<string, PublicImage>;
   actions?: unknown;
+  values?: Values;
 }
 
 async function draw(props: Props): Promise<string> {
@@ -343,6 +345,51 @@ function fullBlock(type: BlockType, make: Maker): Block {
 /* The texts of the attack: markup, a quote, an ampersand and a variable. */
 const FULL_ATTACK = '<b>x</b> "q" & {season.start}';
 const SHORT_ATTACK = '<b>"&{a.b}';
+
+/*
+ * The values of the two variables of the attack (docs/slices/P1-01.md, ruling 21): each holds markup,
+ * quotes, an ampersand and the other variable in braces, so a value resolved a second time, or written as
+ * markup, shows on the page. A brace in the page comes from a value only, as the typed ones resolve.
+ */
+const SEASON_START_VALUE = '<u>S</u> "s" & {a.b}';
+const A_B_VALUE = "<u>A</u> 'a' & {season.start}";
+const VALUES: Values = new Map([
+  ['season.start', SEASON_START_VALUE],
+  ['a.b', A_B_VALUE],
+]);
+
+/** How many times `part` stands in `text`, without overlap. */
+function occurrences(text: string, part: string): number {
+  return text.split(part).length - 1;
+}
+
+/**
+ * The texts `make` gave, in English (every language holds the same text), so that a test can count the
+ * variables typed in a block: the translated and rich texts, which resolve, and apart the untranslated
+ * ones (a person's name), which are drawn as written.
+ */
+function recording(make: Maker): { maker: Maker; typed: () => string; written: () => string } {
+  const texts: string[] = [];
+  const plains: string[] = [];
+  const maker: Maker = {
+    text: (max) => {
+      const value = make.text(max);
+      texts.push(value.en);
+      return value;
+    },
+    plain: (max) => {
+      const value = make.plain(max);
+      plains.push(value);
+      return value;
+    },
+    rich: () => {
+      const value = make.rich();
+      texts.push(value.en);
+      return value;
+    },
+  };
+  return { maker, typed: () => texts.join('\u0000'), written: () => plains.join('\u0000') };
+}
 
 function pad(start: string, max: number): string {
   const characters = Array.from(start);
@@ -502,19 +549,36 @@ describe('texts holding markup, quotes, ampersands and variables', () => {
   for (const type of BLOCK_TYPES) {
     for (const locale of ['en', 'ro'] as const) {
       it(`${type} in ${locale} writes the text as it was typed, escaped`, async () => {
-        const markup = await draw({ blocks: [fullBlock(type, ATTACK)], locale });
+        const typed = recording(ATTACK);
+        const block = fullBlock(type, typed.maker);
+        const markup = await draw({ blocks: [block], locale, values: VALUES });
         const page = everything(read(markup));
-        expect(page).toContain('{season.start}');
         expect(page).toContain('<b>');
         // A less-than sign inside a quoted attribute value is not markup, so only the rest is searched.
         expect(markup.replace(/"[^"]*"/g, '""')).not.toContain('<b>');
+        expect(markup.replace(/"[^"]*"/g, '""')).not.toContain('<u>');
         expect(markup).toContain('&lt;b&gt;');
-        expect(markup).toContain('{season.start}');
+        expect(markup).toContain('&lt;u&gt;');
+
+        // Each value is written once for each variable typed, as it is: the braces it holds stay as text.
+        const starts = occurrences(typed.typed(), '{season.start}');
+        const abs = occurrences(typed.typed(), '{a.b}');
+        expect(starts + abs).toBeGreaterThan(0);
+        expect(occurrences(page, SEASON_START_VALUE)).toBe(starts);
+        expect(occurrences(page, A_B_VALUE)).toBe(abs);
+        expect(occurrences(page, '{a.b}')).toBe(starts + occurrences(typed.written(), '{a.b}'));
+        expect(occurrences(page, '{season.start}')).toBe(
+          abs + occurrences(typed.written(), '{season.start}'),
+        );
       });
 
       it(`${type} in ${locale} writes no element or attribute that its plain drawing lacks`, async () => {
-        const plain = shape(read(await draw({ blocks: [fullBlock(type, PLAIN)], locale })));
-        const attacked = read(await draw({ blocks: [fullBlock(type, ATTACK)], locale }));
+        const plain = shape(
+          read(await draw({ blocks: [fullBlock(type, PLAIN)], locale, values: VALUES })),
+        );
+        const attacked = read(
+          await draw({ blocks: [fullBlock(type, ATTACK)], locale, values: VALUES }),
+        );
         for (const item of shape(attacked)) {
           expect(plain.has(item), `"${item}" appears only when the texts hold markup`).toBe(true);
         }
@@ -524,16 +588,20 @@ describe('texts holding markup, quotes, ampersands and variables', () => {
       });
 
       it(`${type} in ${locale} writes no style attribute and no attribute starting with on`, async () => {
-        expectNoStyleOrHandler(read(await draw({ blocks: [fullBlock(type, ATTACK)], locale })));
-        expectNoStyleOrHandler(read(await draw({ blocks: [fullBlock(type, PLAIN)], locale })));
+        expectNoStyleOrHandler(
+          read(await draw({ blocks: [fullBlock(type, ATTACK)], locale, values: VALUES })),
+        );
+        expectNoStyleOrHandler(
+          read(await draw({ blocks: [fullBlock(type, PLAIN)], locale, values: VALUES })),
+        );
       });
     }
   }
 
   it('a whole page of every block type at its limits writes no element or attribute of its own making', async () => {
     const page = (make: Maker): Block[] => BLOCK_TYPES.map((type) => fullBlock(type, make));
-    const plain = shape(read(await draw({ blocks: page(PLAIN), locale: 'en' })));
-    const attacked = read(await draw({ blocks: page(ATTACK), locale: 'en' }));
+    const plain = shape(read(await draw({ blocks: page(PLAIN), locale: 'en', values: VALUES })));
+    const attacked = read(await draw({ blocks: page(ATTACK), locale: 'en', values: VALUES }));
     for (const item of shape(attacked)) {
       expect(plain.has(item), `"${item}" appears only when the texts hold markup`).toBe(true);
     }
@@ -541,8 +609,15 @@ describe('texts holding markup, quotes, ampersands and variables', () => {
   });
 
   it('the full attack text reaches the page in a field with room for it', async () => {
-    const markup = await draw({ blocks: [fullBlock('hero', ATTACK)], locale: 'en' });
-    expect(read(markup).text).toContain(pad(FULL_ATTACK, HEADLINE_MAX));
+    const markup = await draw({
+      blocks: [fullBlock('hero', ATTACK)],
+      locale: 'en',
+      values: VALUES,
+    });
+    // The headline as typed, its one variable replaced by its value, once, and nothing in the value resolved.
+    const typed = pad(FULL_ATTACK, HEADLINE_MAX);
+    expect(typed).toContain('{season.start}');
+    expect(read(markup).text).toContain(typed.replace('{season.start}', SEASON_START_VALUE));
   });
 
   it('a quote in alternative text does not end the attribute', async () => {
@@ -567,7 +642,7 @@ describe('texts holding markup, quotes, ampersands and variables', () => {
 
   it('every block gets an id from its key', async () => {
     const blocks = BLOCK_TYPES.map((type) => fullBlock(type, PLAIN));
-    const reading = read(await draw({ blocks, locale: 'en' }));
+    const reading = read(await draw({ blocks, locale: 'en', values: VALUES }));
     const ids = new Set(reading.elements.map((element) => element.attributes.get('id')));
     for (const type of BLOCK_TYPES) {
       expect(ids.has(keyOf(type)), `the id of the ${type} block`).toBe(true);
@@ -576,12 +651,26 @@ describe('texts holding markup, quotes, ampersands and variables', () => {
 
   it('the blocks come in the order given', async () => {
     const blocks = BLOCK_TYPES.map((type) => fullBlock(type, PLAIN));
-    const reading = read(await draw({ blocks, locale: 'en' }));
+    const reading = read(await draw({ blocks, locale: 'en', values: VALUES }));
     const positions = BLOCK_TYPES.map((type) =>
       reading.elements.findIndex((element) => element.attributes.get('id') === keyOf(type)),
     );
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
     expect(positions.every((position) => position >= 0)).toBe(true);
+  });
+
+  it('without values, leaves out a block whose required text holds a variable', async () => {
+    const block = { ...newBlock('hero', keyOf('hero')), headline: { en: 'Starts {season.start}' } };
+    const idOf = (markup: string): (string | undefined)[] =>
+      read(markup).elements.map((element) => element.attributes.get('id'));
+
+    const without = await draw({ blocks: [block], locale: 'en' });
+    expect(idOf(without)).not.toContain(keyOf('hero'));
+    expect(without).not.toContain('Starts');
+
+    // The same block with its value is drawn, so the variable alone left it out.
+    const given = await draw({ blocks: [block], locale: 'en', values: VALUES });
+    expect(idOf(given)).toContain(keyOf('hero'));
   });
 });
 

@@ -11,16 +11,18 @@
  *   give band and the final call use. The shape is that of `SiteActions` of `web` with `donateButtonId`.
  * - The slot `hero-actions` is the hero's main action (decision 3: it follows the season), which the page
  *   fills.
+ * - `values`: the values of the page's variables by name (docs/slices/P1-01.md, decision 13), from the
+ *   featured season; given to every component. Without it no variable resolves, so a text holding one is
+ *   missing and a text without one is drawn as written.
  *
  * Every section sits in the column of the site with the gutter at each side, or the safe area where that
  * is wider, at the section distance from the one before. Long words wrap rather than widen the column.
  */
 import type { Locale } from '@platform/i18n';
-import { textIn } from '@platform/forms/definition';
 
-import type { Block } from '../blocks.ts';
+import type { Block, RichTextBlock } from '../blocks.ts';
 import type { PublicImage } from '../public.ts';
-import { parseRichText } from '../rich-text.ts';
+import { resolvedRichText, type Values } from '../values.ts';
 import CallToAction from './CallToAction.astro';
 import DonateBand from './DonateBand.astro';
 import Facts from './Facts.astro';
@@ -38,14 +40,18 @@ interface Props {
   images: Map<string, PublicImage>;
   src: (name: string) => string;
   actions?: { apply?: string | undefined; donateButtonId?: string | undefined };
+  values?: Values | undefined;
 }
 
-const { blocks, locale, images, src, actions = {} } = Astro.props;
+const { blocks, locale, images, src, actions = {}, values } = Astro.props;
 const { apply, donateButtonId } = actions;
-/** A rich text with something to draw: its own component writes no wrapper, so the section is drawn here. */
-function hasRichText(source: string): boolean {
-  const parsed = parseRichText(source);
-  return 'blocks' in parsed && parsed.blocks.length > 0;
+/**
+ * A rich text with something to draw once resolved: its own component writes no wrapper, so the section is
+ * drawn here.
+ */
+function hasRichText(block: RichTextBlock): boolean {
+  const parts = resolvedRichText(block.body, locale, values);
+  return parts !== null && parts.length > 0;
 }
 const section =
   'mx-auto w-full max-w-[calc(var(--site-max)+2*var(--gutter))] scroll-mt-bar ps-[max(var(--gutter),env(safe-area-inset-left))] pe-[max(var(--gutter),env(safe-area-inset-right))] pt-section wrap-break-word';
@@ -57,17 +63,26 @@ const section =
   switch (block.type) {
     case 'hero':
       return (
-        <Hero block={block} locale={locale} images={images} src={src} first={first} class={section}>
+        <Hero
+          block={block}
+          locale={locale}
+          values={values}
+          images={images}
+          src={src}
+          first={first}
+          class={section}
+        >
           <slot name="hero-actions" slot="actions" />
         </Hero>
       );
     case 'facts':
-      return <Facts block={block} locale={locale} class={section} />;
+      return <Facts block={block} locale={locale} values={values} class={section} />;
     case 'story':
       return (
         <Story
           block={block}
           locale={locale}
+          values={values}
           images={images}
           src={src}
           first={first}
@@ -75,20 +90,27 @@ const section =
         />
       );
     case 'numbers':
-      return <Numbers block={block} locale={locale} class={section} />;
+      return <Numbers block={block} locale={locale} values={values} class={section} />;
     case 'steps':
-      return <Steps block={block} locale={locale} class={section} />;
+      return <Steps block={block} locale={locale} values={values} class={section} />;
     case 'donate':
       return (
-        <DonateBand block={block} locale={locale} donateButtonId={donateButtonId} class={section} />
+        <DonateBand
+          block={block}
+          locale={locale}
+          values={values}
+          donateButtonId={donateButtonId}
+          class={section}
+        />
       );
     case 'questions':
-      return <Questions block={block} locale={locale} class={section} />;
+      return <Questions block={block} locale={locale} values={values} class={section} />;
     case 'call_to_action':
       return (
         <CallToAction
           block={block}
           locale={locale}
+          values={values}
           apply={apply}
           donateButtonId={donateButtonId}
           class={section}
@@ -96,10 +118,10 @@ const section =
       );
     case 'rich_text':
       return (
-        hasRichText(textIn(block.body, locale)) && (
+        hasRichText(block) && (
           <section id={block.key} class:list={[section, 'text-body text-ink']}>
             <div class="flex max-w-measure flex-col gap-4 [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-ink-2">
-              <RichText block={block} locale={locale} />
+              <RichText block={block} locale={locale} values={values} />
             </div>
           </section>
         )
@@ -109,6 +131,7 @@ const section =
         <People
           block={block}
           locale={locale}
+          values={values}
           images={images}
           src={src}
           first={first}

@@ -11,10 +11,14 @@
  * drawn. Only `call_to_action` appears twice: with the apply action, and then with the donate action
  * (or, in the long form, with a link, whose label has a limit to fill).
  *
+ * A text may hold a season's variables (docs/slices/P1-01.md, decision 13); here they take the values of
+ * an invented season, as a page takes the featured season's.
+ *
  * It is answered only on a deployment started with WEB_PREVIEW=on. On any other this address is answered
  * like one without a page. Its text is invented and is not part of the site.
  */
 import { parseBlocks, type Block } from '@platform/content/blocks';
+import { type SeasonFacts, seasonValues } from '@platform/core/season/variables';
 import Blocks from '@platform/content/components/Blocks.astro';
 import {
   ANSWER_MAX,
@@ -299,6 +303,23 @@ if ('errors' in checked) {
 const actions = { apply: PREVIEW_FRAME.apply, donateButtonId: PREVIEW_FRAME.donateButtonId };
 const shown = long ? 'ro' : locale;
 const words = translator(shown);
+
+/** The invented season whose values the preview's variables take. */
+const PREVIEW_SEASON: SeasonFacts = {
+  name: { en: 'Summer Camps 2027' },
+  registrationOpensOn: '2027-01-15',
+  registrationClosesOn: '2027-05-31',
+  trainingDay: '2027-06-19',
+  startsOn: '2027-07-05',
+  endsOn: '2027-07-14',
+  evaluationDay: '2027-09-11',
+  startHour: null,
+  trainingHour: '09:30',
+  trainingVenue: 'The community hall',
+  trainingAddress: null,
+  costs: [],
+};
+const values = seasonValues(PREVIEW_SEASON, shown);
 ---
 
 {answered ? (
@@ -314,6 +335,7 @@ const words = translator(shown);
         images={new Map()}
         src={(name) => `/files/${name}`}
         actions={actions}
+        values={values}
       >
         <Button slot="hero-actions" href="#bcall000000" data-apply-anchor>
           {words('shell.apply')}

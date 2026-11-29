@@ -1,5 +1,11 @@
 import { SYSTEM_CONTEXTS } from '@platform/db/context';
-import { defineJob, JOB_KINDS, jobPayload, MEDIA_PROCESSING_JOB } from '@platform/db/queue';
+import {
+  defineJob,
+  JOB_KINDS,
+  jobPayload,
+  MEDIA_PROCESSING_JOB,
+  SEASON_ADVANCE_JOB,
+} from '@platform/db/queue';
 import { describe, expect, test } from 'vitest';
 
 import { type JobHandler, handlersFor, SCHEDULES, schedulesFor } from './kinds.ts';
@@ -11,15 +17,22 @@ function handlerOfAnotherKind(): JobHandler<unknown> {
 }
 
 describe('handlersFor', () => {
-  test('gives no handler without a private directory', () => {
-    expect(handlersFor({ privateDir: undefined })).toEqual([]);
+  test('gives the season-advance handler alone without a private directory', () => {
+    const handlers = handlersFor({ privateDir: undefined });
+
+    expect(handlers.map((handler) => handler.kind.kind)).toEqual(['season-advance']);
+    expect(handlers[0]?.kind).toBe(SEASON_ADVANCE_JOB);
   });
 
-  test('gives the media handler with a private directory, and nothing else', () => {
+  test('gives the media handler and the season-advance handler with a private directory', () => {
     const handlers = handlersFor({ privateDir: '/srv/files/private' });
 
-    expect(handlers.map((handler) => handler.kind.kind)).toEqual(['media-processing']);
+    expect(handlers.map((handler) => handler.kind.kind)).toEqual([
+      'media-processing',
+      'season-advance',
+    ]);
     expect(handlers[0]?.kind).toBe(MEDIA_PROCESSING_JOB);
+    expect(handlers[1]?.kind).toBe(SEASON_ADVANCE_JOB);
   });
 
   test('has each kind once', () => {

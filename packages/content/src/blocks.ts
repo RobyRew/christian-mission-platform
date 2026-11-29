@@ -835,8 +835,11 @@ function optionalField(value: Translated | undefined, path: string): [string, Tr
   return value === undefined ? [] : [[path, value]];
 }
 
-/** The translated texts of a block with their paths, in the order of its fields. */
-function textsOf(block: Block): [string, Translated][] {
+/**
+ * The translated texts of a block with their paths, in the order of its fields. The readiness check of a
+ * season reads the variables of each (docs/slices/P1-01.md, decision 12).
+ */
+export function textsOf(block: Block): [string, Translated][] {
   switch (block.type) {
     case 'hero':
       return [

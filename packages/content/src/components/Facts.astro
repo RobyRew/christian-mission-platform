@@ -2,24 +2,30 @@
 /**
  * The facts (docs/plan/05-design.md §5, row 2): a description list of labels and values. A fact whose label
  * or value is blank in the page's language and in English is left out, never shown as a dash; a block
- * left with no fact is not drawn (docs/slices/P1-04.md, decision 19).
+ * left with no fact is not drawn (docs/slices/P1-04.md, decision 19). A text with a variable that has no
+ * value in `values` counts as blank (docs/slices/P1-01.md, decision 13).
  */
 import type { Locale } from '@platform/i18n';
-import { textIn } from '@platform/forms/definition';
-
 import type { FactsBlock } from '../blocks.ts';
+import { resolvedText, type Values } from '../values.ts';
 
 interface Props {
   block: FactsBlock;
   locale: Locale;
+  /** The values of the page's variables (Blocks.astro). */
+  values?: Values | undefined;
   /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
   class?: string;
 }
 
-const { block, locale, class: classes } = Astro.props;
-const heading = block.heading === undefined ? '' : textIn(block.heading, locale);
+const { block, locale, values, class: classes } = Astro.props;
+const heading =
+  block.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
 const facts = block.items
-  .map((item) => ({ label: textIn(item.label, locale), value: textIn(item.value, locale) }))
+  .map((item) => ({
+    label: resolvedText(item.label, locale, values) ?? '',
+    value: resolvedText(item.value, locale, values) ?? '',
+  }))
   .filter(({ label, value }) => label !== '' && value !== '');
 ---
 

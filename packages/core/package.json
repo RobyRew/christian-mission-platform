@@ -23,6 +23,9 @@
     "./log": "./src/log.ts",
     "./origin": "./src/origin.ts",
     "./routes": "./src/routes.ts",
+    "./season/states": "./src/season/states.ts",
+    "./season/time": "./src/season/time.ts",
+    "./season/variables": "./src/season/variables.ts",
     "./settings": "./src/settings.ts"
   },
   "scripts": {

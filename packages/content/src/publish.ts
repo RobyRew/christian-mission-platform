@@ -49,13 +49,23 @@ export interface PublishResult {
 }
 
 /**
- * The lock between marking a revision published and withdrawing pictures, held for a transaction. A mark
- * takes it shared, so that pages are published side by side; the withdrawal of one picture takes it alone,
- * inside the transaction of `withdrawAsset`, so that no mark of another page that uses the picture comes
- * between the question "does a current revision use it" and the withdrawal. Its text cannot be a page
- * lock's, which starts `page/`.
+ * The lock between putting a picture in public use and withdrawing pictures, held for a transaction. A
+ * mark takes it shared, so that pages are published side by side, and so does a change of a season's state
+ * that makes its hero public use (docs/slices/P1-01.md, decision 16); the withdrawal of one picture takes it
+ * alone, inside the transaction of `withdrawAsset`, so that no such write comes between the question "is it
+ * in public use" and the withdrawal. Its text cannot be a page lock's, which starts `page/`.
  */
 const MEDIA_LOCK = 'page_media';
+
+/**
+ * Takes the lock of public use shared for the transaction under way on `client`: a write that puts a
+ * picture in public use takes it before it writes, and waits for a withdrawal under way to end.
+ */
+export async function lockPublicUseShared(client: MediaClient): Promise<void> {
+  await client.query(`select pg_advisory_xact_lock_shared(hashtextextended($1::text, 0))`, [
+    MEDIA_LOCK,
+  ]);
+}
 
 /** Turns the media package's refusal of a connection inside a transaction into this package's. */
 async function asContentError<T>(work: () => Promise<T>): Promise<T> {
@@ -146,9 +156,7 @@ async function markPublished(options: {
   const { client, key, draft, blocks, ids, personId, record } = options;
   return inTransaction(client, '', async () => {
     await client.query(PAGE_LOCK, [key]);
-    await client.query(`select pg_advisory_xact_lock_shared(hashtextextended($1::text, 0))`, [
-      MEDIA_LOCK,
-    ]);
+    await lockPublicUseShared(client);
 
     const locked = await client.query<{ id: string; page_id: string; version: number }>(
       `select r.id, r.page_id, r.version from page_revision r join page p on p.id = r.page_id
@@ -207,23 +215,16 @@ async function markPublished(options: {
 }
 
 /**
- * The question `withdrawAsset` asks first in its transaction (ruling 17): under the mark lock taken alone
- * for that transaction, whether the current revision of a page uses `id`. A mark of another page that would
- * use it waits for the withdrawal to end, and the withdrawal waits for a mark under way to commit.
+ * The question `withdrawAsset` asks first in its transaction (ruling 17), shared with the seasons
+ * (docs/slices/P1-01.md, decision 16): under the lock of public use taken alone for that transaction,
+ * whether the current revision of a page, or a season in a public state as its hero, uses `id`
+ * (`asset_in_public_use`, 0016_season.sql). A write that would put it in public use waits for the
+ * withdrawal to end, and the withdrawal waits for such a write under way to commit.
  */
-async function usedByCurrentRevision(client: MediaClient, id: string): Promise<boolean> {
+export async function assetInPublicUse(client: MediaClient, id: string): Promise<boolean> {
   await client.query(`select pg_advisory_xact_lock(hashtextextended($1::text, 0))`, [MEDIA_LOCK]);
   const used = await client.query<{ used: boolean }>(
-    `select exists (
-       select from page_revision_media m
-         join page_revision r on r.id = m.revision_id
-        where m.asset_id = $1
-          and r.status = 'published'
-          and r.number = (
-            select max(latest.number) from page_revision latest
-             where latest.page_id = r.page_id and latest.status = 'published'
-          )
-     ) as used`,
+    `select asset_in_public_use($1::uuid) as used`,
     [id],
   );
   return used.rows[0]?.used === true;
@@ -232,7 +233,7 @@ async function usedByCurrentRevision(client: MediaClient, id: string): Promise<b
 /**
  * Withdraws each of `candidates` that the current revision of no page uses: step 4, and the undoing of
  * step 2 when a later step fails. Each candidate is one transaction of `withdrawAsset`, which asks
- * `usedByCurrentRevision` first; a candidate it keeps as in use is neither withdrawn nor in `notWithdrawn`.
+ * `assetInPublicUse` first; a candidate it keeps as in use is neither withdrawn nor in `notWithdrawn`.
  *
  * It throws nothing: a candidate whose question or withdrawal fails is in `notWithdrawn`. Step 4 runs after
  * the commit, when the page is published, and a throw would tell the caller the publication failed.
@@ -248,7 +249,7 @@ async function withdrawUnused(options: {
   for (const id of candidates) {
     const asked = { kept: false };
     const inUse = async (): Promise<boolean> => {
-      asked.kept = await usedByCurrentRevision(client, id);
+      asked.kept = await assetInPublicUse(client, id);
       return asked.kept;
     };
     try {

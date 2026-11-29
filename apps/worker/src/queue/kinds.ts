@@ -12,9 +12,11 @@ import {
   type JobKind,
   MEDIA_PROCESSING_JOB,
   type Schedule,
+  SEASON_ADVANCE_JOB,
 } from '@platform/db/queue';
 
 import { mediaHandler } from '../media.ts';
+import { seasonAdvanceHandler } from './season-advance.ts';
 
 export interface JobHandler<P> {
   kind: JobKind<P>;
@@ -32,22 +34,26 @@ export interface JobHandler<P> {
 /**
  * The handlers of this worker. Image processing needs the private file store, so without its directory
  * the `media-processing` kind has no handler, and its jobs are neither queued by a schedule nor claimed.
+ * The `season-advance` handler needs the database alone, and this is called only when the worker runs the
+ * queue, which it does only with a database, so it is always given.
  */
 export function handlersFor(options: {
   privateDir: string | undefined;
 }): readonly JobHandler<unknown>[] {
   const handlers: JobHandler<unknown>[] = [];
   if (options.privateDir !== undefined) handlers.push(mediaHandler(options.privateDir));
+  handlers.push(seasonAdvanceHandler());
   return handlers;
 }
 
 /**
  * Every schedule this build knows. Each falls at the instants `offset + k × everySeconds` since the Unix
  * epoch, in UTC (decision 7). The `media-processing` schedule falls every 30 seconds, the interval of the
- * timer it replaces.
+ * timer it replaces; `season-advance` every 300 seconds (docs/slices/P1-01.md, decision 8).
  */
 export const SCHEDULES: readonly Schedule<unknown>[] = [
   defineSchedule({ name: 'media-processing', kind: MEDIA_PROCESSING_JOB, everySeconds: 30 }),
+  defineSchedule({ name: 'season-advance', kind: SEASON_ADVANCE_JOB, everySeconds: 300 }),
 ];
 
 /** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */

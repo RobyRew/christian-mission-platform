@@ -8,13 +8,16 @@
  * The words and the actions come before the picture, so they are on the first screen of a phone. The
  * picture sits inset in a rounded frame no wider than the column (05 §4: the photographs are not wide
  * enough for full bleed on a wide screen). A picture whose asset is not in `images` is not drawn.
+ *
+ * A text with a variable that has no value in `values` is missing (docs/slices/P1-01.md, decision 13): the
+ * block is not drawn without its headline, and the sentence, the link or the picture (its alternative text)
+ * is left out when it loses its text.
  */
 import type { Locale } from '@platform/i18n';
-import { textIn } from '@platform/forms/definition';
-
 import type { HeroBlock } from '../blocks.ts';
 import { safeHref } from '../links.ts';
 import type { PublicImage } from '../public.ts';
+import { resolvedText, type Values } from '../values.ts';
 import Picture from './Picture.astro';
 
 interface Props {
@@ -22,52 +25,60 @@ interface Props {
   locale: Locale;
   images: Map<string, PublicImage>;
   src: (name: string) => string;
+  /** The values of the page's variables (Blocks.astro). */
+  values?: Values | undefined;
   /** The block is the first of its page: its one picture is fetched at once and first (decision 20). */
   first?: boolean;
   /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
   class?: string;
 }
 
-const { block, locale, images, src, first = false, class: classes } = Astro.props;
-const headline = textIn(block.headline, locale);
-const sentence = block.sentence === undefined ? '' : textIn(block.sentence, locale);
-const linkLabel = block.link === undefined ? '' : textIn(block.link.label, locale);
+const { block, locale, images, src, values, first = false, class: classes } = Astro.props;
+const headline = resolvedText(block.headline, locale, values);
+const sentence =
+  block.sentence === undefined ? '' : (resolvedText(block.sentence, locale, values) ?? '');
+const linkLabel =
+  block.link === undefined ? '' : (resolvedText(block.link.label, locale, values) ?? '');
 const linkTarget = block.link === undefined ? undefined : safeHref(block.link.href);
 const link =
   linkTarget !== undefined && 'href' in linkTarget && linkLabel !== ''
     ? { href: linkTarget.href, label: linkLabel }
     : undefined;
-const image = block.picture === undefined ? undefined : images.get(block.picture.asset);
 const alt =
   block.picture === undefined || block.picture.decorative === true
     ? ''
-    : textIn(block.picture.alt, locale);
+    : resolvedText(block.picture.alt, locale, values);
+// A picture whose alternative text does not resolve is left out rather than drawn as decorative.
+const image =
+  block.picture === undefined || alt === null ? undefined : images.get(block.picture.asset);
 const hasActions = Astro.slots.has('actions') || link !== undefined;
 ---
 
-<section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
-  <div class="flex max-w-measure flex-col gap-4">
-    {headline !== '' && <h1 class="text-display text-ink">{headline}</h1>}
-    {sentence !== '' && <p class="text-body text-ink-2">{sentence}</p>}
-  </div>
-  {hasActions && (
-    <div class="flex flex-wrap items-center gap-4">
-      <slot name="actions" />
-      {link !== undefined && (
-        <a href={link.href} class="rw-btn rw-btn--plain rounded-full">
-          {link.label}
-        </a>
-      )}
+{headline !== null && (
+  <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
+    <div class="flex max-w-measure flex-col gap-4">
+      {headline !== '' && <h1 class="text-display text-ink">{headline}</h1>}
+      {sentence !== '' && <p class="text-body text-ink-2">{sentence}</p>}
     </div>
-  )}
-  {block.picture !== undefined && image !== undefined && (
-    <Picture
-      image={image}
-      alt={alt}
-      sizes="(min-width: 77rem) 75rem, 100vw"
-      eager={first}
-      src={src}
-      class="h-auto w-full rounded-media object-cover"
-    />
-  )}
-</section>
+    {hasActions && (
+      <div class="flex flex-wrap items-center gap-4">
+        <slot name="actions" />
+        {link !== undefined && (
+          <a href={link.href} class="rw-btn rw-btn--plain rounded-full">
+            {link.label}
+          </a>
+        )}
+      </div>
+    )}
+    {image !== undefined && alt !== null && (
+      <Picture
+        image={image}
+        alt={alt}
+        sizes="(min-width: 77rem) 75rem, 100vw"
+        eager={first}
+        src={src}
+        class="h-auto w-full rounded-media object-cover"
+      />
+    )}
+  </section>
+)}

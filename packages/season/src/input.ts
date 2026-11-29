@@ -1,0 +1,198 @@
+/**
+ * The input of the season's editor (docs/slices/P1-01.md, decision 20): one Zod schema per form, checked on
+ * the server, with the table's lengths. Texts go through `normaliseText` (P-91); a calendar day is the text
+ * `YYYY-MM-DD` and an hour the text `HH:MM`, never a JS `Date` (the lead's ruling L2). The refusals name the
+ * columns the fields are stored in, never a value.
+ */
+import { ALT_MAX } from '@platform/content/limits';
+import { isCalendarDate, translatedSchema } from '@platform/forms/definition';
+import { charCount, normaliseText } from '@platform/forms/text';
+import { z } from 'zod';
+
+/** A slug as `0004_base_tables.sql` checks it: lower-case words of letters and digits joined by `-`. */
+export const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const SLUG_MAX = 60;
+
+/** A region's key as `0016_season.sql` checks it. */
+export const REGION_KEY = /^[a-z][a-z0-9-]{0,29}$/;
+
+/** An hour of the day as the store writes and reads it. */
+export const HOUR = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+export const NAME_MAX = 200;
+export const VENUE_MAX = 200;
+export const ADDRESS_MAX = 300;
+export const HEADLINE_MAX = 40;
+export const SENTENCE_MAX = 120;
+export const NOTE_MAX = 120;
+
+/**
+ * The time zones the input takes: the ones the engine lists, and `UTC`, which V8's list leaves out while
+ * IANA and PostgreSQL name it. The store asks `pg_timezone_names` as well (the lead's ruling L7).
+ */
+const TIME_ZONES: ReadonlySet<string> = new Set([...Intl.supportedValuesOf('timeZone'), 'UTC']);
+
+/** The currencies a cost may be in (decision 5). */
+const CURRENCIES: ReadonlySet<string> = new Set(Intl.supportedValuesOf('currency'));
+
+export function isTimeZone(value: unknown): value is string {
+  return typeof value === 'string' && TIME_ZONES.has(value);
+}
+
+export function isCurrency(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Z]{3}$/.test(value) && CURRENCIES.has(value);
+}
+
+/**
+ * The first and last year a day of a season may fall in (the lead's ruling 14). PostgreSQL reads no year 0
+ * and a year of more than four digits is no `YYYY-MM-DD`; a day before 1900 is no season's day. A day out of
+ * these years is refused with its column here, before the database reads it.
+ */
+export const FIRST_YEAR = 1900;
+export const LAST_YEAR = 9999;
+
+/** Whether `value` is a calendar day `YYYY-MM-DD` whose year is from `FIRST_YEAR` to `LAST_YEAR`. */
+export function isSeasonDay(value: string): boolean {
+  if (!isCalendarDate(value)) return false;
+  const year = Number(value.slice(0, 4));
+  return year >= FIRST_YEAR && year <= LAST_YEAR;
+}
+
+/** A day that may be absent: a blank text or nothing is `null`, anything else a day `isSeasonDay` takes. */
+function optionalDay() {
+  return z
+    .string()
+    .nullish()
+    .transform((value, ctx): string | null => {
+      if (value === undefined || value === null || value === '') return null;
+      if (!isSeasonDay(value)) {
+        ctx.addIssue({ code: 'custom', message: 'format' });
+        return z.NEVER;
+      }
+      return value;
+    });
+}
+
+/** An hour that may be absent: a blank text or nothing is `null`, anything else `HH:MM`. */
+function optionalHour() {
+  return z
+    .string()
+    .nullish()
+    .transform((value, ctx): string | null => {
+      if (value === undefined || value === null || value === '') return null;
+      if (!HOUR.test(value)) {
+        ctx.addIssue({ code: 'custom', message: 'format' });
+        return z.NEVER;
+      }
+      return value;
+    });
+}
+
+/** A line of text that may be absent, normalised, at most `max` characters; a blank one is `null`. */
+function optionalLine(max: number) {
+  return z
+    .string()
+    .nullish()
+    .transform((value, ctx): string | null => {
+      if (value === undefined || value === null) return null;
+      const result = normaliseText(value, false);
+      if ('error' in result) {
+        ctx.addIssue({ code: 'custom', message: result.error });
+        return z.NEVER;
+      }
+      if (result.text === '') return null;
+      if (charCount(result.text) > max) {
+        ctx.addIssue({ code: 'custom', message: 'too_long' });
+        return z.NEVER;
+      }
+      return result.text;
+    });
+}
+
+/**
+ * The identity, dates and training of a season (decision 20): what `createSeason` and `updateSeason` write.
+ * The dates' order is the table's: registration closes on or after it opens and before the start, and the
+ * end is on or after the start.
+ */
+export const SeasonInput = z
+  .object({
+    slug: z
+      .string()
+      .max(SLUG_MAX)
+      .refine((value) => SLUG.test(value), { error: 'format' }),
+    name: translatedSchema(NAME_MAX, false),
+    kind: z.literal('mission').default('mission'),
+    timeZone: z.string().refine(isTimeZone, { error: 'unknown' }),
+    registrationOpensOn: optionalDay(),
+    registrationClosesOn: optionalDay(),
+    trainingDay: optionalDay(),
+    startsOn: optionalDay(),
+    endsOn: optionalDay(),
+    evaluationDay: optionalDay(),
+    startHour: optionalHour(),
+    trainingVenue: optionalLine(VENUE_MAX),
+    trainingAddress: optionalLine(ADDRESS_MAX),
+    trainingHour: optionalHour(),
+  })
+  .superRefine((value, ctx) => {
+    const { registrationOpensOn, registrationClosesOn, startsOn, endsOn } = value;
+    // Days written YYYY-MM-DD compare as texts in the order of the calendar.
+    if (
+      registrationOpensOn !== null &&
+      registrationClosesOn !== null &&
+      registrationClosesOn < registrationOpensOn
+    ) {
+      ctx.addIssue({ code: 'custom', path: ['registrationClosesOn'], message: 'order' });
+    }
+    if (registrationClosesOn !== null && startsOn !== null && registrationClosesOn >= startsOn) {
+      ctx.addIssue({ code: 'custom', path: ['registrationClosesOn'], message: 'order' });
+    }
+    if (startsOn !== null && endsOn !== null && endsOn < startsOn) {
+      ctx.addIssue({ code: 'custom', path: ['endsOn'], message: 'order' });
+    }
+  });
+
+/** What a caller gives `createSeason` and `updateSeason`. */
+export type SeasonInput = z.input<typeof SeasonInput>;
+/** The same, checked and normalised. */
+export type SeasonValues = z.output<typeof SeasonInput>;
+
+/** The note of a cost (decision 5). */
+export const costNoteSchema = translatedSchema(NOTE_MAX, false).nullable();
+
+/** The words of a public state (decision 11). */
+export const headlineSchema = translatedSchema(HEADLINE_MAX, false);
+export const sentenceSchema = translatedSchema(SENTENCE_MAX, false).nullable();
+
+/** The alternative text of the hero, as a P1-04 picture's; `null` is a decorative picture (decision 16). */
+export const heroAltSchema = translatedSchema(ALT_MAX, false).nullable();
+
+/** The column each field of `SeasonInput` is stored in: the name a refusal gives. */
+export const COLUMN_OF: Readonly<Record<keyof SeasonValues, string>> = {
+  slug: 'slug',
+  name: 'name',
+  kind: 'kind',
+  timeZone: 'time_zone',
+  registrationOpensOn: 'registration_opens_on',
+  registrationClosesOn: 'registration_closes_on',
+  trainingDay: 'training_day',
+  startsOn: 'starts_on',
+  endsOn: 'ends_on',
+  evaluationDay: 'evaluation_day',
+  startHour: 'start_hour',
+  trainingVenue: 'training_venue',
+  trainingAddress: 'training_address',
+  trainingHour: 'training_hour',
+};
+
+/** The columns named by the issues of a failed parse, each once, in the order of the issues. */
+export function fieldsOf(error: z.ZodError, columns: Readonly<Record<string, string>>): string[] {
+  const fields: string[] = [];
+  for (const issue of error.issues) {
+    const [first] = issue.path;
+    const key = typeof first === 'string' ? first : '';
+    const field = columns[key] ?? key;
+    if (field !== '' && !fields.includes(field)) fields.push(field);
+  }
+  return fields;
+}

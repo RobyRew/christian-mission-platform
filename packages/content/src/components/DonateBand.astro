@@ -7,28 +7,31 @@
  * the band shows the link alone, which leads to the other ways (05 §5, "When content is missing").
  *
  * A band with neither the donate action nor a link shows its sentence alone; a band with a blank sentence
- * is not drawn.
+ * is not drawn. A text with a variable that has no value in `values` is missing (docs/slices/P1-01.md,
+ * decision 13): the band is not drawn without its sentence, and the link is left out without its label.
  */
 import { donateForm } from '@platform/core/donate';
 import { translator, type Locale } from '@platform/i18n';
-import { textIn } from '@platform/forms/definition';
-
 import type { DonateBlock } from '../blocks.ts';
 import { safeHref } from '../links.ts';
+import { resolvedText, type Values } from '../values.ts';
 
 interface Props {
   block: DonateBlock;
   locale: Locale;
   /** The id of the organisation's hosted donate button, when the site has a donate action. */
   donateButtonId?: string | undefined;
+  /** The values of the page's variables (Blocks.astro). */
+  values?: Values | undefined;
   /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
   class?: string;
 }
 
-const { block, locale, donateButtonId, class: classes } = Astro.props;
+const { block, locale, donateButtonId, values, class: classes } = Astro.props;
 const t = translator(locale);
-const sentence = textIn(block.sentence, locale);
-const linkLabel = block.link === undefined ? '' : textIn(block.link.label, locale);
+const sentence = resolvedText(block.sentence, locale, values) ?? '';
+const linkLabel =
+  block.link === undefined ? '' : (resolvedText(block.link.label, locale, values) ?? '');
 const linkTarget = block.link === undefined ? undefined : safeHref(block.link.href);
 const link =
   linkTarget !== undefined && 'href' in linkTarget && linkLabel !== ''

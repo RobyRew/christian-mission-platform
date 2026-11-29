@@ -82,7 +82,8 @@ export type AssignmentView = AssignmentFacts & {
 
 /** The columns of an assignment, in the form `factsOf` reads them. */
 const FACT_COLUMNS = `a.id::text as id, a.person_id::text as person_id, a.role, a.scope_type,
-  a.season_id::text as season_id, a.starts_at, a.ends_at, a.revoked_at, a.active`;
+  a.season_id::text as season_id, a.region_id::text as region_id, a.starts_at, a.ends_at, a.revoked_at,
+  a.active`;
 
 interface FactRecord {
   id: string;
@@ -90,6 +91,7 @@ interface FactRecord {
   role: string;
   scope_type: string;
   season_id: string | null;
+  region_id: string | null;
   starts_at: Date;
   ends_at: Date | null;
   revoked_at: Date | null;
@@ -113,13 +115,18 @@ function countOf(result: unknown): number {
 }
 
 /**
- * The scope of a row. The table holds the organisation and seasons only (its check), so any other form is a
- * fault of the schema, not a refusal.
+ * The scope of a row. The table holds the organisation, seasons and regions only (its check), so any other
+ * form is a fault of the schema, not a refusal.
  */
 function scopeOf(row: FactRecord): Scope {
-  if (row.scope_type === 'org' && row.season_id === null) return { type: 'org' };
-  if (row.scope_type === 'season' && row.season_id !== null) {
+  if (row.scope_type === 'org' && row.season_id === null && row.region_id === null) {
+    return { type: 'org' };
+  }
+  if (row.scope_type === 'season' && row.season_id !== null && row.region_id === null) {
     return { type: 'season', id: row.season_id };
+  }
+  if (row.scope_type === 'region' && row.region_id !== null && row.season_id === null) {
+    return { type: 'region', id: row.region_id };
   }
   throw new TypeError('An assignment has a scope this code does not read');
 }
@@ -137,9 +144,14 @@ function factsOf(row: FactRecord): AssignmentFacts {
   };
 }
 
-/** The season column of a scope: the id for a season, nothing for the organisation. */
+/** The season column of a scope: the id for a season, nothing for any other scope. */
 function seasonOf(scope: Scope): string | null {
   return scope.type === 'season' ? scope.id : null;
+}
+
+/** The region column of a scope (docs/slices/P1-01.md, decision 4): the id for a region, nothing else. */
+function regionOf(scope: Scope): string | null {
+  return scope.type === 'region' ? scope.id : null;
 }
 
 async function lock(client: Queryable): Promise<void> {
@@ -214,6 +226,7 @@ export async function grantRole(
   const active = initialActive(role, request.secondFactor);
   const { scope } = request;
   const season = seasonOf(scope);
+  const region = regionOf(scope);
 
   return withContext<{ id: string; active: boolean }, Queryable>(
     target,
@@ -227,8 +240,9 @@ export async function grantRole(
           `select ${FACT_COLUMNS}
            from role_assignment a
            where a.person_id = $1 and a.role = $2 and a.scope_type = $3
-             and a.season_id is not distinct from $4::uuid`,
-          [person, request.role, scope.type, season],
+             and a.season_id is not distinct from $4::uuid
+             and a.region_id is not distinct from $5::uuid`,
+          [person, request.role, scope.type, season, region],
         ),
       ).map(factsOf);
       hold(checkGrant(granter, { role: request.role, scope, to: person, endsAt }, held, now));
@@ -238,10 +252,20 @@ export async function grantRole(
         [inserted] = rowsOf<{ id: string; active: boolean }>(
           await client.query(
             `insert into role_assignment
-               (person_id, role, scope_type, season_id, ends_at, granted_by, reason, active)
-             values ($1, $2, $3, $4::uuid, $5, $6, $7, $8)
+               (person_id, role, scope_type, season_id, region_id, ends_at, granted_by, reason, active)
+             values ($1, $2, $3, $4::uuid, $5::uuid, $6, $7, $8, $9)
              returning id::text as id, active`,
-            [person, request.role, scope.type, season, endsAt, actor.person, reason, active],
+            [
+              person,
+              request.role,
+              scope.type,
+              season,
+              region,
+              endsAt,
+              actor.person,
+              reason,
+              active,
+            ],
           ),
         );
       } catch (error) {
@@ -259,6 +283,7 @@ export async function grantRole(
           'role',
           'scope_type',
           ...(season === null ? [] : ['season_id']),
+          ...(region === null ? [] : ['region_id']),
           ...(endsAt === null ? [] : ['ends_at']),
           ...(reason === null ? [] : ['reason']),
           'granted_by',
@@ -420,7 +445,8 @@ export async function listAssignments(
            from role_assignment a
            left join person p on p.id = a.person_id
            where $1::uuid is null or (a.scope_type = 'season' and a.season_id = $1::uuid)
-           order by a.scope_type, a.season_id nulls first, a.role, a.starts_at, a.id`,
+           order by a.scope_type, a.season_id nulls first, a.region_id nulls first, a.role,
+             a.starts_at, a.id`,
         [season ?? null],
       ),
     );

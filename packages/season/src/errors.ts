@@ -10,13 +10,14 @@
  * - `in_transaction`: the connection is inside a transaction, and the work needs to begin its own.
  * - `not_candidate`: the person may not be a region's contact (decision 6).
  */
+import type { PageKey } from '@platform/content/blocks';
 
 /** An item of the readiness check: named by codes and keys, never by a text (decision 12). */
 export interface ReadinessItem {
   code: string;
   weight: 'blocking' | 'warning';
   field?: string;
-  page?: string;
+  page?: PageKey;
   block?: string;
   locale?: 'ro' | 'es';
   region?: string;

@@ -830,6 +830,51 @@ settings page and the editor (after part 2 of P0-02c) come later.
 - **The provider's code emails** (`apps/idp-provision`) are drawn by the same base template, with the code
   in a row of its own; the tool imports the template and no mail library.
 
+## Seasons
+
+A season is one mission trip with its dates, its form, its costs, contacts and words
+([slices/P1-01.md](slices/P1-01.md)). Part 1 is the tables, the rules, the store, the changes of state, the
+auto-advance and what the public site reads; the editor in `app` comes after part 2 of P0-02c.
+
+- **Where the code lives**: what needs no database in `packages/core/src/season/` (the states and the
+  changes a person may make, the variables and their values, the remaining time); what reads or writes the
+  database in `packages/season` (`store`, `change`, `readiness`, `advance`, `public`). Every function of the
+  store runs inside its caller's `withContext`.
+- **The states**: `draft`, `announced`, `registration_open`, `preparation`, `in_mission`, `thanks`,
+  `archived`. A person moves a season one state forward, or from `draft` straight to `archived`; the worker
+  moves it forward when its dates arrive, never out of `draft` and never into `archived`. The database holds
+  the same rules for every role (`season_guard` in `0016_season.sql`), refuses a change outside a context,
+  and writes each change of state to `season_transition`, which no role changes.
+- **Who**: `seasons.manage` for the organisation creates seasons, lists them and features one; for a
+  season, it edits that season and moves it. A Regional Coordinator's assignment is stored with its region
+  (`role_assignment.region_id`).
+- **The version**: every write of a season, its costs, contacts, words or hero raises `version`, and each
+  carries the version the editor read; one changed since is refused as `stale`.
+- **Auto-advance**: the job `season-advance`, queued every 300 seconds. For each season with `auto_advance`
+  on, the database gives the state its dates have reached (`season_due_state`): `registration_open` at
+  00:00 of `registration_opens_on` in the season's time zone, `preparation` at 00:00 of the day after
+  `registration_closes_on`, `in_mission` at the start instant (`starts_on` at `start_hour`, 10:00 when it
+  has none), `thanks` at 00:00 of the day after `ends_on`. The worker steps one state at a time, each step
+  its own transaction checked by the blocking items of the readiness check; a held step is logged at `warn`
+  with the season's id and the items' codes.
+- **The readiness check** (`packages/season/src/readiness.ts`) runs before every change into a public
+  state. A blocking item refuses the change, for a person and for the worker; a warning is listed and the
+  person may go on. A slice that adds a check appends it to `READINESS_CHECKS` with its weight; an item
+  names fields, pages, blocks, regions, locales and variables by key, never by text.
+- **Variables**: a text may hold `{season.start}`, `{cost.americas}` and the other names of decision 13.
+  A page takes its values from the featured season (`seasonValues`); a text holding a variable without a
+  value resolves to nothing, so an optional field is not drawn and a block that loses a required text is
+  left out. In rich text only text and link text resolve, never an address. A contact's name resolves in
+  `app` and the worker only.
+- **The featured season**: at most one, in a public state. Announcing a season moves the feature to it when
+  none is featured or the featured one is in `thanks`; archiving clears it.
+- **The hero**: a picture of the media library, made public when the season is announced and withdrawn
+  when it is archived, unless a current page revision or another public season uses it
+  (`asset_in_public_use`, the question page publishing asks too).
+- **What `web` reads**: the views `season_public`, `season_cost_public` and `region_public`, as `web_ro`,
+  through `apps/web/src/season.ts`. Drafts, archived seasons, contacts, the history, `auto_advance` and
+  `version` are in none of them.
+
 ## Services and their images
 
 Each service is started with `node .` from its directory: `main` in its `package.json` names the built entry.

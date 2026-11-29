@@ -4,7 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./errors": "./src/errors.ts"
+    "./advance": "./src/advance.ts",
+    "./change": "./src/change.ts",
+    "./errors": "./src/errors.ts",
+    "./public": "./src/public.ts",
+    "./readiness": "./src/readiness.ts",
+    "./store": "./src/store.ts"
   },
   "scripts": {
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"

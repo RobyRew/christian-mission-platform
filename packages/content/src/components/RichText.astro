@@ -9,21 +9,25 @@
  * It draws no wrapper of its own, so its output holds only those elements: Blocks.astro puts it in the
  * block's section. A source the parser refuses (a link whose address `safeHref` refuses, which a checked
  * block does not hold) draws nothing rather than a part of the text.
+ *
+ * The variables of `values` are resolved after the parse, in the text of each inline and never in a link's
+ * address, so a value is text and never syntax (docs/slices/P1-01.md, decision 13). A source with a
+ * variable that has no value draws nothing, as the text as a whole is then missing.
  */
 import type { Locale } from '@platform/i18n';
-import { textIn } from '@platform/forms/definition';
-
 import type { RichTextBlock } from '../blocks.ts';
-import { parseRichText, type Inline, type RichBlock } from '../rich-text.ts';
+import type { Inline, RichBlock } from '../rich-text.ts';
+import { resolvedRichText, type Values } from '../values.ts';
 
 interface Props {
   block: RichTextBlock;
   locale: Locale;
+  /** The values of the page's variables (Blocks.astro). */
+  values?: Values | undefined;
 }
 
-const { block, locale } = Astro.props;
-const parsed = parseRichText(textIn(block.body, locale));
-const parts: RichBlock[] = 'blocks' in parsed ? parsed.blocks : [];
+const { block, locale, values } = Astro.props;
+const parts: RichBlock[] = resolvedRichText(block.body, locale, values) ?? [];
 ---
 
 {parts.map((part) => {

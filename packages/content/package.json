@@ -12,7 +12,8 @@
     "./public": "./src/public.ts",
     "./publish": "./src/publish.ts",
     "./rich-text": "./src/rich-text.ts",
-    "./store": "./src/store.ts"
+    "./store": "./src/store.ts",
+    "./values": "./src/values.ts"
   },
   "scripts": {
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json && astro check"

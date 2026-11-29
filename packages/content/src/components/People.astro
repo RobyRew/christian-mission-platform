@@ -6,13 +6,15 @@
  * the first and of the last word of the name. The monogram is hidden from screen readers, which read the
  * name beside it.
  *
- * A person without a name or a role is left out, and a block left with no person is not drawn.
+ * A person without a name or a role is left out, and a block left with no person is not drawn. A text
+ * with a variable that has no value in `values` is missing (docs/slices/P1-01.md, decision 13): a role
+ * counts as blank, a region is left out, and a portrait whose alternative text is missing gives way to the
+ * monogram. The name is not a translated text and is drawn as written.
  */
 import type { Locale } from '@platform/i18n';
-import { textIn } from '@platform/forms/definition';
-
 import type { PeopleBlock } from '../blocks.ts';
 import type { PublicImage } from '../public.ts';
+import { resolvedText, type Values } from '../values.ts';
 import Picture from './Picture.astro';
 
 interface Props {
@@ -20,6 +22,8 @@ interface Props {
   locale: Locale;
   images: Map<string, PublicImage>;
   src: (name: string) => string;
+  /** The values of the page's variables (Blocks.astro). */
+  values?: Values | undefined;
   /**
    * The block is the first of its page: the first portrait it draws is fetched at once and first, the
    * others lazily (decision 20, as the review's ruling 6 reads it).
@@ -29,8 +33,9 @@ interface Props {
   class?: string;
 }
 
-const { block, locale, images, src, first = false, class: classes } = Astro.props;
-const heading = block.heading === undefined ? '' : textIn(block.heading, locale);
+const { block, locale, images, src, values, first = false, class: classes } = Astro.props;
+const heading =
+  block.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
 
 /** The first letter of the first and of the last word, in capitals of the page's language. */
 function monogram(name: string): string {
@@ -44,17 +49,19 @@ function monogram(name: string): string {
 
 const people = block.people
   .map((person) => {
-    const image = person.picture === undefined ? undefined : images.get(person.picture.asset);
     const alt =
       person.picture === undefined || person.picture.decorative === true
         ? ''
-        : textIn(person.picture.alt, locale);
+        : resolvedText(person.picture.alt, locale, values);
+    const image =
+      person.picture === undefined || alt === null ? undefined : images.get(person.picture.asset);
     return {
       name: person.name,
-      role: textIn(person.role, locale),
-      region: person.region === undefined ? '' : textIn(person.region, locale),
+      role: resolvedText(person.role, locale, values) ?? '',
+      region:
+        person.region === undefined ? '' : (resolvedText(person.region, locale, values) ?? ''),
       image,
-      alt,
+      alt: alt ?? '',
       initials: monogram(person.name),
     };
   })
