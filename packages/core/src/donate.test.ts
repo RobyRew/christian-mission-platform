@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { donateForm } from '../src/donate.ts';
+import { donateForm } from './donate.ts';
 
 describe('the donate form', () => {
   test("posts to the provider's address exactly the two fields of a hosted button, in order", () => {

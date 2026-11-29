@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { baseHeaders } from './headers.ts';
+import { baseHeaders, policyHeader } from './headers.ts';
 import { serve } from './server.ts';
 
 type Service = 'web' | 'app';
@@ -103,6 +103,11 @@ function expectBaseHeaders(answer: Answer, service: Service, secure: boolean): v
   expect(answer.headers.has('strict-transport-security')).toBe(secure);
 }
 
+/** The server's own policy (docs/slices/P1-04.md, ruling 20): the five directives in their narrowest form. */
+function expectServerPolicy(answer: Answer, service: Service): void {
+  expect(answer.headers.get('content-security-policy')).toBe(policyHeader({ service }));
+}
+
 const REFUSED: readonly (readonly [string, string])[] = [
   ['GET', '//example.org/about'],
   ['GET', '//'],
@@ -147,6 +152,7 @@ describe.each<readonly [Service, boolean]>([
       const answer = await send(port, method, target);
       expect(answer.status).toBe(400);
       expectBaseHeaders(answer, service, secure);
+      expectServerPolicy(answer, service);
       expect(answer.headers.has('location')).toBe(false);
       expect(answer.body).toBe('');
       expect(seen).toEqual([]);
@@ -172,6 +178,7 @@ describe.each<readonly [Service, boolean]>([
     expect(answer.body).toBe('handled');
     expect(answer.headers.get('content-type')).toBe('text/plain');
     expectBaseHeaders(answer, service, secure);
+    expectServerPolicy(answer, service);
     expect(seen).toEqual([target]);
   });
 });
@@ -392,5 +399,113 @@ describe('serve and a handler that fails', () => {
     const next = await send(port, 'GET', '/');
     expect(next.status).toBe(200);
     expect(next.body).toBe('handled');
+  });
+});
+
+// Added after the second review of docs/slices/P1-04.md (ruling 20).
+
+/** How many times a header is written in the head of a raw answer, whatever its case. */
+function countHeader(raw: string, name: string): number {
+  const split = raw.indexOf('\r\n\r\n');
+  const head = split === -1 ? raw : raw.slice(0, split);
+  return head
+    .split('\r\n')
+    .filter((line) => line.toLowerCase().startsWith(`${name.toLowerCase()}:`)).length;
+}
+
+/** The policy a handler of the tests writes for its own answer. */
+const OWN_POLICY = "default-src 'none'; sandbox";
+
+describe('serve and the content policy of an answer', () => {
+  test.each<Service>(['web', 'app'])(
+    'gives an answer of %s whose handler writes no policy the five directives',
+    async (service) => {
+      const { port } = await start(service, false);
+      const answer = await sendRaw(
+        port,
+        'GET /about HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n',
+      );
+      expect(answer.status).toBe(200);
+      expectServerPolicy(answer, service);
+      expect(countHeader(answer.raw, 'content-security-policy')).toBe(1);
+    },
+  );
+
+  test('lets a policy the handler writes in writeHead replace its own, written once', async () => {
+    const port = await startWith((_request, response) => {
+      response.writeHead(200, {
+        'Content-Type': 'image/webp',
+        'Content-Security-Policy': OWN_POLICY,
+      });
+      response.end('file');
+    });
+    const answer = await sendRaw(
+      port,
+      'GET /files/a.webp HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n',
+    );
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get('content-security-policy')).toBe(OWN_POLICY);
+    expect(countHeader(answer.raw, 'content-security-policy')).toBe(1);
+    expectBaseHeaders(answer, 'web', true);
+  });
+
+  test('lets a policy the handler sets in setHeader replace its own, written once', async () => {
+    const port = await startWith((_request, response) => {
+      response.statusCode = 200;
+      response.setHeader('content-security-policy', OWN_POLICY);
+      response.end('file');
+    });
+    const answer = await sendRaw(
+      port,
+      'GET /files/a.webp HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n',
+    );
+    expect(answer.headers.get('content-security-policy')).toBe(OWN_POLICY);
+    expect(countHeader(answer.raw, 'content-security-policy')).toBe(1);
+  });
+
+  test.each<Service>(['web', 'app'])(
+    'gives the 400 of a target out of form on %s the five directives',
+    async (service) => {
+      const { port } = await start(service, true);
+      const answer = await send(port, 'GET', '/a/../b');
+      expect(answer.status).toBe(400);
+      expectServerPolicy(answer, service);
+    },
+  );
+
+  test('gives the 417 of an expectation it does not meet the five directives', async () => {
+    const { port } = await start('app', true);
+    const answer = await sendRaw(
+      port,
+      'GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: something-else\r\nConnection: close\r\n\r\n',
+    );
+    expect(answer.status).toBe(417);
+    expectServerPolicy(answer, 'app');
+  });
+
+  test.each<Service>(['web', 'app'])(
+    'gives its raw answer to a request the parser cannot read on %s the five directives',
+    async (service) => {
+      const { port } = await start(service, true);
+      const unreadable = await send(port, 'GET', '/a b');
+      expect(unreadable.status).toBe(400);
+      expectServerPolicy(unreadable, service);
+      const long = await sendRaw(
+        port,
+        `GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Long: ${'a'.repeat(70_000)}\r\nConnection: close\r\n\r\n`,
+      );
+      expect(long.status).toBe(431);
+      expectServerPolicy(long, service);
+      expect(countHeader(long.raw, 'content-security-policy')).toBe(1);
+    },
+  );
+
+  test('gives the 500 it writes for a failed handler the five directives', async () => {
+    const port = await startWith(() => {
+      throw new Error('a failure of the handler');
+    });
+    const answer = await send(port, 'GET', '/');
+    expect(answer.status).toBe(500);
+    expectServerPolicy(answer, 'web');
   });
 });

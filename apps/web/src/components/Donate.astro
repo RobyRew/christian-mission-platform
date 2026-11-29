@@ -12,10 +12,10 @@
  * The first three carry the classes of the link they stand for (looks.ts); a button adds the pointer and
  * the start alignment of a link's text, which a link has and a button does not.
  */
+import { donateForm } from '@platform/core/donate';
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
-import { donateForm } from '../donate.ts';
 import { BAR_LINK, FOOTER_LINK, MENU_ROW } from './looks.ts';
 
 interface Props {

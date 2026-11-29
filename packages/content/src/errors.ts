@@ -66,3 +66,19 @@ export class ContentError extends Error {
     if (errors !== undefined) this.errors = errors;
   }
 }
+
+/**
+ * A publication failed, and its undo left public pictures it had made public (docs/slices/P1-04.md, ruling
+ * 18). `cause` is the error that stopped the publication; `notWithdrawn` lists the ids of the pictures left
+ * public. No published revision names them, so no later publication withdraws them: the caller logs them,
+ * and they are withdrawn by hand.
+ */
+export class NotWithdrawnError extends Error {
+  readonly notWithdrawn: string[];
+
+  constructor(cause: unknown, notWithdrawn: string[]) {
+    super('The publication failed and its undo left pictures public', { cause });
+    this.name = 'NotWithdrawnError';
+    this.notWithdrawn = notWithdrawn;
+  }
+}

@@ -5,10 +5,16 @@
  * the framework, reads it. It sets the base headers before the handler runs, so that every answer carries
  * them: the handler's own, and the files of the build, which the adapter answers without the middleware.
  *
- * The answers Node would write by itself are written here instead, with the same headers: to a request
- * its parser cannot read, and to an expectation the server does not meet. A handler that throws, or whose
- * promise rejects, is answered with 500 and no body, or has its connection ended when its answer had
- * begun.
+ * Beside them it sets `Content-Security-Policy` to the five directives in their narrowest form
+ * (`policyHeader` with no option but the service; docs/slices/P1-04.md, ruling 20). The adapter writes an
+ * answer's own headers over the ones set here, so an answer that carries a policy of its own, such as the
+ * one the middleware decided, replaces it; an answer the framework writes past the middleware (its own
+ * answer to an error, a redirect, a refusal of an encoding) leaves with these directives instead of none.
+ *
+ * The answers Node would write by itself are written here instead, with the same headers and policy: to
+ * a request its parser cannot read, and to an expectation the server does not meet. A handler that
+ * throws, or whose promise rejects, is answered with 500 and no body, or has its connection ended when
+ * its answer had begun.
  */
 
 import {
@@ -20,7 +26,7 @@ import {
 } from 'node:http';
 import { type Socket } from 'node:net';
 
-import { baseHeaders, type Service } from './headers.ts';
+import { baseHeaders, policyHeader, type Service } from './headers.ts';
 import { isNormalTarget } from './request-target.ts';
 
 export type RequestHandler = (
@@ -59,7 +65,11 @@ function clientErrorStatus(error: Error & { code?: string }): { status: number; 
 
 /** Starts the service's server on `host` and `port` and returns it. */
 export function serve(options: ServeOptions): Server {
-  const headers = baseHeaders(options.service, options.secure);
+  // The base headers and the server's policy, set on every answer this server sends.
+  const headers: Readonly<Record<string, string>> = Object.freeze({
+    ...baseHeaders(options.service, options.secure),
+    'Content-Security-Policy': policyHeader({ service: options.service }),
+  });
 
   /** Answers one request. `expectsContinue`: the sender waits for a word before it sends its body. */
   const answer = (
@@ -102,7 +112,7 @@ export function serve(options: ServeOptions): Server {
   });
 
   // A request Node's parser cannot read never reaches the handler above, and Node's own answer to it
-  // carries no header; this answer is the same status with the base headers.
+  // carries no header; this answer is the same status with the base headers and the server's policy.
   server.on('clientError', (error: Error & { code?: string }, socket: Socket) => {
     if (error.code === 'ECONNRESET' || !socket.writable) {
       socket.destroy();

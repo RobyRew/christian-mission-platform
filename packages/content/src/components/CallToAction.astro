@@ -1,0 +1,84 @@
+---
+/**
+ * The final call (docs/plan/05-design.md §5, row 11): a large line and one action.
+ * The action is the site's apply address, the site's donate action, or the block's own link
+ * (docs/slices/P1-04.md, "src/components/"). The apply and donate labels are the frame's own words.
+ *
+ * The block is not drawn when its action has nothing to lead to: an apply action while the site has no
+ * apply address (registration is not open), a donate action on a site without one, a link whose address
+ * or label is blank, or a blank line.
+ */
+import { donateForm } from '@platform/core/donate';
+import { translator, type Locale } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+
+import type { CallToActionBlock } from '../blocks.ts';
+import { safeHref } from '../links.ts';
+
+interface Props {
+  block: CallToActionBlock;
+  locale: Locale;
+  /** Where the apply action leads, while registration is open. */
+  apply?: string | undefined;
+  /** The id of the organisation's hosted donate button, when the site has a donate action. */
+  donateButtonId?: string | undefined;
+  /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
+  class?: string;
+}
+
+const { block, locale, apply, donateButtonId, class: classes } = Astro.props;
+const t = translator(locale);
+const line = textIn(block.line, locale);
+
+type Drawn =
+  | { kind: 'link'; href: string; label: string }
+  | { kind: 'donate'; buttonId: string; label: string };
+
+function drawnAction(): Drawn | undefined {
+  const { action } = block;
+  switch (action.kind) {
+    case 'apply':
+      return apply === undefined || apply === ''
+        ? undefined
+        : { kind: 'link', href: apply, label: t('shell.apply') };
+    case 'donate':
+      return donateButtonId === undefined || donateButtonId === ''
+        ? undefined
+        : { kind: 'donate', buttonId: donateButtonId, label: t('shell.donate') };
+    case 'link': {
+      const label = textIn(action.label, locale);
+      const target = safeHref(action.href);
+      return label !== '' && 'href' in target
+        ? { kind: 'link', href: target.href, label }
+        : undefined;
+    }
+  }
+}
+
+const drawn = drawnAction();
+// Apply and a link take the primary style; donate keeps the secondary style it has everywhere (05 §2), at
+// the large height of the main action.
+const primary = 'rw-btn rw-btn--primary rw-btn--lg rounded-full px-7 text-body shadow-none';
+const secondary =
+  'rw-btn rw-btn--lg cursor-pointer rounded-full border-ink bg-transparent px-7 text-body hover:bg-fill';
+---
+
+{line !== '' && drawn !== undefined && (
+  <section id={block.key} class:list={[classes, 'flex flex-col items-start gap-8']}>
+    <h2 class="max-w-measure text-title text-ink">{line}</h2>
+    {drawn.kind === 'link' ? (
+      <a href={drawn.href} class={primary}>
+        {drawn.label}
+      </a>
+    ) : (
+      <form method="post" action={donateForm(drawn.buttonId).action} target="_top" class="contents">
+        {donateForm(drawn.buttonId).fields.map(({ name, value }) => (
+          <input type="hidden" name={name} value={value} />
+        ))}
+        <button type="submit" class={secondary}>
+          {drawn.label}
+        </button>
+      </form>
+    )}
+  </section>
+)}

@@ -18,7 +18,9 @@ import { pagePaths } from './navigation.ts';
 export const ROUTES: Readonly<Record<string, readonly Method[]>> = {
   '/404': ['GET'],
   '/500': ['GET'],
+  '/files/[name]': ['GET'],
   '/healthz': ['GET'],
+  '/preview/blocks': ['GET'],
   '/preview/not-found': ['GET'],
   '/preview/shell': ['GET'],
   '/robots.txt': ['GET'],

@@ -1,0 +1,328 @@
+---
+/**
+ * Every block type of page content in the frame (docs/slices/P1-04.md, "apps/web — part 1"): what the
+ * browser tests and the design review look at before the pages of the site are written from the blocks.
+ * With `?long` every field holds Romanian text at its limit and every list its most items, to see that a
+ * block at its limits stays inside its column; the blocks are then marked as Romanian, whatever the
+ * language of the page. It shows no picture: the preview holds no file.
+ *
+ * The blocks are checked by `parseBlocks` in `draft` mode before they are drawn (the story's scenes have no
+ * picture, which `publish` mode asks for), so a text over its limit fails here loudly instead of being
+ * drawn. Only `call_to_action` appears twice: with the apply action, and then with the donate action
+ * (or, in the long form, with a link, whose label has a limit to fill).
+ *
+ * It is answered only on a deployment started with WEB_PREVIEW=on. On any other this address is answered
+ * like one without a page. Its text is invented and is not part of the site.
+ */
+import { parseBlocks, type Block } from '@platform/content/blocks';
+import Blocks from '@platform/content/components/Blocks.astro';
+import {
+  ANSWER_MAX,
+  BUTTON_LABEL_MAX,
+  FACT_LABEL_MAX,
+  FACT_VALUE_MAX,
+  FACTS_COUNT,
+  HEADING_MAX,
+  HEADLINE_MAX,
+  NAME_MAX,
+  NUMBER_LABEL_MAX,
+  NUMBER_VALUE_MAX,
+  NUMBERS_COUNT,
+  PEOPLE_COUNT,
+  QUESTION_MAX,
+  QUESTIONS_COUNT,
+  REGION_MAX,
+  RICH_TEXT_MAX,
+  ROLE_MAX,
+  SCENE_WORDS_MAX,
+  SCENES_COUNT,
+  SENTENCE_MAX,
+  STEP_LABEL_MAX,
+  STEP_TEXT_MAX,
+  STEPS_COUNT,
+} from '@platform/content/limits';
+import { translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import ErrorMessage from '../../components/ErrorMessage.astro';
+import Site from '../../layouts/Site.astro';
+import { PREVIEW_FRAME } from '../../preview.ts';
+
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const answered = settings.preview;
+if (!answered) {
+  Astro.response.status = 404;
+  Astro.response.statusText = 'Not Found';
+}
+const long = Astro.url.searchParams.has('long');
+
+/** A text in English only: the other languages fall back to it. */
+const en = (text: string) => ({ en: text });
+/** A Romanian text in every language, so the long form shows Romanian whatever the page's language. */
+const all = (text: string) => ({ en: text, ro: text, es: text });
+
+const ROMANIAN =
+  'Cei mici din sat se adună în curtea școlii în fiecare dimineață, iar echipa pregătește jocuri, ' +
+  'cântece și povești despre responsabilitățile prieteniei, pentru întreaga săptămână de vară. ';
+
+/** `source` repeated and cut to exactly `max` code points, never starting or ending with a space. */
+function fill(max: number, source: string = ROMANIAN): string {
+  const points: string[] = [];
+  while (points.length < max) points.push(...Array.from(source));
+  const cut = points.slice(0, max);
+  if (cut.at(-1) === ' ') cut[cut.length - 1] = '.';
+  return cut.join('');
+}
+
+/** A Romanian text at `max` code points, in every language. */
+const full = (max: number, source?: string) => all(fill(max, source));
+
+/** `count` items made by `make` from their index. */
+function times<T>(count: number, make: (index: number) => T): T[] {
+  return Array.from({ length: count }, (_, index) => make(index));
+}
+
+/** A rich text of exactly `RICH_TEXT_MAX` code points: every element of the grammar, repeated. */
+function longRichText(): string {
+  const part =
+    '## Pregătirea echipei\n\n' +
+    'Fiecare voluntar primește un ghid scurt înainte de plecare. **Citiți-l cu atenție** și ' +
+    '_întrebați_ dacă ceva nu este clar. Regulile sunt pe [pagina regulilor](/rules).\n' +
+    'Un al doilea rând rămâne în același paragraf.\n\n' +
+    '### Ce aduceți\n\n' +
+    '- Haine pentru căldură și o pălărie\n- O sticlă de apă\n- Pantofi de sport\n\n' +
+    '1. Vă înscrieți\n2. Primiți răspunsul echipei\n3. Veniți la ziua de instruire\n\n';
+  const size = Array.from(part).length;
+  const repeats = Math.floor((RICH_TEXT_MAX - 1) / size);
+  return part.repeat(repeats) + fill(RICH_TEXT_MAX - repeats * size);
+}
+
+const NAME = 'Ioana-Cristiana Mărgărita Example ';
+
+const shortBlocks: Block[] = [
+  {
+    key: 'bhero000000',
+    type: 'hero',
+    headline: en('Ten days in a village.'),
+    sentence: en(
+      'Stories, songs and games in the school yard, from nine until the afternoon heat.',
+    ),
+    link: { label: en('See the mission'), href: '/preview/blocks#bstory00000' },
+  },
+  {
+    key: 'bfacts00000',
+    type: 'facts',
+    heading: en('The season'),
+    items: [
+      { label: en('Dates'), value: en('{season.start}') },
+      { label: en('Place'), value: en('Five villages') },
+      { label: en('Who can come'), value: en('Anyone over 16') },
+      { label: en('Contribution'), value: en('"Bread" & fruit') },
+    ],
+  },
+  {
+    key: 'bstory00000',
+    type: 'story',
+    scenes: [
+      { words: en('Teach.') },
+      { words: en('Play.') },
+      { words: en('Serve.') },
+      { words: en('Grow.') },
+    ],
+  },
+  {
+    key: 'bnumbers000',
+    type: 'numbers',
+    heading: en('So far'),
+    items: [
+      { value: 42, label: en('Camps') },
+      { value: 1250, label: en('Children') },
+      { value: 0, label: en('Not shown: zero') },
+      { value: 310, label: en('Missionaries') },
+    ],
+  },
+  {
+    key: 'bsteps00000',
+    type: 'steps',
+    heading: en('How it works'),
+    items: [
+      { label: en('Apply'), text: en('One form, in about ten minutes.') },
+      { label: en('Accepted'), text: en('A coordinator writes back within a week.') },
+      { label: en('Prepare') },
+      { label: en('Training day'), text: en('A Saturday in spring, in the city.') },
+      { label: en('Mission') },
+    ],
+  },
+  {
+    key: 'bdonate0000',
+    type: 'donate',
+    sentence: en(
+      'Paper, paint, footballs and the minibus from the city: a gift pays for the days.',
+    ),
+    link: { label: en('Other ways to give'), href: '/get-involved' },
+  },
+  {
+    key: 'bquestions0',
+    type: 'questions',
+    heading: en('Questions'),
+    items: [
+      {
+        question: en('Do I need to speak the language?'),
+        answer: en('No. Every team has someone who does.\nThe children teach the rest quickly.'),
+      },
+      {
+        question: en('Where do we sleep?'),
+        answer: en('In the houses of families of the village, two to a room.'),
+      },
+    ],
+  },
+  {
+    key: 'brichtext00',
+    type: 'rich_text',
+    body: en(
+      '## Before you come\n\n' +
+        'There is a **training day** in spring and a _short_ list of [rules](/rules).\n' +
+        'Nobody is asked to know everything on the first morning.\n\n' +
+        '### What to pack\n\n- A hat\n- A water bottle\n\n1. Apply\n2. Wait for the answer',
+    ),
+  },
+  {
+    key: 'bpeople0000',
+    type: 'people',
+    heading: en('The team'),
+    people: [
+      { name: 'Ruth Example', role: en('Coordinator'), region: en('North') },
+      { name: 'Tomas Example', role: en('Treasurer') },
+      { name: 'Mara Example', role: en('Children’s programme'), region: en('South') },
+    ],
+  },
+  {
+    key: 'bcall000000',
+    type: 'call_to_action',
+    line: en('Come for ten days.'),
+    action: { kind: 'apply' },
+  },
+  {
+    key: 'bcalldonate',
+    type: 'call_to_action',
+    line: en('Or send the minibus.'),
+    action: { kind: 'donate' },
+  },
+];
+
+const longBlocks: Block[] = [
+  {
+    key: 'bhero000000',
+    type: 'hero',
+    headline: full(HEADLINE_MAX),
+    sentence: full(SENTENCE_MAX),
+    link: { label: full(BUTTON_LABEL_MAX), href: '/preview/blocks#bstory00000' },
+  },
+  {
+    key: 'bfacts00000',
+    type: 'facts',
+    heading: full(HEADING_MAX),
+    items: times(FACTS_COUNT.max, () => ({
+      label: full(FACT_LABEL_MAX),
+      value: full(FACT_VALUE_MAX),
+    })),
+  },
+  {
+    key: 'bstory00000',
+    type: 'story',
+    scenes: times(SCENES_COUNT.max, () => ({ words: full(SCENE_WORDS_MAX) })),
+  },
+  {
+    key: 'bnumbers000',
+    type: 'numbers',
+    heading: full(HEADING_MAX),
+    items: times(NUMBERS_COUNT.max, () => ({
+      value: NUMBER_VALUE_MAX,
+      label: full(NUMBER_LABEL_MAX),
+    })),
+  },
+  {
+    key: 'bsteps00000',
+    type: 'steps',
+    heading: full(HEADING_MAX),
+    items: times(STEPS_COUNT.max, () => ({
+      label: full(STEP_LABEL_MAX),
+      text: full(STEP_TEXT_MAX),
+    })),
+  },
+  {
+    key: 'bdonate0000',
+    type: 'donate',
+    sentence: full(SENTENCE_MAX),
+    link: { label: full(BUTTON_LABEL_MAX), href: '/get-involved' },
+  },
+  {
+    key: 'bquestions0',
+    type: 'questions',
+    heading: full(HEADING_MAX),
+    items: times(QUESTIONS_COUNT.max, () => ({
+      question: full(QUESTION_MAX),
+      answer: full(ANSWER_MAX),
+    })),
+  },
+  { key: 'brichtext00', type: 'rich_text', body: all(longRichText()) },
+  {
+    key: 'bpeople0000',
+    type: 'people',
+    heading: full(HEADING_MAX),
+    people: times(PEOPLE_COUNT.max, () => ({
+      name: fill(NAME_MAX, NAME),
+      role: full(ROLE_MAX),
+      region: full(REGION_MAX),
+    })),
+  },
+  {
+    key: 'bcall000000',
+    type: 'call_to_action',
+    line: full(HEADING_MAX),
+    action: { kind: 'apply' },
+  },
+  {
+    key: 'bcalllink00',
+    type: 'call_to_action',
+    line: full(HEADING_MAX),
+    action: { kind: 'link', label: full(BUTTON_LABEL_MAX), href: '/get-involved' },
+  },
+];
+
+const checked = parseBlocks(long ? longBlocks : shortBlocks, 'draft');
+if ('errors' in checked) {
+  const faults = checked.errors.map(({ block, field, code }) => `${block}.${field}: ${code}`);
+  throw new Error(`The preview's blocks fail the library: ${faults.join(', ')}`);
+}
+const actions = { apply: PREVIEW_FRAME.apply, donateButtonId: PREVIEW_FRAME.donateButtonId };
+const shown = long ? 'ro' : locale;
+const words = translator(shown);
+---
+
+{answered ? (
+  <Site
+    title="The blocks"
+    description="A page for looking at every block of page content in the frame."
+    preview={PREVIEW_FRAME}
+  >
+    <div lang={long && locale !== 'ro' ? 'ro' : undefined} class="pb-section">
+      <Blocks
+        blocks={checked.blocks}
+        locale={shown}
+        images={new Map()}
+        src={(name) => `/files/${name}`}
+        actions={actions}
+      >
+        <Button slot="hero-actions" href="#bcall000000" data-apply-anchor>
+          {words('shell.apply')}
+        </Button>
+      </Blocks>
+    </div>
+  </Site>
+) : (
+  <Site title={t('error.notFound.title')} error>
+    <ErrorMessage kind="notFound" />
+  </Site>
+)}

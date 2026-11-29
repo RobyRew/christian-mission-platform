@@ -1,10 +1,14 @@
 /**
- * The settings the public site reads from its environment (docs/slices/P1-05.md). A missing or malformed
- * one is an error that names the setting and never its value.
+ * The settings the public site reads from its environment (docs/slices/P1-05.md, docs/slices/P1-04.md
+ * decisions 16 and 17). A missing or malformed one is an error that names the setting and never its value.
  */
 import { isOrigin, isScriptAddress } from '@platform/core/origin';
-import { type Environment, readSettings } from '@platform/core/settings';
+import { type Environment, readSettings, SettingsError } from '@platform/core/settings';
+import { readPublicDir } from '@platform/media/settings';
 import { z } from 'zod';
+
+/** The scheme of an address the PostgreSQL driver connects to. */
+const POSTGRES_ADDRESS = /^postgres(?:ql)?:\/\//;
 
 const schema = z
   .object({
@@ -32,6 +36,8 @@ const schema = z
       .string()
       .regex(/^[A-Z0-9]{8,20}$/)
       .optional(),
+    // The address of the role web_ro, which reads the published views and nothing else.
+    DATABASE_WEB_URL: z.string().regex(POSTGRES_ADDRESS).optional(),
   })
   .superRefine((settings, context) => {
     // The script without the identifier counts nothing, and the identifier alone loads nothing.
@@ -60,10 +66,43 @@ export interface WebSettings {
   preview: boolean;
   /** The organisation's hosted donate button, when the site has a donate action. */
   donate: { paypalButtonId: string } | undefined;
+  /** The database address the published pages are read through; without it no page has content. */
+  database: string | undefined;
+  /** The directory of the public file store; without it every file address is answered 404. */
+  publicDir: string | undefined;
+}
+
+/**
+ * `FILES_PUBLIC_DIR` as the media package reads it, or `undefined` when it is not set. An empty value counts
+ * as not set, as it does for every other setting.
+ */
+function readOptionalPublicDir(env: Environment): string | undefined {
+  const value = env['FILES_PUBLIC_DIR'];
+  return value === undefined || value === '' ? undefined : readPublicDir(env);
+}
+
+/** Runs `read`, and gives the names a `SettingsError` it throws holds instead of throwing it. */
+function attempt<T>(read: () => T): { value: T } | { faults: readonly string[] } {
+  try {
+    return { value: read() };
+  } catch (error) {
+    if (error instanceof SettingsError) return { faults: error.settings };
+    throw error;
+  }
 }
 
 export function loadSettings(env: Environment): WebSettings {
-  const settings = readSettings(schema, env);
+  // Both are read before either fault is thrown, so that one error names every setting at fault.
+  const read = attempt(() => readSettings(schema, env));
+  const publicDir = attempt(() => readOptionalPublicDir(env));
+  if ('faults' in read || 'faults' in publicDir) {
+    const faults = [
+      ...('faults' in read ? read.faults : []),
+      ...('faults' in publicDir ? publicDir.faults : []),
+    ];
+    throw new SettingsError([...new Set(faults)].sort());
+  }
+  const settings = read.value;
   const analytics =
     settings.ANALYTICS_SCRIPT_URL !== undefined && settings.ANALYTICS_WEBSITE_ID !== undefined
       ? { script: settings.ANALYTICS_SCRIPT_URL, websiteId: settings.ANALYTICS_WEBSITE_ID }
@@ -79,5 +118,7 @@ export function loadSettings(env: Environment): WebSettings {
       settings.DONATE_PAYPAL_BUTTON_ID === undefined
         ? undefined
         : { paypalButtonId: settings.DONATE_PAYPAL_BUTTON_ID },
+    database: settings.DATABASE_WEB_URL,
+    publicDir: publicDir.value,
   };
 }

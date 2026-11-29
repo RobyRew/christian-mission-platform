@@ -1,0 +1,98 @@
+---
+/**
+ * People (the about page's team, docs/slices/P1-04.md, decision 2): a grid of cards, each a square
+ * portrait, the name, the role and the region. Without a picture, or with one whose asset is not in
+ * `images`, the card shows a monogram on a canvas tint (docs/plan/05-design.md §4): the first letter of
+ * the first and of the last word of the name. The monogram is hidden from screen readers, which read the
+ * name beside it.
+ *
+ * A person without a name or a role is left out, and a block left with no person is not drawn.
+ */
+import type { Locale } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+
+import type { PeopleBlock } from '../blocks.ts';
+import type { PublicImage } from '../public.ts';
+import Picture from './Picture.astro';
+
+interface Props {
+  block: PeopleBlock;
+  locale: Locale;
+  images: Map<string, PublicImage>;
+  src: (name: string) => string;
+  /**
+   * The block is the first of its page: the first portrait it draws is fetched at once and first, the
+   * others lazily (decision 20, as the review's ruling 6 reads it).
+   */
+  first?: boolean;
+  /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
+  class?: string;
+}
+
+const { block, locale, images, src, first = false, class: classes } = Astro.props;
+const heading = block.heading === undefined ? '' : textIn(block.heading, locale);
+
+/** The first letter of the first and of the last word, in capitals of the page's language. */
+function monogram(name: string): string {
+  const words = name.split(/\s+/u).filter((word) => word !== '');
+  const first = words.at(0);
+  const last = words.length > 1 ? words.at(-1) : undefined;
+  const initial = (word: string | undefined): string =>
+    word === undefined ? '' : (Array.from(word).at(0) ?? '');
+  return `${initial(first)}${initial(last)}`.toLocaleUpperCase(locale);
+}
+
+const people = block.people
+  .map((person) => {
+    const image = person.picture === undefined ? undefined : images.get(person.picture.asset);
+    const alt =
+      person.picture === undefined || person.picture.decorative === true
+        ? ''
+        : textIn(person.picture.alt, locale);
+    return {
+      name: person.name,
+      role: textIn(person.role, locale),
+      region: person.region === undefined ? '' : textIn(person.region, locale),
+      image,
+      alt,
+      initials: monogram(person.name),
+    };
+  })
+  .filter(({ name, role }) => name !== '' && role !== '');
+/** The person whose portrait is the first drawn: the only one fetched at once, and only in a first block. */
+const eagerPerson = first ? people.findIndex(({ image }) => image !== undefined) : -1;
+---
+
+{people.length > 0 && (
+  <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
+    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    <ul class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {people.map(({ name, role, region, image, alt, initials }, index) => (
+        <li class="flex min-w-0 items-start gap-4">
+          {image !== undefined ? (
+            <Picture
+              image={image}
+              alt={alt}
+              sizes="5rem"
+              eager={index === eagerPerson}
+              src={src}
+              class="aspect-square size-20 shrink-0 rounded-card object-cover"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              class="flex size-20 shrink-0 items-center justify-center rounded-card bg-ground-2 text-heading text-ink-2"
+            >
+              {initials}
+            </span>
+          )}
+          <div class="flex min-w-0 flex-col gap-1">
+            <p class="text-body font-semibold text-ink">{name}</p>
+            <p class="text-small text-ink-2">{role}</p>
+            {region !== '' && <p class="text-small text-ink-3">{region}</p>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}

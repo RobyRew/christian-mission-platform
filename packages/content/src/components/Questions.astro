@@ -1,0 +1,41 @@
+---
+/**
+ * The questions (docs/plan/05-design.md §5, row 10) as `<details>` and `<summary>`: each opens with the
+ * keyboard and the pointer without a script, and the browser says whether it is open (docs/slices/P1-04.md,
+ * decision 19). An answer keeps its line breaks. A question whose question or answer is blank is left out,
+ * and a block left with no question is not drawn.
+ */
+import type { Locale } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+
+import type { QuestionsBlock } from '../blocks.ts';
+
+interface Props {
+  block: QuestionsBlock;
+  locale: Locale;
+  /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
+  class?: string;
+}
+
+const { block, locale, class: classes } = Astro.props;
+const heading = block.heading === undefined ? '' : textIn(block.heading, locale);
+const questions = block.items
+  .map((item) => ({ question: textIn(item.question, locale), answer: textIn(item.answer, locale) }))
+  .filter(({ question, answer }) => question !== '' && answer !== '');
+---
+
+{questions.length > 0 && (
+  <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
+    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    <div class="flex max-w-measure flex-col border-b border-hair">
+      {questions.map(({ question, answer }) => (
+        <details class="group border-t border-hair">
+          <summary class="flex min-h-target cursor-pointer items-center gap-4 py-3 text-body font-semibold text-ink marker:text-ink-2">
+            {question}
+          </summary>
+          <p class="pb-4 text-body whitespace-pre-line text-ink-2">{answer}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+)}

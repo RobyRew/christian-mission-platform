@@ -10,6 +10,7 @@
 import {
   ASSET_COLUMNS,
   assetOf,
+  getAsset,
   inTransaction,
   isAssetId,
   lockPublicStore,
@@ -130,15 +131,27 @@ export async function publishAsset(options: {
  * public names, sets it private, and commits. An asset already private is returned as it is. An unknown id
  * is refused with `not_found`. An error of a store rolls back and is thrown on; run again, it removes the
  * rest.
+ *
+ * `inUse`, when given, is asked first in the transaction, before the public store's lock, on the same
+ * connection: a caller that withdraws an asset only when nothing uses it asks there, under a lock of its
+ * own, so that the answer and the withdrawal are one transaction (docs/slices/P1-04.md, ruling 17). An
+ * answer of `true` returns the asset as it is, with nothing removed or written; a question that throws rolls
+ * back, and its error is thrown on.
  */
 export async function withdrawAsset(options: {
   client: MediaClient;
   stores: MediaStores;
   id: string;
+  inUse?: () => Promise<boolean>;
 }): Promise<MediaAsset> {
-  const { client, stores, id } = options;
+  const { client, stores, id, inUse } = options;
   if (!isAssetId(id)) throw new AssetError('not_found', id);
   return inTransaction(client, id, async () => {
+    if (inUse !== undefined && (await inUse())) {
+      const kept = await getAsset(client, id);
+      if (kept === null) throw new AssetError('not_found', id);
+      return kept;
+    }
     const asset = await lockAsset(client, id);
     if (asset.visibility === 'private') return asset;
 

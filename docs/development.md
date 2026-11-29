@@ -60,11 +60,15 @@ directory.
 
 `tests/e2e/playwright.config.ts` starts the built `web` and `app` on `127.0.0.1:4401` and `:4402`, the
 stand-in identity provider on `:4403`, and runs the specs under `tests/e2e/specs`. The public site is
-started three times from the same build: on `:4401` as a deployment under test (hidden from search engines,
-with the preview pages), on `:4404` as one that is indexed and counts its visits, and on `:4406` as one that
-is indexed and has the preview pages, where a page that is not an error page can be read on an indexed
-deployment before the site has a page of its own.
+started four times from the same build: on `:4401` as a deployment under test (hidden from search engines,
+with the preview pages and a public file store), on `:4404` as one that is indexed, counts its visits and
+has a donate action, on `:4406` as one that is indexed and has the preview pages, where a page that is not
+an error page can be read on an indexed deployment before the site has a page of its own, and on `:4407`
+with nothing a deployment may leave out.
 
+- **The public file store of the first instance** is a directory under the system's temporary directory.
+  `tests/e2e/support/public-store.ts` writes one picture of four invented pixels into it through the
+  store itself, once, before the first test (`globalSetup`), and exports its name and bytes for the specs.
 - **External hosts are blocked.** A spec imports `test` and `expect` from `tests/e2e/support/fixtures.ts`,
   never from `@playwright/test`. The fixture aborts every request and closes every WebSocket whose target
   is not one of the local servers, and lists what it stopped in `blockedRequests`. A page that depends
@@ -307,7 +311,10 @@ The platform keeps files through `packages/media` (`@platform/media`, [slices/P1
   PDF's file, into the public store under names made from their content and marks the asset public;
   `withdrawAsset` marks it private and removes each public copy no other public asset names, since two
   assets of one file share their copies. Both, and `deleteAsset`, change the public store under one advisory
-  lock. `web` reads published assets through the view `media_public`, never the table.
+  lock. `withdrawAsset` takes a question, `inUse`, asked first in its own transaction: a caller that
+  withdraws a file only when nothing of its own uses it asks there, under a lock of its own, and an answer
+  of `true` leaves the asset as it is (page content does, [Page content](#page-content)). `web` reads
+  published assets through the view `media_public`, never the table.
 - **Routes** come with the slices that serve files (P1-04, P1-13). Each answer carrying a file takes its
   headers from `src/serve.ts`: `privateFileHeaders` for a private file after a permission check in `app`
   (always an attachment, never cached), `publicFileHeaders` for a published copy (cached for a year; a PDF
@@ -354,6 +361,102 @@ from that data.
   only under them; the root `vitest.config.ts` lists it beside the project `unit`, which leaves
   `packages/forms` out. The store's tests are `*.integration.test.ts` and run with the other integration
   tests.
+
+## Page content
+
+The pages of the public site are made of blocks, kept as data, edited as drafts and published as revisions
+through `packages/content` (`@platform/content`, [slices/P1-04.md](slices/P1-04.md)). Part 1 is the
+library, the tables and what `web` reads; the editor in `app` is part 2 and waits for the session.
+
+- **What the package holds.** `src/blocks.ts` the ten block types (`hero`, `facts`, `story`, `numbers`,
+  `steps`, `donate`, `questions`, `call_to_action`, `rich_text`, `people`), the nine page keys and
+  `parseBlocks(value, mode)`, with the limits in `src/limits.ts`; `src/links.ts` the one rule for the
+  address of a link (`safeHref`); `src/rich-text.ts` the rich text; `src/store.ts` drafts and revisions in
+  raw SQL; `src/publish.ts` `publishPage`; `src/public.ts` `readPublishedPage`, what `web` reads;
+  `src/components/` the Astro components, `Blocks.astro` and one for each type. The package has no `.`
+  export: each module is imported by name (`@platform/content/blocks`).
+- **A new block type** is added by the slice that needs it: its name in `BLOCK_TYPES`, its fields with
+  their limits, its schema in both modes, its component, and its case in `Blocks.astro`. A slice does not
+  widen an existing type for one page.
+- **Two modes of checking**, as in the forms. `parseBlocks(value, 'draft')` checks the type, form and
+  limits of what is there and lets a required field stay empty, so a draft saves incomplete;
+  `'publish'` also asks for every required field, in English, and for the counts of each list. It gives
+  the blocks in the form they are stored, or every fault as `{ block, field, code }`: the block by its
+  key, the field by its path, never a text. A text is normalised and refused as a form's is
+  (`@platform/forms/text`); lengths count code points, in each language. A page holds at most 30 blocks
+  and 229 376 bytes of JSON; a `hero` is only the first block.
+- **A link** is an `https:` address without a user name, or a path of the site (`/` and letters, digits
+  and `-._~/?#=&%+`). `http:`, `javascript:`, `data:`, `mailto:`, `tel:` and `//host` are refused.
+- **Rich text** is kept as its source and parsed into elements, never into markup: a line starting `## `
+  or `### ` is a heading, lines starting `- ` or a number and a dot make a list, other lines a paragraph;
+  inline `**strong**`, `_emphasis_` and `[text](address)`, which do not nest. Anything else is text, and
+  a mark without its partner stays as written. A link whose address `safeHref` refuses fails the block.
+  The parser reads a text once, whatever marks it holds (a test measures hostile shapes against a line of
+  letters).
+- **The tables** (`0014_page_content.sql`, class C1, no row security): `page`, a key that is never renamed
+  or removed; `page_revision`, at most one draft for a page and its published revisions, which never
+  change; `page_revision_media`, the pictures a revision uses, so that `deleteAsset` answers `in_use`.
+  Every write of a draft raises its `version` by one, and a trigger refuses a write that does not. The
+  view `page_public` gives each page's published revision of the highest number, the current one, to
+  `web_ro`, which reads no table.
+- **Drafts** (`src/store.ts`, on a client inside the caller's transaction). `openDraft` gives the page's
+  draft, making it from the current revision when there is none; `saveDraft`, `discardDraft` and
+  `restoreRevision` take the `expected` version and answer `stale` when another write came first.
+  `saveDraft` and `discardDraft` answer `no_draft` on a page without a draft; `restoreRevision` there
+  opens one and compares no version. `openDraft` and `restoreRevision` take the lock of the page key
+  (`PAGE_LOCK`), so that two calls do not make two drafts. A save rewrites only the rows of
+  `page_revision_media` that change: a picture the draft keeps keeps its row, so that its deletion is
+  refused as `in_use` and never meets the save in a deadlock.
+- **A revision the library has outgrown is still read.** A reading (`getDraft`, `getRevision`,
+  `currentRevision`) gives in `blocks` what passes and names the rest in `leftOut`: a draft is read as a
+  draft is checked, a published revision block by block as the public site reads it, so the editor sees
+  what the site leaves out. `openDraft` and `restoreRevision` also give `notCarried`: the blocks of the
+  revision the draft was filled from that it did not carry. Neither list is stored. A block is named by
+  its key where the key is in form and by its type where the type is one of the library's, never by
+  another text (`storedBlockName`). A save writes what it is given and refuses blocks that fail; a draft
+  that still holds a block left out is not published (`invalid`, each block named by its key where the
+  key is in form) until it has been saved.
+- **Publishing** (`publishPage`, on a connection outside a transaction, since the media library begins
+  its own). In order: the draft is read and checked in `publish` mode, and every picture has to be a
+  `ready` image; each private picture is made public; one transaction marks the draft published, reading
+  its pictures `for share` so that a withdrawal under way is waited for, and calls the caller's `record`;
+  then the pictures the page stopped using are withdrawn, unless the current revision of a page uses them.
+  Each withdrawal asks that question inside the transaction of `withdrawAsset`, under the advisory lock
+  `page_media` taken alone for that transaction, which a mark takes shared: no lock outlives a
+  transaction. A failure before the mark leaves the draft a draft and withdraws again what this call made
+  public; a picture that undo cannot withdraw is named in a `NotWithdrawnError`, whose `cause` is the
+  error that stopped the publication, and is withdrawn by hand. Nothing is thrown after the mark: a
+  picture that could not be withdrawn is named in `notWithdrawn`, and a later publication of the page
+  withdraws it.
+- **What `web` reads.** `pageContent(key)` of `apps/web/src/content.ts` reads `readPublishedPage` on a
+  pool of at most four connections made from `DATABASE_WEB_URL`, the address of `web_ro`; without the
+  setting every page reads as having no content. Each stored block is parsed on its own: one that no
+  longer passes is left out of the page and logged as `content block skipped` with the page, its key and
+  its type, once for as long as the process remembers it (500 blocks, more than the pages hold at once),
+  not at every visit. A database error is logged by its name and code, never its message, and the page
+  is given a `ContentReadError` that carries the page and the code and nothing of the driver's error: the
+  framework logs the stack and message of what a page throws.
+- **Published files.** `GET /files/<name>` (`apps/web/src/pages/files/[name].ts`) serves a copy from the
+  public store, `FILES_PUBLIC_DIR`, with the headers of `publicFileHeaders`; `HEAD` is answered without the
+  body. A name that is not 32 hexadecimal characters and `.avif`, `.webp` or `.pdf` is answered 404 before
+  the store is touched, and so is every name on a site without the setting. The route reads no table: the
+  public store holds published copies only. The answer keeps the file's own policy, with the five
+  directives of every answer as a second one (see [Security base](#security-base)).
+- **The components** draw a block from its data and write every text through the framework's escaping:
+  none uses `set:html`, writes a `style` attribute or uses `define:vars` (`test/sources.test.ts` reads the
+  sources for each). `Blocks.astro` takes the blocks, the locale, the map of published images and `src`, which turns
+  the name of a copy into its address (`/files/<name>` on the site). A block with nothing to show is left
+  out. A picture is a `<picture>` with an AVIF and a WebP `srcset` and the size of its source; only the
+  first picture of the first block loads at once. The apply action and the donate form of a block come
+  from `actions`; the donate form is the one description of `@platform/core/donate`.
+- **The preview page** `/preview/blocks`, answered with `WEB_PREVIEW=on`, shows every block type with
+  invented words; `?long` fills every field to its limit with Romanian text. It shows no picture.
+- **The seed** writes a published revision of `home` and of `about` (`packages/db/src/seed/pages.ts`),
+  with Romanian and Spanish in some texts and not in others. The database package does not know the block
+  library, so `packages/content/test/seed.test.ts` checks those rows as a publication would.
+- **The tests of this package run as the project `content`**: `npx vitest run --project content`, with
+  settings built by Astro's `getViteConfig` as the forms' are. The tests of the store, the publication,
+  the tables and the public read are `*.integration.test.ts`.
 
 ## Permissions
 
@@ -459,23 +562,32 @@ What a route, a form or a sensitive field leans on ([slices/P0-10.md](slices/P0-
   refusal included: `X-Content-Type-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`,
   `Permissions-Policy`, and `Strict-Transport-Security` when the service's origin is `https`. The reverse
   proxy adds none of them.
-- **The content policy** is one policy for each answer, written by the `policy` step of each middleware.
-  The framework allows the scripts and styles of a page by their hashes and refuses a `style` attribute
-  (`security.csp` in `astro.config.ts`), and writes that as a header of the page's answer; the step reads
-  it and writes `pagePolicy` in its place: the framework's directives, `default-src 'self'` with images,
-  fonts and connections from the service itself, the statistics origin of the deployment in `script-src`
-  and `connect-src`, and `base-uri`, `object-src`, `frame-ancestors`, `form-action` and `frame-src`. An
-  answer that is not a page carries those last five alone (`policyHeader`). The payment provider's host is
+- **The content policy** of each answer is written by the `policy` step of each middleware, through
+  `answerPolicy` of `packages/core/src/http/headers.ts`. The framework allows the scripts and styles of a
+  page by their hashes and refuses a `style` attribute (`security.csp` in `astro.config.ts`), and writes
+  that as a header of the page's answer; for an answer of markup the step reads it and writes
+  `pagePolicy` in its place: the framework's directives, `default-src 'self'` with images, fonts and
+  connections from the service itself, the statistics origin of the deployment in `script-src` and
+  `connect-src`, and `base-uri`, `object-src`, `frame-ancestors`, `form-action` and `frame-src`. A page
+  carries one policy. An answer without a policy carries those last five alone (`policyHeader`). An answer
+  that is not markup and comes back with a policy of its own keeps it, with the five as a second policy
+  beside it: a published file is served under `default-src 'none'; sandbox`
+  (`publicFileHeaders`), and a browser enforces each policy of an answer. The server sets the five, with
+  no option, on every answer before the handler runs, and an answer with a policy of its own replaces
+  them: what the framework answers past the middleware (its own answer to an error when no error page is
+  reached, a redirect, a refusal of an encoding) still carries a policy. The policy step leaves a 404 or a
+  500 without a body as it is: the framework answers a page's such answer with the site's error page and
+  keeps the first answer's headers over the error page's. The payment provider's host is
   in `form-action` of the public site when the deployment has a donate action, or shows the preview pages;
   no host is written in the code but that one. A page that needs another origin (a picture, a frame, a
   script, a connection) gets it as an option of `pagePolicy`, read from a setting: nothing else widens the
-  policy, and a route does not write one of its own. Under `astro dev` the framework writes no policy, so a
-  page carries the five directives only: what a policy refuses is seen in a build (`npm run build`, then
-  `node .`), and the browser tests run against one.
+  policy of a page, and a route that renders markup does not write one of its own. Under `astro dev` the
+  framework writes no policy, so a page carries the five directives only: what a policy refuses is seen in
+  a build (`npm run build`, then `node .`), and the browser tests run against one.
   Consequences for a page: no `style` attribute and no handler attribute in markup, and scripts in a
   component's `<script>`, which the framework processes and allows by its hash. A script may still set a
   property through an element's `style` object. `tests/e2e/specs/security-base.spec.ts` holds a case for
-  each of these.
+  each of these, and `tests/e2e/specs/files.spec.ts` the policies of a published file.
 - **The request id**: the proxy's `X-Request-Id` when it is 8 to 64 letters, digits and hyphens, a new UUID
   otherwise; on `locals.requestId` and sent back with the answer.
 - **Primitives a limit is built from** (`packages/core/src/http/`): `TokenBucket` for a limit inside one

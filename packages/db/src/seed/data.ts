@@ -1,7 +1,8 @@
 /**
  * The invented organisation a fresh clone, CI and staging are filled with (docs/slices/P0-03b.md): eight
- * people, all named Example so that none can be taken for someone real, one season, and the four role
- * assignments the seed grants (docs/plan/09-decisions.md A-09). Everyone else is assigned in the panel.
+ * people, all named Example so that none can be taken for someone real, one season, the four role
+ * assignments the seed grants (docs/plan/09-decisions.md A-09), and two pages of the public site
+ * (pages.ts). Everyone else is assigned in the panel.
  *
  * Each row has a fixed id, so that a second run finds it and leaves it as it is. No row sets `createdAt`,
  * `updatedAt` or `startsAt`: the table's defaults give them. A slice that adds a table adds its invented rows
@@ -10,6 +11,9 @@
  * The organisation's name is not here: it is the setting ORG_NAME of the services (P-61).
  */
 import { type person, type roleAssignment, type season } from '../schema.ts';
+import { SEED_PAGES, type SeedPage, type SeedPageRevision, seedPageRevisions } from './pages.ts';
+
+export { SEED_PAGES, type SeedPage, type SeedPageRevision };
 
 export type SeedPerson = typeof person.$inferInsert & { id: string };
 export type SeedSeason = typeof season.$inferInsert & { id: string };
@@ -19,6 +23,8 @@ export interface SeedData {
   people: readonly SeedPerson[];
   seasons: readonly SeedSeason[];
   assignments: readonly SeedAssignment[];
+  pages: readonly SeedPage[];
+  pageRevisions: readonly SeedPageRevision[];
 }
 
 const ANA = '5eed0001-0000-4000-8000-000000000001';
@@ -178,8 +184,13 @@ export const SEED_ASSIGNMENTS: readonly SeedAssignment[] = [
   },
 ];
 
+/** The published revisions of the two pages, written and published by Ana, a System Admin of the seed. */
+export const SEED_PAGE_REVISIONS: readonly SeedPageRevision[] = seedPageRevisions(ANA);
+
 export const SEED_DATA: SeedData = {
   people: SEED_PEOPLE,
   seasons: SEED_SEASONS,
   assignments: SEED_ASSIGNMENTS,
+  pages: SEED_PAGES,
+  pageRevisions: SEED_PAGE_REVISIONS,
 };

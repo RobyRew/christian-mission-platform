@@ -1,0 +1,38 @@
+---
+/**
+ * The facts (docs/plan/05-design.md §5, row 2): a description list of labels and values. A fact whose label
+ * or value is blank in the page's language and in English is left out, never shown as a dash; a block
+ * left with no fact is not drawn (docs/slices/P1-04.md, decision 19).
+ */
+import type { Locale } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+
+import type { FactsBlock } from '../blocks.ts';
+
+interface Props {
+  block: FactsBlock;
+  locale: Locale;
+  /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
+  class?: string;
+}
+
+const { block, locale, class: classes } = Astro.props;
+const heading = block.heading === undefined ? '' : textIn(block.heading, locale);
+const facts = block.items
+  .map((item) => ({ label: textIn(item.label, locale), value: textIn(item.value, locale) }))
+  .filter(({ label, value }) => label !== '' && value !== '');
+---
+
+{facts.length > 0 && (
+  <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
+    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    <dl class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {facts.map(({ label, value }) => (
+        <div class="flex min-w-0 flex-col gap-1 border-t border-hair pt-4">
+          <dt class="text-small font-semibold text-ink-2">{label}</dt>
+          <dd class="text-heading text-ink">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  </section>
+)}

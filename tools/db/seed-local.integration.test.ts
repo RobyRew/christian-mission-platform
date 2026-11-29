@@ -16,8 +16,8 @@ import { bootstrap, reset, seedLocal, withDatabase } from './local.ts';
 // docs/slices/P0-03b.md, acceptance tests 20 to 24.
 
 const LONG_TIMEOUT = 60_000;
-const COUNTS = { person: 8, season: 1, role_assignment: 4 };
-const NONE = { person: 0, season: 0, role_assignment: 0 };
+const COUNTS = { person: 8, season: 1, role_assignment: 4, page: 2, page_revision: 2 };
+const NONE = { person: 0, season: 0, role_assignment: 0, page: 0, page_revision: 0 };
 
 // Works in a database named for this test alone, never the one called platform, and drops it at the end
 // through the superuser's address.
@@ -53,16 +53,20 @@ async function markRows(name: string): Promise<number> {
 
 async function counts(admin: string): Promise<Record<string, number>> {
   return withClient(admin, async (client) => {
-    const found = await client.query<{ person: string; season: string; role_assignment: string }>(
+    const found = await client.query<Record<keyof typeof COUNTS, string>>(
       `select (select count(*) from person) as person,
               (select count(*) from season) as season,
-              (select count(*) from role_assignment) as role_assignment`,
+              (select count(*) from role_assignment) as role_assignment,
+              (select count(*) from page) as page,
+              (select count(*) from page_revision) as page_revision`,
     );
     const row = found.rows[0];
     return {
       person: Number(row?.person),
       season: Number(row?.season),
       role_assignment: Number(row?.role_assignment),
+      page: Number(row?.page),
+      page_revision: Number(row?.page_revision),
     };
   });
 }

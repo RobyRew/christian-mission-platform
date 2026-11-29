@@ -18,6 +18,7 @@
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json && astro check"
   },
   "dependencies": {
+    "@platform/core": "*",
     "@platform/forms": "*",
     "@platform/i18n": "*",
     "@platform/media": "*",

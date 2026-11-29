@@ -6,6 +6,8 @@ import { person, roleAssignment, season } from '../src/schema.ts';
 import {
   SEED_ASSIGNMENTS,
   SEED_DATA,
+  SEED_PAGE_REVISIONS,
+  SEED_PAGES,
   SEED_PEOPLE,
   SEED_SEASONS,
   type SeedData,
@@ -58,13 +60,15 @@ const allIds = (data: SeedData): string[] => [
   ...data.people.map((row) => row.id),
   ...data.seasons.map((row) => row.id),
   ...data.assignments.map((row) => row.id),
+  ...data.pages.map((row) => row.id),
+  ...data.pageRevisions.map((row) => row.id),
 ];
 
 describe('the ids of the seed', () => {
   test('are UUIDs, each one once across every table', () => {
     const ids = allIds(SEED_DATA);
 
-    expect(ids).toHaveLength(8 + 1 + 4);
+    expect(ids).toHaveLength(8 + 1 + 4 + 2 + 2);
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
   });
@@ -74,10 +78,14 @@ describe('the ids of the seed', () => {
       person: SEED_PEOPLE.map((row) => row.id),
       season: SEED_SEASONS.map((row) => row.id),
       role_assignment: SEED_ASSIGNMENTS.map((row) => row.id),
+      page: SEED_PAGES.map((row) => row.id),
+      page_revision: SEED_PAGE_REVISIONS.map((row) => row.id),
     });
     expect(SEED_DATA.people).toBe(SEED_PEOPLE);
     expect(SEED_DATA.seasons).toBe(SEED_SEASONS);
     expect(SEED_DATA.assignments).toBe(SEED_ASSIGNMENTS);
+    expect(SEED_DATA.pages).toBe(SEED_PAGES);
+    expect(SEED_DATA.pageRevisions).toBe(SEED_PAGE_REVISIONS);
   });
 
   test('are listed in the order of the data for any data, and a table without rows has none', () => {
@@ -85,12 +93,16 @@ describe('the ids of the seed', () => {
       people: [{ ...first(SEED_PEOPLE) }],
       seasons: [],
       assignments: [],
+      pages: [],
+      pageRevisions: [{ ...first(SEED_PAGE_REVISIONS) }],
     };
 
     expect(seedIds(data)).toEqual({
       person: [first(SEED_PEOPLE).id],
       season: [],
       role_assignment: [],
+      page: [],
+      page_revision: [first(SEED_PAGE_REVISIONS).id],
     });
   });
 });

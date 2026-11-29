@@ -1,0 +1,41 @@
+---
+/**
+ * How it works (docs/plan/05-design.md §5, row 5): the steps as an ordered list, each its label and its
+ * text. The list's own numbering is shown, so a screen reader and the eye count the same steps. A step
+ * whose label is blank is left out, and a block left with no step is not drawn.
+ */
+import type { Locale } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+
+import type { StepsBlock } from '../blocks.ts';
+
+interface Props {
+  block: StepsBlock;
+  locale: Locale;
+  /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
+  class?: string;
+}
+
+const { block, locale, class: classes } = Astro.props;
+const heading = block.heading === undefined ? '' : textIn(block.heading, locale);
+const steps = block.items
+  .map((item) => ({
+    label: textIn(item.label, locale),
+    text: item.text === undefined ? '' : textIn(item.text, locale),
+  }))
+  .filter(({ label }) => label !== '');
+---
+
+{steps.length > 0 && (
+  <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
+    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    <ol class="flex max-w-measure list-decimal flex-col gap-6 ps-6 marker:font-semibold marker:text-ink-2">
+      {steps.map(({ label, text }) => (
+        <li class="ps-2">
+          <p class="text-body font-semibold text-ink">{label}</p>
+          {text !== '' && <p class="mt-1 text-body text-ink-2">{text}</p>}
+        </li>
+      ))}
+    </ol>
+  </section>
+)}

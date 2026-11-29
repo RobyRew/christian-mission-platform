@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 import { defineConfig, devices } from '@playwright/test';
 
+import { PUBLIC_DIR } from './support/public-store.ts';
 import {
   ANALYTICS,
   APP_ORIGIN,
@@ -36,6 +37,8 @@ function service(name: string, origin: string, settings: Record<string, string> 
 export default defineConfig({
   testDir: './specs',
   outputDir: './test-results',
+  // Writes the public file store of the first instance of the site (support/public-store.ts).
+  globalSetup: './support/public-store.ts',
   fullyParallel: true,
   forbidOnly: ci,
   retries: ci ? 1 : 0,
@@ -54,8 +57,14 @@ export default defineConfig({
     { name: 'chromium-phone', use: { ...devices['Pixel 7'] } },
   ],
   webServer: [
-    // The public site as a deployment under test: hidden from search engines, with the preview pages.
-    service('web', WEB_ORIGIN, { WEB_ORIGIN, ORG_NAME: ORGANISATION, WEB_PREVIEW: 'on' }),
+    // The public site as a deployment under test: hidden from search engines, with the preview pages and
+    // with a public file store. No other instance has a store.
+    service('web', WEB_ORIGIN, {
+      WEB_ORIGIN,
+      ORG_NAME: ORGANISATION,
+      WEB_PREVIEW: 'on',
+      FILES_PUBLIC_DIR: PUBLIC_DIR,
+    }),
     // The same build as a deployment that is indexed and counts its visits.
     service('web', WEB_LIVE_ORIGIN, {
       WEB_ORIGIN: WEB_LIVE_ORIGIN,

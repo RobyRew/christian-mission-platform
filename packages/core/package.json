@@ -11,6 +11,7 @@
     "./access/harness": "./src/access/harness.ts",
     "./access/matrix": "./src/access/matrix.ts",
     "./access/scopes": "./src/access/scopes.ts",
+    "./donate": "./src/donate.ts",
     "./http/client-address": "./src/http/client-address.ts",
     "./http/headers": "./src/http/headers.ts",
     "./http/origin-check": "./src/http/origin-check.ts",

@@ -1,0 +1,67 @@
+---
+/**
+ * A rich text (docs/slices/P1-04.md, decision 7): the source in the page's language, or in English,
+ * parsed by `parseRichText` into elements, each written here as an element with its text through Astro's
+ * escaping. It writes `h2`, `h3`, `p` with `br`, `ul`, `ol`, `li`, `strong`, `em` and `a` with `href`, and
+ * nothing else; a link opens in the same window, so it carries no `target`. A link carries its address
+ * alone: its underline comes from the section around it (Blocks.astro).
+ *
+ * It draws no wrapper of its own, so its output holds only those elements: Blocks.astro puts it in the
+ * block's section. A source the parser refuses (a link whose address `safeHref` refuses, which a checked
+ * block does not hold) draws nothing rather than a part of the text.
+ */
+import type { Locale } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+
+import type { RichTextBlock } from '../blocks.ts';
+import { parseRichText, type Inline, type RichBlock } from '../rich-text.ts';
+
+interface Props {
+  block: RichTextBlock;
+  locale: Locale;
+}
+
+const { block, locale } = Astro.props;
+const parsed = parseRichText(textIn(block.body, locale));
+const parts: RichBlock[] = 'blocks' in parsed ? parsed.blocks : [];
+---
+
+{parts.map((part) => {
+  const inline = (content: Inline[]) =>
+    content.map((item) =>
+      item.type === 'strong' ? (
+        <strong class="font-semibold">{item.text}</strong>
+      ) : item.type === 'emphasis' ? (
+        <em>{item.text}</em>
+      ) : item.type === 'link' ? (
+        <a href={item.href}>{item.text}</a>
+      ) : (
+        item.text
+      ),
+    );
+  if (part.type === 'heading') {
+    return part.level === 2 ? (
+      <h2 class="mt-4 text-heading text-ink">{inline(part.content)}</h2>
+    ) : (
+      <h3 class="mt-2 text-body font-semibold text-ink">{inline(part.content)}</h3>
+    );
+  }
+  if (part.type === 'list') {
+    const items = part.items.map((item) => <li>{inline(item)}</li>);
+    return part.ordered ? (
+      <ol class="flex list-decimal flex-col gap-1 ps-6">{items}</ol>
+    ) : (
+      <ul class="flex list-disc flex-col gap-1 ps-6">{items}</ul>
+    );
+  }
+  return (
+    <p>
+      {part.lines.map((line, index) => (
+        <>
+          {index > 0 && <br />}
+          {inline(line)}
+        </>
+      ))}
+    </p>
+  );
+})}

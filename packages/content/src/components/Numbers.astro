@@ -1,0 +1,43 @@
+---
+/**
+ * The numbers (docs/plan/05-design.md §5, row 4) in their still form: the figures as they are, without
+ * counting up (docs/slices/P1-04.md, decision 19). Each figure is written by `Intl.NumberFormat` of the
+ * page's language (I18N-03), grouped always, so 1250 is `1,250` in English and `1.250` in Romanian and
+ * Spanish (Spanish leaves a four-digit figure ungrouped by default). A figure of zero, or one without a
+ * label, is not shown, and the block is not drawn with fewer than three figures left (05 §5, "When content
+ * is missing").
+ */
+import type { Locale } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+
+import type { NumbersBlock } from '../blocks.ts';
+
+interface Props {
+  block: NumbersBlock;
+  locale: Locale;
+  /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
+  class?: string;
+}
+
+const { block, locale, class: classes } = Astro.props;
+const format = new Intl.NumberFormat(locale, { useGrouping: 'always' });
+const heading = block.heading === undefined ? '' : textIn(block.heading, locale);
+const figures = block.items
+  .filter(({ value }) => value !== 0)
+  .map(({ value, label }) => ({ value: format.format(value), label: textIn(label, locale) }))
+  .filter(({ label }) => label !== '');
+---
+
+{figures.length >= 3 && (
+  <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
+    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    <ul class="grid grid-cols-1 gap-8 sm:grid-cols-2">
+      {figures.map(({ value, label }) => (
+        <li class="flex min-w-0 flex-col gap-1">
+          <span class="text-title text-ink tabular-nums">{value}</span>
+          <span class="text-body text-ink-2">{label}</span>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}

@@ -9,7 +9,7 @@ import {
   languageCookie,
   resolveLocale,
 } from '@platform/i18n';
-import { pagePolicy, type PolicyOptions, policyHeader } from '@platform/core/http/headers';
+import { answerPolicy, type PolicyOptions } from '@platform/core/http/headers';
 import { checkOrigin } from '@platform/core/http/origin-check';
 import { requestId } from '@platform/core/http/request-id';
 import { defineMiddleware, sequence } from 'astro:middleware';
@@ -90,8 +90,11 @@ const POLICY_OPTIONS: PolicyOptions = {
     : { statisticsOrigin: new URL(settings.analytics.script).origin }),
 };
 
-/** The policy of an answer that is not a page. */
-const POLICY = policyHeader(POLICY_OPTIONS);
+/**
+ * The policy an answer leaves with, from the one it came back with, its content type, its status and
+ * whether it has a body; `null` leaves the answer's header as it is.
+ */
+const policyOf = answerPolicy(POLICY_OPTIONS);
 
 /** The proxy's id of the request when it is in form, a new one otherwise; sent back with the answer. */
 const requestIds = defineMiddleware(async (context, next) => {
@@ -103,17 +106,25 @@ const requestIds = defineMiddleware(async (context, next) => {
 });
 
 /**
- * One policy for each answer (docs/slices/P0-10.md, decision 4). A page comes back with the policy the
- * framework wrote for it, its scripts and styles by their hashes, and leaves with that policy completed;
- * any other answer comes back with none and leaves with the directives that need no page.
+ * The policy of each answer (docs/slices/P0-10.md, decision 4). A page comes back with the policy the
+ * framework wrote for it, its scripts and styles by their hashes, and leaves with that policy completed.
+ * An answer without a policy leaves with the directives that need no page. An answer that is not a page and
+ * has a policy of its own, such as a published file, keeps it and leaves with those directives beside it.
+ *
+ * A 404 or a 500 without a body keeps the header it came back with (docs/slices/P1-04.md, ruling 21): the
+ * framework answers such an answer of a page with the site's error page and keeps the first answer's
+ * headers over the page's, so a policy set here would replace the error page's completed one. An
+ * endpoint's bodyless 404 then leaves with the policy the server sets on every answer (ruling 20).
  */
 const policy = defineMiddleware(async (_context, next) => {
   const response = await next();
-  const written = response.headers.get('Content-Security-Policy');
-  response.headers.set(
-    'Content-Security-Policy',
-    written === null ? POLICY : pagePolicy(written, POLICY_OPTIONS),
-  );
+  const decided = policyOf({
+    policy: response.headers.get('Content-Security-Policy'),
+    contentType: response.headers.get('Content-Type'),
+    status: response.status,
+    bodyless: response.body === null,
+  });
+  if (decided !== null) response.headers.set('Content-Security-Policy', decided);
   return response;
 });
 

@@ -17,7 +17,6 @@ export default getViteConfig(
       exclude: ['test/**/*.integration.test.ts'],
       environment: 'node',
       restoreMocks: true,
-      passWithNoTests: true,
     },
   },
   { root, configFile: false, logLevel: 'error' },

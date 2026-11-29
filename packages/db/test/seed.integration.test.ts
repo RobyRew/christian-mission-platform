@@ -8,6 +8,8 @@ import { withContext } from '../src/context.ts';
 import {
   SEED_ASSIGNMENTS,
   SEED_DATA,
+  SEED_PAGE_REVISIONS,
+  SEED_PAGES,
   SEED_PEOPLE,
   SEED_SEASONS,
   type SeedData,
@@ -15,11 +17,12 @@ import {
 import { environmentOf, seed, SeedError } from '../src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
 
-// docs/slices/P0-03b.md, acceptance tests 10 to 19. Each test works in a database of its own.
+// docs/slices/P0-03b.md, acceptance tests 10 to 19, and docs/slices/P1-04.md, acceptance test 28 (the
+// pages of the seed). Each test works in a database of its own.
 
 const LONG_TIMEOUT = 60_000;
-const COUNTS = { person: 8, season: 1, role_assignment: 4 };
-const NONE = { person: 0, season: 0, role_assignment: 0 };
+const COUNTS = { person: 8, season: 1, role_assignment: 4, page: 2, page_revision: 2 };
+const NONE = { person: 0, season: 0, role_assignment: 0, page: 0, page_revision: 0 };
 
 async function on<T>(url: string, work: (client: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client({ connectionString: url });
@@ -46,16 +49,20 @@ async function marked(
 
 async function counts(database: MigratedDatabase): Promise<Record<string, number>> {
   return on(database.urls.admin, async (client) => {
-    const found = await client.query<{ person: string; season: string; role_assignment: string }>(
+    const found = await client.query<Record<keyof typeof COUNTS, string>>(
       `select (select count(*) from person) as person,
               (select count(*) from season) as season,
-              (select count(*) from role_assignment) as role_assignment`,
+              (select count(*) from role_assignment) as role_assignment,
+              (select count(*) from page) as page,
+              (select count(*) from page_revision) as page_revision`,
     );
     const row = found.rows[0];
     return {
       person: Number(row?.person),
       season: Number(row?.season),
       role_assignment: Number(row?.role_assignment),
+      page: Number(row?.page),
+      page_revision: Number(row?.page_revision),
     };
   });
 }
@@ -75,14 +82,18 @@ const SEASON_COLUMNS = `id, slug, name, kind, time_zone, featured, state,
   evaluation_day::text as evaluation_day, training_venue, training_address, training_hour::text as training_hour`;
 const ASSIGNMENT_COLUMNS = `id, person_id, role, scope_type, season_id, ends_at, granted_by, delegated_from,
   reason, revoked_at, active`;
+const PAGE_COLUMNS = `id, key`;
+const REVISION_COLUMNS = `id, page_id, number, status, blocks, created_by, version, published_at, published_by`;
 
 interface Rows {
   people: Record<string, unknown>[];
   seasons: Record<string, unknown>[];
   assignments: Record<string, unknown>[];
+  pages: Record<string, unknown>[];
+  revisions: Record<string, unknown>[];
 }
 
-/** The rows of the three tables with the columns the seed writes, in order of id. */
+/** The rows of the five tables with the columns the seed writes, in order of id. */
 async function rowsOf(database: MigratedDatabase): Promise<Rows> {
   return on(database.urls.admin, async (client) => ({
     people: (await client.query(`select ${PERSON_COLUMNS} from person order by id`)).rows,
@@ -90,14 +101,17 @@ async function rowsOf(database: MigratedDatabase): Promise<Rows> {
     assignments: (
       await client.query(`select ${ASSIGNMENT_COLUMNS} from role_assignment order by id`)
     ).rows,
+    pages: (await client.query(`select ${PAGE_COLUMNS} from page order by id`)).rows,
+    revisions: (await client.query(`select ${REVISION_COLUMNS} from page_revision order by id`))
+      .rows,
   }));
 }
 
-/** Every column of the three tables, timestamps included, as text. */
+/** Every column of the five tables, timestamps included, as text. */
 async function everything(database: MigratedDatabase): Promise<string[]> {
   return on(database.urls.admin, async (client) => {
     const out: string[] = [];
-    for (const table of ['person', 'season', 'role_assignment']) {
+    for (const table of ['person', 'season', 'role_assignment', 'page', 'page_revision']) {
       const found = await client.query<{ row: string }>(
         `select t::text as row from ${table} t order by id`,
       );
@@ -160,6 +174,24 @@ const expectedAssignments = [...SEED_ASSIGNMENTS]
     active: row.active ?? true,
   }));
 
+const expectedPages = [...SEED_PAGES]
+  .sort((a, b) => a.id.localeCompare(b.id))
+  .map((row) => ({ id: row.id, key: row.key }));
+
+const expectedRevisions = [...SEED_PAGE_REVISIONS]
+  .sort((a, b) => a.id.localeCompare(b.id))
+  .map((row) => ({
+    id: row.id,
+    page_id: row.pageId,
+    number: row.number,
+    status: row.status,
+    blocks: row.blocks,
+    created_by: row.createdBy,
+    version: 1,
+    published_at: row.publishedAt,
+    published_by: row.publishedBy,
+  }));
+
 function first<T>(list: readonly T[]): T {
   const [item] = list;
   if (item === undefined) throw new Error('The list is empty.');
@@ -188,6 +220,8 @@ describe('the seed of a database marked development', () => {
         expect(rows.people).toEqual(expectedPeople);
         expect(rows.seasons).toEqual(expectedSeasons);
         expect(rows.assignments).toEqual(expectedAssignments);
+        expect(rows.pages).toEqual(expectedPages);
+        expect(rows.revisions).toEqual(expectedRevisions);
         expect(await counts(database)).toEqual(COUNTS);
       });
     },
@@ -218,7 +252,7 @@ describe('the seed of a database marked development', () => {
         expect(again.inserted).toEqual(NONE);
         expect(again.environment).toBe('development');
         expect(await everything(database)).toEqual(before);
-        expect(before).toHaveLength(13);
+        expect(before).toHaveLength(17);
       });
     },
     LONG_TIMEOUT,
@@ -244,6 +278,28 @@ describe('the seed of a database marked development', () => {
   );
 
   test(
+    'leaves a published revision as it is, even when the data holds other blocks for it',
+    async () => {
+      await marked('development', async (database) => {
+        await seed({ adminUrl: database.urls.admin });
+        const changed: SeedData = {
+          ...SEED_DATA,
+          pages: SEED_PAGES.map((row) => ({ ...row, key: `${row.key}-renamed` })),
+          pageRevisions: SEED_PAGE_REVISIONS.map((row) => ({ ...row, blocks: [], number: 2 })),
+        };
+
+        const result = await seed({ adminUrl: database.urls.admin, data: changed });
+
+        expect(result.inserted).toEqual(NONE);
+        const rows = await rowsOf(database);
+        expect(rows.pages).toEqual(expectedPages);
+        expect(rows.revisions).toEqual(expectedRevisions);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
     'writes only the assignment that was deleted, when one seeded assignment is gone',
     async () => {
       await marked('development', async (database) => {
@@ -262,10 +318,65 @@ describe('the seed of a database marked development', () => {
 
         const result = await seed({ adminUrl: database.urls.admin });
 
-        expect(result.inserted).toEqual({ person: 0, season: 0, role_assignment: 1 });
+        expect(result.inserted).toEqual({ ...NONE, role_assignment: 1 });
         const rows = await rowsOf(database);
         expect(rows.assignments).toEqual(expectedAssignments);
         expect(rows.people).toEqual(expectedPeople);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('the pages of the seed', () => {
+  test(
+    'are published: the view the public site reads gives both to web_ro, with their blocks',
+    async () => {
+      await marked('development', async (database) => {
+        await seed({ adminUrl: database.urls.admin });
+
+        const found = await on(database.urls.web, (client) =>
+          client.query<{ key: string; blocks: unknown; published_at: Date }>(
+            'select key, blocks, published_at from page_public order by key',
+          ),
+        );
+
+        const byKey = new Map(SEED_PAGES.map((row) => [row.id, row.key]));
+        const expected = SEED_PAGE_REVISIONS.map((row) => ({
+          key: byKey.get(row.pageId),
+          blocks: row.blocks,
+          published_at: row.publishedAt,
+        })).sort((a, b) => String(a.key).localeCompare(String(b.key)));
+        expect(found.rows).toEqual(expected);
+        expect(found.rows.map((row) => row.key)).toEqual(['about', 'home']);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'are each one page with one revision, numbered 1, written and published by a person of the seed',
+    async () => {
+      await marked('development', async (database) => {
+        await seed({ adminUrl: database.urls.admin });
+
+        const rows = await rowsOf(database);
+        const people = new Set(SEED_PEOPLE.map((row) => row.id));
+        expect(rows.revisions).toHaveLength(rows.pages.length);
+        expect(new Set(rows.revisions.map((row) => row['page_id']))).toEqual(
+          new Set(rows.pages.map((row) => row['id'])),
+        );
+        for (const row of rows.revisions) {
+          expect(row['number']).toBe(1);
+          expect(row['status']).toBe('published');
+          expect(people.has(String(row['created_by']))).toBe(true);
+          expect(people.has(String(row['published_by']))).toBe(true);
+        }
+        // No picture: the seed holds no file, so no revision names an asset.
+        const media = await on(database.urls.admin, (client) =>
+          client.query('select 1 from page_revision_media'),
+        );
+        expect(media.rows).toEqual([]);
       });
     },
     LONG_TIMEOUT,
@@ -437,7 +548,7 @@ describe('rows the seed did not write', () => {
         expect(message).toContain('person');
         expect(message).not.toContain('Zephyrine');
         expect(message).not.toContain('Quillfeather');
-        expect(await counts(database)).toEqual({ person: 1, season: 0, role_assignment: 0 });
+        expect(await counts(database)).toEqual({ ...NONE, person: 1 });
       });
     },
     LONG_TIMEOUT,
@@ -462,7 +573,7 @@ describe('rows the seed did not write', () => {
         expect(message).toContain('season');
         expect(message).not.toContain('someone-elses-season');
         expect(message).not.toContain('Elsewhere');
-        expect(await counts(database)).toEqual({ person: 0, season: 1, role_assignment: 0 });
+        expect(await counts(database)).toEqual({ ...NONE, season: 1 });
       });
     },
     LONG_TIMEOUT,
@@ -489,7 +600,54 @@ describe('rows the seed did not write', () => {
 
         expect(error).toBeInstanceOf(SeedError);
         expect(error).toMatchObject({ code: 'foreign-rows', table: 'role_assignment' });
-        expect(await counts(database)).toEqual({ person: 1, season: 0, role_assignment: 1 });
+        expect(await counts(database)).toEqual({ ...NONE, person: 1, role_assignment: 1 });
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'stop it on a page, before anything is written, without its key in the message',
+    async () => {
+      await marked('development', async (database) => {
+        await on(database.urls.admin, (client) =>
+          client.query(`insert into page (key) values ('someone-elses-page')`),
+        );
+
+        const error = await failureOf(seed({ adminUrl: database.urls.admin }));
+
+        expect(error).toBeInstanceOf(SeedError);
+        expect(error).toMatchObject({ code: 'foreign-rows', table: 'page' });
+        const message = (error as SeedError).message;
+        expect(message).toContain('page');
+        expect(message).not.toContain('someone-elses-page');
+        expect(await counts(database)).toEqual({ ...NONE, page: 1 });
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'stop it on a revision of a seeded page that the seed did not write, and leave every row as it was',
+    async () => {
+      await marked('development', async (database) => {
+        await seed({ adminUrl: database.urls.admin });
+        // A draft opened on a page of the seed by a person of the seed: only the revision is foreign.
+        await on(database.urls.admin, (client) =>
+          client.query(
+            `insert into page_revision (page_id, number, blocks, created_by) values ($1, 2, '[]', $2)`,
+            [first(SEED_PAGES).id, anaId()],
+          ),
+        );
+        const before = await everything(database);
+
+        const error = await failureOf(seed({ adminUrl: database.urls.admin }));
+
+        expect(error).toBeInstanceOf(SeedError);
+        expect(error).toMatchObject({ code: 'foreign-rows', table: 'page_revision' });
+        expect((error as SeedError).message).toContain('page_revision');
+        expect(await everything(database)).toEqual(before);
+        expect(await counts(database)).toEqual({ ...COUNTS, page_revision: 3 });
       });
     },
     LONG_TIMEOUT,
@@ -567,6 +725,8 @@ describe('a seed that fails', () => {
             ...SEED_ASSIGNMENTS.slice(0, 1),
             { ...first(SEED_ASSIGNMENTS), id: randomUUID(), personId: randomUUID() },
           ],
+          pages: [],
+          pageRevisions: [],
         };
 
         const error = await failureOf(seed({ adminUrl: database.urls.admin, data }));
@@ -602,6 +762,8 @@ describe('a seed that fails', () => {
           people: [{ ...first(SEED_PEOPLE), id: password }],
           seasons: [],
           assignments: [],
+          pages: [],
+          pageRevisions: [],
         };
 
         const error = await failureOf(seed({ adminUrl: address, data }));
@@ -646,11 +808,15 @@ describe('two seeds at the same moment', () => {
         expect(one.inserted.person + two.inserted.person).toBe(8);
         expect(one.inserted.season + two.inserted.season).toBe(1);
         expect(one.inserted.role_assignment + two.inserted.role_assignment).toBe(4);
+        expect(one.inserted.page + two.inserted.page).toBe(2);
+        expect(one.inserted.page_revision + two.inserted.page_revision).toBe(2);
         expect(await counts(database)).toEqual(COUNTS);
         const rows = await rowsOf(database);
         expect(rows.people).toEqual(expectedPeople);
         expect(rows.seasons).toEqual(expectedSeasons);
         expect(rows.assignments).toEqual(expectedAssignments);
+        expect(rows.pages).toEqual(expectedPages);
+        expect(rows.revisions).toEqual(expectedRevisions);
       });
     },
     LONG_TIMEOUT,

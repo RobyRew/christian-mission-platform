@@ -2,10 +2,14 @@
  * What the donate action posts (docs/slices/P1-10.md): the form of the organisation's hosted donate button
  * at PayPal, as the organisation's present site carries it, without the provider's image button and without
  * the one-pixel image beside it. The visitor leaves the site with it, and nothing about them is added.
+ *
+ * It is here, and not in the public site, because the frame of the site and the blocks of a page both
+ * draw the action: one description of the form serves both.
  */
+import { PAYPAL_ORIGIN } from './http/headers.ts';
 
-/** Where the provider's hosted buttons post to. */
-export const DONATE_ADDRESS = 'https://www.paypal.com/cgi-bin/webscr';
+/** Where the provider's hosted buttons post to: on the one host the content policy lets a form post to. */
+export const DONATE_ADDRESS = `${PAYPAL_ORIGIN}/cgi-bin/webscr`;
 
 export interface DonateField {
   name: string;

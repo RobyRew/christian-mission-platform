@@ -16,7 +16,15 @@ import pg from 'pg';
 
 import { databaseOf, passwordOf } from '../address.ts';
 import { type Client } from '../client.ts';
-import { auditEvent, dataAccessEvent, person, roleAssignment, season } from '../schema.ts';
+import {
+  auditEvent,
+  dataAccessEvent,
+  page,
+  pageRevision,
+  person,
+  roleAssignment,
+  season,
+} from '../schema.ts';
 import { SEED_DATA, type SeedData } from './data.ts';
 
 /** The marks of a database the seed writes to. */
@@ -25,7 +33,7 @@ export const SEED_ENVIRONMENTS = ['development', 'ci', 'staging'] as const;
 export type SeedEnvironment = (typeof SEED_ENVIRONMENTS)[number];
 
 /** The tables the seed writes, by their names in the database. */
-export type SeedTable = 'person' | 'season' | 'role_assignment';
+export type SeedTable = 'person' | 'season' | 'role_assignment' | 'page' | 'page_revision';
 
 /** The tables the seed looks at before it writes: the ones it writes, and the two record tables. */
 export type GuardedTable = SeedTable | 'audit_event' | 'data_access_event';
@@ -94,6 +102,8 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     person: data.people.map((row) => row.id),
     season: data.seasons.map((row) => row.id),
     role_assignment: data.assignments.map((row) => row.id),
+    page: data.pages.map((row) => row.id),
+    page_revision: data.pageRevisions.map((row) => row.id),
   };
 }
 
@@ -153,6 +163,8 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['person', person],
       ['season', season],
       ['role_assignment', roleAssignment],
+      ['page', page],
+      ['page_revision', pageRevision],
     ] as const;
     for (const [name, table] of tables) {
       const [row] = await db
@@ -195,8 +207,15 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       }
     }
 
-    // In the order the foreign keys need: an assignment names a person and a season.
-    const inserted: Record<SeedTable, number> = { person: 0, season: 0, role_assignment: 0 };
+    // In the order the foreign keys need: an assignment names a person and a season, a revision a page
+    // and the person who wrote it.
+    const inserted: Record<SeedTable, number> = {
+      person: 0,
+      season: 0,
+      role_assignment: 0,
+      page: 0,
+      page_revision: 0,
+    };
     if (data.people.length > 0) {
       const written = await db
         .insert(person)
@@ -220,6 +239,24 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: roleAssignment.id })
         .returning({ id: roleAssignment.id });
       inserted.role_assignment = written.length;
+    }
+    if (data.pages.length > 0) {
+      const written = await db
+        .insert(page)
+        .values([...data.pages])
+        .onConflictDoNothing({ target: page.id })
+        .returning({ id: page.id });
+      inserted.page = written.length;
+    }
+    // A revision goes in as published: the seed writes the row a publication would leave, and a published
+    // row is never changed afterwards, by the seed or by anything else.
+    if (data.pageRevisions.length > 0) {
+      const written = await db
+        .insert(pageRevision)
+        .values([...data.pageRevisions])
+        .onConflictDoNothing({ target: pageRevision.id })
+        .returning({ id: pageRevision.id });
+      inserted.page_revision = written.length;
     }
 
     await client.query('commit');

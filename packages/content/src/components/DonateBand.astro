@@ -1,0 +1,67 @@
+---
+/**
+ * Give (docs/plan/05-design.md §5, row 9): one sentence, the donate action and a link to the other ways to
+ * give. The donate action is the site's, not the block's: the page gives the id of the organisation's
+ * hosted button, and the band draws the form that posts it to the payment provider (docs/slices/P1-10.md),
+ * in the secondary style (05 §2: donate uses the secondary style, apply the primary). Without a button id
+ * the band shows the link alone, which leads to the other ways (05 §5, "When content is missing").
+ *
+ * A band with neither the donate action nor a link shows its sentence alone; a band with a blank sentence
+ * is not drawn.
+ */
+import { donateForm } from '@platform/core/donate';
+import { translator, type Locale } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+
+import type { DonateBlock } from '../blocks.ts';
+import { safeHref } from '../links.ts';
+
+interface Props {
+  block: DonateBlock;
+  locale: Locale;
+  /** The id of the organisation's hosted donate button, when the site has a donate action. */
+  donateButtonId?: string | undefined;
+  /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
+  class?: string;
+}
+
+const { block, locale, donateButtonId, class: classes } = Astro.props;
+const t = translator(locale);
+const sentence = textIn(block.sentence, locale);
+const linkLabel = block.link === undefined ? '' : textIn(block.link.label, locale);
+const linkTarget = block.link === undefined ? undefined : safeHref(block.link.href);
+const link =
+  linkTarget !== undefined && 'href' in linkTarget && linkLabel !== ''
+    ? { href: linkTarget.href, label: linkLabel }
+    : undefined;
+const donate =
+  donateButtonId !== undefined && donateButtonId !== '' ? donateForm(donateButtonId) : undefined;
+---
+
+{sentence !== '' && (
+  <section id={block.key} class:list={[classes, 'flex flex-col gap-6']}>
+    <p class="max-w-measure text-heading text-ink">{sentence}</p>
+    {(donate !== undefined || link !== undefined) && (
+      <div class="flex flex-wrap items-center gap-4">
+        {donate !== undefined && (
+          <form method="post" action={donate.action} target="_top" class="contents">
+            {donate.fields.map(({ name, value }) => (
+              <input type="hidden" name={name} value={value} />
+            ))}
+            <button
+              type="submit"
+              class="rw-btn cursor-pointer rounded-full border-ink bg-transparent hover:bg-fill"
+            >
+              {t('shell.donate')}
+            </button>
+          </form>
+        )}
+        {link !== undefined && (
+          <a href={link.href} class="rw-btn rw-btn--plain rounded-full">
+            {link.label}
+          </a>
+        )}
+      </div>
+    )}
+  </section>
+)}

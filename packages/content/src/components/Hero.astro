@@ -1,0 +1,73 @@
+---
+/**
+ * The hero (docs/slices/P1-04.md, decision 19; docs/plan/05-design.md §5, row 1), in its still form: the
+ * headline as the page's `h1`, the sentence beneath it, the actions, then the picture. The main action
+ * follows the season (decision 3), so the page gives it in the slot `actions`; the block's own link is the
+ * quiet second action beside it.
+ *
+ * The words and the actions come before the picture, so they are on the first screen of a phone. The
+ * picture sits inset in a rounded frame no wider than the column (05 §4: the photographs are not wide
+ * enough for full bleed on a wide screen). A picture whose asset is not in `images` is not drawn.
+ */
+import type { Locale } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+
+import type { HeroBlock } from '../blocks.ts';
+import { safeHref } from '../links.ts';
+import type { PublicImage } from '../public.ts';
+import Picture from './Picture.astro';
+
+interface Props {
+  block: HeroBlock;
+  locale: Locale;
+  images: Map<string, PublicImage>;
+  src: (name: string) => string;
+  /** The block is the first of its page: its one picture is fetched at once and first (decision 20). */
+  first?: boolean;
+  /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
+  class?: string;
+}
+
+const { block, locale, images, src, first = false, class: classes } = Astro.props;
+const headline = textIn(block.headline, locale);
+const sentence = block.sentence === undefined ? '' : textIn(block.sentence, locale);
+const linkLabel = block.link === undefined ? '' : textIn(block.link.label, locale);
+const linkTarget = block.link === undefined ? undefined : safeHref(block.link.href);
+const link =
+  linkTarget !== undefined && 'href' in linkTarget && linkLabel !== ''
+    ? { href: linkTarget.href, label: linkLabel }
+    : undefined;
+const image = block.picture === undefined ? undefined : images.get(block.picture.asset);
+const alt =
+  block.picture === undefined || block.picture.decorative === true
+    ? ''
+    : textIn(block.picture.alt, locale);
+const hasActions = Astro.slots.has('actions') || link !== undefined;
+---
+
+<section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
+  <div class="flex max-w-measure flex-col gap-4">
+    {headline !== '' && <h1 class="text-display text-ink">{headline}</h1>}
+    {sentence !== '' && <p class="text-body text-ink-2">{sentence}</p>}
+  </div>
+  {hasActions && (
+    <div class="flex flex-wrap items-center gap-4">
+      <slot name="actions" />
+      {link !== undefined && (
+        <a href={link.href} class="rw-btn rw-btn--plain rounded-full">
+          {link.label}
+        </a>
+      )}
+    </div>
+  )}
+  {block.picture !== undefined && image !== undefined && (
+    <Picture
+      image={image}
+      alt={alt}
+      sizes="(min-width: 77rem) 75rem, 100vw"
+      eager={first}
+      src={src}
+      class="h-auto w-full rounded-media object-cover"
+    />
+  )}
+</section>

@@ -1,0 +1,119 @@
+---
+/**
+ * A page's blocks (docs/slices/P1-04.md, "src/components/"): each in order through the component of its
+ * type, as a section whose `id` is the block's key, so a link can point at it. Each component leaves its
+ * block out when the block has nothing to show (decision 19), so a page never shows an empty band.
+ *
+ * - `images`: the published images by asset id; a picture whose asset is missing is not drawn.
+ * - `src`: the address of a copy by its name (`/files/<name>` on the site, the private route in `app`'s
+ *   preview).
+ * - `actions`: the site's apply address and the id of its hosted donate button, which the hero's slot, the
+ *   give band and the final call use. The shape is that of `SiteActions` of `web` with `donateButtonId`.
+ * - The slot `hero-actions` is the hero's main action (decision 3: it follows the season), which the page
+ *   fills.
+ *
+ * Every section sits in the column of the site with the gutter at each side, or the safe area where that
+ * is wider, at the section distance from the one before. Long words wrap rather than widen the column.
+ */
+import type { Locale } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+
+import type { Block } from '../blocks.ts';
+import type { PublicImage } from '../public.ts';
+import { parseRichText } from '../rich-text.ts';
+import CallToAction from './CallToAction.astro';
+import DonateBand from './DonateBand.astro';
+import Facts from './Facts.astro';
+import Hero from './Hero.astro';
+import Numbers from './Numbers.astro';
+import People from './People.astro';
+import Questions from './Questions.astro';
+import RichText from './RichText.astro';
+import Steps from './Steps.astro';
+import Story from './Story.astro';
+
+interface Props {
+  blocks: Block[];
+  locale: Locale;
+  images: Map<string, PublicImage>;
+  src: (name: string) => string;
+  actions?: { apply?: string | undefined; donateButtonId?: string | undefined };
+}
+
+const { blocks, locale, images, src, actions = {} } = Astro.props;
+const { apply, donateButtonId } = actions;
+/** A rich text with something to draw: its own component writes no wrapper, so the section is drawn here. */
+function hasRichText(source: string): boolean {
+  const parsed = parseRichText(source);
+  return 'blocks' in parsed && parsed.blocks.length > 0;
+}
+const section =
+  'mx-auto w-full max-w-[calc(var(--site-max)+2*var(--gutter))] scroll-mt-bar ps-[max(var(--gutter),env(safe-area-inset-left))] pe-[max(var(--gutter),env(safe-area-inset-right))] pt-section wrap-break-word';
+---
+
+{blocks.map((block, index) => {
+  // The first block's components draw their first picture eager and every other one lazy (decision 20).
+  const first = index === 0;
+  switch (block.type) {
+    case 'hero':
+      return (
+        <Hero block={block} locale={locale} images={images} src={src} first={first} class={section}>
+          <slot name="hero-actions" slot="actions" />
+        </Hero>
+      );
+    case 'facts':
+      return <Facts block={block} locale={locale} class={section} />;
+    case 'story':
+      return (
+        <Story
+          block={block}
+          locale={locale}
+          images={images}
+          src={src}
+          first={first}
+          class={section}
+        />
+      );
+    case 'numbers':
+      return <Numbers block={block} locale={locale} class={section} />;
+    case 'steps':
+      return <Steps block={block} locale={locale} class={section} />;
+    case 'donate':
+      return (
+        <DonateBand block={block} locale={locale} donateButtonId={donateButtonId} class={section} />
+      );
+    case 'questions':
+      return <Questions block={block} locale={locale} class={section} />;
+    case 'call_to_action':
+      return (
+        <CallToAction
+          block={block}
+          locale={locale}
+          apply={apply}
+          donateButtonId={donateButtonId}
+          class={section}
+        />
+      );
+    case 'rich_text':
+      return (
+        hasRichText(textIn(block.body, locale)) && (
+          <section id={block.key} class:list={[section, 'text-body text-ink']}>
+            <div class="flex max-w-measure flex-col gap-4 [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-ink-2">
+              <RichText block={block} locale={locale} />
+            </div>
+          </section>
+        )
+      );
+    case 'people':
+      return (
+        <People
+          block={block}
+          locale={locale}
+          images={images}
+          src={src}
+          first={first}
+          class={section}
+        />
+      );
+  }
+})}

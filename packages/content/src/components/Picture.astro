@@ -1,0 +1,53 @@
+---
+/**
+ * A published picture (docs/slices/P1-04.md, decision 20): a `<picture>` with an AVIF and a WebP `srcset`
+ * made from the image's copies, and an `<img>` carrying the source's width and height, so the browser
+ * keeps the room before the file arrives. `sizes` is the slot's. Every picture loads lazily except the
+ * first one drawn in the first block, which is fetched at once and first (docs/plan/05-design.md §4, §10;
+ * the review's ruling 6 in docs/slices/P1-04.md): the caller says which with `eager`.
+ *
+ * `src` turns the name of a copy into its address: `web` gives `/files/<name>`, `app`'s preview its private
+ * route. The caller decides whether to draw a picture at all: an asset missing from the map of images is
+ * not drawn, and leaves no frame (the components look it up before they reach this one).
+ */
+import type { PublicImage, PublicVariant } from '../public.ts';
+
+interface Props {
+  image: PublicImage;
+  /** The alternative text in the page's language, or `''` for a decorative picture. */
+  alt: string;
+  sizes: string;
+  eager?: boolean;
+  src: (name: string) => string;
+  /** Classes of the `<img>`, for the crop and the corners of the slot. */
+  class?: string;
+}
+
+const { image, alt, sizes, eager = false, src, class: classes } = Astro.props;
+
+const byWidth = (a: PublicVariant, b: PublicVariant): number => a.width - b.width;
+const avif = image.variants.filter(({ format }) => format === 'avif').sort(byWidth);
+const webp = image.variants.filter(({ format }) => format === 'webp').sort(byWidth);
+const srcset = (variants: readonly PublicVariant[]): string =>
+  variants.map(({ name, width }) => `${src(name)} ${String(width)}w`).join(', ');
+// The `<img>` falls back to the widest WebP copy, the format every browser of the review list reads; an
+// image with only AVIF copies falls back to the widest of those.
+const fallback = webp.at(-1) ?? avif.at(-1);
+---
+
+{fallback !== undefined && (
+  <picture>
+    {avif.length > 0 && <source type="image/avif" srcset={srcset(avif)} sizes={sizes} />}
+    {webp.length > 0 && <source type="image/webp" srcset={srcset(webp)} sizes={sizes} />}
+    <img
+      src={src(fallback.name)}
+      alt={alt}
+      width={image.width}
+      height={image.height}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      fetchpriority={eager ? 'high' : undefined}
+      class={classes}
+    />
+  </picture>
+)}

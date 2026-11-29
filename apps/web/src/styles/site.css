@@ -6,6 +6,7 @@
 @import '@platform/ui/theme.css';
 
 @source '../../../../packages/ui/src/components';
+@source '../../../../packages/content/src/components';
 
 /*
  * The column every band of a page sits in: as wide as the content may be, centred, with the gutter at each

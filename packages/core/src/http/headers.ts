@@ -166,3 +166,62 @@ export function pagePolicy(framework: string, options: PolicyOptions): string {
     ...fixedDirectives(options),
   ].join('; ');
 }
+
+/** Whether a content type is markup, what a browser lays out as a page: `text/html`, with or without parameters. */
+function isMarkup(contentType: string | null): boolean {
+  const [essence = ''] = (contentType ?? '').split(';');
+  return essence.trim().toLowerCase() === 'text/html';
+}
+
+/** What `answerPolicy` reads of an answer as it leaves the handler of a route. */
+export interface AnswerHead {
+  /** The policy the answer came back with, `null` when it has none. */
+  policy: string | null;
+  /** Its `Content-Type`, `null` when it has none. */
+  contentType: string | null;
+  status: number;
+  /** The answer has no body (`Response.body` is `null`). */
+  bodyless: boolean;
+}
+
+/**
+ * The statuses whose answer, when it has no body, the framework replaces with the site's error page: it
+ * renders that page and keeps the first answer's headers over the page's own (docs/slices/P1-04.md,
+ * ruling 21).
+ */
+const REPLACED_WHEN_BODYLESS: ReadonlySet<number> = new Set([404, 500]);
+
+/**
+ * How a service decides the `Content-Security-Policy` an answer leaves with (docs/slices/P0-10.md,
+ * decision 4). The options are read once, here: an origin out of form is refused when the function is
+ * made, not at the first answer. The function made takes what it reads of an answer (`AnswerHead`) and
+ * gives the policy to set, or `null` when the answer's header is to be left as it is.
+ *
+ * A 404 or a 500 without a body gives `null` (docs/slices/P1-04.md, ruling 21). The framework replaces
+ * such an answer of a page with the site's error page, whose completed policy a policy set here would
+ * replace, since the first answer's headers win. An endpoint's bodyless 404, which the framework does not
+ * replace, then leaves with the policy the server set on every answer (`serve`, ruling 20).
+ *
+ * Any other answer is decided by its policy and content type. An answer of markup is a page: the policy
+ * written for it is the framework's and is completed (`pagePolicy`). Any answer without a policy gets
+ * `policyHeader`. An answer that is not markup and has a policy of its own keeps it, with `policyHeader`
+ * as one more policy of the list: a file a route serves under `default-src 'none'; sandbox` is not a page,
+ * and completing its policy as a page's would swap its `default-src` for the site's. A browser enforces
+ * each policy of a list, so both bind the answer.
+ *
+ * A list that already holds `policyHeader` is left as it is, so an answer that passes here twice carries
+ * it once.
+ */
+export function answerPolicy(options: PolicyOptions): (answer: AnswerHead) => string | null {
+  const fixed = policyHeader(options);
+  return ({ policy, contentType, status, bodyless }) => {
+    if (bodyless && REPLACED_WHEN_BODYLESS.has(status)) return null;
+    if (policy === null) return fixed;
+    if (isMarkup(contentType)) return pagePolicy(policy, options);
+    const policies = policy
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part !== '');
+    return (policies.includes(fixed) ? policies : [...policies, fixed]).join(', ');
+  };
+}

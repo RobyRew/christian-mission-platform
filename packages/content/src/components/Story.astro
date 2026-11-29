@@ -1,0 +1,67 @@
+---
+/**
+ * The story (docs/plan/05-design.md §5, row 3) in its still form, which is the reduced-motion form of 05
+ * §3: the scenes one after another, each its picture and its few large words, with nothing pinned and
+ * nothing fading (docs/slices/P1-04.md, decision 19). The pinned scenes belong to the design pass of the
+ * home page (P1-06).
+ *
+ * The words are set at the title size, not at the scene size of the theme: the longest scene words in
+ * Romanian at the scene size are wider than a phone's column, and stepping the type down for such a
+ * string is the design pass's. A picture whose asset is not in `images` is not drawn; a scene with blank
+ * words and no picture is left out, and a block left with no scene is not drawn.
+ */
+import type { Locale } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+
+import type { StoryBlock } from '../blocks.ts';
+import type { PublicImage } from '../public.ts';
+import Picture from './Picture.astro';
+
+interface Props {
+  block: StoryBlock;
+  locale: Locale;
+  images: Map<string, PublicImage>;
+  src: (name: string) => string;
+  /**
+   * The block is the first of its page: the first picture it draws is fetched at once and first, the
+   * others lazily (decision 20, as the review's ruling 6 reads it).
+   */
+  first?: boolean;
+  /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
+  class?: string;
+}
+
+const { block, locale, images, src, first = false, class: classes } = Astro.props;
+const scenes = block.scenes
+  .map((scene) => {
+    const image = scene.picture === undefined ? undefined : images.get(scene.picture.asset);
+    const alt =
+      scene.picture === undefined || scene.picture.decorative === true
+        ? ''
+        : textIn(scene.picture.alt, locale);
+    return { words: textIn(scene.words, locale), image, alt };
+  })
+  .filter(({ words, image }) => words !== '' || image !== undefined);
+/** The scene whose picture is the first drawn: the only one fetched at once, and only in a first block. */
+const eagerScene = first ? scenes.findIndex(({ image }) => image !== undefined) : -1;
+---
+
+{scenes.length > 0 && (
+  <section id={block.key} class:list={[classes, 'flex flex-col gap-section']}>
+    {scenes.map(({ words, image, alt }, index) => (
+      <figure class="flex flex-col gap-6">
+        {image !== undefined && (
+          <Picture
+            image={image}
+            alt={alt}
+            sizes="(min-width: 77rem) 75rem, 100vw"
+            eager={index === eagerScene}
+            src={src}
+            class="h-auto w-full rounded-media object-cover"
+          />
+        )}
+        {words !== '' && <figcaption class="max-w-measure text-title text-ink">{words}</figcaption>}
+      </figure>
+    ))}
+  </section>
+)}

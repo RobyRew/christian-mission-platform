@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 
 import { withClient } from '../../db/src/client.ts';
 import { migratedDatabase } from '../../db/test/support/database.ts';
-import { originalKey, variantKey } from '../src/assets.ts';
+import { type MediaClient, originalKey, variantKey } from '../src/assets.ts';
 import { processAsset } from '../src/process.ts';
 import { publishAsset, withdrawAsset } from '../src/publish.ts';
 import { directoryStore, type MediaStores } from '../src/store.ts';
@@ -415,6 +415,129 @@ describe('withdrawAsset of an image', () => {
       for (const variant of remaining.variants) {
         expect(present).toContain(variant.public_name);
       }
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+// The review's ruling 17 (docs/slices/P1-04.md, "As built, and after the review"): a caller that withdraws
+// an asset only when nothing uses it asks so inside the transaction of the withdrawal, first, before the
+// public store's lock. An answer "in use" leaves the asset as it is.
+describe('withdrawAsset with a question of use', () => {
+  /** The advisory locks the connection holds, read on that connection. */
+  async function advisoryLocksOf(client: MediaClient): Promise<number> {
+    const held = await client.query<{ held: number }>(
+      `select count(*)::int as held from pg_locks
+        where locktype = 'advisory' and pid = pg_backend_pid()`,
+    );
+    return held.rows[0]?.held ?? -1;
+  }
+
+  test(
+    'answered true, leaves the asset public with its copies, and writes nothing',
+    async () => {
+      const id = await readyImage();
+      await publish(id);
+      const rowBefore = await rowOf(id);
+      const keysBefore = await keysOf(publicRoot);
+      let asked = 0;
+
+      const result = await withClient(database.urls.app, (client) =>
+        withdrawAsset({
+          client,
+          stores,
+          id,
+          inUse: () => {
+            asked += 1;
+            return Promise.resolve(true);
+          },
+        }),
+      );
+
+      expect(asked).toBe(1);
+      expect(result).toMatchObject({ id, visibility: 'public' });
+      expect(await rowOf(id)).toEqual(rowBefore);
+      expect(await keysOf(publicRoot)).toEqual(keysBefore);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'answered false, withdraws it; the question is asked before the public store is locked',
+    async () => {
+      const id = await readyImage();
+      await publish(id);
+      let locksWhenAsked: number | undefined;
+
+      const result = await withClient(database.urls.app, (client) =>
+        withdrawAsset({
+          client,
+          stores,
+          id,
+          inUse: async () => {
+            locksWhenAsked = await advisoryLocksOf(client);
+            return false;
+          },
+        }),
+      );
+
+      expect(locksWhenAsked).toBe(0);
+      expect(result).toMatchObject({ id, visibility: 'private' });
+      expect((await rowOf(id)).visibility).toBe('private');
+      expect(await keysOf(publicRoot)).toEqual([]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a question that throws rolls back, and its error is thrown on',
+    async () => {
+      const id = await readyImage();
+      await publish(id);
+      const rowBefore = await rowOf(id);
+      const keysBefore = await keysOf(publicRoot);
+      const failure = new Error('the question could not be answered');
+
+      await expect(
+        withClient(database.urls.app, (client) =>
+          withdrawAsset({ client, stores, id, inUse: () => Promise.reject(failure) }),
+        ),
+      ).rejects.toBe(failure);
+
+      expect(await rowOf(id)).toEqual(rowBefore);
+      expect(await keysOf(publicRoot)).toEqual(keysBefore);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'is asked inside the transaction: a statement it sends is rolled back with it',
+    async () => {
+      const id = await readyImage();
+      await publish(id);
+      const failure = new Error('the question could not be answered');
+
+      const setting = await withClient(database.urls.app, async (client) => {
+        await expect(
+          withdrawAsset({
+            client,
+            stores,
+            id,
+            inUse: async () => {
+              // A setting for the session, which a rollback of the transaction it was set in takes back.
+              await client.query(`select set_config('test.asked', 'yes', false)`);
+              throw failure;
+            },
+          }),
+        ).rejects.toBe(failure);
+        const read = await client.query<{ value: string | null }>(
+          `select current_setting('test.asked', true) as value`,
+        );
+        return read.rows[0]?.value;
+      });
+
+      expect(setting === null || setting === '').toBe(true);
+      expect((await rowOf(id)).visibility).toBe('public');
     },
     LONG_TIMEOUT,
   );

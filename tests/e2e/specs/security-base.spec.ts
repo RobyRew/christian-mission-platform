@@ -1,6 +1,5 @@
-import type { Page } from '@playwright/test';
-
 import { expect, test } from '../support/fixtures.ts';
+import { watchRefusals } from '../support/policy.ts';
 import { rawGet } from '../support/raw-request.ts';
 import {
   ANALYTICS,
@@ -215,30 +214,6 @@ test.describe('the content policy of an answer that is not a page', () => {
     expect(text).not.toContain(STATISTICS_ORIGIN);
   });
 });
-
-declare global {
-  interface Window {
-    /** Set by `watchRefusals`: tells the test what the policy of the page refused. */
-    reportRefusal: (directive: string, blocked: string) => Promise<void>;
-  }
-}
-
-/**
- * Collects what the policy of a page refuses, as the browser reports it to the page. To be called before
- * the page is opened.
- */
-async function watchRefusals(page: Page): Promise<string[]> {
-  const refusals: string[] = [];
-  await page.exposeFunction('reportRefusal', (directive: string, blocked: string) => {
-    refusals.push(`${directive} ${blocked}`);
-  });
-  await page.addInitScript(() => {
-    document.addEventListener('securitypolicyviolation', (event) => {
-      void window.reportRefusal(event.effectiveDirective, event.blockedURI);
-    });
-  });
-  return refusals;
-}
 
 test.describe('what a browser does with the policy of a page', () => {
   for (const [what, address] of [

@@ -59,7 +59,9 @@ Key columns and constraints only.
 - `saved_view` — owner, screen, the view's URL state, name.
 
 **Content**
-- `page`, `page_revision` (blocks as JSON, translations inside each block, status, schedule).
+- `page`, `page_revision` (blocks as JSON, translations inside each block, status, a version every write of
+  a draft raises; the schedule arrives with the slice that schedules a publication), `page_revision_media`
+  (the pictures a revision uses) *(P-178)*.
 - `media_asset` (hash, type, size, variants, visibility), `resource` (kind, season tags, access level, offline
   flag, files per language), `song` (lyrics per language, chords, audio, video link), `season_setlist`.
 - `event` (times with zone, kind, visibility scopes, season), `calendar_feed_token` (hashed, revocable).
