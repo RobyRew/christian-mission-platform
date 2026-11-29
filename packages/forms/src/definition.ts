@@ -387,7 +387,7 @@ function cryptoRandom(length: number): Uint8Array {
  * characters are still wanted, and uses them in order; a byte of 252 or more is passed over.
  */
 export function newKey(
-  prefix: 'q' | 'o' = 'q',
+  prefix: 'q' | 'o' | 'b' = 'q',
   random: (length: number) => Uint8Array = cryptoRandom,
 ): string {
   let key = prefix;

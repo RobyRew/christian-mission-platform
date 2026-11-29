@@ -1,0 +1,31 @@
+{
+  "name": "@platform/content",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./blocks": "./src/blocks.ts",
+    "./components/*": "./src/components/*",
+    "./errors": "./src/errors.ts",
+    "./limits": "./src/limits.ts",
+    "./links": "./src/links.ts",
+    "./public": "./src/public.ts",
+    "./publish": "./src/publish.ts",
+    "./rich-text": "./src/rich-text.ts",
+    "./store": "./src/store.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json && astro check"
+  },
+  "dependencies": {
+    "@platform/forms": "*",
+    "@platform/i18n": "*",
+    "@platform/media": "*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@platform/db": "*",
+    "astro": "^7.4.13",
+    "vite": "^8.3.8"
+  }
+}

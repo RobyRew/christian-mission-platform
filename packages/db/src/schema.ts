@@ -320,6 +320,51 @@ export const c3Key = pgTable('c3_key', {
   retiredAt: instant('retired_at'),
 });
 
+/** A page of the public site, named by its key (docs/slices/P1-04.md). */
+export const page = pgTable('page', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  key: text('key').notNull().unique(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/**
+ * A revision of a page: its one draft, or a published one, which never changes. The current revision of a
+ * page is its published one with the highest number.
+ */
+export const pageRevision = pgTable('page_revision', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  pageId: uuid('page_id')
+    .notNull()
+    .references(() => page.id),
+  number: integer('number').notNull(),
+  status: text('status').notNull().default('draft'),
+  /** The blocks as the block library describes them. */
+  blocks: jsonb('blocks').$type<unknown[]>().notNull(),
+  createdBy: uuid('created_by')
+    .notNull()
+    .references(() => person.id),
+  /** Raised by one by every write of the row: what an editor saves against. */
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+  publishedAt: instant('published_at'),
+  publishedBy: uuid('published_by').references(() => person.id),
+});
+
+/** Which pictures a revision uses. */
+export const pageRevisionMedia = pgTable(
+  'page_revision_media',
+  {
+    revisionId: uuid('revision_id')
+      .notNull()
+      .references(() => pageRevision.id, { onDelete: 'cascade' }),
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => mediaAsset.id),
+  },
+  (table) => [primaryKey({ columns: [table.revisionId, table.assetId] })],
+);
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -339,4 +384,7 @@ export const TABLES = {
   email_suppression: emailSuppression,
   rate_counter: rateCounter,
   c3_key: c3Key,
+  page,
+  page_revision: pageRevision,
+  page_revision_media: pageRevisionMedia,
 } as const;

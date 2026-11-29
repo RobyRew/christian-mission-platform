@@ -122,6 +122,19 @@ async function seed(url: string): Promise<void> {
        VALUES ($1, 'application', 1, '{"questions":[]}', $2)`,
       [seasonId, personId],
     );
+    const page = await client.query<{ id: string }>(
+      `INSERT INTO page (key) VALUES ('home') RETURNING id`,
+    );
+    const revision = await client.query<{ id: string }>(
+      `INSERT INTO page_revision (page_id, number, blocks, created_by)
+       VALUES ($1, 1, '[]', $2) RETURNING id`,
+      [must(page.rows[0]).id, personId],
+    );
+    await client.query(
+      `INSERT INTO page_revision_media (revision_id, asset_id)
+       SELECT $1, id FROM media_asset LIMIT 1`,
+      [must(revision.rows[0]).id],
+    );
   });
 }
 

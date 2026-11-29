@@ -12,8 +12,11 @@
   },
   "dependencies": {
     "@astrojs/node": "^11.1.14",
+    "@platform/content": "*",
     "@platform/core": "*",
+    "@platform/db": "*",
     "@platform/i18n": "*",
+    "@platform/media": "*",
     "@platform/ui": "*",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.13",

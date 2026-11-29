@@ -41,6 +41,10 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   rate_counter: 'C1',
   // Keys wrapped under the master key: no personal data, and nothing opens without that key.
   c3_key: 'C1',
+  // Pages: drafts are internal, and what is published is read by the public site through a view.
+  page: 'C1',
+  page_revision: 'C1',
+  page_revision_media: 'C1',
 };
 
 /**
