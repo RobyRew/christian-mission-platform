@@ -789,6 +789,47 @@ own SMTP account (`IDP_SMTP_*`).
   the system mail program opens. Point the worker at it with `MAIL_SMTP_HOST=127.0.0.1` and
   `MAIL_SMTP_PORT=1025`.
 
+## Templates and notices
+
+Every email the platform sends but campaigns and newsletters is an entry of one catalogue
+(`packages/email`, [slices/P1-14.md](slices/P1-14.md)). Part 1 is the catalogue, its words, sending, the
+overrides and the choice of recipients; the digest's job (after P1-12), the alerts' job (after P1-09) and the
+settings page and the editor (after part 2 of P0-02c) come later.
+
+- **The catalogue** (`src/templates/catalogue.ts`): one entry per key, with its priority in the outbox, its
+  holes, its default paragraphs, whether it takes an action, whether it carries the reply-to, whether staff
+  may override its words, whether a season may, and the class of its recipient's address. A new template is
+  an entry and its words, added by the slice that sends it.
+- **The words** are message keys of `packages/i18n`: `email.<key>.subject`, `.preheader`, `.heading`,
+  `.p1` … `.pN` and `.action`, in English, Romanian and Spanish; the type checker asks every English key in
+  the other two. A subject names only `{organisation}` and `{season}`, never a name, a status or a count; a
+  value filled into a subject is cut to 80 code points. The six `application.*` keys share one subject and
+  one preheader, which no override changes.
+- **Holes** are a closed list per key, filled with plain text: a value is normalised as a form's text is, at
+  most 200 code points, and written into the HTML through the base template's escaping, never filled twice.
+- **Sending** happens inside the sender's transaction: `sendTemplate(client, call, settings)` reads the
+  overrides on the client it is given, renders in the recipient's language and calls `enqueue` there, so the
+  message goes with the change that caused it or not at all. A refusal throws and rolls the sender back.
+  `renderDefault` renders without reading anything, for a preview.
+- **Overrides** (`email_template`): an organisation's and a season's, for the entries that allow them; the
+  season's wins, then the organisation's, then the code's words, and within a level a language without text
+  falls to that level's English. `checkOverride` refuses a tag, a hole the key does not declare, a subject
+  hole other than the two, a subject or preheader over its length with its holes filled, and a message
+  whose HTML at the longest values passes the budget of 30 000 bytes.
+- **A C3 address is not queued**: the guardian's message is marked so, and `enqueue` refuses its kind
+  until the outbox and the suppression list keep no C3 address in clear (P1-12).
+- **The notices** (COM-06): the daily digest of new applications per season, to those who see every
+  application of the season, counts only; and the alert of contact messages, to those who may open the
+  inbox, at most one every 15 minutes and ten a day for each person. A person switches each off
+  (`notification_pref`, no row means on). Their recipients are chosen under the system contexts `digest`
+  and `contact-alert`, whose policies read the assignments, the people who hold one, the verified
+  addresses (`person_contact`) and the choices, and nothing else.
+- **Settings**: `readTemplateSettings` reads `ORG_NAME`, `APP_ORIGIN`, `WEB_ORIGIN` (the origins a link may
+  point to) and `MAIL_REPLY_TO`, the organisation's mailbox for replies; an error names a setting, never its
+  value.
+- **The provider's code emails** (`apps/idp-provision`) are drawn by the same base template, with the code
+  in a row of its own; the tool imports the template and no mail library.
+
 ## Services and their images
 
 Each service is started with `node .` from its directory: `main` in its `package.json` names the built entry.

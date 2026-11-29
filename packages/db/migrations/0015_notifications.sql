@@ -31,7 +31,9 @@ create table email_template (
   -- Which keys exist is a list in code; the table holds their form.
   key text not null check (length(key) <= 100 and key ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'),
   season_id uuid references season (id),
-  subject jsonb not null check (is_translation(subject, 200)),
+  -- Null where the code's subject always applies: the status emails share theirs (docs/slices/P1-14.md,
+  -- the review's ruling 3).
+  subject jsonb check (subject is null or is_translation(subject, 200)),
   preheader jsonb check (preheader is null or is_translation(preheader, 150)),
   heading jsonb not null check (is_translation(heading, 120)),
   paragraphs jsonb not null check (is_translation_list(paragraphs, 8, 1000)),

@@ -373,7 +373,8 @@ export const emailTemplate = pgTable('email_template', {
   id: uuid('id').primaryKey().defaultRandom(),
   key: text('key').notNull(),
   seasonId: uuid('season_id').references(() => season.id),
-  subject: jsonb('subject').$type<Record<string, string>>().notNull(),
+  /** Null where the code's subject always applies (the status emails). */
+  subject: jsonb('subject').$type<Record<string, string>>(),
   preheader: jsonb('preheader').$type<Record<string, string>>(),
   heading: jsonb('heading').$type<Record<string, string>>().notNull(),
   paragraphs: jsonb('paragraphs').$type<Record<string, string>[]>().notNull(),

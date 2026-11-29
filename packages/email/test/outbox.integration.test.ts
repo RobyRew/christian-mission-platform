@@ -9,8 +9,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { withClient } from '@platform/db/client';
 import { type Context, withContext } from '@platform/db/context';
 
+import { EmailError } from '../src/errors.ts';
 import { type QueuedMessage } from '../src/message.ts';
 import { enqueue } from '../src/outbox.ts';
+import { renderDefault } from '../src/templates/render.ts';
 import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/database.ts';
 
 const LONG_TIMEOUT = 60_000;
@@ -200,6 +202,35 @@ describe('enqueue and who queued the message', () => {
       expect((count.rows[0] as { n: number }).n).toBe(0);
     },
   );
+});
+
+describe('a message to a C3 address (docs/slices/P1-14.md, the review ruling 6)', () => {
+  test("enqueue refuses a guardian's message from renderDefault and writes no row", async () => {
+    const guardian = renderDefault(
+      'guardian.consent_request',
+      'en',
+      {
+        guardianName: 'Guardian Example',
+        applicantName: 'Applicant Example',
+        season: 'Example Season',
+        organisation: 'Example Mission',
+      },
+      {
+        orgName: 'Example Mission',
+        allowedOrigins: ['https://app.example.org'],
+        appOrigin: 'https://app.example.org',
+      },
+    );
+    const error = await rejection(
+      withContext(app(), actorContext(ANA), (client) =>
+        enqueue(client, { ...guardian, recipient: 'guardian@example.org' }),
+      ),
+    );
+    expect(error).toBeInstanceOf(EmailError);
+    expect(error).toMatchObject({ code: 'invalid', field: 'recipient' });
+    const count = await admin('select count(*)::int as n from email_outbox');
+    expect(count.rows).toEqual([{ n: 0 }]);
+  });
 });
 
 describe('what each role and context may do with the outbox', () => {

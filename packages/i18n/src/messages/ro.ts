@@ -59,4 +59,108 @@ export const ro: Record<MessageKey, string> = {
   'forms.error.wrong_type': 'Răspunsul nu a putut fi citit. Răspunde din nou la întrebare.',
 
   'email.footer.automatic': 'Acest mesaj a fost trimis de {organisation}.',
+
+  'email.application.received.subject': 'Noutăți despre înscrierea ta pentru {season}',
+  'email.application.received.preheader':
+    'Deschide mesajul pentru a citi noutățile despre înscrierea ta.',
+  'email.application.received.heading': 'Am primit înscrierea ta',
+  'email.application.received.p1':
+    'Bună, {givenName}! Îți mulțumim că te-ai înscris la {season} cu {organisation}.',
+  'email.application.received.p2':
+    'Am primit înscrierea ta. Echipa o va citi și îți va scrie din nou când vor fi noutăți.',
+  'email.application.received.action': 'Vezi înscrierea',
+  'email.application.in_review.subject': 'Noutăți despre înscrierea ta pentru {season}',
+  'email.application.in_review.preheader':
+    'Deschide mesajul pentru a citi noutățile despre înscrierea ta.',
+  'email.application.in_review.heading': 'Înscrierea ta este în evaluare',
+  'email.application.in_review.p1':
+    'Bună, {givenName}! Echipa de la {organisation} a început să evalueze înscrierea ta pentru {season}.',
+  'email.application.in_review.p2':
+    'Deocamdată nu trebuie să faci nimic. Îți vom scrie din nou când se va lua o decizie.',
+  'email.application.in_review.action': 'Vezi înscrierea',
+  'email.application.accepted.subject': 'Noutăți despre înscrierea ta pentru {season}',
+  'email.application.accepted.preheader':
+    'Deschide mesajul pentru a citi noutățile despre înscrierea ta.',
+  'email.application.accepted.heading': 'Înscrierea ta a fost acceptată',
+  'email.application.accepted.p1':
+    'Bună, {givenName}! Ne bucurăm să îți spunem că înscrierea ta pentru {season} a fost acceptată.',
+  'email.application.accepted.p2':
+    '{organisation} îți va trimite pașii următori și ce trebuie să pregătești înainte de începutul sezonului.',
+  'email.application.accepted.action': 'Vezi înscrierea',
+  'email.application.waitlisted.subject': 'Noutăți despre înscrierea ta pentru {season}',
+  'email.application.waitlisted.preheader':
+    'Deschide mesajul pentru a citi noutățile despre înscrierea ta.',
+  'email.application.waitlisted.heading': 'Ești pe lista de așteptare',
+  'email.application.waitlisted.p1':
+    'Bună, {givenName}! Îți mulțumim pentru înscrierea la {season}. Deocamdată toate locurile sunt ocupate, așa că înscrierea ta este pe lista de așteptare.',
+  'email.application.waitlisted.p2':
+    'Dacă se eliberează un loc, {organisation} îți va scrie. Nu trebuie să te înscrii din nou.',
+  'email.application.waitlisted.action': 'Vezi înscrierea',
+  'email.application.declined.subject': 'Noutăți despre înscrierea ta pentru {season}',
+  'email.application.declined.preheader':
+    'Deschide mesajul pentru a citi noutățile despre înscrierea ta.',
+  'email.application.declined.heading': 'Despre înscrierea ta',
+  'email.application.declined.p1':
+    'Bună, {givenName}! Îți mulțumim că te-ai înscris la {season}. După o analiză atentă, de data aceasta nu îți putem oferi un loc.',
+  'email.application.declined.p2':
+    'Îți suntem recunoscători pentru interesul față de {organisation} și sperăm să mai auzim de tine.',
+  'email.application.declined.action': 'Vezi înscrierea',
+  'email.application.withdrawn.subject': 'Noutăți despre înscrierea ta pentru {season}',
+  'email.application.withdrawn.preheader':
+    'Deschide mesajul pentru a citi noutățile despre înscrierea ta.',
+  'email.application.withdrawn.heading': 'Înscrierea ta a fost retrasă',
+  'email.application.withdrawn.p1':
+    'Bună, {givenName}! Înscrierea ta pentru {season} a fost retrasă.',
+  'email.application.withdrawn.p2':
+    'Dacă nu ai dorit acest lucru sau te răzgândești, te rugăm să iei legătura cu {organisation}.',
+  'email.application.withdrawn.action': 'Vezi înscrierea',
+  'email.guardian.consent_request.subject': 'O cerere de acord pentru o înscriere',
+  'email.guardian.consent_request.preheader':
+    'O înscriere pentru {season} are nevoie de acordul unui părinte sau tutore.',
+  'email.guardian.consent_request.heading': 'Acord pentru o înscriere',
+  'email.guardian.consent_request.p1':
+    'Bună, {guardianName}! {applicantName} s-a înscris la {season} cu {organisation} și te-a indicat ca părinte sau tutore.',
+  'email.guardian.consent_request.p2':
+    'Înscrierea poate continua doar cu acordul tău. Te rugăm să o citești, apoi să îți dai sau să îți refuzi acordul.',
+  'email.guardian.consent_request.p3':
+    'Dacă nu știi nimic despre această înscriere, poți ignora mesajul: nimic nu se va întâmpla fără acordul tău.',
+  'email.guardian.consent_request.action': 'Vezi cererea',
+  'email.contact.reply.subject': 'Un răspuns la mesajul tău',
+  'email.contact.reply.preheader': 'Am răspuns la mesajul pe care ni l-ai trimis.',
+  'email.contact.reply.heading': 'Îți mulțumim că ne-ai scris',
+  'email.contact.reply.p1': 'Îți mulțumim că ai scris către {organisation}. Iată răspunsul nostru.',
+  'email.role.waiting.subject': 'Un rol așteaptă al doilea pas de autentificare',
+  'email.role.waiting.preheader': 'Adaugă un al doilea pas de autentificare pentru a-l folosi.',
+  'email.role.waiting.heading': 'Noul tău rol te așteaptă',
+  'email.role.waiting.p1': 'Bună, {givenName}! Ai primit rolul {role} pentru {scope}.',
+  'email.role.waiting.p2':
+    'Rolul devine activ după ce contul tău are un al doilea pas de autentificare, cum ar fi o cheie de acces sau o aplicație de autentificare. Până atunci nu oferă niciun acces.',
+  'email.role.waiting.action': 'Configurează autentificarea',
+  'email.role.active.subject': 'Rolul tău este acum activ',
+  'email.role.active.preheader': 'Îl poți folosi de astăzi.',
+  'email.role.active.heading': 'Rolul tău este activ',
+  'email.role.active.p1': 'Bună, {givenName}! Rolul tău {role} pentru {scope} este acum activ.',
+  'email.role.active.p2': 'Îl poți folosi la următoarea autentificare.',
+  'email.role.active.action': 'Autentifică-te',
+  'email.role.activated.subject': 'Un rol acordat de tine este acum activ',
+  'email.role.activated.preheader': 'Persoana a adăugat al doilea pas de autentificare.',
+  'email.role.activated.heading': 'Un rol acordat de tine este activ',
+  'email.role.activated.p1':
+    'Bună, {givenName}! {personName} a adăugat al doilea pas de autentificare, așa că rolul {role} pentru {scope}, acordat de tine, este acum activ.',
+  'email.notice.application_digest.subject': 'Rezumatul zilnic al înscrierilor noi',
+  'email.notice.application_digest.preheader': 'Înscrieri noi așteaptă evaluarea.',
+  'email.notice.application_digest.heading': 'Înscrieri noi',
+  'email.notice.application_digest.p1': 'Aceste sezoane au primit înscrieri de la ultimul rezumat.',
+  'email.notice.application_digest.action': 'Vezi înscrierile',
+  'email.notice.contact_alert.subject': 'Mesaje noi în căsuța de mesaje',
+  'email.notice.contact_alert.preheader': 'Te așteaptă mesaje adresate ție.',
+  'email.notice.contact_alert.heading': 'Mesaje noi pentru tine',
+  'email.notice.contact_alert.p1':
+    'Mesaje noi trimise prin formularul de contact și adresate ție te așteaptă în căsuța de mesaje. Deschide-o pentru a le citi.',
+  'email.notice.contact_alert.action': 'Deschide mesajele',
+  'email.notice.digest.season':
+    '{season} — înscrieri noi: {submitted}; în așteptarea evaluării: {waiting}.',
+  'email.notice.digest.more': 'Alte sezoane cu înscrieri noi: {count}.',
+  'email.notice.alert.count': 'Mesaje în așteptare: {count}.',
+  'email.notice.footerLink': 'Modifică aceste emailuri',
 };

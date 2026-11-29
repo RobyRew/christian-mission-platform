@@ -1,11 +1,18 @@
 import { describe, expect, test } from 'vitest';
 
-import {
-  emailTemplates,
-  escapeHtml,
-  TEMPLATE_LANGUAGES,
-  TEMPLATE_TYPES,
-} from './email-templates.ts';
+import * as module from './email-templates.ts';
+import { emailTemplates, TEMPLATE_LANGUAGES, TEMPLATE_TYPES } from './email-templates.ts';
+
+describe('the module', () => {
+  test('exports what the tool reads and nothing else (P1-14 ruling 10)', () => {
+    expect(Object.keys(module).sort()).toEqual([
+      'FALLBACK_LANGUAGE',
+      'TEMPLATE_LANGUAGES',
+      'TEMPLATE_TYPES',
+      'emailTemplates',
+    ]);
+  });
+});
 
 describe('emailTemplates', () => {
   const templates = emailTemplates('Example Missions');
@@ -23,6 +30,21 @@ describe('emailTemplates', () => {
     for (const template of templates) {
       expect(template.content.split('{{code}}')).toHaveLength(2);
       expect(template.subject).not.toContain('{{');
+    }
+  });
+
+  test('builds each content on the layout’s column with {{code}} once in a row of its own', () => {
+    for (const template of templates) {
+      const { content } = template;
+      expect(content.split('{{code}}')).toHaveLength(2);
+      // The layout's one table of 600 px, centred.
+      expect(content.match(/<table\b/g) ?? []).toHaveLength(1);
+      expect(content).toMatch(/<table\b[^>]*\bwidth="600"[^>]*\balign="center"/);
+      expect(content).toContain('max-width:600px');
+      // No action and no footer link.
+      expect(content).not.toMatch(/<a\b/);
+      const row = content.split(/(?=<tr\b)/).find((part) => part.includes('{{code}}'));
+      expect((row ?? '').replace(/<[^>]*>/g, '').trim()).toBe('{{code}}');
     }
   });
 
@@ -78,13 +100,5 @@ describe('emailTemplates', () => {
 
     expect(template?.subject).toBe('Your sign-in code for Example Bcc: someone@example.org');
     expect(template?.subject).not.toMatch(/[\r\n]/);
-  });
-});
-
-describe('escapeHtml', () => {
-  test('escapes the five characters that can end text or an attribute', () => {
-    expect(escapeHtml(`<a href="x" title='y'>&</a>`)).toBe(
-      '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;',
-    );
   });
 });

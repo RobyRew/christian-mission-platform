@@ -1,10 +1,13 @@
 /**
  * The emails the identity provider sends with a verification code, in the three languages of the platform.
  *
- * They are plain on purpose: one column of text that inherits the mail client's own colours, so it reads in
- * light and in dark mode. `{{code}}` is filled in by the provider. No subject carries the code
- * (docs/plan/04-security-privacy.md §4.9).
+ * Each is built by the platform's base template (`renderLayout`, docs/slices/P1-14.md decision 14): the
+ * organisation's name as the wordmark, a heading, the sentence above the code, `{{code}}` drawn large in a
+ * row of its own, the note on validity and the layout's footer; no action and no footer link. `{{code}}` is
+ * filled in by the provider. No subject carries the code (docs/plan/04-security-privacy.md §4.9). Only
+ * `@platform/email/layout` is imported, so the bundle of this tool holds no mail library.
  */
+import { type LayoutInput, renderLayout } from '@platform/email/layout';
 
 /** The kinds of message the provider's SMTP connector requires. */
 export const TEMPLATE_TYPES = ['SignIn', 'Register', 'ForgotPassword', 'Generic'] as const;
@@ -90,19 +93,15 @@ const WORDING: Record<TemplateLanguage, Record<TemplateType, Wording>> = {
   },
 };
 
-/** The `lang` attribute of the document: the provider's tag for Romanian carries a region, HTML needs none. */
-const HTML_LANGUAGE: Record<TemplateLanguage, string> = { en: 'en', 'ro-RO': 'ro', es: 'es' };
+/** The layout's locale: the provider's tag for Romanian carries a region, the platform's locale none. */
+const LAYOUT_LOCALE: Record<TemplateLanguage, LayoutInput['locale']> = {
+  en: 'en',
+  'ro-RO': 'ro',
+  es: 'es',
+};
 
-const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
+/** The placeholder the provider replaces with the code; the layout draws it in the code's row. */
+const CODE_PLACEHOLDER = '{{code}}';
 
 /** A subject is one line of plain text: a line break in the organisation's name must not start a header. */
 function singleLine(value: string): string {
@@ -118,26 +117,16 @@ function render(
   const organisation = singleLine(organisationName);
   // A function, so that `$&` and the like in a name are text and not replacement patterns.
   const subject = wording.subject.replace('{organisation}', () => organisation);
-  // theme-lint-allow-start: an email is not a page of the platform, and mail clients read neither custom
-  // properties nor the theme attribute, so its sizes are written out here.
-  const content = [
-    '<!doctype html>',
-    `<html lang="${HTML_LANGUAGE[language]}">`,
-    '<head>',
-    '<meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escapeHtml(subject)}</title>`,
-    '</head>',
-    `<body style="margin:0;padding:24px;font-family:${FONT};font-size:16px;line-height:1.5">`,
-    `<p style="margin:0 0 16px">${escapeHtml(wording.lead)}</p>`,
-    '<p style="margin:0 0 16px;font-size:32px;font-weight:600;letter-spacing:0.12em">{{code}}</p>',
-    `<p style="margin:0 0 24px">${escapeHtml(NOTE[language])}</p>`,
-    `<p style="margin:0;font-size:14px">${escapeHtml(organisation)}</p>`,
-    '</body>',
-    '</html>',
-  ].join('\n');
-  // theme-lint-allow-end
-  return { languageTag: language, templateType: type, subject, content };
+  // The heading repeats the subject; the layout escapes every string, the organisation's name among them.
+  const { html } = renderLayout({
+    locale: LAYOUT_LOCALE[language],
+    orgName: organisation,
+    heading: subject,
+    paragraphs: [wording.lead, NOTE[language]],
+    code: CODE_PLACEHOLDER,
+    allowedOrigins: [],
+  });
+  return { languageTag: language, templateType: type, subject, content: html };
 }
 
 /** Every template: each required kind in each language, signed with the organisation's name. */

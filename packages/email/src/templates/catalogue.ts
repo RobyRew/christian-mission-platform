@@ -1,0 +1,202 @@
+/**
+ * The catalogue of templates (docs/slices/P1-14.md, decisions 2, 5, 7, 10, 11 and 27): one entry for each
+ * email the platform sends other than campaigns and newsletters. A sender names a key; the values it must
+ * give follow from the key's holes. The default words of each key are the message keys
+ * `email.<key>.subject`, `.preheader`, `.heading`, `.p1` to `.pN` and `.action` of `@platform/i18n`, in
+ * English, Romanian and Spanish (decision 3).
+ *
+ * The slices that send a team's assignment, a task, a survey or a newsletter's confirmation add their own
+ * entries and words when they are built.
+ */
+import { MESSAGES, type MessageKey } from '@platform/i18n';
+
+import { type Priority } from '../message.ts';
+
+/**
+ * The holes of each key: the values a sender gives, each filled into the body as plain text. A subject uses
+ * only `{organisation}` and `{season}` of them (decision 4). The two notices are built from counts by
+ * `notices/`, not from holes, so they declare none. `contact.reply`'s `body` is the staff reply; its
+ * paragraphs follow the key's default paragraphs.
+ */
+const HOLES = {
+  'application.received': ['givenName', 'season', 'organisation'],
+  'application.in_review': ['givenName', 'season', 'organisation'],
+  'application.accepted': ['givenName', 'season', 'organisation'],
+  'application.waitlisted': ['givenName', 'season', 'organisation'],
+  'application.declined': ['givenName', 'season', 'organisation'],
+  'application.withdrawn': ['givenName', 'season', 'organisation'],
+  'guardian.consent_request': ['guardianName', 'applicantName', 'season', 'organisation'],
+  'contact.reply': ['body', 'organisation'],
+  'role.waiting': ['givenName', 'role', 'scope'],
+  'role.active': ['givenName', 'role', 'scope'],
+  // `givenName` is the granter's, to whom the notice goes; `personName` is the person whose role it is.
+  'role.activated': ['givenName', 'personName', 'role', 'scope'],
+  'notice.application_digest': [],
+  'notice.contact_alert': [],
+} as const satisfies Record<string, readonly string[]>;
+
+export type TemplateKey = keyof typeof HOLES;
+
+/** The keys of the catalogue, in the order of decision 2. */
+export const TEMPLATE_KEYS = Object.keys(HOLES) as readonly TemplateKey[];
+
+/** One string for each hole of the key. */
+export type TemplateValues<K extends TemplateKey> = Readonly<
+  Record<(typeof HOLES)[K][number], string>
+>;
+
+export interface TemplateEntry {
+  key: TemplateKey;
+  /** The outbox's priority (decision 11): every key `transactional` but the digest. */
+  priority: Priority;
+  /** The holes a body may name; a subject only `{organisation}` and `{season}` of them. */
+  holes: readonly string[];
+  /** The number of default paragraphs, `p1` to `pN`: 1 to 8. */
+  paragraphs: number;
+  /** Whether a sender must, may or may not give the message a button. */
+  action: 'required' | 'optional' | 'none';
+  /** Whether the message carries `MAIL_REPLY_TO` when it is set (decision 10). */
+  replyTo: boolean;
+  /** Whether staff may override its words (decision 7). */
+  editable: boolean;
+  /** Whether a season may have its own override; such a key takes `{season}`. */
+  seasonBound: boolean;
+  /**
+   * Whether the key's subject and preheader are the code's shared ones, which an override does not hold
+   * (docs/slices/P1-14.md, the review's ruling 3): true for the six `application.*` keys, so that an
+   * override of one status cannot name its outcome on a lock screen.
+   */
+  sharedSubject: boolean;
+  /**
+   * The class of the recipient's address (decision 27): `C3`, a guardian's, is refused by
+   * `prepareMessage`, `sendTemplate` and the outbox's `enqueue` (the review's ruling 6) until the outbox and the suppression list keep no such address in
+   * clear (P1-12).
+   */
+  recipient: 'C2' | 'C3';
+}
+
+type Shape = Omit<TemplateEntry, 'key' | 'holes'>;
+
+/** An email to an applicant about their application: editable, per season, with the reply-to. */
+const APPLICATION: Shape = {
+  priority: 'transactional',
+  paragraphs: 2,
+  action: 'optional',
+  replyTo: true,
+  editable: true,
+  seasonBound: true,
+  sharedSubject: true,
+  recipient: 'C2',
+};
+
+/** A notice of the platform about a person's role: as the code writes it, without the reply-to. */
+const ROLE: Shape = {
+  priority: 'transactional',
+  paragraphs: 2,
+  action: 'optional',
+  replyTo: false,
+  editable: false,
+  seasonBound: false,
+  sharedSubject: false,
+  recipient: 'C2',
+};
+
+/** An entry: its key, the key's holes and the rest of its shape, frozen. */
+function entry(key: TemplateKey, shape: Shape): TemplateEntry {
+  return Object.freeze({ key, holes: HOLES[key], ...shape });
+}
+
+export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.freeze({
+  'application.received': entry('application.received', APPLICATION),
+  'application.in_review': entry('application.in_review', APPLICATION),
+  'application.accepted': entry('application.accepted', APPLICATION),
+  'application.waitlisted': entry('application.waitlisted', APPLICATION),
+  'application.declined': entry('application.declined', APPLICATION),
+  'application.withdrawn': entry('application.withdrawn', APPLICATION),
+  'guardian.consent_request': entry('guardian.consent_request', {
+    ...APPLICATION,
+    paragraphs: 3,
+    action: 'required',
+    sharedSubject: false,
+    recipient: 'C3',
+  }),
+  'contact.reply': entry('contact.reply', {
+    priority: 'transactional',
+    paragraphs: 1,
+    action: 'none',
+    replyTo: true,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
+  'role.waiting': entry('role.waiting', ROLE),
+  'role.active': entry('role.active', ROLE),
+  'role.activated': entry('role.activated', { ...ROLE, paragraphs: 1, action: 'none' }),
+  // The digest waits behind transactional mail; the alert does not (decision 11).
+  'notice.application_digest': entry('notice.application_digest', {
+    priority: 'digest',
+    paragraphs: 1,
+    action: 'required',
+    replyTo: false,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
+  'notice.contact_alert': entry('notice.contact_alert', {
+    priority: 'transactional',
+    paragraphs: 1,
+    action: 'required',
+    replyTo: false,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
+});
+
+/** The message keys of a template's default words. */
+export interface TemplateWords {
+  subject: MessageKey;
+  preheader: MessageKey;
+  heading: MessageKey;
+  paragraphs: readonly MessageKey[];
+  /** Absent for a key whose entry takes no action. */
+  action?: MessageKey;
+}
+
+/** The words every key has in English: its subject, preheader, heading and first paragraph. */
+type DefaultWord = `email.${TemplateKey}.${'subject' | 'preheader' | 'heading' | 'p1'}`;
+
+type MessageKeys<T extends MessageKey> = T;
+
+/**
+ * The message keys every entry needs. The constraint fails to compile when English lacks one of them, so a
+ * key added to the catalogue without its words is caught by the type checker.
+ */
+export type TemplateWordKey = MessageKeys<DefaultWord>;
+
+function isMessageKey(value: string): value is MessageKey {
+  return Object.hasOwn(MESSAGES.en, value);
+}
+
+function word(value: string): MessageKey {
+  if (!isMessageKey(value)) throw new Error(`No English text for ${value}`);
+  return value;
+}
+
+/** The message keys of a template's default words; a key without one of them is a fault of the code. */
+export function wordsOf(key: TemplateKey): TemplateWords {
+  const entry = TEMPLATES[key];
+  const paragraphs = Array.from({ length: entry.paragraphs }, (_, index) =>
+    word(`email.${key}.p${String(index + 1)}`),
+  );
+  return {
+    subject: word(`email.${key}.subject`),
+    preheader: word(`email.${key}.preheader`),
+    heading: word(`email.${key}.heading`),
+    paragraphs,
+    ...(entry.action === 'none' ? {} : { action: word(`email.${key}.action`) }),
+  };
+}

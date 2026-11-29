@@ -12,7 +12,9 @@ import { randomUUID } from 'node:crypto';
 
 import type { Queryable } from '@platform/db/context';
 
+import { EmailError } from './errors.ts';
 import { parseQueuedMessage, PRIORITIES, type Priority, type QueuedMessage } from './message.ts';
+import { TEMPLATES } from './templates/catalogue.ts';
 
 // --- constants (decisions 7, 8 and 12) ---------------------------------------------------------------
 
@@ -78,7 +80,11 @@ function priorityName(value: number): Priority {
 
 /**
  * Writes a message into the outbox and returns its id. It parses the message first, so a message out of
- * form throws `EmailError('invalid', <field>)` before anything is sent to the database.
+ * form throws `EmailError('invalid', <field>)` before anything is sent to the database. A message whose
+ * kind is a key of the catalogue marked as going to a C3 address (a guardian's) is
+ * `EmailError('invalid', 'recipient')`, whatever built it (docs/slices/P1-14.md, decision 27 and the
+ * review's ruling 6): the outbox keeps a recipient in clear after its final state, and `renderDefault`
+ * gives such a message without passing `sendTemplate`'s refusal.
  *
  * It is called on the client `withContext` gives: the row records that context (`queued_by_person` or
  * `queued_by_system`, which no service can name). Outside a context, or under `mail-delivery` or
@@ -87,6 +93,10 @@ function priorityName(value: number): Priority {
  */
 export async function enqueue(client: Queryable, message: QueuedMessage): Promise<string> {
   const parsed = parseQueuedMessage(message);
+  if (Object.hasOwn(TEMPLATES, parsed.kind)) {
+    const entry = TEMPLATES[parsed.kind as keyof typeof TEMPLATES];
+    if (entry.recipient === 'C3') throw new EmailError('invalid', 'recipient');
+  }
   const id = randomUUID();
   await client.query(
     `insert into email_outbox

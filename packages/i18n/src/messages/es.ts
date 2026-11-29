@@ -60,4 +60,109 @@ export const es: Record<MessageKey, string> = {
   'forms.error.wrong_type': 'No se ha podido leer la respuesta. Responde de nuevo a la pregunta.',
 
   'email.footer.automatic': 'Este mensaje lo ha enviado {organisation}.',
+
+  'email.application.received.subject': 'Novedades sobre tu solicitud para {season}',
+  'email.application.received.preheader':
+    'Abre este mensaje para leer las novedades sobre tu solicitud.',
+  'email.application.received.heading': 'Tu solicitud ha llegado',
+  'email.application.received.p1':
+    'Hola, {givenName}: gracias por presentar tu solicitud para {season} con {organisation}.',
+  'email.application.received.p2':
+    'Hemos recibido tu solicitud. El equipo la leerá y te volverá a escribir cuando haya novedades.',
+  'email.application.received.action': 'Ver solicitud',
+  'email.application.in_review.subject': 'Novedades sobre tu solicitud para {season}',
+  'email.application.in_review.preheader':
+    'Abre este mensaje para leer las novedades sobre tu solicitud.',
+  'email.application.in_review.heading': 'Estamos revisando tu solicitud',
+  'email.application.in_review.p1':
+    'Hola, {givenName}: el equipo de {organisation} ha empezado a revisar tu solicitud para {season}.',
+  'email.application.in_review.p2':
+    'Por ahora no tienes que hacer nada. Te volveremos a escribir cuando se haya tomado una decisión.',
+  'email.application.in_review.action': 'Ver solicitud',
+  'email.application.accepted.subject': 'Novedades sobre tu solicitud para {season}',
+  'email.application.accepted.preheader':
+    'Abre este mensaje para leer las novedades sobre tu solicitud.',
+  'email.application.accepted.heading': 'Tu solicitud ha sido aceptada',
+  'email.application.accepted.p1':
+    'Hola, {givenName}: nos alegra comunicarte que tu solicitud para {season} ha sido aceptada.',
+  'email.application.accepted.p2':
+    '{organisation} te enviará los próximos pasos y lo que debes preparar antes de que empiece la temporada.',
+  'email.application.accepted.action': 'Ver solicitud',
+  'email.application.waitlisted.subject': 'Novedades sobre tu solicitud para {season}',
+  'email.application.waitlisted.preheader':
+    'Abre este mensaje para leer las novedades sobre tu solicitud.',
+  'email.application.waitlisted.heading': 'Estás en la lista de espera',
+  'email.application.waitlisted.p1':
+    'Hola, {givenName}: gracias por tu solicitud para {season}. Por ahora todas las plazas están ocupadas, así que tu solicitud está en la lista de espera.',
+  'email.application.waitlisted.p2':
+    'Si queda una plaza libre, {organisation} te escribirá. No tienes que volver a presentar la solicitud.',
+  'email.application.waitlisted.action': 'Ver solicitud',
+  'email.application.declined.subject': 'Novedades sobre tu solicitud para {season}',
+  'email.application.declined.preheader':
+    'Abre este mensaje para leer las novedades sobre tu solicitud.',
+  'email.application.declined.heading': 'Sobre tu solicitud',
+  'email.application.declined.p1':
+    'Hola, {givenName}: gracias por presentar tu solicitud para {season}. Después de pensarlo con atención, esta vez no podemos ofrecerte una plaza.',
+  'email.application.declined.p2':
+    'Agradecemos tu interés en {organisation} y esperamos volver a saber de ti.',
+  'email.application.declined.action': 'Ver solicitud',
+  'email.application.withdrawn.subject': 'Novedades sobre tu solicitud para {season}',
+  'email.application.withdrawn.preheader':
+    'Abre este mensaje para leer las novedades sobre tu solicitud.',
+  'email.application.withdrawn.heading': 'Tu solicitud ha sido retirada',
+  'email.application.withdrawn.p1':
+    'Hola, {givenName}: tu solicitud para {season} ha sido retirada.',
+  'email.application.withdrawn.p2':
+    'Si no era lo que querías, o cambias de opinión, ponte en contacto con {organisation}.',
+  'email.application.withdrawn.action': 'Ver solicitud',
+  'email.guardian.consent_request.subject': 'Una petición de consentimiento para una solicitud',
+  'email.guardian.consent_request.preheader':
+    'Una solicitud para {season} necesita el consentimiento de una madre, un padre o un tutor.',
+  'email.guardian.consent_request.heading': 'Consentimiento para una solicitud',
+  'email.guardian.consent_request.p1':
+    'Hola, {guardianName}: {applicantName} ha presentado una solicitud para {season} con {organisation} y te ha indicado como madre, padre o tutor.',
+  'email.guardian.consent_request.p2':
+    'La solicitud solo puede seguir adelante con tu consentimiento. Léela y después da o niega tu consentimiento.',
+  'email.guardian.consent_request.p3':
+    'Si no sabes nada de esta solicitud, puedes ignorar este mensaje: no ocurrirá nada sin tu consentimiento.',
+  'email.guardian.consent_request.action': 'Ver la petición',
+  'email.contact.reply.subject': 'Una respuesta a tu mensaje',
+  'email.contact.reply.preheader': 'Hemos respondido al mensaje que nos enviaste.',
+  'email.contact.reply.heading': 'Gracias por escribirnos',
+  'email.contact.reply.p1': 'Gracias por escribir a {organisation}. Esta es nuestra respuesta.',
+  'email.role.waiting.subject': 'Un rol espera tu segundo paso de acceso',
+  'email.role.waiting.preheader': 'Añade un segundo paso de acceso para empezar a usarlo.',
+  'email.role.waiting.heading': 'Tu nuevo rol te espera',
+  'email.role.waiting.p1': 'Hola, {givenName}: se te ha asignado el rol {role} para {scope}.',
+  'email.role.waiting.p2':
+    'El rol se activa cuando tu cuenta tenga un segundo paso de acceso, como una llave de acceso o una aplicación de autenticación. Hasta entonces no da ningún acceso.',
+  'email.role.waiting.action': 'Configurar acceso',
+  'email.role.active.subject': 'Tu rol ya está activo',
+  'email.role.active.preheader': 'Puedes empezar a usarlo hoy.',
+  'email.role.active.heading': 'Tu rol está activo',
+  'email.role.active.p1': 'Hola, {givenName}: tu rol {role} para {scope} ya está activo.',
+  'email.role.active.p2': 'Podrás usarlo la próxima vez que inicies sesión.',
+  'email.role.active.action': 'Iniciar sesión',
+  'email.role.activated.subject': 'Un rol que asignaste ya está activo',
+  'email.role.activated.preheader': 'La persona ha añadido un segundo paso de acceso.',
+  'email.role.activated.heading': 'Un rol que asignaste está activo',
+  'email.role.activated.p1':
+    'Hola, {givenName}: {personName} ha añadido un segundo paso de acceso, así que el rol {role} para {scope} que asignaste ya está activo.',
+  'email.notice.application_digest.subject': 'Resumen diario de solicitudes nuevas',
+  'email.notice.application_digest.preheader': 'Hay solicitudes nuevas pendientes de revisión.',
+  'email.notice.application_digest.heading': 'Solicitudes nuevas',
+  'email.notice.application_digest.p1':
+    'Estas temporadas han recibido solicitudes desde el último resumen.',
+  'email.notice.application_digest.action': 'Ver solicitudes',
+  'email.notice.contact_alert.subject': 'Mensajes nuevos en la bandeja de entrada',
+  'email.notice.contact_alert.preheader': 'Tienes mensajes pendientes dirigidos a ti.',
+  'email.notice.contact_alert.heading': 'Mensajes nuevos para ti',
+  'email.notice.contact_alert.p1':
+    'Tienes en la bandeja de entrada mensajes nuevos enviados desde el formulario de contacto y dirigidos a ti. Ábrela para leerlos.',
+  'email.notice.contact_alert.action': 'Abrir la bandeja',
+  'email.notice.digest.season':
+    '{season} — solicitudes nuevas: {submitted}; pendientes de revisión: {waiting}.',
+  'email.notice.digest.more': 'Otras temporadas con solicitudes nuevas: {count}.',
+  'email.notice.alert.count': 'Mensajes pendientes: {count}.',
+  'email.notice.footerLink': 'Cambiar estos correos',
 };

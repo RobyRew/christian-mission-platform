@@ -9,7 +9,15 @@
     "./layout": "./src/layout.ts",
     "./mailer": "./src/mailer.ts",
     "./message": "./src/message.ts",
+    "./notices/alerts": "./src/notices/alerts.ts",
+    "./notices/digest": "./src/notices/digest.ts",
+    "./notices/recipients": "./src/notices/recipients.ts",
+    "./notifications": "./src/notifications.ts",
     "./outbox": "./src/outbox.ts",
+    "./settings": "./src/settings.ts",
+    "./templates/catalogue": "./src/templates/catalogue.ts",
+    "./templates/render": "./src/templates/render.ts",
+    "./templates/store": "./src/templates/store.ts",
     "./testing": "./src/testing/catcher.ts"
   },
   "scripts": {

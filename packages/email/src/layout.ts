@@ -7,8 +7,10 @@
  * staff or user text reaches an email as HTML (docs/plan/04-security-privacy.md §2). The address of the
  * action must lie on one of the origins the caller allows.
  *
- * The logo and the designed templates come with P1-14, and so does the check in mail clients in light and
- * dark (COM-03); the page declares a light colour scheme.
+ * P1-14 (decision 12) adds two rows that are neither a paragraph nor a button: a short code drawn large, for
+ * the identity provider's `{{code}}`, and a plain link in the footer, for "Change these emails" in the staff
+ * notices. A message still holds one button at most. The check in mail clients in light and dark (COM-03) is
+ * owed by hand; the page declares a light colour scheme.
  */
 import { isOrigin } from '@platform/core/origin';
 import { type Locale, translate } from '@platform/i18n';
@@ -23,6 +25,13 @@ export interface LayoutInput {
   heading: string;
   paragraphs: readonly string[];
   action?: { label: string; href: string };
+  /**
+   * A short text of 1 to 32 characters drawn large in a row of its own, after the first paragraph (after
+   * the heading when there is none), and on a line of its own in the text part.
+   */
+  code?: string;
+  /** A plain link in the footer, not a button; its address is checked as an action's. */
+  footerLink?: { label: string; href: string };
   /** The origins an action may point to: the services' `APP_ORIGIN` and `WEB_ORIGIN`. */
   allowedOrigins: readonly string[];
 }
@@ -61,9 +70,12 @@ const STYLE = {
   headingText: 'margin:0;font-size:24px;line-height:30px;font-weight:700;letter-spacing:-0.02em;',
   paragraph: 'padding:8px 24px;',
   paragraphText: 'margin:0;font-size:16px;line-height:24px;',
+  code: 'padding:16px 24px;',
+  codeText: 'margin:0;font-size:32px;line-height:40px;font-weight:700;letter-spacing:0.12em;',
   action: 'padding:16px 24px;',
   button: `display:inline-block;padding:12px 24px;border-radius:12px;background-color:${LAYOUT_COLOURS.brand};color:${LAYOUT_COLOURS.onBrand};font-size:16px;line-height:24px;font-weight:600;text-decoration:none;`,
   footer: 'padding:24px 24px 32px;font-size:13px;line-height:20px;',
+  footerLink: `color:${LAYOUT_COLOURS.ink};text-decoration:underline;`,
 } as const;
 
 /**
@@ -117,20 +129,44 @@ function allowed(origins: readonly string[]): Set<string> {
 }
 
 /**
- * The address of the action as the template writes it: absolute, on one of the allowed origins, with no
- * user name or password. Anything else, `javascript:` among it, is `EmailError('invalid', 'action')`.
+ * The address of a link as the template writes it: absolute, on one of the allowed origins, with no user
+ * name or password. Anything else, `javascript:` among it, is `EmailError('invalid', field)`: `action` for
+ * the button, `footerLink` for the footer's link.
  */
-function actionAddress(href: string, origins: ReadonlySet<string>): string {
+function linkAddress(
+  href: string,
+  origins: ReadonlySet<string>,
+  field: 'action' | 'footerLink',
+): string {
   let url: URL;
   try {
     url = new URL(href);
   } catch {
-    throw new EmailError('invalid', 'action');
+    throw new EmailError('invalid', field);
   }
   if (url.username !== '' || url.password !== '' || !origins.has(url.origin)) {
-    throw new EmailError('invalid', 'action');
+    throw new EmailError('invalid', field);
   }
   return url.href;
+}
+
+/** The longest code, in code points. */
+const CODE_CHARACTERS = 32;
+
+/**
+ * The code as given, when it holds 1 to 32 code points and no character of U+0000 to U+001F or U+007F (it
+ * stands on one line of the text part). Anything else is `EmailError('invalid', 'code')`.
+ */
+function checkedCode(code: string): string {
+  const points = Array.from(code);
+  const control = points.some((point) => {
+    const value = point.codePointAt(0) ?? 0;
+    return value <= 0x1f || value === 0x7f;
+  });
+  if (points.length < 1 || points.length > CODE_CHARACTERS || control) {
+    throw new EmailError('invalid', 'code');
+  }
+  return code;
 }
 
 function row(cellStyle: string, content: string): string {
@@ -139,24 +175,42 @@ function row(cellStyle: string, content: string): string {
 
 /**
  * The HTML and the text part of a message. The text part holds the same words: the wordmark, the heading,
- * the paragraphs, the action as its label and then its address on a line of its own, and the footer.
+ * the paragraphs with the code on a line of its own after the first, the action as its label and then its
+ * address on a line of its own, the footer, and the footer's link as its label and then its address.
  */
 export function renderLayout(input: LayoutInput): { html: string; text: string } {
   const origins = allowed(input.allowedOrigins);
   const action =
     input.action === undefined
       ? undefined
-      : { label: input.action.label, href: actionAddress(input.action.href, origins) };
+      : { label: input.action.label, href: linkAddress(input.action.href, origins, 'action') };
+  const footerLink =
+    input.footerLink === undefined
+      ? undefined
+      : {
+          label: input.footerLink.label,
+          href: linkAddress(input.footerLink.href, origins, 'footerLink'),
+        };
+  const code = input.code === undefined ? undefined : checkedCode(input.code);
   const footer = translate(input.locale, 'email.footer.automatic', {
     organisation: input.orgName,
   });
 
+  // The code stands after the first paragraph, so that a note that follows it (how long it is valid) reads
+  // below it.
+  const [first, ...rest] = input.paragraphs;
+  const before = first === undefined ? [] : [first];
+  const paragraphRow = (paragraph: string): string =>
+    row(STYLE.paragraph, `<p style="${STYLE.paragraphText}">${escape(paragraph)}</p>`);
+
   const rows = [
     row(STYLE.wordmark, escape(input.orgName)),
     row(STYLE.heading, `<h1 style="${STYLE.headingText}">${escape(input.heading)}</h1>`),
-    ...input.paragraphs.map((paragraph) =>
-      row(STYLE.paragraph, `<p style="${STYLE.paragraphText}">${escape(paragraph)}</p>`),
-    ),
+    ...before.map(paragraphRow),
+    ...(code === undefined
+      ? []
+      : [row(STYLE.code, `<p style="${STYLE.codeText}">${escape(code)}</p>`)]),
+    ...rest.map(paragraphRow),
     ...(action === undefined
       ? []
       : [
@@ -165,7 +219,12 @@ export function renderLayout(input: LayoutInput): { html: string; text: string }
             `<a href="${escape(action.href)}" style="${STYLE.button}">${escape(action.label)}</a>`,
           ),
         ]),
-    row(STYLE.footer, escape(footer)),
+    row(
+      STYLE.footer,
+      footerLink === undefined
+        ? escape(footer)
+        : `${escape(footer)}<br><a href="${escape(footerLink.href)}" style="${STYLE.footerLink}">${escape(footerLink.label)}</a>`,
+    ),
   ].join('\n');
 
   // The title is the organisation's name, so the heading appears once, after the hidden preheader.
@@ -179,9 +238,12 @@ export function renderLayout(input: LayoutInput): { html: string; text: string }
   const text = [
     input.orgName,
     input.heading,
-    ...input.paragraphs,
+    ...before,
+    ...(code === undefined ? [] : [code]),
+    ...rest,
     ...(action === undefined ? [] : [`${action.label}\n${action.href}`]),
     footer,
+    ...(footerLink === undefined ? [] : [`${footerLink.label}\n${footerLink.href}`]),
   ].join('\n\n');
 
   return { html, text: `${text}\n` };
