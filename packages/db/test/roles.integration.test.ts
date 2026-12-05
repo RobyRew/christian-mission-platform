@@ -186,6 +186,37 @@ async function seed(url: string): Promise<void> {
       [seasonId],
     );
     await client.query('COMMIT');
+    // docs/slices/P1-08.md, part 1.
+    const resource = await client.query<{ id: string }>(
+      `INSERT INTO resource (kind, title, position) VALUES ('lesson', '{"en":"A lesson"}', 1) RETURNING id`,
+    );
+    const resourceId = must(resource.rows[0]).id;
+    await client.query(`INSERT INTO resource_season (resource_id, season_id) VALUES ($1, $2)`, [
+      resourceId,
+      seasonId,
+    ]);
+    await client.query(
+      `INSERT INTO resource_item (resource_id, locale, url) VALUES ($1, 'en', 'https://example.org/lesson')`,
+      [resourceId],
+    );
+    // docs/slices/P1-09.md, part 1: the migration writes the built-in routes; a proposal, which is a
+    // message with its own row, and a reply to it.
+    const message = await client.query<{ id: string }>(
+      `INSERT INTO contact_message (submission_id, kind, route, addressed_role, locale, name, email)
+       VALUES (gen_random_uuid(), 'location', 'location', 'coordinator', 'en', 'Ada Seed', 'ada@example.org')
+       RETURNING id`,
+    );
+    const messageId = must(message.rows[0]).id;
+    await client.query(
+      `INSERT INTO location_proposal (message_id, country, place, site, aim, reason)
+       VALUES ($1, 'PT', 'Braga', 'school', 'A week of camp days', 'The school asked for one')`,
+      [messageId],
+    );
+    await client.query(
+      `INSERT INTO contact_reply (message_id, author, body, outbox_id)
+       VALUES ($1, $2, 'Thank you for writing.', gen_random_uuid())`,
+      [messageId, personId],
+    );
   });
 }
 

@@ -516,6 +516,125 @@ export const seasonStateText = pgTable(
   (table) => [primaryKey({ columns: [table.seasonId, table.state] })],
 );
 
+/**
+ * A public resource (docs/slices/P1-08.md): a lesson, a song, a planning document or a game, published only
+ * while it is visible.
+ */
+export const resource = pgTable('resource', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  kind: text('kind').notNull(),
+  title: jsonb('title').$type<Record<string, string>>().notNull(),
+  description: jsonb('description').$type<Record<string, string>>(),
+  /** The place among the resources of its kind. */
+  position: integer('position').notNull(),
+  /** Raised by one by every write of the row: what an editor saves against. */
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+  publishedAt: instant('published_at'),
+});
+
+/** The seasons a resource is tagged with. */
+export const resourceSeason = pgTable(
+  'resource_season',
+  {
+    resourceId: uuid('resource_id')
+      .notNull()
+      .references(() => resource.id, { onDelete: 'cascade' }),
+    seasonId: uuid('season_id')
+      .notNull()
+      .references(() => season.id),
+  },
+  (table) => [primaryKey({ columns: [table.resourceId, table.seasonId] })],
+);
+
+/** A resource in one language: a PDF of the media library or a link, never both. */
+export const resourceItem = pgTable(
+  'resource_item',
+  {
+    resourceId: uuid('resource_id')
+      .notNull()
+      .references(() => resource.id, { onDelete: 'cascade' }),
+    locale: text('locale').notNull(),
+    assetId: uuid('asset_id').references(() => mediaAsset.id),
+    url: text('url'),
+  },
+  (table) => [primaryKey({ columns: [table.resourceId, table.locale] })],
+);
+
+/**
+ * A route a visitor's message takes (docs/slices/P1-09.md, decision 3): a key, a label, and the person or
+ * the role it is addressed to.
+ */
+export const contactRoute = pgTable('contact_route', {
+  key: text('key').primaryKey(),
+  /** None for a built-in route, whose words are the messages'. */
+  label: jsonb('label').$type<Record<string, string>>(),
+  addressedPerson: uuid('addressed_person').references(() => person.id),
+  addressedRole: text('addressed_role').references(() => role.key),
+  listed: boolean('listed').notNull().default(true),
+  position: smallint('position').notNull(),
+  builtIn: boolean('built_in').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  updatedBy: uuid('updated_by').references(() => person.id),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** A visitor's message, or the message part of a location proposal: kept as it was sent. */
+export const contactMessage = pgTable('contact_message', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** The form's own id of the submission: a second arrival of the same form stores nothing. */
+  submissionId: uuid('submission_id').notNull().unique(),
+  kind: text('kind').notNull(),
+  route: text('route')
+    .notNull()
+    .references(() => contactRoute.key),
+  addressedPerson: uuid('addressed_person').references(() => person.id),
+  addressedRole: text('addressed_role').references(() => role.key),
+  locale: text('locale').notNull(),
+  name: text('name').notNull(),
+  email: text('email').notNull(),
+  /** None for a proposal, whose words are in `location_proposal`. */
+  body: text('body'),
+  status: text('status').notNull().default('new'),
+  assignee: uuid('assignee').references(() => person.id),
+  spamAt: instant('spam_at'),
+  spamBy: uuid('spam_by').references(() => person.id),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** What a location proposal adds to its message (decision 7). */
+export const locationProposal = pgTable('location_proposal', {
+  messageId: uuid('message_id').primaryKey(),
+  /** Always `location`: with `message_id` it names a message of that kind. */
+  kind: text('kind').notNull().default('location'),
+  phone: text('phone'),
+  country: text('country').notNull(),
+  region: text('region'),
+  place: text('place').notNull(),
+  site: text('site').notNull(),
+  siteDetail: text('site_detail'),
+  aim: text('aim').notNull(),
+  reason: text('reason').notNull(),
+});
+
+/** A reply sent to a visitor, kept as it was sent (decision 17). */
+export const contactReply = pgTable('contact_reply', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  messageId: uuid('message_id')
+    .notNull()
+    .references(() => contactMessage.id),
+  author: uuid('author')
+    .notNull()
+    .references(() => person.id),
+  body: text('body').notNull(),
+  /** The outbox row that carried it; no key, because those rows are emptied and later removed. */
+  outboxId: uuid('outbox_id').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -548,4 +667,11 @@ export const TABLES = {
   season_cost: seasonCost,
   season_region_contact: seasonRegionContact,
   season_state_text: seasonStateText,
+  resource,
+  resource_season: resourceSeason,
+  resource_item: resourceItem,
+  contact_route: contactRoute,
+  contact_message: contactMessage,
+  location_proposal: locationProposal,
+  contact_reply: contactReply,
 } as const;

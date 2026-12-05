@@ -59,6 +59,16 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   season_state_text: 'C1',
   // A person tied to a region of a season.
   season_region_contact: 'C2',
+  // Public resources, their season tags and their file or link per language: the organisation's material.
+  resource: 'C1',
+  resource_season: 'C1',
+  resource_item: 'C1',
+  // The routes a visitor's message takes: a key, a label, and a person by id or a role.
+  contact_route: 'C1',
+  // What a visitor sent, with a name and an address, and the replies to it.
+  contact_message: 'C2',
+  location_proposal: 'C2',
+  contact_reply: 'C2',
 };
 
 /**
