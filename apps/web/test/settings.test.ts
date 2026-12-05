@@ -3,7 +3,11 @@ import { describe, expect, test } from 'vitest';
 
 import { loadSettings } from '../src/settings.ts';
 
-const NEEDED = { WEB_ORIGIN: 'https://example.org', ORG_NAME: 'Harvest Road Mission' };
+const NEEDED = {
+  WEB_ORIGIN: 'https://example.org',
+  APP_ORIGIN: 'https://app.example.org',
+  ORG_NAME: 'Harvest Road Mission',
+};
 const WEBSITE = '0b5b4d0e-6a56-4d1c-9a55-2f7f3a2f9d10';
 
 function invalid(env: Record<string, string | undefined>): readonly string[] {
@@ -17,9 +21,10 @@ function invalid(env: Record<string, string | undefined>): readonly string[] {
 }
 
 describe('the settings of the public site', () => {
-  test('need an origin and a name, and default to a site that is hidden and counts nothing', () => {
+  test('need the two origins and a name, and default to a site that is hidden and counts nothing', () => {
     expect(loadSettings(NEEDED)).toEqual({
       origin: 'https://example.org',
+      appOrigin: 'https://app.example.org',
       secure: true,
       organisation: 'Harvest Road Mission',
       indexed: false,
@@ -36,8 +41,44 @@ describe('the settings of the public site', () => {
   });
 
   test('refuse a missing or empty origin or name', () => {
-    expect(invalid({})).toEqual(['ORG_NAME', 'WEB_ORIGIN']);
-    expect(invalid({ WEB_ORIGIN: '', ORG_NAME: '   ' })).toEqual(['ORG_NAME', 'WEB_ORIGIN']);
+    expect(invalid({})).toEqual(['APP_ORIGIN', 'ORG_NAME', 'WEB_ORIGIN']);
+    expect(invalid({ WEB_ORIGIN: '', APP_ORIGIN: '', ORG_NAME: '   ' })).toEqual([
+      'APP_ORIGIN',
+      'ORG_NAME',
+      'WEB_ORIGIN',
+    ]);
+  });
+
+  // docs/slices/P1-06.md, decision 6 and acceptance test 20.
+  test('take the origin of app without a trailing slash, a local one over HTTP included', () => {
+    expect(loadSettings({ ...NEEDED, APP_ORIGIN: 'https://app.example.org/' }).appOrigin).toBe(
+      'https://app.example.org',
+    );
+    expect(loadSettings({ ...NEEDED, APP_ORIGIN: 'http://127.0.0.1:4402' }).appOrigin).toBe(
+      'http://127.0.0.1:4402',
+    );
+  });
+
+  test('refuse a missing or malformed origin of app by its name and never its value', () => {
+    expect(invalid({ WEB_ORIGIN: NEEDED.WEB_ORIGIN, ORG_NAME: NEEDED.ORG_NAME })).toEqual([
+      'APP_ORIGIN',
+    ]);
+    for (const value of [
+      'http://app.secret-host.example',
+      'https://app.secret-host.example/apply',
+      'https://user:pw@app.secret-host.example',
+      'app.secret-host.example',
+      'javascript:alert(1)',
+    ]) {
+      try {
+        loadSettings({ ...NEEDED, APP_ORIGIN: value });
+        expect.unreachable();
+      } catch (error) {
+        expect(error).toBeInstanceOf(SettingsError);
+        expect(String(error)).toBe('SettingsError: Invalid settings: APP_ORIGIN');
+        expect(String(error)).not.toContain('secret-host');
+      }
+    }
   });
 
   test('refuse an origin that is not HTTPS, or that carries a path', () => {
@@ -137,7 +178,11 @@ describe('the settings of the public site', () => {
 
   test('name settings in the error and never a value', () => {
     try {
-      loadSettings({ WEB_ORIGIN: 'http://secret-host.example', ORG_NAME: 'x'.repeat(90) });
+      loadSettings({
+        WEB_ORIGIN: 'http://secret-host.example',
+        APP_ORIGIN: 'https://app.example.org',
+        ORG_NAME: 'x'.repeat(90),
+      });
       expect.unreachable();
     } catch (error) {
       expect(String(error)).toBe('SettingsError: Invalid settings: ORG_NAME, WEB_ORIGIN');

@@ -1,0 +1,291 @@
+---
+/**
+ * The hero of the home page (docs/slices/P1-06.md, decisions 5, 8, 12, 13, 21; 05 §5 row 1), always the
+ * first section. In order: the season's name, the headline as the page's only `h1`, the sentence, the
+ * actions (the main action of the season's state, then the hero block's quiet link), the countdown, the
+ * picture.
+ *
+ * - Words: the featured season's words for its state, else the state's defaults (`home.state.<state>.*`);
+ *   with no featured season, the hero block's words, else the organisation's name and no sentence. Each
+ *   text resolves its variables against the featured season (P-197). A season that gives a headline and
+ *   no sentence shows no sentence (ruling 19): the default one was written for the default headline. The
+ *   actions then follow the headline at the hero's one gap between its parts.
+ * - The season's name keeps the sentence's measure, so a long name wraps (ruling 23).
+ * - The countdown counts in `announced`, `registration_open` and `preparation` with a start instant. In
+ *   `in_mission` its place is empty: the default headline says the in-mission words (ruling 20).
+ * - The headline steps down one size past its threshold (`stepFor`); a word wider than the column breaks.
+ * - The apply action, when it is the main action, carries `data-apply-anchor`, so the bar's pill stays
+ *   hidden while it is on screen (P1-05). The row of actions wraps rather than overlaps.
+ * - The picture: the season's hero, else the hero block's picture, else none (a hero of words).
+ * - With a picture, the hero is at least the first viewport's height below the bar (`100svh` less the bar
+ *   and the top safe area) and the picture, last, takes the height the other parts leave, down to its least
+ *   height (ruling 7; `HeroPicture`); with more content than fits, the hero grows and the picture keeps its
+ *   least height below the actions. A gutter below the frame, or the bottom safe area where that is
+ *   larger, shows its lower corners inside the viewport. As the page's last section the hero drops that
+ *   padding and its least height is shorter by as much, so the footer's section gap is the one space
+ *   below it (ruling 24) and the corners still show. A hero of words keeps the height of its content.
+ * - The entrance runs with the first paint, in CSS: each part rises a few pixels inside a still wrapper
+ *   that clips, 60 ms after the one before; only `transform` animates and nothing starts invisible. The
+ *   wrappers keep room for the tallest marks of the type and for the focus ring. With reduced motion there
+ *   is no entrance.
+ */
+import { donateForm } from '@platform/core/donate';
+import { resolveText } from '@platform/core/season/variables';
+import type { HeroBlock } from '@platform/content/blocks';
+import { safeHref } from '@platform/content/links';
+import type { PublicImage } from '@platform/content/public';
+import { SECTION_CLASS } from '@platform/content/section';
+import { resolvedText, type Values } from '@platform/content/values';
+import { translator, type Locale } from '@platform/i18n';
+import type { PublicSeason } from '@platform/season/public';
+import Button from '@platform/ui/components/Button.astro';
+
+import type { HomeState, MainAction } from '../compose.ts';
+import { stepFor } from '../type-steps.ts';
+import Countdown from './Countdown.astro';
+import HeroPicture from './HeroPicture.astro';
+
+interface Props {
+  block: HeroBlock | null;
+  season: PublicSeason | null;
+  state: HomeState;
+  locale: Locale;
+  /** The values of the featured season's variables, or none without a featured season. */
+  values: Values | undefined;
+  organisation: string;
+  action: MainAction | null;
+  images: Map<string, PublicImage>;
+  src: (name: string) => string;
+  now: Date;
+}
+
+const { block, season, state, locale, values, organisation, action, images, src, now } =
+  Astro.props;
+const t = translator(locale);
+
+/** The headline and the sentence of the hero, as decision 5 chooses them. */
+function wordsOf(): { headline: string; sentence: string } {
+  if (season !== null) {
+    // Only words written in the page's language count: a season worded in English alone gives the
+    // state's defaults in Spanish, never its English words (decision 5, "else the defaults").
+    const words = season.words;
+    const own = words?.headline[locale];
+    const headline =
+      own === undefined || own === ''
+        ? null
+        : resolveText(own, values ?? new Map<string, string>());
+    if (words !== null && headline !== null && headline !== '') {
+      const sentenceOwn = words.sentence?.[locale];
+      const sentence =
+        sentenceOwn === undefined
+          ? ''
+          : (resolveText(sentenceOwn, values ?? new Map<string, string>()) ?? '');
+      return { headline, sentence };
+    }
+  }
+  if (state !== 'none') {
+    // The defaults hold no year, date, place or price (SEA-04); a variable in one still resolves.
+    const given = values ?? new Map<string, string>();
+    const headline = resolveText(t(`home.state.${state}.headline`), given);
+    const sentence = resolveText(t(`home.state.${state}.sentence`), given);
+    return { headline: headline ?? organisation, sentence: sentence ?? '' };
+  }
+  const headline = block === null ? null : resolvedText(block.headline, locale, values);
+  if (block !== null && headline !== null && headline !== '') {
+    const sentence =
+      block.sentence === undefined ? '' : (resolvedText(block.sentence, locale, values) ?? '');
+    return { headline, sentence };
+  }
+  return { headline: t('home.evergreen.headline', { organisation }), sentence: '' };
+}
+
+const { headline, sentence } = wordsOf();
+const seasonName = season === null ? '' : (season.name[locale] ?? season.name.en);
+const headlineSize = stepFor(headline, 'headline') === 'display' ? 'text-display' : 'text-title';
+
+// The hero block's own link: the quiet second action, beside the main one. Alone in the row, its text
+// starts on the left edge the headline and the sentence share: its inline-start padding is taken off and
+// its height, the 44 pt target, stays.
+const linkLabel =
+  block?.link === undefined ? '' : (resolvedText(block.link.label, locale, values) ?? '');
+const linkTarget = block?.link === undefined ? undefined : safeHref(block.link.href);
+const link =
+  linkTarget !== undefined && 'href' in linkTarget && linkLabel !== ''
+    ? { href: linkTarget.href, label: linkLabel }
+    : undefined;
+const donate = action?.kind === 'donate' ? donateForm(action.buttonId) : undefined;
+const hasActions = action !== null || link !== undefined;
+
+/** The picture: the season's hero, else the hero block's, with its alternative text resolved. */
+function pictureOf(): { image: PublicImage; alt: string } | undefined {
+  const hero = season?.hero ?? null;
+  if (hero !== null) {
+    const image = images.get(hero.asset);
+    const alt = hero.alt === null ? '' : resolvedText(hero.alt, locale, values);
+    if (image !== undefined && alt !== null) return { image, alt };
+  }
+  const picture = block?.picture;
+  if (picture === undefined) return undefined;
+  const image = images.get(picture.asset);
+  const alt = picture.decorative === true ? '' : resolvedText(picture.alt, locale, values);
+  // A picture whose alternative text does not resolve is left out rather than drawn as decorative.
+  return image === undefined || alt === null ? undefined : { image, alt };
+}
+
+// A picture with no copy draws nothing (`HeroPicture` needs a copy for its `img`), so the hero then is
+// one of words and does not hold the first viewport's height.
+const drawn = pictureOf();
+const picture = drawn !== undefined && drawn.image.variants.length > 0 ? drawn : undefined;
+
+// The column of every section, with the hero's own distance from the bar instead of a section's.
+const column = SECTION_CLASS.replace('pt-section', '');
+// In `in_mission` the countdown's place stays empty: the headline says it (ruling 20).
+const counts =
+  season !== null &&
+  season.startsAt !== null &&
+  (state === 'announced' || state === 'registration_open' || state === 'preparation');
+---
+
+<section
+  id={block?.key ?? 'home'}
+  class:list={[
+    column,
+    'flex flex-col gap-8 pt-6 md:gap-12 md:pt-12',
+    picture !== undefined && [
+      'min-h-[calc(100svh-var(--mp-bar)-env(safe-area-inset-top))]',
+      'pb-[max(var(--gutter),env(safe-area-inset-bottom))]',
+      'last:min-h-[calc(100svh-var(--mp-bar)-env(safe-area-inset-top)-max(var(--gutter),env(safe-area-inset-bottom)))]',
+      'last:pb-0',
+    ],
+  ]}
+  data-home-hero
+>
+  <div class="flex flex-col gap-4">
+    {seasonName !== '' && (
+      <div class="hero-clip">
+        <p class="hero-rise max-w-measure text-small font-semibold text-ink-2">{seasonName}</p>
+      </div>
+    )}
+    <div class="hero-clip">
+      <h1
+        class:list={[
+          'hero-rise hero-step-1 max-w-content text-balance wrap-anywhere text-ink',
+          headlineSize,
+        ]}
+      >
+        {headline}
+      </h1>
+    </div>
+    {sentence !== '' && (
+      <div class="hero-clip">
+        <p class="hero-rise hero-step-2 max-w-measure text-body text-ink-2">{sentence}</p>
+      </div>
+    )}
+  </div>
+  {hasActions && (
+    <div class:list={['hero-clip hero-clip--ring', action === null && 'hero-clip--lone text-body']}>
+      <div class="hero-rise hero-step-3 flex flex-wrap items-center gap-x-2 gap-y-3">
+        {action?.kind === 'apply' && (
+          <Button href={action.href} data-apply-anchor>
+            {t('shell.apply')}
+          </Button>
+        )}
+        {action?.kind === 'sign_in' && (
+          <Button href={action.href}>{t('home.action.signIn')}</Button>
+        )}
+        {action?.kind === 'notify' && <Button href={action.href}>{t('home.action.notify')}</Button>}
+        {donate !== undefined && (
+          <form method="post" action={donate.action} target="_top" class="contents">
+            {donate.fields.map(({ name, value }) => (
+              <input type="hidden" name={name} value={value} />
+            ))}
+            <Button type="submit" variant="secondary" size="large" class="cursor-pointer">
+              {t('shell.donate')}
+            </Button>
+          </form>
+        )}
+        {link !== undefined && (
+          <Button
+            href={link.href}
+            variant="quiet"
+            size="large"
+            class={action === null ? 'ps-0' : ''}
+          >
+            {link.label}
+          </Button>
+        )}
+      </div>
+    </div>
+  )}
+  {season !== null && counts && (
+    <div class="hero-clip hero-clip--ring">
+      <div class="hero-rise hero-step-4">
+        <Countdown season={season} state={state} locale={locale} now={now} />
+      </div>
+    </div>
+  )}
+  {picture !== undefined && <HeroPicture image={picture.image} alt={picture.alt} src={src} />}
+</section>
+
+<style>
+  /*
+   * The still wrapper of a part of the hero: it clips what rises inside it (05 §3 "unmasks it, using
+   * transform and clip only", read as a clip that does not animate, docs/slices/P1-06.md conflict 1). Its
+   * padding, taken back by a negative margin, keeps the accents of a capital and the tails of a letter
+   * inside the clip without moving anything.
+   */
+  .hero-clip {
+    overflow: clip;
+    padding-block: 0.2em;
+    margin-block: -0.2em;
+  }
+
+  /* Around the actions and the countdown, room for the focus ring on every side. */
+  .hero-clip--ring {
+    padding: 0.5rem;
+    margin: -0.5rem;
+  }
+
+  /*
+   * The quiet link alone in the row: its text is one line in a hit box of the large button's height, and
+   * the box's room above and below the line is invisible. The wrapper gives that room back in its margins,
+   * so the link's text sits at the hero's gap from the words above and from the countdown or the picture
+   * below, as a filled action does; the box keeps its full height and stays inside the clip, focus ring
+   * included. The wrapper carries the body type, so `1lh` is the link's line.
+   */
+  .hero-clip--lone {
+    margin-block: calc(-0.5rem - (var(--rw-ctl-h-lg) - 1lh) / 2);
+  }
+
+  @keyframes hero-rise {
+    from {
+      transform: translateY(0.5em);
+    }
+  }
+
+  .hero-rise {
+    animation: hero-rise var(--mp-duration-hero) var(--rw-ease-out) both;
+  }
+
+  .hero-step-1 {
+    animation-delay: var(--mp-stagger);
+  }
+
+  .hero-step-2 {
+    animation-delay: calc(2 * var(--mp-stagger));
+  }
+
+  .hero-step-3 {
+    animation-delay: calc(3 * var(--mp-stagger));
+  }
+
+  .hero-step-4 {
+    animation-delay: calc(4 * var(--mp-stagger));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-rise {
+      animation: none;
+    }
+  }
+</style>

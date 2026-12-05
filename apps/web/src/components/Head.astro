@@ -4,9 +4,15 @@
  * description, its own address, its address in each language, and the organisation as structured data.
  *
  * An error page is not a page of the site: it declares no address of its own and asks not to be indexed.
+ *
+ * A page may give its largest picture to preload (the home page's phone poster, docs/slices/P1-06.md
+ * decision 15), with the same candidates, sizes and media query as its picture's phone source, so the
+ * browser fetches that file once and only on a screen that draws it; and an event to describe beside the
+ * organisation (decision 20).
  */
 import { alternates, type Locale } from '@platform/i18n';
 
+import type { EventData } from '../home.ts';
 import { canonicalAddress, jsonForScript, organisationData, pageTitle } from '../seo.ts';
 
 interface Props {
@@ -14,11 +20,15 @@ interface Props {
   description?: string | undefined;
   /** The address of the picture a link preview shows. */
   image?: string | undefined;
+  /** The phone AVIF source of the page's largest picture: its candidates, its sizes and its media query. */
+  preload?: { imagesrcset: string; imagesizes: string; media: string } | undefined;
+  /** An event the page describes. */
+  event?: EventData | undefined;
   /** The page says that the address has no page, or that something failed. */
   error?: boolean | undefined;
 }
 
-const { title, description, image, error = false } = Astro.props;
+const { title, description, image, preload, event, error = false } = Astro.props;
 const { locale, path, requestedLocale, settings } = Astro.locals;
 
 const fullTitle = pageTitle(title, settings.organisation);
@@ -30,10 +40,23 @@ const languages = alternates(new URL(`${settings.origin}${path}`));
 const OPEN_GRAPH_LOCALE: Record<Locale, string> = { en: 'en_GB', ro: 'ro_RO', es: 'es_ES' };
 // Written by jsonForScript, which leaves no character that could end the element or start markup.
 const organisation = jsonForScript(organisationData(settings.organisation, settings.origin));
+// Written the same way; an error page describes no event.
+const eventJson = event === undefined || error ? undefined : jsonForScript(event);
 ---
 
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+{preload && !error && (
+  <link
+    rel="preload"
+    as="image"
+    type="image/avif"
+    imagesrcset={preload.imagesrcset}
+    imagesizes={preload.imagesizes}
+    media={preload.media}
+    fetchpriority="high"
+  />
+)}
 <title>{fullTitle}</title>
 {description && <meta name="description" content={description} />}
 {!error && (
@@ -55,6 +78,12 @@ const organisation = jsonForScript(organisationData(settings.organisation, setti
 <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
 {/* eslint-disable-next-line astro/no-set-html-directive -- data for a search engine, escaped by jsonForScript; a script element takes no other kind of child */}
 <script type="application/ld+json" is:inline set:html={organisation} />
+{eventJson !== undefined && (
+  <>
+    {/* eslint-disable-next-line astro/no-set-html-directive -- data for a search engine, escaped by jsonForScript; a script element takes no other kind of child */}
+    <script type="application/ld+json" is:inline set:html={eventJson} />
+  </>
+)}
 {settings.analytics && (
   <script
     is:inline

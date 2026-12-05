@@ -19,6 +19,7 @@ export const ro: Record<MessageKey, string> = {
   'nav.contact': 'Contact',
   'nav.privacy': 'Confidențialitate',
   'nav.terms': 'Termeni',
+  'nav.calendar': 'Calendarul',
 
   'footer.label': 'Subsol',
   'footer.site': 'Explorează',
@@ -31,6 +32,50 @@ export const ro: Record<MessageKey, string> = {
   'error.server.text':
     'Pagina nu a putut fi afișată. Te rugăm să încerci din nou peste câteva momente.',
   'error.home': 'Pagina principală',
+
+  'home.state.announced.headline': 'Următoarea misiune se apropie',
+  'home.state.announced.sentence':
+    'Datele sunt stabilite. Citește despre ce este misiunea și pregătește-te să te alături echipei.',
+  'home.state.registration_open.headline': 'Înscrierile sunt deschise',
+  'home.state.registration_open.sentence':
+    'Slujește printre copii într-o misiune, alături de o echipă unită. Înscrie-te acum și te ghidăm la fiecare pas.',
+  'home.state.preparation.headline': 'Echipa se pregătește',
+  'home.state.preparation.sentence':
+    'Instruire, reguli și resurse pentru toți participanții. Autentifică-te ca să vezi ce îți trebuie înainte de plecare.',
+  'home.state.in_mission.headline': 'Acum suntem acolo',
+  'home.state.in_mission.sentence':
+    'Echipa este chiar acum alături de copii. Darurile și rugăciunile tale susțin această lucrare.',
+  'home.state.thanks.headline': 'Mulțumim pentru acest sezon',
+  'home.state.thanks.sentence':
+    'Împreună am slujit mulți copii. Mulțumim fiecărui voluntar, fiecărei familii și fiecărui donator.',
+  'home.evergreen.headline': '{organisation}',
+  'home.action.notify': 'Anunță-mă',
+  'home.action.signIn': 'Autentifică-te',
+  'home.countdown.days.one': 'zi',
+  'home.countdown.days.few': 'zile',
+  'home.countdown.days.other': 'de zile',
+  'home.countdown.sentence.one': '{count} zi până la misiune',
+  'home.countdown.sentence.few': '{count} zile până la misiune',
+  'home.countdown.sentence.other': '{count} de zile până la misiune',
+  'home.countdown.hours': 'ore',
+  'home.countdown.minutes': 'minute',
+  'home.countdown.seconds': 'secunde',
+  'home.countdown.startsZone': 'Începe pe {date}, la ora {time} ({zone})',
+  'home.countdown.startsLocal': 'Începe pe {date}, la ora {time}, ora ta',
+  'home.countdown.now': 'Acum suntem acolo',
+  'home.countdown.pause': 'Pauză',
+  'home.countdown.play': 'Pornește',
+  'home.facts.when': 'Când',
+  'home.facts.registrationOpens': 'Înscrierile încep',
+  'home.facts.applyBy': 'Înscrieri până pe',
+  'home.facts.contribution': 'Contribuție',
+  'home.facts.otherRegions': 'Alte regiuni',
+  'home.prepare.heading': 'Pregătește-te',
+  'home.prepare.resources': 'Ghiduri, cântece și materiale pentru zilele de tabără.',
+  'home.prepare.rules': 'Ce cerem fiecărui voluntar și cum te pregătești.',
+  'home.prepare.calendar': 'Zilele de instruire, plecările și toate datele importante.',
+  'home.story.label': 'Povestea noastră',
+  'home.finalCall.line': 'Vrei să faci parte din echipă?',
 
   'forms.required': 'obligatoriu',
   'forms.optional': 'opțional',

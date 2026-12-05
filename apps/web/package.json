@@ -15,6 +15,7 @@
     "@platform/content": "*",
     "@platform/core": "*",
     "@platform/db": "*",
+    "@platform/home": "*",
     "@platform/i18n": "*",
     "@platform/media": "*",
     "@platform/season": "*",

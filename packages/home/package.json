@@ -1,0 +1,30 @@
+{
+  "name": "@platform/home",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./components/*": "./src/components/*",
+    "./compose": "./src/compose.ts",
+    "./countdown": "./src/countdown.ts",
+    "./facts": "./src/facts.ts",
+    "./poster": "./src/poster.ts",
+    "./region": "./src/region.ts",
+    "./type-steps": "./src/type-steps.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json && astro check"
+  },
+  "dependencies": {
+    "@platform/content": "*",
+    "@platform/core": "*",
+    "@platform/i18n": "*",
+    "@platform/season": "*",
+    "@platform/ui": "*",
+    "gsap": "^3.15.1"
+  },
+  "devDependencies": {
+    "astro": "^7.4.13",
+    "vite": "^8.3.8"
+  }
+}

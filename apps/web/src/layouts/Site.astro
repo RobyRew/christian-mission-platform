@@ -2,12 +2,22 @@
 /**
  * The frame of every public page: the head, the skip link, the navigation, the page itself and the footer
  * (docs/slices/P1-05.md). The page declares the light theme, which the design system's tokens need.
+ *
+ * The bar's apply action follows the featured season (docs/slices/P1-06.md, decision 7), read once per
+ * request through `featuredFor`, which the home page shares. A failed reading gives no apply action: the
+ * frame also draws the error page, which must not fail again. The reader of the seasons logs a failure by
+ * its name and code; any other failure is logged here the same way.
  */
 import '../styles/site.css';
 
 import { translator } from '@platform/i18n';
 
-import { SITE_ACTIONS, type SiteActions } from '../site-actions.ts';
+import type { PublicSeason } from '@platform/season/public';
+
+import { failureFields, webDatabase } from '../database.ts';
+import { type EventData, featuredFor } from '../home.ts';
+import { SeasonReadError } from '../season.ts';
+import { siteActions, type SiteActions } from '../site-actions.ts';
 import Head from '../components/Head.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
@@ -17,9 +27,13 @@ import { PAGE_PATHS } from '../routes.ts';
 interface Props {
   /** The page's own title; without it the title is the organisation's name. */
   title?: string;
-  description?: string;
+  description?: string | undefined;
   /** The address of the picture a link preview shows. */
-  image?: string;
+  image?: string | undefined;
+  /** The page's largest picture, preloaded as its phone AVIF source (docs/slices/P1-06.md, decision 15). */
+  preload?: { imagesrcset: string; imagesizes: string; media: string } | undefined;
+  /** An event the page describes, written as structured data beside the organisation (decision 20). */
+  event?: EventData | undefined;
   /** The page says that the address has no page, or that something failed. */
   error?: boolean;
   /**
@@ -36,20 +50,43 @@ interface Props {
     | undefined;
 }
 
-const { title, description, image, error = false, preview = {} } = Astro.props;
+const { title, description, image, preload, event, error = false, preview } = Astro.props;
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
-const shown = preview.navigation ?? navigationOf(new Set(PAGE_PATHS));
-const actions = { ...SITE_ACTIONS, ...preview };
+
+/** The featured season, or `null` when none is featured or its reading failed. */
+async function featuredOrNone(): Promise<PublicSeason | null> {
+  try {
+    return await featuredFor(Astro.locals);
+  } catch (failure) {
+    // A SeasonReadError has been logged by the reader that threw it.
+    if (!(failure instanceof SeasonReadError)) {
+      webDatabase().log.error('frame season failed', failureFields(failure));
+    }
+    return null;
+  }
+}
+
+// A preview page shows the frame it gives, and reads no season.
+const actions: SiteActions =
+  preview === undefined ? siteActions(await featuredOrNone(), settings) : preview;
+const shown = preview?.navigation ?? navigationOf(new Set(PAGE_PATHS));
 // The donate action is the settings' hosted button, or none.
-const donateButtonId = preview.donateButtonId ?? settings.donate?.paypalButtonId;
-const organisation = preview.organisation ?? settings.organisation;
+const donateButtonId = preview?.donateButtonId ?? settings.donate?.paypalButtonId;
+const organisation = preview?.organisation ?? settings.organisation;
 ---
 
 <!doctype html>
 <html lang={locale} data-theme="light">
   <head>
-    <Head title={title} description={description} image={image} error={error} />
+    <Head
+      title={title}
+      description={description}
+      image={image}
+      preload={preload}
+      event={event}
+      error={error}
+    />
   </head>
   <body class="flex min-h-dvh flex-col bg-ground font-sans text-body text-ink antialiased">
     <a

@@ -24,9 +24,10 @@ const BUTTON_LABELS: MessageKey[] = [
 
 /** Keys whose text is the same word in English and in another language. */
 const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', MessageKey[]>> = {
-  ro: ['nav.contact'],
+  // The home page's evergreen headline is the organisation's name in every language (P1-06, decision 25).
+  ro: ['nav.contact', 'home.evergreen.headline'],
   // "No" is the Spanish word too.
-  es: ['forms.no'],
+  es: ['home.evergreen.headline', 'forms.no'],
 };
 
 describe('the languages', () => {

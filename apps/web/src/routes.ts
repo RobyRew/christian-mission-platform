@@ -16,6 +16,8 @@ import { pagePaths } from './navigation.ts';
  * visitor may send, and names it here.
  */
 export const ROUTES: Readonly<Record<string, readonly Method[]>> = {
+  // The home page (docs/slices/P1-06.md).
+  '/': ['GET'],
   '/404': ['GET'],
   '/500': ['GET'],
   '/files/[name]': ['GET'],

@@ -8,8 +8,8 @@ export default defineConfig({
           name: 'unit',
           include: ['{apps,packages,tools}/**/*.test.ts'],
           // A test that needs a database runs under vitest.integration.config.ts. The tests of
-          // packages/forms and packages/content render Astro components and run under those packages'
-          // own settings.
+          // packages/forms, packages/content and packages/home render Astro components and run under those
+          // packages' own settings.
           exclude: [
             '**/node_modules/**',
             '**/dist/**',
@@ -17,6 +17,7 @@ export default defineConfig({
             '**/*.integration.test.ts',
             'packages/forms/**',
             'packages/content/**',
+            'packages/home/**',
           ],
           environment: 'node',
           restoreMocks: true,
@@ -24,6 +25,7 @@ export default defineConfig({
       },
       'packages/forms/vitest.config.ts',
       'packages/content/vitest.config.ts',
+      'packages/home/vitest.config.ts',
     ],
   },
 });

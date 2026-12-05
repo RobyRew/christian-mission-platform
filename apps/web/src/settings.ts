@@ -1,6 +1,6 @@
 /**
  * The settings the public site reads from its environment (docs/slices/P1-05.md, docs/slices/P1-04.md
- * decisions 16 and 17). A missing or malformed one is an error that names the setting and never its value.
+ * decisions 16 and 17, docs/slices/P1-06.md decision 6). A missing or malformed one is an error that names the setting and never its value.
  */
 import { isOrigin, isScriptAddress } from '@platform/core/origin';
 import { type Environment, readSettings, SettingsError } from '@platform/core/settings';
@@ -13,6 +13,12 @@ const POSTGRES_ADDRESS = /^postgres(?:ql)?:\/\//;
 const schema = z
   .object({
     WEB_ORIGIN: z
+      .string()
+      .refine(isOrigin)
+      .transform((value) => new URL(value).origin),
+    // The origin of `app`, the same value `app` reads: the apply action and the sign-in of the home page
+    // lead there (docs/slices/P1-06.md, decision 6).
+    APP_ORIGIN: z
       .string()
       .refine(isOrigin)
       .transform((value) => new URL(value).origin),
@@ -54,6 +60,8 @@ const schema = z
 export interface WebSettings {
   /** The public origin of the site, without a trailing slash. */
   origin: string;
+  /** The public origin of `app`, without a trailing slash: where a visitor applies and signs in. */
+  appOrigin: string;
   /** Whether the site is served over HTTPS. */
   secure: boolean;
   /** The organisation's name. */
@@ -109,6 +117,7 @@ export function loadSettings(env: Environment): WebSettings {
       : undefined;
   return {
     origin: settings.WEB_ORIGIN,
+    appOrigin: settings.APP_ORIGIN,
     secure: settings.WEB_ORIGIN.startsWith('https://'),
     organisation: settings.ORG_NAME,
     indexed: settings.WEB_ROBOTS === 'index',

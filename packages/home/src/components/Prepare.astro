@@ -1,0 +1,47 @@
+---
+/**
+ * Prepare (docs/slices/P1-06.md, decision 17; 05 §5 row 8; P1-04 decision 2): three cards, each a link to
+ * a page of the site, in the order Resources, Rules & preparation, Calendar. A card shows only when its
+ * page exists (`pagePaths`, as P-38 draws the navigation), and the section is not drawn with no card
+ * ("Hidden when empty"). Each card names its page as the navigation does and adds one sentence of its own.
+ */
+import { SECTION_CLASS } from '@platform/content/section';
+import { translator, type Locale, type MessageKey } from '@platform/i18n';
+
+interface Props {
+  locale: Locale;
+  /** The paths of the pages of the site. */
+  pagePaths: readonly string[];
+}
+
+const { locale, pagePaths } = Astro.props;
+const t = translator(locale);
+
+/** The cards of decision 17, in their order. */
+const CARDS: readonly { path: string; name: MessageKey; sentence: MessageKey }[] = [
+  { path: '/resources', name: 'nav.resources', sentence: 'home.prepare.resources' },
+  { path: '/rules', name: 'nav.rules', sentence: 'home.prepare.rules' },
+  { path: '/calendar', name: 'nav.calendar', sentence: 'home.prepare.calendar' },
+];
+
+const cards = CARDS.filter((card) => pagePaths.includes(card.path));
+---
+
+{cards.length > 0 && (
+  <section id="prepare" class:list={[SECTION_CLASS, 'flex flex-col gap-8']}>
+    <h2 class="text-title text-ink">{t('home.prepare.heading')}</h2>
+    <ul class="grid grid-cols-1 gap-4 md:grid-cols-3">
+      {cards.map((card) => (
+        <li class="flex min-w-0">
+          <a
+            href={card.path}
+            class="flex w-full flex-col gap-2 rounded-card bg-panel p-6 text-ink no-underline hover:bg-ground-2"
+          >
+            <span class="text-heading">{t(card.name)}</span>
+            <span class="text-body text-ink-2">{t(card.sentence)}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}

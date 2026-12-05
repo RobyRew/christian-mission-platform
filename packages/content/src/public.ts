@@ -6,6 +6,9 @@
  *
  * Each stored block is parsed on its own: one that no longer passes (the library changed since it was
  * published) is left out and named in `skipped` by its key and type, never by a text, for `web` to log.
+ *
+ * `readPublicImages` is the reading of `media_public` on its own, for a page that shows a picture no block
+ * names: the home page reads the featured season's hero through it (docs/slices/P1-06.md, decision 16).
  */
 import { type VariantFormat } from '@platform/media/variants';
 
@@ -19,6 +22,11 @@ export interface PublicVariant {
   height: number;
   /** The name of the copy in the public store. */
   name: string;
+  /**
+   * The size of the copy's file, as the media worker recorded it (P-73); `null` for a stored variant that
+   * gives none. The home page's phone poster keeps only the copies within its budget by it (decision 15).
+   */
+  bytes: number | null;
 }
 
 /** A published image as `media_public` gives it: the size of its source and its public copies. */
@@ -60,7 +68,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The published copies of a stored `variants` column; one without a public name is not served. */
+/** A stored size of a file: a whole number of bytes, zero or more. */
+function sizeOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+/**
+ * The published copies of a stored `variants` column; one without a public name is not served. A size that
+ * is missing or out of form leaves the copy served, with `bytes` null: a reader that needs the size passes
+ * over such a copy.
+ */
 function publicVariants(value: unknown): PublicVariant[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item: unknown) => {
@@ -75,7 +92,7 @@ function publicVariants(value: unknown): PublicVariant[] {
     ) {
       return [];
     }
-    return [{ format, width, height, name }];
+    return [{ format, width, height, name, bytes: sizeOf(item['bytes']) }];
   });
 }
 
@@ -85,6 +102,40 @@ function imageOf(row: MediaRow): PublicImage | null {
   const variants = publicVariants(row.variants);
   if (variants.length === 0) return null;
   return { id: row.id.toLowerCase(), width: row.width, height: row.height, variants };
+}
+
+/** The form of an asset id as `media_public` answers to it: a UUID, in either case. */
+const ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The published images of the assets `ids`, by id in lower case, as the block library writes the id of a
+ * picture (`pictureSchema`) and as the database writes a UUID. An id that names no published image, no
+ * image at all, or an image without a size or a public copy has no entry. An id out of the UUID form is
+ * passed over before the query, which would otherwise refuse the whole list; with no id left, nothing is
+ * sent.
+ */
+export async function readPublicImages(
+  client: Queryable,
+  ids: readonly string[],
+): Promise<Map<string, PublicImage>> {
+  const wanted = [...new Set(ids.filter((id) => ASSET_ID.test(id)).map((id) => id.toLowerCase()))];
+  const images = new Map<string, PublicImage>();
+  if (wanted.length === 0) return images;
+  const media = await client.query(
+    `select id, kind, width, height, variants from media_public where id = any($1::uuid[])`,
+    [wanted],
+  );
+  const byId = new Map<string, PublicImage>();
+  for (const row of media.rows) {
+    const image = imageOf(row as MediaRow);
+    if (image !== null) byId.set(image.id, image);
+  }
+  // In the order the ids were given, each once.
+  for (const id of wanted) {
+    const image = byId.get(id);
+    if (image !== undefined) images.set(id, image);
+  }
+  return images;
 }
 
 /**
@@ -111,25 +162,9 @@ export async function readPublishedPage(
     else blocks.push(block);
   }
 
-  const images = new Map<string, PublicImage>();
-  const ids = assetsOf(blocks);
-  if (ids.length > 0) {
-    const media = await client.query(
-      `select id, kind, width, height, variants from media_public where id = any($1::uuid[])`,
-      [ids],
-    );
-    const byId = new Map<string, PublicImage>();
-    for (const row of media.rows) {
-      const image = imageOf(row as MediaRow);
-      if (image !== null) byId.set(image.id, image);
-    }
-    // `imageOf` writes the view's id in lower case, as the block library writes the id of a picture
-    // (`pictureSchema`), so an id of the blocks is looked up as it is.
-    for (const id of ids) {
-      const image = byId.get(id);
-      if (image !== undefined) images.set(id, image);
-    }
-  }
+  // The block library writes the id of a picture in lower case (`pictureSchema`), so the images are found
+  // under the ids the blocks hold.
+  const images = await readPublicImages(client, assetsOf(blocks));
 
   return { key, publishedAt: dateOf(publishedAt), blocks, skipped, images };
 }

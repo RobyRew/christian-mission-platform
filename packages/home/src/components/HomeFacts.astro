@@ -1,0 +1,142 @@
+---
+/**
+ * The facts of the home page (docs/slices/P1-06.md, decisions 9 and 10; 05 §5 row 2): one description list,
+ * the season's facts first, then the items of the first `facts` block. Without a block the season's facts
+ * are a section of their own; with neither, nothing is drawn.
+ *
+ * - The season's facts by state (`seasonFacts`): "When", "Registration opens" in `announced`, "Apply by" in
+ *   `registration_open`; a missing day leaves its fact out, never shown as a dash.
+ * - The contribution, in `announced`, `registration_open` and `preparation`: for the region the visitor's
+ *   browser names (`regionFromLanguages`), with a disclosure of every other region; without a detected
+ *   region, every region with its contribution in the regions' order, since a guess would show a wrong
+ *   price as the visitor's. The disclosure is the change of region: no script, no cookie, no parameter.
+ *   The detected region's name is the caption below its contribution, so it does not read as a second
+ *   label; the disclosure's summary is a 44 pt line with the design system's chevron (its `chevronDown`
+ *   path), turned while open, so it reads as a control that opens in place rather than a link.
+ * - The block's items keep their own words; their variables resolve with the visitor's region as the
+ *   `cost` region (the page's `values`). A fact whose label or value is blank is left out.
+ */
+import type { FactsBlock } from '@platform/content/blocks';
+import { SECTION_CLASS } from '@platform/content/section';
+import { resolvedText, type Values } from '@platform/content/values';
+import { translator, type Locale } from '@platform/i18n';
+import type { PublicSeason } from '@platform/season/public';
+
+import type { HomeState } from '../compose.ts';
+import { contributionOf, seasonFacts } from '../facts.ts';
+
+interface Props {
+  block: FactsBlock | null;
+  /** The featured season, when its facts come first in the list. */
+  season: PublicSeason | null;
+  state: HomeState;
+  locale: Locale;
+  /** The visitor's region, detected from the browser's languages, or null. */
+  region: string | null;
+  values: Values | undefined;
+}
+
+const { block, season, state, locale, region, values } = Astro.props;
+const t = translator(locale);
+
+/** The states whose facts carry the contribution (decision 4: dates only in `in_mission`). */
+const CONTRIBUTION_STATES: ReadonlySet<HomeState> = new Set([
+  'announced',
+  'registration_open',
+  'preparation',
+]);
+
+const dated = season === null ? [] : seasonFacts(season, state, locale);
+const contribution =
+  season !== null && CONTRIBUTION_STATES.has(state) ? contributionOf(season, region, locale) : null;
+const hasContribution =
+  contribution !== null && (contribution.detected !== null || contribution.others.length > 0);
+
+const heading =
+  block?.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
+const items = (block?.items ?? [])
+  .map((item) => ({
+    label: resolvedText(item.label, locale, values) ?? '',
+    value: resolvedText(item.value, locale, values) ?? '',
+  }))
+  .filter(({ label, value }) => label !== '' && value !== '');
+
+const drawn = dated.length > 0 || hasContribution || items.length > 0;
+const fact = 'flex min-w-0 flex-col gap-1 border-t border-hair pt-4';
+---
+
+{drawn && (
+  <section
+    id={block?.key ?? 'facts'}
+    class:list={[SECTION_CLASS, 'flex flex-col gap-8']}
+    data-home-facts
+  >
+    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    <dl class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {dated.map(({ label, value }) => (
+        <div class={fact}>
+          <dt class="text-small font-semibold text-ink-2">{label}</dt>
+          <dd class="text-heading text-ink">{value}</dd>
+        </div>
+      ))}
+      {contribution !== null && hasContribution && (
+        <div class={fact}>
+          <dt class="text-small font-semibold text-ink-2">{t('home.facts.contribution')}</dt>
+          {contribution.detected === null ? (
+            <dd>
+              <ul class="flex flex-col gap-2">
+                {contribution.others.map(({ name, value }) => (
+                  <li class="flex flex-col">
+                    <span class="text-small text-ink-2">{name}</span>
+                    <span class="text-heading text-ink">{value}</span>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          ) : (
+            <dd class="flex flex-col gap-2">
+              <span class="flex flex-col gap-1">
+                <span class="text-heading text-ink">{contribution.detected.value}</span>
+                <span class="text-small text-ink-2">{contribution.detected.name}</span>
+              </span>
+              {contribution.others.length > 0 && (
+                <details class="group">
+                  <summary class="inline-flex min-h-target cursor-pointer list-none items-center gap-2 rounded-ctl text-small font-semibold text-ink [&::-webkit-details-marker]:hidden">
+                    {t('home.facts.otherRegions')}
+                    <svg
+                      class="size-4 group-open:rotate-180"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      focusable="false"
+                      aria-hidden="true"
+                    >
+                      <path d="m6 9.5 6 6 6-6"></path>
+                    </svg>
+                  </summary>
+                  <ul class="flex flex-col gap-2 pt-2">
+                    {contribution.others.map(({ name, value }) => (
+                      <li class="flex flex-col">
+                        <span class="text-small text-ink-2">{name}</span>
+                        <span class="text-body text-ink">{value}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </dd>
+          )}
+        </div>
+      )}
+      {items.map(({ label, value }) => (
+        <div class={fact}>
+          <dt class="text-small font-semibold text-ink-2">{label}</dt>
+          <dd class="text-heading text-ink">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  </section>
+)}

@@ -20,6 +20,7 @@ export const en = {
   'nav.contact': 'Contact',
   'nav.privacy': 'Privacy',
   'nav.terms': 'Terms',
+  'nav.calendar': 'Calendar',
 
   'footer.label': 'Footer',
   'footer.site': 'Explore',
@@ -31,6 +32,53 @@ export const en = {
   'error.server.title': 'Something went wrong',
   'error.server.text': 'This page could not be shown. Please try again in a moment.',
   'error.home': 'Home page',
+
+  // The home page (docs/slices/P1-06.md, decision 25). The defaults of each public state hold no year, date,
+  // place or price (SEA-04): a season's own words carry those. A key ending in `.one`, `.few` or `.other`
+  // is a plural form, chosen by `plural`.
+  'home.state.announced.headline': 'The next mission is on its way',
+  'home.state.announced.sentence':
+    'The dates are set. Read what the mission is about and get ready to join the team.',
+  'home.state.registration_open.headline': 'Applications are open',
+  'home.state.registration_open.sentence':
+    'Serve children on a mission with a team that works together. Apply now and we will guide you through each step.',
+  'home.state.preparation.headline': 'The team is getting ready',
+  'home.state.preparation.sentence':
+    'Training, rules and resources for everyone taking part. Sign in to see what you need before we leave.',
+  'home.state.in_mission.headline': 'We are there now',
+  'home.state.in_mission.sentence':
+    'The team is with the children right now. Your gifts and your prayers carry this work.',
+  'home.state.thanks.headline': 'Thank you for this season',
+  'home.state.thanks.sentence':
+    'Together we served many children. Thank you to every volunteer, family and giver who made it possible.',
+  'home.evergreen.headline': '{organisation}',
+  'home.action.notify': 'Get notified',
+  'home.action.signIn': 'Sign in',
+  'home.countdown.days.one': 'day',
+  'home.countdown.days.few': 'days',
+  'home.countdown.days.other': 'days',
+  'home.countdown.sentence.one': '{count} day until the mission',
+  'home.countdown.sentence.few': '{count} days until the mission',
+  'home.countdown.sentence.other': '{count} days until the mission',
+  'home.countdown.hours': 'hours',
+  'home.countdown.minutes': 'minutes',
+  'home.countdown.seconds': 'seconds',
+  'home.countdown.startsZone': 'Starts {date} at {time} ({zone})',
+  'home.countdown.startsLocal': 'Starts {date} at {time}, your time',
+  'home.countdown.now': 'We are there now',
+  'home.countdown.pause': 'Pause',
+  'home.countdown.play': 'Play',
+  'home.facts.when': 'When',
+  'home.facts.registrationOpens': 'Registration opens',
+  'home.facts.applyBy': 'Apply by',
+  'home.facts.contribution': 'Contribution',
+  'home.facts.otherRegions': 'Other regions',
+  'home.prepare.heading': 'Get ready',
+  'home.prepare.resources': 'Guides, songs and materials for the camp days.',
+  'home.prepare.rules': 'What we ask of each volunteer, and how to prepare.',
+  'home.prepare.calendar': 'Training days, departures and every key date.',
+  'home.story.label': 'Our story',
+  'home.finalCall.line': 'Ready to join the team?',
 
   // The form engine (docs/slices/P1-11.md): the words around a question, and one message for each code an
   // answer is refused with. A hole is filled from the question's settings, never from the answer.

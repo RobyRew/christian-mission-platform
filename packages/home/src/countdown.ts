@@ -1,0 +1,97 @@
+/**
+ * The countdown's figures and lines (docs/slices/P1-06.md, decision 8; SEA-09), shared by the server, which
+ * draws them, and the client script, which ticks them. The remaining time counts to one instant, so it is
+ * the same in every zone; only the start line names a zone.
+ */
+import { remaining } from '@platform/core/season/time';
+import { plural, translate, type Locale } from '@platform/i18n';
+
+export interface CountdownView {
+  days: string;
+  /** Padded to two digits, as are `minutes` and `seconds`. */
+  hours: string;
+  minutes: string;
+  seconds: string;
+  /** The width of the day box in digits: three, or the day count's own digits above 999. */
+  dayDigits: number;
+  /** For screen readers: `home.countdown.sentence.<plural>` with the day count. */
+  sentence: string;
+}
+
+/** The digits the day box holds before it widens (decision 8). */
+const DAY_BOX_DIGITS = 3;
+
+function padded(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+/**
+ * The time from `now` to `startsAt` as the countdown draws it, or null at or past the instant (then the
+ * in-mission line takes the figures' place).
+ */
+export function countdownView(startsAt: Date, now: Date, locale: Locale): CountdownView | null {
+  const left = remaining(startsAt, now);
+  if (left === null) return null;
+  const days = String(left.days);
+  return {
+    days,
+    hours: padded(left.hours),
+    minutes: padded(left.minutes),
+    seconds: padded(left.seconds),
+    dayDigits: Math.max(DAY_BOX_DIGITS, days.length),
+    sentence: translate(locale, plural(locale, 'home.countdown.sentence', left.days), {
+      count: days,
+    }),
+  };
+}
+
+/** The date and the time of `startsAt` in `locale`, in `timeZone`, or in the runtime's zone without one. */
+function dateAndTime(
+  startsAt: Date,
+  locale: Locale,
+  timeZone: string | undefined,
+): { date: string; time: string } {
+  const zone = timeZone === undefined ? {} : { timeZone };
+  return {
+    date: new Intl.DateTimeFormat(locale, { dateStyle: 'long', ...zone }).format(startsAt),
+    time: new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', ...zone }).format(
+      startsAt,
+    ),
+  };
+}
+
+/** The offset of `timeZone` at `at` as `Intl` names it in `locale` (`GMT+3`). */
+function zoneName(at: Date, timeZone: string, locale: Locale): string {
+  const parts = new Intl.DateTimeFormat(locale, {
+    timeZone,
+    timeZoneName: 'shortOffset',
+  }).formatToParts(at);
+  return parts.find((part) => part.type === 'timeZoneName')?.value ?? timeZone;
+}
+
+/**
+ * The start line the server draws: the start in the season's zone, with that zone named
+ * (`home.countdown.startsZone`). The start instant already holds the hour, 10:00 when the season names none
+ * (A-16).
+ */
+export function startLine(startsAt: Date, timeZone: string, locale: Locale): string {
+  return translate(locale, 'home.countdown.startsZone', {
+    ...dateAndTime(startsAt, locale, timeZone),
+    zone: zoneName(startsAt, timeZone, locale),
+  });
+}
+
+/**
+ * The start line the client script writes: `template` (`home.countdown.startsLocal`, which the server puts
+ * in a data attribute) with the date and the time of `startsAt` in the visitor's zone, or in `timeZone`
+ * when one is given. A hole other than `{date}` and `{time}` is left as written.
+ */
+export function localStartLine(
+  startsAt: Date,
+  template: string,
+  locale: Locale,
+  timeZone?: string,
+): string {
+  const values: Readonly<Record<string, string>> = dateAndTime(startsAt, locale, timeZone);
+  return template.replace(/\{(\w+)\}/g, (hole, name: string) => values[name] ?? hole);
+}

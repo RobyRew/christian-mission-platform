@@ -150,8 +150,9 @@ test.describe('a deployment that is indexed and counts its visits', () => {
     expect(sitemap.headers()['content-type']).toBe('application/xml; charset=utf-8');
     const written = await sitemap.text();
     expect(written.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
-    // No public page exists yet: the preview and the error pages are not pages of the site.
-    expect(written).not.toContain('<loc>');
+    // The home page is the site's one public page (docs/slices/P1-06.md, ruling 14): its address is the
+    // only one listed, and the preview and the error pages, which are not pages of the site, are absent.
+    expect(written.match(/<loc>[^<]*<\/loc>/g)).toEqual([`<loc>${WEB_LIVE_ORIGIN}/</loc>`]);
     expect(written).not.toContain('preview');
   });
 

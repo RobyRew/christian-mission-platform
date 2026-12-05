@@ -1,7 +1,11 @@
 ---
 /**
  * How it works (docs/plan/05-design.md §5, row 5): the steps as an ordered list, each its label and its
- * text. The list's own numbering is shown, so a screen reader and the eye count the same steps. A step
+ * text. The numbers start on the page's gutter, the edge the heading starts on, and the labels and texts
+ * share a second column (docs/slices/P1-06.md, ruling 25): the list is a grid of two columns, each step a
+ * subgrid of it, so a wider number ("10.") moves every label alike. The number is drawn as the step's own
+ * text, so a screen reader and the eye count the same steps; with no marker of its own the list keeps
+ * `role="list"`, which WebKit drops from a list drawn without markers. A step
  * whose label is blank is left out, and a block left with no step is not drawn. A text with a variable
  * that has no value in `values` counts as blank: a step loses its label or its text (docs/slices/P1-01.md,
  * decision 13).
@@ -33,11 +37,17 @@ const steps = block.items
 {steps.length > 0 && (
   <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
     {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
-    <ol class="flex max-w-measure list-decimal flex-col gap-6 ps-6 marker:font-semibold marker:text-ink-2">
-      {steps.map(({ label, text }) => (
-        <li class="ps-2">
-          <p class="text-body font-semibold text-ink">{label}</p>
-          {text !== '' && <p class="mt-1 text-body text-ink-2">{text}</p>}
+    <ol
+      role="list"
+      class="grid max-w-measure list-none grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-6 ps-0"
+    >
+      {steps.map(({ label, text }, index) => (
+        <li class="col-span-2 grid grid-cols-subgrid">
+          <span class="text-body font-semibold text-ink-2 tabular-nums">{`${String(index + 1)}.`}</span>
+          <div>
+            <p class="text-body font-semibold text-ink">{label}</p>
+            {text !== '' && <p class="mt-1 text-body text-ink-2">{text}</p>}
+          </div>
         </li>
       ))}
     </ol>

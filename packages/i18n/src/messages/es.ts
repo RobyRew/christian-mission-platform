@@ -19,6 +19,7 @@ export const es: Record<MessageKey, string> = {
   'nav.contact': 'Contacto',
   'nav.privacy': 'Privacidad',
   'nav.terms': 'Condiciones',
+  'nav.calendar': 'Calendario',
 
   'footer.label': 'Pie de página',
   'footer.site': 'Explorar',
@@ -31,6 +32,50 @@ export const es: Record<MessageKey, string> = {
   'error.server.text':
     'No se ha podido mostrar la página. Inténtalo de nuevo dentro de un momento.',
   'error.home': 'Página principal',
+
+  'home.state.announced.headline': 'La próxima misión está en camino',
+  'home.state.announced.sentence':
+    'Las fechas ya están fijadas. Lee de qué trata la misión y prepárate para unirte al equipo.',
+  'home.state.registration_open.headline': 'Las inscripciones están abiertas',
+  'home.state.registration_open.sentence':
+    'Sirve a los niños en una misión con un equipo unido. Inscríbete ahora y te guiaremos en cada paso.',
+  'home.state.preparation.headline': 'El equipo se está preparando',
+  'home.state.preparation.sentence':
+    'Formación, normas y recursos para quienes participan. Inicia sesión para ver lo que necesitas antes de partir.',
+  'home.state.in_mission.headline': 'Ya estamos allí',
+  'home.state.in_mission.sentence':
+    'El equipo está ahora mismo con los niños. Tus donativos y tus oraciones sostienen esta obra.',
+  'home.state.thanks.headline': 'Gracias por esta temporada',
+  'home.state.thanks.sentence':
+    'Juntos servimos a muchos niños. Gracias a cada voluntario, familia y donante que lo hizo posible.',
+  'home.evergreen.headline': '{organisation}',
+  'home.action.notify': 'Avísame',
+  'home.action.signIn': 'Iniciar sesión',
+  'home.countdown.days.one': 'día',
+  'home.countdown.days.few': 'días',
+  'home.countdown.days.other': 'días',
+  'home.countdown.sentence.one': 'Falta {count} día para la misión',
+  'home.countdown.sentence.few': 'Faltan {count} días para la misión',
+  'home.countdown.sentence.other': 'Faltan {count} días para la misión',
+  'home.countdown.hours': 'horas',
+  'home.countdown.minutes': 'minutos',
+  'home.countdown.seconds': 'segundos',
+  'home.countdown.startsZone': 'Empieza el {date} a las {time} ({zone})',
+  'home.countdown.startsLocal': 'Empieza el {date} a las {time}, en tu hora local',
+  'home.countdown.now': 'Ya estamos allí',
+  'home.countdown.pause': 'Pausar',
+  'home.countdown.play': 'Reanudar',
+  'home.facts.when': 'Cuándo',
+  'home.facts.registrationOpens': 'Abren las inscripciones',
+  'home.facts.applyBy': 'Inscripción hasta',
+  'home.facts.contribution': 'Aportación',
+  'home.facts.otherRegions': 'Otras regiones',
+  'home.prepare.heading': 'Prepárate',
+  'home.prepare.resources': 'Guías, canciones y materiales para los días de campamento.',
+  'home.prepare.rules': 'Lo que pedimos a cada voluntario y cómo prepararte.',
+  'home.prepare.calendar': 'Días de formación, salidas y todas las fechas clave.',
+  'home.story.label': 'Nuestra historia',
+  'home.finalCall.line': '¿Quieres formar parte del equipo?',
 
   'forms.required': 'obligatorio',
   'forms.optional': 'opcional',

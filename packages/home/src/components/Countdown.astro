@@ -1,0 +1,227 @@
+---
+/**
+ * The countdown of the hero (docs/slices/P1-06.md, decision 8; SEA-09; 05 §5 "Countdown").
+ *
+ * In `announced`, `registration_open` and `preparation`, with a start instant, the server draws the time
+ * left from `countdownView`: the days as the large figure, the hours, minutes and seconds small, each unit
+ * in a box as wide as the most digits it holds (`tabular-nums`, a width in `ch`), so the script's first
+ * tick changes digits and never widths. The drawn figures are hidden from screen readers, which read one
+ * sentence instead ("100 days until the mission") in an element without `aria-live`: nothing is announced
+ * on a tick. Beneath, the start in the season's zone with the zone named (`startLine`), in a line that
+ * keeps the height of two lines, so the script's rewrite in the visitor's zone moves nothing below it.
+ *
+ * Past the instant while the season is not yet `in_mission` (the worker moves it within minutes), the
+ * in-mission line is drawn in place of the figures. In `in_mission` the countdown draws nothing: the hero's
+ * headline says those words (ruling 20). The words the script needs (the plural forms, the local start
+ * line, the in-mission line) travel in data attributes, so no text of them is on the page before it is
+ * shown.
+ *
+ * The pause control (05 §11, WCAG 2.2.2) is an icon button of 44 pt, the line glyph of pause or play drawn
+ * at the design system's stroke, named by `home.countdown.pause` / `.play`. It starts invisible and keeps its
+ * room (ruling 9): the script shows it, since without the script nothing ticks and there is nothing to
+ * pause. It sits after the seconds, one space token after them, centred on the digits' line (ruling 21):
+ * the seconds and the control are a pair that never wraps, in a row of the hours, the minutes and that pair
+ * which wraps only where it must. Where the figures do not fit one line (a 320 px phone) the days stand
+ * above that row; where the hours, minutes and seconds do not fit one line either (the text at 200%), the
+ * pair goes under the hours and minutes, the control still after the seconds and inside the screen.
+ * The control is outside the figures hidden from screen readers. Neither glyph is in the design system's
+ * icon set, so both are drawn here in its 24-unit box and stroke.
+ *
+ * The in-mission line is drawn as the countdown's state, in the start line's ink at the body size, and is a
+ * paragraph: it is not a heading of the page.
+ */
+import { plural, translator, type Locale } from '@platform/i18n';
+import type { PublicSeason } from '@platform/season/public';
+
+import type { HomeState } from '../compose.ts';
+import { countdownView, startLine } from '../countdown.ts';
+import { stepFor } from '../type-steps.ts';
+
+interface Props {
+  season: PublicSeason;
+  state: HomeState;
+  locale: Locale;
+  /** The moment of the request: the server's figures count from it. */
+  now: Date;
+}
+
+const { season, state, locale, now } = Astro.props;
+const t = translator(locale);
+
+/** The states whose hero counts down (decision 4). */
+const COUNTING: ReadonlySet<HomeState> = new Set(['announced', 'registration_open', 'preparation']);
+
+const startsAt = season.startsAt;
+const counting = COUNTING.has(state) && startsAt !== null;
+const view = counting ? countdownView(startsAt, now, locale) : null;
+// The in-mission line: in a counting state asked for at or past the instant, before the worker moves the
+// season to `in_mission`.
+const nowLine = counting && view === null;
+
+/**
+ * The text of each plural form of `base` in the page's language, for the script, which picks one by
+ * `Intl.PluralRules` as `plural` does (a form without a key of its own falls to `.other`).
+ */
+function formsOf(base: 'home.countdown.days' | 'home.countdown.sentence'): {
+  one: string;
+  few: string;
+  other: string;
+} {
+  return { one: t(`${base}.one`), few: t(`${base}.few`), other: t(`${base}.other`) };
+}
+
+const dayForms = formsOf('home.countdown.days');
+const sentenceForms = formsOf('home.countdown.sentence');
+const dayLabel = view === null ? '' : t(plural(locale, 'home.countdown.days', Number(view.days)));
+
+/** A unit's box: as wide as its most digits, in `ch`. Written out, so the style sheet finds each class. */
+const DAY_BOX: Readonly<Record<number, string>> = {
+  3: 'min-w-[3ch]',
+  4: 'min-w-[4ch]',
+  5: 'min-w-[5ch]',
+};
+const dayBox = view === null ? '' : (DAY_BOX[view.dayDigits] ?? 'min-w-[6ch]');
+// The day figure is a size below the headline from 48 rem (decision 21.6), and a step down past three
+// digits (decision 13).
+const dayFigure =
+  view === null || stepFor(view.days, 'dayFigure') === 'display'
+    ? 'text-display md:text-title'
+    : 'text-title';
+
+/** The hours and minutes, each as [its name, its digits, its label]. */
+const hoursAndMinutes =
+  view === null
+    ? []
+    : ([
+        ['hours', view.hours, t('home.countdown.hours')],
+        ['minutes', view.minutes, t('home.countdown.minutes')],
+      ] as const);
+/** The seconds, drawn beside the pause control. */
+const seconds =
+  view === null ? null : (['seconds', view.seconds, t('home.countdown.seconds')] as const);
+---
+
+{view !== null && startsAt !== null && (
+  <div
+    class="flex flex-col gap-3"
+    data-countdown
+    data-starts-at={startsAt.toISOString()}
+    data-locale={locale}
+    data-template-local={t('home.countdown.startsLocal')}
+    data-now-line={t('home.countdown.now')}
+    data-days-one={dayForms.one}
+    data-days-few={dayForms.few}
+    data-days-other={dayForms.other}
+    data-sentence-one={sentenceForms.one}
+    data-sentence-few={sentenceForms.few}
+    data-sentence-other={sentenceForms.other}
+    data-pause={t('home.countdown.pause')}
+    data-play={t('home.countdown.play')}
+  >
+    <p class="sr-only" data-countdown-sentence>
+      {view.sentence}
+    </p>
+    <p class="hidden text-body text-ink-2" data-countdown-now></p>
+    <div class="flex flex-wrap items-end gap-x-4 gap-y-3 text-ink tabular-nums" data-countdown-row>
+      <span class="flex flex-col gap-1" aria-hidden="true">
+        <span class:list={['flex', dayBox, dayFigure, 'leading-none']} data-unit="days">
+          {Array.from(view.days).map((digit) => (
+            <span class="relative block overflow-clip">
+              <span class="block" data-digit>
+                {digit}
+              </span>
+            </span>
+          ))}
+        </span>
+        <span class="text-small text-ink-2" data-days-label>
+          {dayLabel}
+        </span>
+      </span>
+      <span class="flex flex-wrap items-end gap-x-4 gap-y-3">
+        {hoursAndMinutes.map(([unit, value, label]) => (
+          <span class="flex flex-col gap-1" aria-hidden="true">
+            <span class="flex min-w-[2ch] text-heading leading-none" data-unit={unit}>
+              {Array.from(value).map((digit) => (
+                <span class="relative block overflow-clip">
+                  <span class="block" data-digit>
+                    {digit}
+                  </span>
+                </span>
+              ))}
+            </span>
+            <span class="text-small text-ink-2">{label}</span>
+          </span>
+        ))}
+        <span class="flex items-end gap-x-4">
+          {seconds !== null && (
+            <span class="flex flex-col gap-1" aria-hidden="true">
+              <span class="flex min-w-[2ch] text-heading leading-none" data-unit={seconds[0]}>
+                {Array.from(seconds[1]).map((digit) => (
+                  <span class="relative block overflow-clip">
+                    <span class="block" data-digit>
+                      {digit}
+                    </span>
+                  </span>
+                ))}
+              </span>
+              <span class="text-small text-ink-2">{seconds[2]}</span>
+            </span>
+          )}
+          {/* A column as a unit's: a box of the digits' line, the control centred on it, then a label's line. */}
+          <span class="flex flex-col gap-1">
+            <span class="flex h-[1em] items-center text-heading leading-none">
+              <button
+                type="button"
+                class="invisible inline-flex size-target flex-none cursor-pointer items-center justify-center rounded-full border border-hair text-ink hover:bg-fill"
+                aria-label={t('home.countdown.pause')}
+                data-countdown-pause
+              >
+                <span data-icon="pause">
+                  <svg
+                    class="block size-4.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    focusable="false"
+                    aria-hidden="true"
+                  >
+                    <path d="M9 6v12M15 6v12"></path>
+                  </svg>
+                </span>
+                <span hidden data-icon="play">
+                  <svg
+                    class="block size-4.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    focusable="false"
+                    aria-hidden="true"
+                  >
+                    <path d="M8 5.5v13l10.5-6.5z"></path>
+                  </svg>
+                </span>
+              </button>
+            </span>
+            <span class="block h-[1lh] text-small"></span>
+          </span>
+        </span>
+      </span>
+    </div>
+    <p class="min-h-[2lh] text-small text-ink-2" data-start-line>
+      {startLine(startsAt, season.timeZone, locale)}
+    </p>
+  </div>
+)}
+{nowLine && <p class="text-body text-ink-2">{t('home.countdown.now')}</p>}
+
+<script>
+  import { startCountdowns } from '../client/countdown.ts';
+
+  startCountdowns();
+</script>

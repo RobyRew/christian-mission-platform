@@ -3,7 +3,11 @@ import { describe, expect, test } from 'vitest';
 
 import { loadSettings } from '../src/settings.ts';
 
-const NEEDED = { WEB_ORIGIN: 'https://example.org', ORG_NAME: 'Harvest Road Mission' };
+const NEEDED = {
+  WEB_ORIGIN: 'https://example.org',
+  APP_ORIGIN: 'https://app.example.org',
+  ORG_NAME: 'Harvest Road Mission',
+};
 
 function invalid(env: Record<string, string | undefined>): readonly string[] {
   try {

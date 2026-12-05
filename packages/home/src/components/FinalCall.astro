@@ -1,0 +1,50 @@
+---
+/**
+ * The final call of the home page (docs/slices/P1-06.md, decision 18; 05 §5 row 11; PUB-01 "repeated at
+ * the end"). With the editor's `call_to_action` block it is P1-04's component, which leaves out an action
+ * that leads nowhere. Without one (the composition's default call in `registration_open`, when no apply
+ * call is the last block drawn) it is the line `home.finalCall.line` and the apply action.
+ *
+ * The apply action here carries no `data-apply-anchor`: only the hero's does, so the bar's pill comes back
+ * once the hero's action has left the screen (P1-05).
+ */
+import type { CallToActionBlock } from '@platform/content/blocks';
+import CallToAction from '@platform/content/components/CallToAction.astro';
+import { SECTION_CLASS } from '@platform/content/section';
+import type { Values } from '@platform/content/values';
+import { translator, type Locale } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+interface Props {
+  /** The editor's call, or null for the default apply call. */
+  block: CallToActionBlock | null;
+  locale: Locale;
+  values: Values | undefined;
+  /** Where the apply action leads, while registration is open. */
+  apply?: string | undefined;
+  /** The id of the organisation's hosted donate button, when the site has a donate action. */
+  donateButtonId?: string | undefined;
+}
+
+const { block, locale, values, apply, donateButtonId } = Astro.props;
+const t = translator(locale);
+---
+
+{block !== null ? (
+  <CallToAction
+    block={block}
+    locale={locale}
+    values={values}
+    apply={apply}
+    donateButtonId={donateButtonId}
+    class={SECTION_CLASS}
+  />
+) : (
+  apply !== undefined &&
+  apply !== '' && (
+    <section id="final-call" class:list={[SECTION_CLASS, 'flex flex-col items-start gap-8']}>
+      <h2 class="max-w-measure text-title text-ink">{t('home.finalCall.line')}</h2>
+      <Button href={apply}>{t('shell.apply')}</Button>
+    </section>
+  )
+)}

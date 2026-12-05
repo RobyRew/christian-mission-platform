@@ -82,6 +82,26 @@ jobs:
     name: Browser tests (WebKit, Chromium)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # The mark the bootstrap writes on the database, which the seed reads (docs/slices/P0-03b.md).
+      PLATFORM_DB_ENVIRONMENT: ci
+    # The home page's instance of the site reads a database of its own, which the home fixture creates,
+    # migrates and seeds on this server (docs/slices/P1-06.md, "Shared files"). The same service as the
+    # check job's.
+    services:
+      postgres:
+        image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+        env:
+          # The password of the service's superuser, for the length of the job. Nothing outside the job
+          # reaches this server.
+          POSTGRES_PASSWORD: ci-superuser
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,7 +116,34 @@ jobs:
         run: npx playwright install --with-deps webkit chromium
         working-directory: tests/e2e
       - run: npm run build
+      # The roles' password, made for this job and masked in the log. It is a step's output, read by the
+      # two steps that need the database's addresses, which each set them as their own settings: a later
+      # step, such as the upload of the report, holds none of them (docs/slices/P1-06.md, ruling 2).
+      - name: A password for the database's roles
+        id: database
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::${password}"
+          echo "password=${password}" >> "$GITHUB_OUTPUT"
+      # The roles the home fixture's database is owned and read by.
+      - name: Roles and database
+        env:
+          DATABASE_ADMIN_URL: postgres://postgres:ci-superuser@127.0.0.1:5432/postgres
+          DATABASE_MIGRATOR_URL: postgres://migrator:${{ steps.database.outputs.password }}@127.0.0.1:5432/platform
+          DATABASE_WEB_URL: postgres://web_ro:${{ steps.database.outputs.password }}@127.0.0.1:5432/platform
+          DATABASE_APP_URL: postgres://app_rw:${{ steps.database.outputs.password }}@127.0.0.1:5432/platform
+          DATABASE_WORKER_URL: postgres://worker_rw:${{ steps.database.outputs.password }}@127.0.0.1:5432/platform
+          DATABASE_BACKUP_URL: postgres://backup_ro:${{ steps.database.outputs.password }}@127.0.0.1:5432/platform
+        run: npm run db:bootstrap
+      # The home fixture reads the superuser's, the owner's and the public site's addresses; every server
+      # the runner starts is given none but the fifth instance of the site (tests/e2e/playwright.config.ts).
+      # The other specs run first with parallel workers, then the home page's with one, WebKit then
+      # Chromium (the e2e workspace's `test:ci`).
       - name: Run the browser tests in both browsers
+        env:
+          DATABASE_ADMIN_URL: postgres://postgres:ci-superuser@127.0.0.1:5432/postgres
+          DATABASE_MIGRATOR_URL: postgres://migrator:${{ steps.database.outputs.password }}@127.0.0.1:5432/platform
+          DATABASE_WEB_URL: postgres://web_ro:${{ steps.database.outputs.password }}@127.0.0.1:5432/platform
         run: npm run test:ci --workspace @platform/e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

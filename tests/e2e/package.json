@@ -4,16 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "playwright test --project=webkit-phone",
-    "test:ci": "playwright test",
+    "test": "playwright test --project=webkit-phone --grep-invert @home && playwright test --project=webkit-phone --grep @home --workers=1",
+    "test:ci": "PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/others playwright test --grep-invert @home && PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/home-webkit playwright test --project=webkit-phone --grep @home --workers=1 && PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/home-chromium playwright test --project=chromium-phone --grep @home --workers=1",
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json",
-    "screenshots": "node tools/screenshots.ts"
+    "screenshots": "node tools/screenshots.ts",
+    "home-shots": "node tools/home-shots.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@platform/content": "*",
     "@platform/core": "*",
+    "@platform/db": "*",
     "@platform/media": "*",
     "@playwright/test": "^1.65.1",
-    "@robyrew/astro-logto": "github:RobyRew/astro-logto#v0.2.0"
+    "@robyrew/astro-logto": "github:RobyRew/astro-logto#v0.2.0",
+    "sharp": "^0.35.5"
   }
 }

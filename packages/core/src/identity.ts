@@ -25,6 +25,26 @@ export const LEGAL_PATHS = {
   privacy: '/privacy',
 } as const;
 
+/**
+ * The form of a season's slug, as migration 0004_base_tables.sql checks it and `@platform/season` reads
+ * it: lower-case words of letters and digits joined by `-`, at most 60 characters.
+ */
+const SEASON_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SEASON_SLUG_MAX = 60;
+
+/**
+ * The path of `app` where a visitor applies to the season `slug` (docs/slices/P1-06.md, decision 6):
+ * `/apply/<slug>`. Seasons overlap, so the path names the season; a slug does not change once a season has
+ * left draft. A slug out of that form is refused with a `RangeError` that does not quote it, so no text of
+ * a request or a row becomes part of an address.
+ */
+export function applyPath(slug: string): string {
+  if (slug.length > SEASON_SLUG_MAX || !SEASON_SLUG.test(slug)) {
+    throw new RangeError('A season slug is out of form');
+  }
+  return `/apply/${slug}`;
+}
+
 /** Joins an origin such as `https://app.example.org` and a path that starts with `/`. */
 export function urlAt(origin: string, path: string): string {
   return new URL(path, origin).href;

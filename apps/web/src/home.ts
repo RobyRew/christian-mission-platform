@@ -1,0 +1,162 @@
+/**
+ * What the home page reads beside its blocks (docs/slices/P1-06.md, decisions 7, 16 and 20): the featured
+ * season once per request, shared with the frame; the published images of the season's hero, on the pool of
+ * `database.ts` that the readers of the pages and the seasons share; and what a search engine and a link
+ * preview read of the season.
+ */
+import { type PublicImage, readPublicImages } from '@platform/content/public';
+import type { Locale } from '@platform/i18n';
+import { type Logger } from '@platform/core/log';
+import type { PublicSeason } from '@platform/season/public';
+
+import { codeOf, failureFields, type PoolSource, webDatabase } from './database.ts';
+import { featuredSeason } from './season.ts';
+
+/** The readings of this module, as a failure names them. */
+export type HomeReading = 'season_images';
+
+/**
+ * A reading of the home page that failed (P-185): the reading and the code of the failure, and nothing
+ * else. The driver's error is not its `cause`: the framework logs a thrown error with its stack, message and
+ * cause, and the driver's can name the database's host, port, user or a statement.
+ */
+export class HomeReadError extends Error {
+  override readonly name = 'HomeReadError';
+  readonly reading: HomeReading;
+  /** A SQLSTATE from the server, a code of the system such as `ECONNREFUSED`, or `null`. */
+  readonly code: string | null;
+
+  constructor(reading: HomeReading, code: string | null) {
+    super(`home reading ${reading} failed (${code ?? 'no code'})`);
+    this.reading = reading;
+    this.code = code;
+  }
+}
+
+/**
+ * The featured season of this request: read at the first call, and the same promise at every later one,
+ * so the page and the frame read it once (decision 7). `read` is the process's reading (`featuredSeason` of
+ * season.ts) unless a test gives its own.
+ *
+ * A failed reading is logged by the reader, by its name and code, and the promise rejects with its
+ * `SeasonReadError`: a page that awaits it answers with the error page, and the frame, which catches it,
+ * shows no apply action. A handler is attached here so a rejection that only one of them awaits later is
+ * never reported by the process as unhandled.
+ */
+export function featuredFor(
+  locals: Pick<App.Locals, 'featured'>,
+  read: () => Promise<PublicSeason | null> = featuredSeason,
+): Promise<PublicSeason | null> {
+  if (locals.featured === undefined) {
+    const reading = read();
+    void reading.catch(() => undefined);
+    locals.featured = reading;
+  }
+  return locals.featured;
+}
+
+/** Reads the images of the home page that no block names. */
+export interface HomeReader {
+  /**
+   * The published images of the season's hero, by asset id; none without a season, without a hero picture
+   * or without a database. A database error is logged and a `HomeReadError` is thrown, for the page to
+   * answer with the error page.
+   */
+  seasonImages(season: PublicSeason | null): Promise<Map<string, PublicImage>>;
+}
+
+/**
+ * A reader on the pool `poolOf` hands out, or one that finds no image without it. The page's reader is made
+ * on the process's shared pool (`seasonImages`), never on a pool of its own (ruling 13).
+ */
+function readerOn(poolOf: PoolSource | undefined, log: Logger): HomeReader {
+  return {
+    async seasonImages(season) {
+      const hero = season?.hero ?? null;
+      if (poolOf === undefined || hero === null) return new Map();
+      try {
+        return await readPublicImages(poolOf(), [hero.asset]);
+      } catch (error) {
+        log.error('home read failed', { reading: 'season_images', ...failureFields(error) });
+        throw new HomeReadError('season_images', codeOf(error));
+      }
+    },
+  };
+}
+
+let shared: HomeReader | undefined;
+
+/**
+ * The published images of the featured season's hero, read with the settings of this process on the pool
+ * the other readers share; none without `DATABASE_WEB_URL`.
+ */
+export function seasonImages(season: PublicSeason | null): Promise<Map<string, PublicImage>> {
+  if (shared === undefined) {
+    const database = webDatabase();
+    shared = readerOn(database.pool, database.log);
+  }
+  return shared.seasonImages(season);
+}
+
+/** The width of the copy a link preview shows (decision 20). */
+export const SHARE_IMAGE_WIDTH = 1290;
+
+/**
+ * The address of the picture a link preview shows: the 1290 pixels wide WebP copy of `image` on the site's
+ * origin, or `undefined` when the image has no such copy or there is no image.
+ */
+export function shareImageOf(image: PublicImage | undefined, origin: string): string | undefined {
+  const copy = image?.variants.find(
+    (variant) => variant.format === 'webp' && variant.width === SHARE_IMAGE_WIDTH,
+  );
+  return copy === undefined ? undefined : `${origin}/files/${copy.name}`;
+}
+
+/** The organisation that holds an event, as schema.org writes one. */
+interface Organizer {
+  '@type': 'Organization';
+  name: string;
+  url: string;
+}
+
+/** A season as schema.org describes an event (decision 20). */
+export interface EventData {
+  '@context': 'https://schema.org';
+  '@type': 'Event';
+  name: string;
+  /** The start instant, as ISO 8601 with its offset. */
+  startDate: string;
+  /** The end day, `YYYY-MM-DD`. */
+  endDate?: string;
+  eventStatus: 'https://schema.org/EventScheduled';
+  eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode';
+  organizer: Organizer;
+  image?: string;
+  url: string;
+}
+
+/**
+ * The featured season as an event for the home page's structured data, or `undefined` when there is no
+ * season or it has no start day (`startsAt` null). Its name in `locale`, else in English; no location,
+ * since the season holds no public place (the training venue is the training's). `image` is the address of
+ * the link preview's picture (`shareImageOf`), when the page has one.
+ */
+export function seasonEvent(
+  season: PublicSeason | null,
+  context: { locale: Locale; organisation: string; origin: string; image?: string | undefined },
+): EventData | undefined {
+  if (!season?.startsAt) return undefined;
+  const home = `${context.origin}/`;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Event',
+    name: season.name[context.locale] ?? season.name.en,
+    startDate: season.startsAt.toISOString(),
+    ...(season.endsOn === null ? {} : { endDate: season.endsOn }),
+    eventStatus: 'https://schema.org/EventScheduled',
+    eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+    organizer: { '@type': 'Organization', name: context.organisation, url: home },
+    ...(context.image === undefined ? {} : { image: context.image }),
+    url: home,
+  };
+}

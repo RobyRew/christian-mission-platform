@@ -16,12 +16,14 @@
  *   missing and a text without one is drawn as written.
  *
  * Every section sits in the column of the site with the gutter at each side, or the safe area where that
- * is wider, at the section distance from the one before. Long words wrap rather than widen the column.
+ * is wider, at the section distance from the one before (`SECTION_CLASS` of src/section.ts). Long words
+ * wrap rather than widen the column.
  */
 import type { Locale } from '@platform/i18n';
 
 import type { Block, RichTextBlock } from '../blocks.ts';
 import type { PublicImage } from '../public.ts';
+import { SECTION_CLASS } from '../section.ts';
 import { resolvedRichText, type Values } from '../values.ts';
 import CallToAction from './CallToAction.astro';
 import DonateBand from './DonateBand.astro';
@@ -53,8 +55,8 @@ function hasRichText(block: RichTextBlock): boolean {
   const parts = resolvedRichText(block.body, locale, values);
   return parts !== null && parts.length > 0;
 }
-const section =
-  'mx-auto w-full max-w-[calc(var(--site-max)+2*var(--gutter))] scroll-mt-bar ps-[max(var(--gutter),env(safe-area-inset-left))] pe-[max(var(--gutter),env(safe-area-inset-right))] pt-section wrap-break-word';
+// The class of every section, shared with the home page (src/section.ts).
+const section = SECTION_CLASS;
 ---
 
 {blocks.map((block, index) => {

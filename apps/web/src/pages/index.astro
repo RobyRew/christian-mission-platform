@@ -1,0 +1,159 @@
+---
+/**
+ * The home page (docs/slices/P1-06.md, decisions 16 and 20): it reads, and `HomePage` of `@platform/home`
+ * composes and draws.
+ *
+ * Read in parallel: the published blocks of `home`, the featured season (shared with the frame through
+ * `featuredFor`) and the regions; then the published images of the season's hero, which no block names. A
+ * failed reading answers with the error page (500); each reader has logged it by its name and code. Without
+ * `DATABASE_WEB_URL` there are no blocks and no season, so the page is the evergreen hero alone.
+ *
+ * What a search engine and a link preview read: the title is the organisation's name alone; the
+ * description is the hero's sentence in the page's language, when it has one; the image is the hero
+ * picture's 1290 WebP copy; the head preloads the hero's phone AVIF source; and, while a season is featured
+ * with a start day, the season as an `Event` beside the organisation.
+ */
+import type { Block, HeroBlock } from '@platform/content/blocks';
+import type { PublicImage } from '@platform/content/public';
+import { resolvedText } from '@platform/content/values';
+import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
+import { resolveText, seasonValues } from '@platform/core/season/variables';
+import HomePage from '@platform/home/components/HomePage.astro';
+import { homeState } from '@platform/home/compose';
+import { preloadOf } from '@platform/home/poster';
+import { translator } from '@platform/i18n';
+import { factsOf, type PublicRegion, type PublicSeason } from '@platform/season/public';
+
+import ErrorMessage from '../components/ErrorMessage.astro';
+import { ContentReadError, pageContent } from '../content.ts';
+import { featuredFor, HomeReadError, seasonEvent, seasonImages, shareImageOf } from '../home.ts';
+import Site from '../layouts/Site.astro';
+import { PAGE_PATHS } from '../routes.ts';
+import { regions, SeasonReadError } from '../season.ts';
+import { siteActions } from '../site-actions.ts';
+
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+// The moment of the request: the countdown's figures and the in-mission line count from it.
+const now = new Date();
+const src = (name: string): string => `/files/${name}`;
+
+interface Read {
+  blocks: Block[];
+  images: Map<string, PublicImage>;
+  season: PublicSeason | null;
+  regions: PublicRegion[];
+}
+
+/** What the page reads, or null when a reading failed and the error page answers. */
+async function read(): Promise<Read | null> {
+  try {
+    const [page, season, known] = await Promise.all([
+      pageContent('home'),
+      featuredFor(Astro.locals),
+      regions(),
+    ]);
+    const pictures = await seasonImages(season);
+    return {
+      blocks: page?.blocks ?? [],
+      images: new Map([...(page?.images ?? []), ...pictures]),
+      season,
+      regions: known,
+    };
+  } catch (failure) {
+    if (
+      failure instanceof ContentReadError ||
+      failure instanceof SeasonReadError ||
+      failure instanceof HomeReadError
+    ) {
+      return null;
+    }
+    throw failure;
+  }
+}
+
+const found = await read();
+if (found === null) {
+  Astro.response.status = 500;
+  Astro.response.statusText = 'Internal Server Error';
+}
+
+const season = found?.season ?? null;
+const heroBlock = found?.blocks.find((block): block is HeroBlock => block.type === 'hero');
+const values = season === null ? undefined : seasonValues(factsOf(season), locale);
+
+/** The hero's picture as HomeHero chooses it: the season's hero, else the hero block's picture. */
+function heroImage(): PublicImage | undefined {
+  const images = found?.images;
+  if (images === undefined) return undefined;
+  const hero = season?.hero ?? null;
+  if (hero !== null) {
+    const image = images.get(hero.asset);
+    const alt = hero.alt === null ? '' : resolvedText(hero.alt, locale, values);
+    if (image !== undefined && alt !== null) return image;
+  }
+  const picture = heroBlock?.picture;
+  if (picture === undefined) return undefined;
+  const alt = picture.decorative === true ? '' : resolvedText(picture.alt, locale, values);
+  return alt === null ? undefined : images.get(picture.asset);
+}
+
+/** The hero's sentence as HomeHero chooses it, for the description; none when it has none. */
+function heroSentence(): string | undefined {
+  if (season !== null) {
+    const words = season.words;
+    if (words !== null && resolvedText(words.headline, locale, values) !== null) {
+      return words.sentence === null
+        ? undefined
+        : (resolvedText(words.sentence, locale, values) ?? undefined);
+    }
+    const state = homeState(season);
+    return state === 'none'
+      ? undefined
+      : (resolveText(t(`home.state.${state}.sentence`), values ?? new Map()) ?? undefined);
+  }
+  if (heroBlock?.sentence === undefined) return undefined;
+  if (resolvedText(heroBlock.headline, locale, undefined) === null) return undefined;
+  return resolvedText(heroBlock.sentence, locale, undefined) ?? undefined;
+}
+
+const image = heroImage();
+const description = found === null ? undefined : heroSentence();
+// The frame takes no description rather than an empty one.
+const describedBy = description === undefined ? {} : { description };
+const share = shareImageOf(image, settings.origin);
+const preload = image === undefined ? undefined : (preloadOf(image, src) ?? undefined);
+const event = seasonEvent(season, {
+  locale,
+  organisation: settings.organisation,
+  origin: settings.origin,
+  image: share,
+});
+const apply = siteActions(season, settings).apply;
+---
+
+{found === null ? (
+  <Site title={t('error.server.title')} error>
+    <ErrorMessage kind="server" />
+  </Site>
+) : (
+  <Site {...describedBy} image={share} preload={preload} event={event}>
+    <HomePage
+      blocks={found.blocks}
+      images={found.images}
+      season={season}
+      regions={found.regions}
+      locale={locale}
+      acceptLanguage={Astro.request.headers.get('accept-language')}
+      links={{
+        apply,
+        signIn: urlAt(settings.appOrigin, IDENTITY_PATHS.signIn),
+      }}
+      donateButtonId={settings.donate?.paypalButtonId}
+      pagePaths={PAGE_PATHS}
+      organisation={settings.organisation}
+      src={src}
+      now={now}
+    />
+  </Site>
+)}

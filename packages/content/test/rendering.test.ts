@@ -175,36 +175,42 @@ function image(id: string): PublicImage {
         width: 480,
         height: 320,
         name: `${id.slice(0, 8)}480avif`.padEnd(32, '0') + '.avif',
+        bytes: 18000,
       },
       {
         format: 'avif',
         width: 960,
         height: 640,
         name: `${id.slice(0, 8)}960avif`.padEnd(32, '0') + '.avif',
+        bytes: 52000,
       },
       {
         format: 'avif',
         width: 1920,
         height: 1280,
         name: `${id.slice(0, 8)}1920av`.padEnd(32, '0') + '.avif',
+        bytes: 160000,
       },
       {
         format: 'webp',
         width: 480,
         height: 320,
         name: `${id.slice(0, 8)}480webp`.padEnd(32, '0') + '.webp',
+        bytes: 24000,
       },
       {
         format: 'webp',
         width: 960,
         height: 640,
         name: `${id.slice(0, 8)}960webp`.padEnd(32, '0') + '.webp',
+        bytes: 70000,
       },
       {
         format: 'webp',
         width: 1920,
         height: 1280,
         name: `${id.slice(0, 8)}1920we`.padEnd(32, '0') + '.webp',
+        bytes: 210000,
       },
     ],
   };
@@ -1580,6 +1586,37 @@ describe('Hero, DonateBand, Facts, Steps and Story', () => {
     const reading = read(await draw({ blocks: [fullBlock('steps', PLAIN)], locale: 'en' }));
     expect(all(reading, 'ol')).toHaveLength(1);
     expect(all(reading, 'li')).toHaveLength(STEPS_COUNT.max);
+  });
+
+  it('starts the step numbers on the gutter and sets the labels in a second column (ruling 25)', async () => {
+    const block: Block = {
+      key: keyOf('steps'),
+      type: 'steps',
+      items: [
+        { label: { en: 'Read the rules' }, text: { en: 'They are short.' } },
+        { label: { en: 'Apply' } },
+        { label: { en: 'Come to the training day' } },
+      ],
+    };
+    const markup = await draw({ blocks: [block], locale: 'en' });
+    const reading = read(markup);
+    const [list] = all(reading, 'ol');
+    const classes = (element: Element | undefined): string[] =>
+      (element?.attributes.get('class') ?? '').split(/\s+/).filter((name) => name !== '');
+    // No inline-start padding and no marker outside the box: the list's edge is the section's gutter.
+    expect(classes(list).filter((name) => /^(ps|pl|px)-/.test(name) && name !== 'ps-0')).toEqual(
+      [],
+    );
+    expect(classes(list)).not.toContain('list-decimal');
+    // Each item lays its number and its words on the list's two columns, the number drawn as text.
+    for (const item of all(reading, 'li')) expect(classes(item)).toContain('grid-cols-subgrid');
+    const numbers = [...markup.matchAll(/<li\b[^>]*>\s*<span\b[^>]*>\s*([^<]*?)\s*<\/span>/g)].map(
+      (match) => match[1],
+    );
+    expect(numbers).toEqual(['1.', '2.', '3.']);
+    const text = reading.text.replaceAll('\u0000', ' ');
+    expect(text.indexOf('1.')).toBeLessThan(text.indexOf('Read the rules'));
+    expect(text.indexOf('Read the rules')).toBeLessThan(text.indexOf('2.'));
   });
 
   it('draws the scenes of a story one after another, in order', async () => {

@@ -63,8 +63,17 @@ stand-in identity provider on `:4403`, and runs the specs under `tests/e2e/specs
 started four times from the same build: on `:4401` as a deployment under test (hidden from search engines,
 with the preview pages and a public file store), on `:4404` as one that is indexed, counts its visits and
 has a donate action, on `:4406` as one that is indexed and has the preview pages, where a page that is not
-an error page can be read on an indexed deployment before the site has a page of its own, and on `:4407`
-with nothing a deployment may leave out.
+an error page can be read on an indexed deployment before the site has a page of its own, on `:4407`
+with nothing a deployment may leave out, and on `:4408` with a database of its own for the home page
+(below).
+
+- **The home page's database.** The global setup (`tests/e2e/support/home-fixture.ts`) makes the database
+  `e2e_home` on the local PostgreSQL, migrates and seeds it, publishes generated pictures (gradients and
+  shapes drawn with sharp, never a photograph) as the season's hero and the story's pictures, and drops it
+  after the run; the fifth instance reads it as `web_ro`. A browser run therefore needs the local database
+  running and `.env` (`npm run db:setup`), as the integration tests do. Its functions set the featured
+  season's state, its words, the Romanian at its limits and back. The home page's specs change that one
+  database, so they run in an invocation of their own with one worker (docs/slices/P1-06.md, ruling 3).
 
 - **The public file store of the first instance** is a directory under the system's temporary directory.
   `tests/e2e/support/public-store.ts` writes one picture of four invented pixels into it through the
@@ -82,6 +91,10 @@ with nothing a deployment may leave out.
   aborted as in the tests.
   The capture does not draw the blur of the glass material (seen on 2026-11-26: the style was computed and
   a browser drew it): a bar or a sheet shows more of what is behind it in a screenshot than on a screen.
+- **Screenshots of the home page.** `npm run home-shots --workspace @platform/e2e -- --out <directory>`,
+  after `npm run build`, prepares the home page's database, starts the fifth instance against it and
+  captures every state, the reduced motion, the Romanian at its limits, the Spanish and the story at each
+  scene's pin; it stops the server and drops the database at the end (docs/slices/P1-06.md, decision 24).
 - **Projects.** `webkit-phone` is the gate on the development machine. `chromium-phone` runs in CI only.
 - **One worker locally.** On the development machine a WebKit instance needed 15 to 25 seconds for its first
   connection to a local server (measured 2026-11-25), so the configuration uses one worker there and a
@@ -874,6 +887,39 @@ auto-advance and what the public site reads; the editor in `app` comes after par
 - **What `web` reads**: the views `season_public`, `season_cost_public` and `region_public`, as `web_ro`,
   through `apps/web/src/season.ts`. Drafts, archived seasons, contacts, the history, `auto_advance` and
   `version` are in none of them.
+
+## The home page
+
+The home page (`/`) is drawn by the workspace `packages/home` around the featured season
+([slices/P1-06.md](slices/P1-06.md)); `apps/web/src/pages/index.astro` reads and hands over.
+
+- **The composition** (`composeHome`, a pure function) turns the published blocks of the page `home`, the
+  featured season's state (or none), the pages that exist and whether an apply address exists into the
+  ordered sections: the hero first, the season's facts merged into the first facts block, Prepare's cards,
+  a final apply call while registration is open, and what each state hides or moves (the table of decision
+  4). It never changes a stored block; a block type it has no rule for is drawn where the editor put it.
+- **The words** of the hero are the featured season's words for its state, else the defaults
+  `home.state.<state>.*` of `packages/i18n`; without a featured season, the hero block's words, else the
+  organisation's name. Every text resolves the season's variables.
+- **The main action** is apply while registration is open (`APP_ORIGIN` and `/apply/<slug>`), sign in
+  during preparation, donate in mission, and none where the plan's "Get notified" waits for the newsletter
+  box (P1-S3). The frame shows the apply pill on every page while the featured season is open for
+  registration.
+- **The visitor's region** comes from the country part of the browser's languages (`en-ES`), matched
+  against the regions' countries; without one, every region's contribution is listed. Nothing is stored,
+  no cookie is set and no third party is asked.
+- **The countdown** is drawn by the server (days large, the other units small, fixed widths, the start in
+  the season's zone with the zone named) and moved by a small script, which rewrites the start in the
+  visitor's zone, rolls changed digits, says the day count to a screen reader only when it changes, and
+  stops with the pause control.
+- **Motion** keeps a still form for everything: the hero's entrance is CSS that moves only `transform`;
+  figures count up once; on wide screens the story's scenes pin with GSAP, loaded after the `load` event by
+  a dynamic import and never on a phone; with reduced motion the story fades, and with enlarged text it
+  stacks.
+- **Budgets** (05 §10): a browser test sums the compressed scripts of a visit (120 KB, GSAP with
+  ScrollTrigger 45 KB) and reads the bytes of the phone's hero picture (120 KB, kept by choosing the
+  copies the source may list); layout shift, largest contentful paint and interaction to next paint are
+  measured in CI's Chromium.
 
 ## Services and their images
 

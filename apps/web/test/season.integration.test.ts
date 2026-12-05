@@ -235,6 +235,7 @@ describe('test 25: the readers of the process, with its settings', () => {
       // The settings loadSettings asks for, the address of web_ro among them; every optional one is empty,
       // which counts as not set, so a value in the environment of the run changes nothing here.
       vi.stubEnv('WEB_ORIGIN', 'https://mission.example.org');
+      vi.stubEnv('APP_ORIGIN', 'https://app.mission.example.org');
       vi.stubEnv('ORG_NAME', 'Example Mission');
       vi.stubEnv('DATABASE_WEB_URL', database.urls.web);
       for (const name of [

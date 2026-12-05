@@ -1,0 +1,121 @@
+---
+/**
+ * The story of the home page (docs/slices/P1-06.md, decisions 11, 12, 13; 05 §3, §5 row 3): the scenes of
+ * the first `story` block, each a picture in a frame with the corners of large media and its few words at
+ * the scene size, one size down past the threshold (`stepFor`); a word wider than the column breaks.
+ *
+ * - Still form, drawn by the server: the scenes stacked, every frame one width on the column's edges.
+ * - Phones (below 48 rem): a horizontal row of snap cards with the next card in sight at the edge; the row
+ *   is a focusable region with a label, which arrow keys scroll. CSS only. The row runs to the screen's
+ *   edges and is padded by the gutter, its snap stops too, so the first card rests on the gutter every other
+ *   block starts at (a snap to the row's own edge left it a few pixels short) and the next one peeks at the
+ *   screen's edge.
+ * - From 48 rem, with motion allowed, the script (`client/story.ts`) pins each scene for one viewport of
+ *   scroll and cross-fades into the next, when every scene fits the viewport and the text is not enlarged
+ *   above 125%; otherwise the stacked form stays. While pinned the frame stands still below the bar and
+ *   its picture drifts inside it, clipped by the frame (ruling 22). With reduced motion the scenes fade in as they enter.
+ *
+ * A picture whose asset is not in `images` is not drawn; a scene with blank words and no picture is left
+ * out, and a block left with no scene is not drawn. Every picture is lazy: the story is below the hero.
+ */
+import type { StoryBlock } from '@platform/content/blocks';
+import Picture from '@platform/content/components/Picture.astro';
+import type { PublicImage } from '@platform/content/public';
+import { SECTION_CLASS } from '@platform/content/section';
+import { resolvedText, type Values } from '@platform/content/values';
+import { translator, type Locale } from '@platform/i18n';
+
+import { stepFor } from '../type-steps.ts';
+
+interface Props {
+  block: StoryBlock;
+  locale: Locale;
+  images: Map<string, PublicImage>;
+  src: (name: string) => string;
+  values: Values | undefined;
+}
+
+const { block, locale, images, src, values } = Astro.props;
+const t = translator(locale);
+
+const scenes = block.scenes
+  .map((scene) => {
+    const alt =
+      scene.picture === undefined || scene.picture.decorative === true
+        ? ''
+        : resolvedText(scene.picture.alt, locale, values);
+    const image =
+      scene.picture === undefined || alt === null ? undefined : images.get(scene.picture.asset);
+    const words = resolvedText(scene.words, locale, values) ?? '';
+    const size = stepFor(words, 'scene') === 'scene' ? 'text-scene' : 'text-display';
+    return { words, image, alt: alt ?? '', size };
+  })
+  .filter(({ words, image }) => words !== '' || image !== undefined);
+---
+
+{scenes.length > 0 && (
+  <section id={block.key} class:list={[SECTION_CLASS]} data-story>
+    <div
+      class="story-track -mx-gutter flex snap-x snap-mandatory scroll-px-gutter gap-4 overflow-x-auto overscroll-x-contain px-gutter pb-2 md:mx-0 md:scroll-px-0 md:flex-col md:gap-section md:overflow-visible md:px-0 md:pb-0"
+      role="region"
+      aria-label={t('home.story.label')}
+      tabindex="0"
+      data-story-track
+    >
+      {scenes.map(({ words, image, alt, size }) => (
+        <figure
+          class="story-scene flex w-[85%] flex-none snap-start flex-col gap-6 md:w-full"
+          data-story-scene
+        >
+          {image !== undefined && (
+            <div class="overflow-clip rounded-media" data-story-media>
+              <Picture
+                image={image}
+                alt={alt}
+                sizes="(min-width: 77rem) 75rem, (min-width: 48rem) 100vw, 85vw"
+                src={src}
+                class="aspect-4/5 h-auto w-full bg-ground-2 object-cover md:aspect-16/9 md:max-h-[56svh]"
+              />
+            </div>
+          )}
+          {words !== '' && (
+            <figcaption class:list={['max-w-content wrap-anywhere text-ink', size]}>
+              {words}
+            </figcaption>
+          )}
+        </figure>
+      ))}
+    </div>
+  </section>
+)}
+
+<style>
+  /*
+   * While the script pins the story, the scenes lie on one another in a single cell, each at its own
+   * height, and cross-fade with the scroll.
+   */
+  [data-story-pinned] .story-track {
+    display: grid;
+    align-items: start;
+  }
+
+  [data-story-pinned] .story-scene {
+    grid-area: 1 / 1;
+  }
+
+  /* The reduced-motion form: a scene still below the screen waits hidden and fades in as it enters. */
+  .story-scene[data-story-fade] {
+    opacity: 0;
+    transition: opacity var(--mp-duration-hero) var(--rw-ease);
+  }
+
+  .story-scene[data-story-fade='shown'] {
+    opacity: 1;
+  }
+</style>
+
+<script>
+  import { startStories } from '../client/story.ts';
+
+  startStories();
+</script>

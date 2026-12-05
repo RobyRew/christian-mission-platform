@@ -1,0 +1,71 @@
+---
+/**
+ * The numbers of the home page (docs/slices/P1-06.md, decision 12; 05 §5 row 4): the figures of a `numbers`
+ * block, counted up once as the section enters (`client/count-up.ts`).
+ *
+ * The server writes the final figures, so a page without script, a visitor who asked for less motion and a
+ * section already on screen when the script starts show them as they are. Each figure sits in a box as wide
+ * as its final text (a hidden copy of that text holds the width), so counting moves nothing; screen readers
+ * read a visually hidden copy of the final figure, and the counting digits are hidden from them.
+ *
+ * As P1-04's still form: each figure is written by `Intl.NumberFormat` of the page's language, grouped
+ * always; a figure of zero, or one without a label, is not shown, and the section is not drawn with fewer
+ * than three figures left (05 §5, "When content is missing").
+ */
+import type { NumbersBlock } from '@platform/content/blocks';
+import { SECTION_CLASS } from '@platform/content/section';
+import { resolvedText, type Values } from '@platform/content/values';
+import type { Locale } from '@platform/i18n';
+
+interface Props {
+  block: NumbersBlock;
+  locale: Locale;
+  values: Values | undefined;
+}
+
+const { block, locale, values } = Astro.props;
+const format = new Intl.NumberFormat(locale, { useGrouping: 'always' });
+const heading =
+  block.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
+const figures = block.items
+  .filter(({ value }) => value !== 0)
+  .map(({ value, label }) => ({
+    value,
+    text: format.format(value),
+    label: resolvedText(label, locale, values) ?? '',
+  }))
+  .filter(({ label }) => label !== '');
+---
+
+{figures.length >= 3 && (
+  <section
+    id={block.key}
+    class:list={[SECTION_CLASS, 'flex flex-col gap-8']}
+    data-count-up
+    data-locale={locale}
+  >
+    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    <ul class="grid grid-cols-1 gap-8 sm:grid-cols-2">
+      {figures.map(({ value, text, label }) => (
+        <li class="flex min-w-0 flex-col gap-1">
+          <span class="text-title text-ink tabular-nums">
+            <span class="sr-only">{text}</span>
+            <span class="relative inline-block" aria-hidden="true">
+              <span class="invisible">{text}</span>
+              <span class="absolute inset-0" data-count-to={value}>
+                {text}
+              </span>
+            </span>
+          </span>
+          <span class="text-body text-ink-2">{label}</span>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+<script>
+  import { startCountUps } from '../client/count-up.ts';
+
+  startCountUps();
+</script>

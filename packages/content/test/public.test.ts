@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import type { PageKey } from '../src/blocks.ts';
-import { readPublishedPage } from '../src/public.ts';
+import { readPublicImages, readPublishedPage } from '../src/public.ts';
 
 const ASSET = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const OTHER_ASSET = 'fedcba98-7654-4321-8fed-cba987654321';
@@ -74,7 +74,7 @@ describe('readPublishedPage without a database', () => {
       id: ASSET,
       width: 1000,
       height: 500,
-      variants: [{ format: 'avif', width: 320, height: 160, name: `${COPY}.avif` }],
+      variants: [{ format: 'avif', width: 320, height: 160, name: `${COPY}.avif`, bytes: 1000 }],
     });
   });
 
@@ -98,7 +98,7 @@ describe('readPublishedPage without a database', () => {
       variants: unknown[];
     };
     expect(image.variants).toEqual([
-      { format: 'webp', width: 640, height: 160, name: `${COPY}.webp` },
+      { format: 'webp', width: 640, height: 160, name: `${COPY}.webp`, bytes: 1000 },
     ]);
   });
 
@@ -168,5 +168,54 @@ describe('readPublishedPage: the name of a block it leaves out', () => {
     const { client } = stub([{ key: 'b0000000003', type: 'carousel' }], []);
     const page = await readPublishedPage(client, 'home');
     expect(page?.skipped).toEqual([{ key: 'b0000000003', type: '' }]);
+  });
+});
+
+// docs/slices/P1-06.md, decisions 15 and 16: the size of each copy, and the reading of images on its own.
+describe('the size of a published copy', () => {
+  test.each([
+    ['missing', { bytes: undefined }],
+    ['text', { bytes: '1000' }],
+    ['negative', { bytes: -1 }],
+    ['not whole', { bytes: 10.5 }],
+  ])('is null when the stored size is %s, and the copy is kept', async (_name, change) => {
+    const image = (await imagesOf([mediaRow({ variants: [variant(change)] })])).get(ASSET) as {
+      variants: { bytes: number | null }[];
+    };
+    expect(image.variants).toHaveLength(1);
+    expect(image.variants[0]?.bytes).toBeNull();
+  });
+
+  test('is the stored size when it is a whole number', async () => {
+    const image = (await imagesOf([mediaRow({ variants: [variant({ bytes: 118_400 })] })])).get(
+      ASSET,
+    ) as { variants: { bytes: number | null }[] };
+    expect(image.variants[0]?.bytes).toBe(118_400);
+  });
+});
+
+describe('readPublicImages', () => {
+  test('gives the images of the ids under the ids in lower case, each once', async () => {
+    const { client, sent } = stub([], [mediaRow(), mediaRow({ id: OTHER_ASSET, kind: 'pdf' })]);
+    const images = await readPublicImages(client, [ASSET.toUpperCase(), ASSET, OTHER_ASSET]);
+    expect([...images.keys()]).toEqual([ASSET]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('media_public');
+    expect(sent[0]).not.toContain('media_asset');
+  });
+
+  test('finds the image of an id given in capitals, under the id in lower case', async () => {
+    const { client } = stub([], [mediaRow()]);
+    const images = await readPublicImages(client, [ASSET.toUpperCase()]);
+    expect([...images.keys()]).toEqual([ASSET]);
+  });
+
+  test('sends nothing for no id, or for ids out of the UUID form only', async () => {
+    const { client, sent } = stub([], [mediaRow()]);
+    expect((await readPublicImages(client, [])).size).toBe(0);
+    expect((await readPublicImages(client, ['not-an-id', "x'; drop table media_asset"])).size).toBe(
+      0,
+    );
+    expect(sent).toEqual([]);
   });
 });

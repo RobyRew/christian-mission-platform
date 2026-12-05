@@ -1,0 +1,1484 @@
+import { devices, type Locator, type Page } from '@playwright/test';
+
+import { a11yViolations } from '../support/a11y.ts';
+import { expect, test } from '../support/fixtures.ts';
+import {
+  DONATE_SENTENCE,
+  everySectionBlocks,
+  fillToLimits,
+  HOME_SEASON,
+  homeBlocks,
+  NUMBER_LABELS,
+  NUMBERS_HEADING,
+  OTHER_WAYS,
+  type PublicState,
+  publishHome,
+  resetHome,
+  setFeaturedState,
+  unfeatureSeason,
+} from '../support/home-fixture.ts';
+import { watchRefusals } from '../support/policy.ts';
+import { APP_ORIGIN, HOME_TAG, ORGANISATION, WEB_HOME_ORIGIN } from '../support/servers.ts';
+
+// docs/slices/P1-06.md, acceptance tests 23 to 32 and 34: the home page in WebKit on a phone, against the
+// fifth instance of the site and the database the home fixture fills (support/home-fixture.ts).
+
+const HOME = `${WEB_HOME_ORIGIN}/`;
+/** Where the apply action of the seeded season leads (decision 6). */
+const APPLY = `${APP_ORIGIN}/apply/${HOME_SEASON.slug}`;
+const LOCALES = ['en', 'ro', 'es'] as const;
+type Locale = (typeof LOCALES)[number];
+
+const DAY = 86_400_000;
+
+/** The words of the page this file reads, as packages/i18n and the seed give them. */
+const QUALIFIER: Record<Locale, string> = { en: 'your time', ro: 'ora ta', es: 'en tu hora local' };
+const START_LINE: Record<Locale, RegExp> = { en: /^Starts /, ro: /^Începe /, es: /^Empieza / };
+const SEASON_NAME = 'Summer Camps 2027';
+const SEASON_SENTENCE = 'Join a team for ten days of summer camps.';
+const DEFAULT_FINAL_LINE = 'Ready to join the team?';
+const SEEDED_FINAL_LINE = 'Ready to come along?';
+
+/** The fixture's page and the state is shared by every test of this file: they run one after another. */
+test.describe.configure({ mode: 'default' });
+
+// The acceptance tests name WebKit for these; the fixture's database is one for the run, and a second
+// browser changing the featured season beside the first would change what the first reads.
+test.skip(
+  ({ browserName }) => browserName !== 'webkit',
+  'The home page tests 23 to 34 run in WebKit (docs/slices/P1-06.md, "Browser")',
+);
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+async function box(locator: Locator): Promise<Box> {
+  const found = await locator.boundingBox();
+  if (found === null) throw new Error('The element is not laid out.');
+  return found;
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/** The hero: the section (or header) that holds the page's one `h1` (decision 5). */
+function hero(page: Page): Locator {
+  return page.locator('main h1').locator('xpath=ancestor::*[self::section or self::header][1]');
+}
+
+/** The countdown, which carries the start instant for its script (packages/home, "src/client/countdown.ts"). */
+function countdown(page: Page): Locator {
+  return page.locator('[data-starts-at]');
+}
+
+/** The hero's quiet link, the hero block's own ("See the mission" in the seed). */
+function quietLink(page: Page): Locator {
+  return hero(page).locator('a[href^="/mission"]');
+}
+
+/** Whether the page is no wider than the screen. */
+function fitsTheScreen(page: Page): Promise<boolean> {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  );
+}
+
+/**
+ * The text of each section of the page's main element that comes after the hero, in order: the sections
+ * that are not inside another, laid out, from the one after the section holding the `h1`.
+ */
+function sectionsAfterHero(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const main = document.querySelector('main');
+    if (main === null) throw new Error('The page has no main element.');
+    const top = [...main.querySelectorAll('section')].filter(
+      (section) =>
+        (section.parentElement?.closest('section') ?? null) === null &&
+        section.getClientRects().length > 0,
+    );
+    const heroIndex = top.findIndex((section) => section.querySelector('h1') !== null);
+    return top
+      .slice(heroIndex + 1)
+      .map((section) => section.textContent.replace(/\s+/g, ' ').trim());
+  });
+}
+
+/**
+ * Waits until no animation or transition runs: the hero's entrance has played and the bar's pill has
+ * finished fading. The countdown's digits roll each second and are left out.
+ */
+async function entranceDone(page: Page): Promise<void> {
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => {
+      const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+      return (
+        animation.playState !== 'running' ||
+        (target !== null && target.closest('[data-starts-at]') !== null)
+      );
+    }),
+  );
+}
+
+/** Scrolls the page to its end in steps of one viewport, so that everything that waits for sight runs. */
+async function scrollToTheEnd(page: Page): Promise<void> {
+  const height = page.viewportSize()?.height ?? 667;
+  for (let y = 0; ; y += Math.round(height * 0.8)) {
+    const end = await page.evaluate((top) => {
+      window.scrollTo(0, top);
+      return top + window.innerHeight >= document.documentElement.scrollHeight;
+    }, y);
+    await page.waitForTimeout(150);
+    if (end) break;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// 23. The apply action in the first viewport, and the bar's pill
+// ---------------------------------------------------------------------------------------------------------
+
+async function expectApplyInFirstViewport(page: Page): Promise<void> {
+  await entranceDone(page);
+  const anchor = page.locator('[data-apply-anchor]');
+  await expect(anchor).toHaveCount(1);
+  const measured = await box(anchor);
+  expect(measured.y).toBeGreaterThanOrEqual(0);
+  expect(measured.y + measured.height).toBeLessThanOrEqual(667);
+}
+
+test.describe('the apply action at 375 by 667', { tag: HOME_TAG }, () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  for (const locale of LOCALES) {
+    test(`is inside the first viewport (${locale})`, async ({ page }) => {
+      await page.goto(`${HOME}?lang=${locale}`);
+      await expectApplyInFirstViewport(page);
+      await expect(page.locator('[data-apply-anchor]')).toHaveAttribute('href', APPLY);
+    });
+  }
+
+  test("keeps the bar's pill hidden until the hero's apply action leaves the screen", async ({
+    page,
+  }) => {
+    await page.goto(HOME);
+    await expect(page.locator('[data-site-bar]')).toHaveAttribute('data-pill-ready', '');
+    const pill = page.locator('[data-bar-apply]');
+    await expect(pill).toBeHidden();
+
+    const bottom = await page
+      .locator('[data-apply-anchor]')
+      .evaluate((element) => element.getBoundingClientRect().bottom + window.scrollY);
+    await page.evaluate((y) => {
+      window.scrollTo(0, y);
+    }, bottom + 8);
+
+    await expect(pill).toBeVisible();
+    await expect(pill).toHaveAttribute('href', APPLY);
+
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
+    await expect(pill).toBeHidden();
+  });
+
+  test.describe('with every field of the hero, the words and the facts at their limits', () => {
+    test.beforeAll(async () => {
+      await fillToLimits();
+    });
+    test.afterAll(async () => {
+      await resetHome();
+    });
+
+    test('is inside the first viewport in Romanian', async ({ page }) => {
+      await page.goto(`${HOME}?lang=ro`);
+      await expectApplyInFirstViewport(page);
+      expect(await fitsTheScreen(page)).toBe(true);
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 24. Each state
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * The in-mission words. In `in_mission` the default headline says them and the countdown's place is empty,
+ * so the hero says them once (the lead's ruling 20, which reads ruling 10's cell so); a counting state draws
+ * them in the countdown's place only past the start instant.
+ */
+const IN_MISSION_LINE = 'We are there now';
+
+type Action = 'none' | 'apply' | 'sign_in' | 'donate';
+
+interface StateView {
+  headline: string;
+  seasonName: boolean;
+  action: Action;
+  countdown: boolean;
+  /** Whether the hero says the in-mission words, once (ruling 20). */
+  inMissionLine: boolean;
+  /** The season's facts, by label. */
+  facts: { when: boolean; opens: boolean; applyBy: boolean; contribution: boolean };
+  /** The text of each kind of section, and whether the state shows it. */
+  shown: {
+    factsItems: boolean;
+    story: boolean;
+    steps: boolean;
+    questions: boolean;
+    numbers: boolean;
+    donate: boolean;
+    seededFinal: boolean;
+  };
+  /** The section that comes right after the hero, when the state moves one there. */
+  first?: string;
+}
+
+const SECTION_TEXT: Record<keyof StateView['shown'], string> = {
+  factsItems: 'Five villages',
+  story: 'Games in the yard',
+  steps: 'How it works',
+  questions: 'Do I need to speak Romanian?',
+  numbers: NUMBERS_HEADING,
+  donate: DONATE_SENTENCE,
+  seededFinal: SEEDED_FINAL_LINE,
+};
+
+const ALL_SHOWN = {
+  factsItems: true,
+  story: true,
+  steps: true,
+  questions: true,
+  numbers: true,
+  donate: true,
+  seededFinal: false,
+};
+
+// Decision 4's table, with the seed's words: the season has its own for `registration_open` and a
+// headline for `thanks`; the other states take the defaults of packages/i18n.
+const STATES: Record<PublicState | 'none', StateView> = {
+  announced: {
+    headline: 'The next mission is on its way',
+    seasonName: true,
+    action: 'none',
+    countdown: true,
+    inMissionLine: false,
+    facts: { when: true, opens: true, applyBy: false, contribution: true },
+    shown: ALL_SHOWN,
+  },
+  registration_open: {
+    headline: 'Applications are open',
+    seasonName: true,
+    action: 'apply',
+    countdown: true,
+    inMissionLine: false,
+    facts: { when: true, opens: false, applyBy: true, contribution: true },
+    shown: { ...ALL_SHOWN, seededFinal: true },
+  },
+  preparation: {
+    headline: 'The team is getting ready',
+    seasonName: true,
+    action: 'sign_in',
+    countdown: true,
+    inMissionLine: false,
+    facts: { when: true, opens: false, applyBy: false, contribution: true },
+    shown: ALL_SHOWN,
+  },
+  in_mission: {
+    headline: IN_MISSION_LINE,
+    seasonName: true,
+    action: 'donate',
+    countdown: false,
+    inMissionLine: true,
+    facts: { when: true, opens: false, applyBy: false, contribution: false },
+    shown: { ...ALL_SHOWN, steps: false },
+    first: DONATE_SENTENCE,
+  },
+  thanks: {
+    headline: 'Thank you for this summer',
+    seasonName: true,
+    action: 'none',
+    countdown: false,
+    inMissionLine: false,
+    facts: { when: false, opens: false, applyBy: false, contribution: false },
+    shown: {
+      factsItems: false,
+      story: false,
+      steps: false,
+      questions: false,
+      numbers: true,
+      donate: false,
+      seededFinal: false,
+    },
+    first: NUMBERS_HEADING,
+  },
+  none: {
+    headline: 'A summer that stays with you.',
+    seasonName: false,
+    action: 'none',
+    countdown: false,
+    inMissionLine: false,
+    facts: { when: false, opens: false, applyBy: false, contribution: false },
+    shown: ALL_SHOWN,
+  },
+};
+
+/** Puts the featured season into `state`, or features none. */
+async function setState(state: PublicState | 'none'): Promise<void> {
+  if (state === 'none') await unfeatureSeason();
+  else await setFeaturedState(state);
+}
+
+async function expectMainAction(page: Page, action: Action): Promise<void> {
+  const top = hero(page);
+  const anchors = page.locator('[data-apply-anchor]');
+  const signIn = top.getByRole('link', { name: 'Sign in' });
+  const donate = top.getByRole('button', { name: 'Donate' });
+  const toApp = top.locator(`a[href^="${APP_ORIGIN}"]`);
+
+  if (action === 'apply') {
+    const apply = top.getByRole('link', { name: 'Apply', exact: true });
+    await expect(apply).toHaveAttribute('href', APPLY);
+    await expect(apply).toHaveAttribute('data-apply-anchor');
+    await expect(anchors).toHaveCount(1);
+  } else {
+    await expect(anchors).toHaveCount(0);
+  }
+
+  if (action === 'sign_in') {
+    const href = await signIn.getAttribute('href');
+    const target = new URL(href ?? '', HOME);
+    expect(target.origin).toBe(APP_ORIGIN);
+    expect(target.pathname).toBe('/auth/sign-in');
+  } else {
+    await expect(signIn).toHaveCount(0);
+  }
+
+  if (action === 'donate') {
+    await expect(donate).toBeVisible();
+    await expect(
+      top.locator('form', { has: page.getByRole('button', { name: 'Donate' }) }),
+    ).toHaveCount(1);
+    // The secondary form: no fill (05 §2; the lead's reading 3).
+    await expect(donate).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  } else {
+    await expect(donate).toHaveCount(0);
+  }
+
+  if (action === 'none') await expect(toApp).toHaveCount(0);
+}
+
+test.describe('the page in each state of the featured season', { tag: HOME_TAG }, () => {
+  test.beforeAll(async () => {
+    await publishHome(await everySectionBlocks());
+  });
+  test.afterAll(async () => {
+    await resetHome();
+  });
+
+  for (const [state, view] of Object.entries(STATES) as [PublicState | 'none', StateView][]) {
+    test(`shows what decision 4 gives in ${state}`, async ({ page }) => {
+      await setState(state);
+      await page.goto(HOME);
+
+      await expect(page.locator('h1')).toHaveCount(1);
+      await expect(page.locator('h1')).toHaveText(view.headline);
+      await expect(hero(page).getByText(SEASON_NAME, { exact: true })).toHaveCount(
+        view.seasonName ? 1 : 0,
+      );
+      if (state === 'registration_open') {
+        await expect(hero(page).getByText(SEASON_SENTENCE, { exact: true })).toBeVisible();
+      }
+      await expectMainAction(page, view.action);
+      await expect(hero(page).locator('[data-starts-at]')).toHaveCount(view.countdown ? 1 : 0);
+      await expect(hero(page).getByText(IN_MISSION_LINE, { exact: true })).toHaveCount(
+        view.inMissionLine ? 1 : 0,
+      );
+
+      const main = page.locator('main');
+      for (const [label, shown] of [
+        ['When', view.facts.when],
+        ['Registration opens', view.facts.opens],
+        ['Apply by', view.facts.applyBy],
+        ['Contribution', view.facts.contribution],
+      ] as const) {
+        await expect(main.locator('dt').filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(
+          shown ? 1 : 0,
+        );
+      }
+
+      const after = await sectionsAfterHero(page);
+      for (const [kind, text] of Object.entries(SECTION_TEXT) as [
+        keyof StateView['shown'],
+        string,
+      ][]) {
+        expect(
+          after.some((section) => section.includes(text)),
+          `${kind} ${view.shown[kind] ? 'shown' : 'hidden'}`,
+        ).toBe(view.shown[kind]);
+      }
+      // The band carries the editor's link to the other ways to give wherever it is shown.
+      const otherWays = page
+        .locator('main section', { hasText: DONATE_SENTENCE })
+        .getByRole('link', { name: OTHER_WAYS.label, exact: true });
+      if (view.shown.donate) await expect(otherWays).toHaveAttribute('href', OTHER_WAYS.href);
+      else await expect(otherWays).toHaveCount(0);
+      // No page of Prepare exists yet, so the section has no card and hides (decision 17).
+      expect(after.some((section) => section.includes('Get ready'))).toBe(false);
+      if (view.first !== undefined) {
+        expect(after[0] ?? '').toContain(view.first);
+      }
+    });
+  }
+
+  test('shows the evergreen hero, the organisation’s name, with no featured season and no hero block', async ({
+    page,
+  }) => {
+    await unfeatureSeason();
+    await publishHome((await everySectionBlocks()).filter((block) => block.type !== 'hero'));
+    await page.goto(HOME);
+
+    await expect(page.locator('h1')).toHaveText(ORGANISATION);
+    await expect(page.locator('[data-starts-at]')).toHaveCount(0);
+    await expect(page.locator('[data-apply-anchor]')).toHaveCount(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 25. The final apply call
+// ---------------------------------------------------------------------------------------------------------
+
+test.describe('the final apply call in registration_open', { tag: HOME_TAG }, () => {
+  test.afterAll(async () => {
+    await resetHome();
+  });
+
+  test("is the seeded page's own block, last, with nothing appended", async ({ page }) => {
+    await page.goto(HOME);
+
+    const after = await sectionsAfterHero(page);
+    expect(after.at(-1) ?? '').toContain(SEEDED_FINAL_LINE);
+    expect(after.some((section) => section.includes(DEFAULT_FINAL_LINE))).toBe(false);
+    await expect(page.locator('#bseedcall01').getByRole('link', { name: 'Apply' })).toHaveAttribute(
+      'href',
+      APPLY,
+    );
+  });
+
+  test('is the default call, last, on a page whose call to action was removed', async ({
+    page,
+  }) => {
+    await publishHome((await homeBlocks()).filter((block) => block.type !== 'call_to_action'));
+    await page.goto(HOME);
+
+    const after = await sectionsAfterHero(page);
+    expect(after.at(-1) ?? '').toContain(DEFAULT_FINAL_LINE);
+    const last = page
+      .locator('main section')
+      .filter({ hasText: DEFAULT_FINAL_LINE })
+      .getByRole('link', { name: 'Apply', exact: true });
+    await expect(last).toHaveAttribute('href', APPLY);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 26. The countdown
+// ---------------------------------------------------------------------------------------------------------
+
+/** What the countdown shows: the text of its first hidden part that holds a digit, and its sentence. */
+interface CountdownReading {
+  digits: string;
+  sentence: string;
+}
+
+function readCountdown(page: Page): Promise<CountdownReading> {
+  return page.evaluate(() => {
+    const root = document.querySelector('[data-starts-at]');
+    if (root === null) throw new Error('The page has no countdown.');
+    const hidden = [...root.querySelectorAll('[aria-hidden="true"]')].filter(
+      (element) => element.parentElement?.closest('[aria-hidden="true"]') === null,
+    );
+    const digits = hidden.map((element) => element.textContent).join(' ');
+    const sentence = [...document.querySelectorAll('main *')].find(
+      (element) =>
+        element.children.length === 0 &&
+        element.textContent.includes('until the mission') &&
+        element.closest('[aria-hidden="true"]') === null,
+    );
+    return { digits, sentence: (sentence?.textContent ?? '').trim() };
+  });
+}
+
+/** Records the countdown as the server drew it, before any script of the page has run. */
+async function recordDrawnCountdown(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    document.addEventListener('readystatechange', () => {
+      if (document.readyState !== 'interactive') return;
+      const root = document.querySelector('[data-starts-at]');
+      if (root === null) return;
+      const hidden = [...root.querySelectorAll('[aria-hidden="true"]')].filter(
+        (element) => element.parentElement?.closest('[aria-hidden="true"]') === null,
+      );
+      const sentence = [...document.querySelectorAll('main *')].find(
+        (element) =>
+          element.children.length === 0 &&
+          element.textContent.includes('until the mission') &&
+          element.closest('[aria-hidden="true"]') === null,
+      );
+      const record = window as unknown as Record<string, unknown>;
+      record['drawnCountdown'] = {
+        digits: hidden.map((element) => element.textContent).join(' '),
+        sentence: (sentence?.textContent ?? '').trim(),
+      };
+    });
+  });
+}
+
+function drawnCountdown(page: Page): Promise<CountdownReading | undefined> {
+  return page.evaluate(
+    () => (window as unknown as Record<string, CountdownReading | undefined>)['drawnCountdown'],
+  );
+}
+
+/** The day figure of a reading: the first number its hidden digits hold. */
+function dayFigure(reading: CountdownReading): string {
+  return /\d+/.exec(reading.digits)?.[0] ?? '';
+}
+
+/** The start instant the server wrote into the countdown of the home page. */
+async function startInstant(page: Page): Promise<number> {
+  const response = await page.request.get(HOME);
+  const found = /data-starts-at="([^"]+)"/.exec(await response.text());
+  if (found?.[1] === undefined) throw new Error('The home page has no countdown.');
+  return Date.parse(found[1]);
+}
+
+test.describe('the countdown', { tag: HOME_TAG }, () => {
+  test('starts from the day figure the server drew, and keeps its sentence across ten ticks', async ({
+    page,
+  }) => {
+    await recordDrawnCountdown(page);
+    await page.clock.install({ time: Date.now() });
+    await page.goto(HOME);
+    await expect(countdown(page)).toHaveCount(1);
+    const drawn = await drawnCountdown(page);
+    if (drawn === undefined) throw new Error('The countdown was not drawn by the server.');
+    expect(dayFigure(drawn)).toMatch(/^\d+$/);
+    expect(drawn.sentence).toContain(dayFigure(drawn));
+
+    await page.clock.runFor(1_100);
+    await page.waitForTimeout(400);
+    const first = await readCountdown(page);
+    expect(dayFigure(first)).toBe(dayFigure(drawn));
+
+    // The sentence is in an element no live region holds.
+    const live = await page.evaluate(() => {
+      const sentence = [...document.querySelectorAll('main *')].find(
+        (element) =>
+          element.children.length === 0 && element.textContent.includes('until the mission'),
+      );
+      return sentence === undefined ? 'none' : (sentence.closest('[aria-live]')?.tagName ?? null);
+    });
+    expect(live).toBeNull();
+
+    const sentences = new Set<string>();
+    for (let tick = 0; tick < 10; tick += 1) {
+      await page.clock.runFor(1_000);
+      sentences.add((await readCountdown(page)).sentence);
+    }
+    expect([...sentences]).toEqual([first.sentence]);
+  });
+
+  test('changes its sentence at a day boundary', async ({ page }) => {
+    const startsAt = await startInstant(page);
+    await page.clock.install({ time: startsAt - 5 * DAY - 2_000 });
+    await page.goto(HOME);
+    await page.clock.runFor(1_000);
+    await expect
+      .poll(async () => (await readCountdown(page)).sentence)
+      .toBe('5 days until the mission');
+
+    await page.clock.runFor(3_000);
+
+    await expect
+      .poll(async () => (await readCountdown(page)).sentence)
+      .toBe('4 days until the mission');
+  });
+
+  test('gives way to the in-mission line at the instant', async ({ page }) => {
+    const startsAt = await startInstant(page);
+    await page.clock.install({ time: startsAt - 3_000 });
+    await page.goto(HOME);
+    await page.clock.runFor(1_000);
+
+    await page.clock.runFor(4_000);
+
+    await expect(hero(page).getByText('We are there now')).toBeVisible();
+    await expect(hero(page).getByText(/until the mission/)).toBeHidden();
+  });
+
+  test('stops ticking with the pause control, and ticks again with it', async ({ page }) => {
+    await page.clock.install({ time: Date.now() });
+    await page.goto(HOME);
+    await page.clock.runFor(1_500);
+    const control = page.getByRole('button', { name: /^(Pause|Play)$/ });
+    expect((await box(control)).height).toBeGreaterThanOrEqual(44);
+
+    await control.click();
+    await page.waitForTimeout(400);
+    const paused = (await readCountdown(page)).digits;
+    await page.clock.runFor(3_000);
+    await page.waitForTimeout(400);
+    expect((await readCountdown(page)).digits).toBe(paused);
+
+    await control.click();
+    await page.clock.runFor(2_000);
+    await page.waitForTimeout(400);
+    expect((await readCountdown(page)).digits).not.toBe(paused);
+  });
+
+  /** Records each movement by `transform` (or `translate`) that starts inside the countdown. */
+  async function recordDigitMoves(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+      const moves: string[] = [];
+      (window as unknown as Record<string, unknown>)['digitMoves'] = moves;
+      const inCountdown = (node: unknown): boolean =>
+        node instanceof Element && node.closest('[data-starts-at]') !== null;
+      const moving = /transform|translate/;
+      // Read through the descriptor: the original is called below with the element it was called on.
+      const animate = Object.getOwnPropertyDescriptor(Element.prototype, 'animate')?.value as (
+        this: Element,
+        keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+        options?: number | KeyframeAnimationOptions,
+      ) => Animation;
+      Element.prototype.animate = function (
+        this: Element,
+        keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+        options?: number | KeyframeAnimationOptions,
+      ): Animation {
+        if (inCountdown(this) && moving.test(JSON.stringify(keyframes ?? null))) {
+          moves.push('animate');
+        }
+        return animate.call(this, keyframes, options);
+      };
+      document.addEventListener(
+        'transitionrun',
+        (event) => {
+          if (inCountdown(event.target) && moving.test(event.propertyName)) {
+            moves.push(`transition ${event.propertyName}`);
+          }
+        },
+        true,
+      );
+      document.addEventListener(
+        'animationstart',
+        (event) => {
+          if (inCountdown(event.target)) moves.push(`animation ${event.animationName}`);
+        },
+        true,
+      );
+    });
+  }
+
+  function digitMoves(page: Page): Promise<string[]> {
+    return page.evaluate(
+      () => (window as unknown as Record<string, string[] | undefined>)['digitMoves'] ?? [],
+    );
+  }
+
+  test('rolls its digits by transform where motion is allowed', async ({ page }) => {
+    // The control for the test below: the record sees the rolls when they happen.
+    await recordDigitMoves(page);
+    await page.clock.install({ time: Date.now() });
+    await page.goto(HOME);
+    for (let tick = 0; tick < 4; tick += 1) await page.clock.runFor(1_000);
+    await page.waitForTimeout(500);
+
+    expect((await digitMoves(page)).length).toBeGreaterThan(0);
+  });
+
+  test('moves no digit by transform with reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await recordDigitMoves(page);
+    await page.clock.install({ time: Date.now() });
+    await page.goto(HOME);
+    const before = (await readCountdown(page)).digits;
+    for (let tick = 0; tick < 4; tick += 1) await page.clock.runFor(1_000);
+    await page.waitForTimeout(500);
+
+    expect((await readCountdown(page)).digits).not.toBe(before);
+    expect(await digitMoves(page)).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 27. The hero's actions in the served font
+// ---------------------------------------------------------------------------------------------------------
+
+/** A style that names only the served face, so the page is set in it whatever the system offers. */
+const SERVED_FONT = "*, *::before, *::after { font-family: 'Inter Variable' !important; }";
+
+async function forceServedFont(page: Page): Promise<void> {
+  await page.addStyleTag({ content: SERVED_FONT });
+  await page.evaluate(async () => {
+    await document.fonts.load("16px 'Inter Variable'");
+    await document.fonts.ready;
+  });
+  expect(await page.evaluate(() => document.fonts.check("16px 'Inter Variable'"))).toBe(true);
+}
+
+test.describe("the hero's row of actions in the served font", { tag: HOME_TAG }, () => {
+  // The style the test adds is not one the page's policy lists.
+  test.use({ bypassCSP: true });
+
+  for (const width of [320, 375, 430]) {
+    for (const locale of LOCALES) {
+      test(`wraps without overlapping at ${String(width)} (${locale})`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(`${HOME}?lang=${locale}`);
+        await forceServedFont(page);
+        await entranceDone(page);
+
+        const apply = page.locator('[data-apply-anchor]');
+        const quiet = quietLink(page);
+        const applyBox = await box(apply);
+        const quietBox = await box(quiet);
+        expect(overlaps(applyBox, quietBox)).toBe(false);
+        for (const measured of [applyBox, quietBox]) {
+          expect(measured.x).toBeGreaterThanOrEqual(0);
+          expect(measured.x + measured.width).toBeLessThanOrEqual(width);
+        }
+        for (const action of [apply, quiet]) {
+          expect(
+            await action.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+          ).toBe(true);
+        }
+        expect(await fitsTheScreen(page)).toBe(true);
+      });
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 28. The facts and the visitor's region
+// ---------------------------------------------------------------------------------------------------------
+
+/** The description list of the facts: the one holding the contribution. */
+function facts(page: Page): Locator {
+  return page
+    .locator('main dl')
+    .filter({ has: page.locator('dt').filter({ hasText: /^Contribution$/ }) });
+}
+
+/** The text of the contribution's value, without the disclosure of the other regions. */
+function contributionValue(page: Page): Promise<{ own: string; whole: string }> {
+  return page.evaluate(() => {
+    const term = [...document.querySelectorAll('main dt')].find(
+      (element) => element.textContent.trim() === 'Contribution',
+    );
+    let value = term?.nextElementSibling ?? null;
+    while (value !== null && value.tagName !== 'DD') value = value.nextElementSibling;
+    if (value === null) throw new Error('The contribution has no value.');
+    const copy = value.cloneNode(true) as Element;
+    for (const details of copy.querySelectorAll('details')) details.remove();
+    return {
+      own: copy.textContent.replace(/\s+/g, ' ').trim(),
+      whole: value.textContent.replace(/\s+/g, ' ').trim(),
+    };
+  });
+}
+
+/** Every link of the page to the site itself carries no parameter but the language. */
+function foreignParameters(page: Page): Promise<string[]> {
+  return page.evaluate((origin) => {
+    const found: string[] = [];
+    for (const link of document.querySelectorAll('a[href]')) {
+      const target = new URL(link.getAttribute('href') ?? '', document.baseURI);
+      if (target.origin !== origin) continue;
+      for (const name of target.searchParams.keys()) {
+        if (name !== 'lang') found.push(`${target.pathname}?${name}`);
+      }
+    }
+    return found;
+  }, WEB_HOME_ORIGIN);
+}
+
+test.describe('the facts for a visitor whose browser names Spain', { tag: HOME_TAG }, () => {
+  test.use({ extraHTTPHeaders: { 'Accept-Language': 'en-ES' } });
+
+  test("shows the Spanish region's contribution first, and the others behind a disclosure", async ({
+    page,
+    context,
+  }) => {
+    await page.goto(HOME);
+    await expect(facts(page)).toHaveCount(1);
+
+    const value = await contributionValue(page);
+    expect(value.own).toContain('West');
+    expect(value.own).toContain('€100.00');
+    expect(value.own).not.toContain('$300.00');
+    const details = facts(page).locator('details');
+    await expect(details).toHaveCount(1);
+    await expect(details.locator('summary')).toHaveText('Other regions');
+    await expect(details).toContainText('East');
+    await expect(details).toContainText('$300.00');
+
+    const summary = details.locator('summary');
+    await summary.focus();
+    await expect(details).not.toHaveAttribute('open');
+    await page.keyboard.press('Enter');
+    await expect(details).toHaveAttribute('open', '');
+    await expect(details.getByText('$300.00')).toBeVisible();
+
+    expect(
+      (await context.cookies()).map(({ name }) => name).filter((name) => name !== 'lang'),
+    ).toEqual([]);
+    expect(new URL(page.url()).search).toBe('');
+    expect(await foreignParameters(page)).toEqual([]);
+  });
+});
+
+test.describe('the facts for a visitor whose browser names no country', { tag: HOME_TAG }, () => {
+  test.use({ extraHTTPHeaders: { 'Accept-Language': 'en' } });
+
+  test('lists every region with its contribution, in the regions’ order', async ({
+    page,
+    context,
+  }) => {
+    await page.goto(HOME);
+
+    await expect(facts(page).locator('details')).toHaveCount(0);
+    const { whole } = await contributionValue(page);
+    const order = [
+      'East',
+      'A voluntary contribution',
+      'West',
+      '€100.00',
+      'Americas',
+      '$300.00',
+    ].map((part) => whole.indexOf(part));
+    expect(order.every((position) => position >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(
+      (await context.cookies()).map(({ name }) => name).filter((name) => name !== 'lang'),
+    ).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 29. The start line in the visitor's zone, and boxes that stay still
+// ---------------------------------------------------------------------------------------------------------
+
+test.describe("the start line in the visitor's zone", { tag: HOME_TAG }, () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  for (const locale of LOCALES) {
+    test(`is rewritten with the "your time" qualifier (${locale})`, async ({ page }) => {
+      await page.goto(`${HOME}?lang=${locale}`);
+      const line = hero(page).getByText(START_LINE[locale]);
+
+      await expect(line).toContainText(QUALIFIER[locale]);
+      // 10:00 in Bucharest on 2 August is 3:00 in New York.
+      await expect(line).toContainText('3:00');
+    });
+  }
+
+  test.describe('where scripts do not run', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test("names the season's zone at its hour", async ({ page }) => {
+      await page.goto(HOME);
+      const line = hero(page).getByText(START_LINE.en);
+
+      await expect(line).toContainText('10:00');
+      await expect(line).toContainText('GMT+3');
+      await expect(line).not.toContainText(QUALIFIER.en);
+    });
+  });
+});
+
+/** The boxes of the hero's parts and of the facts. */
+async function stillBoxes(page: Page): Promise<Record<string, Box>> {
+  const top = hero(page);
+  const parts: Record<string, Locator> = {
+    headline: page.locator('main h1'),
+    sentence: top.getByText(SEASON_SENTENCE, { exact: true }),
+    // The row of actions is the part (decision 5): a button inside it follows its label's width, which the
+    // served font changes, while the row keeps its box.
+    actions: page.locator(
+      'xpath=//*[@data-apply-anchor]/ancestor::*[.//a[starts-with(@href, "/mission")]][1]',
+    ),
+    countdown: countdown(page),
+    startLine: top.getByText(START_LINE.en),
+    facts: facts(page),
+  };
+  const boxes: Record<string, Box> = {};
+  for (const [name, locator] of Object.entries(parts)) boxes[name] = await box(locator);
+  return boxes;
+}
+
+function expectSameBoxes(after: Record<string, Box>, before: Record<string, Box>): void {
+  for (const [name, measured] of Object.entries(before)) {
+    const other = after[name];
+    expect(other, name).toBeDefined();
+    if (other === undefined) continue;
+    for (const side of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(other[side] - measured[side]), `${name} ${side}`).toBeLessThanOrEqual(0.5);
+    }
+  }
+}
+
+test.describe("the boxes of the hero's parts and of the facts", { tag: HOME_TAG }, () => {
+  test.use({
+    viewport: { width: 375, height: 667 },
+    timezoneId: 'America/New_York',
+    bypassCSP: true,
+  });
+
+  test('are equal before and after the script runs and after the served font loads', async ({
+    browser,
+    page,
+  }) => {
+    const phone = devices['iPhone 14'];
+    // Movement is left out on both sides: an entrance in flight would move a box it does not lay out.
+    const still = await browser.newContext({
+      viewport: { width: 375, height: 667 },
+      userAgent: phone.userAgent,
+      deviceScaleFactor: phone.deviceScaleFactor,
+      isMobile: phone.isMobile,
+      hasTouch: phone.hasTouch,
+      timezoneId: 'America/New_York',
+      reducedMotion: 'reduce',
+      javaScriptEnabled: false,
+    });
+    const drawn = await still.newPage();
+    await drawn.goto(HOME);
+    await drawn.waitForLoadState('networkidle');
+    const before = await stillBoxes(drawn);
+    await still.close();
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(HOME);
+    await expect(hero(page).getByText(START_LINE.en)).toContainText(QUALIFIER.en);
+    await page.waitForTimeout(1_200);
+    expectSameBoxes(await stillBoxes(page), before);
+
+    await forceServedFont(page);
+    expectSameBoxes(await stillBoxes(page), before);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 30. The story
+// ---------------------------------------------------------------------------------------------------------
+
+const SCENE_WORDS = ['Games in the yard', 'Songs after lunch', 'Stories at dusk'] as const;
+
+/** How opaque an element is drawn: its own opacity times that of every ancestor. */
+function drawnOpacity(page: Page, words: string): Promise<number> {
+  return page.evaluate((text) => {
+    const element = [...document.querySelectorAll('main *')].find(
+      (candidate) => candidate.children.length === 0 && candidate.textContent.trim() === text,
+    );
+    if (element === undefined) throw new Error(`No scene reads "${text}".`);
+    let opacity = 1;
+    for (let node: Element | null = element; node !== null; node = node.parentElement) {
+      opacity *= Number.parseFloat(getComputedStyle(node).opacity);
+    }
+    return opacity;
+  }, words);
+}
+
+/** Where each scene's words stand on the page, from its top. */
+function sceneTops(page: Page): Promise<number[]> {
+  return page.evaluate((words) => {
+    return words.map((text) => {
+      const element = [...document.querySelectorAll('main *')].find(
+        (candidate) => candidate.children.length === 0 && candidate.textContent.trim() === text,
+      );
+      if (element === undefined) throw new Error(`No scene reads "${text}".`);
+      return element.getBoundingClientRect().top + window.scrollY;
+    });
+  }, SCENE_WORDS);
+}
+
+/**
+ * Sets the root font size before any script of the page runs. The script added runs on a document that has
+ * no root element yet, so the size is set on each change of the document's tree until it is parsed.
+ */
+async function rootFontAt(page: Page, size: string): Promise<void> {
+  await page.addInitScript((value) => {
+    const apply = (): void => {
+      // The document has no root element yet when the script added first runs.
+      const root = document.documentElement as HTMLElement | null;
+      root?.style.setProperty('font-size', value);
+    };
+    apply();
+    const watcher = new MutationObserver(apply);
+    watcher.observe(document, { childList: true, subtree: true });
+    document.addEventListener('DOMContentLoaded', () => {
+      apply();
+      watcher.disconnect();
+    });
+  }, size);
+}
+
+/** The root font size the page is drawn with, in pixels. */
+function rootFontSize(page: Page): Promise<number> {
+  return page.evaluate(() =>
+    Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+  );
+}
+
+/**
+ * Elements inside main that clip what they hold and leave a piece of it out of sight: a line of text or a
+ * picture of theirs that passes the edge of the box they clip to. The boxes drawn are compared, not the
+ * scroll sizes, since WebKit counts the path of a finished transform animation in an element's scroll size
+ * though nothing is drawn there. Text inside a copy for screen readers (a box of a pixel that clips) is meant
+ * to be out of sight and is passed over, as is anything not visible. A line of text is measured by its line
+ * height, not by its font's whole height.
+ */
+function cutElements(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const clips = (style: CSSStyleDeclaration, axis: 'x' | 'y'): boolean => {
+      const value = axis === 'x' ? style.overflowX : style.overflowY;
+      return value === 'hidden' || value === 'clip';
+    };
+    const visuallyHidden = (element: Element): boolean => {
+      const style = getComputedStyle(element);
+      return (
+        style.visibility !== 'visible' ||
+        style.display === 'none' ||
+        ((element.clientWidth <= 1 || element.clientHeight <= 1) &&
+          (clips(style, 'x') || clips(style, 'y')))
+      );
+    };
+    const cut: string[] = [];
+    for (const element of document.querySelectorAll('main *')) {
+      const style = getComputedStyle(element);
+      const clipsX = clips(style, 'x');
+      const clipsY = clips(style, 'y');
+      if (!clipsX && !clipsY) continue;
+      if (visuallyHidden(element)) continue;
+      const outer = element.getBoundingClientRect();
+      const left = outer.left + element.clientLeft;
+      const top = outer.top + element.clientTop;
+      const right = left + element.clientWidth;
+      const bottom = top + element.clientHeight;
+
+      const drawn: DOMRect[] = [];
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        if ((node.textContent ?? '').trim() === '') continue;
+        let hidden = false;
+        for (
+          let parent = node.parentElement;
+          parent !== null && parent !== element;
+          parent = parent.parentElement
+        ) {
+          if (visuallyHidden(parent)) {
+            hidden = true;
+            break;
+          }
+        }
+        if (hidden) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        // A text's rectangle is its font's whole height, taller than the line where the line height is
+        // below it (a figure set solid); the line is what is drawn, so the rectangle is cut to it.
+        const lineHeight = Number.parseFloat(
+          node.parentElement === null ? '' : getComputedStyle(node.parentElement).lineHeight,
+        );
+        for (const rect of range.getClientRects()) {
+          if (Number.isNaN(lineHeight) || lineHeight >= rect.height) {
+            drawn.push(rect);
+          } else {
+            const middle = rect.top + rect.height / 2;
+            drawn.push(new DOMRect(rect.left, middle - lineHeight / 2, rect.width, lineHeight));
+          }
+        }
+      }
+      for (const media of element.querySelectorAll('img, video')) {
+        if (!visuallyHidden(media)) drawn.push(media.getBoundingClientRect());
+      }
+
+      const passes = drawn.some(
+        (rect) =>
+          rect.width > 0 &&
+          rect.height > 0 &&
+          ((clipsX && (rect.left < left - 1 || rect.right > right + 1)) ||
+            (clipsY && (rect.top < top - 1 || rect.bottom > bottom + 1))),
+      );
+      if (passes) cut.push(`${element.tagName.toLowerCase()}.${element.className}`);
+    }
+    return cut;
+  });
+}
+
+test.describe('the story at 375', { tag: HOME_TAG }, () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  test('is a row of snap cards that arrow keys scroll', async ({ page }) => {
+    await page.goto(HOME);
+    const row = page.getByRole('region', { name: 'Our story' });
+    await row.scrollIntoViewIfNeeded();
+
+    expect(await row.evaluate((element) => getComputedStyle(element).scrollSnapType)).toMatch(
+      /x mandatory/,
+    );
+    // The next card is in sight at the edge.
+    const second = await box(row.getByText(SCENE_WORDS[1]));
+    expect(second.x).toBeLessThan(375);
+    // The first snap position is where the row rests, which its own padding may set a few pixels in.
+    const resting = await row.evaluate((element) => element.scrollLeft);
+
+    await row.focus();
+    await page.keyboard.press('ArrowRight');
+
+    await expect
+      .poll(() => row.evaluate((element) => element.scrollLeft))
+      .toBeGreaterThan(resting + 50);
+  });
+
+  test('scrolls nothing sideways and cuts nothing with the text at 200%', async ({ page }) => {
+    await rootFontAt(page, '200%');
+    await page.goto(HOME);
+    expect(await rootFontSize(page)).toBe(32);
+    // A digit in the middle of its roll stands partly outside its box by design; the count is paused and
+    // the last roll let finish before anything is measured.
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.waitForTimeout(600);
+    await scrollToTheEnd(page);
+    await entranceDone(page);
+
+    expect(await fitsTheScreen(page)).toBe(true);
+    expect(await cutElements(page)).toEqual([]);
+  });
+});
+
+test.describe('the story at 1280', { tag: HOME_TAG }, () => {
+  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+
+  test('pins each scene and fades the next one in through the middle of its scroll', async ({
+    page,
+  }) => {
+    await page.goto(HOME);
+    await page.waitForLoadState('load');
+    const [first] = await sceneTops(page);
+    await page.evaluate((top) => {
+      window.scrollTo(0, Math.max(0, top - window.innerHeight));
+    }, first ?? 0);
+    await expect(page.locator('.pin-spacer').first()).toBeAttached({ timeout: 15_000 });
+
+    const start = await page.evaluate(() => window.scrollY);
+    const end = await page.evaluate(() => document.documentElement.scrollHeight);
+    const seen: number[] = [];
+    for (let y = start; y < end; y += 80) {
+      await page.evaluate((top) => {
+        window.scrollTo(0, top);
+      }, y);
+      await page.waitForTimeout(60);
+      seen.push(await drawnOpacity(page, SCENE_WORDS[1]));
+    }
+
+    expect(Math.min(...seen)).toBeLessThan(0.1);
+    expect(Math.max(...seen)).toBeGreaterThan(0.9);
+    expect(seen.some((opacity) => opacity > 0.15 && opacity < 0.85)).toBe(true);
+  });
+
+  test('is stacked with plain fades with reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(HOME);
+    await page.waitForLoadState('load');
+    await page.waitForTimeout(1_000);
+    // Set by the script before it observes: the last scene waits out of sight, faded.
+    expect(await drawnOpacity(page, SCENE_WORDS[2])).toBeLessThan(1);
+
+    await scrollToTheEnd(page);
+    const tops = await sceneTops(page);
+    await page.evaluate((top) => {
+      window.scrollTo(0, Math.max(0, top - window.innerHeight / 2));
+    }, tops[2] ?? 0);
+
+    await expect.poll(() => drawnOpacity(page, SCENE_WORDS[2])).toBe(1);
+    await expect(page.locator('.pin-spacer')).toHaveCount(0);
+    const [a = 0, b = 0, c = 0] = await sceneTops(page);
+    expect(b).toBeGreaterThan(a);
+    expect(c).toBeGreaterThan(b);
+  });
+
+  test('is stacked with the root font at 200%', async ({ page }) => {
+    await rootFontAt(page, '200%');
+    await page.goto(HOME);
+    expect(await rootFontSize(page)).toBe(32);
+    await page.waitForLoadState('load');
+    await scrollToTheEnd(page);
+    await page.waitForTimeout(1_000);
+
+    await expect(page.locator('.pin-spacer')).toHaveCount(0);
+    const [a = 0, b = 0, c = 0] = await sceneTops(page);
+    expect(b).toBeGreaterThan(a);
+    expect(c).toBeGreaterThan(b);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 31. The numbers
+// ---------------------------------------------------------------------------------------------------------
+
+/** The figures the numbers section shows on screen, in order; the copies for screen readers left out. */
+function shownFigures(page: Page): Promise<number[]> {
+  return page.evaluate((heading) => {
+    const title = [...document.querySelectorAll('main h2, main h3')].find(
+      (element) => element.textContent.trim() === heading,
+    );
+    const section = title?.closest('section');
+    if (section === null || section === undefined) return [];
+    return [...section.querySelectorAll('*')]
+      .filter((element) => element.children.length === 0)
+      .filter((element) => {
+        const rect = element.getBoundingClientRect();
+        // A copy kept only to hold the figure's width is laid out but not visible.
+        return (
+          rect.width > 1 && rect.height > 1 && getComputedStyle(element).visibility === 'visible'
+        );
+      })
+      .map((element) => element.textContent.trim())
+      .filter((text) => /^\d[\d,.\s]*$/.test(text))
+      .map((text) => Number(text.replace(/\D/g, '')));
+  }, NUMBERS_HEADING);
+}
+
+/** Samples the shown figures for `ms`, every 40 ms. */
+async function sampleFigures(page: Page, ms: number): Promise<number[][]> {
+  const samples: number[][] = [];
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    samples.push(await shownFigures(page));
+    await page.waitForTimeout(40);
+  }
+  return samples;
+}
+
+async function scrollToNumbers(page: Page): Promise<void> {
+  await page
+    .locator('main')
+    .getByRole('heading', { name: NUMBERS_HEADING })
+    .evaluate((element) => {
+      element.scrollIntoView({ block: 'center' });
+    });
+}
+
+const FINAL = [120, 15, 640];
+
+test.describe('the numbers', { tag: HOME_TAG }, () => {
+  test.beforeAll(async () => {
+    await publishHome(await everySectionBlocks(FINAL));
+  });
+  test.afterAll(async () => {
+    await resetHome();
+  });
+
+  test('count up once on entry', async ({ page }) => {
+    await page.goto(HOME);
+    await page.waitForLoadState('load');
+
+    await scrollToNumbers(page);
+    const counting = await sampleFigures(page, 2_500);
+    expect(counting.at(-1)).toEqual(FINAL);
+    expect(counting.some((figures) => JSON.stringify(figures) !== JSON.stringify(FINAL))).toBe(
+      true,
+    );
+
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
+    await page.waitForTimeout(300);
+    await scrollToNumbers(page);
+    for (const figures of await sampleFigures(page, 1_500)) expect(figures).toEqual(FINAL);
+  });
+
+  test('show their final figures with reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(HOME);
+    await page.waitForLoadState('load');
+
+    await scrollToNumbers(page);
+    for (const figures of await sampleFigures(page, 1_500)) expect(figures).toEqual(FINAL);
+  });
+
+  test.describe('where scripts do not run', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('show their final figures', async ({ page }) => {
+      await page.goto(HOME);
+      const section = page
+        .locator('main section')
+        .filter({ has: page.getByRole('heading', { name: NUMBERS_HEADING }) });
+
+      for (const figure of FINAL) await expect(section).toContainText(String(figure));
+    });
+  });
+
+  test('leave a figure of zero out, and hide with fewer than three', async ({ page }) => {
+    await publishHome(await everySectionBlocks([120, 0, 640, 15]));
+    await page.goto(HOME);
+    await page.waitForLoadState('load');
+    await scrollToNumbers(page);
+    await expect.poll(() => shownFigures(page), { timeout: 5_000 }).toEqual([120, 640, 15]);
+    await expect(page.locator('main').getByText(NUMBER_LABELS[1], { exact: true })).toHaveCount(0);
+
+    await publishHome(await everySectionBlocks([120, 0, 640]));
+    await page.goto(HOME);
+    await expect(page.locator('main').getByRole('heading', { name: NUMBERS_HEADING })).toHaveCount(
+      0,
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 32. Nothing leaves the site, and the policy refuses nothing
+// ---------------------------------------------------------------------------------------------------------
+
+for (const viewport of [
+  { width: 375, height: 667, wide: false },
+  { width: 1280, height: 800, wide: true },
+]) {
+  test.describe(
+    `a visit that scrolls to the end at ${String(viewport.width)}`,
+    { tag: HOME_TAG },
+    () => {
+      test.use({
+        viewport: { width: viewport.width, height: viewport.height },
+        ...(viewport.wide ? { isMobile: false, hasTouch: false } : {}),
+      });
+
+      test('requests nothing from another host and is refused nothing by the policy', async ({
+        page,
+        blockedRequests,
+      }) => {
+        const refusals = await watchRefusals(page);
+        await page.goto(HOME);
+        await page.waitForLoadState('load');
+        await scrollToTheEnd(page);
+        await page.waitForLoadState('networkidle');
+        await page.waitForTimeout(1_000);
+
+        expect(refusals).toEqual([]);
+        expect(blockedRequests).toEqual([]);
+        // At 1280 the story pins, so GSAP's dynamic import was among what the policy let through.
+        if (viewport.wide) await expect(page.locator('.pin-spacer').first()).toBeAttached();
+      });
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// 34. Accessibility
+// ---------------------------------------------------------------------------------------------------------
+
+test.describe('accessibility of the home page', { tag: HOME_TAG }, () => {
+  // A browser that names Spain, so that the facts have a region disclosure to open.
+  test.use({ extraHTTPHeaders: { 'Accept-Language': 'en-ES' } });
+
+  test.afterAll(async () => {
+    await resetHome();
+  });
+
+  for (const state of Object.keys(STATES) as (PublicState | 'none')[]) {
+    test(`passes in ${state}, in the three languages, with the menu and the disclosure`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      await setState(state);
+
+      for (const locale of LOCALES) {
+        await page.goto(`${HOME}?lang=${locale}`);
+        await page.waitForLoadState('networkidle');
+        expect(await a11yViolations(page), `${locale}, menu closed`).toEqual([]);
+
+        await page.locator('[data-menu-button]').click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        expect(await a11yViolations(page), `${locale}, menu open`).toEqual([]);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toBeHidden();
+        await entranceDone(page);
+
+        const disclosure = page.locator('main dl details');
+        if ((await disclosure.count()) > 0) {
+          await disclosure.locator('summary').first().click();
+          await expect(disclosure.first()).toHaveAttribute('open', '');
+          // Opening it may scroll the hero's apply action away, and the bar's pill then fades in: the
+          // contrast is read once it has.
+          await entranceDone(page);
+          expect(await a11yViolations(page), `${locale}, disclosure open`).toEqual([]);
+        }
+      }
+    });
+  }
+
+  test('lets the keyboard reach the skip link, the actions, the pause control, the disclosure, the story and the final call in order, each with the focus ring', async ({
+    page,
+  }) => {
+    // The tests of each state leave the last one set.
+    await resetHome();
+    await page.goto(HOME);
+    const targets: Locator[] = [
+      page.getByRole('link', { name: 'Skip to content' }),
+      page.locator('[data-apply-anchor]'),
+      quietLink(page),
+      page.getByRole('button', { name: /^(Pause|Play)$/ }),
+      facts(page).locator('details summary'),
+      page.getByRole('region', { name: 'Our story' }),
+      page.locator('#bseedcall01').getByRole('link', { name: 'Apply' }),
+    ];
+    for (const [index, target] of targets.entries()) {
+      await expect(target).toHaveCount(1);
+      await target.evaluate((element, position) => {
+        element.setAttribute('data-keyboard-target', String(position));
+      }, index);
+    }
+
+    // The order the Tab key follows: no positive tabindex, so the order of the document among what is
+    // focusable. In WebKit which key reaches a link is the browser's setting, so each target is focused
+    // directly and the order is read from the document.
+    const order = await page.evaluate(() => {
+      const focusable = [
+        ...document.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), summary, input:not([type="hidden"]), select, textarea, [tabindex]',
+        ),
+      ].filter(
+        (element) =>
+          element.tabIndex >= 0 &&
+          element.getClientRects().length > 0 &&
+          element.closest('[inert]') === null,
+      );
+      return {
+        positive: [...document.querySelectorAll<HTMLElement>('[tabindex]')].filter(
+          (element) => element.tabIndex > 0,
+        ).length,
+        // In the order the test lists them, not the document's.
+        targets: [...document.querySelectorAll<HTMLElement>('[data-keyboard-target]')]
+          .sort(
+            (a, b) =>
+              Number(a.getAttribute('data-keyboard-target')) -
+              Number(b.getAttribute('data-keyboard-target')),
+          )
+          .map((element) => focusable.indexOf(element)),
+      };
+    });
+    expect(order.positive).toBe(0);
+    expect(order.targets.every((position) => position >= 0)).toBe(true);
+    expect([...order.targets].sort((a, b) => a - b)).toEqual(order.targets);
+
+    for (const target of targets) {
+      await target.focus();
+      await expect(target).toBeFocused();
+      await expect(target).toHaveCSS('outline-style', 'solid');
+      await expect(target).toHaveCSS('outline-width', '2px');
+    }
+  });
+});
