@@ -83,7 +83,8 @@ docs/           this plan, later the living documentation
   verification messages are enabled at the identity provider.
 - Staff need a second factor. The platform checks it, because the provider does not know who is staff: a staff
   permission is refused unless the account has a second factor enrolled, and the provider challenges enrolled
-  accounts at every sign-in. The session records the answer and a webhook keeps it current
+  accounts at every sign-in. The platform keeps the answer per account, compares it with the moment the
+  session signed in, and asks again after the provider's webhook
   ([03](03-data-and-permissions.md) §4). Sensitive actions (exports, role changes, deletions) also need a
   recent sign-in.
 - Authentication is the identity provider's job; authorisation is not. Roles, scopes and delegation live in the
@@ -97,7 +98,7 @@ docs/           this plan, later the living documentation
   setting of the sign-in experience), applied by the provisioning script. *(D-05; note in 09-decisions.md)*
 - Passkeys are bound to the provider's domain. Real users are created only on the final domain; staging runs
   with invented accounts.
-- Sessions use the owner's Logto helper package with a PostgreSQL session store (to be added upstream).
+- Sessions use the owner's Logto helper package with its PostgreSQL session store (released at v0.3.1, D-50).
 - A person record exists for every human; an account is linked to it by the provider's user id. An imported
   person without an account is linked when someone signs in with the same verified email.
 

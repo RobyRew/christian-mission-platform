@@ -66,8 +66,10 @@ Key columns and constraints only.
 - `page`, `page_revision` (blocks as JSON, translations inside each block, status, a version every write of
   a draft raises; the schedule arrives with the slice that schedules a publication), `page_revision_media`
   (the pictures a revision uses) *(P-178)*.
-- `media_asset` (hash, type, size, variants, visibility), `resource` (kind, season tags, access level, offline
-  flag, files per language), `song` (lyrics per language, chords, audio, video link), `season_setlist`.
+- `media_asset` (hash, type, size, variants, visibility), `resource` (kind, title and description per
+  language, a place in its kind, published or not; the access level and the offline flag arrive with P2-05),
+  `resource_season` (its season tags), `resource_item` (per language, one PDF or one link)
+  *(docs/slices/P1-08.md)*, `song` (lyrics per language, chords, audio, video link), `season_setlist`.
 - `event` (times with zone, kind, visibility scopes, season), `calendar_feed_token` (hashed, revocable).
 - `testimonial` (author, season, place, text, photo, status), `gallery_item` (source: upload, instagram,
   facebook), `social_post` cache.
@@ -83,7 +85,11 @@ Key columns and constraints only.
   interface reads them from here. `notification`, `notification_pref`, `push_subscription`. `notification_pref`
   is built with the two notices of COM-06, and `notification_state` beside it holds when a person was last
   alerted (docs/slices/P1-14.md).
-- `contact_message` (addressed role or person, status, assignee), `contact_reply`.
+- `contact_route` (a key, a label, the person or the role a message on it is addressed to, listed or not),
+  `contact_message` (kind: a message or a location proposal; route; addressed role or person; language;
+  the visitor's name, address and text, kept as sent; status, assignee, spam mark), `location_proposal`
+  (what a proposal adds to its message: phone, country, region, place, kind of site, aim, reason),
+  `contact_reply` (author, text, the outbox row that carried it) *(docs/slices/P1-09.md)*.
 
 **Tasks** — `task` (team, state, due), `task_assignee`, `task_check_item`.
 
@@ -101,7 +107,7 @@ service's own database.
 | Role | Rights |
 |---|---|
 | `migrator` | Owns the schema. Used only by the migration step. |
-| `web_ro` | `SELECT` on views of published rows; `EXECUTE` on three insert functions (contact message, newsletter request, counter). Nothing else. |
+| `web_ro` | `SELECT` on views of published rows; `EXECUTE` on three insert functions (contact message and location proposal: `submit_contact_message`; newsletter request; counter). Nothing else. |
 | `app_rw` | Data changes on platform tables, under row security. No schema changes. Insert-only on the two record tables. |
 | `worker_rw` | The queue, the outbox, caches and derived tables; other tables under row security. |
 | `backup_ro` | Reads everything and bypasses row security. Reachable only from the host; its credential is guarded like the master key. |
@@ -151,10 +157,13 @@ Automatic roles are never granted, revoked or delegated by hand.
 **Staff** means Team Leader, Editor, Regional Coordinator, Treasurer, Coordinator, Director and System Admin.
 Staff need a second factor, and the platform enforces it:
 
-- when a session is created the platform asks the identity provider whether the account has a second factor
-  enrolled, and stores the answer in the session; the provider challenges enrolled accounts at every sign-in;
+- the platform asks the identity provider which second factors the account has enrolled and since when, keeps
+  the answer for the account for a few minutes, and counts a session as having a second factor only when one
+  was enrolled at the moment the session signed in; the provider challenges enrolled accounts at every
+  sign-in *(docs/slices/P0-02c.md, part 2)*;
 - `authorize` refuses every staff permission to a session without it;
-- the provider's "user updated" webhook, and a periodic check, clear the mark if the enrolment is removed;
+- the provider's events for the account make the platform forget its answer, and no answer is kept more than
+  a few minutes, so a removed enrolment takes the mark at the next answer;
 - a staff role assigned to an account without a second factor — by grant, by delegation, or automatically
   through the leader function — is stored inactive, and becomes active when the person enrols one. The person
   and whoever assigned it are told.

@@ -88,7 +88,7 @@ trail.
 | Party | Receives |
 |---|---|
 | Email provider | Recipient addresses and message content. |
-| Bot-check provider | A challenge token and the visitor's address on sign-in, contact and newsletter forms. |
+| Bot-check provider | A challenge token and the visitor's address on sign-in, contact, location-proposal and newsletter forms. |
 | PayPal | The donor leaves the site; the platform sends nothing about the person. |
 | Instagram / Facebook interfaces | Requests for the organisation's own posts. No visitor data. |
 | Receipt-reading provider | Receipt images. |
