@@ -978,7 +978,9 @@ with the invented accounts of `tests/e2e/support/servers.ts`.
    would (non-root, read-only root file system, an init process) and probe it; on `main`, push it to the
    registry and write its digest to the run summary.
 
-Third-party actions are pinned to a commit, and the base image to a digest.
+Third-party actions are pinned to a commit, and the base image to a digest. The image's layer of
+operating-system upgrades names the day of the build (`PATCHED_ON`), so the build cache never serves
+upgrades older than a day.
 
 ## Settings
 

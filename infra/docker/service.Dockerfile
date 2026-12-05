@@ -40,8 +40,14 @@ RUN if [ "$SERVICE" = "worker" ]; then \
 
 FROM ${NODE_IMAGE} AS runtime
 ARG SERVICE
+# The day of the build, given by CI. A layer is reused from the build cache while its text and the values
+# it names are the same, so without the day the upgrades below stayed those of the day the cache was made:
+# the scan of 2026-12-05 found packages whose fixes the distribution had already published. Naming the
+# day here makes a cached layer of upgrades at most a day old.
+ARG PATCHED_ON=unset
 # The package managers are not needed to run a service; without them the image holds less to patch.
-RUN apk upgrade --no-cache \
+RUN echo "packages upgraded on ${PATCHED_ON}" \
+ && apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
            /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 ENV NODE_ENV=production \

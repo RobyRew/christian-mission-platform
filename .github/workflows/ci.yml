@@ -174,7 +174,10 @@ jobs:
 
       - name: Name the image
         id: image
-        run: echo "ref=ghcr.io/${GITHUB_REPOSITORY,,}/${SERVICE}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "ref=ghcr.io/${GITHUB_REPOSITORY,,}/${SERVICE}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          # The day, for the layer of operating-system upgrades (infra/docker/service.Dockerfile).
+          echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -183,7 +186,9 @@ jobs:
         with:
           context: .
           file: infra/docker/service.Dockerfile
-          build-args: SERVICE=${{ matrix.service }}
+          build-args: |
+            SERVICE=${{ matrix.service }}
+            PATCHED_ON=${{ steps.image.outputs.day }}
           load: true
           push: false
           tags: ${{ steps.image.outputs.ref }}
