@@ -104,6 +104,13 @@ function valid(type: (typeof BLOCK_TYPES)[number], at = 0): Raw {
       return { ...base, body: T('Some text') };
     case 'people':
       return { ...base, people: [{ name: 'Ana Example', role: T('Leader') }] };
+    case 'rule_cards':
+      return {
+        ...base,
+        cards: [
+          { tone: 'do', title: T('Do'), items: [{ key: 'i0000000000', text: T('Be kind') }] },
+        ],
+      };
   }
 }
 
@@ -131,7 +138,8 @@ function textOf(locale: Locale, sample: 'native' | 'emoji', length: number): Raw
 }
 
 describe('the lists of names', () => {
-  test('lists the ten block types in order', () => {
+  // P1-07 adds `rule_cards` (docs/slices/P1-07.md, decision 9) after P1-04's ten.
+  test('lists the eleven block types in order', () => {
     expect([...BLOCK_TYPES]).toEqual([
       'hero',
       'facts',
@@ -143,6 +151,7 @@ describe('the lists of names', () => {
       'call_to_action',
       'rich_text',
       'people',
+      'rule_cards',
     ]);
   });
 
@@ -266,6 +275,7 @@ describe('parseBlocks: an empty block and a full one', () => {
     call_to_action: ['line.en'],
     rich_text: ['body.en'],
     people: ['people.0.name', 'people.0.role.en'],
+    rule_cards: ['cards.0.title.en', 'cards.0.items.0.text.en'],
   };
 
   test.each(BLOCK_TYPES)(

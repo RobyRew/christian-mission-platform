@@ -1,0 +1,38 @@
+---
+/**
+ * About (docs/slices/P1-07.md, decision 13): the page `about` drawn from its blocks alone: the vision,
+ * what the organisation does and the people.
+ *
+ * Without a published revision the page answers 200 with its name and one sentence, and asks not to be
+ * indexed; a failed reading answers with the error page and status 500 (decision 5).
+ */
+import { translator } from '@platform/i18n';
+
+import ContentPage from '../components/ContentPage.astro';
+import ErrorMessage from '../components/ErrorMessage.astro';
+import { loadContentPage, readersFor } from '../content-page.ts';
+import Site from '../layouts/Site.astro';
+
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const result = await loadContentPage({
+  key: 'about',
+  name: 'nav.about',
+  locale,
+  origin: settings.origin,
+  organisation: settings.organisation,
+  readers: readersFor(Astro.locals),
+});
+if (result.state === 'failed') {
+  Astro.response.status = 500;
+  Astro.response.statusText = 'Internal Server Error';
+}
+---
+
+{result.state === 'failed' ? (
+  <Site title={t('error.server.title')} error>
+    <ErrorMessage kind="server" />
+  </Site>
+) : (
+  <ContentPage result={result} name="nav.about" />
+)}

@@ -26,9 +26,14 @@ interface Props {
   event?: EventData | undefined;
   /** The page says that the address has no page, or that something failed. */
   error?: boolean | undefined;
+  /**
+   * False for a page that may not be indexed yet, such as a content page without a published revision
+   * (docs/slices/P1-07.md, decision 5): it asks not to be indexed and keeps its own address and alternates.
+   */
+  indexed?: boolean | undefined;
 }
 
-const { title, description, image, preload, event, error = false } = Astro.props;
+const { title, description, image, preload, event, error = false, indexed = true } = Astro.props;
 const { locale, path, requestedLocale, settings } = Astro.locals;
 
 const fullTitle = pageTitle(title, settings.organisation);
@@ -68,7 +73,7 @@ const eventJson = event === undefined || error ? undefined : jsonForScript(event
     <meta property="og:url" content={canonical} />
   </>
 )}
-{(error || !settings.indexed) && <meta name="robots" content="noindex, nofollow" />}
+{(error || !indexed || !settings.indexed) && <meta name="robots" content="noindex, nofollow" />}
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content={settings.organisation} />
 <meta property="og:title" content={fullTitle} />

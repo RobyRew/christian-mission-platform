@@ -1,0 +1,137 @@
+---
+/**
+ * The featured season on the Mission page, above the page's blocks (docs/slices/P1-07.md, decision 7): its
+ * name, its dates with the training's details under the training day, the contribution by region, then the
+ * apply action while registration is open. Drawn from the season, not from blocks, so a new season changes
+ * this section and no page.
+ *
+ * - `facts`: the season as `missionFacts` gives it; null without a featured season, when the section is one
+ *   sentence under the page's name.
+ * - `apply`: the apply address, given only while registration is open and only where this button is the
+ *   page's main action. It carries `data-apply-anchor`, so the bar's own apply pill steps aside.
+ * - `heading`: the level of the season's name, `h1` unless the page's first block is a hero that carries
+ *   the page's `h1` (one `h1` per page, docs/plan/05-design.md §11). The section's own headings, the dates
+ *   and the contribution by region, sit one level below it (after the review of part 1, ruling 11).
+ *
+ * No script; theme tokens only.
+ */
+import { type MessageKey, translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import type { MissionFacts } from '../mission.ts';
+
+interface Props {
+  facts: MissionFacts | null;
+  apply?: string | undefined;
+  heading?: 'h1' | 'h2';
+}
+
+const { facts, apply, heading = 'h1' } = Astro.props;
+const t = translator(Astro.locals.locale);
+
+interface Row {
+  label: string;
+  value: string;
+  /** A detail of the training, drawn under the training day. */
+  detail: boolean;
+}
+
+/** The days up to the training day, in decision 7's order: the training's details follow them. */
+const UP_TO_TRAINING: ReadonlySet<MessageKey> = new Set([
+  'mission.date.registrationOpens',
+  'mission.date.registrationCloses',
+  'mission.date.trainingDay',
+]);
+
+/** The dates in their order, with the training's details under the training day, or in its place. */
+function rowsOf(season: MissionFacts): Row[] {
+  const details: [MessageKey, string | undefined][] = [
+    ['mission.training.venue', season.training?.venue],
+    ['mission.training.address', season.training?.address],
+    ['mission.training.hour', season.training?.hour],
+  ];
+  const training = details.flatMap(([label, value]) =>
+    value === undefined ? [] : [{ label: t(label), value, detail: true }],
+  );
+  const day = (date: MissionFacts['dates'][number]): Row => ({
+    label: t(date.label),
+    value: date.value,
+    detail: false,
+  });
+  return [
+    ...season.dates.filter((date) => UP_TO_TRAINING.has(date.label)).map(day),
+    ...training,
+    ...season.dates.filter((date) => !UP_TO_TRAINING.has(date.label)).map(day),
+  ];
+}
+
+const rows = facts === null ? [] : rowsOf(facts);
+const Name = heading;
+const Part = heading === 'h1' ? 'h2' : 'h3';
+---
+
+{facts === null ? (
+  <section class="frame pt-section">
+    <p class="max-w-measure text-body text-ink-2">{t('mission.none')}</p>
+  </section>
+) : (
+  <section class="frame flex flex-col gap-10 pt-section">
+    <Name
+      class:list={[
+        'max-w-measure text-ink wrap-break-word',
+        heading === 'h1' ? 'text-display' : 'text-title',
+      ]}
+    >
+      {facts.name}
+    </Name>
+    {(rows.length > 0 || facts.costs.length > 0) && (
+      <div class="grid grid-cols-1 gap-10 lg:grid-cols-2">
+        {rows.length > 0 && (
+          <div class="flex min-w-0 flex-col gap-4">
+            <Part class="text-heading text-ink">{t('mission.dates')}</Part>
+            <dl class="flex flex-col">
+              {rows.map((row) => (
+                <div
+                  class:list={[
+                    'flex min-w-0 flex-col gap-1 border-t border-hair py-3 sm:flex-row sm:gap-4',
+                    row.detail && 'ps-4',
+                  ]}
+                >
+                  <dt class="text-small font-semibold text-ink-2 sm:w-48 sm:shrink-0">
+                    {row.label}
+                  </dt>
+                  <dd class="min-w-0 text-body text-ink wrap-break-word">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+        {facts.costs.length > 0 && (
+          <div class="flex min-w-0 flex-col gap-4">
+            <Part class="text-heading text-ink">{t('mission.costs')}</Part>
+            <ul class="flex flex-col">
+              {facts.costs.map((cost) => (
+                <li class="flex min-w-0 flex-col gap-1 border-t border-hair py-3">
+                  <span class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <span class="text-small font-semibold text-ink-2">{cost.regionName}</span>
+                    <span class="text-body text-ink wrap-break-word">{cost.value}</span>
+                  </span>
+                  {cost.note !== undefined && (
+                    <span class="text-small text-ink-2 wrap-break-word">{cost.note}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    )}
+    {apply !== undefined && (
+      <p>
+        <Button href={apply} data-apply-anchor>
+          {t('shell.apply')}
+        </Button>
+      </p>
+    )}
+  </section>
+)}

@@ -2,13 +2,25 @@ import { isRoleKey, ROLES } from '@platform/core/access/catalogue';
 import { getTableColumns } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
 
-import { person, roleAssignment, season } from '../src/schema.ts';
+import {
+  contactRoute,
+  person,
+  resource,
+  resourceItem,
+  resourceSeason,
+  roleAssignment,
+  season,
+} from '../src/schema.ts';
 import {
   SEED_ASSIGNMENTS,
+  SEED_CONTACT_ROUTES,
   SEED_DATA,
   SEED_PAGE_REVISIONS,
   SEED_PAGES,
   SEED_PEOPLE,
+  SEED_RESOURCE_ITEMS,
+  SEED_RESOURCE_SEASONS,
+  SEED_RESOURCES,
   SEED_SEASONS,
   type SeedData,
 } from '../src/seed/data.ts';
@@ -62,13 +74,14 @@ const allIds = (data: SeedData): string[] => [
   ...data.assignments.map((row) => row.id),
   ...data.pages.map((row) => row.id),
   ...data.pageRevisions.map((row) => row.id),
+  ...data.resources.map((row) => row.id),
 ];
 
 describe('the ids of the seed', () => {
   test('are UUIDs, each one once across every table', () => {
     const ids = allIds(SEED_DATA);
 
-    expect(ids).toHaveLength(8 + 1 + 4 + 2 + 2);
+    expect(ids).toHaveLength(8 + 2 + 4 + 8 + 8 + 5);
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
   });
@@ -87,12 +100,20 @@ describe('the ids of the seed', () => {
       season_cost: [first(SEED_SEASONS).id],
       season_state_text: [first(SEED_SEASONS).id],
       season_region_contact: [first(SEED_SEASONS).id],
+      resource: SEED_RESOURCES.map((row) => row.id),
+      resource_season: [...new Set(SEED_RESOURCE_SEASONS.map((row) => row.resourceId))],
+      resource_item: [...new Set(SEED_RESOURCE_ITEMS.map((row) => row.resourceId))],
+      contact_route: ['director'],
     });
     expect(SEED_DATA.people).toBe(SEED_PEOPLE);
     expect(SEED_DATA.seasons).toBe(SEED_SEASONS);
     expect(SEED_DATA.assignments).toBe(SEED_ASSIGNMENTS);
     expect(SEED_DATA.pages).toBe(SEED_PAGES);
     expect(SEED_DATA.pageRevisions).toBe(SEED_PAGE_REVISIONS);
+    expect(SEED_DATA.resources).toBe(SEED_RESOURCES);
+    expect(SEED_DATA.resourceSeasons).toBe(SEED_RESOURCE_SEASONS);
+    expect(SEED_DATA.resourceItems).toBe(SEED_RESOURCE_ITEMS);
+    expect(SEED_DATA.contactRoutes).toBe(SEED_CONTACT_ROUTES);
   });
 
   test('are listed in the order of the data for any data, and a table without rows has none', () => {
@@ -109,6 +130,10 @@ describe('the ids of the seed', () => {
       seasonCosts: [],
       seasonStateTexts: [],
       seasonContacts: [],
+      resources: [],
+      resourceSeasons: [],
+      resourceItems: [{ ...first(SEED_RESOURCE_ITEMS) }],
+      contactRoutes: [],
     };
 
     expect(seedIds(data)).toEqual({
@@ -124,6 +149,10 @@ describe('the ids of the seed', () => {
       season_cost: [],
       season_state_text: [],
       season_region_contact: [],
+      resource: [],
+      resource_season: [],
+      resource_item: [first(SEED_RESOURCE_ITEMS).resourceId],
+      contact_route: [],
     });
   });
 });
@@ -310,5 +339,101 @@ describe('the role assignments of the seed', () => {
       expect(row.endsAt ?? null).toBeNull();
       expect(row.revokedAt ?? null).toBeNull();
     }
+  });
+});
+
+describe('the seasons of the seed', () => {
+  test('are the featured season first and the archived summer before it, not featured', () => {
+    expect(SEED_SEASONS.map((row) => [row.slug, row.state, row.featured])).toEqual([
+      ['summer-camps-2027', 'registration_open', true],
+      ['summer-camps-2025', 'archived', false],
+    ]);
+    const past = SEED_SEASONS[1];
+    expect(Object.keys(past?.name ?? {}).sort()).toEqual(['en', 'ro']);
+  });
+});
+
+describe('the resources of the seed (docs/slices/P1-08.md, "The seed")', () => {
+  const KIND_ORDER = ['lesson', 'song', 'planning', 'game'];
+  const seasonIds = new Set(SEED_SEASONS.map((row) => row.id));
+  const resourceIds = new Set(SEED_RESOURCES.map((row) => row.id));
+
+  test('are five, with the kinds and the places the migration allows, one place each in its kind', () => {
+    expect(SEED_RESOURCES.map((row) => row.kind)).toEqual([
+      'lesson',
+      'song',
+      'planning',
+      'game',
+      'game',
+    ]);
+    for (const row of SEED_RESOURCES) {
+      expect(KIND_ORDER).toContain(row.kind);
+      expect(row.position).toBeGreaterThanOrEqual(1);
+      expect(isTranslation(row.title, 120)).toBe(true);
+      if (present(row.description)) expect(isTranslation(row.description, 600)).toBe(true);
+    }
+    const places = SEED_RESOURCES.map((row) => `${row.kind}:${String(row.position)}`);
+    expect(new Set(places).size).toBe(places.length);
+  });
+
+  test('have Romanian or Spanish in some titles and not in others', () => {
+    const translated = SEED_RESOURCES.filter((row) => Object.keys(row.title).length > 1);
+    expect(translated.length).toBeGreaterThan(0);
+    expect(translated.length).toBeLessThan(SEED_RESOURCES.length);
+  });
+
+  test('are tagged with seasons of the seed and have items that are links to example.org only', () => {
+    for (const row of SEED_RESOURCE_SEASONS) {
+      expect(resourceIds.has(row.resourceId)).toBe(true);
+      expect(seasonIds.has(row.seasonId)).toBe(true);
+    }
+    const keys = SEED_RESOURCE_ITEMS.map((row) => `${row.resourceId}:${row.locale}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const row of SEED_RESOURCE_ITEMS) {
+      expect(resourceIds.has(row.resourceId)).toBe(true);
+      expect(LOCALES).toContain(row.locale);
+      expect(row.assetId ?? null).toBeNull();
+      expect(row.url).toMatch(/^https:\/\/example\.org\/[a-z0-9/-]+$/);
+    }
+  });
+
+  test('when published, each have an item, as the visibility rule of 0017_resources.sql asks', () => {
+    for (const row of SEED_RESOURCES.filter((each) => present(each.publishedAt))) {
+      expect(SEED_RESOURCE_ITEMS.some((item) => item.resourceId === row.id)).toBe(true);
+    }
+  });
+
+  test('set no field that is not a column of their table, and leave the timestamps to the table', () => {
+    const tables = [
+      [SEED_RESOURCES, Object.keys(getTableColumns(resource))],
+      [SEED_RESOURCE_SEASONS, Object.keys(getTableColumns(resourceSeason))],
+      [SEED_RESOURCE_ITEMS, Object.keys(getTableColumns(resourceItem))],
+      [SEED_CONTACT_ROUTES, Object.keys(getTableColumns(contactRoute))],
+    ] as const;
+    for (const [rows, columns] of tables) {
+      for (const row of rows) {
+        for (const key of Object.keys(row)) expect(columns).toContain(key);
+        expect(row).not.toHaveProperty('createdAt');
+        expect(row).not.toHaveProperty('updatedAt');
+      }
+    }
+  });
+});
+
+describe('the route of the contact form the seed adds (docs/slices/P1-09.md, decision 20)', () => {
+  test('is director, listed, addressed to the role director, with words in the three languages', () => {
+    expect(SEED_CONTACT_ROUTES).toHaveLength(1);
+    const [route] = SEED_CONTACT_ROUTES;
+    expect(route).toMatchObject({
+      key: 'director',
+      addressedRole: 'director',
+      listed: true,
+      position: 1,
+    });
+    expect(route?.addressedPerson ?? null).toBeNull();
+    expect(Object.keys(route?.label ?? {}).sort()).toEqual(['en', 'es', 'ro']);
+    expect(route?.key).toMatch(/^[a-z][a-z0-9_]{0,39}$/);
+    expect(isTranslation(route?.label, 60)).toBe(true);
+    expect(isRoleKey(String(route?.addressedRole))).toBe(true);
   });
 });

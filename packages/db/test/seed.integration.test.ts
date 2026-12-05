@@ -18,15 +18,16 @@ import { environmentOf, seed, SeedError } from '../src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
 
 // docs/slices/P0-03b.md, acceptance tests 10 to 19, and docs/slices/P1-04.md, acceptance test 28 (the
-// pages of the seed). Each test works in a database of its own.
+// pages of the seed), with the pages of P1-07 and P1-09 and the tables of P1-08 and P1-09 the seed writes.
+// Each test works in a database of its own. The seed's resources are read in seed-resources.integration.test.ts.
 
 const LONG_TIMEOUT = 60_000;
 const COUNTS = {
   person: 8,
-  season: 1,
+  season: 2,
   role_assignment: 4,
-  page: 2,
-  page_revision: 2,
+  page: 8,
+  page_revision: 8,
   person_contact: 8,
   notification_pref: 1,
   region: 3,
@@ -34,6 +35,10 @@ const COUNTS = {
   season_cost: 3,
   season_state_text: 2,
   season_region_contact: 1,
+  resource: 5,
+  resource_season: 4,
+  resource_item: 6,
+  contact_route: 1,
 };
 const NONE = {
   person: 0,
@@ -48,6 +53,10 @@ const NONE = {
   season_cost: 0,
   season_state_text: 0,
   season_region_contact: 0,
+  resource: 0,
+  resource_season: 0,
+  resource_item: 0,
+  contact_route: 0,
 };
 
 async function on<T>(url: string, work: (client: pg.Client) => Promise<T>): Promise<T> {
@@ -87,7 +96,12 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from country_region) as country_region,
               (select count(*) from season_cost) as season_cost,
               (select count(*) from season_state_text) as season_state_text,
-              (select count(*) from season_region_contact) as season_region_contact`,
+              (select count(*) from season_region_contact) as season_region_contact,
+              (select count(*) from resource) as resource,
+              (select count(*) from resource_season) as resource_season,
+              (select count(*) from resource_item) as resource_item,
+              -- The two built-in routes are the migration's, in every database.
+              (select count(*) from contact_route where not built_in) as contact_route`,
     );
     const row = found.rows[0];
     return {
@@ -103,6 +117,10 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       season_cost: Number(row?.season_cost),
       season_state_text: Number(row?.season_state_text),
       season_region_contact: Number(row?.season_region_contact),
+      resource: Number(row?.resource),
+      resource_season: Number(row?.resource_season),
+      resource_item: Number(row?.resource_item),
+      contact_route: Number(row?.contact_route),
     };
   });
 }
@@ -164,6 +182,10 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'season_cost',
       'season_state_text',
       'season_region_contact',
+      'resource',
+      'resource_season',
+      'resource_item',
+      'contact_route',
     ]) {
       const found = await client.query<{ row: string }>(
         // In the order of the whole row: the rows of a person have no id of their own.
@@ -306,7 +328,8 @@ describe('the seed of a database marked development', () => {
         expect(again.inserted).toEqual(NONE);
         expect(again.environment).toBe('development');
         expect(await everything(database)).toEqual(before);
-        expect(before).toHaveLength(40);
+        // The rows the seed writes, and the two built-in routes of the migration.
+        expect(before).toHaveLength(Object.values(COUNTS).reduce((sum, rows) => sum + rows, 0) + 2);
       });
     },
     LONG_TIMEOUT,
@@ -384,7 +407,7 @@ describe('the seed of a database marked development', () => {
 
 describe('the pages of the seed', () => {
   test(
-    'are published: the view the public site reads gives both to web_ro, with their blocks',
+    'are published: the view the public site reads gives each to web_ro, with its blocks',
     async () => {
       await marked('development', async (database) => {
         await seed({ adminUrl: database.urls.admin });
@@ -402,7 +425,16 @@ describe('the pages of the seed', () => {
           published_at: row.publishedAt,
         })).sort((a, b) => String(a.key).localeCompare(String(b.key)));
         expect(found.rows).toEqual(expected);
-        expect(found.rows.map((row) => row.key)).toEqual(['about', 'home']);
+        expect(found.rows.map((row) => row.key)).toEqual([
+          'about',
+          'contact',
+          'get-involved',
+          'home',
+          'mission',
+          'privacy',
+          'rules',
+          'terms',
+        ]);
       });
     },
     LONG_TIMEOUT,
@@ -771,7 +803,91 @@ describe('rows the seed did not write', () => {
         expect(error).toMatchObject({ code: 'foreign-rows', table: 'page_revision' });
         expect((error as SeedError).message).toContain('page_revision');
         expect(await everything(database)).toEqual(before);
-        expect(await counts(database)).toEqual({ ...COUNTS, page_revision: 3 });
+        expect(await counts(database)).toEqual({
+          ...COUNTS,
+          page_revision: COUNTS.page_revision + 1,
+        });
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('rows of the tables of resources and routes the seed did not write', () => {
+  test(
+    'stop it on a resource, before anything is written, without its title in the message',
+    async () => {
+      await marked('development', async (database) => {
+        await on(database.urls.admin, (client) =>
+          client.query(
+            `insert into resource (kind, title, position) values ('game', '{"en": "Elsewhere game"}', 1)`,
+          ),
+        );
+
+        const error = await failureOf(seed({ adminUrl: database.urls.admin }));
+
+        expect(error).toBeInstanceOf(SeedError);
+        expect(error).toMatchObject({ code: 'foreign-rows', table: 'resource' });
+        expect((error as SeedError).message).not.toContain('Elsewhere game');
+        expect(await counts(database)).toEqual({ ...NONE, resource: 1 });
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'stop it on a route of the contact form, before anything is written, without its key in the message',
+    async () => {
+      await marked('development', async (database) => {
+        await on(database.urls.admin, (client) =>
+          client.query(
+            `insert into contact_route (key, label, addressed_role, position)
+             values ('someone_elses_route', '{"en": "Elsewhere"}', 'director', 5)`,
+          ),
+        );
+
+        const error = await failureOf(seed({ adminUrl: database.urls.admin }));
+
+        expect(error).toBeInstanceOf(SeedError);
+        expect(error).toMatchObject({ code: 'foreign-rows', table: 'contact_route' });
+        expect((error as SeedError).message).not.toContain('someone_elses_route');
+        expect(await counts(database)).toEqual({ ...NONE, contact_route: 1 });
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('the route of the contact form the seed adds', () => {
+  test(
+    'is offered by the public view after general, beside the hidden location route, and leaves the built-in routes as they were',
+    async () => {
+      await marked('development', async (database) => {
+        const builtIn = async (): Promise<unknown[]> =>
+          on(database.urls.admin, async (client) => {
+            const found = await client.query<Record<string, unknown>>(
+              `select key, label, addressed_person, addressed_role, listed, position, version
+                 from contact_route where built_in order by key`,
+            );
+            return found.rows;
+          });
+        const before = await builtIn();
+
+        await seed({ adminUrl: database.urls.admin });
+
+        const offered = await on(database.urls.web, (client) =>
+          client.query<{ key: string; label: unknown }>(
+            'select key, label from contact_route_public order by position, key',
+          ),
+        );
+        expect(offered.rows.map((row) => row.key)).toEqual(['general', 'director']);
+        const route = await on(database.urls.admin, (client) =>
+          client.query<{ addressed_role: string; addressed_person: string | null }>(
+            `select addressed_role, addressed_person from contact_route where key = 'director'`,
+          ),
+        );
+        expect(route.rows).toEqual([{ addressed_role: 'director', addressed_person: null }]);
+        expect(await builtIn()).toEqual(before);
       });
     },
     LONG_TIMEOUT,
@@ -858,6 +974,10 @@ describe('a seed that fails', () => {
           seasonCosts: [],
           seasonStateTexts: [],
           seasonContacts: [],
+          resources: [],
+          resourceSeasons: [],
+          resourceItems: [],
+          contactRoutes: [],
         };
 
         const error = await failureOf(seed({ adminUrl: database.urls.admin, data }));
@@ -902,6 +1022,10 @@ describe('a seed that fails', () => {
           seasonCosts: [],
           seasonStateTexts: [],
           seasonContacts: [],
+          resources: [],
+          resourceSeasons: [],
+          resourceItems: [],
+          contactRoutes: [],
         };
 
         const error = await failureOf(seed({ adminUrl: address, data }));
@@ -943,15 +1067,9 @@ describe('two seeds at the same moment', () => {
           seed({ adminUrl: database.urls.admin }),
         ]);
 
-        expect(one.inserted.person + two.inserted.person).toBe(8);
-        expect(one.inserted.season + two.inserted.season).toBe(1);
-        expect(one.inserted.role_assignment + two.inserted.role_assignment).toBe(4);
-        expect(one.inserted.page + two.inserted.page).toBe(2);
-        expect(one.inserted.page_revision + two.inserted.page_revision).toBe(2);
-        expect(one.inserted.person_contact + two.inserted.person_contact).toBe(8);
-        expect(one.inserted.notification_pref + two.inserted.notification_pref).toBe(1);
-        expect(one.inserted.region + two.inserted.region).toBe(3);
-        expect(one.inserted.season_cost + two.inserted.season_cost).toBe(3);
+        for (const table of Object.keys(COUNTS) as (keyof typeof COUNTS)[]) {
+          expect(one.inserted[table] + two.inserted[table], table).toBe(COUNTS[table]);
+        }
         expect(await counts(database)).toEqual(COUNTS);
         const rows = await rowsOf(database);
         expect(rows.people).toEqual(expectedPeople);

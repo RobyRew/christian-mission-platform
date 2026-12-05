@@ -1,0 +1,42 @@
+---
+/**
+ * The view a stored post is answered with (docs/slices/P1-09.md, decisions 8 and 14), and a post that
+ * filled the honeypot: a heading that takes focus when the page loads, a sentence that the reply comes by
+ * email in the language of the page, and the way back to an empty form. No email is sent to the visitor.
+ */
+import { translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+interface Props {
+  kind: 'message' | 'location';
+}
+
+const { kind } = Astro.props;
+const t = translator(Astro.locals.locale);
+const words =
+  kind === 'message'
+    ? {
+        heading: t('contact.thanks.heading'),
+        text: t('contact.thanks.text'),
+        again: t('contact.thanks.again'),
+        href: '/contact',
+      }
+    : {
+        heading: t('proposal.thanks.heading'),
+        text: t('proposal.thanks.text'),
+        again: t('proposal.thanks.again'),
+        href: '/contact/location',
+      };
+---
+
+<section class="flex max-w-measure flex-col items-start gap-4" data-contact-thanks>
+  <h2 tabindex="-1" autofocus class="text-title text-ink outline-none">
+    {words.heading}
+  </h2>
+  <p class="text-body text-ink-2">{words.text}</p>
+  <p class="mt-4">
+    <Button variant="secondary" href={words.href}>
+      {words.again}
+    </Button>
+  </p>
+</section>

@@ -22,6 +22,8 @@ export interface ReadinessItem {
   locale?: 'ro' | 'es';
   region?: string;
   variable?: string;
+  /** The id of a resource (docs/slices/P1-08.md, decision 15). */
+  resource?: string;
 }
 
 export type SeasonErrorCode =

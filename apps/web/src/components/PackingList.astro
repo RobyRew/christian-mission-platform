@@ -1,0 +1,45 @@
+---
+/**
+ * The packing list on Get involved (docs/slices/P1-07.md, decision 10): the `bring` cards of the Rules page,
+ * in their order, under the heading `getInvolved.packing`, each drawn by the card rendering of the
+ * `rule_cards` block, so the two pages show one list alike. Nothing is drawn without a card.
+ *
+ * An item whose text does not resolve is left out by the card (`RuleCard.astro`); a card whose title or
+ * every item does not resolve is not drawn, and the section is not drawn when no card is left.
+ */
+import type { RuleCard as RuleCardData } from '@platform/content/blocks';
+import RuleCard from '@platform/content/components/RuleCard.astro';
+import { SECTION_CLASS } from '@platform/content/section';
+import { resolvedText, type Values } from '@platform/content/values';
+import { type Locale, translator } from '@platform/i18n';
+
+interface Props {
+  cards: RuleCardData[];
+  locale: Locale;
+  values?: Values | undefined;
+}
+
+const { cards, locale, values } = Astro.props;
+const t = translator(locale);
+/** Whether `text` resolves to something to draw. */
+function drawn(text: RuleCardData['title']): boolean {
+  const resolved = resolvedText(text, locale, values);
+  return resolved !== null && resolved !== '';
+}
+// The cards `RuleCard.astro` draws: a title and an item left once resolved. Without one the heading is not
+// drawn either.
+const shown = cards.filter(
+  (card) => drawn(card.title) && card.items.some((item) => drawn(item.text)),
+);
+---
+
+{shown.length > 0 && (
+  <section class:list={[SECTION_CLASS, 'flex flex-col gap-8']}>
+    <h2 class="text-title text-ink">{t('getInvolved.packing')}</h2>
+    <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+      {shown.map((card) => (
+        <RuleCard card={card} locale={locale} values={values} />
+      ))}
+    </div>
+  </section>
+)}

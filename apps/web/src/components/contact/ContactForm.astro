@@ -1,0 +1,199 @@
+---
+/**
+ * The contact form (docs/slices/P1-09.md, decisions 6, 8, 11 and 19), drawn from the form state the page
+ * read: the form, empty or with what the visitor typed and the faults of its fields; the thanks view; or the
+ * sentence that the form is not available when the deployment has no form settings.
+ *
+ * - A name, an email address, the route (a `select` only when more than one route is listed) and the
+ *   message. No input carries `required`, and the form is `novalidate`: the server's messages replace the
+ *   browser's (P-93). A required field carries `aria-required` instead.
+ * - A field at fault has its message under it, `aria-invalid` and `aria-describedby`; the first takes focus.
+ *   Every fault is also in the summary at the top. A refusal that is not of a field says so in one sentence
+ *   above the form, which takes focus.
+ * - The form token is a hidden field made for this drawing; the honeypot is a text field out of view, in an
+ *   element hidden from assistive technology, that a person leaves empty.
+ * - The form posts to the address of the page, so a language named in the query stays with it.
+ * - Everything the visitor typed is drawn as an expression, which Astro escapes.
+ */
+import { LIMITS } from '@platform/contact/fields';
+import { translator } from '@platform/i18n';
+
+import type { FormState } from '../../forms/post.ts';
+import { CHALLENGE_ACTIONS, HONEYPOT_FIELD, TOKEN_FIELD } from '../../forms/post.ts';
+import BotCheck from './BotCheck.astro';
+import ErrorSummary from './ErrorSummary.astro';
+import FieldError from './FieldError.astro';
+import {
+  EMAIL_MAX,
+  FIELD,
+  faultsOf,
+  fieldAttributes,
+  fieldIds,
+  noticeText,
+  type RouteChoice,
+  SEND_BUTTON,
+  typed,
+} from './form-view.ts';
+import Thanks from './Thanks.astro';
+
+interface Props {
+  state: FormState;
+  /** The listed routes, in their order; the form offers a choice only when there is more than one. */
+  routes: readonly RouteChoice[];
+}
+
+const { state, routes } = Astro.props;
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const forms = settings.forms;
+
+const FORM = 'contact';
+const faults = faultsOf(state.errors);
+const notice = noticeText(state.notice, t);
+const values = state.values;
+const labels = {
+  name: t('contact.label.name'),
+  email: t('contact.label.email'),
+  route: t('contact.label.route'),
+  body: t('contact.label.body'),
+};
+const attributes = (field: string, hinted = false) => fieldAttributes(FORM, field, faults, hinted);
+const chosenRoute = typed(values, 'route');
+const [minBody, maxBody] = LIMITS.body;
+---
+
+<div class="flex max-w-measure flex-col gap-8">
+  <h2 class="text-title text-ink">{t('contact.form.heading')}</h2>
+  {state.view === 'thanks' ? (
+    <Thanks kind="message" />
+  ) : state.view === 'unavailable' || forms === undefined || state.token === undefined ? (
+    <p class="text-body text-ink-2" role={state.status >= 500 ? 'alert' : undefined}>
+      {t('contact.unavailable')}
+    </p>
+  ) : (
+    <form method="post" novalidate class="flex flex-col gap-6" data-contact-form="message">
+      {notice !== undefined && (
+        <p
+          role="alert"
+          tabindex="-1"
+          autofocus={faults.first === undefined ? true : undefined}
+          class="rounded-card bg-ground-2 p-4 text-body text-ink outline-none"
+        >
+          {notice}
+        </p>
+      )}
+      <ErrorSummary form={FORM} errors={state.errors} labels={labels} />
+      <p class="text-small text-ink-2">{t('contact.form.required')}</p>
+      <input type="hidden" name={TOKEN_FIELD} value={state.token} />
+      <div aria-hidden="true" class="sr-only">
+        <label for={`${FORM}-${HONEYPOT_FIELD}`}>{t('contact.honeypot')}</label>
+        <input
+          type="text"
+          id={`${FORM}-${HONEYPOT_FIELD}`}
+          name={HONEYPOT_FIELD}
+          value=""
+          tabindex="-1"
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <label for={fieldIds(FORM, 'name').id} class="text-body font-semibold text-ink">
+          {labels.name}
+        </label>
+        <input
+          type="text"
+          {...attributes('name')}
+          value={typed(values, 'name')}
+          maxlength={LIMITS.name}
+          autocomplete="name"
+          aria-required="true"
+          class={FIELD}
+        />
+        <FieldError form={FORM} field="name" error={faults.byField.get('name')} />
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <label for={fieldIds(FORM, 'email').id} class="text-body font-semibold text-ink">
+          {labels.email}
+        </label>
+        <p id={fieldIds(FORM, 'email').hint} class="text-small text-ink-2">
+          {t('contact.hint.email')}
+        </p>
+        <input
+          type="email"
+          {...attributes('email', true)}
+          value={typed(values, 'email')}
+          maxlength={EMAIL_MAX}
+          autocomplete="email"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-required="true"
+          class={FIELD}
+        />
+        <FieldError form={FORM} field="email" error={faults.byField.get('email')} />
+      </div>
+
+      {routes.length > 1 && (
+        <div class="flex flex-col gap-2">
+          <label for={fieldIds(FORM, 'route').id} class="text-body font-semibold text-ink">
+            {labels.route}
+          </label>
+          <select {...attributes('route')} aria-required="true" class={FIELD}>
+            {routes.map((route) => (
+              <option value={route.key} selected={route.key === chosenRoute}>
+                {route.label}
+              </option>
+            ))}
+          </select>
+          <FieldError form={FORM} field="route" error={faults.byField.get('route')} />
+        </div>
+      )}
+
+      <div class="flex flex-col gap-2">
+        <label for={fieldIds(FORM, 'body').id} class="text-body font-semibold text-ink">
+          {labels.body}
+        </label>
+        <p id={fieldIds(FORM, 'body').hint} class="text-small text-ink-2">
+          {t('contact.hint.length', { min: String(minBody) })}
+        </p>
+        <textarea
+          {...attributes('body', true)}
+          rows="8"
+          maxlength={maxBody}
+          aria-required="true"
+          class={FIELD}
+        >{`\n${typed(values, 'body')}`}</textarea>
+        <FieldError form={FORM} field="body" error={faults.byField.get('body')} />
+      </div>
+
+      <p class="text-small text-ink-2">
+        {t('contact.privacy')}
+        <a href="/privacy" class="text-ink underline">
+          {t('contact.privacy.link')}
+        </a>
+      </p>
+
+      <BotCheck
+        siteKey={forms.siteKey}
+        origin={forms.botCheckOrigin}
+        action={CHALLENGE_ACTIONS.message}
+        callback="contactBotCheckReady"
+      />
+
+      <button type="submit" class={SEND_BUTTON}>
+        {t('contact.send')}
+      </button>
+    </form>
+  )}
+</div>
+
+<script>
+  import { holdSend } from './send.ts';
+
+  for (const form of document.querySelectorAll<HTMLFormElement>(
+    'form[data-contact-form="message"]',
+  )) {
+    holdSend(form);
+  }
+</script>

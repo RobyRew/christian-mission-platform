@@ -1,5 +1,5 @@
-// The block library (docs/slices/P1-04.md, "src/blocks.ts"): the ten launch blocks, their fields and their
-// limits, checked in two modes. `draft` lets English be blank and a list be short; `publish` asks for every
+// The block library (docs/slices/P1-04.md, "src/blocks.ts"): the ten launch blocks and `rule_cards`
+// (docs/slices/P1-07.md, decision 9), their fields and their limits, checked in two modes. `draft` lets English be blank and a list be short; `publish` asks for every
 // required English text and every count. Both refuse what no draft may hold: a text over its limit, markup,
 // a control character, a refused link, an unknown block type or field, more than `MAX_BLOCKS` blocks.
 // Whether a picture is processed is the store's to check (`not_ready`); here a picture is any asset id.
@@ -30,6 +30,8 @@ import {
   REGION_MAX,
   RICH_TEXT_MAX,
   ROLE_MAX,
+  RULE_CARDS_COUNT,
+  RULE_ITEMS_COUNT,
   SCENE_WORDS_MAX,
   SCENES_COUNT,
   SENTENCE_MAX,
@@ -53,6 +55,7 @@ export const BLOCK_TYPES = [
   'call_to_action',
   'rich_text',
   'people',
+  'rule_cards',
 ] as const;
 
 /** The pages of the site (decision 11); `apply` is `app`'s. */
@@ -71,7 +74,20 @@ export const PAGE_KEYS = [
 /** A block's key: `b` and ten characters of `a-z0-9`, as `newKey('b')` makes. */
 export const BLOCK_KEY = /^b[a-z0-9]{10}$/;
 
+/**
+ * The tones of a `rule_cards` card (docs/slices/P1-07.md, decision 9): permitted conduct, conduct not
+ * permitted, what to bring (the packing list) and anything neutral, such as dress or preparation.
+ */
+export const RULE_TONES = ['do', 'dont', 'bring', 'note'] as const;
+
+/**
+ * The key of an item of a `rule_cards` card: `i` and ten characters of `a-z0-9`, as `newKey('i')` makes. It is
+ * kept through every draft and revision, so a person's state of an item can follow it (decision 9).
+ */
+export const ITEM_KEY = /^i[a-z0-9]{10}$/;
+
 export type BlockType = (typeof BLOCK_TYPES)[number];
+export type RuleTone = (typeof RULE_TONES)[number];
 export type PageKey = (typeof PAGE_KEYS)[number];
 export type Mode = 'draft' | 'publish';
 
@@ -199,6 +215,25 @@ export interface PeopleBlock {
   people: Person[];
 }
 
+export interface RuleItem {
+  key: string;
+  /** One line. */
+  text: Translated;
+}
+
+export interface RuleCard {
+  tone: RuleTone;
+  title: Translated;
+  items: RuleItem[];
+}
+
+export interface RuleCardsBlock {
+  key: string;
+  type: 'rule_cards';
+  heading?: Translated;
+  cards: RuleCard[];
+}
+
 export type Block =
   | HeroBlock
   | FactsBlock
@@ -209,7 +244,8 @@ export type Block =
   | QuestionsBlock
   | CallToActionBlock
   | RichTextBlock
-  | PeopleBlock;
+  | PeopleBlock
+  | RuleCardsBlock;
 
 export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>;
 
@@ -444,6 +480,31 @@ function list<T>(item: z.ZodType<T>, count: Count, mode: Mode): z.ZodType<T[]> {
   return mode === 'publish' ? items.min(count.min) : items;
 }
 
+/**
+ * The item keys of a `rule_cards` block are unique across its cards: a key in form met a second time gives
+ * `duplicate_key` on the later item. It reads only the keys, so it runs even when another field failed.
+ */
+function checkItemKeys(block: unknown, ctx: z.RefinementCtx): void {
+  // It runs whatever the parse found, so the value may be no object at all.
+  if (!isRecord(block)) return;
+  const { cards } = block;
+  if (!Array.isArray(cards)) return;
+  const seen = new Set<string>();
+  cards.forEach((card: unknown, cardIndex) => {
+    if (!isRecord(card)) return;
+    const { items } = card;
+    if (!Array.isArray(items)) return;
+    items.forEach((item: unknown, itemIndex) => {
+      if (!isRecord(item)) return;
+      const { key } = item;
+      if (typeof key !== 'string' || !ITEM_KEY.test(key)) return;
+      if (seen.has(key))
+        fault(ctx, 'duplicate_key', ['cards', cardIndex, 'items', itemIndex, 'key']);
+      seen.add(key);
+    });
+  });
+}
+
 /** The schema of each block type in one mode. */
 function blockSchemas(mode: Mode) {
   const required = (max: number, multiline = false) =>
@@ -637,6 +698,30 @@ function blockSchemas(mode: Mode) {
       return block;
     });
 
+  const ruleItem = z
+    .strictObject({ key: z.string().regex(ITEM_KEY), text: required(SENTENCE_MAX) })
+    .transform((value): RuleItem => ({ key: value.key, text: value.text }));
+  const ruleCard = z
+    .strictObject({
+      tone: z.enum(RULE_TONES),
+      title: required(HEADING_MAX),
+      items: list(ruleItem, RULE_ITEMS_COUNT, mode),
+    })
+    .transform((value): RuleCard => ({ tone: value.tone, title: value.title, items: value.items }));
+  const ruleCards = z
+    .strictObject({
+      key,
+      type: z.literal('rule_cards'),
+      heading: optional(HEADING_MAX),
+      cards: list(ruleCard, RULE_CARDS_COUNT, mode),
+    })
+    .superRefine(checkItemKeys, { when: () => true })
+    .transform((value): RuleCardsBlock => {
+      const block: RuleCardsBlock = { key: value.key, type: 'rule_cards', cards: value.cards };
+      put(block, 'heading', value.heading);
+      return block;
+    });
+
   return z.discriminatedUnion('type', [
     hero,
     facts,
@@ -648,6 +733,7 @@ function blockSchemas(mode: Mode) {
     callToAction,
     richText,
     people,
+    ruleCards,
   ]);
 }
 
@@ -905,6 +991,17 @@ export function textsOf(block: Block): [string, Translated][] {
           ...altOf(person.picture, `people.${index}.picture.alt`),
         ]),
       ];
+    case 'rule_cards':
+      return [
+        ...optionalField(block.heading, 'heading'),
+        ...block.cards.flatMap((card, cardIndex): [string, Translated][] => [
+          [`cards.${cardIndex}.title`, card.title],
+          ...card.items.map((item, itemIndex): [string, Translated] => [
+            `cards.${cardIndex}.items.${itemIndex}.text`,
+            item.text,
+          ]),
+        ]),
+      ];
   }
 }
 
@@ -977,6 +1074,15 @@ export function newBlock(type: BlockType, key: string = newKey('b')): Block {
         key,
         type,
         people: times(PEOPLE_COUNT.min, () => ({ name: '', role: blankText() })),
+      };
+    case 'rule_cards':
+      // One card of tone `do` holding one item, whose key is made here and kept from then on (decision 9).
+      return {
+        key,
+        type,
+        cards: [
+          { tone: 'do', title: blankText(), items: [{ key: newKey('i'), text: blankText() }] },
+        ],
       };
   }
 }

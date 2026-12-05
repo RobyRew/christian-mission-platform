@@ -50,6 +50,12 @@ export const NUMBERS_COUNT: Count = { min: 3, max: 4 };
 export const STEPS_COUNT: Count = { min: 3, max: 6 };
 export const QUESTIONS_COUNT: Count = { min: 1, max: 10 };
 export const PEOPLE_COUNT: Count = { min: 1, max: 30 };
+/**
+ * The cards of a `rule_cards` block and the items of each card (docs/slices/P1-07.md, decision 9). A card's
+ * title is held to `HEADING_MAX` and an item's text to `SENTENCE_MAX`.
+ */
+export const RULE_CARDS_COUNT: Count = { min: 1, max: 8 };
+export const RULE_ITEMS_COUNT: Count = { min: 1, max: 15 };
 
 /** The most bytes of the JSON of a page's blocks that the library takes. */
 export const BLOCKS_MAX_BYTES = 229_376;

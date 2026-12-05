@@ -1,0 +1,43 @@
+---
+/**
+ * Propose a location (docs/slices/P1-09.md, decision 19; PUB-17), reached from the contact page: a heading,
+ * a sentence and the form that proposes a location.
+ *
+ * The page answers `GET` and `POST`. A post runs the guards of decision 8 (`handleContactPost`), and its
+ * answer is this page drawn again, with the faults or with the thanks view, never a redirect: the status is
+ * the form state's, and a refusal of the limit sends `Retry-After`. Every answer is
+ * `Cache-Control: no-store`: each holds a form token made for one drawing, and the answer to a post holds
+ * what the visitor typed. Without the form settings the page shows the sentence that the form is not
+ * available.
+ */
+import { translator } from '@platform/i18n';
+
+import LocationForm from '../../components/contact/LocationForm.astro';
+import { freshState, handleContactPost } from '../../forms/post.ts';
+import Site from '../../layouts/Site.astro';
+
+export const prerender = false;
+
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+
+const state =
+  Astro.request.method === 'POST'
+    ? await handleContactPost(Astro, 'location')
+    : freshState('location', settings);
+Astro.response.status = state.status;
+Astro.response.headers.set('Cache-Control', 'no-store');
+if (state.retryAfter !== undefined) {
+  Astro.response.headers.set('Retry-After', String(state.retryAfter));
+}
+---
+
+<Site title={t('proposal.heading')} description={t('proposal.description')}>
+  <div class="frame flex flex-col gap-12 pt-section pb-section">
+    <div class="flex max-w-measure flex-col gap-4">
+      <h1 class="text-display text-ink wrap-break-word">{t('proposal.heading')}</h1>
+      <p class="text-body text-ink-2">{t('proposal.intro')}</p>
+    </div>
+    <LocationForm state={state} />
+  </div>
+</Site>

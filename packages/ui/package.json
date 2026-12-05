@@ -14,7 +14,7 @@
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json && astro check"
   },
   "dependencies": {
-    "@robyrew/web-config": "github:RobyRew/web-config#v0.5.0-rc.1"
+    "@robyrew/web-config": "github:RobyRew/web-config#v0.5.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

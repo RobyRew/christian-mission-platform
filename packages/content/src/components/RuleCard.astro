@@ -1,0 +1,106 @@
+---
+/**
+ * One card of a `rule_cards` block (docs/slices/P1-07.md, decision 9): its title and its items as a list.
+ * `RuleCards.astro` draws each card of a block through it, and the packing list of Get involved the `bring`
+ * cards of the Rules page (decision 10).
+ *
+ * The tone is said by the title, by a word hidden from sight before it (`blocks.ruleCards.<tone>`) and, on
+ * a `do` or `dont` card, by the check or cross beside each item; never by colour alone. The marks are hidden
+ * from screen readers, which read the word. They take the state colours (P-37) as small states
+ * (docs/plan/05-design.md §9, point 6), not the brand orange; `bring` and `note` draw a plain bullet. The
+ * card is an `article` named by its title, so a screen reader names each card with its tone.
+ *
+ * An item whose text does not resolve in `values` is left out; a card with no item left, or whose title
+ * does not resolve, is not drawn (docs/slices/P1-04.md, decision 19). The list keeps `role="list"`, which
+ * WebKit drops from a list drawn without markers. Long words wrap inside the card.
+ */
+import { translator, type Locale, type MessageKey } from '@platform/i18n';
+import type { RuleCard, RuleTone } from '../blocks.ts';
+import { resolvedText, type Values } from '../values.ts';
+
+interface Props {
+  card: RuleCard;
+  locale: Locale;
+  /** The values of the page's variables (Blocks.astro). */
+  values?: Values | undefined;
+  /** The level of the title: 2 when no heading of the block or of the page's section is above it. */
+  level?: 2 | 3;
+}
+
+const { card, locale, values, level = 3 } = Astro.props;
+const t = translator(locale);
+
+const TONE_WORDS: Record<RuleTone, MessageKey> = {
+  do: 'blocks.ruleCards.do',
+  dont: 'blocks.ruleCards.dont',
+  bring: 'blocks.ruleCards.bring',
+  note: 'blocks.ruleCards.note',
+};
+
+const title = resolvedText(card.title, locale, values) ?? '';
+const items = card.items
+  .map((item) => resolvedText(item.text, locale, values) ?? '')
+  .filter((text) => text !== '');
+// The first item's key is unique in its block and drawn at random, so the title's id is unique on the page.
+const titleId = `${card.items[0]?.key ?? 'card'}-title`;
+const Title = level === 2 ? 'h2' : 'h3';
+---
+
+{title !== '' && items.length > 0 && (
+  <article
+    aria-labelledby={titleId}
+    data-tone={card.tone}
+    class="flex min-w-0 flex-col gap-4 rounded-card bg-ground-2 p-5 sm:p-6"
+  >
+    <Title id={titleId} class="text-heading text-ink">
+      <span class="sr-only">{`${t(TONE_WORDS[card.tone])}: `}</span>
+      {title}
+    </Title>
+    <ul role="list" class="flex list-none flex-col gap-3 ps-0">
+      {items.map((text) => (
+        <li class="flex min-w-0 items-start gap-3 text-body text-ink">
+          {card.tone === 'do' ? (
+            <svg
+              data-icon="check"
+              class="mt-0.5 size-5 shrink-0 text-ok"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              focusable="false"
+              aria-hidden="true"
+            >
+              <path d="m5 12.5 4.5 4.5L19 7.5"></path>
+            </svg>
+          ) : card.tone === 'dont' ? (
+            <svg
+              data-icon="cross"
+              class="mt-0.5 size-5 shrink-0 text-danger"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              focusable="false"
+              aria-hidden="true"
+            >
+              <path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path>
+            </svg>
+          ) : (
+            <span
+              data-icon="bullet"
+              aria-hidden="true"
+              class="mt-0.5 flex size-5 shrink-0 items-center justify-center"
+            >
+              <span class="size-1.5 rounded-full bg-ink-2"></span>
+            </span>
+          )}
+          <span class="min-w-0">{text}</span>
+        </li>
+      ))}
+    </ul>
+  </article>
+)}

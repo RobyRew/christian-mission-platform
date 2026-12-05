@@ -10,7 +10,7 @@
  * seed did not write, nor a record of something a person outside the seed did (P-57). Where the address leads is the caller's to check: `npm run db:seed` acts only on
  * this machine (tools/db/local.ts), and a server's provisioning calls this function with its own address.
  */
-import { and, count, DrizzleQueryError, isNotNull, notInArray } from 'drizzle-orm';
+import { and, count, DrizzleQueryError, eq, isNotNull, notInArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 
@@ -18,6 +18,7 @@ import { databaseOf, passwordOf } from '../address.ts';
 import { type Client } from '../client.ts';
 import {
   auditEvent,
+  contactRoute,
   countryRegion,
   dataAccessEvent,
   notificationPref,
@@ -26,6 +27,9 @@ import {
   person,
   personContact,
   region,
+  resource,
+  resourceItem,
+  resourceSeason,
   roleAssignment,
   season,
   seasonCost,
@@ -52,7 +56,11 @@ export type SeedTable =
   | 'country_region'
   | 'season_cost'
   | 'season_state_text'
-  | 'season_region_contact';
+  | 'season_region_contact'
+  | 'resource'
+  | 'resource_season'
+  | 'resource_item'
+  | 'contact_route';
 
 /** The tables the seed looks at before it writes: the ones it writes, and the two record tables. */
 export type GuardedTable = SeedTable | 'audit_event' | 'data_access_event';
@@ -132,6 +140,12 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     season_cost: [...new Set(data.seasonCosts.map((row) => row.seasonId))],
     season_state_text: [...new Set(data.seasonStateTexts.map((row) => row.seasonId))],
     season_region_contact: [...new Set(data.seasonContacts.map((row) => row.seasonId))],
+    resource: data.resources.map((row) => row.id),
+    // Rows of a resource: named by the resource they belong to.
+    resource_season: [...new Set(data.resourceSeasons.map((row) => row.resourceId))],
+    resource_item: [...new Set(data.resourceItems.map((row) => row.resourceId))],
+    // A route has no id: it is named by its key.
+    contact_route: data.contactRoutes.map((row) => row.key),
   };
 }
 
@@ -193,6 +207,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['role_assignment', roleAssignment],
       ['page', page],
       ['page_revision', pageRevision],
+      ['resource', resource],
     ] as const;
     // The rows of a person are the seed's when the person is: a choice a person of the seed made later is
     // the demo's own, as their records are.
@@ -207,14 +222,27 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['season_cost', seasonCost, seasonCost.seasonId, ids.season],
       ['season_state_text', seasonStateText, seasonStateText.seasonId, ids.season],
       ['season_region_contact', seasonRegionContact, seasonRegionContact.seasonId, ids.season],
+      ['resource_season', resourceSeason, resourceSeason.resourceId, ids.resource],
+      ['resource_item', resourceItem, resourceItem.resourceId, ids.resource],
     ] as const;
     const checks = [
-      ...tables.map(([name, table]) => [name, table, table.id, ids[name]] as const),
-      ...personal.map(([name, table]) => [name, table, table.personId, ids.person] as const),
-      ...owned,
+      ...tables.map(([name, table]) => [name, table, notInArray(table.id, ids[name])] as const),
+      ...personal.map(
+        ([name, table]) => [name, table, notInArray(table.personId, ids.person)] as const,
+      ),
+      ...owned.map(
+        ([name, table, column, kept]) => [name, table, notInArray(column, kept)] as const,
+      ),
+      // The two built-in routes are the migration's (0018_contact.sql), in every database; any other route
+      // is the seed's or someone else's.
+      [
+        'contact_route',
+        contactRoute,
+        and(notInArray(contactRoute.key, ids.contact_route), eq(contactRoute.builtIn, false)),
+      ] as const,
     ];
-    for (const [name, table, column, kept] of checks) {
-      const [row] = await db.select({ rows: count() }).from(table).where(notInArray(column, kept));
+    for (const [name, table, foreignRows] of checks) {
+      const [row] = await db.select({ rows: count() }).from(table).where(foreignRows);
       const foreign = row?.rows ?? 0;
       if (foreign > 0) {
         throw new SeedError(
@@ -266,6 +294,10 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       season_cost: 0,
       season_state_text: 0,
       season_region_contact: 0,
+      resource: 0,
+      resource_season: 0,
+      resource_item: 0,
+      contact_route: 0,
     };
     if (data.people.length > 0) {
       const written = await db
@@ -367,6 +399,41 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         })
         .returning({ id: seasonRegionContact.seasonId });
       inserted.season_region_contact = written.length;
+    }
+    // Resources after the seasons they are tagged with. A published resource is checked for an item and a
+    // tag out of draft at the end of the transaction (0017_resources.sql), so the order inside it is free.
+    if (data.resources.length > 0) {
+      const written = await db
+        .insert(resource)
+        .values([...data.resources])
+        .onConflictDoNothing({ target: resource.id })
+        .returning({ id: resource.id });
+      inserted.resource = written.length;
+    }
+    if (data.resourceSeasons.length > 0) {
+      const written = await db
+        .insert(resourceSeason)
+        .values([...data.resourceSeasons])
+        .onConflictDoNothing({ target: [resourceSeason.resourceId, resourceSeason.seasonId] })
+        .returning({ id: resourceSeason.resourceId });
+      inserted.resource_season = written.length;
+    }
+    if (data.resourceItems.length > 0) {
+      const written = await db
+        .insert(resourceItem)
+        .values([...data.resourceItems])
+        .onConflictDoNothing({ target: [resourceItem.resourceId, resourceItem.locale] })
+        .returning({ id: resourceItem.resourceId });
+      inserted.resource_item = written.length;
+    }
+    // A route names a role of the catalogue, which the migrations write.
+    if (data.contactRoutes.length > 0) {
+      const written = await db
+        .insert(contactRoute)
+        .values([...data.contactRoutes])
+        .onConflictDoNothing({ target: contactRoute.key })
+        .returning({ id: contactRoute.key });
+      inserted.contact_route = written.length;
     }
 
     await client.query('commit');

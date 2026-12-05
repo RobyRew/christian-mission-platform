@@ -1,0 +1,38 @@
+---
+/**
+ * Privacy (docs/slices/P1-07.md, decision 14): the page `privacy` drawn from its blocks, one `rich_text` block
+ * per section of the notice. The identity provider's sign-in pages link here (`LEGAL_PATHS.privacy`).
+ *
+ * Without a published revision the page answers 200 with its name and one sentence, and asks not to be
+ * indexed; a failed reading answers with the error page and status 500 (decision 5).
+ */
+import { translator } from '@platform/i18n';
+
+import ContentPage from '../components/ContentPage.astro';
+import ErrorMessage from '../components/ErrorMessage.astro';
+import { loadContentPage, readersFor } from '../content-page.ts';
+import Site from '../layouts/Site.astro';
+
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const result = await loadContentPage({
+  key: 'privacy',
+  name: 'nav.privacy',
+  locale,
+  origin: settings.origin,
+  organisation: settings.organisation,
+  readers: readersFor(Astro.locals),
+});
+if (result.state === 'failed') {
+  Astro.response.status = 500;
+  Astro.response.statusText = 'Internal Server Error';
+}
+---
+
+{result.state === 'failed' ? (
+  <Site title={t('error.server.title')} error>
+    <ErrorMessage kind="server" />
+  </Site>
+) : (
+  <ContentPage result={result} name="nav.privacy" />
+)}

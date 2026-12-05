@@ -1,0 +1,65 @@
+---
+/**
+ * Get involved (docs/slices/P1-07.md, decisions 10 and 11): the page `get-involved` drawn from its blocks
+ * (the ways to take part, the donate band with the site's donate action, "other ways to give"), then the
+ * packing list: the `bring` cards of the published Rules page, read here beside this page's own revision, so
+ * the two pages show one list.
+ *
+ * Without a published revision of this page it answers 200 with its name and one sentence, and asks not to
+ * be indexed; a failed reading of either page, or of the season, answers with the error page and status 500
+ * (decision 5).
+ */
+import type { PublishedPage } from '@platform/content/public';
+import { translator } from '@platform/i18n';
+
+import ContentPage from '../components/ContentPage.astro';
+import ErrorMessage from '../components/ErrorMessage.astro';
+import PackingList from '../components/PackingList.astro';
+import { ContentReadError, pageContent } from '../content.ts';
+import { loadContentPage, packingCards, readersFor } from '../content-page.ts';
+import Site from '../layouts/Site.astro';
+
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+
+/** The published Rules page, or `failed` when its reading failed (the reader has logged it). */
+async function readRules(): Promise<PublishedPage | null | 'failed'> {
+  try {
+    return await pageContent('rules');
+  } catch (failure) {
+    if (failure instanceof ContentReadError) return 'failed';
+    throw failure;
+  }
+}
+
+const [result, rules] = await Promise.all([
+  loadContentPage({
+    key: 'get-involved',
+    name: 'nav.getInvolved',
+    locale,
+    origin: settings.origin,
+    organisation: settings.organisation,
+    readers: readersFor(Astro.locals),
+  }),
+  readRules(),
+]);
+// The page as drawn, or null when a reading failed and the error page answers.
+const page = result.state === 'failed' || rules === 'failed' ? null : result;
+if (page === null) {
+  Astro.response.status = 500;
+  Astro.response.statusText = 'Internal Server Error';
+}
+const cards = rules === 'failed' ? [] : packingCards(rules);
+// The values of this page's variables; the list is drawn only on a published page (ContentPage.astro).
+const values = page?.state === 'published' ? page.view.values : undefined;
+---
+
+{page === null ? (
+  <Site title={t('error.server.title')} error>
+    <ErrorMessage kind="server" />
+  </Site>
+) : (
+  <ContentPage result={page} name="nav.getInvolved">
+    <PackingList slot="after" cards={cards} locale={locale} values={values} />
+  </ContentPage>
+)}

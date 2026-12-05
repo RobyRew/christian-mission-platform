@@ -37,6 +37,11 @@ interface Props {
   /** The page says that the address has no page, or that something failed. */
   error?: boolean;
   /**
+   * False for a page that may not be indexed yet (docs/slices/P1-07.md, decision 5): the head asks not to
+   * be indexed and keeps the page's own address and alternates. True unless given.
+   */
+  indexed?: boolean;
+  /**
    * What the frame shows in place of the site's own navigation, actions and name. Only the preview pages
    * give it, to show a frame the site does not fill yet. `donateButtonId` stands in for the hosted button
    * of the settings.
@@ -50,7 +55,16 @@ interface Props {
     | undefined;
 }
 
-const { title, description, image, preload, event, error = false, preview } = Astro.props;
+const {
+  title,
+  description,
+  image,
+  preload,
+  event,
+  error = false,
+  indexed = true,
+  preview,
+} = Astro.props;
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
 
@@ -86,6 +100,7 @@ const organisation = preview?.organisation ?? settings.organisation;
       preload={preload}
       event={event}
       error={error}
+      indexed={indexed}
     />
   </head>
   <body class="flex min-h-dvh flex-col bg-ground font-sans text-body text-ink antialiased">

@@ -1,0 +1,115 @@
+---
+/**
+ * The filter of the public page (docs/slices/P1-08.md, decision 13): two rows of links, so it needs no
+ * script and every view is an address.
+ *
+ * - Seasons: every season, then the seasons a listed resource carries that are not archived, then the
+ *   archived ones under "Past seasons", each newest start first (`seasonChoices`). A season's link drops the
+ *   kind, which may not be offered under it.
+ * - Kinds: every kind, then the kinds the chosen season leaves something in (`kindsOffered`), each keeping
+ *   the season.
+ *
+ * The view in use carries `aria-current="true"` and a check mark, so it is told from the others by more
+ * than a colour. Without a resource there is nothing to filter, and nothing is drawn.
+ */
+import { textIn } from '@platform/forms/definition';
+import { type Locale, translator } from '@platform/i18n';
+import {
+  kindsOffered,
+  type PublicResource,
+  type ResourceFilter,
+  seasonChoices,
+} from '@platform/resources/listing';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { filterHref, isCurrent } from '../../resources.ts';
+
+interface Props {
+  /** Every published resource. */
+  resources: readonly PublicResource[];
+  filter: ResourceFilter;
+  /** The visitor's language; the request's when not given. */
+  locale?: Locale;
+}
+
+const { resources, filter } = Astro.props;
+const locale = Astro.props.locale ?? Astro.locals.locale;
+const t = translator(locale);
+
+interface FilterLink {
+  href: string;
+  label: string;
+  current: boolean;
+}
+
+const choices = seasonChoices(resources);
+/** A season's link: the season, every kind; current when the season is the one in use. */
+const seasonLink = (slug: string, label: string): FilterLink => ({
+  href: filterHref(slug),
+  label,
+  current: filter.season === slug,
+});
+const seasons: FilterLink[] = [
+  seasonLink('all', t('resources.public.allSeasons')),
+  ...choices
+    .filter((season) => !season.archived)
+    .map((season) => seasonLink(season.slug, textIn(season.name, locale))),
+];
+const pastSeasons: FilterLink[] = choices
+  .filter((season) => season.archived)
+  .map((season) => seasonLink(season.slug, textIn(season.name, locale)));
+const offered = kindsOffered(resources, filter.season);
+const kinds: FilterLink[] = [
+  {
+    href: filterHref(filter.season),
+    label: t('resources.public.allKinds'),
+    current: isCurrent(filter, filter.season, 'all'),
+  },
+  ...offered.map((kind) => ({
+    href: filterHref(filter.season, kind),
+    label: t(`resources.public.kind.${kind}`),
+    current: isCurrent(filter, filter.season, kind),
+  })),
+];
+const rows = [
+  { id: 'resources-filter-seasons', label: t('resources.public.seasons'), links: seasons },
+  ...(pastSeasons.length === 0
+    ? []
+    : [
+        {
+          id: 'resources-filter-past',
+          label: t('resources.public.pastSeasons'),
+          links: pastSeasons,
+        },
+      ]),
+  ...(offered.length === 0
+    ? []
+    : [{ id: 'resources-filter-kinds', label: t('resources.public.kinds'), links: kinds }]),
+];
+---
+
+{resources.length > 0 && (
+  <div class="flex flex-col gap-6">
+    {rows.map((row) => (
+      <nav aria-labelledby={row.id} class="flex min-w-0 flex-col gap-3">
+        <p id={row.id} class="text-small font-semibold text-ink-2">
+          {row.label}
+        </p>
+        <ul class="flex flex-wrap gap-2">
+          {row.links.map((link) => (
+            <li class="max-w-full">
+              <a
+                href={link.href}
+                aria-current={link.current ? 'true' : undefined}
+                class="inline-flex min-h-target max-w-full items-center gap-2 rounded-full border border-ink-3 px-4 py-2 text-small font-semibold text-ink no-underline wrap-break-word hover:bg-fill aria-[current=true]:border-ink aria-[current=true]:bg-fill"
+              >
+                {link.current && <Icon name="check" size={16} />}
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    ))}
+  </div>
+)}

@@ -1,0 +1,27 @@
+---
+/**
+ * The message under a field at fault (docs/slices/P1-09.md, decision 8 step 6): one plain sentence in the
+ * page's language, with the id the field's `aria-describedby` names. Nothing is drawn while the field has
+ * no fault. The sentence is drawn as an expression, which Astro escapes.
+ */
+import type { FieldError } from '@platform/contact/fields';
+import { translator } from '@platform/i18n';
+
+import { faultText, fieldIds } from './form-view.ts';
+
+interface Props {
+  /** The form's name in the ids: `contact` or `location`. */
+  form: string;
+  field: string;
+  error: FieldError | undefined;
+}
+
+const { form, field, error } = Astro.props;
+const t = translator(Astro.locals.locale);
+---
+
+{error !== undefined && (
+  <p id={fieldIds(form, field).error} class="text-small text-danger">
+    {faultText(error, t)}
+  </p>
+)}

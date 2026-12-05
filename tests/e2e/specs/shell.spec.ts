@@ -105,18 +105,41 @@ test.describe('an address without a page', () => {
     });
   }
 
-  test('shows no navigation entry and no menu button while the site has no page', async ({
+  // The site has pages since P1-07, P1-08 and P1-09: "A page file is all a page needs to appear in the
+  // bar, the menu, the footer and the sitemap" (docs/slices/P1-07.md). The address without a page shows
+  // them as every page of the frame does.
+  test('shows the pages the site has in the menu and the footer, and the languages', async ({
     page,
   }) => {
     await page.goto(NOWHERE);
     const bar = page.getByRole('banner');
     const footer = page.getByRole('contentinfo');
 
+    // On a phone the bar holds the organisation's name and the menu button.
     await expect(bar.getByRole('link')).toHaveText([ORGANISATION]);
-    // A menu would hold the languages alone, and the footer shows them on the same screen.
-    await expect(bar.getByRole('button')).toHaveCount(0);
-    await expect(page.locator('dialog')).toHaveCount(0);
-    await expect(footer.getByRole('navigation')).toHaveCount(0);
+    await expect(bar.getByRole('button')).toHaveText(['Menu']);
+    await expect(footer.getByRole('navigation', { name: 'Footer' }).getByRole('link')).toHaveText([
+      'Mission',
+      'About',
+      'Resources',
+      'Get involved',
+      'Rules & preparation',
+      'Contact',
+      'Privacy',
+      'Terms',
+    ]);
+    await bar.getByRole('button', { name: 'Menu' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Menu' }).getByRole('navigation').getByRole('link'),
+    ).toHaveText([
+      'Mission',
+      'About',
+      'Resources',
+      'Get involved',
+      'Rules & preparation',
+      'Contact',
+    ]);
+    await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Close' }).click();
     await expect(footer.getByRole('list', { name: 'Language' }).getByRole('link')).toHaveText([
       'English',
       'Română',

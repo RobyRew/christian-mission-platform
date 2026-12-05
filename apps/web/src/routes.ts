@@ -27,6 +27,18 @@ export const ROUTES: Readonly<Record<string, readonly Method[]>> = {
   '/preview/shell': ['GET'],
   '/robots.txt': ['GET'],
   '/sitemap.xml': ['GET'],
+  // The six content pages (docs/slices/P1-07.md, part 1).
+  '/about': ['GET'],
+  '/get-involved': ['GET'],
+  '/mission': ['GET'],
+  '/privacy': ['GET'],
+  '/rules': ['GET'],
+  '/terms': ['GET'],
+  // The public resources (docs/slices/P1-08.md, part 1).
+  '/resources': ['GET'],
+  // Contact and location proposals (docs/slices/P1-09.md, part 1): each page takes its form's post.
+  '/contact': ['GET', 'POST'],
+  '/contact/location': ['GET', 'POST'],
 };
 
 /** What a route without an entry answers: one the framework adds to a build (`/_image`) is only read. */

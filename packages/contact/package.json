@@ -1,0 +1,23 @@
+{
+  "name": "@platform/contact",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./fields": "./src/fields.ts",
+    "./inbox": "./src/inbox.ts",
+    "./routes": "./src/routes.ts",
+    "./submit": "./src/submit.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@platform/core": "*",
+    "@platform/db": "*",
+    "@platform/email": "*",
+    "@platform/forms": "*",
+    "@platform/i18n": "*",
+    "zod": "^4.6.7"
+  }
+}

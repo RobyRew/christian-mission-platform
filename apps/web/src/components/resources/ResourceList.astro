@@ -1,0 +1,59 @@
+---
+/**
+ * The list of the public page (docs/slices/P1-08.md, decision 13): what `listed` keeps under the filter, one
+ * section per kind with resources in the order lesson, song, planning, game, each labelled by its heading,
+ * its resources as cards in their order.
+ *
+ * The empty states (docs/plan/05-design.md §7): no resource at all, a sentence; nothing under the filter, a
+ * sentence and the link to every season.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { listed, type PublicResource, type ResourceFilter } from '@platform/resources/listing';
+
+import { filterHref } from '../../resources.ts';
+import ResourceCard from './ResourceCard.astro';
+
+interface Props {
+  /** Every published resource. */
+  resources: readonly PublicResource[];
+  filter: ResourceFilter;
+  /** The visitor's language; the request's when not given. */
+  locale?: Locale;
+}
+
+const { resources, filter } = Astro.props;
+const locale = Astro.props.locale ?? Astro.locals.locale;
+const t = translator(locale);
+const groups = listed(resources, filter);
+---
+
+{resources.length === 0 ? (
+  <p class="max-w-measure text-ink-2">{t('resources.public.emptyAll')}</p>
+) : groups.length === 0 ? (
+  <div class="flex max-w-measure flex-col items-start gap-4">
+    <p class="text-ink-2">{t('resources.public.emptySeason')}</p>
+    <a
+      href={filterHref('all')}
+      class="inline-flex min-h-target items-center rounded-full border border-ink px-5 text-small font-semibold text-ink no-underline hover:bg-fill"
+    >
+      {t('resources.public.toAllSeasons')}
+    </a>
+  </div>
+) : (
+  <div class="flex flex-col gap-12">
+    {groups.map((group) => (
+      <section aria-labelledby={`resources-${group.kind}`} class="flex min-w-0 flex-col gap-6">
+        <h2 id={`resources-${group.kind}`} class="text-title text-ink wrap-break-word">
+          {t(`resources.public.kind.${group.kind}`)}
+        </h2>
+        <ul class="grid grid-cols-1 gap-6 md:grid-cols-2">
+          {group.resources.map((resource) => (
+            <li class="min-w-0">
+              <ResourceCard resource={resource} locale={locale} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+)}

@@ -172,6 +172,7 @@ const ITEM_KEYS = new Set([
   'locale',
   'region',
   'variable',
+  'resource',
 ]);
 /** A code or a key: what an item may hold. A text of a person or of a page has a space or capitals. */
 const KEY_LIKE = /^[a-z0-9_.-]+$/;

@@ -1,0 +1,26 @@
+{
+  "name": "@platform/resources",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./errors": "./src/errors.ts",
+    "./input": "./src/input.ts",
+    "./limits": "./src/limits.ts",
+    "./listing": "./src/listing.ts",
+    "./public": "./src/public.ts",
+    "./publish": "./src/publish.ts",
+    "./store": "./src/store.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@platform/content": "*",
+    "@platform/core": "*",
+    "@platform/db": "*",
+    "@platform/forms": "*",
+    "@platform/media": "*",
+    "zod": "^4.6.7"
+  }
+}

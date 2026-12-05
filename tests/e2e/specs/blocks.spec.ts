@@ -15,7 +15,10 @@ const VIEWPORTS = [
   { name: 'a desktop', width: 1280, height: 800 },
 ] as const;
 
-/** The keys of the blocks of the preview, in order: one section each (apps/web/src/pages/preview/blocks.astro). */
+/**
+ * The keys of the blocks of the preview, in order: one section each (apps/web/src/pages/preview/blocks.astro).
+ * The `rule_cards` block is P1-07's (docs/slices/P1-07.md, "src/pages/preview/blocks.astro").
+ */
 const LONG_SECTIONS = [
   'bhero000000',
   'bfacts00000',
@@ -26,6 +29,7 @@ const LONG_SECTIONS = [
   'bquestions0',
   'brichtext00',
   'bpeople0000',
+  'brulecards0',
   'bcall000000',
   'bcalllink00',
 ];

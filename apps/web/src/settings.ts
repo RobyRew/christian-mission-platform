@@ -2,10 +2,14 @@
  * The settings the public site reads from its environment (docs/slices/P1-05.md, docs/slices/P1-04.md
  * decisions 16 and 17, docs/slices/P1-06.md decision 6). A missing or malformed one is an error that names the setting and never its value.
  */
+import { isIP } from 'node:net';
+
 import { isOrigin, isScriptAddress } from '@platform/core/origin';
 import { type Environment, readSettings, SettingsError } from '@platform/core/settings';
 import { readPublicDir } from '@platform/media/settings';
 import { z } from 'zod';
+
+import { TURNSTILE_DEFAULT_ORIGIN } from './forms/bot-check.ts';
 
 /** The scheme of an address the PostgreSQL driver connects to. */
 const POSTGRES_ADDRESS = /^postgres(?:ql)?:\/\//;
@@ -44,12 +48,39 @@ const schema = z
       .optional(),
     // The address of the role web_ro, which reads the published views and nothing else.
     DATABASE_WEB_URL: z.string().regex(POSTGRES_ADDRESS).optional(),
+    // P1-09: the bot check of the two forms, the key of the form token and the trusted proxies
+    // (docs/slices/P1-09.md, decisions 8 to 10). The keys are written into a page and posted as they are.
+    TURNSTILE_SITE_KEY: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,128}$/)
+      .optional(),
+    TURNSTILE_SECRET_KEY: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,128}$/)
+      .optional(),
+    TURNSTILE_ORIGIN: z
+      .string()
+      .refine(isOrigin)
+      .transform((value) => new URL(value).origin)
+      .optional(),
+    WEB_FORM_SECRET: z.string().refine(isFormSecret).optional(),
+    WEB_TRUSTED_PROXIES: z
+      .string()
+      .refine((value) => value.split(',').every((entry) => isIP(entry.trim()) !== 0))
+      .transform(
+        (value): ReadonlySet<string> =>
+          new Set(value.split(',').map((entry) => entry.trim().toLowerCase())),
+      )
+      .optional(),
   })
   .superRefine((settings, context) => {
     // The script without the identifier counts nothing, and the identifier alone loads nothing.
     for (const [given, missing] of [
       ['ANALYTICS_SCRIPT_URL', 'ANALYTICS_WEBSITE_ID'],
       ['ANALYTICS_WEBSITE_ID', 'ANALYTICS_SCRIPT_URL'],
+      // A site key draws a widget whose token nothing checks; a secret alone checks a widget never drawn.
+      ['TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY'],
+      ['TURNSTILE_SECRET_KEY', 'TURNSTILE_SITE_KEY'],
     ] as const) {
       if (settings[given] !== undefined && settings[missing] === undefined) {
         context.addIssue({ code: 'custom', path: [missing], message: 'required with the other' });
@@ -78,6 +109,39 @@ export interface WebSettings {
   database: string | undefined;
   /** The directory of the public file store; without it every file address is answered 404. */
   publicDir: string | undefined;
+  /**
+   * The contact form and the form to propose a location (docs/slices/P1-09.md): set only when both keys of
+   * the bot check, the form secret and the database are set. Without it the pages say the form is not
+   * available, and a post answers 503.
+   */
+  forms: WebForms | undefined;
+  /**
+   * The reverse proxies whose `X-Forwarded-For` names the client (`WEB_TRUSTED_PROXIES`); `undefined`
+   * when none is set, and then no proxy is trusted.
+   */
+  trustedProxies: ReadonlySet<string> | undefined;
+}
+
+/** What the two public forms need (docs/slices/P1-09.md, decisions 8 and 10). */
+export interface WebForms {
+  /** The bot check's site key, drawn into the widget's element. */
+  siteKey: string;
+  /** The bot check's secret key, posted to the vendor's verification. */
+  secret: string;
+  /** The origin of the widget's script and of the verification: `TURNSTILE_ORIGIN` or the vendor's. */
+  botCheckOrigin: string;
+  /** `WEB_FORM_SECRET` as it is set: the key the form token is signed with. */
+  formSecret: string;
+}
+
+/**
+ * Whether a value is 32 bytes in base64, in its one canonical spelling with its padding, as
+ * `openssl rand -base64 32` writes it.
+ */
+function isFormSecret(value: string): boolean {
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) return false;
+  const bytes = Buffer.from(value, 'base64');
+  return bytes.length === 32 && bytes.toString('base64') === value;
 }
 
 /**
@@ -129,5 +193,18 @@ export function loadSettings(env: Environment): WebSettings {
         : { paypalButtonId: settings.DONATE_PAYPAL_BUTTON_ID },
     database: settings.DATABASE_WEB_URL,
     publicDir: publicDir.value,
+    forms:
+      settings.TURNSTILE_SITE_KEY !== undefined &&
+      settings.TURNSTILE_SECRET_KEY !== undefined &&
+      settings.WEB_FORM_SECRET !== undefined &&
+      settings.DATABASE_WEB_URL !== undefined
+        ? {
+            siteKey: settings.TURNSTILE_SITE_KEY,
+            secret: settings.TURNSTILE_SECRET_KEY,
+            botCheckOrigin: settings.TURNSTILE_ORIGIN ?? TURNSTILE_DEFAULT_ORIGIN,
+            formSecret: settings.WEB_FORM_SECRET,
+          }
+        : undefined,
+    trustedProxies: settings.WEB_TRUSTED_PROXIES,
   };
 }

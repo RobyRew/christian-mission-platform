@@ -26,7 +26,7 @@ import Questions from '../src/components/Questions.astro';
 import RichText from '../src/components/RichText.astro';
 import Steps from '../src/components/Steps.astro';
 import Story from '../src/components/Story.astro';
-import { BLOCK_TYPES, type Block, type BlockType, newBlock } from '../src/blocks.ts';
+import { BLOCK_TYPES, type Block, type BlockType, newBlock, RULE_TONES } from '../src/blocks.ts';
 import {
   ALT_MAX,
   ANSWER_MAX,
@@ -46,6 +46,8 @@ import {
   REGION_MAX,
   RICH_TEXT_MAX,
   ROLE_MAX,
+  RULE_CARDS_COUNT,
+  RULE_ITEMS_COUNT,
   SCENE_WORDS_MAX,
   SCENES_COUNT,
   SENTENCE_MAX,
@@ -343,6 +345,21 @@ function fullBlock(type: BlockType, make: Maker): Block {
           role: make.text(ROLE_MAX),
           region: make.text(REGION_MAX),
           ...(index % 2 === 0 ? { picture: picture(make) } : {}),
+        })),
+      };
+    case 'rule_cards':
+      // P1-07's block (docs/slices/P1-07.md, decision 9): every card and item at its most, the tones in turn.
+      return {
+        key,
+        type,
+        heading: make.text(HEADING_MAX),
+        cards: Array.from({ length: RULE_CARDS_COUNT.max }, (_, card) => ({
+          tone: RULE_TONES[card % RULE_TONES.length] ?? 'note',
+          title: make.text(HEADING_MAX),
+          items: Array.from({ length: RULE_ITEMS_COUNT.max }, (_, item) => ({
+            key: `i${String(card).padStart(2, '0')}${String(item).padStart(8, '0')}`,
+            text: make.text(SENTENCE_MAX),
+          })),
         })),
       };
   }

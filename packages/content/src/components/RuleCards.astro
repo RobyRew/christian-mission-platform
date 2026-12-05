@@ -1,0 +1,43 @@
+---
+/**
+ * The do/don't cards (docs/slices/P1-07.md, decision 9): the block's heading, then one card per entry
+ * through `RuleCard.astro`, in a grid of one column on phones and two on wide screens. A card whose title
+ * or every item does not resolve is not drawn, and a block left with no card is not drawn
+ * (docs/slices/P1-04.md, decision 19). A text with a variable that has no value in `values` counts as
+ * blank (docs/slices/P1-01.md, decision 13).
+ */
+import type { Locale } from '@platform/i18n';
+import type { RuleCard as RuleCardData, RuleCardsBlock } from '../blocks.ts';
+import { resolvedText, type Values } from '../values.ts';
+import RuleCard from './RuleCard.astro';
+
+interface Props {
+  block: RuleCardsBlock;
+  locale: Locale;
+  /** The values of the page's variables (Blocks.astro). */
+  values?: Values | undefined;
+  /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
+  class?: string;
+}
+
+const { block, locale, values, class: classes } = Astro.props;
+const heading =
+  block.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
+const filled = (text: RuleCardData['title']): boolean =>
+  (resolvedText(text, locale, values) ?? '') !== '';
+// The same test as RuleCard.astro's: a card is drawn when its title and at least one item resolve.
+const cards = block.cards.filter(
+  (card) => filled(card.title) && card.items.some((item) => filled(item.text)),
+);
+---
+
+{cards.length > 0 && (
+  <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
+    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+      {cards.map((card) => (
+        <RuleCard card={card} locale={locale} values={values} level={heading === '' ? 2 : 3} />
+      ))}
+    </div>
+  </section>
+)}

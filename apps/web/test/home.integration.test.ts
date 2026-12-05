@@ -431,7 +431,7 @@ describe('the home page on the seeded database, read as web_ro', () => {
         'How it works',
         'One form, in about ten minutes.',
         'Hear back',
-        'A coordinator writes to you within a week.',
+        'A coordinator writes to you.',
         'Questions',
         'Do I need to speak Romanian?',
         'Where do we sleep?',
@@ -621,13 +621,28 @@ describe('the home page without DATABASE_WEB_URL', () => {
       expect(textOf(only(page.main, 'h1'))).toBe(ORGANISATION);
       expect(applyAnchors(page.html)).toEqual([]);
       expect(pills(page.html)).toEqual([]);
-      expect(startTags(page.main, 'a')).toEqual([]);
       expect(startTags(page.main, 'img')).toEqual([]);
       expect(startTags(page.main, 'picture')).toEqual([]);
-      // Nothing after the hero: no section heading, no facts, no story, no final call.
-      expect(startTags(page.main, 'h2')).toEqual([]);
+      // After the hero only Prepare, which is layout and not a block: its cards follow the pages that
+      // exist (docs/slices/P1-06.md, decision 17), and P1-07 and P1-08 add /rules and /resources (each
+      // names "the home page's Prepare card" as P1-06's). No facts, no story, no final call.
+      const t = translator('en');
+      expect(startTags(page.main, 'a').map((tag) => tag.get('href'))).toEqual([
+        '/resources',
+        '/rules',
+      ]);
+      expect(inners(page.main, 'h2').map(textOf)).toEqual([t('home.prepare.heading')]);
       expect(startTags(page.main, 'details')).toEqual([]);
-      expect(textOf(page.main)).toBe(ORGANISATION);
+      expect(textOf(page.main)).toBe(
+        [
+          ORGANISATION,
+          t('home.prepare.heading'),
+          t('nav.resources'),
+          t('home.prepare.resources'),
+          t('nav.rules'),
+          t('home.prepare.rules'),
+        ].join(' '),
+      );
       // No season and no picture: neither event data nor a preload.
       expect(events(page.head)).toEqual([]);
       expect(imagePreloads(page.head)).toEqual([]);

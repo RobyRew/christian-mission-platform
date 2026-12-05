@@ -3,7 +3,8 @@
  * and 4).
  *
  * Every host in a policy comes from the caller's settings (docs/plan/02-architecture.md §11), but
- * PayPal's, which the donate action posts to (P-49).
+ * PayPal's, which the donate action posts to (P-49). The bot check's origin is a setting whose default is
+ * written in `web` (docs/slices/P1-09.md, decision 10).
  */
 
 import { isOrigin } from '../origin.ts';
@@ -39,6 +40,11 @@ export interface PolicyOptions {
   identityOrigin?: string;
   /** `web`: the origin a page loads the statistics script from, and the script sends its counts to. */
   statisticsOrigin?: string;
+  /**
+   * `web`: the bot check's origin, which a form page loads the widget's script from and shows the widget
+   * from in a frame (docs/slices/P1-09.md, decision 10). Given only for the policy of the form pages.
+   */
+  botCheckOrigin?: string;
 }
 
 /**
@@ -66,12 +72,16 @@ function directive(name: string, values: readonly (string | undefined)[]): strin
 function fixedDirectives(options: PolicyOptions): string[] {
   const chat = source('chatOrigin', options.chatOrigin);
   const identity = source('identityOrigin', options.identityOrigin);
+  const botCheck = botCheckSource(options);
   const web = options.service === 'web';
 
   const formAction = web
     ? ["'self'", options.donate === true ? PAYPAL_ORIGIN : undefined]
     : ["'self'", identity];
-  const frameSrc = !web && chat !== undefined ? [chat] : ["'none'"];
+  // The bot check's widget is drawn in a frame of the vendor's origin. It is named here and not only in
+  // `pagePolicy`, since this text is a page's whole policy under the development server.
+  const frameSrc =
+    !web && chat !== undefined ? [chat] : botCheck !== undefined ? [botCheck] : ["'none'"];
 
   return [
     directive('base-uri', ["'none'"]),
@@ -88,6 +98,12 @@ function statisticsSource(options: PolicyOptions): string | undefined {
   return options.service === 'web' ? statistics : undefined;
 }
 
+/** The bot check's origin as a source: of `web` alone, and checked as an origin for either service. */
+function botCheckSource(options: PolicyOptions): string | undefined {
+  const botCheck = source('botCheckOrigin', options.botCheckOrigin);
+  return options.service === 'web' ? botCheck : undefined;
+}
+
 /**
  * The `Content-Security-Policy` of an answer that is not a page the framework rendered: a probe, a file
  * written by a route, a refusal, a redirect. It says where a form may post and what may frame or be
@@ -98,6 +114,7 @@ function statisticsSource(options: PolicyOptions): string | undefined {
  */
 export function policyHeader(options: PolicyOptions): string {
   statisticsSource(options);
+  botCheckSource(options);
   return fixedDirectives(options).join('; ');
 }
 
@@ -128,8 +145,9 @@ const SCRIPT_ELEMENT_DIRECTIVES: ReadonlySet<string> = new Set(['script-src', 's
  * `style` attribute (`security.csp` in the service's configuration). On a page rendered on demand the
  * framework writes that policy as a header of its own answer, and `framework` is that header as read.
  * Added here: everything else loads from the service itself (`default-src`, images, fonts, connections);
- * the statistics origin, known only at run time, may serve a script and receive a connection; and the
- * directives of `policyHeader`.
+ * the statistics origin, known only at run time, may serve a script and receive a connection; the bot
+ * check's origin, given for the form pages alone, may serve a script (and a frame, by `policyHeader`'s
+ * `frame-src`); and the directives of `policyHeader`.
  *
  * One policy and not two beside each other, because a browser enforces each policy of an answer apart: a
  * `default-src` in a second policy refuses the inline scripts the first allows by their hashes, and a
@@ -142,6 +160,7 @@ const SCRIPT_ELEMENT_DIRECTIVES: ReadonlySet<string> = new Set(['script-src', 's
 export function pagePolicy(framework: string, options: PolicyOptions): string {
   if (framework.includes(',')) throw new TypeError('The policy of a page is a list of policies');
   const statistics = statisticsSource(options);
+  const botCheck = botCheckSource(options);
 
   const kept: string[] = [];
   const seen = new Set<string>();
@@ -153,7 +172,10 @@ export function pagePolicy(framework: string, options: PolicyOptions): string {
     if (OWN_DIRECTIVES.has(lower) || seen.has(lower)) continue;
     seen.add(lower);
     kept.push(
-      directive(lower, SCRIPT_ELEMENT_DIRECTIVES.has(lower) ? [...values, statistics] : values),
+      directive(
+        lower,
+        SCRIPT_ELEMENT_DIRECTIVES.has(lower) ? [...values, statistics, botCheck] : values,
+      ),
     );
   }
 

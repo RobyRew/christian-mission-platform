@@ -1,0 +1,143 @@
+---
+/**
+ * Contact (docs/slices/P1-09.md, decision 19; PUB-10): the published blocks of the page `contact` (its
+ * introduction and the people grid of P1-04, with portraits and monograms), then the contact form, then a
+ * section with a secondary button to the form that proposes a location.
+ *
+ * The page answers `GET` and `POST`. A post runs the guards of decision 8 (`handleContactPost`) before
+ * anything else is read, and its answer is this page drawn again, with the faults or with the thanks view,
+ * never a redirect: the status is the form state's, and a refusal of the limit sends `Retry-After`. Every
+ * answer is `Cache-Control: no-store`: each holds a form token made for one drawing, and the answer to a
+ * post holds what the visitor typed.
+ *
+ * A failed reading of the blocks or of the season leaves the blocks out and keeps the form, which is what
+ * the page is for: the error page would hide a post's answer, and a visitor who saw it would send again.
+ * Each reader has logged its failure by its name and code. Without the form settings the page shows the
+ * blocks and the sentence that the form is not available.
+ */
+import Blocks from '@platform/content/components/Blocks.astro';
+import type { Block } from '@platform/content/blocks';
+import type { PublicImage } from '@platform/content/public';
+import type { Values } from '@platform/content/values';
+import { readRoutes } from '@platform/contact/submit';
+import { seasonValues } from '@platform/core/season/variables';
+import { translator } from '@platform/i18n';
+import { factsOf, type PublicSeason } from '@platform/season/public';
+import Button from '@platform/ui/components/Button.astro';
+
+import ContactForm from '../../components/contact/ContactForm.astro';
+import { type RouteChoice, routeChoices } from '../../components/contact/form-view.ts';
+import { ContentReadError, pageContent } from '../../content.ts';
+import { pageDescription, pageHeading } from '../../content-page.ts';
+import { failureFields, webDatabase } from '../../database.ts';
+import { freshState, handleContactPost } from '../../forms/post.ts';
+import { featuredFor } from '../../home.ts';
+import Site from '../../layouts/Site.astro';
+import { siteActions } from '../../site-actions.ts';
+import { SeasonReadError } from '../../season.ts';
+
+export const prerender = false;
+
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const src = (name: string): string => `/files/${name}`;
+
+// The post first: what it stores or refuses depends on nothing else the page reads.
+const state =
+  Astro.request.method === 'POST'
+    ? await handleContactPost(Astro, 'message')
+    : freshState('message', settings);
+Astro.response.status = state.status;
+Astro.response.headers.set('Cache-Control', 'no-store');
+if (state.retryAfter !== undefined) {
+  Astro.response.headers.set('Retry-After', String(state.retryAfter));
+}
+
+interface Read {
+  blocks: Block[];
+  images: Map<string, PublicImage>;
+  season: PublicSeason | null;
+}
+
+/** The page's blocks and the featured season; none of either when a reading failed. */
+async function read(): Promise<Read> {
+  try {
+    const [page, season] = await Promise.all([pageContent('contact'), featuredFor(Astro.locals)]);
+    return {
+      blocks: page?.blocks ?? [],
+      images: page?.images ?? new Map<string, PublicImage>(),
+      season,
+    };
+  } catch (failure) {
+    if (failure instanceof ContentReadError || failure instanceof SeasonReadError) {
+      return { blocks: [], images: new Map<string, PublicImage>(), season: null };
+    }
+    throw failure;
+  }
+}
+
+/**
+ * The listed routes, for the form's choice; only while a form is drawn. A failed reading draws the form
+ * without a choice, and a message then takes `general`; it is logged by its name and code.
+ */
+async function choices(): Promise<RouteChoice[]> {
+  if (state.view !== 'form') return [];
+  const database = webDatabase();
+  try {
+    const pool = database.pool?.();
+    if (pool === undefined) return [];
+    return routeChoices(await readRoutes(pool), locale, t);
+  } catch (failure) {
+    database.log.error('contact routes failed', failureFields(failure));
+    return [];
+  }
+}
+
+const [found, routes] = await Promise.all([read(), choices()]);
+const name = t('nav.contact');
+const values: Values =
+  found.season === null ? new Map() : seasonValues(factsOf(found.season), locale);
+const heading = pageHeading(found.blocks, locale, values, name);
+const description = pageDescription(found.blocks, locale, values, t('contact.description'));
+const actions = {
+  apply: siteActions(found.season, settings).apply,
+  donateButtonId: settings.donate?.paypalButtonId,
+};
+---
+
+<Site title={name} description={description}>
+  <div class="pb-section">
+    {heading !== null && (
+      <div class="frame flex flex-col gap-4 pt-section">
+        <h1 class="max-w-measure text-display text-ink wrap-break-word">{heading}</h1>
+        {found.blocks.length === 0 && (
+          <p class="max-w-measure text-body text-ink-2">{t('contact.intro')}</p>
+        )}
+      </div>
+    )}
+    <Blocks
+      blocks={found.blocks}
+      locale={locale}
+      images={found.images}
+      src={src}
+      actions={actions}
+      values={values}
+    />
+    <div class="frame pt-section">
+      <ContactForm state={state} routes={routes} />
+    </div>
+    <section aria-labelledby="contact-location" class="frame pt-section">
+      <div class="flex max-w-measure flex-col items-start gap-4">
+        <h2 id="contact-location" class="text-title text-ink">
+          {t('contact.location.heading')}
+        </h2>
+        <p class="text-body text-ink-2">{t('contact.location.text')}</p>
+        <p class="mt-4">
+          <Button variant="secondary" href="/contact/location">
+            {t('contact.location.action')}
+          </Button>
+        </p>
+      </div>
+    </section>
+  </div>
+</Site>

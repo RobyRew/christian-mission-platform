@@ -17,7 +17,7 @@
     "@platform/db": "*",
     "@platform/media": "*",
     "@playwright/test": "^1.65.1",
-    "@robyrew/astro-logto": "github:RobyRew/astro-logto#v0.2.0",
+    "@robyrew/astro-logto": "github:RobyRew/astro-logto#v0.3.1",
     "sharp": "^0.35.5"
   }
 }

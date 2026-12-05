@@ -2,7 +2,7 @@
  * The readiness check (docs/slices/P1-01.md, decision 12): what stands in the way of a change of state, and
  * what is only worth saying. A check has a weight fixed in code. A blocking item refuses the change, for a
  * person and for the worker; a warning is listed, and the person may go on. Items name fields, pages,
- * blocks, regions, locales and variables by key, never by text.
+ * blocks, regions, locales, variables and resources by key or id, never by text.
  *
  * Each later slice adds its check to `READINESS_CHECKS` (P1-08 untagged resources, P1-14 and P2-08 templates
  * that resolve to nothing). Every function runs inside its caller's `withContext`.
@@ -25,6 +25,7 @@ import {
 import type { Queryable } from '@platform/db/context';
 import { missingTranslations as formMissing, type Translated } from '@platform/forms/definition';
 import { currentPublished } from '@platform/forms/store';
+import { untaggedResources } from '@platform/resources/store';
 
 import type { ReadinessItem } from './errors.ts';
 import { listCosts, listRegions, listWords, type Season } from './store.ts';
@@ -381,6 +382,17 @@ async function variablesOfPages(
   return found;
 }
 
+/**
+ * `resource_untagged` for each resource, published or not, that carries no season tag, named by its id, by
+ * kind and then position (docs/slices/P1-08.md, decision 15): it appears under no season's filter.
+ */
+async function untaggedOf(client: Queryable): Promise<Found[]> {
+  return (await untaggedResources(client)).map((resource) => ({
+    code: 'resource_untagged',
+    resource: resource.id,
+  }));
+}
+
 /** The checks of decision 12's table, in its order. */
 export const READINESS_CHECKS: readonly ReadinessCheck[] = [
   check(
@@ -414,6 +426,7 @@ export const READINESS_CHECKS: readonly ReadinessCheck[] = [
   check('form_translations', 'warning', from('registration_open'), formUntranslated),
   check('block_translations', 'warning', everyChange, blockUntranslated),
   check('page_variables', 'warning', everyChange, variablesOfPages),
+  check('resources', 'warning', everyChange, untaggedOf),
 ];
 
 /**

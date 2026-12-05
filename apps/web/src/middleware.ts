@@ -96,6 +96,15 @@ const POLICY_OPTIONS: PolicyOptions = {
  */
 const policyOf = answerPolicy(POLICY_OPTIONS);
 
+// P1-09: the two form pages load the bot check's widget from its origin and show it in a frame
+// (docs/slices/P1-09.md, decision 19). Their policy alone names that origin, and only when the forms are
+// drawn.
+const FORM_PATTERNS: ReadonlySet<string> = new Set(['/contact', '/contact/location']);
+const formsPolicyOf =
+  settings.forms === undefined
+    ? policyOf
+    : answerPolicy({ ...POLICY_OPTIONS, botCheckOrigin: settings.forms.botCheckOrigin });
+
 /** The proxy's id of the request when it is in form, a new one otherwise; sent back with the answer. */
 const requestIds = defineMiddleware(async (context, next) => {
   const id = requestId(context.request.headers.get('x-request-id'));
@@ -116,9 +125,9 @@ const requestIds = defineMiddleware(async (context, next) => {
  * headers over the page's, so a policy set here would replace the error page's completed one. An
  * endpoint's bodyless 404 then leaves with the policy the server sets on every answer (ruling 20).
  */
-const policy = defineMiddleware(async (_context, next) => {
+const policy = defineMiddleware(async (context, next) => {
   const response = await next();
-  const decided = policyOf({
+  const decided = (FORM_PATTERNS.has(context.routePattern) ? formsPolicyOf : policyOf)({
     policy: response.headers.get('Content-Security-Policy'),
     contentType: response.headers.get('Content-Type'),
     status: response.status,

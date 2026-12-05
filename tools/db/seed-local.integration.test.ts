@@ -16,12 +16,14 @@ import { bootstrap, reset, seedLocal, withDatabase } from './local.ts';
 // docs/slices/P0-03b.md, acceptance tests 20 to 24.
 
 const LONG_TIMEOUT = 60_000;
+// The pages of P1-07 (decision 16) and P1-09 (decision 20, the page contact), the archived season and the
+// resources of P1-08 ("The seed"), and the route director of P1-09 (decision 20) join the seed's rows.
 const COUNTS = {
   person: 8,
-  season: 1,
+  season: 2,
   role_assignment: 4,
-  page: 2,
-  page_revision: 2,
+  page: 8,
+  page_revision: 8,
   person_contact: 8,
   notification_pref: 1,
   region: 3,
@@ -29,6 +31,10 @@ const COUNTS = {
   season_cost: 3,
   season_state_text: 2,
   season_region_contact: 1,
+  resource: 5,
+  resource_season: 4,
+  resource_item: 6,
+  contact_route: 1,
 };
 const NONE = {
   person: 0,
@@ -43,6 +49,10 @@ const NONE = {
   season_cost: 0,
   season_state_text: 0,
   season_region_contact: 0,
+  resource: 0,
+  resource_season: 0,
+  resource_item: 0,
+  contact_route: 0,
 };
 
 // Works in a database named for this test alone, never the one called platform, and drops it at the end
@@ -91,7 +101,12 @@ async function counts(admin: string): Promise<Record<string, number>> {
               (select count(*) from country_region) as country_region,
               (select count(*) from season_cost) as season_cost,
               (select count(*) from season_state_text) as season_state_text,
-              (select count(*) from season_region_contact) as season_region_contact`,
+              (select count(*) from season_region_contact) as season_region_contact,
+              (select count(*) from resource) as resource,
+              (select count(*) from resource_season) as resource_season,
+              (select count(*) from resource_item) as resource_item,
+              -- The routes the migration writes (built in) are not the seed's.
+              (select count(*) from contact_route where not built_in) as contact_route`,
     );
     const row = found.rows[0];
     return {
@@ -107,6 +122,10 @@ async function counts(admin: string): Promise<Record<string, number>> {
       season_cost: Number(row?.season_cost),
       season_state_text: Number(row?.season_state_text),
       season_region_contact: Number(row?.season_region_contact),
+      resource: Number(row?.resource),
+      resource_season: Number(row?.resource_season),
+      resource_item: Number(row?.resource_item),
+      contact_route: Number(row?.contact_route),
     };
   });
 }
@@ -192,7 +211,7 @@ describe('the database a bootstrap creates', () => {
 
 describe('seedLocal', () => {
   test(
-    'writes 8, 1 and 4 rows into the database of the migration address, and none the second time',
+    'writes 8, 2 and 4 rows into the database of the migration address, and none the second time',
     async () => {
       await inNamedDatabase(async (_name, migrator, admin) => {
         await bootstrap({ adminUrl: adminUrl(), migratorUrl: migrator });

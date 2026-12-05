@@ -203,14 +203,25 @@ test.describe('requests of a page that has the action', () => {
 });
 
 test.describe('a site without the setting', () => {
-  test('shows no donate action, and no menu button on a phone', async ({ page }) => {
+  // The site has pages since P1-07, P1-08 and P1-09 ("A page file is all a page needs to appear in the bar,
+  // the menu, the footer and the sitemap", docs/slices/P1-07.md), so a phone has the menu: it holds the
+  // pages and no donate action either.
+  test('shows no donate action, in the bar, the footer or the menu on a phone', async ({
+    page,
+  }) => {
     await page.goto(NOWHERE);
 
     await expect(page.getByRole('button', { name: 'Donate' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Donate' })).toHaveCount(0);
-    await expect(page.locator('form')).toHaveCount(0);
-    await expect(page.getByRole('banner').getByRole('button')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Menu' })).toHaveCount(0);
+    await expect(page.locator('form[method="post"]')).toHaveCount(0);
+    await expect(page.getByRole('banner').getByRole('button')).toHaveText(['Menu']);
+
+    await page.getByRole('button', { name: 'Menu' }).click();
+    const menu = page.getByRole('dialog', { name: 'Menu' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('navigation').getByRole('link').first()).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'Donate' })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Donate' })).toHaveCount(0);
   });
 
   test.describe('on a wide screen', () => {

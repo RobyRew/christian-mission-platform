@@ -426,8 +426,20 @@ test.describe('the page in each state of the featured season', { tag: HOME_TAG }
         .getByRole('link', { name: OTHER_WAYS.label, exact: true });
       if (view.shown.donate) await expect(otherWays).toHaveAttribute('href', OTHER_WAYS.href);
       else await expect(otherWays).toHaveCount(0);
-      // No page of Prepare exists yet, so the section has no card and hides (decision 17).
-      expect(after.some((section) => section.includes('Get ready'))).toBe(false);
+      // Prepare shows in the states of decision 4's row, with a card for each of its pages that exists
+      // (decision 17): /rules of P1-07 and /resources of P1-08, which each name the card as P1-06's; the
+      // calendar has no page yet.
+      const prepare = state !== 'in_mission' && state !== 'thanks';
+      expect(after.some((section) => section.includes('Get ready'))).toBe(prepare);
+      const cards = page.locator('main section#prepare').getByRole('link');
+      if (prepare) {
+        await expect(cards).toHaveText([/^Resources/, /^Rules & preparation/]);
+        expect(
+          await cards.evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+        ).toEqual(['/resources', '/rules']);
+      } else {
+        await expect(cards).toHaveCount(0);
+      }
       if (view.first !== undefined) {
         expect(after[0] ?? '').toContain(view.first);
       }

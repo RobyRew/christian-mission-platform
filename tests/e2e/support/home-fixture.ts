@@ -110,6 +110,16 @@ export function homeDatabaseUrls(): { admin: string; migrator: string; web: stri
   };
 }
 
+/**
+ * Runs `work` on the superuser's connection to the home database, outside any context, and closes the
+ * connection after it. Shared by the specs of the content pages, the resources and the contact forms
+ * (P1-07, P1-08, P1-09): what a spec puts in place in its `beforeAll` and what a test reads back, such as
+ * the rows a form stored. A table whose guard asks for a context is written through the functions above.
+ */
+export async function withHomeAdmin<T>(work: (client: Client) => Promise<T>): Promise<T> {
+  return withClient(homeDatabaseUrls().admin, work);
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // The seeded rows the fixture works on
 // ---------------------------------------------------------------------------------------------------------

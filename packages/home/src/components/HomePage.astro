@@ -22,6 +22,7 @@ import Numbers from '@platform/content/components/Numbers.astro';
 import People from '@platform/content/components/People.astro';
 import Questions from '@platform/content/components/Questions.astro';
 import RichText from '@platform/content/components/RichText.astro';
+import RuleCards from '@platform/content/components/RuleCards.astro';
 import Steps from '@platform/content/components/Steps.astro';
 import Story from '@platform/content/components/Story.astro';
 import type { PublicImage } from '@platform/content/public';
@@ -234,9 +235,19 @@ function hasRichText(block: RichTextBlock): boolean {
                 donateButtonId={donate}
               />
             );
+          case 'rule_cards':
+            return (
+              <RuleCards block={block} locale={locale} values={values} class={SECTION_CLASS} />
+            );
           case 'hero':
             // The hero is the first section; a second would be a second `h1`.
             return null;
+          default: {
+            // Every type of the library has a case above: a type added to it without one does not
+            // type-check here, so no published block is silently left out (decision 23).
+            const unhandled: never = block;
+            return unhandled;
+          }
         }
       }
     }

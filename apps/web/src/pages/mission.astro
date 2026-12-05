@@ -1,0 +1,80 @@
+---
+/**
+ * The Mission page (docs/slices/P1-07.md, decisions 7 and 18): the featured season above the page's blocks,
+ * drawn from the season and not from blocks, so a new year changes the season and no page.
+ *
+ * - With a featured season: the season's name as the page's `h1`, its dates and the training's details, the
+ *   contribution by region, and the apply action while registration is open; then the blocks of `mission`
+ *   ("how to take part", "questions").
+ * - Without one: the page's name, `mission.none`, then the blocks.
+ * - When the first block is a hero that carries the page's `h1`, the season's name is a second-level
+ *   heading and the apply action is the hero's main action (the slot `hero-actions`), so the page keeps one
+ *   `h1` and one main action.
+ *
+ * The page is "being written" only without both a published revision and a featured season (decision 5);
+ * a failed reading answers with the error page and status 500. The title is the page's name, never the
+ * season's, so it does not change with the season (decision 15).
+ */
+import { translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import ContentPage from '../components/ContentPage.astro';
+import ErrorMessage from '../components/ErrorMessage.astro';
+import MissionSeason from '../components/MissionSeason.astro';
+import { type ContentPageResult, loadContentPage, readersFor } from '../content-page.ts';
+import Site from '../layouts/Site.astro';
+import { missionFacts } from '../mission.ts';
+import { siteActions } from '../site-actions.ts';
+
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const result = await loadContentPage({
+  key: 'mission',
+  name: 'nav.mission',
+  locale,
+  origin: settings.origin,
+  organisation: settings.organisation,
+  withSeason: true,
+  readers: readersFor(Astro.locals),
+});
+if (result.state === 'failed') {
+  Astro.response.status = 500;
+  Astro.response.statusText = 'Internal Server Error';
+}
+
+const view = result.state === 'published' ? result.view : null;
+const season = view?.season ?? null;
+const facts = view === null || season === null ? null : missionFacts(season, locale, view.values);
+// The first block's hero carries the page's `h1` (decision 4).
+const heroCarries = view !== null && view.heading === null;
+const apply = siteActions(season, settings).apply;
+// With a season and no hero carrying it, the season's name is the `h1` in place of the page's name.
+const shown: ContentPageResult =
+  view !== null && facts !== null && !heroCarries
+    ? { state: 'published', view: { ...view, heading: null } }
+    : result;
+const heroApply = heroCarries ? apply : undefined;
+const sectionApply = heroCarries ? undefined : apply;
+---
+
+{shown.state === 'failed' ? (
+  <Site title={t('error.server.title')} error>
+    <ErrorMessage kind="server" />
+  </Site>
+) : heroApply !== undefined ? (
+  <ContentPage result={shown} name="nav.mission">
+    <MissionSeason slot="before" facts={facts} heading="h2" />
+    <Button slot="hero-actions" href={heroApply} data-apply-anchor>
+      {t('shell.apply')}
+    </Button>
+  </ContentPage>
+) : (
+  <ContentPage result={shown} name="nav.mission">
+    <MissionSeason
+      slot="before"
+      facts={facts}
+      apply={sectionApply}
+      heading={heroCarries ? 'h2' : 'h1'}
+    />
+  </ContentPage>
+)}

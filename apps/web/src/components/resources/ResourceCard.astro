@@ -1,0 +1,124 @@
+---
+/**
+ * One resource on the public page (docs/slices/P1-08.md, decision 13): its title and description in the
+ * visitor's language or English, the names of its visible seasons with an archived one marked, and its items,
+ * the visitor's language first, then English, Romanian, Spanish.
+ *
+ * - A PDF is a link to `/files/<public_name>` whose `download` names the file by the title in that item's
+ *   language (or English) and the language, labelled with the language and its size.
+ * - A link is an ordinary link to its address as stored, in the same window, labelled with the language.
+ *   An address `safeHref` refuses is left out; the table holds none.
+ * - The description is plain text: a blank line makes a paragraph and a line break a `<br>`; every text is
+ *   written through Astro's escaping.
+ */
+import { safeHref } from '@platform/content/links';
+import { textIn } from '@platform/forms/definition';
+import { type Locale, translator } from '@platform/i18n';
+import { downloadName, itemsInOrder, sizeLabel } from '@platform/resources/listing';
+import type { ResourceLocale } from '@platform/resources/input';
+import type { PublicResource } from '@platform/resources/listing';
+
+import { descriptionParagraphs } from '../../resources.ts';
+
+interface Props {
+  resource: PublicResource;
+  /** The visitor's language; the request's when not given. */
+  locale?: Locale;
+  /** The level of the title: 3 under the heading of its kind. */
+  level?: 2 | 3;
+}
+
+const { resource, level = 3 } = Astro.props;
+const locale = Astro.props.locale ?? Astro.locals.locale;
+const t = translator(locale);
+const Title = level === 2 ? 'h2' : 'h3';
+const titleId = `resource-${resource.id}`;
+const title = textIn(resource.title, locale);
+const paragraphs =
+  resource.description === null ? [] : descriptionParagraphs(textIn(resource.description, locale));
+const seasons = resource.seasons.map((season) => ({
+  slug: season.slug,
+  name: textIn(season.name, locale),
+  archived: season.archived,
+}));
+/** An item as drawn: a PDF carries the name it is downloaded under, a link none. */
+interface DrawnItem {
+  locale: ResourceLocale;
+  href: string;
+  download: string | undefined;
+  label: string;
+}
+const items = itemsInOrder(resource.items, locale).flatMap((item): DrawnItem[] => {
+  const language = t(`resources.public.language.${item.locale}`);
+  if (item.type === 'pdf') {
+    return [
+      {
+        locale: item.locale,
+        href: item.href,
+        download: downloadName(resource.title, item.locale),
+        label: t('resources.public.pdf', { language, size: sizeLabel(item.bytes, locale) }),
+      },
+    ];
+  }
+  // Written as stored; only an address the site would accept as a link is drawn.
+  if ('error' in safeHref(item.href)) return [];
+  return [
+    {
+      locale: item.locale,
+      href: item.href,
+      download: undefined,
+      label: t('resources.public.link', { language }),
+    },
+  ];
+});
+---
+
+<article
+  aria-labelledby={titleId}
+  class="flex min-w-0 flex-col gap-4 rounded-card bg-ground-2 p-5 sm:p-6"
+>
+  <Title id={titleId} class="text-heading text-ink wrap-break-word">
+    {title}
+  </Title>
+  {seasons.length > 0 && (
+    <ul class="flex flex-wrap gap-2">
+      {seasons.map((season) => (
+        <li class="max-w-full rounded-full border border-hair px-3 py-1 text-small text-ink-2 wrap-break-word">
+          {season.name}
+          {season.archived && <span> · {t('resources.public.pastSeason')}</span>}
+        </li>
+      ))}
+    </ul>
+  )}
+  {paragraphs.length > 0 && (
+    <div class="flex max-w-measure flex-col gap-3 text-ink-2 wrap-break-word">
+      {paragraphs.map((lines) => (
+        <p>
+          {lines.map((line, index) => (
+            <Fragment>
+              {index > 0 && <br />}
+              {line}
+            </Fragment>
+          ))}
+        </p>
+      ))}
+    </div>
+  )}
+  {items.length > 0 && (
+    <ul class="flex flex-wrap gap-2">
+      {items.map((item) => (
+        <li class="max-w-full">
+          <a
+            href={item.href}
+            hreflang={item.locale}
+            download={item.download}
+            type={item.download === undefined ? undefined : 'application/pdf'}
+            class="inline-flex min-h-target max-w-full items-center rounded-full border border-ink px-4 py-2 text-small font-semibold text-ink no-underline wrap-break-word hover:bg-fill"
+          >
+            {item.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )}
+</article>

@@ -7,9 +7,15 @@ import { PUBLIC_DIR } from './support/public-store.ts';
 import {
   ANALYTICS,
   APP_ORIGIN,
+  BOT_CHECK,
+  BOT_CHECK_ORIGIN,
   DONATE_BUTTON_ID,
+  FORM_SECRET,
+  TRUSTED_PROXY,
   IDP_ORIGIN,
   ORGANISATION,
+  UNREACHABLE_DATABASE_URL,
+  WEB_DOWN_ORIGIN,
   WEB_HOME_ORIGIN,
   WEB_INDEXED_ORIGIN,
   WEB_LIVE_ORIGIN,
@@ -23,7 +29,8 @@ const ci = Boolean(process.env['CI']);
  * The database's addresses, each set empty, which a service reads as not set. A server the runner starts
  * inherits the runner's environment, which in CI holds the superuser's address and every role's
  * (docs/slices/P1-06.md, ruling 1): every server is started with these, and only the fifth instance of the
- * site sets one of them again, `DATABASE_WEB_URL`, in its own settings.
+ * site sets one of them again, `DATABASE_WEB_URL`, in its own settings (the sixth sets it to an address
+ * where nothing listens).
  */
 const NO_DATABASE = {
   DATABASE_ADMIN_URL: '',
@@ -35,15 +42,31 @@ const NO_DATABASE = {
 } as const;
 
 /**
+ * The settings of the public site's forms (docs/slices/P1-09.md, "apps/web — part 1"), each set empty, for
+ * the same reason: an instance of the site inherits nothing of them from the runner's environment, and
+ * only the fifth sets them again. The fifth trusts the loopback address as a proxy, as a deployment trusts
+ * its reverse proxy: every test posts from that one address, and the forms allow five posts an hour per
+ * client, so a test names a client of its own in `X-Forwarded-For` (`TRUSTED_PROXY`, support/servers.ts).
+ */
+const NO_FORMS = {
+  TURNSTILE_SITE_KEY: '',
+  TURNSTILE_SECRET_KEY: '',
+  TURNSTILE_ORIGIN: '',
+  WEB_FORM_SECRET: '',
+  WEB_TRUSTED_PROXIES: '',
+} as const;
+
+/**
  * Starts a built service from its own directory (`node .` reads the entry from its package.json), with no
- * database address and the settings given besides the address it listens on.
+ * database address, none of the settings of the forms, and the settings given besides the address it
+ * listens on.
  */
 function service(name: string, origin: string, settings: Record<string, string> = {}) {
   const { hostname, port } = new URL(origin);
   return {
     command: 'node .',
     cwd: fileURLToPath(new URL(`../../apps/${name}/`, import.meta.url)),
-    env: { ...NO_DATABASE, HOST: hostname, PORT: port, ...settings },
+    env: { ...NO_DATABASE, ...NO_FORMS, HOST: hostname, PORT: port, ...settings },
     url: `${origin}/healthz`,
     // A run always starts the build it is about to test; a server left over on the port fails the run.
     reuseExistingServer: false,
@@ -55,7 +78,8 @@ function service(name: string, origin: string, settings: Record<string, string> 
 /**
  * An instance of the public site at `origin`: every one is started with its origin, the organisation's
  * name and the origin of `app`, which its actions lead to (docs/slices/P1-06.md, decision 6), besides the
- * settings given; it has no database unless the settings give `DATABASE_WEB_URL`.
+ * settings given; it has no database unless the settings give `DATABASE_WEB_URL`, and no form unless they
+ * give the settings of the forms with it.
  */
 function web(origin: string, settings: Record<string, string> = {}) {
   return service('web', origin, {
@@ -108,13 +132,22 @@ export default defineConfig({
     web(WEB_INDEXED_ORIGIN, { WEB_ROBOTS: 'index', WEB_PREVIEW: 'on' }),
     // And as one with nothing a deployment may leave out (see support/servers.ts).
     web(WEB_PLAIN_ORIGIN),
-    // And as the home page's: the only instance with a database, made by the home fixture before the first
-    // test, and with a public file store of its own that holds the copies of the fixture's pictures.
+    // And as the one every test of the seeded database reads: the only instance with a database, made by
+    // the home fixture before the first test, with a public file store of its own that holds the copies of
+    // the fixture's pictures, and with the forms, whose bot check is the stand-in started below (see
+    // support/servers.ts). The first instance has neither, and shows that the form is not available.
     web(WEB_HOME_ORIGIN, {
       DATABASE_WEB_URL: homeDatabaseUrls().web,
       FILES_PUBLIC_DIR: HOME_PUBLIC_DIR,
       DONATE_PAYPAL_BUTTON_ID: DONATE_BUTTON_ID,
+      TURNSTILE_SITE_KEY: BOT_CHECK.siteKey,
+      TURNSTILE_SECRET_KEY: BOT_CHECK.secret,
+      TURNSTILE_ORIGIN: BOT_CHECK_ORIGIN,
+      WEB_FORM_SECRET: FORM_SECRET,
+      WEB_TRUSTED_PROXIES: TRUSTED_PROXY,
     }),
+    // And as one whose database cannot be reached (see support/servers.ts).
+    web(WEB_DOWN_ORIGIN, { DATABASE_WEB_URL: UNREACHABLE_DATABASE_URL }),
     service('app', APP_ORIGIN, { APP_ORIGIN }),
     {
       // The stand-in identity provider, with invented accounts (support/fake-idp.ts).
@@ -122,6 +155,16 @@ export default defineConfig({
       cwd: fileURLToPath(new URL('./', import.meta.url)),
       env: NO_DATABASE,
       url: `${IDP_ORIGIN}/oidc/.well-known/openid-configuration`,
+      reuseExistingServer: false,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+    {
+      // The stand-in of the bot check: the widget's script and the verification (support/bot-check.ts).
+      command: 'node support/bot-check.ts',
+      cwd: fileURLToPath(new URL('./', import.meta.url)),
+      env: NO_DATABASE,
+      url: `${BOT_CHECK_ORIGIN}/turnstile/v0/api.js`,
       reuseExistingServer: false,
       stdout: 'pipe',
       stderr: 'pipe',

@@ -41,39 +41,73 @@ alias is removed.
 `npm run check` runs every command of the table except the last, in the order of its script. Each can be run
 alone.
 
-| Command                    | What it checks                                                                                                                                                                                                        |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run lint`             | ESLint with type-aware rules, zero warnings allowed. The script gives Node a heap of 4 GB: the rules hold the types of every project at once, which is more than Node allows itself on a machine with 8 GB of memory. |
-| `npm run lint:theme`       | No colour or pixel value is written out in a source outside the theme, and every root element declares the light theme. See [The theme](#the-theme).                                                                  |
-| `npm run format:check`     | Prettier. `npm run format` rewrites. The planning set under `docs/plan` keeps its own layout. `private/` and `gitdir/` are left out of the walk itself, not only of the result.                                       |
-| `npm run check:deps`       | Every declared dependency has a row in [dependencies.md](dependencies.md), and every row has a dependency.                                                                                                            |
-| `npm run check:contrast`   | Every listed combination of text and background reaches its contrast, computed from the tokens a page ends up with.                                                                                                   |
-| `npm run typecheck`        | Per project: `astro sync`, TypeScript 7's `tsc`, then `astro check` for the Astro services and for the packages that hold components (`packages/ui`, `packages/forms`): `tsc` reads no `.astro` file.                 |
-| `npm run test:unit`        | Vitest: every `*.test.ts` under `apps`, `packages` and `tools`, the integration tests aside. The tests of `packages/forms` run as a project of their own, under Astro's settings.                                     |
-| `npm run test:integration` | Vitest: every `*.integration.test.ts`, against the local PostgreSQL. See [The local database](#the-local-database).                                                                                                   |
-| `npm run test:e2e`         | Builds the services, starts them, and runs the browser tests in WebKit on a phone viewport.                                                                                                                           |
+| Command                    | What it checks                                                                                                                                                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint`             | ESLint with type-aware rules, zero warnings allowed. The script gives Node a heap of 4 GB: the rules hold the types of every project at once, which is more than Node allows itself on a machine with 8 GB of memory.                                       |
+| `npm run lint:theme`       | No colour or pixel value is written out in a source outside the theme, and every root element declares the light theme. See [The theme](#the-theme).                                                                                                        |
+| `npm run format:check`     | Prettier. `npm run format` rewrites. The planning set under `docs/plan` keeps its own layout. `private/` and `gitdir/` are left out of the walk itself, not only of the result.                                                                             |
+| `npm run check:deps`       | Every declared dependency has a row in [dependencies.md](dependencies.md), and every row has a dependency.                                                                                                                                                  |
+| `npm run check:contrast`   | Every listed combination of text and background reaches its contrast, computed from the tokens a page ends up with.                                                                                                                                         |
+| `npm run typecheck`        | Per project: `astro sync`, TypeScript 7's `tsc`, then `astro check` for the Astro services and for the packages that hold components (`packages/ui`, `packages/forms`): `tsc` reads no `.astro` file.                                                       |
+| `npm run test:unit`        | Vitest: every `*.test.ts` under `apps`, `packages` and `tools`, the integration tests aside. The tests of `packages/forms`, `packages/content`, `packages/home` and the rendering tests of `apps/web` run as projects of their own, under Astro's settings. |
+| `npm run test:integration` | Vitest: every `*.integration.test.ts`, against the local PostgreSQL. See [The local database](#the-local-database).                                                                                                                                         |
+| `npm run test:e2e`         | Builds the services, starts them, and runs the browser tests in WebKit on a phone viewport.                                                                                                                                                                 |
 
 A file under `src/pages` of an Astro service is a route, so a service's unit tests live in its `test`
 directory.
 
+The rendering tests of the public site are the project `web` of the root `vitest.config.ts`
+(`apps/web/vitest.config.ts`, built with Astro's `getViteConfig`, as the projects of `packages/forms`,
+`packages/content` and `packages/home` are): the files `apps/web/test/**/*.render.test.ts`, which draw the
+site's Astro components with the container API, and which the project `unit` leaves out. The gate
+`npm run test:unit` runs it with the others; alone, `npx vitest run --project web`.
+`apps/web/test/support/locals.ts` gives a component the locals of a request
+(`testLocals(locale, { path, settings })`, with `testSettings(extra)` for invented settings), and
+`apps/web/test/astro.d.ts` types the import of a component. `apps/web/test/mission-none.render.test.ts` is
+an example.
+
 ## Browser tests
 
 `tests/e2e/playwright.config.ts` starts the built `web` and `app` on `127.0.0.1:4401` and `:4402`, the
-stand-in identity provider on `:4403`, and runs the specs under `tests/e2e/specs`. The public site is
-started four times from the same build: on `:4401` as a deployment under test (hidden from search engines,
-with the preview pages and a public file store), on `:4404` as one that is indexed, counts its visits and
-has a donate action, on `:4406` as one that is indexed and has the preview pages, where a page that is not
-an error page can be read on an indexed deployment before the site has a page of its own, on `:4407`
-with nothing a deployment may leave out, and on `:4408` with a database of its own for the home page
-(below).
+stand-in identity provider on `:4403`, the stand-in of the bot check on `:4409`, and runs the specs under
+`tests/e2e/specs`. The public site is started six times from the same build (`tests/e2e/support/servers.ts`
+names each origin), each with none of the settings of the database and the forms unless it is given them:
+on `:4401` as a deployment under test (hidden from search engines, with the preview pages and a public file
+store, no database and no form, so its form pages say the form is not available), on `:4404` as one that is
+indexed, counts its visits and has a donate action, on `:4406` as one that is indexed and has the preview
+pages (the content pages' state without a revision is read there), on `:4407` with nothing a deployment may
+leave out, on `:4408` as the one with the database and the forms (below), and on `:4410` as one whose
+database cannot be reached: `DATABASE_WEB_URL` names a port where nothing listens
+(`UNREACHABLE_DATABASE_URL`), so each read fails at once and the tests of a failed read are run there.
 
-- **The home page's database.** The global setup (`tests/e2e/support/home-fixture.ts`) makes the database
-  `e2e_home` on the local PostgreSQL, migrates and seeds it, publishes generated pictures (gradients and
-  shapes drawn with sharp, never a photograph) as the season's hero and the story's pictures, and drops it
-  after the run; the fifth instance reads it as `web_ro`. A browser run therefore needs the local database
-  running and `.env` (`npm run db:setup`), as the integration tests do. Its functions set the featured
-  season's state, its words, the Romanian at its limits and back. The home page's specs change that one
-  database, so they run in an invocation of their own with one worker (docs/slices/P1-06.md, ruling 3).
+- **The instance with the database and the forms** (`WEB_HOME_ORIGIN`, `:4408`). The global setup
+  (`tests/e2e/support/home-fixture.ts`) makes the database `e2e_home` on the local PostgreSQL, migrates and
+  seeds it, publishes generated pictures (gradients and shapes drawn with sharp, never a photograph) as the
+  season's hero and the story's pictures, and drops it after the run; this instance reads it as `web_ro`,
+  with a public file store of its own. A browser run therefore needs the local database running and
+  `.env` (`npm run db:setup`), as the integration tests do. Its functions set the featured season's state,
+  its words, the Romanian at its limits and back. Every test that reads the seeded database reads it here:
+  the home page's, the content pages', the resources' and the contact forms'. It is also the only instance
+  with the forms: the bot check's published test keys (`BOT_CHECK`), `TURNSTILE_ORIGIN` at the stand-in, a
+  form secret made for the tests (`FORM_SECRET`, with which a test may sign a token) and the loopback
+  address as a trusted proxy (`TRUSTED_PROXY`).
+- **The stand-in of the bot check** (`tests/e2e/support/bot-check.ts`) answers the two paths of the vendor
+  the site uses: `GET /turnstile/v0/api.js`, a script in place of the invisible widget, which a moment
+  after a widget is drawn writes its token into `cf-turnstile-response` and calls the widget's callback;
+  and `POST /turnstile/v0/siteverify`, which passes the token `BOT_CHECK.passToken` and refuses any other,
+  a request with another secret, or one that carries the visitor's address. A test sets another token in
+  `window.__botCheckToken` before the page's scripts run (`page.addInitScript`); `BOT_CHECK.slowToken` is
+  answered after 6 seconds, past the 5 the site waits.
+- **A client per test.** Every test connects from the loopback address, and the forms allow five posts an
+  hour per client in one bucket that empties only when the instance restarts. A test that posts names a
+  client of its own in `X-Forwarded-For` with `clientHeaders(n)` of `servers.ts` (an address of
+  203.0.113.0/24, `n` from 1 to 254), which the instance counts since it trusts the loopback address; tests
+  that should share a limit pass the same number.
+- **The tag `@home`** (`HOME_TAG`) marks every test that uses the instance with the database: they change
+  one database and share one limit per client there, so the script `test` of `tests/e2e/package.json` runs
+  them in an invocation of their own with one worker (`--grep @home --workers=1`), after the others
+  (`--grep-invert @home`). Each spec puts the state it reads in place in a `beforeAll`,
+  whatever an earlier spec left (docs/slices/P1-06.md, ruling 3).
 
 - **The public file store of the first instance** is a directory under the system's temporary directory.
   `tests/e2e/support/public-store.ts` writes one picture of four invented pixels into it through the
@@ -217,8 +251,9 @@ import Site from '../layouts/Site.astro';
 - **The apply pill of the bar.** A page that shows an apply action of its own marks that element with
   `data-apply-anchor`; the bar hides its pill while the element is on screen. The `pill-hidden:` variant in
   `apps/web/src/styles/site.css` styles the bar in that state.
-- **Reading only.** The site answers `GET` and `HEAD`. A slice that adds a form adds its address to
-  `WRITE_ROUTES` in `apps/web/src/middleware.ts`.
+- **Methods.** The site answers `GET` and `HEAD`, and `POST` on the two form pages, `/contact` and
+  `/contact/location` (see [Contact and the inbox](#contact-and-the-inbox)). The middleware reads each
+  route's methods from `apps/web/src/routes.ts`; a slice that adds a form names `POST` there.
 - **The preview pages.** `/preview/shell` shows the frame with every entry of the navigation and both
   actions (`?long` gives it a long name), and `/preview/not-found` the page for an unknown address in that
   frame. Their donate action carries the invented button id `PREVIEWBUTTON1`, whatever the settings say.
@@ -381,16 +416,34 @@ The pages of the public site are made of blocks, kept as data, edited as drafts 
 through `packages/content` (`@platform/content`, [slices/P1-04.md](slices/P1-04.md)). Part 1 is the
 library, the tables and what `web` reads; the editor in `app` is part 2 and waits for the session.
 
-- **What the package holds.** `src/blocks.ts` the ten block types (`hero`, `facts`, `story`, `numbers`,
-  `steps`, `donate`, `questions`, `call_to_action`, `rich_text`, `people`), the nine page keys and
-  `parseBlocks(value, mode)`, with the limits in `src/limits.ts`; `src/links.ts` the one rule for the
+- **What the package holds.** `src/blocks.ts` the eleven block types (the ten of P1-04, `hero`, `facts`,
+  `story`, `numbers`, `steps`, `donate`, `questions`, `call_to_action`, `rich_text`, `people`, and
+  `rule_cards` of P1-07), the nine page keys (`home`, `about`, `mission`, `resources`, `rules`,
+  `get-involved`, `contact`, `privacy`, `terms`; `apply` is `app`'s) and `parseBlocks(value, mode)`, with
+  the limits in `src/limits.ts`; `src/links.ts` the one rule for the
   address of a link (`safeHref`); `src/rich-text.ts` the rich text; `src/store.ts` drafts and revisions in
   raw SQL; `src/publish.ts` `publishPage`; `src/public.ts` `readPublishedPage`, what `web` reads;
   `src/components/` the Astro components, `Blocks.astro` and one for each type. The package has no `.`
   export: each module is imported by name (`@platform/content/blocks`).
 - **A new block type** is added by the slice that needs it: its name in `BLOCK_TYPES`, its fields with
   their limits, its schema in both modes, its component, and its case in `Blocks.astro`. A slice does not
-  widen an existing type for one page.
+  widen an existing type for one page. The home page's composition (`packages/home`) has a case for each
+  type too, with a default that fails the type check when a type has none, and a test publishes every type
+  on `home` (docs/slices/P1-07.md, ruling 6).
+- **`rule_cards`** ([slices/P1-07.md](slices/P1-07.md), decision 9) draws do/don't cards: an optional
+  `heading` (40), and `cards` 1 to 8 (`RULE_CARDS_COUNT`), each `{ tone, title, items }`. `tone` is one of
+  `RULE_TONES`: `do` (permitted conduct), `dont` (not permitted), `bring` (what to bring) and `note` (dress,
+  preparation, anything neutral). `title` is required to publish (40); `items` 1 to 15
+  (`RULE_ITEMS_COUNT`), each `{ key, text }`, `text` one line of at most 120, required to publish. An
+  item's `key` matches `ITEM_KEY` (`i` and ten of `a-z0-9`, made by `newKey('i')`), is kept through every
+  later draft and revision, so that the checklists of P2-06 can keep state per item, and is unique across
+  the block's cards (`duplicate_key` on the later one); an unknown tone or a key out of form gives `type`.
+  `RuleCards.astro` and `RuleCard.astro` draw one card per entry, one column on a phone and two on a wide
+  screen: a `do` item marked with a check and a `dont` item with a cross, drawn inline with the paths of
+  the design system's icons and hidden from assistive technology, `bring` and `note` with a bullet, and
+  the tone said in words before the title (`blocks.ruleCards.<tone>`). The title is an `h2` without a block
+  heading and an `h3` under one. An item whose text does not resolve is left out, and so is a card whose
+  title does not resolve or that has no item left, and a block with no card left.
 - **Two modes of checking**, as in the forms. `parseBlocks(value, 'draft')` checks the type, form and
   limits of what is there and lets a required field stay empty, so a draft saves incomplete;
   `'publish'` also asks for every required field, in English, and for the counts of each list. It gives
@@ -464,12 +517,226 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   from `actions`; the donate form is the one description of `@platform/core/donate`.
 - **The preview page** `/preview/blocks`, answered with `WEB_PREVIEW=on`, shows every block type with
   invented words; `?long` fills every field to its limit with Romanian text. It shows no picture.
-- **The seed** writes a published revision of `home` and of `about` (`packages/db/src/seed/pages.ts`),
-  with Romanian and Spanish in some texts and not in others. The database package does not know the block
-  library, so `packages/content/test/seed.test.ts` checks those rows as a publication would.
+- **The seed** writes one published revision of each page but `resources` (`packages/db/src/seed/pages.ts`):
+  `home` and `about` (P1-04); `mission` with `steps` and `questions` naming `{season.start}` and
+  `{season.registration_closes}`, `rules` with a `rich_text` naming `{season.training_day}` and one
+  `rule_cards` block holding a card of each tone, `get-involved` with `steps`, a `donate` band, the
+  `rich_text` "other ways to give" and a `call_to_action`, `privacy` and `terms` with two invented
+  `rich_text` sections each (P1-07, decision 16); `contact` with an introduction and a people grid (P1-09).
+  The words are invented, with Romanian and Spanish in some texts and not in others, and no block has a
+  picture. The database package does not know the block library, so `packages/content/test/seed.test.ts`
+  checks those rows as a publication would.
+- **The six content pages** ([slices/P1-07.md](slices/P1-07.md)) are one file each under
+  `apps/web/src/pages`, read by one loader, `loadContentPage` of `apps/web/src/content-page.ts`, and drawn by
+  one frame, `apps/web/src/components/ContentPage.astro`, inside `Site.astro`:
+
+  | Page                | Path            | Page key       | Name              |
+  | ------------------- | --------------- | -------------- | ----------------- |
+  | About               | `/about`        | `about`        | `nav.about`       |
+  | Mission             | `/mission`      | `mission`      | `nav.mission`     |
+  | Rules & preparation | `/rules`        | `rules`        | `nav.rules`       |
+  | Get involved        | `/get-involved` | `get-involved` | `nav.getInvolved` |
+  | Privacy             | `/privacy`      | `privacy`      | `nav.privacy`     |
+  | Terms               | `/terms`        | `terms`        | `nav.terms`       |
+
+  Each page reads its own key and the featured season, once per request through `featuredFor`. When the
+  first block is a `hero` whose headline resolves, the hero carries the `h1`; otherwise the frame writes
+  the page's name as the `h1`. The title is `<name> · <organisation>`; the description is the hero's
+  sentence when it resolves, else `pages.<key>.description`; the link preview's picture is the hero's
+  WebP copy of the greatest width not above 1290 (`PREVIEW_IMAGE_WIDTH`), else none.
+
+- **A page without a published revision** answers 200 in the frame with its name as the `h1`, the
+  sentence `pages.empty.text` and the way home, and its head says `noindex, nofollow` (the prop `indexed`
+  of `Site.astro` and `Head.astro`) and keeps the canonical address and the alternates. Without
+  `DATABASE_WEB_URL` every page is in that state. A `ContentReadError` or a `SeasonReadError` is answered
+  with the error page and status 500. Get involved without a revision of its own answers that state with
+  no packing list; only the Mission page counts its season as content.
+- **The Mission page** (`pages/mission.astro`, `apps/web/src/mission.ts`, `MissionSeason.astro`) draws the
+  featured season above the page's blocks, from the season and not from blocks: its name (the locale's,
+  else English) as the `h1`; its dates in the order registration opens, registration closes, training
+  day, start, end, evaluation day, a day without a value left out; under the training day its venue,
+  address and hour when given; the contribution by region in the regions' order, each `cost.<region>` with
+  its note beneath when the cost has an amount; then the apply action, with `data-apply-anchor`, while
+  `siteActions` gives one. When the first block is a hero that carries the `h1`, the season's name is an
+  `h2` and the apply action stands among the hero's actions (the slot `hero-actions`); the section's own
+  headings sit one level below the name. Without a featured season the section is the sentence
+  `mission.none`, then the blocks. The page is in the state without a revision only when it has neither a
+  revision nor a featured season, and its title is the page's name whatever the season.
+- **The packing list** is read from Rules: Get involved reads the published `rules` beside its own page and
+  draws, under `getInvolved.packing` (`PackingList.astro`), every `rule_cards` card of tone `bring`, in the
+  page's order (`packingCards`); nothing when Rules has none. A failed reading of Rules answers the error
+  page. One list is kept, in one page.
+- **The variables** of every content page are `seasonValues(factsOf(featured), locale)`, with no region: a
+  text resolves `{cost.<region>}` and not `{cost}`, and no contact's name. Without a featured season the
+  map is empty and a text holding a variable is left out. The ones an author is expected to use: Rules,
+  `{season.training_day}`, `{season.training_venue}`, `{season.training_hour}`, `{season.start}`,
+  `{season.end}`; Mission's blocks, `{season.name}`, `{season.registration_closes}`, `{season.year}`; Get
+  involved, `{season.name}`, `{cost.<region>}`. The pages `resources` and `contact` take the same values.
+- **The legal texts hold no variable**: an unresolved variable leaves a whole rich text out, which would
+  empty a section of a legal page. `privacy` and `terms` are page rows made of `rich_text` blocks, one per
+  section. Their English drafts are `docs/legal/privacy.en.md` and `docs/legal/terms.en.md`
+  ([legal/README.md](legal/README.md)): organisation-neutral, each section starting with `## ` so that it
+  is pasted as one block, and what only the organisation can say left as a hole in square brackets. The
+  published text is the page's revision, not the file; the seed holds invented legal pages, never the
+  drafts. `apps/web/test/legal-drafts.test.ts` reads the drafts for `{`.
 - **The tests of this package run as the project `content`**: `npx vitest run --project content`, with
   settings built by Astro's `getViteConfig` as the forms' are. The tests of the store, the publication,
   the tables and the public read are `*.integration.test.ts`.
+
+## Resources
+
+The organisation's lessons, songs, planning documents and games, tagged with seasons and listed on the public
+page `/resources`, are kept by `packages/resources` (`@platform/resources`, [slices/P1-08.md](slices/P1-08.md)).
+Part 1 is the tables, the store, publishing, the public read and the page; the admin in `app` is part 2 and
+waits for the session.
+
+- **What the package holds.** `src/input.ts` the kinds, the languages and the Zod schemas of a form;
+  `src/limits.ts` the limits; `src/store.ts` the resources, their tags and their order in raw SQL, on a
+  client inside the caller's transaction; `src/publish.ts` publishing, withdrawing, the items and deletion,
+  on a connection outside a transaction, since the media library begins its own; `src/public.ts`
+  `readPublicResources`, what `web` reads; `src/listing.ts` the page's filter and lists as pure functions;
+  `src/errors.ts` `ResourceError` and `NotWithdrawnError`. The package has no `.` export.
+- **The kinds** are `lesson`, `song`, `planning` and `game` (`RESOURCE_KINDS`), in that order everywhere. A
+  title is a text per language of at most 120 code points with English required, a description at most 600
+  and optional: absent, or blank in every language, it is stored as null, and otherwise needs English.
+  Texts pass `normaliseText` as a form's do.
+- **Items per language.** `resource_item` holds at most one row per resource and locale (`en`, `ro`, `es`),
+  either a PDF of the media library or an address `safeHref` accepts, never both (a check of the table, and
+  a trigger refuses an asset that is not a PDF). A file is uploaded with the kind `pdf` only.
+- **Tags are seasons**, many to a resource, in `resource_season`; a resource may carry none. A tag of a
+  draft season may be set and is never shown: the public views read only tags of seasons out of `draft`.
+- **Published means visible, held by the database.** A resource is published (`published_at` set) only
+  while it has at least one item and either no tag or a tag of a season out of `draft`. The constraint
+  triggers `resource_visible`, `resource_season_visible` and `resource_item_visible` (`0017_resources.sql`,
+  deferred to the end of the transaction and enabled always) hold that for every role; since
+  `0020_resources_review.sql` the trigger also checks the resource a tag or an item was moved away from,
+  and a truncate of `resource_item` or `resource_season` is refused, as it is for `resource`. The
+  functions of the store set the deferred triggers to run at once inside the caller's transaction and back
+  to deferred, so a caller gets `not_visible`, or `invalid` naming `items`, and not a driver's error at its
+  commit. A published resource cannot be deleted (a trigger): it is withdrawn first.
+- **Order** is a place within the kind (`position`, unique per kind, deferred): a new resource goes last
+  in its kind, a change of kind puts it last in the new one, and `moveResource` swaps it with its
+  neighbour. A write that changes the order takes the lock of the order before any row; a write that
+  changes no place takes the row alone.
+- **Versions and the record.** Every write raises `version` and carries the version read (`stale`
+  otherwise), and writes `recordChange` as `resource.<verb>` with the columns that changed; a move writes
+  one entry for each of the two rows it swaps.
+- **Publishing and the files.** A resource's PDFs are in the public store exactly while it is published.
+  `publishResource` reads and checks (`not_found`, `stale`, `not_visible`, `invalid`, `not_ready`), makes
+  each PDF public, then in one transaction takes the shared lock of public use, compares the row again,
+  reads each PDF `for share` and marks the resource; a failure withdraws again what it made public unless
+  another public use names it (`asset_in_public_use`), and names in `NotWithdrawnError` what that undo
+  left public. `unpublishResource` clears the mark, then withdraws each PDF under the same question and
+  names a failed withdrawal in `notWithdrawn`. `setItem` and `removeItem` follow that order on a published
+  resource, and on any resource delete a PDF that no row names any longer (`deleteAsset`, a failure logged
+  and not thrown). `asset_in_public_use` answers yes for a PDF of a published resource as well as for a
+  page's picture and a season's hero.
+- **What `web` reads**: the views `resource_public`, `resource_season_public` (a tag's season by slug,
+  name, start and whether it is archived; no id) and `resource_item_public` (a PDF only while its asset is
+  public and ready, with its public name and size), as `web_ro`, through `publicResources` of
+  `apps/web/src/resources.ts` on the pool the page and season readers share. A failure is logged by its
+  name and code and thrown as a `ResourceReadError`, which the page answers with the error page.
+- **The page** (`pages/resources.astro`) draws the blocks of the page key `resources` with the featured
+  season's values, then the filter and the list (`components/resources/`). The filter is two rows of
+  links, so it needs no script and every view is an address: `?season=<slug>` or `?season=all`, and
+  `?kind=<kind>` or none (`readFilter`). Without `season` it shows the featured season when a resource
+  carries it, else all; an unknown or malformed value counts as absent, and the page never answers 404 for
+  a filter. Only resources with something to open count: a published resource with no visible item draws
+  no card, offers no season and no kind, and is never the default. Under a season, the resources tagged
+  with it; under `all`, every one, those without a tag included. Each resource is a card in its kind's
+  section: title and description in the visitor's language or English, the description as plain text,
+  its seasons with an archived one marked, its items with the visitor's language first; a PDF links to
+  `/files/<name>` with a `download` name made from the title and the language (`downloadName`) and its size
+  in decimal kilobytes or megabytes (`sizeLabel`). The canonical address is `/resources` whatever the
+  query.
+- **The readiness item.** The check `resources` (`packages/season/src/readiness.ts`), a warning before every
+  change into a public state, lists `resource_untagged` for each resource, published or not, that carries
+  no tag, named by its id. It never blocks.
+- **The seed** writes five resources (`packages/db/src/seed/data.ts`): a published lesson and song and an
+  unpublished planning document tagged with the featured season, a published game tagged with the archived
+  one, and a published game without a tag; their items are links on `example.org`, and no file.
+
+## Contact and the inbox
+
+The contact form, the form to propose a location and the inbox they write into are `packages/contact`
+(`@platform/contact`) and the pages `/contact` and `/contact/location` of `web`
+([slices/P1-09.md](slices/P1-09.md)). Part 1 is the tables, the forms, the insert function and the inbox's
+functions; the inbox's screens in `app` are part 2 and wait for the session.
+
+- **What the package holds.** `src/fields.ts` the fields of both forms and their checks (`checkMessage`,
+  `checkLocation`); `src/submit.ts` what `web` writes and reads (`submitContact`, `readRoutes`);
+  `src/inbox.ts` the inbox; `src/routes.ts` the routing list. The package has no `.` export.
+- **The two forms.** `/contact` asks a name (1 to 80), an email address in the form of `MAIL_ADDRESS`, a
+  route (a choice shown only when more than one route is listed, `general` otherwise) and a message (10 to
+  4,000). `/contact/location` asks a name, an address, an optional phone, a country of the list in the code,
+  an optional region, a town, the site there (`school`, `church`, `yard` or `other`, with a description
+  required for `other`), the aim and the reason. A proposal is a `contact_message` of the kind `location`
+  with its fields in `location_proposal`. The language of the page is stored for the reply; the network
+  address, the user agent and the tokens are not.
+- **The guards of a post, in order** (`handleContactPost` of `apps/web/src/forms/post.ts`): the middleware's
+  methods and origin check; the body (`application/x-www-form-urlencoded` only, else 415; at most 131,072
+  bytes, else 413); the form token (`forms/token.ts`: kind, moment and submission id signed with
+  HMAC-SHA256 under `WEB_FORM_SECRET`; one out of form or of the other form, 400); the honeypot `website`
+  (filled: the thanks view, nothing stored, a post counted); the fill time (3 seconds to 24 hours, else
+  400); the fields (422, each fault under its field and in a summary); the limit per client (one in-process
+  `TokenBucket` for both forms, five posts an hour, `forms/limit.ts`; 429 with `Retry-After`); the bot
+  check (`forms/bot-check.ts`, 400 when it fails, 503 when the vendor does not answer within 5 seconds);
+  the insert (`stored` or `duplicate` both give the thanks view, a failure 503). A refused form is drawn
+  again with what was typed and a fresh token, except after a 413 or 415. Nothing typed, no token and no
+  address is logged: a refusal is `contact refused` with its reason. No email is sent to the visitor.
+- **The settings** (`apps/web/src/settings.ts`, `infra/.env.example`): `TURNSTILE_SITE_KEY` and
+  `TURNSTILE_SECRET_KEY`, both or neither; `TURNSTILE_ORIGIN`, the origin of the widget's script and of the
+  verification, `https://challenges.cloudflare.com` when empty; `WEB_FORM_SECRET`, 32 bytes in base64
+  (`openssl rand -base64 32`); `WEB_TRUSTED_PROXIES`, the proxies whose `X-Forwarded-For` names the client.
+  The forms are drawn only when both keys, the form secret and `DATABASE_WEB_URL` are set; otherwise the
+  pages say the form is not available and a post answers 503. `infra/.env.example` gives the vendor's
+  published test keys, which hold no secret: the site key `1x00000000000000000000BB` (an invisible widget
+  that passes) and the secret `1x0000000000000000000000000000000AA` (passes every token). Under a test
+  secret the server does not compare the answer's `action` and `hostname`, and logs
+  `bot check on test keys` once in a process, at the first use of the forms. The visitor's address is never
+  sent to the vendor. The two form pages alone add the vendor's origin to `script-src` and `frame-src`,
+  and answer `Cache-Control: no-store`.
+- **The function `web` writes with** is `submit_contact_message` (`0018_contact.sql`, replaced in
+  `0019_contact_readers.sql`), owned by `migrator`, `security definer`, executable by `web_ro` alone. It
+  checks every argument as the tables do and refuses one with SQLSTATE 22023 and a message naming the
+  argument, never its value; refuses an unknown route and, for a message, one not listed; gives every
+  proposal the route `location`; copies the route's addressee onto the message; and answers `stored`, or
+  `duplicate` for a submission id seen before. `web_ro` reads the routes through `contact_route_public`
+  (key, label, order; never the addressee) and nothing of the tables.
+- **The routes** (`contact_route`) each name one person or one role. Two are built in and never removed:
+  `general`, addressed to `coordinator`, which stays listed (the check `contact_route_general` of `0019`;
+  `saveRoute` refuses to unlist it with `unlisted`), and `location`, never listed, which every proposal
+  takes. `listRoutes`, `saveRoute` and `removeRoute` keep the list; the table has no row security, so
+  `saveRoute` and `removeRoute` check in code that the context holds `inbox.manage` plainly. A route's
+  person is one `contact_inbox_people()` names, and its role one that holds `inbox.manage` in
+  `role_permission` (`addressee` otherwise). The seed adds a third route, `director`.
+- **Who reads what.** `contact_message`, `location_proposal` and `contact_reply` are C2 with row security
+  forced. A context holding `inbox.manage` plainly reads every message; one holding it under
+  `addressed_to_actor` reads the messages addressed to its person, or to a role its person holds by a live
+  assignment (`contact_addressed_to_actor`). Only an assignment that reaches the organisation opens the
+  inbox: a Coordinator of one season holds the permission for that season and reads no message.
+  `contact_inbox_people()` names everyone who holds the permission for the organisation, the list an
+  addressee and an assignee are chosen from; `contact_message_readers(person, role)` names those who can
+  read a message with that addressee.
+- **The inbox's functions of part 1** (`src/inbox.ts`, as `app_rw` inside the caller's `withContext`):
+  `listMessages(filter)` (status, kind, assignee `me`, `none` or an id, spam, page of 50; an unknown name
+  or value is `RecordError('filter')` before any statement; a message marked spam is left out unless
+  asked for, and the record always says whether it was), `readMessage`, `setStatus` (`new` to `open` or
+  `closed`, `open` to `closed`, `closed` to `open`), `assign` (to a reader of the message only),
+  `markSpam` (which also closes), `reply` (a `contact_reply` row and the email `contact.reply` queued with
+  `sendTemplate` in one transaction; refused on a closed message or one marked spam), and `inboxPeople`.
+  Each change carries the version read and writes one `recordChange`; each list and detail writes one
+  `recordAccess`. A refusal is an `InboxError` with its reason (`not_found`, `stale`, `transition`, `spam`,
+  `closed`, `assignee`, `body`).
+- **Posting a form on a development machine.** With the local database running and seeded, build the site
+  (`npm run build -w @platform/web`), start the stand-in of the bot check from `tests/e2e`
+  (`node support/bot-check.ts`, on `127.0.0.1:4409`), then start the site from `apps/web` with the address
+  of `web_ro` from `.env` as `DATABASE_WEB_URL`, the published test keys,
+  `TURNSTILE_ORIGIN=http://127.0.0.1:4409` and a form secret made with `openssl rand -base64 32`,
+  besides `WEB_ORIGIN`, `APP_ORIGIN` and `ORG_NAME`, and open `/contact` in a browser at `WEB_ORIGIN`.
+  Without `TURNSTILE_ORIGIN` the page loads the vendor's own widget, which needs the internet. A post has
+  to come from a page of `WEB_ORIGIN` (the origin check) and at least 3 seconds after the page was drawn;
+  five posts an hour from one address reach the limit until the process restarts.
 
 ## Permissions
 
@@ -607,8 +874,9 @@ What a route, a form or a sensitive field leans on ([slices/P0-10.md](slices/P0-
   process, `clientAddress` and `addressKey` for whom to count (the last entry of `X-Forwarded-For` when
   the peer is a trusted proxy, an IPv6 address by its /64), `tooManyRequests` for the answer. A limit that
   must outlive a restart counts in the database: `hitCounter` of `packages/db/src/rate-counter.ts` keeps one
-  row per limit, subject and window, the subject as an HMAC under a secret, never an address or an id. No
-  route has a limit yet: the slice that adds the route names it.
+  row per limit, subject and window, the subject as an HMAC under a secret, never an address or an id. The
+  two form pages of `web` count posts per client in one `TokenBucket` (see
+  [Contact and the inbox](#contact-and-the-inbox)); the slice that adds another route names its limit.
 - **The two records.** `recordChange(client, { action, entity, entityId, fields })` writes the audit trail:
   the names of the fields that changed, never their values. `recordAccess(client, { kind, subject, filter,
 rowCount })` writes that personal data was read or exported; a search in free text is `{ search: true }`.

@@ -20,6 +20,7 @@
     "@platform/db": "*",
     "@platform/forms": "*",
     "@platform/media": "*",
+    "@platform/resources": "*",
     "zod": "^4.6.7"
   }
 }

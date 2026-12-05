@@ -8,8 +8,10 @@
  *
  * The blocks are checked by `parseBlocks` in `draft` mode before they are drawn (the story's scenes have no
  * picture, which `publish` mode asks for), so a text over its limit fails here loudly instead of being
- * drawn. Only `call_to_action` appears twice: with the apply action, and then with the donate action
- * (or, in the long form, with a link, whose label has a limit to fill).
+ * drawn. The `rule_cards` block holds one card of each tone, and in the long form eight cards of fifteen
+ * items (docs/slices/P1-07.md, "packages/content"). Only `call_to_action` appears twice: with the apply
+ * action, and then with the donate action (or, in the long form, with a link, whose label has a limit to
+ * fill).
  *
  * A text may hold a season's variables (docs/slices/P1-01.md, decision 13); here they take the values of
  * an invented season, as a page takes the featured season's.
@@ -17,7 +19,7 @@
  * It is answered only on a deployment started with WEB_PREVIEW=on. On any other this address is answered
  * like one without a page. Its text is invented and is not part of the site.
  */
-import { parseBlocks, type Block } from '@platform/content/blocks';
+import { parseBlocks, RULE_TONES, type Block } from '@platform/content/blocks';
 import { type SeasonFacts, seasonValues } from '@platform/core/season/variables';
 import Blocks from '@platform/content/components/Blocks.astro';
 import {
@@ -38,6 +40,8 @@ import {
   REGION_MAX,
   RICH_TEXT_MAX,
   ROLE_MAX,
+  RULE_CARDS_COUNT,
+  RULE_ITEMS_COUNT,
   SCENE_WORDS_MAX,
   SCENES_COUNT,
   SENTENCE_MAX,
@@ -104,6 +108,11 @@ function longRichText(): string {
 
 const NAME = 'Ioana-Cristiana Mărgărita Example ';
 
+/** The key of item `item` of card `card` of the rule cards: `i` and ten characters, as `newKey('i')` writes. */
+function itemKey(card: number, item: number): string {
+  return `i${String(card).padStart(2, '0')}${String(item).padStart(8, '0')}`;
+}
+
 const shortBlocks: Block[] = [
   {
     key: 'bhero000000',
@@ -152,7 +161,7 @@ const shortBlocks: Block[] = [
     heading: en('How it works'),
     items: [
       { label: en('Apply'), text: en('One form, in about ten minutes.') },
-      { label: en('Accepted'), text: en('A coordinator writes back within a week.') },
+      { label: en('Accepted'), text: en('A coordinator writes back by email.') },
       { label: en('Prepare') },
       { label: en('Training day'), text: en('A Saturday in spring, in the city.') },
       { label: en('Mission') },
@@ -199,6 +208,46 @@ const shortBlocks: Block[] = [
       { name: 'Ruth Example', role: en('Coordinator'), region: en('North') },
       { name: 'Tomas Example', role: en('Treasurer') },
       { name: 'Mara Example', role: en('Children’s programme'), region: en('South') },
+    ],
+  },
+  {
+    key: 'brulecards0',
+    type: 'rule_cards',
+    heading: en('Rules and preparation'),
+    cards: [
+      {
+        tone: 'do',
+        title: en('Please do'),
+        items: [
+          { key: itemKey(0, 0), text: en('Stay with your team in the village.') },
+          { key: itemKey(0, 1), text: en('Ask a coordinator when something is unclear.') },
+        ],
+      },
+      {
+        tone: 'dont',
+        title: en('Please do not'),
+        items: [
+          { key: itemKey(1, 0), text: en('Take photographs of the children.') },
+          { key: itemKey(1, 1), text: en('Leave the camp alone after dark.') },
+        ],
+      },
+      {
+        tone: 'bring',
+        title: en('What to bring'),
+        items: [
+          { key: itemKey(2, 0), text: en('A hat and sun cream') },
+          { key: itemKey(2, 1), text: en('A water bottle') },
+          { key: itemKey(2, 2), text: en('Sports shoes') },
+        ],
+      },
+      {
+        tone: 'note',
+        title: en('Dress'),
+        items: [
+          { key: itemKey(3, 0), text: en('Light clothes that cover the shoulders and knees.') },
+          { key: itemKey(3, 1), text: en('The mission begins on {season.start}.') },
+        ],
+      },
     ],
   },
   {
@@ -279,6 +328,19 @@ const longBlocks: Block[] = [
       name: fill(NAME_MAX, NAME),
       role: full(ROLE_MAX),
       region: full(REGION_MAX),
+    })),
+  },
+  {
+    key: 'brulecards0',
+    type: 'rule_cards',
+    heading: full(HEADING_MAX),
+    cards: times(RULE_CARDS_COUNT.max, (card) => ({
+      tone: RULE_TONES[card % RULE_TONES.length] ?? 'note',
+      title: full(HEADING_MAX),
+      items: times(RULE_ITEMS_COUNT.max, (item) => ({
+        key: itemKey(card, item),
+        text: full(SENTENCE_MAX),
+      })),
     })),
   },
   {

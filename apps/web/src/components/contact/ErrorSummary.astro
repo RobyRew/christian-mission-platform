@@ -1,0 +1,51 @@
+---
+/**
+ * The summary at the top of a form refused for its fields (docs/slices/P1-09.md, decision 8 step 6): a
+ * heading and one link per field at fault, in the order of the form, each to the field and saying the
+ * field's label and its message, with the height of a touch target (ruling 20 after the review). Focus
+ * goes to the first field at fault (its `autofocus`), not here; the summary is where a visitor finds every
+ * fault at once. Nothing is drawn without a fault.
+ */
+import type { FieldError } from '@platform/contact/fields';
+import { translator } from '@platform/i18n';
+
+import { faultsOf, faultText, fieldIds } from './form-view.ts';
+
+interface Props {
+  /** The form's name in the ids: `contact` or `location`. */
+  form: string;
+  errors: readonly FieldError[];
+  /** The label of each field, as the form shows it. */
+  labels: Readonly<Record<string, string>>;
+}
+
+const { form, errors, labels } = Astro.props;
+const t = translator(Astro.locals.locale);
+const faults = [...faultsOf(errors).byField.values()];
+const headingId = `${form}-summary`;
+---
+
+{faults.length > 0 && (
+  <section
+    aria-labelledby={headingId}
+    class="flex flex-col gap-3 rounded-card border border-danger bg-panel p-5"
+  >
+    <h2 id={headingId} class="text-body font-semibold text-ink">
+      {t('contact.summary')}
+    </h2>
+    <ul class="flex list-disc flex-col gap-1 ps-5 text-danger">
+      {faults.map((fault) => (
+        <li>
+          {/* An inline flex box takes the touch target's height, which an inline link ignores; its words
+              still wrap within the line, and a long one breaks. */}
+          <a
+            href={`#${fieldIds(form, fault.field).id}`}
+            class="inline-flex min-h-target max-w-full items-center py-2 text-small text-danger underline wrap-break-word"
+          >
+            {labels[fault.field] ?? fault.field}: {faultText(fault, t)}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}

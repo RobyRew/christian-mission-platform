@@ -1,9 +1,10 @@
 /**
  * The invented organisation a fresh clone, CI and staging are filled with (docs/slices/P0-03b.md): eight
- * people, all named Example so that none can be taken for someone real, one season, the four role
- * assignments the seed grants (docs/plan/09-decisions.md A-09), two pages of the public site (pages.ts),
- * an address for each person and one choice of notices (docs/slices/P1-14.md). Everyone else is assigned in
- * the panel.
+ * people, all named Example so that none can be taken for someone real, the featured season and an archived
+ * one, the four role assignments the seed grants (docs/plan/09-decisions.md A-09), the pages of the public
+ * site (pages.ts), an address for each person and one choice of notices (docs/slices/P1-14.md), five public
+ * resources (docs/slices/P1-08.md) and a route of the contact form (docs/slices/P1-09.md). Everyone else is
+ * assigned in the panel.
  *
  * Each row has a fixed id, so that a second run finds it and leaves it as it is. No row sets `createdAt`,
  * `updatedAt` or `startsAt`: the table's defaults give them. A slice that adds a table adds its invented rows
@@ -12,11 +13,15 @@
  * The organisation's name is not here: it is the setting ORG_NAME of the services (P-61).
  */
 import {
+  type contactRoute,
   type countryRegion,
   type notificationPref,
   type person,
   type personContact,
   type region,
+  type resource,
+  type resourceItem,
+  type resourceSeason,
   type roleAssignment,
   type season,
   type seasonCost,
@@ -37,6 +42,10 @@ export type SeedCountryRegion = typeof countryRegion.$inferInsert;
 export type SeedSeasonCost = typeof seasonCost.$inferInsert;
 export type SeedSeasonStateText = typeof seasonStateText.$inferInsert;
 export type SeedSeasonContact = typeof seasonRegionContact.$inferInsert;
+export type SeedResource = typeof resource.$inferInsert & { id: string };
+export type SeedResourceSeason = typeof resourceSeason.$inferInsert;
+export type SeedResourceItem = typeof resourceItem.$inferInsert;
+export type SeedContactRoute = typeof contactRoute.$inferInsert;
 
 export interface SeedData {
   people: readonly SeedPerson[];
@@ -51,6 +60,10 @@ export interface SeedData {
   seasonCosts: readonly SeedSeasonCost[];
   seasonStateTexts: readonly SeedSeasonStateText[];
   seasonContacts: readonly SeedSeasonContact[];
+  resources: readonly SeedResource[];
+  resourceSeasons: readonly SeedResourceSeason[];
+  resourceItems: readonly SeedResourceItem[];
+  contactRoutes: readonly SeedContactRoute[];
 }
 
 const ANA = '5eed0001-0000-4000-8000-000000000001';
@@ -59,6 +72,7 @@ const DAN = '5eed0001-0000-4000-8000-000000000003';
 const SAM = '5eed0001-0000-4000-8000-000000000004';
 
 const SUMMER_CAMPS = '5eed0002-0000-4000-8000-000000000001';
+const SUMMER_CAMPS_2025 = '5eed0002-0000-4000-8000-000000000002';
 
 /**
  * Ana and Sam are the two accounts of the stand-in identity provider (`FAKE_IDP.users` in
@@ -142,9 +156,12 @@ export const SEED_PEOPLE: readonly SeedPerson[] = [
 ];
 
 /**
- * Until page content exists, the season's text is the seed's content (P-60). Its dates are fixed, and its
- * state is the one its dates give on the day the seed was written: registration opened on 1 November 2026.
- * When that season has passed, the seed moves on to the next one.
+ * The featured season comes first: tests and fixtures take the first season as the seeded one. Its dates
+ * are fixed, and its state is the one its dates give on the day the seed was written: registration opened
+ * on 1 November 2026. When that season has passed, the seed moves on to the next one.
+ *
+ * The second is the summer before, archived and not featured, with an English and a Romanian name, so that
+ * a resource tagged with a past season has one to name (docs/slices/P1-08.md, "The seed").
  */
 export const SEED_SEASONS: readonly SeedSeason[] = [
   {
@@ -164,6 +181,21 @@ export const SEED_SEASONS: readonly SeedSeason[] = [
     trainingVenue: 'Example Community Hall',
     trainingAddress: '1 Example Street, Example Town',
     trainingHour: '10:00:00',
+  },
+  {
+    id: SUMMER_CAMPS_2025,
+    slug: 'summer-camps-2025',
+    name: { en: 'Summer Camps 2025', ro: 'Tabere de vară 2025' },
+    kind: 'mission',
+    timeZone: 'Europe/Bucharest',
+    featured: false,
+    state: 'archived',
+    registrationOpensOn: '2024-11-01',
+    registrationClosesOn: '2025-05-31',
+    trainingDay: '2025-07-12',
+    startsOn: '2025-08-04',
+    endsOn: '2025-08-15',
+    evaluationDay: '2025-08-30',
   },
 ];
 
@@ -210,7 +242,7 @@ export const SEED_ASSIGNMENTS: readonly SeedAssignment[] = [
   },
 ];
 
-/** The published revisions of the two pages, written and published by Ana, a System Admin of the seed. */
+/** The published revisions of the pages, written and published by Ana, a System Admin of the seed. */
 export const SEED_PAGE_REVISIONS: readonly SeedPageRevision[] = seedPageRevisions(ANA);
 
 /** When the addresses of the seed were verified. */
@@ -295,6 +327,98 @@ export const SEED_SEASON_CONTACTS: readonly SeedSeasonContact[] = [
   { seasonId: SUMMER_CAMPS, regionId: EAST, personId: SAM },
 ];
 
+/** When the seed's resources were published: the day the seeded season opened its registration. */
+const PUBLISHED_AT = new Date('2026-11-01T09:00:00.000Z');
+
+const LESSON = '5eed0007-0000-4000-8000-000000000001';
+const SONG = '5eed0007-0000-4000-8000-000000000002';
+const PLANNING = '5eed0007-0000-4000-8000-000000000003';
+const PAST_GAME = '5eed0007-0000-4000-8000-000000000004';
+const UNTAGGED_GAME = '5eed0007-0000-4000-8000-000000000005';
+
+/**
+ * Five resources (docs/slices/P1-08.md, "The seed"): a published lesson and song and an unpublished
+ * planning document tagged with the featured season, a published game tagged with the archived one, and a
+ * published game without a tag, which the readiness check lists. Titles have Romanian and Spanish in some
+ * and not in others.
+ */
+export const SEED_RESOURCES: readonly SeedResource[] = [
+  {
+    id: LESSON,
+    kind: 'lesson',
+    title: {
+      en: 'The lost sheep: a lesson for ages 6 to 9',
+      ro: 'Oaia pierdută: o lecție pentru vârsta de 6–9 ani',
+      es: 'La oveja perdida: una lección para niños de 6 a 9 años',
+    },
+    description: { en: 'A forty-minute lesson with a story, a game and something to make.' },
+    position: 1,
+    publishedAt: PUBLISHED_AT,
+  },
+  {
+    id: SONG,
+    kind: 'song',
+    title: { en: 'Morning song with actions', ro: 'Cântecul dimineții, cu mișcări' },
+    position: 1,
+    publishedAt: PUBLISHED_AT,
+  },
+  {
+    id: PLANNING,
+    kind: 'planning',
+    title: { en: 'The day of a camp, hour by hour' },
+    position: 1,
+  },
+  {
+    id: PAST_GAME,
+    kind: 'game',
+    title: { en: 'Treasure hunt across the village', es: 'Búsqueda del tesoro por el pueblo' },
+    position: 1,
+    publishedAt: PUBLISHED_AT,
+  },
+  {
+    id: UNTAGGED_GAME,
+    kind: 'game',
+    title: { en: 'Relay race with cups of water', ro: 'Ștafetă cu pahare cu apă' },
+    position: 2,
+    publishedAt: PUBLISHED_AT,
+  },
+];
+
+export const SEED_RESOURCE_SEASONS: readonly SeedResourceSeason[] = [
+  { resourceId: LESSON, seasonId: SUMMER_CAMPS },
+  { resourceId: SONG, seasonId: SUMMER_CAMPS },
+  { resourceId: PLANNING, seasonId: SUMMER_CAMPS },
+  { resourceId: PAST_GAME, seasonId: SUMMER_CAMPS_2025 },
+];
+
+/** Links only, all on `example.org`: the seed holds no file (P-183). */
+export const SEED_RESOURCE_ITEMS: readonly SeedResourceItem[] = [
+  { resourceId: LESSON, locale: 'en', url: 'https://example.org/resources/lost-sheep-en' },
+  { resourceId: LESSON, locale: 'ro', url: 'https://example.org/resources/lost-sheep-ro' },
+  { resourceId: SONG, locale: 'en', url: 'https://example.org/resources/morning-song' },
+  { resourceId: PLANNING, locale: 'en', url: 'https://example.org/resources/camp-day' },
+  { resourceId: PAST_GAME, locale: 'en', url: 'https://example.org/resources/treasure-hunt' },
+  { resourceId: UNTAGGED_GAME, locale: 'en', url: 'https://example.org/resources/relay-race' },
+];
+
+/**
+ * A third route of the contact form beside the two built-in ones of 0018_contact.sql, listed after
+ * `general` and addressed to the role `director` (docs/slices/P1-09.md, decision 20).
+ */
+export const SEED_CONTACT_ROUTES: readonly SeedContactRoute[] = [
+  {
+    key: 'director',
+    label: {
+      en: 'Write to the director',
+      ro: 'Scrie directorului',
+      es: 'Escribir al director',
+    },
+    addressedRole: 'director',
+    listed: true,
+    position: 1,
+  },
+];
+
 export const SEED_DATA: SeedData = {
   people: SEED_PEOPLE,
   seasons: SEED_SEASONS,
@@ -308,4 +432,8 @@ export const SEED_DATA: SeedData = {
   seasonCosts: SEED_SEASON_COSTS,
   seasonStateTexts: SEED_SEASON_STATE_TEXTS,
   seasonContacts: SEED_SEASON_CONTACTS,
+  resources: SEED_RESOURCES,
+  resourceSeasons: SEED_RESOURCE_SEASONS,
+  resourceItems: SEED_RESOURCE_ITEMS,
+  contactRoutes: SEED_CONTACT_ROUTES,
 };

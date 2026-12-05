@@ -1,0 +1,47 @@
+---
+/**
+ * The bot check of a form (docs/slices/P1-09.md, decisions 10 and 11): the vendor's widget, drawn inside the
+ * form, and the vendor's script from the origin of the settings (`TURNSTILE_ORIGIN` or its default). The
+ * widget is drawn with the site key, the page's language and the form's action; it puts its token in a
+ * hidden field of the form named `cf-turnstile-response`, and calls the function `callback` names, which the
+ * form's script defines to send a post it held.
+ *
+ * Without script no token exists, so a `<noscript>` sentence says that the form needs script. Only the two
+ * form pages name the vendor's origin in their policy (src/middleware.ts).
+ */
+import { translator } from '@platform/i18n';
+
+import { TURNSTILE_SCRIPT_PATH } from '../../forms/bot-check.ts';
+import { CHALLENGE_FIELD } from '../../forms/post.ts';
+
+interface Props {
+  /** The bot check's site key (`TURNSTILE_SITE_KEY`). */
+  siteKey: string;
+  /** The vendor's origin (`TURNSTILE_ORIGIN` or its default). */
+  origin: string;
+  /** The action the vendor's answer has to name: `contact` or `location`. */
+  action: string;
+  /** The name of the global function the widget calls with its token (the form's script defines it). */
+  callback: string;
+}
+
+const { siteKey, origin, action, callback } = Astro.props;
+const { locale } = Astro.locals;
+const t = translator(locale);
+const script = new URL(TURNSTILE_SCRIPT_PATH, origin).href;
+---
+
+<div
+  class="cf-turnstile"
+  data-bot-check
+  data-sitekey={siteKey}
+  data-action={action}
+  data-language={locale}
+  data-callback={callback}
+  data-response-field-name={CHALLENGE_FIELD}
+  data-appearance="interaction-only"
+></div>
+<script is:inline async defer src={script}></script>
+<noscript>
+  <p class="max-w-measure text-body font-semibold text-ink">{t('contact.noscript')}</p>
+</noscript>

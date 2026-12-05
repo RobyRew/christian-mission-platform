@@ -384,10 +384,12 @@ function cryptoRandom(length: number): Uint8Array {
 
 /**
  * A new key: `prefix` and ten characters of `a-z0-9`. Each draw asks `random` for as many bytes as
- * characters are still wanted, and uses them in order; a byte of 252 or more is passed over.
+ * characters are still wanted, and uses them in order; a byte of 252 or more is passed over. The prefixes:
+ * `q` a question, `o` an option, `b` a page's block, `i` an item of a `rule_cards` card
+ * (docs/slices/P1-07.md, decision 9).
  */
 export function newKey(
-  prefix: 'q' | 'o' | 'b' = 'q',
+  prefix: 'q' | 'o' | 'b' | 'i' = 'q',
   random: (length: number) => Uint8Array = cryptoRandom,
 ): string {
   let key = prefix;

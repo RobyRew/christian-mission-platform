@@ -1,3 +1,4 @@
+import { PAGE_KEYS } from '@platform/content/blocks';
 import { createLogger } from '@platform/core/log';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
@@ -105,8 +106,9 @@ describe('the content reader on a seeded database, as web_ro', () => {
       const reader = contentReader(database.urls.web, log);
 
       for (const revision of SEED_PAGE_REVISIONS) {
-        const key = SEED_PAGES.find((row) => row.id === revision.pageId)?.key;
-        if (key !== 'home' && key !== 'about') throw new Error('The seed has another page');
+        const stored = SEED_PAGES.find((row) => row.id === revision.pageId)?.key;
+        const key = PAGE_KEYS.find((one) => one === stored);
+        if (key === undefined) throw new Error('A seeded revision names no page of the site');
         const page = await reader.pageContent(key);
 
         expect(page?.key).toBe(key);
@@ -126,7 +128,9 @@ describe('the content reader on a seeded database, as web_ro', () => {
       const { log, lines } = recorder();
       const reader = contentReader(database.urls.web, log);
 
-      expect(await reader.pageContent('mission')).toBeNull();
+      // The seed writes a revision of every page key but resources (docs/slices/P1-07.md, decision 16;
+      // docs/slices/P1-09.md, decision 20).
+      expect(await reader.pageContent('resources')).toBeNull();
       expect(lines).toEqual([]);
     },
     LONG_TIMEOUT,
@@ -302,7 +306,7 @@ describe('the content reader on a seeded database, as web_ro', () => {
       const { log, lines, raw } = recorder();
       const reader = contentReader(database.urls.web, log);
       // A page without a published revision: the read opens a connection and logs nothing.
-      expect(await reader.pageContent('mission')).toBeNull();
+      expect(await reader.pageContent('resources')).toBeNull();
       expect(lines).toEqual([]);
 
       await withClient(database.urls.admin, (client) =>
@@ -319,7 +323,7 @@ describe('the content reader on a seeded database, as web_ro', () => {
         ['code', 'error', 'level', 'msg', 'service', 'time'].sort(),
       );
       expect(raw.join('\n')).not.toMatch(/terminating connection/i);
-      expect(await reader.pageContent('mission')).toBeNull();
+      expect(await reader.pageContent('resources')).toBeNull();
       expect((await reader.pageContent('about'))?.key).toBe('about');
     },
     LONG_TIMEOUT,

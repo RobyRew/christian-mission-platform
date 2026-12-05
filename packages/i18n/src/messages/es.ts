@@ -210,4 +210,138 @@ export const es: Record<MessageKey, string> = {
   'email.notice.digest.more': 'Otras temporadas con solicitudes nuevas: {count}.',
   'email.notice.alert.count': 'Mensajes pendientes: {count}.',
   'email.notice.footerLink': 'Cambiar estos correos',
+
+  // P1-07: the tone of a `rule_cards` card, said to a screen reader beside its title (decision 9).
+  'blocks.ruleCards.do': 'Qué hacer',
+  'blocks.ruleCards.dont': 'Qué evitar',
+  'blocks.ruleCards.bring': 'Qué llevar',
+  'blocks.ruleCards.note': 'Conviene saber',
+
+  // The six content pages (docs/slices/P1-07.md, part 1).
+  'pages.empty.text': 'Estamos escribiendo esta página. Vuelve pronto, por favor.',
+  'pages.about.description': 'Quiénes somos, qué hacemos y las personas que lo hacen.',
+  'pages.mission.description': 'La próxima misión: sus fechas, la aportación y cómo participar.',
+  'pages.rules.description': 'Cómo servimos juntos, qué ponerse y qué llevar.',
+  'pages.getInvolved.description': 'Formas de participar, de donar y de prepararse.',
+  'pages.privacy.description': 'Qué hacen este sitio y sus aplicaciones con los datos personales.',
+  'pages.terms.description': 'Las condiciones de uso de este sitio y de sus aplicaciones.',
+  'mission.none': 'La próxima misión aún no se ha anunciado.',
+  'mission.dates': 'Fechas',
+  'mission.date.registrationOpens': 'Se abren las inscripciones',
+  'mission.date.registrationCloses': 'Se cierran las inscripciones',
+  'mission.date.trainingDay': 'Día de formación',
+  'mission.date.start': 'Comienza la misión',
+  'mission.date.end': 'Termina la misión',
+  'mission.date.evaluationDay': 'Día de evaluación',
+  'mission.training.venue': 'Lugar',
+  'mission.training.address': 'Dirección',
+  'mission.training.hour': 'Hora',
+  'mission.costs': 'Aportación por región',
+  'getInvolved.packing': 'Lista de equipaje',
+
+  // The public resources (docs/slices/P1-08.md, part 1).
+  'resources.public.heading': 'Recursos',
+  'resources.public.seasons': 'Temporadas',
+  'resources.public.allSeasons': 'Todas las temporadas',
+  'resources.public.pastSeasons': 'Temporadas anteriores',
+  'resources.public.kinds': 'Tipo',
+  'resources.public.allKinds': 'Todos los tipos',
+  'resources.public.kind.lesson': 'Lecciones',
+  'resources.public.kind.song': 'Canciones',
+  'resources.public.kind.planning': 'Planificación',
+  'resources.public.kind.game': 'Juegos',
+  'resources.public.pastSeason': 'temporada anterior',
+  'resources.public.language.en': 'inglés',
+  'resources.public.language.ro': 'rumano',
+  'resources.public.language.es': 'español',
+  'resources.public.pdf': 'PDF en {language}, {size}',
+  'resources.public.link': 'Enlace en {language}',
+  'resources.public.emptySeason': 'Todavía no se ha publicado nada para esta temporada.',
+  'resources.public.emptyAll':
+    'Todavía no se ha publicado ningún recurso. Vuelve pronto, por favor.',
+  'resources.public.toAllSeasons': 'Ver todas',
+
+  // Contact and location proposals (docs/slices/P1-09.md, part 1).
+  'contact.description': 'Escribe al equipo de la misión o propón un lugar para una misión futura.',
+  'contact.intro':
+    'Escríbenos tu pregunta y la persona adecuada te responderá por correo electrónico.',
+  'contact.form.heading': 'Escríbenos',
+  'contact.form.required': 'Todos los campos son obligatorios.',
+  'contact.label.name': 'Tu nombre',
+  'contact.label.email': 'Tu correo electrónico',
+  'contact.label.route': 'Quién debe leerlo',
+  'contact.label.body': 'Tu mensaje',
+  'contact.hint.email': 'Solo lo usamos para responderte.',
+  'contact.hint.length': 'Al menos {min} caracteres.',
+  'contact.route.general': 'El equipo de la misión',
+  'contact.route.location': 'Propuestas de lugares',
+  'contact.send': 'Enviar mensaje',
+  'contact.noscript':
+    'Este formulario necesita JavaScript, que comprueba que lo envía una persona. Activa JavaScript para enviar el formulario.',
+  'contact.unavailable':
+    'El formulario no está disponible en este momento. Vuelve a intentarlo más tarde, por favor.',
+  'contact.limit':
+    'Se han enviado varios formularios desde tu conexión en poco tiempo. Espera un rato y vuelve a enviar el formulario, por favor.',
+  'contact.resend': 'Vuelve a enviar el formulario, por favor. Lo que has escrito sigue aquí.',
+  'contact.unreadable':
+    'No hemos podido leer el formulario tal como se envió. Rellénalo y vuelve a enviarlo, por favor.',
+  'contact.botCheck':
+    'No hemos podido confirmar que el formulario lo haya enviado una persona. Vuelve a enviarlo, por favor.',
+  'contact.failed':
+    'El formulario no se ha podido enviar ahora. Lo que has escrito sigue aquí; vuelve a intentarlo dentro de unos minutos, por favor.',
+  'contact.summary': 'Algunos campos necesitan tu atención',
+  'contact.error.blank': 'Rellena este campo.',
+  'contact.error.too_short': 'Escribe al menos {min} caracteres.',
+  'contact.error.too_long': 'Usa menos caracteres: {max} como máximo.',
+  'contact.error.markup': 'Pon un espacio después de cada signo < o quítalo.',
+  'contact.error.control_character':
+    'Quita los tabuladores y otros caracteres especiales o invisibles.',
+  'contact.error.address': 'Escribe la dirección de correo completa, sin espacios.',
+  'contact.error.choice': 'Elige una de las opciones que se muestran.',
+  // Marked for the legal review (docs/slices/P1-09.md, Open 8): the sentence under the two forms about how
+  // what is sent is used, written by the build until the owner gives it with a link to the privacy notice.
+  'contact.privacy':
+    'Usamos tu nombre y tu correo electrónico, y en una propuesta también tu teléfono y el lugar que propones, solo para responderte y estudiar lo que nos has enviado.',
+  'contact.privacy.link': 'Cómo tratamos los datos personales',
+  'contact.honeypot': 'Deja este campo vacío',
+  'contact.thanks.heading': 'Gracias por escribirnos',
+  'contact.thanks.text':
+    'Tu mensaje ha llegado al equipo. La respuesta llegará por correo electrónico, en español.',
+  'contact.thanks.again': 'Escribir otro mensaje',
+  'contact.location.heading': '¿Conoces un lugar para una misión?',
+  'contact.location.text':
+    'Háblanos de una escuela, una iglesia o un patio donde podría celebrarse una misión futura.',
+  'contact.location.action': 'Proponer un lugar',
+  'proposal.heading': 'Proponer un lugar',
+  'proposal.intro':
+    'Háblanos de un lugar donde podría celebrarse una misión futura. El equipo lee cada propuesta y responde por correo electrónico.',
+  'proposal.description':
+    'Propón una escuela, una iglesia o un patio como lugar de una misión futura.',
+  'proposal.required': 'Todos los campos son obligatorios, salvo los marcados como opcionales.',
+  'proposal.group.you': 'Sobre ti',
+  'proposal.group.place': 'Dónde está',
+  'proposal.group.site': 'El lugar',
+  'proposal.group.why': 'Por qué allí',
+  'proposal.label.phone': 'Tu número de teléfono',
+  'proposal.label.country': 'País',
+  'proposal.label.region': 'Región o provincia',
+  'proposal.label.place': 'Ciudad o pueblo',
+  'proposal.label.site': 'Tipo de lugar',
+  'proposal.label.siteDetail': 'Describe el lugar',
+  'proposal.label.aim': 'Qué podría hacer allí la misión',
+  'proposal.label.reason': 'Por qué este lugar',
+  'proposal.hint.phone': 'Solo si también quieres que te llamemos.',
+  'proposal.hint.siteDetail': 'Obligatorio si eliges Otro.',
+  'proposal.choose.country': 'Elige un país',
+  'proposal.site.school': 'Escuela',
+  'proposal.site.church': 'Iglesia',
+  'proposal.site.yard': 'Patio o terreno abierto',
+  'proposal.site.other': 'Otro',
+  'proposal.error.phone': 'Usa solo cifras, espacios y los signos + ( ) - .',
+  'proposal.error.siteDetail': 'Describe el lugar si eliges Otro.',
+  'proposal.send': 'Enviar propuesta',
+  'proposal.thanks.heading': 'Gracias por tu propuesta',
+  'proposal.thanks.text':
+    'Tu propuesta ha llegado al equipo. La respuesta llegará por correo electrónico, en español.',
+  'proposal.thanks.again': 'Proponer otro lugar',
 };

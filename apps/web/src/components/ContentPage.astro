@@ -1,0 +1,95 @@
+---
+/**
+ * The frame of the six content pages (docs/slices/P1-07.md, decisions 4, 5, 11 and 18), inside `Site`.
+ *
+ * - `published`: the page's name as the `h1` unless the first block's hero carries it, the slot `before`,
+ *   the page's blocks, then the slot `after`. The blocks take the page's images, the site's files, the
+ *   season's values and the site's actions (the apply address while registration is open, the donate
+ *   button of the settings). The slot `hero-actions` goes on to the hero's main action.
+ * - `empty`: the page has no published revision. Its name, one plain sentence and the way home, laid out as
+ *   an error page says its text, and the head asks not to be indexed while keeping the page's address.
+ * - `failed`: the page file draws the error page itself with status 500; drawn here the same way.
+ */
+import Blocks from '@platform/content/components/Blocks.astro';
+import { type MessageKey, translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import type { ContentPageResult } from '../content-page.ts';
+import Site from '../layouts/Site.astro';
+import { siteActions } from '../site-actions.ts';
+import ErrorMessage from './ErrorMessage.astro';
+
+interface Props {
+  result: ContentPageResult;
+  /** The page's name in the messages: the title the frame gives the head. */
+  name: MessageKey;
+}
+
+const { result, name } = Astro.props;
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const src = (file: string): string => `/files/${file}`;
+const view = result.state === 'published' ? result.view : null;
+const actions =
+  view === null
+    ? {}
+    : {
+        apply: siteActions(view.season, settings).apply,
+        donateButtonId: settings.donate?.paypalButtonId,
+      };
+// The head takes no description rather than an empty one.
+const describedBy =
+  view === null || view.description === '' ? {} : { description: view.description };
+const heroActions = Astro.slots.has('hero-actions');
+---
+
+{result.state === 'failed' ? (
+  <Site title={t('error.server.title')} error>
+    <ErrorMessage kind="server" />
+  </Site>
+) : result.state === 'empty' ? (
+  <Site title={t(name)} indexed={false}>
+    <section class="frame pt-section pb-section">
+      <h1 class="text-title text-ink">{result.heading}</h1>
+      <p class="mt-4 max-w-measure text-ink-2">{t('pages.empty.text')}</p>
+      <p class="mt-8">
+        <Button variant="secondary" href="/">
+          {t('error.home')}
+        </Button>
+      </p>
+    </section>
+  </Site>
+) : (
+  <Site title={t(name)} {...describedBy} image={result.view.image}>
+    <div class="pb-section">
+      {result.view.heading !== null && (
+        <div class="frame pt-section">
+          <h1 class="max-w-measure text-display text-ink wrap-break-word">{result.view.heading}</h1>
+        </div>
+      )}
+      <slot name="before" />
+      {heroActions ? (
+        <Blocks
+          blocks={result.view.blocks}
+          locale={locale}
+          images={result.view.images}
+          src={src}
+          actions={actions}
+          values={result.view.values}
+        >
+          <slot name="hero-actions" slot="hero-actions" />
+        </Blocks>
+      ) : (
+        <Blocks
+          blocks={result.view.blocks}
+          locale={locale}
+          images={result.view.images}
+          src={src}
+          actions={actions}
+          values={result.view.values}
+        />
+      )}
+      <slot name="after" />
+    </div>
+  </Site>
+)}

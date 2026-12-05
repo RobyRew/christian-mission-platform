@@ -33,6 +33,7 @@ import Numbers from './Numbers.astro';
 import People from './People.astro';
 import Questions from './Questions.astro';
 import RichText from './RichText.astro';
+import RuleCards from './RuleCards.astro';
 import Steps from './Steps.astro';
 import Story from './Story.astro';
 
@@ -140,5 +141,7 @@ const section = SECTION_CLASS;
           class={section}
         />
       );
+    case 'rule_cards':
+      return <RuleCards block={block} locale={locale} values={values} class={section} />;
   }
 })}
