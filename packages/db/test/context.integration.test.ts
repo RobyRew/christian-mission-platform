@@ -288,9 +288,9 @@ describe('the context and row security', () => {
   );
 
   test(
-    'app_rw cannot insert, update or delete a person or a role_assignment, with or without a context',
+    "app_rw cannot insert or delete a person, change what is not a person's own to change, or write a role_assignment, with or without a context",
     async () => {
-      const { ana, season, anaAssignments } = await fixture();
+      const { ana, sam, season, anaAssignments } = await fixture();
       const assignment = anaAssignments[0];
       if (assignment === undefined) throw new Error('Ana has no assignment.');
       const statements: [string, unknown[]][] = [
@@ -298,7 +298,9 @@ describe('the context and row security', () => {
           `insert into person (given_name, family_name, locale, source) values ('Eve', 'Stone', 'en', 'self')`,
           [],
         ],
-        [`update person set given_name = 'Changed' where id = $1`, [ana]],
+        // A column the application holds no right on. The columns an application copies to its person
+        // are granted since docs/slices/P1-12.md (decision 26), and row security decides those below.
+        [`update person set source = 'staff' where id = $1`, [ana]],
         [`delete from person where id = $1`, [ana]],
         [
           `insert into role_assignment (person_id, role, scope_type, starts_at) values ($1, 'coordinator', 'org', now())`,
@@ -320,6 +322,15 @@ describe('the context and row security', () => {
           );
           expect(codeOf(error)).toBe('42501');
         }
+
+        // A granted column of a person: no row is changed without a context, nor in the context of
+        // another person. (That a person changes their own row is P1-12's, and tested with it.)
+        const rename = `update person set given_name = 'Changed' where id = $1`;
+        expect((await client.query(rename, [ana])).rowCount).toBe(0);
+        const asSam = await withContext(client, { actor: actorFor(sam, season) }, (inside) =>
+          inside.query(rename, [ana]),
+        );
+        expect(asSam.rowCount).toBe(0);
       });
 
       // The rows are as they were.

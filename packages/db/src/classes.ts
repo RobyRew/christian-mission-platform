@@ -69,6 +69,21 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   contact_message: 'C2',
   location_proposal: 'C2',
   contact_reply: 'C2',
+  // An application, its history, consents, the request sent to a guardian, dependents and file answers:
+  // a person's data.
+  application: 'C2',
+  application_event: 'C2',
+  consent: 'C2',
+  guardian_consent_request: 'C2',
+  dependent: 'C2',
+  document: 'C2',
+  // The four kinds of sensitive answers: a key and a sealed value in every row.
+  application_medical: 'C3',
+  application_pastor: 'C3',
+  application_guardian: 'C3',
+  application_sensitive_answer: 'C3',
+  // Sessions: a blob sealed under the session secret and two keyed digests; nothing opens without it.
+  app_session: 'C1',
 };
 
 /**

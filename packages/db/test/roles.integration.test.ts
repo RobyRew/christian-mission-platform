@@ -217,6 +217,73 @@ async function seed(url: string): Promise<void> {
        VALUES ($1, $2, 'Thank you for writing.', gen_random_uuid())`,
       [messageId, personId],
     );
+    // docs/slices/P1-12.md, part 1: an application with a row in each of its tables. The superuser
+    // writes with no context, so the guard asks only what it asks of every writer.
+    const form = await client.query<{ id: string }>(
+      `INSERT INTO form_definition (season_id, kind, version, status, schema, created_by, published_at, published_by)
+       VALUES ($1, 'application', 2, 'published', '{"questions":[]}', $2, now(), $2) RETURNING id`,
+      [seasonId, personId],
+    );
+    const application = await client.query<{ id: string }>(
+      `INSERT INTO application (season_id, person_id, form_definition_id) VALUES ($1, $2, $3) RETURNING id`,
+      [seasonId, personId, must(form.rows[0]).id],
+    );
+    const applicationId = must(application.rows[0]).id;
+    await client.query(
+      `INSERT INTO consent (person_id, application_id, kind, text_ref, locale, given, given_by)
+       VALUES ($1, $2, 'photo', 'text:consent.photo@0123456789abcdef', 'en', true, 'self')`,
+      [personId, applicationId],
+    );
+    await client.query(
+      `INSERT INTO application_event (application_id, kind, actor_person) VALUES ($1, 'created', $2)`,
+      [applicationId, personId],
+    );
+    await client.query(
+      `INSERT INTO dependent (application_id, position, name, age, tshirt_size) VALUES ($1, 0, 'Tudor', 6, '5-6')`,
+      [applicationId],
+    );
+    const asset = await client.query<{ id: string }>(`SELECT id FROM media_asset LIMIT 1`);
+    await client.query(
+      `INSERT INTO document (application_id, question_key, asset_id, uploaded_by)
+       VALUES ($1, 'qaaaaaaaaaa', $2, $3)`,
+      [applicationId, must(asset.rows[0]).id, personId],
+    );
+    const sealed = `decode(repeat('ef', 40), 'hex')`;
+    for (const [table, kind, columns, values] of [
+      ['application_medical', 'medical', '', ''],
+      ['application_pastor', 'pastor', '', ''],
+      ['application_guardian', 'guardian', ', part', `, 'details'`],
+      ['application_sensitive_answer', 'sensitive_answer', ', question_key', `, 'qaaaaaaaaaa'`],
+    ] as const) {
+      // One key of a kind is current at a time; the medical one is written above.
+      const current = await client.query<{ id: string }>(
+        `SELECT id FROM c3_key WHERE kind = $1 AND retired_at IS NULL`,
+        [kind],
+      );
+      const key =
+        current.rows.length > 0
+          ? current
+          : await client.query<{ id: string }>(
+              `INSERT INTO c3_key (id, kind, master_key_id, wrapped)
+               VALUES (gen_random_uuid(), $1, 'test-1', decode(repeat('cd', 60), 'hex')) RETURNING id`,
+              [kind],
+            );
+      await client.query(
+        `INSERT INTO ${table} (id, application_id${columns}, key_id, sealed)
+         VALUES (gen_random_uuid(), $1${values}, $2, ${sealed})`,
+        [applicationId, must(key.rows[0]).id],
+      );
+    }
+    await client.query(
+      `INSERT INTO guardian_consent_request (application_id, token_hash, locale, created_by)
+       VALUES ($1, decode(repeat('ab', 32), 'hex'), 'en', $2)`,
+      [applicationId, personId],
+    );
+    // docs/slices/P0-02c.md, part 2: a session as the helper's store writes one.
+    await client.query(
+      `INSERT INTO app_session (id, data, created_at, expires_at, user_key)
+       VALUES ('seed-session', 'sealed', 1, 2, 'seed-user')`,
+    );
   });
 }
 

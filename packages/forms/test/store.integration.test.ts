@@ -45,6 +45,8 @@ const FOREIGN_KEY_VIOLATION = '23503';
 const UNIQUE_VIOLATION = '23505';
 // What `raise exception` gives without a code of its own.
 const RAISED = 'P0001';
+/** What PostgreSQL answers to a truncate of a table that another table's foreign key points to. */
+const REFERENCED = '0A000';
 
 let database: MigratedDatabase;
 let person: string;
@@ -414,7 +416,13 @@ describe('what the database holds fixed (36, 37)', () => {
       sql(`delete from form_definition where id = $1`, id),
     );
     expect(remove.code).toBe(RAISED);
-    const truncate = await refusal(database.urls.admin, replica, sql(`truncate form_definition`));
+    // With `cascade`: since an application names the version it answers (docs/slices/P1-12.md), the
+    // database itself refuses a plain truncate before any trigger is asked.
+    const truncate = await refusal(
+      database.urls.admin,
+      replica,
+      sql(`truncate form_definition cascade`),
+    );
     expect(truncate.code).toBe(RAISED);
     expect(await rowOf(database, id)).toEqual(before);
   });
@@ -422,7 +430,11 @@ describe('what the database holds fixed (36, 37)', () => {
   test.each(['migrator', 'admin'] as const)('36: a truncate is refused for %s', async (role) => {
     const { id } = await publishedRow();
     const before = await rowOf(database, id);
-    const refused = await refusal(database.urls[role], sql(`truncate form_definition`));
+    // A plain truncate is refused by the database for the table an application's row points to; with
+    // `cascade` the trigger is what refuses it.
+    const plain = await refusal(database.urls[role], sql(`truncate form_definition`));
+    expect(plain.code).toBe(REFERENCED);
+    const refused = await refusal(database.urls[role], sql(`truncate form_definition cascade`));
     expect(refused.code).toBe(RAISED);
     expect(refused.message).toContain('form_definition');
     expect(await rowOf(database, id)).toEqual(before);

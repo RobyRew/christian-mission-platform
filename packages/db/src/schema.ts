@@ -37,6 +37,10 @@ export const person = pgTable('person', {
   city: text('city'),
   locale: text('locale').notNull().default('en'),
   source: text('source').notNull(),
+  /** Copied from the person's application when it is sent (docs/slices/P1-12.md, decision 26). */
+  regionId: uuid('region_id').references((): AnyPgColumn => region.id),
+  tshirtSize: text('tshirt_size'),
+  tshirtFit: text('tshirt_fit'),
   /** The identity provider's id of the person's account. */
   accountSub: text('account_sub').unique(),
   createdAt: instant('created_at').notNull().defaultNow(),
@@ -288,7 +292,11 @@ export const emailOutbox = pgTable('email_outbox', {
   priority: smallint('priority').notNull(),
   kind: text('kind').notNull(),
   state: text('state').notNull().default('queued'),
-  recipient: text('recipient').notNull(),
+  /** Emptied when a message to a sensitive address reaches a final state (0022). */
+  recipient: text('recipient'),
+  /** `C3` for a sensitive address, whose row also carries a keyed digest of it. */
+  recipientClass: text('recipient_class').notNull().default('C2'),
+  recipientKey: bytes('recipient_key'),
   locale: text('locale').notNull(),
   replyTo: text('reply_to'),
   subject: text('subject'),
@@ -433,6 +441,8 @@ export const personContact = pgTable('person_contact', {
   email: text('email').notNull(),
   verifiedAt: instant('verified_at'),
   updatedAt: instant('updated_at').notNull().defaultNow(),
+  /** E.164, copied from the person's application when it is sent. */
+  phone: text('phone'),
 });
 
 /** When a person was last alerted to contact messages (docs/slices/P1-14.md, decision 20). */
@@ -635,6 +645,196 @@ export const contactReply = pgTable('contact_reply', {
   createdAt: instant('created_at').notNull().defaultNow(),
 });
 
+/**
+ * An application to a season (docs/slices/P1-12.md): the draft while its status is `draft`, the application
+ * once sent. One per person and season.
+ */
+export const application = pgTable('application', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  status: text('status').notNull().default('draft'),
+  /** The published version of the season's questions these answers answer. */
+  formDefinitionId: uuid('form_definition_id')
+    .notNull()
+    .references(() => formDefinition.id),
+  /** The core answers and, until sending, the consents' answers: no sensitive value. */
+  core: jsonb('core').$type<Record<string, unknown>>().notNull().default({}),
+  /** The answers to the season's questions that are not marked sensitive, under the questions' keys. */
+  extra: jsonb('extra').$type<Record<string, unknown>>().notNull().default({}),
+  /** The furthest step reached. */
+  step: text('step'),
+  /** Derived by the database at every write: no service writes these four. */
+  minor: boolean('minor').notNull().default(false),
+  returnee: boolean('returnee').notNull().default(false),
+  country: text('country'),
+  regionId: uuid('region_id').references(() => region.id),
+  idempotencyKey: uuid('idempotency_key').unique(),
+  submittedAt: instant('submitted_at'),
+  withdrawnAt: instant('withdrawn_at'),
+  /** Raised by one by every write of the row: what a step is saved against. */
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** A consent as it was given: one row per answer, never changed. */
+export const consent = pgTable('consent', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  applicationId: uuid('application_id').references(() => application.id),
+  kind: text('kind').notNull(),
+  /** The text that was shown: a published revision of a page, or a text of the messages by its digest. */
+  textRef: text('text_ref').notNull(),
+  locale: text('locale').notNull(),
+  given: boolean('given').notNull(),
+  givenBy: text('given_by').notNull(),
+  /** The staff member who recorded a guardian's consent given by phone or on paper. */
+  recordedBy: uuid('recorded_by').references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** The history of an application: what happened, with the names of fields and never a value. */
+export const applicationEvent = pgTable('application_event', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id),
+  kind: text('kind').notNull(),
+  fromStatus: text('from_status'),
+  toStatus: text('to_status'),
+  fields: text('fields').array().notNull().default([]),
+  actorPerson: uuid('actor_person').references(() => person.id),
+  actorSystem: text('actor_system'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** A child travelling with the applicant. */
+export const dependent = pgTable('dependent', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id),
+  position: smallint('position').notNull(),
+  name: text('name').notNull(),
+  age: smallint('age').notNull(),
+  tshirtSize: text('tshirt_size').notNull(),
+});
+
+/** A file given as the answer to a question. */
+export const document = pgTable('document', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id),
+  questionKey: text('question_key').notNull(),
+  assetId: uuid('asset_id')
+    .notNull()
+    .references(() => mediaAsset.id),
+  uploadedBy: uuid('uploaded_by')
+    .notNull()
+    .references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** The medical answers of an application, sealed (class C3). */
+export const applicationMedical = pgTable('application_medical', {
+  id: uuid('id').primaryKey(),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id),
+  keyId: uuid('key_id')
+    .notNull()
+    .references(() => c3Key.id),
+  sealed: bytes('sealed').notNull(),
+  /** Whether the value passed the rules of sending when it was saved. */
+  complete: boolean('complete').notNull().default(false),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** The pastor's name and contact, sealed (class C3). Replaced whole, never read back by the applicant. */
+export const applicationPastor = pgTable('application_pastor', {
+  id: uuid('id').primaryKey(),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id),
+  keyId: uuid('key_id')
+    .notNull()
+    .references(() => c3Key.id),
+  sealed: bytes('sealed').notNull(),
+  complete: boolean('complete').notNull().default(false),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** The guardian's details, or the evidence of a guardian's consent, sealed (class C3). */
+export const applicationGuardian = pgTable('application_guardian', {
+  id: uuid('id').primaryKey(),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id),
+  part: text('part').notNull(),
+  keyId: uuid('key_id')
+    .notNull()
+    .references(() => c3Key.id),
+  sealed: bytes('sealed').notNull(),
+  complete: boolean('complete').notNull().default(false),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** The answer to one question marked sensitive, sealed (class C3). */
+export const applicationSensitiveAnswer = pgTable('application_sensitive_answer', {
+  id: uuid('id').primaryKey(),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id),
+  questionKey: text('question_key').notNull(),
+  keyId: uuid('key_id')
+    .notNull()
+    .references(() => c3Key.id),
+  sealed: bytes('sealed').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** A link sent to a guardian: the digest of its token, never the token. */
+export const guardianConsentRequest = pgTable('guardian_consent_request', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id),
+  tokenHash: bytes('token_hash').notNull().unique(),
+  locale: text('locale').notNull(),
+  createdBy: uuid('created_by')
+    .notNull()
+    .references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  expiresAt: instant('expires_at').notNull(),
+  usedAt: instant('used_at'),
+  supersededAt: instant('superseded_at'),
+  outcome: text('outcome'),
+});
+
+/**
+ * The sessions of the application (docs/slices/P0-02c.md, part 2): the session helper's store writes a
+ * sealed blob and two keyed digests, with times in milliseconds since the epoch.
+ */
+export const appSession = pgTable('app_session', {
+  id: text('id').primaryKey(),
+  data: text('data').notNull(),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
+  userKey: text('user_key'),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -674,4 +874,15 @@ export const TABLES = {
   contact_message: contactMessage,
   location_proposal: locationProposal,
   contact_reply: contactReply,
+  application,
+  consent,
+  application_event: applicationEvent,
+  dependent,
+  document,
+  application_medical: applicationMedical,
+  application_pastor: applicationPastor,
+  application_guardian: applicationGuardian,
+  application_sensitive_answer: applicationSensitiveAnswer,
+  guardian_consent_request: guardianConsentRequest,
+  app_session: appSession,
 } as const;

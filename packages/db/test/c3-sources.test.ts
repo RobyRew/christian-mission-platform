@@ -66,12 +66,21 @@ function sourcesOf(root: string): { name: string; text: string }[] {
   return sources;
 }
 
+/**
+ * The two lists of the database package that name every table, a C3 one included: the tables as the
+ * database has them, and the class of each (docs/slices/P1-12.md, "As built: the migrations"). Neither
+ * holds a statement; what the first one exports for a C3 table is watched below.
+ */
+const SCHEMA_LIST = 'packages/db/src/schema.ts';
+const TABLE_LISTS = new Set([SCHEMA_LIST, 'packages/db/src/classes.ts']);
+
 // The files that name a C3 table outside the helper module of that table, as `file: table` lines. A name
 // is looked for in any case: the database reads `APPLICATION_MEDICAL` as the same table. A name put
 // together when the code runs is not found by reading the sources.
 function misplacedTableNames(root: string): string[] {
   const misplaced: string[] = [];
   for (const { name, text } of sourcesOf(root)) {
+    if (TABLE_LISTS.has(name)) continue;
     for (const [table, helper] of Object.entries(HELPER_OF)) {
       if (name !== helper && new RegExp(`\\b${table}\\b`, 'i').test(text)) {
         misplaced.push(`${name}: ${table}`);
@@ -79,6 +88,25 @@ function misplacedTableNames(root: string): string[] {
     }
   }
   return misplaced;
+}
+
+/** `application_medical` as the list of tables exports it: `applicationMedical`. */
+function exportOf(table: string): string {
+  return table.replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase());
+}
+
+// The files other than the list of tables that name what it exports for a C3 table, as `file: export`
+// lines: a query built from that export would reach the table without its helper.
+function usesOfTableExports(root: string): string[] {
+  const uses: string[] = [];
+  for (const { name, text } of sourcesOf(root)) {
+    if (name === SCHEMA_LIST) continue;
+    for (const table of Object.keys(HELPER_OF)) {
+      if (new RegExp(`\\b${exportOf(table)}\\b`).test(text))
+        uses.push(`${name}: ${exportOf(table)}`);
+    }
+  }
+  return uses;
 }
 
 // The files of a directory that import something under a `c3` directory or module.
@@ -178,6 +206,34 @@ describe('the sources that name a C3 table', () => {
       'apps/web/node_modules/y/index.js': "export const t = 'application_note';\n",
     });
     expect(misplacedTableNames(root)).toEqual([]);
+  });
+});
+
+// Added with the tables themselves (docs/slices/P1-12.md, "As built: the migrations").
+describe('the two lists that name every table', () => {
+  test('may name a C3 table, and nothing else of the package may', () => {
+    const root = plantedTree({
+      'packages/db/src/schema.ts': "export const applicationMedical = 'application_medical';\n",
+      'packages/db/src/classes.ts': "export const classes = { application_pastor: 'C3' };\n",
+      'packages/db/src/queries.ts': "export const q = 'select 1 from application_pastor';\n",
+    });
+    expect(misplacedTableNames(root)).toEqual(['packages/db/src/queries.ts: application_pastor']);
+  });
+
+  test('what the list of tables exports for a C3 table is named by no other source', () => {
+    expect(usesOfTableExports(REPOSITORY)).toEqual([]);
+  });
+
+  test('fail the check when a source names such an export, a helper module included', () => {
+    const root = plantedTree({
+      'packages/db/src/schema.ts': "export const applicationGuardian = 'application_guardian';\n",
+      'packages/db/src/c3/guardian.ts': "import { applicationGuardian } from '../schema.ts';\n",
+      'apps/app/src/x.ts': "import { applicationSensitiveAnswer } from '@platform/db/schema';\n",
+    });
+    expect(usesOfTableExports(root).sort()).toEqual([
+      'apps/app/src/x.ts: applicationSensitiveAnswer',
+      'packages/db/src/c3/guardian.ts: applicationGuardian',
+    ]);
   });
 });
 
