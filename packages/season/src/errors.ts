@@ -24,6 +24,8 @@ export interface ReadinessItem {
   variable?: string;
   /** The id of a resource (docs/slices/P1-08.md, decision 15). */
   resource?: string;
+  /** The key of a question of the application definition (docs/slices/P1-12.md, decision 29). */
+  question?: string;
 }
 
 export type SeasonErrorCode =

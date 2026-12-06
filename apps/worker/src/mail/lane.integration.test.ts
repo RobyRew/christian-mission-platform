@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 
 import { createLogger } from '@platform/core/log';
@@ -7,7 +7,7 @@ import { withContext } from '@platform/db/context';
 import { EmailError } from '@platform/email/errors';
 import { createSmtpMailer, type Mailer } from '@platform/email/mailer';
 import type { QueuedMessage } from '@platform/email/message';
-import { enqueue, LANE_LOCK } from '@platform/email/outbox';
+import { addressKey, enqueue, LANE_LOCK } from '@platform/email/outbox';
 import { type Catcher, type CaughtMessage, startCatcher } from '@platform/email/testing';
 import type pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
@@ -190,6 +190,8 @@ interface RigOptions {
   reserve?: number;
   catcher?: Catcher;
   wrap?: (real: Mailer) => Mailer;
+  /** `MAIL_ADDRESS_SECRET`, as the lane's settings hold it when it is set. */
+  addressSecret?: Uint8Array;
 }
 
 async function startRig(options: RigOptions = {}): Promise<Rig> {
@@ -202,6 +204,7 @@ async function startRig(options: RigOptions = {}): Promise<Rig> {
     signinReserve: options.reserve ?? 20,
     ratePerMinute: 60,
     databaseUrl: database.urls.worker,
+    ...(options.addressSecret === undefined ? {} : { addressSecret: options.addressSecret }),
   };
   const real = createSmtpMailer(config.smtp);
   const mailer = options.wrap === undefined ? real : options.wrap(real);
@@ -295,6 +298,60 @@ async function seed(seeded: Seed = {}): Promise<Queued> {
     ],
   );
   return { id, recipient, subject: message.subject };
+}
+
+/** The secret the keys of C3 addresses are made under in this file (docs/slices/P1-12.md, decision 21). */
+const ADDRESS_SECRET = new Uint8Array(randomBytes(32));
+
+/** The kind of the catalogue whose recipient is a C3 address: a guardian's. */
+const C3_KIND = 'guardian.consent_request';
+
+/** Queues a message to a C3 address through `enqueue` with the secret, as `app` does at sending. */
+async function queueC3(overrides: Partial<QueuedMessage> = {}): Promise<Queued> {
+  const message = messageFor({ kind: C3_KIND, ...overrides });
+  const id = await withContext(worker, { system: 'digest' }, (client) =>
+    enqueue(client, message, { addressSecret: ADDRESS_SECRET }),
+  );
+  return { id, recipient: message.recipient, subject: message.subject };
+}
+
+/**
+ * Writes, as the superuser, a C3 message sent at `sentAt` whose address the database already emptied:
+ * only its key is left to count it by.
+ */
+async function seedSentC3(address: string, sentAt: Date): Promise<string> {
+  const id = randomUUID();
+  await admin.query(
+    `insert into email_outbox
+       (id, priority, kind, state, recipient, locale, attempts, provider_id, sent_at, queued_by_system,
+        recipient_class, recipient_key)
+     values ($1, 0, $2, 'sent', null, 'en', 1, $3, $4, 'digest', 'C3', $5)`,
+    [id, C3_KIND, `<${id}@example.org>`, sentAt, addressKey(ADDRESS_SECRET, address)],
+  );
+  return id;
+}
+
+interface C3Row {
+  state: string;
+  recipient: string | null;
+  recipient_class: string;
+  recipient_key: Buffer | null;
+  last_error: string | null;
+  subject: string | null;
+}
+
+async function c3RowOf(id: string): Promise<C3Row> {
+  const result = await admin.query<C3Row>(
+    `select state, recipient, recipient_class, recipient_key, last_error, subject
+       from email_outbox where id = $1`,
+    [id],
+  );
+  return only(result.rows);
+}
+
+/** Whether `key` is the key of `address` under the file's secret. */
+function isKeyOf(key: Buffer | null, address: string): boolean {
+  return key !== null && Buffer.from(key).equals(addressKey(ADDRESS_SECRET, address));
 }
 
 interface Row {
@@ -1033,6 +1090,156 @@ describe('the lane of the outbox', () => {
       expect(row.sent_at).toBeNull();
     }
     expect(logged('mail failed').map((line) => line['error'])).toEqual(['address', 'address']);
+  });
+
+  test('sends a message to a C3 address, then the row holds no address and keeps its key', async () => {
+    const rig = await startRig();
+    const sensitive = await queueC3();
+    const queued = await c3RowOf(sensitive.id);
+    expect(queued.recipient).toBe(sensitive.recipient);
+    expect(queued.recipient_class).toBe('C3');
+    expect(isKeyOf(queued.recipient_key, sensitive.recipient)).toBe(true);
+
+    await rig.lane.step();
+
+    const [caught] = await rig.catcher.waitFor(1);
+    expect(caught?.envelope.to).toEqual([sensitive.recipient]);
+    const row = await c3RowOf(sensitive.id);
+    expect(row.state).toBe('sent');
+    expect(row.recipient).toBeNull();
+    expect(row.recipient_class).toBe('C3');
+    expect(isKeyOf(row.recipient_key, sensitive.recipient)).toBe(true);
+    expect(row.subject).toBeNull();
+    expect(logged('mail sent')).toHaveLength(1);
+  });
+
+  test('marks a C3 message limited when 20 went to its key in the last 24 hours with their address gone', async () => {
+    const rig = await startRig();
+    const limited = await queueC3();
+    // A C3 address with no message before it: sent in the same step.
+    const control = await queueC3();
+    for (let sent = 0; sent < 20; sent += 1) {
+      await seedSentC3(limited.recipient, new Date(clock.getTime() - HOUR - sent * SECOND));
+    }
+    const left = await admin.query<{ n: string }>(
+      'select count(*) as n from email_outbox where recipient = $1',
+      [limited.recipient],
+    );
+    // Only the queued row still holds the address: the 20 are counted by their key alone.
+    expect(Number(left.rows[0]?.n)).toBe(1);
+
+    await rig.lane.step();
+
+    expect(messagesOf(rig)).toEqual([control.subject]);
+    const row = await c3RowOf(limited.id);
+    expect(row.state).toBe('limited');
+    expect(row.recipient).toBeNull();
+    expect(isKeyOf(row.recipient_key, limited.recipient)).toBe(true);
+    expect(row.subject).toBeNull();
+    expect(logged('mail limited')).toHaveLength(1);
+  });
+
+  test('counts the C3 messages whose address is gone for a C2 message to that address with MAIL_ADDRESS_SECRET, and not without it', async () => {
+    const tag = randomUUID().slice(0, 8);
+    const address = `guest0x${tag}@example.org`;
+    secrets.push(address, `guest0x${tag}`);
+    for (let sent = 0; sent < 20; sent += 1) {
+      await seedSentC3(address, new Date(clock.getTime() - HOUR - sent * SECOND));
+    }
+
+    const without = await startRig();
+    const first = await queue({ recipient: address });
+    await without.lane.step();
+    expect(messagesOf(without)).toEqual([first.subject]);
+    expect((await rowOf(first.id)).state).toBe('sent');
+
+    const keyed = await startRig({ addressSecret: ADDRESS_SECRET });
+    const second = await queue({ recipient: address });
+    await keyed.lane.step();
+    expect(messagesOf(keyed)).toEqual([]);
+    expect((await rowOf(second.id)).state).toBe('limited');
+  });
+
+  test('marks a C3 message bounced at an SMTP hard bounce and writes no suppression row, where a C2 bounce writes one', async () => {
+    const rig = await startRig();
+    const sensitive = await queueC3();
+    const plain = await queue();
+    rig.catcher.refuse(sensitive.recipient, 550);
+    rig.catcher.refuse(plain.recipient, 550);
+
+    await rig.lane.step();
+
+    expect(rig.catcher.messages()).toHaveLength(0);
+    const row = await c3RowOf(sensitive.id);
+    expect(row.state).toBe('bounced');
+    expect(row.last_error?.startsWith('smtp 550')).toBe(true);
+    expect(row.last_error).not.toContain('@');
+    expect(row.recipient).toBeNull();
+    expect(isKeyOf(row.recipient_key, sensitive.recipient)).toBe(true);
+    expect((await rowOf(plain.id)).state).toBe('bounced');
+    const suppressed = await admin.query<{ address: string }>(
+      'select address from email_suppression',
+    );
+    expect(suppressed.rows).toEqual([{ address: plain.recipient.toLowerCase() }]);
+    expect(logged('mail bounced')).toHaveLength(2);
+  });
+
+  test('skips a C3 message whose address is on the suppression list: the row is suppressed with no address and its key, and the list is unchanged', async () => {
+    const rig = await startRig();
+    const blocked = await queueC3();
+    // A C3 address not on the list: sent in the same step.
+    const control = await queueC3();
+    await admin.query(
+      `insert into email_suppression (address, reason, source) values ($1, 'complaint', 'webhook')`,
+      [blocked.recipient.toLowerCase()],
+    );
+
+    await rig.lane.step();
+
+    expect(messagesOf(rig)).toEqual([control.subject]);
+    const row = await c3RowOf(blocked.id);
+    expect(row.state).toBe('suppressed');
+    expect(row.recipient).toBeNull();
+    expect(isKeyOf(row.recipient_key, blocked.recipient)).toBe(true);
+    expect(row.subject).toBeNull();
+    const listed = await admin.query<{ address: string }>('select address from email_suppression');
+    expect(listed.rows).toEqual([{ address: blocked.recipient.toLowerCase() }]);
+    expect(logged('mail suppressed')).toHaveLength(1);
+  });
+
+  test('refuses a C3 row written without its key, where the same row with its key is taken', async () => {
+    const message = messageFor({ kind: C3_KIND });
+    const insert = (key: Buffer | null): Promise<pg.QueryResult> =>
+      admin.query(
+        `insert into email_outbox
+           (id, priority, kind, recipient, locale, subject, body_text, body_html, queued_by_system,
+            recipient_class, recipient_key)
+         values ($1, 0, $2, $3, 'en', $4, $5, $6, 'digest', 'C3', $7)`,
+        [
+          randomUUID(),
+          C3_KIND,
+          message.recipient,
+          message.subject,
+          message.text,
+          message.html,
+          key,
+        ],
+      );
+
+    const refusal = await insert(null).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(refusal).toMatchObject({ code: '23514', constraint: 'email_outbox_c3_key' });
+
+    // The positive control: the same row with the key of its address.
+    const taken = await insert(addressKey(ADDRESS_SECRET, message.recipient));
+    expect(taken.rowCount).toBe(1);
+    const rows = await admin.query<{ n: string }>(
+      'select count(*) as n from email_outbox where recipient = $1',
+      [message.recipient],
+    );
+    expect(Number(rows.rows[0]?.n)).toBe(1);
   });
 
   // Last of the file: it reads the lines of every test above.

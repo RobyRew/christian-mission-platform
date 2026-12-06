@@ -8,7 +8,7 @@
  * `now` in place of the database's, so that a test sets the time. No statement here carries a caller's
  * value in its text: every such value is bound.
  */
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 
 import type { Queryable } from '@platform/db/context';
 
@@ -39,6 +39,37 @@ export const RECIPIENT_DAILY_LIMIT = 20;
  */
 export const LANE_LOCK = '6157230841';
 
+/** The bytes of `MAIL_ADDRESS_SECRET` and of a recipient's key (migrations/0022_mail_c3_recipient.sql). */
+export const ADDRESS_KEY_BYTES = 32;
+
+/** The class of a row's recipient: `C3` for a guardian's address (docs/slices/P1-12.md, decision 21). */
+export type RecipientClass = 'C2' | 'C3';
+
+/** What `enqueue` takes beside the message. */
+export interface EnqueueOptions {
+  /**
+   * `MAIL_ADDRESS_SECRET`, 32 bytes: the key of a message to a C3 address is the HMAC of its address under
+   * it. Without it, or with any other length, such a message is refused.
+   */
+  addressSecret?: Uint8Array | undefined;
+}
+
+/** Whether `secret` is a secret for addresses: 32 bytes. */
+export function isAddressSecret(secret: unknown): secret is Uint8Array {
+  return secret instanceof Uint8Array && secret.length === ADDRESS_KEY_BYTES;
+}
+
+/**
+ * The key of an address (docs/slices/P1-12.md, decision 21): HMAC-SHA256 of the address, trimmed and in
+ * lower case, under `secret`. The same address gives the same 32 bytes, and the bytes give no address
+ * back, so the per-recipient limit and the suppression check compare it where the address is gone. A
+ * secret of another length is a `RangeError` that names neither the secret nor the address.
+ */
+export function addressKey(secret: Uint8Array, address: string): Buffer {
+  if (!isAddressSecret(secret)) throw new RangeError('The secret for addresses is not 32 bytes');
+  return createHmac('sha256', secret).update(address.trim().toLowerCase()).digest();
+}
+
 /** The final states a claimed row is put in by `markFinal`; `sent` has `markSent`. */
 export type FinalState = 'failed' | 'suppressed' | 'limited' | 'bounced';
 
@@ -55,6 +86,10 @@ export interface ClaimedRow {
   listUnsubscribe: string | undefined;
   /** The attempts made with this one, which the claim counted. */
   attempts: number;
+  /** `C3` for a message to a guardian's address, whose row loses its address at its final state. */
+  recipientClass: RecipientClass;
+  /** The key of the address, written with a C3 row; `undefined` for a C2 row. */
+  recipientKey: Buffer | undefined;
 }
 
 function rowsOf<R>(result: unknown): R[] {
@@ -78,42 +113,65 @@ function priorityName(value: number): Priority {
 
 // --- queueing -----------------------------------------------------------------------------------------
 
+/** The class of a kind's recipient: `C3` for a key of the catalogue marked so, `C2` for any other kind. */
+export function recipientClassOf(kind: string): RecipientClass {
+  if (!Object.hasOwn(TEMPLATES, kind)) return 'C2';
+  return TEMPLATES[kind as keyof typeof TEMPLATES].recipient;
+}
+
 /**
  * Writes a message into the outbox and returns its id. It parses the message first, so a message out of
- * form throws `EmailError('invalid', <field>)` before anything is sent to the database. A message whose
- * kind is a key of the catalogue marked as going to a C3 address (a guardian's) is
- * `EmailError('invalid', 'recipient')`, whatever built it (docs/slices/P1-14.md, decision 27 and the
- * review's ruling 6): the outbox keeps a recipient in clear after its final state, and `renderDefault`
- * gives such a message without passing `sendTemplate`'s refusal.
+ * form throws `EmailError('invalid', <field>)` before anything is sent to the database.
+ *
+ * A message whose kind is a key of the catalogue marked as going to a C3 address (a guardian's) is written
+ * with `recipient_class = 'C3'` and `recipient_key`, the key of its address under `options.addressSecret`
+ * (docs/slices/P1-12.md, decision 21): the database then empties its address at its final state, and the
+ * lane counts it by the key. Without the secret it is `EmailError('invalid', 'recipient')` before any
+ * statement, whatever built the message (docs/slices/P1-14.md, decision 27 and the review's ruling 6):
+ * `renderDefault` gives such a message without passing `sendTemplate`. Any other message is written as a
+ * C2 row, with neither column named.
  *
  * It is called on the client `withContext` gives: the row records that context (`queued_by_person` or
  * `queued_by_system`, which no service can name). Outside a context, or under `mail-delivery` or
  * `mail-webhook`, the database refuses the row. The insert has no `returning`: `app_rw` reads nothing of
  * the outbox.
  */
-export async function enqueue(client: Queryable, message: QueuedMessage): Promise<string> {
+export async function enqueue(
+  client: Queryable,
+  message: QueuedMessage,
+  options: EnqueueOptions = {},
+): Promise<string> {
   const parsed = parseQueuedMessage(message);
-  if (Object.hasOwn(TEMPLATES, parsed.kind)) {
-    const entry = TEMPLATES[parsed.kind as keyof typeof TEMPLATES];
-    if (entry.recipient === 'C3') throw new EmailError('invalid', 'recipient');
-  }
   const id = randomUUID();
+  const values = [
+    id,
+    PRIORITIES[parsed.priority],
+    parsed.kind,
+    parsed.recipient,
+    parsed.locale,
+    parsed.replyTo ?? null,
+    parsed.subject,
+    parsed.text,
+    parsed.html,
+    parsed.listUnsubscribe ?? null,
+  ];
+  if (recipientClassOf(parsed.kind) === 'C3') {
+    const secret = options.addressSecret;
+    if (!isAddressSecret(secret)) throw new EmailError('invalid', 'recipient');
+    await client.query(
+      `insert into email_outbox
+         (id, priority, kind, recipient, locale, reply_to, subject, body_text, body_html, list_unsubscribe,
+          recipient_class, recipient_key)
+       values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'C3', $11::bytea)`,
+      [...values, addressKey(secret, parsed.recipient)],
+    );
+    return id;
+  }
   await client.query(
     `insert into email_outbox
        (id, priority, kind, recipient, locale, reply_to, subject, body_text, body_html, list_unsubscribe)
      values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-    [
-      id,
-      PRIORITIES[parsed.priority],
-      parsed.kind,
-      parsed.recipient,
-      parsed.locale,
-      parsed.replyTo ?? null,
-      parsed.subject,
-      parsed.text,
-      parsed.html,
-      parsed.listUnsubscribe ?? null,
-    ],
+    values,
   );
   return id;
 }
@@ -215,6 +273,8 @@ export async function claimDue(client: Queryable, limit: number, now: Date): Pro
     body_html: string;
     list_unsubscribe: string | null;
     attempts: number;
+    recipient_class: RecipientClass;
+    recipient_key: Buffer | null;
   }>(
     await client.query(
       `with due as (
@@ -232,10 +292,11 @@ export async function claimDue(client: Queryable, limit: number, now: Date): Pro
          where outbox.id = due.id
          returning outbox.id, outbox.priority, outbox.kind, outbox.recipient, outbox.reply_to,
                    outbox.subject, outbox.body_text, outbox.body_html, outbox.list_unsubscribe,
-                   outbox.attempts, outbox.next_attempt_at, outbox.created_at
+                   outbox.attempts, outbox.recipient_class, outbox.recipient_key,
+                   outbox.next_attempt_at, outbox.created_at
        )
        select id::text as id, priority, kind, recipient, reply_to, subject, body_text, body_html,
-              list_unsubscribe, attempts
+              list_unsubscribe, attempts, recipient_class, recipient_key
        from claimed
        order by priority, next_attempt_at, created_at`,
       [at, MAX_ATTEMPTS, take, lockedUntil],
@@ -252,10 +313,15 @@ export async function claimDue(client: Queryable, limit: number, now: Date): Pro
     html: row.body_html,
     listUnsubscribe: row.list_unsubscribe ?? undefined,
     attempts: row.attempts,
+    recipientClass: row.recipient_class,
+    recipientKey: row.recipient_key ?? undefined,
   }));
 }
 
-/** Whether `address`, as the outbox keeps it, is on the suppression list. */
+/**
+ * Whether `address`, as the outbox keeps it, is on the suppression list. It only reads: the lane asks it
+ * for a C3 recipient too, and a C3 address is never written to the list (docs/slices/P1-12.md, decision 21).
+ */
 export async function isSuppressed(client: Queryable, address: string): Promise<boolean> {
   const rows = rowsOf<{ found: boolean }>(
     await client.query(
@@ -266,17 +332,34 @@ export async function isSuppressed(client: Queryable, address: string): Promise<
   return rows[0]?.found === true;
 }
 
-/** How many messages went to `address` at or after `since`: the count of the per-recipient limit. */
+/**
+ * How many messages went to `address` at or after `since`: the count of the per-recipient limit (P-146).
+ * With `key`, the rows that carry that key count too (docs/slices/P1-12.md, decision 21), so a message to a
+ * C3 address still counts after the database emptied its address; without it, the rows of that address
+ * alone.
+ */
 export async function sentToRecipient(
   client: Queryable,
   address: string,
   since: Date,
+  key?: Uint8Array,
 ): Promise<number> {
+  if (key === undefined) {
+    const rows = rowsOf<{ count: number }>(
+      await client.query(
+        `select count(*)::int as count from email_outbox
+         where recipient = $1 and sent_at is not null and sent_at >= $2::timestamptz`,
+        [address, since.toISOString()],
+      ),
+    );
+    return rows[0]?.count ?? 0;
+  }
   const rows = rowsOf<{ count: number }>(
     await client.query(
       `select count(*)::int as count from email_outbox
-       where recipient = $1 and sent_at is not null and sent_at >= $2::timestamptz`,
-      [address, since.toISOString()],
+       where (recipient = $1 or recipient_key = $3::bytea)
+         and sent_at is not null and sent_at >= $2::timestamptz`,
+      [address, since.toISOString(), Buffer.from(key)],
     ),
   );
   return rows[0]?.count ?? 0;

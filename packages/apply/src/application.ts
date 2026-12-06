@@ -1,0 +1,1195 @@
+/**
+ * The applicant's functions over their own application (docs/slices/P1-12.md, decisions 3 to 15, 18, 24
+ * to 27): opening it, starting a draft, saving a step, reading it back, listing them, withdrawing.
+ *
+ * Each takes the connection `withContext` gives, in the person's own context (`ownContext({ person })`: a
+ * context made for no permission), and sends raw SQL with bound values. The person, the season and the
+ * application come from the arguments, never from the posted input. The database holds what a bug here
+ * must not break (`application_guard`, the policies, `c3_key_current`); this module adds the checks of the
+ * steps, the move to a later version of the questions, and the records.
+ *
+ * A sensitive value (medical, the pastor's group, the guardian's group, an answer to a question marked
+ * sensitive) goes to the database only sealed, through the queries of its kind's module in
+ * `@platform/db/c3`, and never into a log line, an error, an event, an audit entry, a record of a read or a
+ * C2 column. A refusal is an `ApplyError` that names codes and fields, never a value. The pastor's and the
+ * guardian's groups are written and never read back here (03 §5 row 9): whether each was given, and
+ * whether it passed the rules of sending, comes from `application_part_state`, which returns no value.
+ */
+import { ownContext } from '@platform/core/access/authorize';
+import { isId } from '@platform/core/access/scopes';
+import type { Logger } from '@platform/core/log';
+import type { JsonValue, KeyRing } from '@platform/db/c3/core';
+import { writeGuardianDetails } from '@platform/db/c3/guardian';
+import { readMedical, writeMedical } from '@platform/db/c3/medical';
+import { writePastor } from '@platform/db/c3/pastor';
+import {
+  deleteSensitiveAnswers,
+  readSensitiveAnswers,
+  sensitiveAnswerKeys,
+  writeSensitiveAnswer,
+} from '@platform/db/c3/sensitive-answer';
+import { type Pool, withContext } from '@platform/db/context';
+import { hitCounter } from '@platform/db/rate-counter';
+import { recordAccess, recordChange } from '@platform/db/records';
+import { sendTemplate, type TemplateSettings } from '@platform/email/templates/render';
+import type { Definition, Question } from '@platform/forms/definition';
+import { splitByClass } from '@platform/forms/split';
+import { currentPublished, getDefinition } from '@platform/forms/store';
+import {
+  type AnswerError,
+  type Answers,
+  validateAnswer,
+  validateAnswers,
+} from '@platform/forms/validate';
+import { isLocale, type Locale, type MessageKey, translate } from '@platform/i18n';
+
+import { pageRef, TEXT_REF, textRef } from './consents.ts';
+import {
+  CORE_KEYS_OF,
+  checkStep,
+  type Consents,
+  type Dependent,
+  type DraftCore,
+  type FieldError,
+  type FieldErrorCode,
+  type Mode,
+  type StepFacts,
+  type StepValues,
+} from './core.ts';
+import { ApplyError } from './errors.ts';
+import { KeyRingHolder, type RingSource, writeSealed } from './keys.ts';
+import { isStepKey, STEP_KEYS, type StepKey, stepsFor } from './steps.ts';
+// submit.ts imports this module too; both use each other's functions only when called, never as the
+// modules load.
+import { askGuardian, type SubmitSettings } from './submit.ts';
+
+// ---------------------------------------------------------------------------------------------------------
+// What the functions share
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * A connection of the driver in a transaction: what `withContext` gives. The form engine's store and the
+ * helpers of the kinds take it as it is.
+ */
+export interface Client {
+  query(text: string, values?: unknown[]): Promise<{ rows: unknown[]; rowCount: number | null }>;
+}
+
+/** The seven statuses of APL-13, as the database's check names them. */
+export type ApplicationStatus =
+  'draft' | 'submitted' | 'in_review' | 'accepted' | 'waitlisted' | 'declined' | 'withdrawn';
+
+/** The groups whose state `application_part_state` gives. */
+export type PartName = 'medical' | 'pastor' | 'guardian';
+
+/** Whether a group was given: whether it passed the rules of sending, and when it was written. */
+export interface PartState {
+  complete: boolean;
+  /** ISO 8601. */
+  at: string;
+}
+
+/**
+ * An application as its applicant sees it, without a sensitive value: the core answers, the answers to the
+ * season's questions that are not marked sensitive, the dependents, and the state of each sealed group.
+ */
+export interface OwnApplication {
+  id: string;
+  season: string;
+  status: ApplicationStatus;
+  version: number;
+  /** The furthest step saved; null for a row made outside the steps. */
+  step: StepKey | null;
+  minor: boolean;
+  formDefinitionId: string;
+  core: DraftCore;
+  extra: Answers;
+  dependents: Dependent[];
+  parts: Record<PartName, PartState | null>;
+  /** ISO 8601; null while a draft. */
+  submittedAt: string | null;
+}
+
+/** The latest guardian's request of an application, without its token. */
+export interface GuardianRequestState {
+  /** ISO 8601. */
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+  supersededAt: string | null;
+  outcome: 'given' | 'declined' | null;
+}
+
+/**
+ * What the applicant's page reads: the application, the medical answers and the sensitive answers opened
+ * (each opening recorded), and the guardian's state. Never a value of the pastor's or the guardian's group.
+ */
+export interface OwnView extends OwnApplication {
+  /** The medical answers as saved, or null when none were saved. */
+  medical: JsonValue | null;
+  /** The answers to the questions marked sensitive, under their keys. */
+  sensitive: Record<string, JsonValue>;
+  guardian: {
+    /** The latest request, or null when none was made. */
+    request: GuardianRequestState | null;
+    /** Whether the latest answers to the two required questions are both yes (decision 22). */
+    consentGiven: boolean;
+  };
+}
+
+/** One line of the list of a person's applications. */
+export interface OwnSummary {
+  id: string;
+  season: string;
+  seasonSlug: string;
+  /** The season's name in each language it has. */
+  seasonName: Record<string, string>;
+  status: ApplicationStatus;
+  submittedAt: string | null;
+}
+
+/** The consents' answers and the references of their texts, as `core.consents` holds them (decision 18). */
+export interface StoredConsents extends Partial<Consents> {
+  /** The language the texts were shown in. */
+  locale?: Locale;
+  /** The text each answer was given to, as `consent.text_ref` takes it. */
+  refs?: Partial<Record<'privacy' | 'conduct' | 'photo' | 'newsletter', string>>;
+}
+
+/** The kinds whose text is one of the message files, with its key (decision 18; I-09). */
+export const CONSENT_TEXT = {
+  photo: 'consent.photo.text',
+  newsletter: 'consent.newsletter.text',
+  guardian_processing: 'consent.guardian_processing.text',
+  guardian_rules: 'consent.guardian_rules.text',
+  guardian_photo: 'consent.guardian_photo.text',
+  guardian_chat: 'consent.guardian_chat.text',
+} as const satisfies Record<string, MessageKey>;
+
+/** The reference of a consent's text of the message files, from its words in the language shown. */
+export function messageRef(kind: keyof typeof CONSENT_TEXT, locale: Locale): string {
+  const key = CONSENT_TEXT[kind];
+  return textRef(key, translate(locale, key));
+}
+
+/** The id of the latest published revision of a page, or undefined when it has none. */
+export async function publishedRevision(
+  client: Client,
+  key: 'privacy' | 'rules',
+): Promise<string | undefined> {
+  const { rows } = await client.query(
+    `select r.id::text as id
+       from page_revision r join page p on p.id = r.page_id
+      where p.key = $1 and r.status = 'published'
+      order by r.number desc
+      limit 1`,
+    [key],
+  );
+  const [row] = rows as { id: string }[];
+  return row?.id;
+}
+
+/** The person's language, from their own row; English when it cannot be read. */
+export async function personLocale(client: Client, person: string): Promise<Locale> {
+  const { rows } = await client.query(`select locale from person where id = $1`, [person]);
+  const [row] = rows as { locale: string | null }[];
+  return isLocale(row?.locale) ? row.locale : 'en';
+}
+
+/** A season's name in `locale`, else in English, else the first it has. */
+export function seasonText(name: unknown, locale: Locale): string {
+  if (typeof name !== 'object' || name === null) return '';
+  const names = name as Record<string, unknown>;
+  for (const value of [names[locale], names['en'], ...Object.values(names)]) {
+    if (typeof value === 'string' && value !== '') return value;
+  }
+  return '';
+}
+
+/** A key of `core` as a record names a field: `phoneCountry` as `phone_country`. */
+export function fieldName(key: string): string {
+  return key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+}
+
+function iso(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date) return value.toISOString();
+  return typeof value === 'string' || typeof value === 'number'
+    ? new Date(value).toISOString()
+    : null;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The ids of the arguments, checked before anything is sent: another text names no row. */
+export function requireIds(ids: Readonly<Record<string, unknown>>): void {
+  for (const value of Object.values(ids)) {
+    if (!isId(value)) throw new ApplyError('not-found');
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Reading the row
+// ---------------------------------------------------------------------------------------------------------
+
+/** An application's row as this module reads it. */
+export interface ApplicationRow {
+  id: string;
+  season: string;
+  person: string;
+  status: ApplicationStatus;
+  version: number;
+  step: StepKey | null;
+  minor: boolean;
+  formDefinitionId: string;
+  core: Record<string, unknown>;
+  extra: Record<string, unknown>;
+  idempotencyKey: string | null;
+  submittedAt: string | null;
+}
+
+const ROW_COLUMNS = `id::text as id, season_id::text as season_id, person_id::text as person_id, status,
+  version, step, minor, form_definition_id::text as form_definition_id, core, extra,
+  idempotency_key::text as idempotency_key, submitted_at`;
+
+interface RawRow {
+  id: string;
+  season_id: string;
+  person_id: string;
+  status: ApplicationStatus;
+  version: number;
+  step: string | null;
+  minor: boolean;
+  form_definition_id: string;
+  core: unknown;
+  extra: unknown;
+  idempotency_key: string | null;
+  submitted_at: unknown;
+}
+
+function rowOf(raw: RawRow): ApplicationRow {
+  return {
+    id: raw.id,
+    season: raw.season_id,
+    person: raw.person_id,
+    status: raw.status,
+    version: raw.version,
+    step: isStepKey(raw.step) ? raw.step : null,
+    minor: raw.minor,
+    formDefinitionId: raw.form_definition_id,
+    core: isPlainObject(raw.core) ? raw.core : {},
+    extra: isPlainObject(raw.extra) ? raw.extra : {},
+    idempotencyKey: raw.idempotency_key,
+    submittedAt: iso(raw.submitted_at),
+  };
+}
+
+/**
+ * The person's application of this id, or of this season, locked for the transaction when `lock` is set;
+ * undefined when the person has none the context sees.
+ */
+export async function readRow(
+  client: Client,
+  person: string,
+  by: { application: string } | { season: string },
+  lock = false,
+): Promise<ApplicationRow | undefined> {
+  const [column, value] = 'application' in by ? ['id', by.application] : ['season_id', by.season];
+  const { rows } = await client.query(
+    `select ${ROW_COLUMNS} from application
+      where person_id = $1 and ${column} = $2${lock ? ' for update' : ''}`,
+    [person, value],
+  );
+  const [row] = rows as RawRow[];
+  return row === undefined ? undefined : rowOf(row);
+}
+
+/** The state of each sealed group, from `application_part_state`: no value, no key, no sealed byte. */
+export async function partsOf(
+  client: Client,
+  application: string,
+): Promise<Record<PartName, PartState | null>> {
+  const parts: Record<PartName, PartState | null> = { medical: null, pastor: null, guardian: null };
+  const { rows } = await client.query(
+    `select part, complete, written_at from application_part_state($1)`,
+    [application],
+  );
+  for (const row of rows as { part: string; complete: boolean; written_at: unknown }[]) {
+    if (row.part === 'medical' || row.part === 'pastor' || row.part === 'guardian') {
+      parts[row.part] = { complete: row.complete, at: iso(row.written_at) ?? '' };
+    }
+  }
+  return parts;
+}
+
+/** The application's dependents, in their order. */
+export async function dependentsOf(client: Client, application: string): Promise<Dependent[]> {
+  const { rows } = await client.query(
+    `select name, age, tshirt_size from dependent where application_id = $1 order by position`,
+    [application],
+  );
+  return (rows as { name: string; age: number; tshirt_size: Dependent['tshirtSize'] }[]).map(
+    (row) => ({ name: row.name, age: row.age, tshirtSize: row.tshirt_size }),
+  );
+}
+
+async function ownOf(client: Client, row: ApplicationRow): Promise<OwnApplication> {
+  return {
+    id: row.id,
+    season: row.season,
+    status: row.status,
+    version: row.version,
+    step: row.step,
+    minor: row.minor,
+    formDefinitionId: row.formDefinitionId,
+    core: row.core,
+    extra: row.extra as Answers,
+    dependents: await dependentsOf(client, row.id),
+    parts: await partsOf(client, row.id),
+    submittedAt: row.submittedAt,
+  };
+}
+
+/** The season's first day, `YYYY-MM-DD`, or undefined for no such season. */
+export async function seasonStart(client: Client, season: string): Promise<string | undefined> {
+  const { rows } = await client.query(
+    `select starts_on::text as starts_on from season where id = $1`,
+    [season],
+  );
+  const [row] = rows as { starts_on: string | null }[];
+  if (row === undefined) return undefined;
+  return row.starts_on ?? '';
+}
+
+/** Whether the season takes applications today, in its own time zone (the database's own rule). */
+export async function seasonAccepts(client: Client, season: string): Promise<boolean> {
+  const { rows } = await client.query(`select season_accepts_applications($1) as accepts`, [
+    season,
+  ]);
+  const [row] = rows as { accepts: boolean }[];
+  return row?.accepts === true;
+}
+
+/** The questions of the version `id` answers; a version that is not there is a fault of the database. */
+export async function definitionOf(client: Client, id: string): Promise<Definition> {
+  const stored = await getDefinition(client, id);
+  if (stored === null) throw new ApplyError('not-found');
+  return stored.definition;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The refusals of the season's questions as faults of fields
+// ---------------------------------------------------------------------------------------------------------
+
+const SAME_CODES: ReadonlySet<string> = new Set<FieldErrorCode>([
+  'required',
+  'too_long',
+  'control_character',
+  'markup',
+  'not_a_date',
+  'out_of_range',
+  'unknown_option',
+  'too_few',
+  'too_many',
+  'wrong_type',
+]);
+
+/** A refusal of the form engine as a fault of the field under the question's key. */
+export function answerFault(error: AnswerError): FieldError {
+  let code: FieldErrorCode;
+  if (error.code === 'unknown_question') code = 'unknown_field';
+  else if (SAME_CODES.has(error.code)) code = error.code as FieldErrorCode;
+  else code = 'wrong_type';
+  return { field: error.key, code };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Opening and reading
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * The person's application for the season, or null when they have none. The reading is recorded
+ * (`recordAccess`, subject `application`, its id, one row) when there is one (03 §5, note 6).
+ */
+export async function openApplication(
+  client: Client,
+  a: { person: string; season: string },
+): Promise<OwnApplication | null> {
+  if (!isId(a.person) || !isId(a.season)) return null;
+  const row = await readRow(client, a.person, { season: a.season });
+  if (row === undefined) return null;
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'application',
+    filter: { id: row.id },
+    rowCount: 1,
+  });
+  return ownOf(client, row);
+}
+
+/**
+ * The person's application with its medical answers and its sensitive answers opened, and the state of the
+ * guardian's consent. One record of the reading of the application, and one more for each kind opened,
+ * written by the kind's helper before it gives a value (P-161). An application that is not the person's
+ * is refused as `not-found`.
+ */
+export async function readOwnApplication(
+  client: Client,
+  ring: KeyRing,
+  a: { person: string; application: string },
+): Promise<OwnView> {
+  requireIds({ person: a.person, application: a.application });
+  const row = await readRow(client, a.person, { application: a.application });
+  if (row === undefined) throw new ApplyError('not-found');
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'application',
+    filter: { id: row.id },
+    rowCount: 1,
+  });
+  const own = await ownOf(client, row);
+  const medical = await readMedical(client, ring, row.id);
+  const sensitive = await readSensitiveAnswers(client, ring, row.id);
+
+  const { rows: requests } = await client.query(
+    `select created_at, expires_at, used_at, superseded_at, outcome
+       from guardian_consent_request
+      where application_id = $1
+      order by created_at desc, id desc
+      limit 1`,
+    [row.id],
+  );
+  const [latest] = requests as {
+    created_at: unknown;
+    expires_at: unknown;
+    used_at: unknown;
+    superseded_at: unknown;
+    outcome: 'given' | 'declined' | null;
+  }[];
+  const { rows: stands } = await client.query(`select application_guardian_consent($1) as given`, [
+    row.id,
+  ]);
+  const [consent] = stands as { given: boolean }[];
+
+  return {
+    ...own,
+    medical: medical?.value ?? null,
+    sensitive,
+    guardian: {
+      request:
+        latest === undefined
+          ? null
+          : {
+              createdAt: iso(latest.created_at) ?? '',
+              expiresAt: iso(latest.expires_at) ?? '',
+              usedAt: iso(latest.used_at),
+              supersededAt: iso(latest.superseded_at),
+              outcome: latest.outcome,
+            },
+      consentGiven: consent?.given === true,
+    },
+  };
+}
+
+/** The person's applications across seasons, the latest first; the reading is recorded. */
+export async function listOwnApplications(client: Client, person: string): Promise<OwnSummary[]> {
+  if (!isId(person)) return [];
+  const { rows } = await client.query(
+    `select a.id::text as id, a.season_id::text as season_id, s.slug, s.name, a.status,
+            a.submitted_at
+       from application a join season s on s.id = a.season_id
+      where a.person_id = $1
+      order by a.created_at desc, a.id`,
+    [person],
+  );
+  const list = (
+    rows as {
+      id: string;
+      season_id: string;
+      slug: string;
+      name: unknown;
+      status: ApplicationStatus;
+      submitted_at: unknown;
+    }[]
+  ).map((row) => ({
+    id: row.id,
+    season: row.season_id,
+    seasonSlug: row.slug,
+    seasonName: Object.fromEntries(
+      Object.entries(isPlainObject(row.name) ? row.name : {}).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string',
+      ),
+    ),
+    status: row.status,
+    submittedAt: iso(row.submitted_at),
+  }));
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'application',
+    filter: { person_id: person },
+    rowCount: list.length,
+  });
+  return list;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Starting a draft
+// ---------------------------------------------------------------------------------------------------------
+
+/** The SQLSTATE of a unique violation, and the constraint of one application per person and season. */
+const UNIQUE_VIOLATION = '23505';
+const ONE_PER_SEASON = 'application_one_per_season';
+
+function isOnePerSeason(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { code, constraint } = error as { code?: unknown; constraint?: unknown };
+  return code === UNIQUE_VIOLATION && constraint === ONE_PER_SEASON;
+}
+
+/**
+ * Makes the person's draft for the season from the step `about`, answering the season's current published
+ * version (decisions 3, 5, 12, 19). Refused: `not-found` for no such season; `exists` when the person has
+ * one; `closed` when the season takes no applications today or has no published version; `invalid` with
+ * the fields of the step. The Applicant role comes with the row (the database's trigger); the making is
+ * recorded (`application.create`) with an event `created`.
+ */
+export async function startApplication(
+  client: Client,
+  _ring: KeyRing,
+  a: { person: string; season: string; about: unknown },
+): Promise<OwnApplication> {
+  requireIds({ person: a.person, season: a.season });
+  const startsOn = await seasonStart(client, a.season);
+  if (startsOn === undefined) throw new ApplyError('not-found');
+  if ((await readRow(client, a.person, { season: a.season })) !== undefined) {
+    throw new ApplyError('exists');
+  }
+  if (!(await seasonAccepts(client, a.season))) throw new ApplyError('closed');
+  const current = await currentPublished(client, a.season, 'application');
+  if (current === null) throw new ApplyError('closed');
+
+  const checked = checkStep('about', a.about, 'draft', {
+    startsOn,
+    given: { pastor: false, guardian: false },
+  });
+  if (!checked.ok) throw new ApplyError('invalid', { fields: checked.errors });
+
+  let id: string;
+  try {
+    const { rows } = await client.query(
+      `insert into application (season_id, person_id, form_definition_id, core, step)
+       values ($1, $2, $3, $4::jsonb, 'about')
+       returning id::text as id`,
+      [a.season, a.person, current.id, JSON.stringify(checked.values.core)],
+    );
+    const [row] = rows as { id: string }[];
+    if (row === undefined) throw new ApplyError('not-found');
+    id = row.id;
+  } catch (error) {
+    if (isOnePerSeason(error)) throw new ApplyError('exists');
+    throw error;
+  }
+  await client.query(
+    `insert into application_event (application_id, kind, to_status) values ($1, 'created', 'draft')`,
+    [id],
+  );
+  await recordChange(client, { action: 'application.create', entity: 'application', entityId: id });
+  const row = await readRow(client, a.person, { application: id });
+  if (row === undefined) throw new ApplyError('not-found');
+  return ownOf(client, row);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Saving a step
+// ---------------------------------------------------------------------------------------------------------
+
+/** Saves per person in an hour (decision 15). */
+export const SAVES_PER_HOUR = 300;
+const SAVE_LIMIT = 'application.save';
+
+/** The keys of `core` that sending copies to the person (decision 26). */
+const COPIED_KEYS = [
+  'givenName',
+  'familyName',
+  'birthDate',
+  'country',
+  'city',
+  'tshirtSize',
+  'tshirtFit',
+  'phone',
+] as const;
+
+/** The furthest of two steps, by their order. */
+function furthest(saved: StepKey | null, step: StepKey): StepKey {
+  if (saved === null) return step;
+  return STEP_KEYS.indexOf(step) > STEP_KEYS.indexOf(saved) ? step : saved;
+}
+
+/**
+ * A value with the keys of each object in sorted order, a key without a value left out; arrays keep their
+ * order. The stored jsonb gives an object's keys in an order of its own (shorter keys first), not in the
+ * order a step builds them, so two values are compared in this form.
+ */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (!isPlainObject(value)) return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .filter((key) => value[key] !== undefined)
+      .sort()
+      .map((key) => [key, canonical(value[key])]),
+  );
+}
+
+/** Whether two values are the same, key by key whatever the order of an object's keys (ruling 17). */
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
+}
+
+/**
+ * The answers of `extra` that a later version still takes: under a key it asks, of a question not marked
+ * sensitive, and passing its rules in `draft` mode (decision 12).
+ */
+function carriedOver(extra: Record<string, unknown>, definition: Definition): Answers {
+  const kept: Answers = {};
+  for (const question of definition.questions) {
+    if (question.class === 'C3' || !Object.hasOwn(extra, question.key)) continue;
+    const value = extra[question.key];
+    if (value === undefined || validateAnswer(question, value, 'draft') !== null) continue;
+    kept[question.key] = value as Answers[string];
+  }
+  return kept;
+}
+
+function sensitiveKeysOf(definition: Definition): string[] {
+  return definition.questions
+    .filter((question: Question) => question.class === 'C3')
+    .map((question) => question.key);
+}
+
+/** The consents of a step with the reference of each text and the language shown (decision 18). */
+async function withReferences(
+  client: Client,
+  person: string,
+  answers: Partial<Consents>,
+): Promise<StoredConsents> {
+  const locale = await personLocale(client, person);
+  const refs: NonNullable<StoredConsents['refs']> = {
+    photo: messageRef('photo', locale),
+    newsletter: messageRef('newsletter', locale),
+  };
+  const privacy = await publishedRevision(client, 'privacy');
+  if (privacy !== undefined) refs.privacy = pageRef('privacy', privacy);
+  // The code of conduct is the published page `rules` until the owner names its text (Open, 3).
+  const rules = await publishedRevision(client, 'rules');
+  if (rules !== undefined) refs.conduct = pageRef('rules', rules);
+  return { ...answers, locale, refs };
+}
+
+/**
+ * The answers of the step `season`, checked against the version the draft answers. A question the post
+ * does not carry keeps what is stored: its answer in `extra`, or its sensitive row, which is not opened for
+ * this (in `submit` mode a stored sensitive answer stands for a required one left out). A question the post
+ * carries empty loses its answer. Gives the new `extra` and the sensitive answers to write, with the keys
+ * of the sensitive rows to keep.
+ */
+async function seasonAnswers(
+  client: Client,
+  application: string,
+  definition: Definition,
+  extra: Answers,
+  input: unknown,
+  mode: Mode,
+): Promise<{ extra: Answers; sensitive: { answers: Answers; keep: string[]; named: boolean } }> {
+  let candidate: unknown = input ?? {};
+  let posted: Record<string, unknown> = {};
+  const sensitiveKeys = sensitiveKeysOf(definition);
+  const stored = new Set(await sensitiveAnswerKeys(client, application));
+  if (isPlainObject(candidate)) {
+    posted = candidate;
+    const merged: Record<string, unknown> = {};
+    for (const question of definition.questions) {
+      if (question.class !== 'C3' && !Object.hasOwn(posted, question.key)) {
+        const kept = extra[question.key];
+        if (kept !== undefined) merged[question.key] = kept;
+      }
+    }
+    candidate = { ...merged, ...posted };
+  }
+  let checked = validateAnswers(definition, candidate, mode);
+  if (!checked.ok) {
+    const faults = checked.errors.filter(
+      (error) =>
+        !(
+          error.code === 'required' &&
+          sensitiveKeys.includes(error.key) &&
+          !Object.hasOwn(posted, error.key) &&
+          stored.has(error.key)
+        ),
+    );
+    if (faults.length > 0) throw new ApplyError('invalid', { fields: faults.map(answerFault) });
+    // Only required sensitive answers that are stored were missing: the rest passes in `draft` mode.
+    checked = validateAnswers(definition, candidate, 'draft');
+    if (!checked.ok) throw new ApplyError('invalid', { fields: checked.errors.map(answerFault) });
+  }
+  const { c2, c3 } = splitByClass(definition, checked.answers);
+  const keep = sensitiveKeys.filter((key) => !Object.hasOwn(posted, key) || Object.hasOwn(c3, key));
+  // Named by an edit after sending only when the post holds a sensitive answer, re-sealed whether or not
+  // its value changed (telling would mean opening it), or posts one empty that a stored row answered.
+  const named =
+    Object.keys(c3).length > 0 ||
+    sensitiveKeys.some((key) => Object.hasOwn(posted, key) && stored.has(key));
+  return { extra: c2, sensitive: { answers: c3, keep, named } };
+}
+
+/** What a save writes besides `core` and `extra`, as the step gave it. */
+interface Writes {
+  values: StepValues;
+  /**
+   * For the step `season`: the answers to the questions marked sensitive, the keys to keep, and whether an
+   * edit after sending names them.
+   */
+  sensitive?: { answers: Answers; keep: string[]; named: boolean };
+}
+
+/**
+ * Saves one step of the person's application (decisions 12 to 15, 25 to 27). The input is checked in
+ * `draft` mode while the application is a draft and in `submit` mode once it is sent; a save that carries
+ * another version than the row's is refused as `stale`. A draft moves first to a later published version
+ * of the questions when there is one (`moved`): the answers it no longer asks are dropped from `extra` and
+ * their sensitive rows deleted. Every save raises the version by one. A draft save writes no audit entry;
+ * an edit after sending writes `application.edit` and an event `edited` with the names of what changed
+ * (core keys, `extra` for the season's answers not marked sensitive, and the kinds `medical`, `pastor`,
+ * `guardian`, `sensitive_answer` and `dependents`), copies the person's fields again, and writes a new
+ * consent row for a changed answer to photographs or to the newsletter.
+ *
+ * What changed is compared key by key, whatever the order of an object's keys; a sealed group, or a
+ * sensitive answer, is named by its kind when the post holds it, since telling whether its value changed
+ * would mean opening it (ruling 17). A save after sending with the same answers writes no entry and no
+ * event.
+ *
+ * It takes connections of `pool` for three transactions in the person's own context or under a system
+ * context: the attempt counted (decision 15) and committed before the save, so that a refused save counts
+ * too (ruling 22); the save; and, when an edit after sending completed the guardian's part of a minor's
+ * application, the guardian's request under `guardian-consent` as a sending makes it (ruling 18, through
+ * `askGuardian` with `a.settings` and `a.log`; its refusal is logged and the save stands).
+ *
+ * Refused: `not-found`, `stale`, `not-editable` (review started), `limit` (300 saves an hour), `invalid`
+ * with the fields. Each sealed write goes through `writeSealed` under a savepoint (ruling 21): given the
+ * key holder, a refusal by `c3_key_current` (a key retired since the ring was loaded) loads the ring once
+ * more and tries the write once more, and a second refusal is thrown as the database gave it; given one
+ * ring as it is, its refusal is thrown after the one attempt.
+ */
+export async function saveStep<C extends Client>(
+  pool: Pool<C>,
+  ring: RingSource,
+  a: SaveArgs,
+): Promise<{ application: OwnApplication; moved: boolean }> {
+  requireIds({ person: a.person, application: a.application });
+  const own = { actor: ownContext({ person: a.person }) };
+  // The attempt is counted in a transaction of its own, committed before the save's begins, so that a save
+  // refused below (stale, invalid, not editable) still counts for the limit (ruling 22).
+  const hit = await withContext(pool, own, (client) =>
+    hitCounter(client, {
+      name: SAVE_LIMIT,
+      key: a.person,
+      windowSeconds: 3600,
+      limit: SAVES_PER_HOUR,
+      secret: a.secret,
+    }),
+  );
+  if (!hit.allowed) throw new ApplyError('limit');
+
+  const saved = await withContext(pool, own, (client) => saveInTransaction(client, ring, a));
+  // The guardian's link, once the save that completed the part has committed: a context holds for one
+  // whole transaction, and the applicant's own never opens the guardian's details (ruling 18).
+  if (saved.askGuardian) {
+    const keys = ring instanceof KeyRingHolder ? await ring.ring() : ring;
+    await askGuardian(pool, keys, {
+      person: a.person,
+      application: a.application,
+      settings: a.settings,
+      log: a.log,
+    });
+  }
+  return { application: saved.application, moved: saved.moved };
+}
+
+/** What `saveStep` takes besides the pool and the ring. */
+export interface SaveArgs {
+  person: string;
+  application: string;
+  version: number;
+  step: StepKey;
+  input: unknown;
+  /** The counters' secret (decision 15). */
+  secret: Uint8Array;
+  settings: SubmitSettings;
+  log?: Logger | undefined;
+}
+
+/**
+ * The save's own transaction. `askGuardian` is set when the save is an edit after sending of a minor's
+ * application whose guardian's part was not complete before it and is complete after it (ruling 18).
+ */
+async function saveInTransaction(
+  client: Client,
+  ring: RingSource,
+  a: SaveArgs,
+): Promise<{ application: OwnApplication; moved: boolean; askGuardian: boolean }> {
+  if (!isStepKey(a.step)) {
+    throw new ApplyError('invalid', { fields: [{ field: 'step', code: 'unknown_option' }] });
+  }
+
+  const row = await readRow(client, a.person, { application: a.application }, true);
+  if (row === undefined) throw new ApplyError('not-found');
+  if (row.status !== 'draft' && row.status !== 'submitted') throw new ApplyError('not-editable');
+  if (row.version !== a.version) throw new ApplyError('stale');
+  const mode: Mode = row.status === 'draft' ? 'draft' : 'submit';
+
+  // The version of the questions: a draft moves to a later published one (decision 12).
+  let definitionId = row.formDefinitionId;
+  let definition = await definitionOf(client, definitionId);
+  let extra: Answers = row.extra as Answers;
+  let moved = false;
+  if (mode === 'draft') {
+    const current = await currentPublished(client, row.season, 'application');
+    const before = await getDefinition(client, row.formDefinitionId);
+    if (current !== null && before !== null && current.version > before.version) {
+      definitionId = current.id;
+      definition = current.definition;
+      extra = carriedOver(row.extra, definition);
+      moved = true;
+    }
+  }
+
+  const startsOn = (await seasonStart(client, row.season)) ?? '';
+  const parts = await partsOf(client, row.id);
+  const facts: StepFacts = {
+    startsOn,
+    given: { pastor: parts.pastor?.complete === true, guardian: parts.guardian?.complete === true },
+  };
+  const ownPhone = row.core['phone'];
+  if (typeof ownPhone === 'string') facts.ownPhone = ownPhone;
+
+  // The step's input, checked.
+  let writes: Writes;
+  const oldExtra = extra;
+  if (a.step === 'season') {
+    const season = await seasonAnswers(client, row.id, definition, extra, a.input, mode);
+    extra = season.extra;
+    writes = { values: { core: {}, complete: {} }, sensitive: season.sensitive };
+  } else {
+    if (a.step === 'guardian' && !row.minor) {
+      throw new ApplyError('invalid', { fields: [{ field: 'guardian', code: 'unknown_field' }] });
+    }
+    const checked = checkStep(a.step, a.input, mode, facts);
+    if (!checked.ok) throw new ApplyError('invalid', { fields: checked.errors });
+    writes = { values: checked.values };
+  }
+
+  // The new core: the keys the step owns are replaced whole.
+  const owned: readonly string[] = CORE_KEYS_OF[a.step];
+  const core: Record<string, unknown> = Object.fromEntries(
+    Object.entries(row.core).filter(([key]) => !owned.includes(key)),
+  );
+  for (const [key, value] of Object.entries(writes.values.core)) core[key] = value;
+  if (a.step === 'consents' && writes.values.core.consents !== undefined) {
+    core['consents'] = await withReferences(client, a.person, writes.values.core.consents);
+  }
+
+  const { rows: updated } = await client.query(
+    `update application
+        set core = $3::jsonb, extra = $4::jsonb, step = $5, form_definition_id = $6,
+            version = version + 1, updated_at = now()
+      where id = $1 and version = $2
+      returning ${ROW_COLUMNS}`,
+    [
+      row.id,
+      row.version,
+      JSON.stringify(core),
+      JSON.stringify(extra),
+      furthest(row.step, a.step),
+      definitionId,
+    ],
+  );
+  const [raw] = updated as RawRow[];
+  if (raw === undefined) throw new ApplyError('stale');
+  const after = rowOf(raw);
+
+  // The sealed parts, each through its kind's module.
+  const { values } = writes;
+  if (values.medical !== undefined) {
+    const { medical } = values;
+    await writeSealed(client, ring, (current) =>
+      writeMedical(client, current, row.id, medical, values.complete.medical === true),
+    );
+  }
+  if (values.pastor !== undefined) {
+    const { pastor } = values;
+    await writeSealed(client, ring, (current) =>
+      writePastor(client, current, row.id, pastor, values.complete.pastor === true),
+    );
+  }
+  if (values.guardian !== undefined) {
+    const { guardian } = values;
+    await writeSealed(client, ring, (current) =>
+      writeGuardianDetails(client, current, row.id, guardian, values.complete.guardian === true),
+    );
+  }
+  if (moved) await deleteSensitiveAnswers(client, row.id, sensitiveKeysOf(definition));
+  if (writes.sensitive !== undefined) {
+    await deleteSensitiveAnswers(client, row.id, writes.sensitive.keep);
+    for (const [key, answer] of Object.entries(writes.sensitive.answers)) {
+      await writeSealed(client, ring, (current) =>
+        writeSensitiveAnswer(client, current, row.id, key, answer),
+      );
+    }
+  }
+
+  // The dependents, replaced whole when the step gives them.
+  let dependentsChanged = false;
+  if (values.dependents !== undefined) {
+    const before = await dependentsOf(client, row.id);
+    dependentsChanged = !same(before, values.dependents);
+    await client.query(`delete from dependent where application_id = $1`, [row.id]);
+    for (const [position, dependent] of values.dependents.entries()) {
+      await client.query(
+        `insert into dependent (application_id, position, name, age, tshirt_size)
+         values ($1, $2, $3, $4, $5)`,
+        [row.id, position, dependent.name, dependent.age, dependent.tshirtSize],
+      );
+    }
+  }
+
+  if (row.status === 'submitted') {
+    const changed: string[] = [];
+    for (const key of new Set([...Object.keys(row.core), ...Object.keys(core)])) {
+      if (!same(row.core[key], core[key])) changed.push(fieldName(key));
+    }
+    // The season's answers are named as one field: a version may hold more questions than an event names.
+    if (!same(oldExtra, extra)) changed.push('extra');
+    if (values.medical !== undefined) changed.push('medical');
+    if (values.pastor !== undefined) changed.push('pastor');
+    if (values.guardian !== undefined) changed.push('guardian');
+    if (writes.sensitive?.named === true) changed.push('sensitive_answer');
+    if (dependentsChanged) changed.push('dependents');
+    if (changed.length > 0) {
+      await client.query(
+        `insert into application_event (application_id, kind, from_status, to_status, fields)
+         values ($1, 'edited', 'submitted', 'submitted', $2::text[])`,
+        [row.id, changed],
+      );
+      await recordChange(client, {
+        action: 'application.edit',
+        entity: 'application',
+        entityId: row.id,
+        fields: changed,
+      });
+    }
+    if (COPIED_KEYS.some((key) => !same(row.core[key], core[key]))) {
+      await copyToPerson(client, after);
+    }
+    if (a.step === 'consents') await consentChanges(client, after, row.core['consents']);
+  }
+
+  const application = await ownOf(client, after);
+  // A sent application that is a minor's (made one by this save or an earlier one) asks for the guardian
+  // as a sending does, when this save completed the guardian's part: once, at the save that completed it.
+  const askGuardian =
+    row.status === 'submitted' &&
+    after.minor &&
+    parts.guardian?.complete !== true &&
+    application.parts.guardian?.complete === true;
+  return { application, moved, askGuardian };
+}
+
+/**
+ * Copies to the person what sending copies (decision 26): names, birth date, country and its region, city,
+ * T-shirt size and fit, and the phone to their contact row. A key without a value keeps what stands.
+ */
+export async function copyToPerson(client: Client, row: ApplicationRow): Promise<void> {
+  const text = (key: string): string | null => {
+    const value = row.core[key];
+    return typeof value === 'string' && value !== '' ? value : null;
+  };
+  const { rows } = await client.query(
+    `select region_id::text as region from application where id = $1`,
+    [row.id],
+  );
+  const [derived] = rows as { region: string | null }[];
+  await client.query(
+    `update person
+        set given_name = coalesce($2, given_name),
+            family_name = coalesce($3, family_name),
+            birth_date = coalesce($4::date, birth_date),
+            country = coalesce($5, country),
+            region_id = case when $5::text is null then region_id else $6::uuid end,
+            city = coalesce($7, city),
+            tshirt_size = coalesce($8, tshirt_size),
+            tshirt_fit = coalesce($9, tshirt_fit),
+            updated_at = now()
+      where id = $1`,
+    [
+      row.person,
+      text('givenName'),
+      text('familyName'),
+      text('birthDate'),
+      text('country'),
+      derived?.region ?? null,
+      text('city'),
+      text('tshirtSize'),
+      text('tshirtFit'),
+    ],
+  );
+  const phone = text('phone');
+  if (phone !== null) {
+    await client.query(
+      `update person_contact set phone = $2, updated_at = now() where person_id = $1`,
+      [row.person, phone],
+    );
+  }
+}
+
+/** The stored consents of `core`, read as this module wrote them. */
+export function storedConsents(value: unknown): StoredConsents {
+  if (!isPlainObject(value)) return {};
+  const stored: StoredConsents = {};
+  for (const kind of ['privacy', 'conduct', 'photo', 'newsletter'] as const) {
+    const answer = value[kind];
+    if (typeof answer === 'boolean') stored[kind] = answer;
+  }
+  if (isLocale(value['locale'])) stored.locale = value['locale'];
+  const refs = value['refs'];
+  if (isPlainObject(refs)) {
+    const kept: NonNullable<StoredConsents['refs']> = {};
+    for (const kind of ['privacy', 'conduct', 'photo', 'newsletter'] as const) {
+      const ref = refs[kind];
+      if (typeof ref === 'string' && TEXT_REF.test(ref)) kept[kind] = ref;
+    }
+    stored.refs = kept;
+  }
+  return stored;
+}
+
+/**
+ * After sending, a changed answer to photographs or to the newsletter is a new consent row (decision 18:
+ * a withdrawal is a row with `given = false`); privacy and conduct are not unticked once sent, which
+ * `submit` mode holds.
+ */
+async function consentChanges(client: Client, row: ApplicationRow, before: unknown): Promise<void> {
+  const old = storedConsents(before);
+  const now = storedConsents(row.core['consents']);
+  const locale = now.locale ?? (await personLocale(client, row.person));
+  for (const kind of ['photo', 'newsletter'] as const) {
+    const given = now[kind] ?? false;
+    if ((old[kind] ?? false) === given) continue;
+    await client.query(
+      `insert into consent (person_id, application_id, kind, text_ref, locale, given, given_by)
+       values ($1, $2, $3, $4, $5, $6, 'self')`,
+      [row.person, row.id, kind, now.refs?.[kind] ?? messageRef(kind, locale), locale, given],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Withdrawing
+// ---------------------------------------------------------------------------------------------------------
+
+/** The statuses an applicant withdraws from (decision 24). */
+const WITHDRAWABLE: ReadonlySet<ApplicationStatus> = new Set([
+  'submitted',
+  'in_review',
+  'waitlisted',
+  'accepted',
+]);
+
+/**
+ * Withdraws the person's application (decision 24) from `submitted`, `in_review`, `waitlisted` or
+ * `accepted`, in one transaction with its event, its audit entry (`application.withdraw`) and the message
+ * `application.withdrawn` to the verified address. Refused: `not-found`, `not-editable` from any other
+ * status, `stale` for a version that is not the row's. The Applicant role stays.
+ */
+export async function withdrawApplication(
+  client: Client,
+  a: { person: string; application: string; version: number; settings: TemplateSettings },
+): Promise<void> {
+  requireIds({ person: a.person, application: a.application });
+  const row = await readRow(client, a.person, { application: a.application }, true);
+  if (row === undefined) throw new ApplyError('not-found');
+  if (!WITHDRAWABLE.has(row.status)) throw new ApplyError('not-editable');
+  if (row.version !== a.version) throw new ApplyError('stale');
+
+  const { rowCount } = await client.query(
+    `update application
+        set status = 'withdrawn', withdrawn_at = now(), version = version + 1, updated_at = now()
+      where id = $1 and version = $2`,
+    [row.id, row.version],
+  );
+  if (rowCount !== 1) throw new ApplyError('stale');
+  await client.query(
+    `insert into application_event (application_id, kind, from_status, to_status)
+     values ($1, 'withdrawn', $2, 'withdrawn')`,
+    [row.id, row.status],
+  );
+  await recordChange(client, {
+    action: 'application.withdraw',
+    entity: 'application',
+    entityId: row.id,
+  });
+  await sendToApplicant(client, row, 'application.withdrawn', a.settings);
+}
+
+/**
+ * Queues one of the applicant's messages to their verified address in their language, with the season's
+ * override. No verified address is refused as `not-found`: the session that calls this carries one.
+ */
+export async function sendToApplicant(
+  client: Client,
+  row: ApplicationRow,
+  key: 'application.received' | 'application.withdrawn',
+  settings: TemplateSettings,
+): Promise<void> {
+  const { rows } = await client.query(
+    `select c.email, p.locale, p.given_name
+       from person p join person_contact c on c.person_id = p.id
+      where p.id = $1 and c.verified_at is not null`,
+    [row.person],
+  );
+  const [contact] = rows as { email: string; locale: string; given_name: string }[];
+  if (contact === undefined) throw new ApplyError('not-found');
+  const locale: Locale = isLocale(contact.locale) ? contact.locale : 'en';
+  const { rows: seasons } = await client.query(`select name from season where id = $1`, [
+    row.season,
+  ]);
+  const [season] = seasons as { name: unknown }[];
+  const givenName = row.core['givenName'];
+  await sendTemplate(
+    client,
+    {
+      key,
+      recipient: contact.email,
+      locale,
+      seasonId: row.season,
+      values: {
+        givenName:
+          typeof givenName === 'string' && givenName !== '' ? givenName : contact.given_name,
+        season: seasonText(season?.name, locale),
+        organisation: settings.orgName,
+      },
+    },
+    settings,
+  );
+}
+
+/** The steps a draft has, from what it holds (decision 14). */
+export function stepsOfRow(row: ApplicationRow, definition: Definition): StepKey[] {
+  const hasDependents = row.core['hasDependents'];
+  return stepsFor({
+    minor: row.minor,
+    hasDependents: typeof hasDependents === 'boolean' ? hasDependents : undefined,
+    questions: definition.questions.length,
+  });
+}

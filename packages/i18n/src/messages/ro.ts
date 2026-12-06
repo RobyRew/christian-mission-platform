@@ -340,4 +340,236 @@ export const ro: Record<MessageKey, string> = {
   'proposal.thanks.text':
     'Propunerea ta a ajuns la echipă. Răspunsul va veni prin email, în limba română.',
   'proposal.thanks.again': 'Propune altă locație',
+
+  // The application (docs/slices/P1-12.md, part 1): the steps, the fields' labels and purposes, the options,
+  // the messages of `FieldError`, the status words and the sentences of the two groups given.
+  'apply.step.about': 'Despre tine',
+  'apply.step.contact': 'Date de contact',
+  'apply.step.church': 'Biserica',
+  'apply.step.help': 'Cum poți ajuta',
+  'apply.step.health': 'Sănătate și urgențe',
+  'apply.step.guardian': 'Părinte sau tutore',
+  'apply.step.dependents': 'Copii care călătoresc cu tine',
+  'apply.step.season': 'Întrebările acestui sezon',
+  'apply.step.consents': 'Acorduri',
+  'apply.step.review': 'Verifică și trimite',
+  'apply.field.email.label': 'Adresa de email',
+  'apply.field.email.purpose':
+    'Îți scriem despre înscrierea ta la această adresă, cea cu care te-ai autentificat.',
+  'apply.field.givenName.label': 'Prenume',
+  'apply.field.givenName.purpose': 'Ca echipa să știe cine ești și cum să ți se adreseze.',
+  'apply.field.familyName.label': 'Nume de familie',
+  'apply.field.familyName.purpose':
+    'Împreună cu prenumele, te deosebește de alte persoane care se înscriu.',
+  'apply.field.birthDate.label': 'Data nașterii',
+  'apply.field.birthDate.purpose':
+    'Vârsta ta în prima zi a misiunii arată dacă un părinte sau un tutore trebuie să își dea acordul.',
+  'apply.field.languages.label': 'Limbile pe care le vorbești',
+  'apply.field.languages.purpose':
+    'Echipele se formează astfel încât fiecare să poată vorbi cu cei mici și cu ceilalți membri.',
+  'apply.field.otherLanguage.label': 'Altă limbă',
+  'apply.field.otherLanguage.purpose': 'Scrie limba pe care o vorbești și care nu este în listă.',
+  'apply.field.tshirtSize.label': 'Mărimea tricoului',
+  'apply.field.tshirtSize.purpose': 'Echipa comandă tricourile misiunii după mărime.',
+  'apply.field.tshirtFit.label': 'Croiala tricoului',
+  'apply.field.tshirtFit.purpose': 'Tricourile au două croieli; alege-o pe cea pe care o preferi.',
+  'apply.field.phoneCountry.label': 'Prefixul țării',
+  'apply.field.phoneCountry.purpose':
+    'Țara numărului tău de telefon, care îi dă prefixul internațional.',
+  'apply.field.phone.label': 'Număr de telefon',
+  'apply.field.phone.purpose':
+    'Ca echipa să te poată contacta repede înainte de misiune și în timpul ei.',
+  'apply.field.country.label': 'Țara de reședință',
+  'apply.field.country.purpose':
+    'Stabilește regiunea ta, de care depind contribuția ta și coordonatorul tău regional.',
+  'apply.field.city.label': 'Localitatea',
+  'apply.field.city.purpose': 'Ajută echipa să planifice drumul spre misiune.',
+  'apply.field.postalAddress.label': 'Adresa poștală',
+  'apply.field.postalAddress.purpose': 'Opțional, pentru ce ar avea echipa de trimis prin poștă.',
+  'apply.field.church.label': 'Biserica ta',
+  'apply.field.church.purpose': 'Echipa vrea să știe din ce biserică faci parte.',
+  'apply.field.pastor.name.label': 'Numele pastorului tău',
+  'apply.field.pastor.name.purpose':
+    'Echipa îl păstrează ca să știe cine îți conduce biserica; nu este folosit pentru a-l contacta pe pastor. Numele este păstrat criptat.',
+  'apply.field.pastor.phoneCountry.label': 'Prefixul țării pentru telefonul pastorului',
+  'apply.field.pastor.phoneCountry.purpose':
+    'Țara numărului de telefon al pastorului, care îi dă prefixul internațional. Este păstrată criptat.',
+  'apply.field.pastor.phone.label': 'Numărul de telefon al pastorului',
+  'apply.field.pastor.phone.purpose':
+    'Scrie un număr de telefon, o adresă de email sau pe amândouă. Sunt păstrate criptat.',
+  'apply.field.pastor.email.label': 'Adresa de email a pastorului',
+  'apply.field.pastor.email.purpose':
+    'Scrie o adresă de email, un număr de telefon sau pe amândouă. Sunt păstrate criptat.',
+  'apply.field.service.label': 'Slujirea ta în biserică sau în comunitate',
+  'apply.field.service.purpose': 'Arată echipei experiența pe care o aduci.',
+  'apply.field.experienceChildren.label': 'Experiența ta în lucrul cu copii',
+  'apply.field.experienceChildren.purpose':
+    'Misiunea lucrează cu copii, așa că echipa trebuie să știe ce ai mai făcut până acum.',
+  'apply.field.earlierTrips.label': 'Misiuni la care ai participat',
+  'apply.field.earlierTrips.purpose':
+    'Ajută echipa să te pună acolo unde experiența ta este cel mai folositoare.',
+  'apply.field.helpDuring.label': 'Cum ai vrea să ajuți în timpul misiunii',
+  'apply.field.helpDuring.purpose':
+    'Echipa folosește alegerile tale ca să planifice activitățile fiecărei zile.',
+  'apply.field.helpDuringOther.label': 'Alt fel de a ajuta în timpul misiunii',
+  'apply.field.helpDuringOther.purpose': 'Descrie felul de a ajuta care nu este în listă.',
+  'apply.field.helpBefore.label': 'Cum ai vrea să ajuți înainte de misiune',
+  'apply.field.helpBefore.purpose':
+    'Multă muncă se face înainte de plecare; așa află echipa unde te poți implica.',
+  'apply.field.helpBeforeOther.label': 'Alt fel de a ajuta înainte de misiune',
+  'apply.field.helpBeforeOther.purpose': 'Descrie felul de a ajuta care nu este în listă.',
+  'apply.field.serveWith.label': 'Aș vrea să slujesc împreună cu…',
+  'apply.field.serveWith.purpose':
+    'Opțional. Echipa ține cont de dorința ta când formează echipele; nu obligă pe nimeni.',
+  'apply.field.preferredLocation.label': 'Locul preferat',
+  'apply.field.preferredLocation.purpose':
+    'Opțional. Echipa ține cont de dorința ta când te repartizează; nu obligă pe nimeni.',
+  'apply.field.medical.hasNeeds.label': 'Ai nevoi medicale, alergii sau o dietă specială?',
+  'apply.field.medical.hasNeeds.purpose':
+    'Ca echipa să aibă grijă de tine în timpul misiunii. Aceste răspunsuri sunt păstrate criptat.',
+  'apply.field.medical.needs.label': 'Nevoi medicale',
+  'apply.field.medical.needs.purpose':
+    'Afecțiuni sau medicamente despre care echipa trebuie să știe ca să aibă grijă de tine.',
+  'apply.field.medical.allergies.label': 'Alergii',
+  'apply.field.medical.allergies.purpose':
+    'Alergii la alimente, medicamente sau altceva, ca să poată fi evitate.',
+  'apply.field.medical.diet.label': 'Dietă',
+  'apply.field.medical.diet.purpose':
+    'Ce nu poți sau nu vrei să mănânci, ca mesele să fie planificate pentru tine.',
+  'apply.field.emergency.name.label': 'Numele persoanei de contact în caz de urgență',
+  'apply.field.emergency.name.purpose':
+    'Persoana pe care echipa o sună dacă ți se întâmplă ceva în timpul misiunii.',
+  'apply.field.emergency.relationship.label': 'Ce relație are cu tine',
+  'apply.field.emergency.relationship.purpose':
+    'Spune echipei pe cine sună, de exemplu un părinte, soțul, soția sau un prieten.',
+  'apply.field.emergency.phoneCountry.label':
+    'Prefixul țării pentru telefonul persoanei de contact în caz de urgență',
+  'apply.field.emergency.phoneCountry.purpose':
+    'Țara numărului de telefon al persoanei de contact, care îi dă prefixul internațional.',
+  'apply.field.emergency.phone.label': 'Telefonul persoanei de contact în caz de urgență',
+  'apply.field.emergency.phone.purpose':
+    'Un număr la care poate fi găsită; trebuie să fie diferit de al tău.',
+  'apply.field.guardian.name.label': 'Numele părintelui sau al tutorelui',
+  'apply.field.guardian.name.purpose':
+    'Nu ai 18 ani împliniți în prima zi a misiunii, așa că un părinte sau un tutore trebuie să își dea acordul pentru înscrierea ta. Datele lui sau ale ei sunt păstrate criptat.',
+  'apply.field.guardian.relationship.label': 'Ce relație are cu tine',
+  'apply.field.guardian.relationship.purpose':
+    'De exemplu mamă, tată sau tutore legal. Spune echipei cine își dă acordul pentru tine. Relația este păstrată criptat.',
+  'apply.field.guardian.phoneCountry.label':
+    'Prefixul țării pentru telefonul părintelui sau al tutorelui',
+  'apply.field.guardian.phoneCountry.purpose':
+    'Țara numărului de telefon al părintelui sau al tutorelui, care îi dă prefixul internațional. Este păstrată criptat.',
+  'apply.field.guardian.phone.label': 'Telefonul părintelui sau al tutorelui',
+  'apply.field.guardian.phone.purpose':
+    'Echipa îi poate înregistra acordul și prin telefon. Scrie un număr de telefon, o adresă de email sau pe amândouă. Sunt păstrate criptat.',
+  'apply.field.guardian.email.label': 'Adresa de email a părintelui sau a tutorelui',
+  'apply.field.guardian.email.purpose':
+    'Îi trimitem la această adresă un link prin care își poate da acordul. Adresa este păstrată criptat.',
+  'apply.field.guardian.locale.label': 'Limba lui sau a ei',
+  'apply.field.guardian.locale.purpose':
+    'Limba emailului pe care i-l trimitem. Este păstrată criptat.',
+  'apply.field.hasDependents.label': 'Călătoresc copii cu tine?',
+  'apply.field.hasDependents.purpose':
+    'Fiecare copil care călătorește cu tine intră în numărătoarea echipei și în comenzi.',
+  'apply.field.dependent.name.label': 'Numele copilului',
+  'apply.field.dependent.name.purpose': 'Ca echipa să știe cine călătorește cu tine.',
+  'apply.field.dependent.age.label': 'Vârsta copilului',
+  'apply.field.dependent.age.purpose':
+    'Vârsta în prima zi a misiunii, ca echipa să poată planifica de ce are nevoie.',
+  'apply.field.dependent.tshirtSize.label': 'Mărimea tricoului copilului',
+  'apply.field.dependent.tshirtSize.purpose':
+    'Fiecare copil care călătorește cu tine este inclus și în comanda de tricouri.',
+  'apply.field.consents.privacy.label': 'Am citit nota de informare privind datele personale',
+  'apply.field.consents.privacy.purpose':
+    'Spune ce se face cu datele tale; înscrierea poate fi trimisă doar după ce ai citit-o.',
+  'apply.field.consents.conduct.label': 'Am citit codul de conduită și îl voi respecta',
+  'apply.field.consents.conduct.purpose':
+    'Toți cei care slujesc în misiune acceptă aceleași reguli.',
+  'apply.field.consents.photo.label': 'Fotografii și înregistrări',
+  'apply.field.consents.photo.purpose':
+    'Spune echipei dacă pot fi publicate imagini în care apari.',
+  'apply.field.consents.newsletter.label': 'Noutăți prin email',
+  'apply.field.consents.newsletter.purpose': 'Opțional. Nu bifa dacă nu vrei să le primești.',
+  'apply.option.helpDuring.teach_lessons': 'Predarea lecțiilor biblice',
+  'apply.option.helpDuring.teach_verses': 'Învățarea versetelor de memorat',
+  'apply.option.helpDuring.crafts': 'Lucru manual',
+  'apply.option.helpDuring.sports': 'Sport',
+  'apply.option.helpDuring.games': 'Jocuri',
+  'apply.option.helpDuring.songs': 'Cântece și muzică',
+  'apply.option.helpDuring.counsel_children': 'Consilierea copiilor',
+  'apply.option.helpDuring.chapel': 'Momentul de închinare',
+  'apply.option.helpDuring.other': 'Altceva',
+  'apply.option.helpBefore.prayer': 'Rugăciune pentru misiune',
+  'apply.option.helpBefore.games': 'Pregătirea jocurilor',
+  'apply.option.helpBefore.skits': 'Pregătirea scenetelor',
+  'apply.option.helpBefore.training_others': 'Instruirea altor voluntari',
+  'apply.option.helpBefore.fundraising': 'Strângere de fonduri',
+  'apply.option.helpBefore.donations': 'Colectarea donațiilor',
+  'apply.option.helpBefore.other': 'Altceva',
+  'apply.option.tshirtSizes.xs': 'Mărimea XS',
+  'apply.option.tshirtSizes.s': 'Mărimea S',
+  'apply.option.tshirtSizes.m': 'Mărimea M',
+  'apply.option.tshirtSizes.l': 'Mărimea L',
+  'apply.option.tshirtSizes.xl': 'Mărimea XL',
+  'apply.option.tshirtSizes.xxl': 'Mărimea XXL',
+  'apply.option.tshirtSizes.xxxl': 'Mărimea XXXL',
+  'apply.option.tshirtFits.fitted': 'Croială cambrată',
+  'apply.option.tshirtFits.straight': 'Croială dreaptă',
+  'apply.option.childSizes.2-4': '2–4 ani',
+  'apply.option.childSizes.5-6': '5–6 ani',
+  'apply.option.childSizes.7-8': '7–8 ani',
+  'apply.option.childSizes.9-11': '9–11 ani',
+  'apply.option.childSizes.12-14': '12–14 ani',
+  'apply.option.languages.ro': 'Română',
+  'apply.option.languages.en': 'Engleză',
+  'apply.option.languages.es': 'Spaniolă',
+  'apply.option.languages.ru': 'Rusă',
+  'apply.option.languages.uk': 'Ucraineană',
+  'apply.option.languages.fr': 'Franceză',
+  'apply.option.languages.de': 'Germană',
+  'apply.option.languages.it': 'Italiană',
+  'apply.option.languages.hu': 'Maghiară',
+  'apply.option.languages.other': 'Altă limbă',
+  'apply.error.required': 'Completează acest câmp.',
+  'apply.error.too_long': 'Folosește mai puține caractere.',
+  'apply.error.control_character':
+    'Șterge tabulatoarele și alte caractere speciale sau invizibile.',
+  'apply.error.markup': 'Pune un spațiu după fiecare semn < sau șterge-l.',
+  'apply.error.not_a_date': 'Scrie o dată care există, de exemplu 2008-07-15.',
+  'apply.error.out_of_range': 'Folosește o valoare din intervalul permis.',
+  'apply.error.unknown_option': 'Alege una dintre opțiunile afișate.',
+  'apply.error.too_few': 'Alege cel puțin una dintre opțiuni.',
+  'apply.error.too_many': 'Alege mai puține dintre opțiuni.',
+  'apply.error.not_a_phone':
+    'Scrie un număr de telefon din țara aleasă, doar cu cifre, fără prefixul internațional.',
+  'apply.error.not_an_email': 'Scrie adresa de email întreagă, fără spații.',
+  'apply.error.same_phone': 'Scrie un număr diferit de propriul tău număr de telefon.',
+  'apply.error.wrong_type': 'Răspunsul nu a putut fi citit. Completează din nou câmpul.',
+  'apply.error.unknown_field': 'Formularul s-a schimbat. Reîncarcă pagina și încearcă din nou.',
+  'apply.status.draft': 'Ciornă, netrimisă',
+  'apply.status.submitted': 'Trimisă',
+  'apply.status.in_review': 'În analiză',
+  'apply.status.accepted': 'Acceptată',
+  'apply.status.waitlisted': 'Pe lista de așteptare',
+  'apply.status.declined': 'Neacceptată de această dată',
+  'apply.status.withdrawn': 'Retrasă',
+  'apply.given.pastor':
+    'Datele pastorului tău au fost completate pe {date}. Nu mai sunt afișate; scrie-le din nou pe toate doar dacă vrei să le înlocuiești.',
+  'apply.given.guardian':
+    'Datele părintelui sau ale tutorelui tău au fost completate pe {date}. Nu mai sunt afișate; scrie-le din nou pe toate doar dacă vrei să le înlocuiești.',
+  'apply.given.on': 'Completate pe {date}',
+
+  // Drafts for the legal review (I-09; docs/slices/P1-12.md, decision 18 and Open 4), as in English.
+  'consent.photo.text':
+    'Sunt de acord ca fotografiile și înregistrările în care apar, făcute în timpul misiunii, să fie publicate de organizație pe site-ul ei și în comunicările ei. Dacă îmi retrag acordul, retragerea se aplică pentru ce se publică de atunci încolo.',
+  'consent.newsletter.text':
+    'Vreau să primesc prin email noutăți despre sezoanele și evenimentele viitoare. Fiecare mesaj are un link prin care mă pot dezabona imediat.',
+  'consent.guardian_processing.text':
+    'Ca părinte sau tutore legal al persoanei minore numite mai sus, sunt de acord ca organizația să îi prelucreze datele personale pentru această înscriere și pentru misiune, inclusiv datele despre sănătatea ei, care sunt păstrate criptat.',
+  'consent.guardian_rules.text':
+    'Am citit regulile de participare la misiune și sunt de acord ca persoana minoră numită mai sus să participe potrivit lor.',
+  'consent.guardian_photo.text':
+    'Sunt de acord ca fotografiile și înregistrările în care apare persoana minoră numită mai sus, făcute în timpul misiunii, să fie publicate de organizație pe site-ul ei și în comunicările ei.',
+  'consent.guardian_chat.text':
+    'Sunt de acord ca persoana minoră numită mai sus să folosească chatul misiunii. O conversație între două persoane în care una dintre ele are sub 18 ani este supravegheată, iar ecranul arată acest lucru.',
 };

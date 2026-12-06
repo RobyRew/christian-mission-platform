@@ -9,25 +9,37 @@ export const MARKUP = /<[A-Za-z/!?]/;
 export type TextError = 'control_character' | 'markup';
 
 const LINE_FEED = 0x0a;
+const LINE_SEPARATOR = 0x2028;
+const PARAGRAPH_SEPARATOR = 0x2029;
 
 /**
  * True for a character of Unicode's category Cc (U+0000 to U+001F, U+007F to U+009F) and for one that turns
- * the direction of text (U+202A to U+202E, U+2066 to U+2069). A line feed is left to the caller.
+ * the direction of text: the embeddings and overrides (U+202A to U+202E), the isolates (U+2066 to U+2069) and
+ * the marks (U+200E, U+200F, U+061C). A line feed and the two Unicode separators are left to the caller.
  */
 function isRefusedCodePoint(code: number): boolean {
   return (
     code <= 0x1f ||
     (code >= 0x7f && code <= 0x9f) ||
+    code === 0x200e ||
+    code === 0x200f ||
+    code === 0x061c ||
     (code >= 0x202a && code <= 0x202e) ||
     (code >= 0x2066 && code <= 0x2069)
   );
 }
 
+/** True for a character that breaks a line: a line feed, U+2028 (line separator) or U+2029 (paragraph separator). */
+function isLineBreak(code: number): boolean {
+  return code === LINE_FEED || code === LINE_SEPARATOR || code === PARAGRAPH_SEPARATOR;
+}
+
 /**
  * Turns `\r\n` and a lone `\r` into `\n`, applies NFC and trims both ends. The result is refused with
- * `control_character` when it holds a lone surrogate, a control character (a line feed is allowed only when
- * `multiline`) or a direction control; otherwise with `markup` when it holds the start of a tag, a comment
- * or a declaration. The control check comes first, so a text holding both gives `control_character`.
+ * `control_character` when it holds a lone surrogate, a control character, a direction control or mark, or
+ * a line break (a line feed, U+2028 or U+2029) in a text that is not `multiline`; otherwise with `markup`
+ * when it holds the start of a tag, a comment or a declaration. The control check comes first, so a text
+ * holding both gives `control_character`.
  */
 export function normaliseText(
   value: string,
@@ -37,7 +49,10 @@ export function normaliseText(
   if (!text.isWellFormed()) return { error: 'control_character' };
   for (const char of text) {
     const code = char.codePointAt(0) ?? 0;
-    if (code === LINE_FEED && multiline) continue;
+    if (isLineBreak(code)) {
+      if (multiline) continue;
+      return { error: 'control_character' };
+    }
     if (isRefusedCodePoint(code)) return { error: 'control_character' };
   }
   if (MARKUP.test(text)) return { error: 'markup' };

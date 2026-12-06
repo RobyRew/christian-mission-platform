@@ -9,18 +9,31 @@
  * (`platform.environment`, written by a bootstrap: P-56), and it may hold no row of the seeded tables that the
  * seed did not write, nor a record of something a person outside the seed did (P-57). Where the address leads is the caller's to check: `npm run db:seed` acts only on
  * this machine (tools/db/local.ts), and a server's provisioning calls this function with its own address.
+ *
+ * The tables of applications (docs/slices/P1-12.md, decision 31) are among them. The four tables of sealed
+ * answers are not named here: only the helper modules of `../c3` name them (P-158), and the seed writes
+ * no row of theirs. A sealed row names an application, so a database that holds one for an application
+ * outside the seed holds that application and its person too, and the guards of those tables find them.
  */
-import { and, count, DrizzleQueryError, eq, isNotNull, notInArray } from 'drizzle-orm';
+import { and, count, DrizzleQueryError, eq, inArray, isNotNull, notInArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 
 import { databaseOf, passwordOf } from '../address.ts';
 import { type Client } from '../client.ts';
 import {
+  application,
+  applicationEvent,
   auditEvent,
+  consent,
   contactRoute,
   countryRegion,
   dataAccessEvent,
+  dependent,
+  document,
+  emailOutbox,
+  formDefinition,
+  guardianConsentRequest,
   notificationPref,
   page,
   pageRevision,
@@ -60,10 +73,24 @@ export type SeedTable =
   | 'resource'
   | 'resource_season'
   | 'resource_item'
-  | 'contact_route';
+  | 'contact_route'
+  | 'form_definition'
+  | 'application'
+  | 'consent'
+  | 'application_event'
+  | 'email_outbox';
 
-/** The tables the seed looks at before it writes: the ones it writes, and the two record tables. */
-export type GuardedTable = SeedTable | 'audit_event' | 'data_access_event';
+/**
+ * The tables the seed looks at before it writes: the ones it writes, the three tables of an application it
+ * writes no row of, and the two record tables.
+ */
+export type GuardedTable =
+  | SeedTable
+  | 'dependent'
+  | 'document'
+  | 'guardian_consent_request'
+  | 'audit_event'
+  | 'data_access_event';
 
 export type SeedErrorCode = 'environment' | 'foreign-rows' | 'failed';
 
@@ -128,7 +155,8 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
   return {
     person: data.people.map((row) => row.id),
     season: data.seasons.map((row) => row.id),
-    role_assignment: data.assignments.map((row) => row.id),
+    // The applicant's automatic roles are assignments too.
+    role_assignment: [...data.assignments, ...data.applicantRoles].map((row) => row.id),
     page: data.pages.map((row) => row.id),
     page_revision: data.pageRevisions.map((row) => row.id),
     // Rows of a person: named by the person they belong to.
@@ -146,6 +174,11 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     resource_item: [...new Set(data.resourceItems.map((row) => row.resourceId))],
     // A route has no id: it is named by its key.
     contact_route: data.contactRoutes.map((row) => row.key),
+    form_definition: data.formDefinitions.map((row) => row.id),
+    application: data.applications.map((row) => row.id),
+    consent: data.consents.map((row) => row.id),
+    application_event: data.applicationEvents.map((row) => row.id),
+    email_outbox: data.emails.map((row) => row.id),
   };
 }
 
@@ -214,6 +247,8 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
     const personal = [
       ['person_contact', personContact],
       ['notification_pref', notificationPref],
+      ['application', application],
+      ['consent', consent],
     ] as const;
     // The rows of a region or of a season are the seed's when the region or the season is.
     const owned = [
@@ -224,6 +259,20 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['season_region_contact', seasonRegionContact, seasonRegionContact.seasonId, ids.season],
       ['resource_season', resourceSeason, resourceSeason.resourceId, ids.resource],
       ['resource_item', resourceItem, resourceItem.resourceId, ids.resource],
+      // A version of a season's questions, a draft a Coordinator of the seed opened later included.
+      ['form_definition', formDefinition, formDefinition.seasonId, ids.season],
+    ] as const;
+    // The rows of an application are the seed's when the application is a person's of the seed: its
+    // history, its dependents, its files and its guardian's requests.
+    const ownApplications = db
+      .select({ id: application.id })
+      .from(application)
+      .where(inArray(application.personId, ids.person));
+    const ofApplications = [
+      ['application_event', applicationEvent, applicationEvent.applicationId],
+      ['dependent', dependent, dependent.applicationId],
+      ['document', document, document.applicationId],
+      ['guardian_consent_request', guardianConsentRequest, guardianConsentRequest.applicationId],
     ] as const;
     const checks = [
       ...tables.map(([name, table]) => [name, table, notInArray(table.id, ids[name])] as const),
@@ -233,6 +282,20 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ...owned.map(
         ([name, table, column, kept]) => [name, table, notInArray(column, kept)] as const,
       ),
+      ...ofApplications.map(
+        ([name, table, column]) => [name, table, notInArray(column, ownApplications)] as const,
+      ),
+      // A message is the seed's, or the demo's own, when no person caused it or a person of the seed did,
+      // as the records below are: a message a person outside the seed caused says the database has held
+      // other people.
+      [
+        'email_outbox',
+        emailOutbox,
+        and(
+          isNotNull(emailOutbox.queuedByPerson),
+          notInArray(emailOutbox.queuedByPerson, ids.person),
+        ),
+      ] as const,
       // The two built-in routes are the migration's (0018_contact.sql), in every database; any other route
       // is the seed's or someone else's.
       [
@@ -279,8 +342,8 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       }
     }
 
-    // In the order the foreign keys need: an assignment names a person and a season, a revision a page
-    // and the person who wrote it.
+    // In the order the foreign keys need: a person names a region, an assignment a person and a season, a
+    // revision a page and the person who wrote it, an application a version of its season's questions.
     const inserted: Record<SeedTable, number> = {
       person: 0,
       season: 0,
@@ -298,7 +361,29 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       resource_season: 0,
       resource_item: 0,
       contact_route: 0,
+      form_definition: 0,
+      application: 0,
+      consent: 0,
+      application_event: 0,
+      email_outbox: 0,
     };
+    // Regions first: the person whose application was sent holds the region of their country.
+    if (data.regions.length > 0) {
+      const written = await db
+        .insert(region)
+        .values([...data.regions])
+        .onConflictDoNothing({ target: region.id })
+        .returning({ id: region.id });
+      inserted.region = written.length;
+    }
+    if (data.countryRegions.length > 0) {
+      const written = await db
+        .insert(countryRegion)
+        .values([...data.countryRegions])
+        .onConflictDoNothing({ target: countryRegion.country })
+        .returning({ id: countryRegion.country });
+      inserted.country_region = written.length;
+    }
     if (data.people.length > 0) {
       const written = await db
         .insert(person)
@@ -315,10 +400,13 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .returning({ id: season.id });
       inserted.season = written.length;
     }
-    if (data.assignments.length > 0) {
+    // The applicant's automatic roles go in with the others, before the applications: the database writes
+    // one of its own for an application whose person holds none.
+    const assignments = [...data.assignments, ...data.applicantRoles];
+    if (assignments.length > 0) {
       const written = await db
         .insert(roleAssignment)
-        .values([...data.assignments])
+        .values(assignments)
         .onConflictDoNothing({ target: roleAssignment.id })
         .returning({ id: roleAssignment.id });
       inserted.role_assignment = written.length;
@@ -357,23 +445,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .returning({ id: notificationPref.personId });
       inserted.notification_pref = written.length;
     }
-    // Regions before the rows that name them; the season is written above.
-    if (data.regions.length > 0) {
-      const written = await db
-        .insert(region)
-        .values([...data.regions])
-        .onConflictDoNothing({ target: region.id })
-        .returning({ id: region.id });
-      inserted.region = written.length;
-    }
-    if (data.countryRegions.length > 0) {
-      const written = await db
-        .insert(countryRegion)
-        .values([...data.countryRegions])
-        .onConflictDoNothing({ target: countryRegion.country })
-        .returning({ id: countryRegion.country });
-      inserted.country_region = written.length;
-    }
+    // The rows of a season name a region and the season, both written above.
     if (data.seasonCosts.length > 0) {
       const written = await db
         .insert(seasonCost)
@@ -434,6 +506,53 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: contactRoute.key })
         .returning({ id: contactRoute.key });
       inserted.contact_route = written.length;
+    }
+    // A version of the questions goes in as published, as a publication leaves it; nothing changes it
+    // afterwards (0006_form_definition.sql).
+    if (data.formDefinitions.length > 0) {
+      const written = await db
+        .insert(formDefinition)
+        .values([...data.formDefinitions])
+        .onConflictDoNothing({ target: formDefinition.id })
+        .returning({ id: formDefinition.id });
+      inserted.form_definition = written.length;
+    }
+    // With no context, the guard of 0021_application.sql lets an application in at any status and keeps
+    // the rest: a published version of its own season's questions. The database derives the minor, the
+    // returnee, the country and the region from `core`, which is why the regions and the countries are
+    // written first.
+    if (data.applications.length > 0) {
+      const written = await db
+        .insert(application)
+        .values([...data.applications])
+        .onConflictDoNothing({ target: application.id })
+        .returning({ id: application.id });
+      inserted.application = written.length;
+    }
+    // A consent and an event are records: inserted once, never changed by a second run.
+    if (data.consents.length > 0) {
+      const written = await db
+        .insert(consent)
+        .values([...data.consents])
+        .onConflictDoNothing({ target: consent.id })
+        .returning({ id: consent.id });
+      inserted.consent = written.length;
+    }
+    if (data.applicationEvents.length > 0) {
+      const written = await db
+        .insert(applicationEvent)
+        .values([...data.applicationEvents])
+        .onConflictDoNothing({ target: applicationEvent.id })
+        .returning({ id: applicationEvent.id });
+      inserted.application_event = written.length;
+    }
+    if (data.emails.length > 0) {
+      const written = await db
+        .insert(emailOutbox)
+        .values([...data.emails])
+        .onConflictDoNothing({ target: emailOutbox.id })
+        .returning({ id: emailOutbox.id });
+      inserted.email_outbox = written.length;
     }
 
     await client.query('commit');

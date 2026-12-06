@@ -3,18 +3,29 @@
  * people, all named Example so that none can be taken for someone real, the featured season and an archived
  * one, the four role assignments the seed grants (docs/plan/09-decisions.md A-09), the pages of the public
  * site (pages.ts), an address for each person and one choice of notices (docs/slices/P1-14.md), five public
- * resources (docs/slices/P1-08.md) and a route of the contact form (docs/slices/P1-09.md). Everyone else is
- * assigned in the panel.
+ * resources (docs/slices/P1-08.md), a route of the contact form (docs/slices/P1-09.md), and the season's
+ * application questions with two applications (docs/slices/P1-12.md, decision 31). Everyone else is assigned
+ * in the panel.
  *
  * Each row has a fixed id, so that a second run finds it and leaves it as it is. No row sets `createdAt`,
- * `updatedAt` or `startsAt`: the table's defaults give them. A slice that adds a table adds its invented rows
- * here, or in a file beside this one, and its table to the list `seed.ts` writes.
+ * `updatedAt` or `startsAt`: the table's defaults give them. The rows of the applications are the exception:
+ * a history has an order (written, then sent, then mailed), and the moment of a run would put a sending
+ * before the draft it sent, so those rows carry fixed moments of November 2026. A slice that adds a table
+ * adds its invented rows here, or in a file beside this one, and its table to the list `seed.ts` writes.
  *
  * The organisation's name is not here: it is the setting ORG_NAME of the services (P-61).
  */
+import { textRef } from '@platform/apply/consents';
+import { type Locale, translate } from '@platform/i18n';
+
 import {
+  type application,
+  type applicationEvent,
+  type consent,
   type contactRoute,
   type countryRegion,
+  type emailOutbox,
+  type formDefinition,
   type notificationPref,
   type person,
   type personContact,
@@ -46,6 +57,11 @@ export type SeedResource = typeof resource.$inferInsert & { id: string };
 export type SeedResourceSeason = typeof resourceSeason.$inferInsert;
 export type SeedResourceItem = typeof resourceItem.$inferInsert;
 export type SeedContactRoute = typeof contactRoute.$inferInsert;
+export type SeedFormDefinition = typeof formDefinition.$inferInsert & { id: string };
+export type SeedApplication = typeof application.$inferInsert & { id: string };
+export type SeedConsent = typeof consent.$inferInsert & { id: string };
+export type SeedApplicationEvent = typeof applicationEvent.$inferInsert & { id: string };
+export type SeedEmail = typeof emailOutbox.$inferInsert;
 
 export interface SeedData {
   people: readonly SeedPerson[];
@@ -64,15 +80,28 @@ export interface SeedData {
   resourceSeasons: readonly SeedResourceSeason[];
   resourceItems: readonly SeedResourceItem[];
   contactRoutes: readonly SeedContactRoute[];
+  /** The automatic role of an applicant, one per application, written before the applications. */
+  applicantRoles: readonly SeedAssignment[];
+  formDefinitions: readonly SeedFormDefinition[];
+  applications: readonly SeedApplication[];
+  consents: readonly SeedConsent[];
+  applicationEvents: readonly SeedApplicationEvent[];
+  emails: readonly SeedEmail[];
 }
 
 const ANA = '5eed0001-0000-4000-8000-000000000001';
 const MARA = '5eed0001-0000-4000-8000-000000000002';
 const DAN = '5eed0001-0000-4000-8000-000000000003';
 const SAM = '5eed0001-0000-4000-8000-000000000004';
+const LUCIA = '5eed0001-0000-4000-8000-000000000005';
+const ELENA = '5eed0001-0000-4000-8000-000000000008';
 
 const SUMMER_CAMPS = '5eed0002-0000-4000-8000-000000000001';
 const SUMMER_CAMPS_2025 = '5eed0002-0000-4000-8000-000000000002';
+
+const EAST = '5eed0006-0000-4000-8000-000000000001';
+const WEST = '5eed0006-0000-4000-8000-000000000002';
+const AMERICAS = '5eed0006-0000-4000-8000-000000000003';
 
 /**
  * Ana and Sam are the two accounts of the stand-in identity provider (`FAKE_IDP.users` in
@@ -118,7 +147,7 @@ export const SEED_PEOPLE: readonly SeedPerson[] = [
     accountSub: 'user-sam',
   },
   {
-    id: '5eed0001-0000-4000-8000-000000000005',
+    id: LUCIA,
     givenName: 'Lucía',
     familyName: 'Example',
     birthDate: '1998-11-05',
@@ -144,13 +173,19 @@ export const SEED_PEOPLE: readonly SeedPerson[] = [
     country: 'CA',
     source: 'self',
   },
+  // Elena's application is sent: her row holds what sending copies to it, the region of her country
+  // included (docs/slices/P1-12.md, decision 26).
   {
-    id: '5eed0001-0000-4000-8000-000000000008',
+    id: ELENA,
     givenName: 'Elena',
     familyName: 'Example',
     birthDate: '2003-03-21',
     locale: 'ro',
     country: 'MD',
+    city: 'Example City',
+    regionId: EAST,
+    tshirtSize: 's',
+    tshirtFit: 'fitted',
     source: 'self',
   },
 ];
@@ -249,8 +284,15 @@ export const SEED_PAGE_REVISIONS: readonly SeedPageRevision[] = seedPageRevision
 const VERIFIED_AT = new Date('2026-11-01T09:00:00.000Z');
 
 /**
+ * Elena's phone, copied from her sent application: a British mobile number of the range 07700 900xxx, which
+ * is kept for drama and given to no one.
+ */
+const ELENA_PHONE = '+447700900147';
+
+/**
  * One verified address for each person, all on `example.org`, which no one receives mail for. Ana's and
- * Sam's are the addresses of their accounts at the stand-in identity provider (`FAKE_IDP.users`).
+ * Sam's are the addresses of their accounts at the stand-in identity provider (`FAKE_IDP.users`). Elena's
+ * row also holds the phone her sent application copied to it.
  */
 export const SEED_CONTACTS: readonly SeedContact[] = SEED_PEOPLE.map((row) => ({
   personId: row.id,
@@ -264,16 +306,13 @@ export const SEED_CONTACTS: readonly SeedContact[] = SEED_PEOPLE.map((row) => ({
             .replace(/[\u0300-\u036f]/g, '')
             .toLowerCase()}.${row.familyName.toLowerCase()}@example.org`,
   verifiedAt: VERIFIED_AT,
+  ...(row.id === ELENA ? { phone: ELENA_PHONE } : {}),
 }));
 
 /** Mara, a System Admin, has switched the contact alerts off: the switch has a row to show. */
 export const SEED_NOTIFICATION_PREFS: readonly SeedNotificationPref[] = [
   { personId: MARA, kind: 'contact_alert', enabled: false },
 ];
-
-const EAST = '5eed0006-0000-4000-8000-000000000001';
-const WEST = '5eed0006-0000-4000-8000-000000000002';
-const AMERICAS = '5eed0006-0000-4000-8000-000000000003';
 
 /**
  * Three invented regions (docs/slices/P1-01.md, decision 4), each with the countries of the seed's people;
@@ -419,6 +458,316 @@ export const SEED_CONTACT_ROUTES: readonly SeedContactRoute[] = [
   },
 ];
 
+/**
+ * The automatic Applicant role of the two applicants in the seeded season (docs/slices/P1-12.md, decision
+ * 5), as the database itself writes it when an application is begun: no grantor, no reason. The seed
+ * writes it first with a fixed id, so that the database finds it standing and writes no row of its own,
+ * which a second run would take for a row the seed did not write.
+ */
+export const SEED_APPLICANT_ROLES: readonly SeedAssignment[] = [
+  {
+    id: '5eed0003-0000-4000-8000-000000000005',
+    personId: LUCIA,
+    role: 'applicant',
+    scopeType: 'season',
+    seasonId: SUMMER_CAMPS,
+    active: true,
+  },
+  {
+    id: '5eed0003-0000-4000-8000-000000000006',
+    personId: ELENA,
+    role: 'applicant',
+    scopeType: 'season',
+    seasonId: SUMMER_CAMPS,
+    active: true,
+  },
+];
+
+const APPLICATION_FORM = '5eed0008-0000-4000-8000-000000000001';
+
+/** The keys of the three questions and of the choice's options: `q` or `o` and ten letters or digits. */
+const HEARD = 'qseedheard1';
+const WEEKS = 'qseedweeks1';
+const CONFIDENCE = 'qseednote01';
+const BOTH_WEEKS = 'oseedweek03';
+
+/** When the season's questions were written and published, by Sam, its Coordinator. */
+const FORM_WRITTEN_AT = new Date('2026-10-28T09:00:00.000Z');
+const FORM_PUBLISHED_AT = new Date('2026-11-01T08:00:00.000Z');
+
+/**
+ * The published application questions of the seeded season (docs/slices/P1-12.md, decision 31), in the
+ * shape P1-11's engine stores, every default written out: a short text, a single choice, and a long text
+ * marked sensitive (class C3), whose answers are sealed and so have no row in the seed.
+ */
+export const SEED_FORM_DEFINITIONS: readonly SeedFormDefinition[] = [
+  {
+    id: APPLICATION_FORM,
+    seasonId: SUMMER_CAMPS,
+    kind: 'application',
+    version: 1,
+    status: 'published',
+    schema: {
+      questions: [
+        {
+          key: HEARD,
+          type: 'short_text',
+          label: {
+            en: 'How did you hear about the mission?',
+            ro: 'Cum ai aflat de misiune?',
+            es: '¿Cómo conociste la misión?',
+          },
+          required: false,
+          class: 'C2',
+          maxLength: 100,
+        },
+        {
+          key: WEEKS,
+          type: 'single_choice',
+          label: { en: 'Which week can you serve?', ro: 'În ce săptămână poți sluji?' },
+          required: true,
+          class: 'C2',
+          options: [
+            { key: 'oseedweek01', label: { en: 'The first week', ro: 'Prima săptămână' } },
+            { key: 'oseedweek02', label: { en: 'The second week', ro: 'A doua săptămână' } },
+            { key: BOTH_WEEKS, label: { en: 'Both weeks', ro: 'Ambele săptămâni' } },
+          ],
+        },
+        {
+          key: CONFIDENCE,
+          type: 'long_text',
+          label: { en: 'Is there anything the team should know about you in confidence?' },
+          hint: { en: 'Only the people who decide applications read this answer.' },
+          required: false,
+          class: 'C3',
+          maxLength: 2000,
+        },
+      ],
+    },
+    createdBy: SAM,
+    createdAt: FORM_WRITTEN_AT,
+    updatedAt: FORM_PUBLISHED_AT,
+    publishedAt: FORM_PUBLISHED_AT,
+    publishedBy: SAM,
+  },
+];
+
+const LUCIA_DRAFT = '5eed0009-0000-4000-8000-000000000001';
+const ELENA_SENT = '5eed0009-0000-4000-8000-000000000002';
+
+const DRAFT_BEGUN_AT = new Date('2026-11-24T18:30:00.000Z');
+const DRAFT_SAVED_AT = new Date('2026-11-24T18:42:00.000Z');
+const SENT_BEGUN_AT = new Date('2026-11-10T08:00:00.000Z');
+const SENT_AT = new Date('2026-11-12T19:15:00.000Z');
+const MAILED_AT = new Date('2026-11-12T19:16:00.000Z');
+
+/** Elena's answers to the applicant's four consents, as sending wrote them into `consent`. */
+const ELENA_CONSENTS = { privacy: true, conduct: true, photo: true, newsletter: false };
+
+/**
+ * Two applications to the seeded season, each by a person of the seed (docs/slices/P1-12.md, decision 31).
+ * The database derives `minor`, `returnee`, `country` and `region_id` from `core` at the insert, so the rows
+ * leave them out; both applicants are adults on the season's first day and neither has served before.
+ *
+ * Lucía's is a draft that has reached the step `church`: the steps `about` and `contact` are answered, the
+ * phone left out, as a draft may. Elena's is sent: every core step answered, the two questions of class C2
+ * answered in `extra`, the sensitive question left unanswered, and no sealed row, since a sealed value needs
+ * the deployment's master key, which the seed does not hold.
+ */
+export const SEED_APPLICATIONS: readonly SeedApplication[] = [
+  {
+    id: LUCIA_DRAFT,
+    seasonId: SUMMER_CAMPS,
+    personId: LUCIA,
+    status: 'draft',
+    formDefinitionId: APPLICATION_FORM,
+    core: {
+      givenName: 'Lucía',
+      familyName: 'Example',
+      birthDate: '1998-11-05',
+      languages: ['es', 'en'],
+      tshirtSize: 's',
+      tshirtFit: 'straight',
+      country: 'ES',
+      city: 'Example Town',
+    },
+    extra: {},
+    step: 'church',
+    // Begun with the step `about`, then saved once at the step `contact`.
+    version: 2,
+    createdAt: DRAFT_BEGUN_AT,
+    updatedAt: DRAFT_SAVED_AT,
+  },
+  {
+    id: ELENA_SENT,
+    seasonId: SUMMER_CAMPS,
+    personId: ELENA,
+    status: 'submitted',
+    formDefinitionId: APPLICATION_FORM,
+    core: {
+      givenName: 'Elena',
+      familyName: 'Example',
+      birthDate: '2003-03-21',
+      languages: ['ro', 'en', 'ru'],
+      tshirtSize: 's',
+      tshirtFit: 'fitted',
+      phone: ELENA_PHONE,
+      phoneCountry: 'GB',
+      country: 'MD',
+      city: 'Example City',
+      church: 'Example Community Church',
+      service: 'I help with the programme for children on Sunday mornings.',
+      experienceChildren: 'Three summers as a leader at a day camp for children.',
+      earlierTrips: 'This would be my first mission trip.',
+      helpDuring: ['crafts', 'songs'],
+      helpBefore: ['prayer'],
+      emergency: {
+        name: 'Henry Example',
+        relationship: 'Brother',
+        phone: '+447700900188',
+        phoneCountry: 'GB',
+      },
+      hasDependents: false,
+      consents: ELENA_CONSENTS,
+    },
+    extra: { [HEARD]: 'A friend from my church', [WEEKS]: BOTH_WEEKS },
+    step: 'review',
+    // Begun with the step `about`, saved at the seven steps from `contact` to `consents`, then sent.
+    version: 9,
+    idempotencyKey: '5eed000a-0000-4000-8000-000000000001',
+    submittedAt: SENT_AT,
+    createdAt: SENT_BEGUN_AT,
+    updatedAt: SENT_AT,
+  },
+];
+
+/** The published revisions of the two pages a consent names: the privacy notice and the rules. */
+const PRIVACY_REVISION = '5eed0005-0000-4000-8000-000000000006';
+const RULES_REVISION = '5eed0005-0000-4000-8000-000000000004';
+
+/** The language Elena chose, the one her consents' texts were shown in. */
+const ELENA_LOCALE: Locale = 'ro';
+
+/**
+ * The reference of a consent's text of the message files (docs/slices/P1-12.md, decision 18), built as a
+ * sending builds it (`messageRef` of packages/apply/src/application.ts): the text's key and the words of
+ * that key in the language shown, through the same `textRef`. A change of the words in the message files
+ * changes the seeded reference with them.
+ */
+function consentTextRef(
+  key: 'consent.photo.text' | 'consent.newsletter.text',
+  locale: Locale,
+): string {
+  return textRef(key, translate(locale, key));
+}
+
+/**
+ * Elena's four consents, one row each, written when she sent her application, in Romanian, the language she
+ * was shown: the privacy notice and the rules by their published revisions, the photographs and the news by
+ * their texts in the message files (`consent.photo.text`, `consent.newsletter.text`). The news was not
+ * ticked, and its row says so.
+ */
+export const SEED_CONSENTS: readonly SeedConsent[] = [
+  {
+    id: '5eed000b-0000-4000-8000-000000000001',
+    personId: ELENA,
+    applicationId: ELENA_SENT,
+    kind: 'privacy',
+    textRef: `page:privacy@${PRIVACY_REVISION}`,
+    locale: ELENA_LOCALE,
+    given: ELENA_CONSENTS.privacy,
+    givenBy: 'self',
+    createdAt: SENT_AT,
+  },
+  {
+    id: '5eed000b-0000-4000-8000-000000000002',
+    personId: ELENA,
+    applicationId: ELENA_SENT,
+    kind: 'conduct',
+    textRef: `page:rules@${RULES_REVISION}`,
+    locale: ELENA_LOCALE,
+    given: ELENA_CONSENTS.conduct,
+    givenBy: 'self',
+    createdAt: SENT_AT,
+  },
+  {
+    id: '5eed000b-0000-4000-8000-000000000003',
+    personId: ELENA,
+    applicationId: ELENA_SENT,
+    kind: 'photo',
+    textRef: consentTextRef('consent.photo.text', ELENA_LOCALE),
+    locale: ELENA_LOCALE,
+    given: ELENA_CONSENTS.photo,
+    givenBy: 'self',
+    createdAt: SENT_AT,
+  },
+  {
+    id: '5eed000b-0000-4000-8000-000000000004',
+    personId: ELENA,
+    applicationId: ELENA_SENT,
+    kind: 'newsletter',
+    textRef: consentTextRef('consent.newsletter.text', ELENA_LOCALE),
+    locale: ELENA_LOCALE,
+    given: ELENA_CONSENTS.newsletter,
+    givenBy: 'self',
+    createdAt: SENT_AT,
+  },
+];
+
+/**
+ * The history of the two applications: each was begun, and Elena's was sent. The seed writes with no
+ * context, so each event names its actor, the applicant, as the context of the applicant's own write would.
+ */
+export const SEED_APPLICATION_EVENTS: readonly SeedApplicationEvent[] = [
+  {
+    id: '5eed000c-0000-4000-8000-000000000001',
+    applicationId: LUCIA_DRAFT,
+    kind: 'created',
+    toStatus: 'draft',
+    actorPerson: LUCIA,
+    createdAt: DRAFT_BEGUN_AT,
+  },
+  {
+    id: '5eed000c-0000-4000-8000-000000000002',
+    applicationId: ELENA_SENT,
+    kind: 'created',
+    toStatus: 'draft',
+    actorPerson: ELENA,
+    createdAt: SENT_BEGUN_AT,
+  },
+  {
+    id: '5eed000c-0000-4000-8000-000000000003',
+    applicationId: ELENA_SENT,
+    kind: 'submitted',
+    fromStatus: 'draft',
+    toStatus: 'submitted',
+    actorPerson: ELENA,
+    createdAt: SENT_AT,
+  },
+];
+
+/**
+ * The message `application.received` that sending queued for Elena, already delivered: a row at a final
+ * state holds no subject and no body (0010_email.sql), and the address is hers, of class C2. The provider's
+ * id is invented.
+ */
+export const SEED_EMAILS: readonly SeedEmail[] = [
+  {
+    id: '5eed000d-0000-4000-8000-000000000001',
+    priority: 0,
+    kind: 'application.received',
+    state: 'sent',
+    recipient: 'elena.example@example.org',
+    locale: 'ro',
+    queuedByPerson: ELENA,
+    attempts: 1,
+    nextAttemptAt: SENT_AT,
+    providerId: 'seed-application-received-0001',
+    createdAt: SENT_AT,
+    sentAt: MAILED_AT,
+  },
+];
+
 export const SEED_DATA: SeedData = {
   people: SEED_PEOPLE,
   seasons: SEED_SEASONS,
@@ -436,4 +785,10 @@ export const SEED_DATA: SeedData = {
   resourceSeasons: SEED_RESOURCE_SEASONS,
   resourceItems: SEED_RESOURCE_ITEMS,
   contactRoutes: SEED_CONTACT_ROUTES,
+  applicantRoles: SEED_APPLICANT_ROLES,
+  formDefinitions: SEED_FORM_DEFINITIONS,
+  applications: SEED_APPLICATIONS,
+  consents: SEED_CONSENTS,
+  applicationEvents: SEED_APPLICATION_EVENTS,
+  emails: SEED_EMAILS,
 };

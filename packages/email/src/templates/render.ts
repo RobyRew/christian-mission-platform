@@ -16,7 +16,7 @@ import { type Locale } from '@platform/i18n';
 
 import { EmailError } from '../errors.ts';
 import { parseQueuedMessage, type QueuedMessage } from '../message.ts';
-import { enqueue } from '../outbox.ts';
+import { enqueue, isAddressSecret } from '../outbox.ts';
 import type { TemplateSettings } from '../settings.ts';
 import {
   type TemplateEntry,
@@ -37,6 +37,12 @@ import {
 } from './store.ts';
 
 export type { TemplateSettings };
+
+/**
+ * The settings of a sender, with `MAIL_ADDRESS_SECRET` (32 bytes) when it may queue a message to a C3
+ * address (docs/slices/P1-12.md, decision 21). Without it such a key is refused.
+ */
+export type SendSettings = TemplateSettings & { addressSecret?: Uint8Array | undefined };
 
 export interface TemplateCall<K extends TemplateKey> {
   key: K;
@@ -213,16 +219,20 @@ function render({
 
 /**
  * The message of a call, ready for `enqueue`. A key whose entry goes to a C3 address is refused with
- * `EmailError('invalid', 'recipient')` before anything is read (decision 27). Then the values and the
- * action are checked, the overrides of an editable key are read on `client`, and the message is rendered.
+ * `EmailError('invalid', 'recipient')` before anything is read (decision 27) unless `settings` carries
+ * the secret for addresses (docs/slices/P1-12.md, decision 21), with which `enqueue` writes the row's key.
+ * Then the values and the action are checked, the overrides of an editable key are read on `client`, and
+ * the message is rendered.
  */
 export async function prepareMessage<K extends TemplateKey>(
   client: Queryable,
   call: TemplateCall<K>,
-  settings: TemplateSettings,
+  settings: SendSettings,
 ): Promise<QueuedMessage> {
   const entry = TEMPLATES[call.key];
-  if (entry.recipient === 'C3') throw new EmailError('invalid', 'recipient');
+  if (entry.recipient === 'C3' && !isAddressSecret(settings.addressSecret)) {
+    throw new EmailError('invalid', 'recipient');
+  }
   const values = checkValues(entry, call.values);
   const action = checkAction(entry, call.action);
 
@@ -251,15 +261,16 @@ export async function prepareMessage<K extends TemplateKey>(
 /**
  * Prepares the message and writes it into the outbox on `client`, returning the outbox id. It begins no
  * transaction: the row records the caller's context and is undone with the caller's transaction. A
- * refusal throws before the row is written.
+ * refusal throws before the row is written. The secret for addresses, when `settings` carries it, goes to
+ * `enqueue`, which writes a message to a C3 address with its key.
  */
 export async function sendTemplate<K extends TemplateKey>(
   client: Queryable,
   call: TemplateCall<K>,
-  settings: TemplateSettings,
+  settings: SendSettings,
 ): Promise<string> {
   const message = await prepareMessage(client, call, settings);
-  return enqueue(client, message);
+  return enqueue(client, message, { addressSecret: settings.addressSecret });
 }
 
 /** The address a rendered default is written to; `.invalid` is a name no mail ever reaches (RFC 2606). */

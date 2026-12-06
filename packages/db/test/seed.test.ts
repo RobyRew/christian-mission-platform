@@ -1,9 +1,16 @@
+import { textRef } from '@platform/apply/consents';
 import { isRoleKey, ROLES } from '@platform/core/access/catalogue';
+import { isLocale, translate } from '@platform/i18n';
 import { getTableColumns } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
 
 import {
+  application,
+  applicationEvent,
+  consent,
   contactRoute,
+  emailOutbox,
+  formDefinition,
   person,
   resource,
   resourceItem,
@@ -12,9 +19,16 @@ import {
   season,
 } from '../src/schema.ts';
 import {
+  SEED_APPLICANT_ROLES,
+  SEED_APPLICATION_EVENTS,
+  SEED_APPLICATIONS,
   SEED_ASSIGNMENTS,
+  SEED_CONSENTS,
   SEED_CONTACT_ROUTES,
+  SEED_CONTACTS,
   SEED_DATA,
+  SEED_EMAILS,
+  SEED_FORM_DEFINITIONS,
   SEED_PAGE_REVISIONS,
   SEED_PAGES,
   SEED_PEOPLE,
@@ -75,13 +89,21 @@ const allIds = (data: SeedData): string[] => [
   ...data.pages.map((row) => row.id),
   ...data.pageRevisions.map((row) => row.id),
   ...data.resources.map((row) => row.id),
+  ...data.applicantRoles.map((row) => row.id),
+  ...data.formDefinitions.map((row) => row.id),
+  ...data.applications.map((row) => row.id),
+  ...data.consents.map((row) => row.id),
+  ...data.applicationEvents.map((row) => row.id),
+  ...data.emails.map((row) => row.id),
 ];
 
 describe('the ids of the seed', () => {
   test('are UUIDs, each one once across every table', () => {
     const ids = allIds(SEED_DATA);
 
-    expect(ids).toHaveLength(8 + 2 + 4 + 8 + 8 + 5);
+    // The rows of P1-12 (decision 31): two applicant roles, the questions, two applications, four
+    // consents, three events and one message.
+    expect(ids).toHaveLength(8 + 2 + 4 + 8 + 8 + 5 + 2 + 1 + 2 + 4 + 3 + 1);
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
   });
@@ -90,7 +112,7 @@ describe('the ids of the seed', () => {
     expect(seedIds(SEED_DATA)).toEqual({
       person: SEED_PEOPLE.map((row) => row.id),
       season: SEED_SEASONS.map((row) => row.id),
-      role_assignment: SEED_ASSIGNMENTS.map((row) => row.id),
+      role_assignment: [...SEED_ASSIGNMENTS, ...SEED_APPLICANT_ROLES].map((row) => row.id),
       page: SEED_PAGES.map((row) => row.id),
       page_revision: SEED_PAGE_REVISIONS.map((row) => row.id),
       person_contact: SEED_PEOPLE.map((row) => row.id),
@@ -104,6 +126,11 @@ describe('the ids of the seed', () => {
       resource_season: [...new Set(SEED_RESOURCE_SEASONS.map((row) => row.resourceId))],
       resource_item: [...new Set(SEED_RESOURCE_ITEMS.map((row) => row.resourceId))],
       contact_route: ['director'],
+      form_definition: SEED_FORM_DEFINITIONS.map((row) => row.id),
+      application: SEED_APPLICATIONS.map((row) => row.id),
+      consent: SEED_CONSENTS.map((row) => row.id),
+      application_event: SEED_APPLICATION_EVENTS.map((row) => row.id),
+      email_outbox: SEED_EMAILS.map((row) => row.id),
     });
     expect(SEED_DATA.people).toBe(SEED_PEOPLE);
     expect(SEED_DATA.seasons).toBe(SEED_SEASONS);
@@ -114,6 +141,12 @@ describe('the ids of the seed', () => {
     expect(SEED_DATA.resourceSeasons).toBe(SEED_RESOURCE_SEASONS);
     expect(SEED_DATA.resourceItems).toBe(SEED_RESOURCE_ITEMS);
     expect(SEED_DATA.contactRoutes).toBe(SEED_CONTACT_ROUTES);
+    expect(SEED_DATA.applicantRoles).toBe(SEED_APPLICANT_ROLES);
+    expect(SEED_DATA.formDefinitions).toBe(SEED_FORM_DEFINITIONS);
+    expect(SEED_DATA.applications).toBe(SEED_APPLICATIONS);
+    expect(SEED_DATA.consents).toBe(SEED_CONSENTS);
+    expect(SEED_DATA.applicationEvents).toBe(SEED_APPLICATION_EVENTS);
+    expect(SEED_DATA.emails).toBe(SEED_EMAILS);
   });
 
   test('are listed in the order of the data for any data, and a table without rows has none', () => {
@@ -134,12 +167,18 @@ describe('the ids of the seed', () => {
       resourceSeasons: [],
       resourceItems: [{ ...first(SEED_RESOURCE_ITEMS) }],
       contactRoutes: [],
+      applicantRoles: [{ ...first(SEED_APPLICANT_ROLES) }],
+      formDefinitions: [],
+      applications: [],
+      consents: [],
+      applicationEvents: [],
+      emails: [],
     };
 
     expect(seedIds(data)).toEqual({
       person: [first(SEED_PEOPLE).id],
       season: [],
-      role_assignment: [],
+      role_assignment: [first(SEED_APPLICANT_ROLES).id],
       page: [],
       page_revision: [first(SEED_PAGE_REVISIONS).id],
       person_contact: [],
@@ -153,6 +192,11 @@ describe('the ids of the seed', () => {
       resource_season: [],
       resource_item: [first(SEED_RESOURCE_ITEMS).resourceId],
       contact_route: [],
+      form_definition: [],
+      application: [],
+      consent: [],
+      application_event: [],
+      email_outbox: [],
     });
   });
 });
@@ -435,5 +479,299 @@ describe('the route of the contact form the seed adds (docs/slices/P1-09.md, dec
     expect(route?.key).toMatch(/^[a-z][a-z0-9_]{0,39}$/);
     expect(isTranslation(route?.label, 60)).toBe(true);
     expect(isRoleKey(String(route?.addressedRole))).toBe(true);
+  });
+});
+
+describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () => {
+  const featured = first(SEED_SEASONS);
+  const form = first(SEED_FORM_DEFINITIONS);
+  const QUESTION_KEY = /^q[a-z0-9]{10}$/;
+  const TEXT_REF = /^(page:[a-z0-9-]{1,60}@[0-9a-f-]{36}|text:[A-Za-z0-9_.]{1,120}@[0-9a-f]{16})$/;
+  const STEPS = [
+    'about',
+    'contact',
+    'church',
+    'help',
+    'health',
+    'guardian',
+    'dependents',
+    'season',
+    'consents',
+    'review',
+  ];
+
+  function personOf(id: string): (typeof SEED_PEOPLE)[number] {
+    return first(SEED_PEOPLE.filter((row) => row.id === id));
+  }
+
+  function byStatus(status: string): (typeof SEED_APPLICATIONS)[number] {
+    return first(SEED_APPLICATIONS.filter((row) => row.status === status));
+  }
+
+  /** The questions of the seeded version, read as the form engine stores them. */
+  function questions(): { key: string; type: string; class: string; required: boolean }[] {
+    return form.schema.questions as {
+      key: string;
+      type: string;
+      class: string;
+      required: boolean;
+    }[];
+  }
+
+  test('a published version 1 of the featured season, by a person of the seed, with three questions', () => {
+    expect(SEED_FORM_DEFINITIONS).toHaveLength(1);
+    expect(form).toMatchObject({
+      seasonId: featured.id,
+      kind: 'application',
+      version: 1,
+      status: 'published',
+    });
+    const people = new Set(SEED_PEOPLE.map((row) => row.id));
+    expect(people.has(form.createdBy)).toBe(true);
+    expect(people.has(String(form.publishedBy))).toBe(true);
+    expect(form.publishedAt).toBeInstanceOf(Date);
+    // A short text, a single choice and a long text marked sensitive, each with a key of its own.
+    expect(questions().map((question) => [question.type, question.class])).toEqual([
+      ['short_text', 'C2'],
+      ['single_choice', 'C2'],
+      ['long_text', 'C3'],
+    ]);
+    const keys = questions().map((question) => question.key);
+    for (const key of keys) expect(key).toMatch(QUESTION_KEY);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(Buffer.byteLength(JSON.stringify(form.schema))).toBeLessThanOrEqual(262144);
+  });
+
+  test('two, by people of the seed named Example who hold no role, in the featured season, answering its version', () => {
+    expect(SEED_APPLICATIONS.map((row) => row.status)).toEqual(['draft', 'submitted']);
+    const staff = new Set(SEED_ASSIGNMENTS.map((row) => row.personId));
+    for (const row of SEED_APPLICATIONS) {
+      expect(personOf(row.personId).familyName).toBe('Example');
+      expect(staff.has(row.personId)).toBe(false);
+      expect(row.seasonId).toBe(featured.id);
+      expect(row.formDefinitionId).toBe(form.id);
+      expect(Buffer.byteLength(JSON.stringify(row.core))).toBeLessThanOrEqual(65536);
+      // What the database derives is left to it.
+      for (const derived of ['minor', 'returnee', 'country', 'regionId', 'withdrawnAt']) {
+        expect(row).not.toHaveProperty(derived);
+      }
+      // The core holds no group that is sealed, and the season's answers no answer of class C3.
+      for (const sealed of ['medical', 'pastor', 'guardian'])
+        expect(row.core).not.toHaveProperty(sealed);
+      const open = questions()
+        .filter((question) => question.class === 'C2')
+        .map((question) => question.key);
+      for (const key of Object.keys(row.extra ?? {})) expect(open).toContain(key);
+    }
+    expect(new Set(SEED_APPLICATIONS.map((row) => row.personId)).size).toBe(
+      SEED_APPLICATIONS.length,
+    );
+  });
+
+  test('the draft has reached the step church and is not sent', () => {
+    const draft = byStatus('draft');
+
+    expect(draft.step).toBe('church');
+    expect(draft.submittedAt ?? null).toBeNull();
+    expect(draft.idempotencyKey ?? null).toBeNull();
+    expect(Object.keys(draft.core ?? {}).sort()).toEqual([
+      'birthDate',
+      'city',
+      'country',
+      'familyName',
+      'givenName',
+      'languages',
+      'tshirtFit',
+      'tshirtSize',
+    ]);
+  });
+
+  test('the sent one carries its moment and its key, answers the required question, and its person holds the copy', () => {
+    const sent = byStatus('submitted');
+    const core = sent.core ?? {};
+    const owner = personOf(sent.personId);
+
+    expect(STEPS).toContain(sent.step);
+    expect(sent.submittedAt).toBeInstanceOf(Date);
+    expect(sent.idempotencyKey).toMatch(UUID);
+    expect(new Date(String(sent.createdAt)).getTime()).toBeLessThan(
+      new Date(String(sent.submittedAt)).getTime(),
+    );
+    for (const question of questions().filter((each) => each.required)) {
+      expect(sent.extra).toHaveProperty(question.key);
+    }
+    expect(core['hasDependents']).toBe(false);
+    expect(core['phone']).toMatch(/^\+[1-9][0-9]{7,14}$/);
+    // An adult on the season's first day.
+    const born = String(core['birthDate']);
+    expect(
+      `${String(Number(born.slice(0, 4)) + 18)}${born.slice(4)}` <= String(featured.startsOn),
+    ).toBe(true);
+    // The copy to the person (decision 26): the same names, day, country and city, and the region of the
+    // country.
+    expect(owner).toMatchObject({
+      givenName: core['givenName'],
+      familyName: core['familyName'],
+      birthDate: core['birthDate'],
+      country: core['country'],
+      city: core['city'],
+      tshirtSize: core['tshirtSize'],
+      tshirtFit: core['tshirtFit'],
+    });
+    const region = first(SEED_DATA.countryRegions.filter((row) => row.country === core['country']));
+    expect(owner.regionId).toBe(region.regionId);
+    const contact = first(SEED_CONTACTS.filter((row) => row.personId === owner.id));
+    expect(contact.phone).toBe(core['phone']);
+  });
+
+  test('each applicant holds the automatic Applicant role in the season, from nobody', () => {
+    expect(SEED_APPLICANT_ROLES.map((row) => row.personId).sort()).toEqual(
+      SEED_APPLICATIONS.map((row) => row.personId).sort(),
+    );
+    for (const row of SEED_APPLICANT_ROLES) {
+      expect(row).toMatchObject({
+        role: 'applicant',
+        scopeType: 'season',
+        seasonId: featured.id,
+        active: true,
+      });
+      expect(row.reason ?? null).toBeNull();
+      expect(row.grantedBy ?? null).toBeNull();
+      expect(isRoleKey(row.role)).toBe(true);
+      if (isRoleKey(row.role))
+        expect(ROLES[row.role].scopes as readonly string[]).toContain('season');
+    }
+  });
+
+  test('the sent one has a consent of each of the four kinds of the applicant, given by them to a text the check takes', () => {
+    const sent = byStatus('submitted');
+    const owner = personOf(sent.personId);
+    const revisions = new Map(SEED_PAGE_REVISIONS.map((row) => [row.id, row.pageId]));
+    const pages = new Map(SEED_PAGES.map((row) => [row.id, row.key]));
+
+    expect(SEED_CONSENTS.map((row) => row.kind)).toEqual([
+      'privacy',
+      'conduct',
+      'photo',
+      'newsletter',
+    ]);
+    for (const row of SEED_CONSENTS) {
+      expect(row.applicationId).toBe(sent.id);
+      expect(row.personId).toBe(sent.personId);
+      expect(row.givenBy).toBe('self');
+      expect(row.recordedBy ?? null).toBeNull();
+      expect(row.locale).toBe(owner.locale);
+      expect(row.textRef).toMatch(TEXT_REF);
+      const page = /^page:([a-z0-9-]+)@(.+)$/.exec(row.textRef);
+      // A page reference names a published revision of that page.
+      if (page !== null) expect(pages.get(String(revisions.get(String(page[2]))))).toBe(page[1]);
+    }
+    const given = Object.fromEntries(SEED_CONSENTS.map((row) => [row.kind, row.given]));
+    expect(given).toEqual({ privacy: true, conduct: true, photo: true, newsletter: false });
+    expect(SEED_CONSENTS.find((row) => row.kind === 'privacy')?.textRef).toMatch(/^page:privacy@/);
+    expect(SEED_CONSENTS.find((row) => row.kind === 'conduct')?.textRef).toMatch(/^page:rules@/);
+  });
+
+  test('the photo and newsletter consents name their texts in the applicant language, as a sending writes them (ruling 24)', () => {
+    const owner = personOf(byStatus('submitted').personId);
+    const locale = owner.locale;
+    if (locale === undefined || !isLocale(locale)) throw new Error('the applicant has no language');
+    const texts = { photo: 'consent.photo.text', newsletter: 'consent.newsletter.text' } as const;
+
+    for (const [kind, key] of Object.entries(texts)) {
+      const row = SEED_CONSENTS.find((candidate) => candidate.kind === kind);
+      expect(row?.textRef).toBe(textRef(key, translate(locale, key)));
+      expect(row?.textRef.startsWith(`text:${key}@`)).toBe(true);
+    }
+  });
+
+  test('the history: each was begun, the sent one was sent, and every event names its applicant', () => {
+    const draft = byStatus('draft');
+    const sent = byStatus('submitted');
+
+    expect(
+      SEED_APPLICATION_EVENTS.map((row) => [
+        row.applicationId,
+        row.kind,
+        row.fromStatus ?? null,
+        row.toStatus,
+      ]),
+    ).toEqual([
+      [draft.id, 'created', null, 'draft'],
+      [sent.id, 'created', null, 'draft'],
+      [sent.id, 'submitted', 'draft', 'submitted'],
+    ]);
+    const owners = new Map(SEED_APPLICATIONS.map((row) => [row.id, row.personId]));
+    for (const row of SEED_APPLICATION_EVENTS) {
+      expect(row.actorPerson).toBe(owners.get(row.applicationId));
+      expect(row.actorSystem ?? null).toBeNull();
+      expect(row.fields ?? []).toEqual([]);
+    }
+  });
+
+  test('the message application.received is at a final state, without content, to the verified address of the applicant', () => {
+    const sent = byStatus('submitted');
+    const contact = first(SEED_CONTACTS.filter((row) => row.personId === sent.personId));
+
+    expect(SEED_EMAILS).toHaveLength(1);
+    const [email] = SEED_EMAILS;
+    expect(email).toMatchObject({
+      kind: 'application.received',
+      state: 'sent',
+      priority: 0,
+      recipient: contact.email,
+      locale: personOf(sent.personId).locale,
+      queuedByPerson: sent.personId,
+    });
+    for (const content of ['subject', 'bodyText', 'bodyHtml', 'recipientKey']) {
+      expect(email).not.toHaveProperty(content);
+    }
+    expect(email?.recipientClass ?? 'C2').toBe('C2');
+    expect(email?.sentAt).toBeInstanceOf(Date);
+    expect(email?.providerId).toEqual(expect.any(String));
+    expect(String(email?.recipient)).toMatch(/@example\.org$/);
+  });
+
+  test('set no field that is not a column of their table', () => {
+    const tables = [
+      [SEED_FORM_DEFINITIONS, Object.keys(getTableColumns(formDefinition))],
+      [SEED_APPLICATIONS, Object.keys(getTableColumns(application))],
+      [SEED_CONSENTS, Object.keys(getTableColumns(consent))],
+      [SEED_APPLICATION_EVENTS, Object.keys(getTableColumns(applicationEvent))],
+      [SEED_EMAILS, Object.keys(getTableColumns(emailOutbox))],
+      [SEED_APPLICANT_ROLES, Object.keys(getTableColumns(roleAssignment))],
+    ] as const;
+    for (const [rows, columns] of tables) {
+      for (const row of rows) {
+        for (const key of Object.keys(row)) expect(columns).toContain(key);
+      }
+    }
+  });
+
+  test('hold no sealed row and no request to a guardian: the data has no list for either', () => {
+    expect(Object.keys(SEED_DATA).sort()).toEqual([
+      'applicantRoles',
+      'applicationEvents',
+      'applications',
+      'assignments',
+      'consents',
+      'contactRoutes',
+      'contacts',
+      'countryRegions',
+      'emails',
+      'formDefinitions',
+      'notificationPrefs',
+      'pageRevisions',
+      'pages',
+      'people',
+      'regions',
+      'resourceItems',
+      'resourceSeasons',
+      'resources',
+      'seasonContacts',
+      'seasonCosts',
+      'seasonStateTexts',
+      'seasons',
+    ]);
   });
 });

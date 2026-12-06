@@ -70,8 +70,43 @@ describe('normaliseText', () => {
     expect(normaliseText(`a${character}b`, true)).toEqual({ error: 'control_character' });
   });
 
+  test.each([
+    ['U+200E', '\u200e'],
+    ['U+200F', '\u200f'],
+    ['U+061C', '\u061c'],
+  ])('refuses the direction mark %s, one line or many', (_name, character) => {
+    expect(normaliseText(`a${character}b`, false)).toEqual({ error: 'control_character' });
+    expect(normaliseText(`a${character}b`, true)).toEqual({ error: 'control_character' });
+  });
+
+  test.each([
+    ['U+2028', '\u2028'],
+    ['U+2029', '\u2029'],
+  ])(
+    'refuses the separator %s in a one-line text and keeps it in a long one',
+    (_name, character) => {
+      expect(normaliseText(`a${character}b`, false)).toEqual({ error: 'control_character' });
+      expect(normaliseText(`a${character}b`, true)).toEqual({ text: `a${character}b` });
+    },
+  );
+
+  test('gives control_character for a one-line text holding a separator and markup', () => {
+    expect(normaliseText('<b>a\u2028b', false)).toEqual({ error: 'control_character' });
+  });
+
   test('accepts the characters next to those ranges', () => {
-    for (const character of ['\u00a0', '\u00a1', '\u2065', '\u206a', '\u2029', '\u202f']) {
+    for (const character of [
+      '\u00a0',
+      '\u00a1',
+      '\u2065',
+      '\u206a',
+      '\u202f',
+      '\u200d',
+      '\u2010',
+      '\u2027',
+      '\u061b',
+      '\u061d',
+    ]) {
       expect(normaliseText(`a${character}b`, false)).toEqual({ text: `a${character}b` });
     }
   });

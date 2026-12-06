@@ -344,4 +344,237 @@ export const es: Record<MessageKey, string> = {
   'proposal.thanks.text':
     'Tu propuesta ha llegado al equipo. La respuesta llegará por correo electrónico, en español.',
   'proposal.thanks.again': 'Proponer otro lugar',
+
+  // The application (docs/slices/P1-12.md, part 1): the steps, the fields' labels and purposes, the options,
+  // the messages of `FieldError`, the status words and the sentences of the two groups given.
+  'apply.step.about': 'Sobre ti',
+  'apply.step.contact': 'Datos de contacto',
+  'apply.step.church': 'Iglesia',
+  'apply.step.help': 'Cómo puedes ayudar',
+  'apply.step.health': 'Salud y emergencias',
+  'apply.step.guardian': 'Padre, madre o tutor',
+  'apply.step.dependents': 'Niños que viajan contigo',
+  'apply.step.season': 'Preguntas de esta temporada',
+  'apply.step.consents': 'Consentimientos',
+  'apply.step.review': 'Revisar y enviar',
+  'apply.field.email.label': 'Correo electrónico',
+  'apply.field.email.purpose':
+    'Te escribimos sobre tu solicitud a esta dirección, la misma con la que has iniciado sesión.',
+  'apply.field.givenName.label': 'Nombre',
+  'apply.field.givenName.purpose': 'Para que el equipo sepa quién eres y cómo llamarte.',
+  'apply.field.familyName.label': 'Apellidos',
+  'apply.field.familyName.purpose':
+    'Junto con tu nombre, te distingue de otras personas que se inscriben.',
+  'apply.field.birthDate.label': 'Fecha de nacimiento',
+  'apply.field.birthDate.purpose':
+    'Tu edad el primer día de la misión indica si un padre, una madre o un tutor debe dar su consentimiento.',
+  'apply.field.languages.label': 'Idiomas que hablas',
+  'apply.field.languages.purpose':
+    'Los equipos se forman para que cada uno pueda hablar con los niños y entre sí.',
+  'apply.field.otherLanguage.label': 'Otro idioma',
+  'apply.field.otherLanguage.purpose': 'Escribe el idioma que hablas y que no está en la lista.',
+  'apply.field.tshirtSize.label': 'Talla de camiseta',
+  'apply.field.tshirtSize.purpose': 'El equipo encarga las camisetas de la misión por tallas.',
+  'apply.field.tshirtFit.label': 'Corte de camiseta',
+  'apply.field.tshirtFit.purpose': 'Las camisetas tienen dos cortes; elige el que prefieras.',
+  'apply.field.phoneCountry.label': 'Prefijo del país',
+  'apply.field.phoneCountry.purpose':
+    'El país de tu número de teléfono, que da su prefijo internacional.',
+  'apply.field.phone.label': 'Número de teléfono',
+  'apply.field.phone.purpose':
+    'Para que el equipo pueda localizarte rápido antes de la misión y durante ella.',
+  'apply.field.country.label': 'País de residencia',
+  'apply.field.country.purpose':
+    'Fija tu región, de la que dependen tu contribución y tu coordinador regional.',
+  'apply.field.city.label': 'Localidad',
+  'apply.field.city.purpose': 'Ayuda al equipo a planificar el viaje a la misión.',
+  'apply.field.postalAddress.label': 'Dirección postal',
+  'apply.field.postalAddress.purpose':
+    'Opcional, para lo que el equipo tenga que enviarte por correo postal.',
+  'apply.field.church.label': 'Tu iglesia',
+  'apply.field.church.purpose': 'Al equipo le gusta saber a qué iglesia perteneces.',
+  'apply.field.pastor.name.label': 'Nombre de tu pastor',
+  'apply.field.pastor.name.purpose':
+    'El equipo lo guarda para saber quién dirige tu iglesia; no se usa para contactar con tu pastor. Se guarda cifrado.',
+  'apply.field.pastor.phoneCountry.label': 'Prefijo del país del teléfono de tu pastor',
+  'apply.field.pastor.phoneCountry.purpose':
+    'El país del número de teléfono de tu pastor, que da su prefijo internacional. Se guarda cifrado.',
+  'apply.field.pastor.phone.label': 'Número de teléfono de tu pastor',
+  'apply.field.pastor.phone.purpose':
+    'Indica un número de teléfono, un correo electrónico o los dos. Se guardan cifrados.',
+  'apply.field.pastor.email.label': 'Correo electrónico de tu pastor',
+  'apply.field.pastor.email.purpose':
+    'Indica un correo electrónico, un número de teléfono o los dos. Se guardan cifrados.',
+  'apply.field.service.label': 'Tu servicio en la iglesia o en la comunidad',
+  'apply.field.service.purpose': 'Muestra al equipo la experiencia que aportas.',
+  'apply.field.experienceChildren.label': 'Tu experiencia con niños',
+  'apply.field.experienceChildren.purpose':
+    'La misión trabaja con niños, así que el equipo necesita saber qué has hecho antes.',
+  'apply.field.earlierTrips.label': 'Viajes misioneros anteriores',
+  'apply.field.earlierTrips.purpose':
+    'Ayuda al equipo a colocarte donde tu experiencia sea más útil.',
+  'apply.field.helpDuring.label': 'Cómo te gustaría ayudar durante la misión',
+  'apply.field.helpDuring.purpose':
+    'El equipo usa lo que elijas para planificar las actividades de cada día.',
+  'apply.field.helpDuringOther.label': 'Otra forma de ayudar durante la misión',
+  'apply.field.helpDuringOther.purpose': 'Describe la forma de ayudar que no está en la lista.',
+  'apply.field.helpBefore.label': 'Cómo te gustaría ayudar antes de la misión',
+  'apply.field.helpBefore.purpose':
+    'Gran parte del trabajo se hace antes de salir; así el equipo sabe dónde puedes participar.',
+  'apply.field.helpBeforeOther.label': 'Otra forma de ayudar antes de la misión',
+  'apply.field.helpBeforeOther.purpose': 'Describe la forma de ayudar que no está en la lista.',
+  'apply.field.serveWith.label': 'Me gustaría servir con…',
+  'apply.field.serveWith.purpose':
+    'Opcional. El equipo tiene en cuenta tu deseo al formar los equipos; no obliga a nadie.',
+  'apply.field.preferredLocation.label': 'Lugar preferido',
+  'apply.field.preferredLocation.purpose':
+    'Opcional. El equipo tiene en cuenta tu deseo al asignarte un lugar; no obliga a nadie.',
+  'apply.field.medical.hasNeeds.label':
+    '¿Tienes necesidades médicas, alergias o una dieta especial?',
+  'apply.field.medical.hasNeeds.purpose':
+    'Para que el equipo pueda cuidarte durante la misión. Estas respuestas se guardan cifradas.',
+  'apply.field.medical.needs.label': 'Necesidades médicas',
+  'apply.field.medical.needs.purpose':
+    'Problemas de salud o medicamentos que el equipo debe conocer para cuidarte.',
+  'apply.field.medical.allergies.label': 'Alergias',
+  'apply.field.medical.allergies.purpose':
+    'Alergias a alimentos, medicamentos o cualquier otra cosa, para poder evitarlas.',
+  'apply.field.medical.diet.label': 'Dieta',
+  'apply.field.medical.diet.purpose':
+    'Lo que no puedes o no quieres comer, para planificar las comidas pensando en ti.',
+  'apply.field.emergency.name.label': 'Nombre del contacto de emergencia',
+  'apply.field.emergency.name.purpose':
+    'La persona a la que el equipo llama si te pasa algo durante la misión.',
+  'apply.field.emergency.relationship.label': 'Su relación contigo',
+  'apply.field.emergency.relationship.purpose':
+    'Dice al equipo a quién llama, por ejemplo a tu padre o tu madre, tu pareja o un amigo.',
+  'apply.field.emergency.phoneCountry.label': 'Prefijo del país del teléfono de emergencia',
+  'apply.field.emergency.phoneCountry.purpose':
+    'El país del número de teléfono del contacto de emergencia, que da su prefijo internacional.',
+  'apply.field.emergency.phone.label': 'Teléfono del contacto de emergencia',
+  'apply.field.emergency.phone.purpose':
+    'Un número en el que se le pueda localizar; tiene que ser distinto del tuyo.',
+  'apply.field.guardian.name.label': 'Nombre del padre, la madre o el tutor',
+  'apply.field.guardian.name.purpose':
+    'Tienes menos de 18 años el primer día de la misión, así que un padre, una madre o un tutor debe dar su consentimiento a tu solicitud. Sus datos se guardan cifrados.',
+  'apply.field.guardian.relationship.label': 'Su relación contigo',
+  'apply.field.guardian.relationship.purpose':
+    'Por ejemplo madre, padre o tutor legal. Dice al equipo quién da el consentimiento por ti. La relación se guarda cifrada.',
+  'apply.field.guardian.phoneCountry.label':
+    'Prefijo del país del teléfono de tu padre, madre o tutor',
+  'apply.field.guardian.phoneCountry.purpose':
+    'El país del número de teléfono de tu padre, madre o tutor, que da su prefijo internacional. Se guarda cifrado.',
+  'apply.field.guardian.phone.label': 'Teléfono del padre, la madre o el tutor',
+  'apply.field.guardian.phone.purpose':
+    'El equipo puede registrar su consentimiento por teléfono. Indica un número de teléfono, un correo electrónico o los dos. Se guardan cifrados.',
+  'apply.field.guardian.email.label': 'Correo electrónico del padre, la madre o el tutor',
+  'apply.field.guardian.email.purpose':
+    'Le enviamos a esta dirección un enlace para que pueda dar su consentimiento. La dirección se guarda cifrada.',
+  'apply.field.guardian.locale.label': 'Su idioma',
+  'apply.field.guardian.locale.purpose': 'El idioma del correo que le enviamos. Se guarda cifrado.',
+  'apply.field.hasDependents.label': '¿Viajan niños contigo?',
+  'apply.field.hasDependents.purpose':
+    'Los niños que viajan contigo cuentan en las cifras y los pedidos del equipo.',
+  'apply.field.dependent.name.label': 'Nombre del niño o la niña',
+  'apply.field.dependent.name.purpose': 'Para que el equipo sepa quién viaja contigo.',
+  'apply.field.dependent.age.label': 'Edad del niño o la niña',
+  'apply.field.dependent.age.purpose':
+    'Su edad el primer día de la misión, para que el equipo pueda planificar lo que necesita.',
+  'apply.field.dependent.tshirtSize.label': 'Talla de camiseta del niño o la niña',
+  'apply.field.dependent.tshirtSize.purpose':
+    'Los niños que viajan contigo también cuentan en el pedido de camisetas.',
+  'apply.field.consents.privacy.label': 'He leído el aviso de privacidad',
+  'apply.field.consents.privacy.purpose':
+    'Explica qué se hace con tus datos; tu solicitud solo se puede enviar después de leerlo.',
+  'apply.field.consents.conduct.label': 'He leído el código de conducta y lo cumpliré',
+  'apply.field.consents.conduct.purpose':
+    'Todas las personas que sirven en la misión aceptan las mismas normas.',
+  'apply.field.consents.photo.label': 'Fotografías y grabaciones',
+  'apply.field.consents.photo.purpose':
+    'Dice al equipo si se pueden publicar imágenes en las que apareces.',
+  'apply.field.consents.newsletter.label': 'Novedades por correo electrónico',
+  'apply.field.consents.newsletter.purpose': 'Opcional. No lo marques si no quieres recibirlas.',
+  'apply.option.helpDuring.teach_lessons': 'Enseñar lecciones bíblicas',
+  'apply.option.helpDuring.teach_verses': 'Enseñar versículos para memorizar',
+  'apply.option.helpDuring.crafts': 'Manualidades',
+  'apply.option.helpDuring.sports': 'Deportes',
+  'apply.option.helpDuring.games': 'Juegos',
+  'apply.option.helpDuring.songs': 'Canciones y música',
+  'apply.option.helpDuring.counsel_children': 'Aconsejar a los niños',
+  'apply.option.helpDuring.chapel': 'Tiempo de alabanza',
+  'apply.option.helpDuring.other': 'Otra cosa',
+  'apply.option.helpBefore.prayer': 'Orar por la misión',
+  'apply.option.helpBefore.games': 'Preparar juegos',
+  'apply.option.helpBefore.skits': 'Preparar pequeñas obras de teatro',
+  'apply.option.helpBefore.training_others': 'Formar a otros voluntarios',
+  'apply.option.helpBefore.fundraising': 'Recaudar fondos',
+  'apply.option.helpBefore.donations': 'Reunir donativos',
+  'apply.option.helpBefore.other': 'Otra cosa',
+  'apply.option.tshirtSizes.xs': 'Talla XS',
+  'apply.option.tshirtSizes.s': 'Talla S',
+  'apply.option.tshirtSizes.m': 'Talla M',
+  'apply.option.tshirtSizes.l': 'Talla L',
+  'apply.option.tshirtSizes.xl': 'Talla XL',
+  'apply.option.tshirtSizes.xxl': 'Talla XXL',
+  'apply.option.tshirtSizes.xxxl': 'Talla XXXL',
+  'apply.option.tshirtFits.fitted': 'Corte entallado',
+  'apply.option.tshirtFits.straight': 'Corte recto',
+  'apply.option.childSizes.2-4': '2–4 años',
+  'apply.option.childSizes.5-6': '5–6 años',
+  'apply.option.childSizes.7-8': '7–8 años',
+  'apply.option.childSizes.9-11': '9–11 años',
+  'apply.option.childSizes.12-14': '12–14 años',
+  'apply.option.languages.ro': 'Rumano',
+  'apply.option.languages.en': 'Inglés',
+  'apply.option.languages.es': 'Español',
+  'apply.option.languages.ru': 'Ruso',
+  'apply.option.languages.uk': 'Ucraniano',
+  'apply.option.languages.fr': 'Francés',
+  'apply.option.languages.de': 'Alemán',
+  'apply.option.languages.it': 'Italiano',
+  'apply.option.languages.hu': 'Húngaro',
+  'apply.option.languages.other': 'Otro idioma',
+  'apply.error.required': 'Rellena este campo.',
+  'apply.error.too_long': 'Usa menos caracteres.',
+  'apply.error.control_character':
+    'Quita los tabuladores y otros caracteres especiales o invisibles.',
+  'apply.error.markup': 'Pon un espacio después de cada signo < o quítalo.',
+  'apply.error.not_a_date': 'Escribe una fecha que exista, por ejemplo 2008-07-15.',
+  'apply.error.out_of_range': 'Usa un valor dentro del intervalo permitido.',
+  'apply.error.unknown_option': 'Elige una de las opciones que se muestran.',
+  'apply.error.too_few': 'Elige al menos una de las opciones.',
+  'apply.error.too_many': 'Elige menos opciones.',
+  'apply.error.not_a_phone':
+    'Escribe un número de teléfono del país elegido, solo con cifras y sin el prefijo internacional.',
+  'apply.error.not_an_email': 'Escribe la dirección de correo completa, sin espacios.',
+  'apply.error.same_phone': 'Indica un número distinto de tu propio número de teléfono.',
+  'apply.error.wrong_type': 'No se ha podido leer la respuesta. Rellena de nuevo el campo.',
+  'apply.error.unknown_field':
+    'El formulario ha cambiado. Vuelve a cargar la página e inténtalo de nuevo.',
+  'apply.status.draft': 'Borrador, sin enviar',
+  'apply.status.submitted': 'Enviada',
+  'apply.status.in_review': 'En revisión',
+  'apply.status.accepted': 'Aceptada',
+  'apply.status.waitlisted': 'En lista de espera',
+  'apply.status.declined': 'No aceptada esta vez',
+  'apply.status.withdrawn': 'Retirada',
+  'apply.given.pastor':
+    'Los datos de tu pastor se indicaron el {date}. No se vuelven a mostrar; escríbelos todos de nuevo solo si quieres sustituirlos.',
+  'apply.given.guardian':
+    'Los datos de tu padre, madre o tutor se indicaron el {date}. No se vuelven a mostrar; escríbelos todos de nuevo solo si quieres sustituirlos.',
+  'apply.given.on': 'Indicados el {date}',
+
+  // Drafts for the legal review (I-09; docs/slices/P1-12.md, decision 18 and Open 4), as in English.
+  'consent.photo.text':
+    'Acepto que las fotografías y grabaciones en las que aparezco, tomadas durante la misión, sean publicadas por la organización en su sitio web y en sus comunicaciones. Si retiro este consentimiento, la retirada se aplica a lo que se publique a partir de entonces.',
+  'consent.newsletter.text':
+    'Quiero recibir por correo electrónico novedades sobre las próximas temporadas y actividades. Cada mensaje incluye un enlace para darme de baja al instante.',
+  'consent.guardian_processing.text':
+    'Como padre, madre o tutor legal de la persona menor nombrada arriba, acepto que la organización trate sus datos personales para esta solicitud y para la misión, incluidos los datos sobre su salud, que se guardan cifrados.',
+  'consent.guardian_rules.text':
+    'He leído las normas de participación de la misión y acepto que la persona menor nombrada arriba participe conforme a ellas.',
+  'consent.guardian_photo.text':
+    'Acepto que las fotografías y grabaciones en las que aparece la persona menor nombrada arriba, tomadas durante la misión, sean publicadas por la organización en su sitio web y en sus comunicaciones.',
+  'consent.guardian_chat.text':
+    'Acepto que la persona menor nombrada arriba use el chat de la misión. Una conversación entre dos personas en la que una de ellas tiene menos de 18 años está supervisada, y la pantalla lo indica.',
 };

@@ -347,6 +347,239 @@ export const en = {
   'proposal.thanks.text':
     'Your proposal has reached the team. The answer will come by email, in English.',
   'proposal.thanks.again': 'Propose another location',
+
+  // The application (docs/slices/P1-12.md, part 1): the steps (decision 14), each field's label and the one
+  // sentence under it that says why it is asked (decision 8, 04 §4.1; the pastor's included, D-13), the
+  // options of the lists (decision 8a), one message for each code of `FieldError`, the status words, and the
+  // sentences that say the pastor's or the guardian's group was given and when (decision 7).
+  'apply.step.about': 'About you',
+  'apply.step.contact': 'Contact details',
+  'apply.step.church': 'Church',
+  'apply.step.help': 'How you can help',
+  'apply.step.health': 'Health and emergency',
+  'apply.step.guardian': 'Parent or guardian',
+  'apply.step.dependents': 'Children travelling with you',
+  'apply.step.season': 'Questions for this season',
+  'apply.step.consents': 'Consents',
+  'apply.step.review': 'Review and send',
+  'apply.field.email.label': 'Email address',
+  'apply.field.email.purpose':
+    'We write to you about your application at this address, the one you signed in with.',
+  'apply.field.givenName.label': 'Given name',
+  'apply.field.givenName.purpose': 'So the team knows who you are and what to call you.',
+  'apply.field.familyName.label': 'Family name',
+  'apply.field.familyName.purpose':
+    'With your given name, it tells you apart from other people who apply.',
+  'apply.field.birthDate.label': 'Date of birth',
+  'apply.field.birthDate.purpose':
+    'Your age on the first day of the mission decides whether a parent or guardian must consent.',
+  'apply.field.languages.label': 'Languages you speak',
+  'apply.field.languages.purpose':
+    'The teams are formed so that each one can talk with the children and with each other.',
+  'apply.field.otherLanguage.label': 'Other language',
+  'apply.field.otherLanguage.purpose': 'Name the language you speak that is not in the list.',
+  'apply.field.tshirtSize.label': 'T-shirt size',
+  'apply.field.tshirtSize.purpose': 'The team orders the mission T-shirts by size.',
+  'apply.field.tshirtFit.label': 'T-shirt cut',
+  'apply.field.tshirtFit.purpose': 'The T-shirts come in two cuts; choose the one you prefer.',
+  'apply.field.phoneCountry.label': 'Country code',
+  'apply.field.phoneCountry.purpose':
+    'The country of your phone number, which gives its calling code.',
+  'apply.field.phone.label': 'Phone number',
+  'apply.field.phone.purpose': 'So the team can reach you quickly before and during the mission.',
+  'apply.field.country.label': 'Country of residence',
+  'apply.field.country.purpose':
+    'It sets your region, which decides your contribution and your regional coordinator.',
+  'apply.field.city.label': 'Town or city',
+  'apply.field.city.purpose': 'It helps the team plan travel to the mission.',
+  'apply.field.postalAddress.label': 'Postal address',
+  'apply.field.postalAddress.purpose': 'Optional, for anything the team needs to send you by post.',
+  'apply.field.church.label': 'Your church',
+  'apply.field.church.purpose': 'The team likes to know which church you belong to.',
+  'apply.field.pastor.name.label': "Your pastor's name",
+  'apply.field.pastor.name.purpose':
+    'The team keeps it so it knows who leads your church; it is not used to contact your pastor. It is stored encrypted.',
+  'apply.field.pastor.phoneCountry.label': "Country code of your pastor's phone",
+  'apply.field.pastor.phoneCountry.purpose':
+    "The country of your pastor's phone number, which gives its calling code. It is stored encrypted.",
+  'apply.field.pastor.phone.label': "Your pastor's phone number",
+  'apply.field.pastor.phone.purpose':
+    'Give a phone number, an email address or both. They are stored encrypted.',
+  'apply.field.pastor.email.label': "Your pastor's email address",
+  'apply.field.pastor.email.purpose':
+    'Give an email address, a phone number or both. They are stored encrypted.',
+  'apply.field.service.label': 'Your service in church or in the community',
+  'apply.field.service.purpose': 'It shows the team the experience you bring.',
+  'apply.field.experienceChildren.label': 'Your experience with children',
+  'apply.field.experienceChildren.purpose':
+    'The mission works with children, so the team needs to know what you have done before.',
+  'apply.field.earlierTrips.label': 'Earlier mission trips',
+  'apply.field.earlierTrips.purpose':
+    'It helps the team place you where your experience is most useful.',
+  'apply.field.helpDuring.label': 'How you would like to help during the mission',
+  'apply.field.helpDuring.purpose':
+    'The team uses your choices to plan the activities of each day.',
+  'apply.field.helpDuringOther.label': 'Another way to help during the mission',
+  'apply.field.helpDuringOther.purpose': 'Describe the way to help that is not in the list.',
+  'apply.field.helpBefore.label': 'How you would like to help before the mission',
+  'apply.field.helpBefore.purpose':
+    'Much of the work happens before the team leaves; this tells the team where you can join in.',
+  'apply.field.helpBeforeOther.label': 'Another way to help before the mission',
+  'apply.field.helpBeforeOther.purpose': 'Describe the way to help that is not in the list.',
+  'apply.field.serveWith.label': 'I would like to serve with…',
+  'apply.field.serveWith.purpose':
+    'Optional. The team keeps your wish in mind when it forms the teams; it binds nobody.',
+  'apply.field.preferredLocation.label': 'Preferred location',
+  'apply.field.preferredLocation.purpose':
+    'Optional. The team keeps your wish in mind when it places you; it binds nobody.',
+  'apply.field.medical.hasNeeds.label': 'Do you have medical needs, allergies or a special diet?',
+  'apply.field.medical.hasNeeds.purpose':
+    'So the team can look after you during the mission. These answers are stored encrypted.',
+  'apply.field.medical.needs.label': 'Medical needs',
+  'apply.field.medical.needs.purpose':
+    'Conditions or medicines the team should know about to look after you.',
+  'apply.field.medical.allergies.label': 'Allergies',
+  'apply.field.medical.allergies.purpose':
+    'Allergies to food, medicines or anything else, so that they can be avoided.',
+  'apply.field.medical.diet.label': 'Diet',
+  'apply.field.medical.diet.purpose':
+    'What you cannot or do not eat, so that meals can be planned for you.',
+  'apply.field.emergency.name.label': "Emergency contact's name",
+  'apply.field.emergency.name.purpose':
+    'The person the team calls if something happens to you during the mission.',
+  'apply.field.emergency.relationship.label': 'Their relationship to you',
+  'apply.field.emergency.relationship.purpose':
+    'It tells the team who they are calling, for example a parent, a spouse or a friend.',
+  'apply.field.emergency.phoneCountry.label': "Country code of the emergency contact's phone",
+  'apply.field.emergency.phoneCountry.purpose':
+    "The country of the emergency contact's phone number, which gives its calling code.",
+  'apply.field.emergency.phone.label': "Emergency contact's phone number",
+  'apply.field.emergency.phone.purpose':
+    'A number where they can be reached; it must be different from your own.',
+  'apply.field.guardian.name.label': "Parent or guardian's name",
+  'apply.field.guardian.name.purpose':
+    'You are under 18 on the first day of the mission, so a parent or guardian must consent to your application. Their details are stored encrypted.',
+  'apply.field.guardian.relationship.label': 'Their relationship to you',
+  'apply.field.guardian.relationship.purpose':
+    'For example mother, father or legal guardian. It tells the team who consents for you. It is stored encrypted.',
+  'apply.field.guardian.phoneCountry.label': "Country code of your parent or guardian's phone",
+  'apply.field.guardian.phoneCountry.purpose':
+    "The country of your parent or guardian's phone number, which gives its calling code. It is stored encrypted.",
+  'apply.field.guardian.phone.label': "Parent or guardian's phone number",
+  'apply.field.guardian.phone.purpose':
+    'The team can record their consent by phone. Give a phone number, an email address or both. They are stored encrypted.',
+  'apply.field.guardian.email.label': "Parent or guardian's email address",
+  'apply.field.guardian.email.purpose':
+    'We send them a link to this address so that they can give their consent. It is stored encrypted.',
+  'apply.field.guardian.locale.label': 'Their language',
+  'apply.field.guardian.locale.purpose':
+    'The language of the email we send them. It is stored encrypted.',
+  'apply.field.hasDependents.label': 'Are children travelling with you?',
+  'apply.field.hasDependents.purpose':
+    "Children who travel with you count in the team's numbers and orders.",
+  'apply.field.dependent.name.label': "Child's name",
+  'apply.field.dependent.name.purpose': 'So the team knows who travels with you.',
+  'apply.field.dependent.age.label': "Child's age",
+  'apply.field.dependent.age.purpose':
+    'Their age on the first day of the mission, so the team can plan what they need.',
+  'apply.field.dependent.tshirtSize.label': "Child's T-shirt size",
+  'apply.field.dependent.tshirtSize.purpose':
+    'Children who travel with you are counted in the T-shirt order too.',
+  'apply.field.consents.privacy.label': 'I have read the privacy notice',
+  'apply.field.consents.privacy.purpose':
+    'It says what is done with your data; your application can be sent only once you have read it.',
+  'apply.field.consents.conduct.label': 'I have read the code of conduct and will follow it',
+  'apply.field.consents.conduct.purpose':
+    'Everyone who serves on the mission agrees to the same rules.',
+  'apply.field.consents.photo.label': 'Photographs and recordings',
+  'apply.field.consents.photo.purpose':
+    'It tells the team whether pictures in which you appear may be published.',
+  'apply.field.consents.newsletter.label': 'News by email',
+  'apply.field.consents.newsletter.purpose': 'Optional. Leave it unticked if you do not want it.',
+  'apply.option.helpDuring.teach_lessons': 'Teaching Bible lessons',
+  'apply.option.helpDuring.teach_verses': 'Teaching memory verses',
+  'apply.option.helpDuring.crafts': 'Crafts',
+  'apply.option.helpDuring.sports': 'Sports',
+  'apply.option.helpDuring.games': 'Games',
+  'apply.option.helpDuring.songs': 'Songs and music',
+  'apply.option.helpDuring.counsel_children': 'Counselling children',
+  'apply.option.helpDuring.chapel': 'Chapel and worship',
+  'apply.option.helpDuring.other': 'Something else',
+  'apply.option.helpBefore.prayer': 'Praying for the mission',
+  'apply.option.helpBefore.games': 'Preparing games',
+  'apply.option.helpBefore.skits': 'Preparing skits',
+  'apply.option.helpBefore.training_others': 'Training other volunteers',
+  'apply.option.helpBefore.fundraising': 'Raising funds',
+  'apply.option.helpBefore.donations': 'Collecting donations',
+  'apply.option.helpBefore.other': 'Something else',
+  'apply.option.tshirtSizes.xs': 'Size XS',
+  'apply.option.tshirtSizes.s': 'Size S',
+  'apply.option.tshirtSizes.m': 'Size M',
+  'apply.option.tshirtSizes.l': 'Size L',
+  'apply.option.tshirtSizes.xl': 'Size XL',
+  'apply.option.tshirtSizes.xxl': 'Size XXL',
+  'apply.option.tshirtSizes.xxxl': 'Size XXXL',
+  'apply.option.tshirtFits.fitted': 'Fitted cut',
+  'apply.option.tshirtFits.straight': 'Straight cut',
+  'apply.option.childSizes.2-4': '2–4 years',
+  'apply.option.childSizes.5-6': '5–6 years',
+  'apply.option.childSizes.7-8': '7–8 years',
+  'apply.option.childSizes.9-11': '9–11 years',
+  'apply.option.childSizes.12-14': '12–14 years',
+  'apply.option.languages.ro': 'Romanian',
+  'apply.option.languages.en': 'English',
+  'apply.option.languages.es': 'Spanish',
+  'apply.option.languages.ru': 'Russian',
+  'apply.option.languages.uk': 'Ukrainian',
+  'apply.option.languages.fr': 'French',
+  'apply.option.languages.de': 'German',
+  'apply.option.languages.it': 'Italian',
+  'apply.option.languages.hu': 'Hungarian',
+  'apply.option.languages.other': 'Another language',
+  'apply.error.required': 'Fill in this field.',
+  'apply.error.too_long': 'Use fewer characters.',
+  'apply.error.control_character': 'Remove tabs and other special or invisible characters.',
+  'apply.error.markup': 'Put a space after each < sign, or remove it.',
+  'apply.error.not_a_date': 'Enter a date that exists, for example 2008-07-15.',
+  'apply.error.out_of_range': 'Use a value within the allowed range.',
+  'apply.error.unknown_option': 'Choose one of the options shown.',
+  'apply.error.too_few': 'Choose at least one of the options.',
+  'apply.error.too_many': 'Choose fewer of the options.',
+  'apply.error.not_a_phone':
+    'Enter a phone number of the chosen country, using digits, without the calling code.',
+  'apply.error.not_an_email': 'Enter a whole email address, without spaces.',
+  'apply.error.same_phone': 'Give a number different from your own phone number.',
+  'apply.error.wrong_type': 'This answer could not be read. Fill in the field again.',
+  'apply.error.unknown_field': 'This form has changed. Reload the page and try again.',
+  'apply.status.draft': 'Draft, not sent',
+  'apply.status.submitted': 'Sent',
+  'apply.status.in_review': 'Being reviewed',
+  'apply.status.accepted': 'Accepted',
+  'apply.status.waitlisted': 'On the waiting list',
+  'apply.status.declined': 'Not accepted this time',
+  'apply.status.withdrawn': 'Withdrawn',
+  'apply.given.pastor':
+    "Your pastor's details were given on {date}. They are not shown again; type them all again only to replace them.",
+  'apply.given.guardian':
+    "Your parent or guardian's details were given on {date}. They are not shown again; type them all again only to replace them.",
+  'apply.given.on': 'Given on {date}',
+
+  // Drafts for the legal review (I-09; docs/slices/P1-12.md, decision 18 and Open 4): the words of the
+  // applicant's photograph and newsletter consents and of the guardian's four consents. Each promises only
+  // what the plan holds (04 §4.2 and §4.3, D-19, COM-04, CHT-05). A consent names its text by the hash of
+  // these words in the language shown, so a change of words is a new version.
+  'consent.photo.text':
+    'I agree that photographs and recordings in which I appear, taken during the mission, may be published by the organisation on its website and in its communications. If I withdraw this consent, the withdrawal applies to what is published from then on.',
+  'consent.newsletter.text':
+    'I would like to receive news of future seasons and events by email. Every message has a link to unsubscribe at once.',
+  'consent.guardian_processing.text':
+    'As the parent or legal guardian of the young person named above, I agree that the organisation may process their personal data for this application and for the mission, including details of their health, which are stored encrypted.',
+  'consent.guardian_rules.text':
+    'I have read the participation rules of the mission and agree that the young person named above takes part under them.',
+  'consent.guardian_photo.text':
+    'I agree that photographs and recordings in which the young person named above appears, taken during the mission, may be published by the organisation on its website and in its communications.',
+  'consent.guardian_chat.text':
+    "I agree that the young person named above may use the mission's chat. A conversation between two people in which one of them is under 18 is supervised, and the screen says so.",
 } as const;
 
 export type MessageKey = keyof typeof en;

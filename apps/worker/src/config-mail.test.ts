@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -162,6 +163,47 @@ describe('readMailConfig', () => {
     expect(readMailConfig({ ...MAIL, MAIL_SMTP_HOST: '::1' })?.smtp.host).toBe('::1');
     expect(readMailConfig({ ...MAIL, MAIL_SIGNIN_RESERVE: '0' })?.signinReserve).toBe(0);
   });
+
+  test('takes MAIL_ADDRESS_SECRET absent or empty: no secret, and the other settings read', () => {
+    const absent = readMailConfig(MAIL);
+    expect(absent).toBeDefined();
+    expect(absent).not.toHaveProperty('addressSecret');
+    const empty = readMailConfig({ ...MAIL, MAIL_ADDRESS_SECRET: '' });
+    expect(empty).toBeDefined();
+    expect(empty).not.toHaveProperty('addressSecret');
+  });
+
+  test('reads MAIL_ADDRESS_SECRET of 32 bytes in base64 into those bytes', () => {
+    const bytes = randomBytes(32);
+    const settings = readMailConfig({ ...MAIL, MAIL_ADDRESS_SECRET: bytes.toString('base64') });
+    expect(settings?.addressSecret).toBeInstanceOf(Uint8Array);
+    expect(Buffer.from(settings?.addressSecret ?? new Uint8Array()).equals(bytes)).toBe(true);
+  });
+
+  const SECRET = randomBytes(32);
+  const REFUSED_SECRETS: readonly [string, string][] = [
+    ['31 bytes', randomBytes(31).toString('base64')],
+    ['33 bytes', randomBytes(33).toString('base64')],
+    ['16 bytes', randomBytes(16).toString('base64')],
+    ['64 bytes', randomBytes(64).toString('base64')],
+    ['32 bytes in hex', SECRET.toString('hex')],
+    ['32 bytes in base64url without padding', SECRET.toString('base64url')],
+    ['32 bytes in base64 without its padding', SECRET.toString('base64').replace(/=+$/, '')],
+    ['32 bytes in base64 with a line break after it', `${SECRET.toString('base64')}\n`],
+    ['32 bytes in base64 with a space before it', ` ${SECRET.toString('base64')}`],
+    ['text that is not base64', `${SECRET.toString('base64').slice(0, 40)}!!!=`],
+  ];
+
+  test.each(REFUSED_SECRETS)(
+    'refuses MAIL_ADDRESS_SECRET of %s, naming it alone and never its value',
+    (_, value) => {
+      const error = failure(() => readMailConfig({ ...MAIL, MAIL_ADDRESS_SECRET: value }));
+      expect(error.settings).toEqual(['MAIL_ADDRESS_SECRET']);
+      const shown = [error.message, error.stack ?? '', JSON.stringify(error)].join('\n');
+      expect(shown).not.toContain(value.trim());
+      expect(shown).not.toContain(value.trim().slice(0, 16));
+    },
+  );
 
   test('names every setting at fault when several are', () => {
     expect(

@@ -6,6 +6,8 @@ import { describe, expect, test } from 'vitest';
 import { passwordOf } from '../src/address.ts';
 import { withContext } from '../src/context.ts';
 import {
+  SEED_APPLICANT_ROLES,
+  SEED_APPLICATIONS,
   SEED_ASSIGNMENTS,
   SEED_DATA,
   SEED_PAGE_REVISIONS,
@@ -18,14 +20,15 @@ import { environmentOf, seed, SeedError } from '../src/seed/seed.ts';
 import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
 
 // docs/slices/P0-03b.md, acceptance tests 10 to 19, and docs/slices/P1-04.md, acceptance test 28 (the
-// pages of the seed), with the pages of P1-07 and P1-09 and the tables of P1-08 and P1-09 the seed writes.
-// Each test works in a database of its own. The seed's resources are read in seed-resources.integration.test.ts.
+// pages of the seed), with the pages of P1-07 and P1-09, the tables of P1-08 and P1-09 the seed writes, and
+// the applications of P1-12 (decision 31). Each test works in a database of its own. The seed's resources are read in seed-resources.integration.test.ts.
 
 const LONG_TIMEOUT = 60_000;
 const COUNTS = {
   person: 8,
   season: 2,
-  role_assignment: 4,
+  // The four of A-09 and the automatic Applicant role of the two applicants.
+  role_assignment: 6,
   page: 8,
   page_revision: 8,
   person_contact: 8,
@@ -39,6 +42,11 @@ const COUNTS = {
   resource_season: 4,
   resource_item: 6,
   contact_route: 1,
+  form_definition: 1,
+  application: 2,
+  consent: 4,
+  application_event: 3,
+  email_outbox: 1,
 };
 const NONE = {
   person: 0,
@@ -57,6 +65,11 @@ const NONE = {
   resource_season: 0,
   resource_item: 0,
   contact_route: 0,
+  form_definition: 0,
+  application: 0,
+  consent: 0,
+  application_event: 0,
+  email_outbox: 0,
 };
 
 async function on<T>(url: string, work: (client: pg.Client) => Promise<T>): Promise<T> {
@@ -101,7 +114,12 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from resource_season) as resource_season,
               (select count(*) from resource_item) as resource_item,
               -- The two built-in routes are the migration's, in every database.
-              (select count(*) from contact_route where not built_in) as contact_route`,
+              (select count(*) from contact_route where not built_in) as contact_route,
+              (select count(*) from form_definition) as form_definition,
+              (select count(*) from application) as application,
+              (select count(*) from consent) as consent,
+              (select count(*) from application_event) as application_event,
+              (select count(*) from email_outbox) as email_outbox`,
     );
     const row = found.rows[0];
     return {
@@ -121,6 +139,11 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       resource_season: Number(row?.resource_season),
       resource_item: Number(row?.resource_item),
       contact_route: Number(row?.contact_route),
+      form_definition: Number(row?.form_definition),
+      application: Number(row?.application),
+      consent: Number(row?.consent),
+      application_event: Number(row?.application_event),
+      email_outbox: Number(row?.email_outbox),
     };
   });
 }
@@ -165,7 +188,7 @@ async function rowsOf(database: MigratedDatabase): Promise<Rows> {
   }));
 }
 
-/** Every column of the five tables, timestamps included, as text. */
+/** Every column of the tables the seed writes, timestamps included, as text. */
 async function everything(database: MigratedDatabase): Promise<string[]> {
   return on(database.urls.admin, async (client) => {
     const out: string[] = [];
@@ -186,6 +209,11 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'resource_season',
       'resource_item',
       'contact_route',
+      'form_definition',
+      'application',
+      'consent',
+      'application_event',
+      'email_outbox',
     ]) {
       const found = await client.query<{ row: string }>(
         // In the order of the whole row: the rows of a person have no id of their own.
@@ -234,7 +262,7 @@ const expectedSeasons = [...SEED_SEASONS]
     training_hour: orNull(row.trainingHour),
   }));
 
-const expectedAssignments = [...SEED_ASSIGNMENTS]
+const expectedAssignments = [...SEED_ASSIGNMENTS, ...SEED_APPLICANT_ROLES]
   .sort((a, b) => a.id.localeCompare(b.id))
   .map((row) => ({
     id: row.id,
@@ -391,7 +419,7 @@ describe('the seed of a database marked development', () => {
             'alter table role_assignment enable always trigger role_assignment_guard',
           );
         });
-        expect((await counts(database))['role_assignment']).toBe(3);
+        expect((await counts(database))['role_assignment']).toBe(COUNTS.role_assignment - 1);
 
         const result = await seed({ adminUrl: database.urls.admin });
 
@@ -978,6 +1006,12 @@ describe('a seed that fails', () => {
           resourceSeasons: [],
           resourceItems: [],
           contactRoutes: [],
+          applicantRoles: [],
+          formDefinitions: [],
+          applications: [],
+          consents: [],
+          applicationEvents: [],
+          emails: [],
         };
 
         const error = await failureOf(seed({ adminUrl: database.urls.admin, data }));
@@ -1026,6 +1060,12 @@ describe('a seed that fails', () => {
           resourceSeasons: [],
           resourceItems: [],
           contactRoutes: [],
+          applicantRoles: [],
+          formDefinitions: [],
+          applications: [],
+          consents: [],
+          applicationEvents: [],
+          emails: [],
         };
 
         const error = await failureOf(seed({ adminUrl: address, data }));
@@ -1129,6 +1169,253 @@ describe('the seeded rows under row security', () => {
           );
           expect(found.rows).toEqual([{ audit: '0', access: '0' }]);
         });
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () => {
+  function applicationOf(status: string): (typeof SEED_APPLICATIONS)[number] {
+    return first(SEED_APPLICATIONS.filter((row) => row.status === status));
+  }
+
+  test(
+    'are written past the guard with what the database derives, and the database adds no Applicant role of its own',
+    async () => {
+      await marked('development', async (database) => {
+        await seed({ adminUrl: database.urls.admin });
+
+        const found = await on(database.urls.admin, async (client) => ({
+          applications: (
+            await client.query<Record<string, unknown>>(
+              `select a.id, a.status, a.step, a.minor, a.returnee, a.country, r.key as region, a.version,
+                      a.submitted_at is not null as sent, a.idempotency_key is not null as keyed
+                 from application a left join region r on r.id = a.region_id
+                order by a.id`,
+            )
+          ).rows,
+          applicants: (
+            await client.query<{ id: string }>(
+              `select id from role_assignment where role = 'applicant' order by id`,
+            )
+          ).rows,
+          email: (
+            await client.query<Record<string, unknown>>(
+              `select kind, state, recipient, recipient_class, subject, body_text, body_html,
+                      sent_at is not null as sent
+                 from email_outbox`,
+            )
+          ).rows,
+          form: (
+            await client.query<{ status: string; questions: number }>(
+              `select status, jsonb_array_length(schema -> 'questions') as questions from form_definition`,
+            )
+          ).rows,
+        }));
+
+        const draft = applicationOf('draft');
+        const sent = applicationOf('submitted');
+        expect(found.applications).toEqual(
+          [
+            {
+              id: draft.id,
+              status: 'draft',
+              step: 'church',
+              minor: false,
+              returnee: false,
+              country: 'ES',
+              region: 'west',
+              version: 2,
+              sent: false,
+              keyed: false,
+            },
+            {
+              id: sent.id,
+              status: 'submitted',
+              step: 'review',
+              minor: false,
+              returnee: false,
+              country: 'MD',
+              region: 'east',
+              version: 9,
+              sent: true,
+              keyed: true,
+            },
+          ].sort((a, b) => a.id.localeCompare(b.id)),
+        );
+        expect(found.applicants.map((row) => row.id)).toEqual(
+          SEED_APPLICANT_ROLES.map((row) => row.id).sort(),
+        );
+        expect(found.email).toEqual([
+          {
+            kind: 'application.received',
+            state: 'sent',
+            recipient: 'elena.example@example.org',
+            recipient_class: 'C2',
+            subject: null,
+            body_text: null,
+            body_html: null,
+            sent: true,
+          },
+        ]);
+        expect(found.form).toEqual([{ status: 'published', questions: 3 }]);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'hold no sealed row, no request to a guardian, no dependent and no file',
+    async () => {
+      await marked('development', async (database) => {
+        await seed({ adminUrl: database.urls.admin });
+
+        const found = await on(database.urls.admin, (client) =>
+          client.query<Record<string, string>>(
+            `select (select count(*) from application_medical) as medical,
+                    (select count(*) from application_pastor) as pastor,
+                    (select count(*) from application_guardian) as guardian,
+                    (select count(*) from application_sensitive_answer) as sensitive,
+                    (select count(*) from guardian_consent_request) as requests,
+                    (select count(*) from dependent) as dependents,
+                    (select count(*) from document) as documents`,
+          ),
+        );
+
+        expect(found.rows).toEqual([
+          {
+            medical: '0',
+            pastor: '0',
+            guardian: '0',
+            sensitive: '0',
+            requests: '0',
+            dependents: '0',
+            documents: '0',
+          },
+        ]);
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'are read by each applicant in a context of their own as their own only, and by app_rw with no context as nothing',
+    async () => {
+      await marked('development', async (database) => {
+        await seed({ adminUrl: database.urls.admin });
+        const draft = applicationOf('draft');
+        const sent = applicationOf('submitted');
+
+        await on(database.urls.app, async (client) => {
+          const none = await client.query(
+            `select (select count(*) from application) as applications,
+                    (select count(*) from consent) as consents,
+                    (select count(*) from application_event) as events`,
+          );
+          expect(none.rows).toEqual([{ applications: '0', consents: '0', events: '0' }]);
+
+          for (const [own, consents, events] of [
+            [sent, 4, 2],
+            [draft, 0, 1],
+          ] as const) {
+            await withContext(
+              client,
+              {
+                actor: {
+                  person: own.personId,
+                  permissions: [],
+                  regions: [],
+                  seasons: [],
+                  teams: [],
+                },
+              },
+              async (inside) => {
+                const seen = await inside.query<{ id: string }>('select id from application');
+                const counted = await inside.query<{ consents: string; events: string }>(
+                  `select (select count(*) from consent) as consents,
+                          (select count(*) from application_event) as events`,
+                );
+                expect(seen.rows.map((row) => row.id)).toEqual([own.id]);
+                expect(counted.rows).toEqual([
+                  { consents: String(consents), events: String(events) },
+                ]);
+              },
+            );
+          }
+        });
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'with what the demo did later by people of the seed and by jobs, do not stop a second run, which writes nothing',
+    async () => {
+      await marked('development', async (database) => {
+        await seed({ adminUrl: database.urls.admin });
+        const sam = first(SEED_PEOPLE.filter((row) => row.givenName === 'Sam')).id;
+        await on(database.urls.admin, async (client) => {
+          // A draft of the next version of the season's questions, opened by its Coordinator.
+          await client.query(
+            `insert into form_definition (season_id, kind, version, schema, created_by)
+             values ($1, 'application', 2, '{"questions": []}', $2)`,
+            [first(SEED_SEASONS).id, sam],
+          );
+          // A dependent added to the draft by its applicant, and a message a job queued.
+          await client.query(
+            `insert into dependent (application_id, position, name, age, tshirt_size)
+             values ($1, 0, 'Pip Example', 7, '7-8')`,
+            [applicationOf('draft').id],
+          );
+          await client.query(
+            `insert into email_outbox (id, priority, kind, state, recipient, locale, queued_by_system,
+                                       subject, body_text, body_html)
+             values ($1, 1, 'digest', 'queued', 'sam@example.org', 'en', 'digest', 'Digest', 'x', 'x')`,
+            [randomUUID()],
+          );
+        });
+
+        const again = await seed({ adminUrl: database.urls.admin });
+
+        expect(again.inserted).toEqual(NONE);
+        expect(await counts(database)).toEqual({
+          ...COUNTS,
+          form_definition: COUNTS.form_definition + 1,
+          email_outbox: COUNTS.email_outbox + 1,
+        });
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'stop it when a person outside the seed has applied, before anything is written, naming no value',
+    async () => {
+      await marked('development', async (database) => {
+        await seed({ adminUrl: database.urls.admin });
+        const stranger = randomUUID();
+        await on(database.urls.admin, async (client) => {
+          await client.query(
+            `insert into person (id, given_name, family_name, source) values ($1, 'Zephyrine', 'Example', 'self')`,
+            [stranger],
+          );
+          await client.query(
+            `insert into application (season_id, person_id, form_definition_id, core)
+             values ($1, $2, $3, '{"city": "Elsewhere Example"}')`,
+            [first(SEED_SEASONS).id, stranger, applicationOf('draft').formDefinitionId],
+          );
+        });
+        const before = await everything(database);
+
+        const error = await failureOf(seed({ adminUrl: database.urls.admin }));
+
+        expect(error).toBeInstanceOf(SeedError);
+        // The person is found first: the seed looks at the people before their rows.
+        expect(error).toMatchObject({ code: 'foreign-rows', table: 'person' });
+        expect((error as SeedError).message).not.toContain('Zephyrine');
+        expect((error as SeedError).message).not.toContain('Elsewhere');
+        expect(await everything(database)).toEqual(before);
       });
     },
     LONG_TIMEOUT,

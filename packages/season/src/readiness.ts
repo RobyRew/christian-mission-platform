@@ -2,10 +2,10 @@
  * The readiness check (docs/slices/P1-01.md, decision 12): what stands in the way of a change of state, and
  * what is only worth saying. A check has a weight fixed in code. A blocking item refuses the change, for a
  * person and for the worker; a warning is listed, and the person may go on. Items name fields, pages,
- * blocks, regions, locales, variables and resources by key or id, never by text.
+ * blocks, regions, locales, variables, resources and questions by key or id, never by text.
  *
- * Each later slice adds its check to `READINESS_CHECKS` (P1-08 untagged resources, P1-14 and P2-08 templates
- * that resolve to nothing). Every function runs inside its caller's `withContext`.
+ * Each later slice adds its check to `READINESS_CHECKS` (P1-08 untagged resources, P1-12 a sensitive file
+ * question and an unpublished privacy page, P1-14 and P2-08 templates that resolve to nothing). Every function runs inside its caller's `withContext`.
  */
 import {
   type Block,
@@ -126,6 +126,29 @@ function missingDates(fields: readonly (readonly [string, DateProperty])[]): Fin
 async function formUnpublished(client: Queryable, season: Season): Promise<Found[]> {
   const current = await currentPublished(rowsClient(client), season.id, 'application');
   return current === null ? [{ code: 'form_unpublished' }] : [];
+}
+
+/**
+ * `form_sensitive_file` for each question of the current published application definition whose type is
+ * `file` and which is marked sensitive (class `C3`), named by its key, in the order of the questions
+ * (docs/slices/P1-12.md, decision 29). The files store holds no sealed bytes, so such a question could not
+ * be answered (decision 28). Nothing without a published definition: `form_unpublished` names that.
+ */
+async function formSensitiveFile(client: Queryable, season: Season): Promise<Found[]> {
+  const current = await currentPublished(rowsClient(client), season.id, 'application');
+  if (current === null) return [];
+  return current.definition.questions
+    .filter((question) => question.type === 'file' && question.class === 'C3')
+    .map((question) => ({ code: 'form_sensitive_file', question: question.key }));
+}
+
+/**
+ * `privacy_unpublished` when the page `privacy` has no published revision (docs/slices/P1-12.md, decision
+ * 29): a consent given at sending names the version of that page, and there would be none to name.
+ */
+async function privacyUnpublished(client: Queryable): Promise<Found[]> {
+  const revision = await currentRevision(rowsClient(client), 'privacy');
+  return revision === null ? [{ code: 'privacy_unpublished', page: 'privacy' }] : [];
 }
 
 /** `name_untranslated` for each of Romanian and Spanish the season's name lacks. */
@@ -416,6 +439,18 @@ export const READINESS_CHECKS: readonly ReadinessCheck[] = [
     'blocking',
     (target) => target === 'registration_open',
     formUnpublished,
+  ),
+  check(
+    'form_sensitive_file',
+    'blocking',
+    (target) => target === 'registration_open',
+    formSensitiveFile,
+  ),
+  check(
+    'privacy_unpublished',
+    'blocking',
+    (target) => target === 'registration_open',
+    privacyUnpublished,
   ),
   check('name_translations', 'warning', everyChange, nameUntranslated),
   check('state_words', 'warning', everyChange, wordsOfTarget),

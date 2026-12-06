@@ -68,9 +68,10 @@ export interface TemplateEntry {
    */
   sharedSubject: boolean;
   /**
-   * The class of the recipient's address (decision 27): `C3`, a guardian's, is refused by
-   * `prepareMessage`, `sendTemplate` and the outbox's `enqueue` (the review's ruling 6) until the outbox and the suppression list keep no such address in
-   * clear (P1-12).
+   * The class of the recipient's address (decision 27). `C3`, a guardian's: the outbox keeps a keyed digest
+   * of the address beside it and empties the address when the message reaches a final state, and a hard
+   * bounce of such a message adds nothing to the suppression list (docs/slices/P1-12.md, decision 21 and
+   * migration 0022).
    */
   recipient: 'C2' | 'C3';
 }

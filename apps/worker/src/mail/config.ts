@@ -2,6 +2,11 @@
  * The mail lane's settings (docs/slices/P0-08.md, decisions 13 to 16). The lane runs only when
  * `MAIL_SMTP_HOST` is set; then the sender, the organisation's name and the worker's database address are
  * required, and every setting out of form is named in one `SettingsError`, never with its value.
+ *
+ * `MAIL_ADDRESS_SECRET` (docs/slices/P1-12.md, decision 21) is the secret the keys of addresses are made
+ * under, the same as `app`'s: with it, the lane counts a C2 message's address with the messages to that
+ * address whose address the database emptied. Optional: a C3 row carries its own key, which the lane
+ * counts without it.
  */
 import { type Environment, SettingsError } from '@platform/core/settings';
 import type { SmtpOptions } from '@platform/email/mailer';
@@ -18,6 +23,8 @@ export interface MailSettings {
   signinReserve: number;
   /** The lane's sends a minute, spread as an even gap (decision 14). */
   ratePerMinute: number;
+  /** `MAIL_ADDRESS_SECRET`, 32 bytes, when set. Never written to a log line or an error. */
+  addressSecret?: Uint8Array;
 }
 
 /** The settings with the address of the database the lane reads the outbox from. */
@@ -26,6 +33,17 @@ export type MailConfig = MailSettings & { databaseUrl: string };
 const DEFAULT_PORT = 587;
 const DEFAULT_SIGNIN_RESERVE = 20;
 const DEFAULT_RATE_PER_MINUTE = 60;
+/** The bytes of `MAIL_ADDRESS_SECRET`: those of the HMAC's own output. */
+const ADDRESS_SECRET_BYTES = 32;
+
+/**
+ * Whether a value is 32 bytes in base64, in its one canonical spelling with its padding, as
+ * `openssl rand -base64 32` writes it.
+ */
+function isSecret(value: string): boolean {
+  const bytes = Buffer.from(value, 'base64');
+  return bytes.length === ADDRESS_SECRET_BYTES && bytes.toString('base64') === value;
+}
 
 /**
  * A whole number written in digits only, from `min` to `max`: `Number` alone would also take ` 5`, `5e0`
@@ -57,6 +75,10 @@ const SCHEMAS = {
   MAIL_DAILY_CAP: digits(7, 1, 1_000_000),
   MAIL_SIGNIN_RESERVE: digits(6, 0, 100_000),
   MAIL_RATE_PER_MINUTE: digits(3, 1, 600),
+  MAIL_ADDRESS_SECRET: z
+    .string()
+    .refine(isSecret)
+    .transform((value) => new Uint8Array(Buffer.from(value, 'base64'))),
 } as const;
 
 type Name = keyof typeof SCHEMAS;
@@ -72,7 +94,7 @@ function valueOf(env: Environment, name: string): string | undefined {
  * other mail setting is read. Otherwise throws a `SettingsError` naming every setting at fault: one out of
  * form, a required one that is absent (`MAIL_FROM`, `ORG_NAME`, `DATABASE_WORKER_URL`), the missing one of
  * `MAIL_SMTP_USER` and `MAIL_SMTP_PASSWORD`, and both `MAIL_SIGNIN_RESERVE` and `MAIL_DAILY_CAP` when the
- * reserve leaves nothing of the cap.
+ * reserve leaves nothing of the cap, and `MAIL_ADDRESS_SECRET` when it is not 32 bytes in base64.
  */
 export function readMailConfig(env: Environment): MailSettings | undefined {
   if (valueOf(env, 'MAIL_SMTP_HOST') === undefined) return undefined;
@@ -110,6 +132,7 @@ export function readMailConfig(env: Environment): MailSettings | undefined {
   const dailyCap = read('MAIL_DAILY_CAP', false);
   const signinReserve = read('MAIL_SIGNIN_RESERVE', false) ?? DEFAULT_SIGNIN_RESERVE;
   const ratePerMinute = read('MAIL_RATE_PER_MINUTE', false) ?? DEFAULT_RATE_PER_MINUTE;
+  const addressSecret = read('MAIL_ADDRESS_SECRET', false);
   // A reserve that takes the whole cap would leave the lane nothing to send, ever.
   if (dailyCap !== undefined && signinReserve >= dailyCap) {
     faults.add('MAIL_SIGNIN_RESERVE');
@@ -130,5 +153,6 @@ export function readMailConfig(env: Environment): MailSettings | undefined {
     dailyCap,
     signinReserve,
     ratePerMinute,
+    ...(addressSecret === undefined ? {} : { addressSecret }),
   };
 }

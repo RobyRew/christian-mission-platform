@@ -13,6 +13,12 @@
  * own loop: the next step begins 5 seconds after a step ends, or at once after a step that claimed a full
  * batch. Steps of one lane never overlap, whether the loop or a caller starts them.
  *
+ * A message to a C3 address (a guardian's; docs/slices/P1-12.md, decision 21) carries the key of its
+ * address, and the database empties its address at its final state. The limit per address counts the rows
+ * of the address or of its key: a C3 row's own key, or for a C2 row the key made with `MAIL_ADDRESS_SECRET`
+ * when the worker has it. A C3 recipient found on the suppression list is skipped and nothing is written
+ * to the list; a hard bounce of a C3 row marks it `bounced` and writes no address to the list.
+ *
  * No line it writes holds a recipient, a subject or a body: a message is its id, kind, priority and
  * attempts, and an error is its short form or its name and SQLSTATE.
  */
@@ -21,6 +27,7 @@ import { type Pool, type Queryable, withContext } from '@platform/db/context';
 import { applyMailEvent } from '@platform/email/events';
 import type { Mailer, SendResult } from '@platform/email/mailer';
 import {
+  addressKey,
   BATCH,
   budgetLeft,
   type ClaimedRow,
@@ -194,15 +201,30 @@ export function startLane(deps: LaneDeps): Lane {
   }
 
   /**
+   * The key the limit per address counts by beside the address: a C3 row's own, written with it; for a
+   * C2 row, the key of its address under `MAIL_ADDRESS_SECRET` when the worker has it, so that the
+   * messages to that address whose address is gone count too; else none.
+   */
+  function keyOf(row: ClaimedRow): Uint8Array | undefined {
+    if (row.recipientClass === 'C3') return row.recipientKey;
+    return config.addressSecret === undefined
+      ? undefined
+      : addressKey(config.addressSecret, row.recipient);
+  }
+
+  /**
    * The checks of the suppression list and of decision 12: the final state the row takes instead of a
-   * send, or `lost` when the row is no longer this step's (another lane claimed it after its lease).
+   * send, or `lost` when the row is no longer this step's (another lane claimed it after its lease). The
+   * suppression list is only read here.
    */
   async function refusal(row: ClaimedRow): Promise<'suppressed' | 'limited' | 'lost' | undefined> {
     const since = new Date(now().getTime() - DAY_MS);
     return withContext(pool, DELIVERY, async (client) => {
       let state: 'suppressed' | 'limited' | undefined;
       if (await isSuppressed(client, row.recipient)) state = 'suppressed';
-      else if ((await sentToRecipient(client, row.recipient, since)) >= RECIPIENT_DAILY_LIMIT) {
+      else if (
+        (await sentToRecipient(client, row.recipient, since, keyOf(row))) >= RECIPIENT_DAILY_LIMIT
+      ) {
         state = 'limited';
       }
       if (state === undefined) return undefined;
@@ -224,13 +246,16 @@ export function startLane(deps: LaneDeps): Lane {
     }
     if (result.outcome === 'bounce') {
       // The suppression first: a worker that stops between the two leaves a row that is `suppressed` at
-      // its next claim (decision 11).
-      await applyMailEvent(pool, {
-        kind: 'bounce',
-        bounce: 'hard',
-        address: row.recipient,
-        source: 'smtp',
-      });
+      // its next claim (decision 11). A C3 address never enters the list (P1-12, decision 21): its row is
+      // only marked `bounced`, and a worker that stops before that sends it again at its next claim.
+      if (row.recipientClass !== 'C3') {
+        await applyMailEvent(pool, {
+          kind: 'bounce',
+          bounce: 'hard',
+          address: row.recipient,
+          source: 'smtp',
+        });
+      }
       await withContext(pool, DELIVERY, (client) =>
         markFinal(client, row.id, 'bounced', result.error),
       );

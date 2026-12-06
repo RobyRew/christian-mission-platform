@@ -1,0 +1,33 @@
+{
+  "name": "@platform/apply",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./age": "./src/age.ts",
+    "./application": "./src/application.ts",
+    "./consents": "./src/consents.ts",
+    "./core": "./src/core.ts",
+    "./errors": "./src/errors.ts",
+    "./fields": "./src/fields.ts",
+    "./guardian": "./src/guardian.ts",
+    "./keys": "./src/keys.ts",
+    "./options": "./src/options.ts",
+    "./person": "./src/person.ts",
+    "./phone": "./src/phone.ts",
+    "./steps": "./src/steps.ts",
+    "./submit": "./src/submit.ts",
+    "./token": "./src/token.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@platform/core": "*",
+    "@platform/db": "*",
+    "@platform/email": "*",
+    "@platform/forms": "*",
+    "@platform/i18n": "*",
+    "zod": "^4.6.7"
+  }
+}

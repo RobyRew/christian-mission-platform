@@ -673,26 +673,42 @@ describe('the rights of app_rw', () => {
   });
 });
 
+// The worker reads page and page_revision since docs/slices/P1-12.md, ruling 15
+// (0024_application_review.sql): a season's readiness asks whether the privacy notice is published.
+const WORKER_READS: readonly string[] = ['page', 'page_revision'];
+
 describe('the rights of the other roles', () => {
   test.each<[Role, string]>(
     (['worker', 'web'] as const).flatMap((role) =>
-      TABLE_NAMES.map((table) => [role, table] as [Role, string]),
+      TABLE_NAMES.filter((table) => role !== 'worker' || !WORKER_READS.includes(table)).map(
+        (table) => [role, table] as [Role, string],
+      ),
     ),
   )('%s cannot select %s', async (role, table) => {
     const refused = await refusal(url(role), sql(`select * from ${table}`));
     expect(refused.code).toBe(INSUFFICIENT_PRIVILEGE);
   });
 
+  test.each(WORKER_READS)(
+    'worker may select %s and nothing more (P1-12, ruling 15)',
+    async (table) => {
+      await run(url('worker'), sql(`select * from ${table}`));
+      expect(await tableRights('worker_rw', table)).toEqual(['SELECT']);
+    },
+  );
+
   test.each<Role>(['worker', 'web'])('%s has no write right on the three tables', async (role) => {
     const name = role === 'worker' ? 'worker_rw' : 'web_ro';
     for (const table of TABLE_NAMES) {
-      expect(await tableRights(name, table)).toEqual([]);
+      expect(await tableRights(name, table)).toEqual(
+        role === 'worker' && WORKER_READS.includes(table) ? ['SELECT'] : [],
+      );
       const rights = await columnRights(name, table);
-      expect([
-        columnsWith(rights, 'select'),
-        columnsWith(rights, 'insert'),
-        columnsWith(rights, 'update'),
-      ]).toEqual([[], [], []]);
+      expect([columnsWith(rights, 'insert'), columnsWith(rights, 'update')]).toEqual([[], []]);
+      // A right to select the whole table reads as a right on each of its columns.
+      if (!(role === 'worker' && WORKER_READS.includes(table))) {
+        expect(columnsWith(rights, 'select')).toEqual([]);
+      }
     }
   });
 

@@ -33,6 +33,16 @@ beforeAll(async () => {
     if (row === undefined) throw new Error('no person');
     return row.id;
   });
+  // A published revision of the page `privacy`: without one, `privacy_unpublished` (docs/slices/P1-12.md,
+  // decision 29) holds every move into registration_open, and these tests are about the dates.
+  await withClient(database.urls.admin, async (client) => {
+    await client.query(`insert into page (key) values ('privacy') on conflict (key) do nothing`);
+    await client.query(
+      `insert into page_revision (page_id, number, status, blocks, created_by, published_at, published_by)
+       select id, 1, 'published', '[]'::jsonb, $1::uuid, now(), $1::uuid from page where key = 'privacy'`,
+      [person],
+    );
+  });
 }, LONG_TIMEOUT);
 
 afterAll(async () => {
