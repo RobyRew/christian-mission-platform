@@ -1,0 +1,493 @@
+# Deployment
+
+How the platform runs on a server: the stack, the settings a deployment gives, the first deploy step by
+step, later deploys, the seed, the checks after a deploy, memory, the content-delivery network and what
+production adds. The contract behind this document is [slices/P0-07.md](slices/P0-07.md); the reasons behind
+the choices are recorded there and as `P-nn` rows in [plan/09-decisions.md](plan/09-decisions.md).
+
+This document names no real host, domain or account. It speaks of:
+
+- **the public host**, where the public site (`web`) answers;
+- **the application's host**, a second host of one level beside it, where the application (`app`) answers;
+- **the preview host**, a third host of one level that the public site uses during the first deploy only,
+  before it takes the public host;
+- **the shared identity provider**, an identity provider that other applications of the same owner use too;
+- **the content-delivery network**, which proxies both hosts once the domain's zone is there;
+- **the registry**, where CI pushes the images;
+- **the owner**, the person who answers for the server and the deployment, and whose word some steps wait
+  for.
+
+Examples end in `example.org`, and the deployment's name in examples is `mission-platform-example`.
+
+## What a deployment is
+
+A deployment is one compose file, `infra/compose/server.yml`, run with the environment of that deployment.
+The server's platform-as-a-service holds the file and its environment (on staging, a compose application of
+its own, with the file given as raw text) and runs `docker compose` with them. The file names no host, no
+domain, no address and no secret: everything that differs between deployments is a variable, and the
+variables written `${NAME:?}` stop the file from starting without a value. `infra/compose/server.env.example`
+lists every variable with a value that holds no secret.
+
+### The stack
+
+| Service         | Kind                       | What it does                                                                                                                                                                                |
+| --------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db`            | lasting                    | PostgreSQL 19, from the same image digest as CI's PostgreSQL service. Its data is the volume `<deployment>-pg-data`. It is on the internal network only.                                    |
+| `bootstrap`     | one-shot, at every deploy  | Makes sure of the roles and their passwords, the database, the mark (`staging`, or none for production) and the removal of `PUBLIC`'s rights, under an advisory lock. Idempotent.           |
+| `migrate`       | one-shot, at every deploy  | Applies the migrations bundled in the `ops` image, then adds any missing data key of sensitive data when a master key is set.                                                               |
+| `web`           | lasting                    | The public site, on the public host. Reads the public file store read-only.                                                                                                                 |
+| `app`           | lasting                    | The application, on the application's host. Reads and writes both file stores.                                                                                                              |
+| `worker`        | lasting                    | The job queue and, from P0-08b, the mail lane. Reads and writes the private file store. Started again by the engine when it ends (P-126).                                                   |
+| `seed`          | one-shot, profile `seed`   | Writes the demo organisation of invented people. Run by hand, once, and after a reset; never a step of a deploy.                                                                            |
+| `verify`        | one-shot, profile `verify` | A read-only check of the roles, the mark and the migration ledger, one line per check, `ok` or `failed`.                                                                                    |
+| `idp-provision` | one-shot, profile `idp`    | Configures the identity provider through its Management API (P0-05). On the shared identity provider it runs with `IDP_INSTANCE=shared`, which writes no instance-wide field unless listed. |
+
+`web`, `app` and `worker` start only after `migrate` has ended with code 0, and `migrate` only after
+`bootstrap` has. Neither one-shot step has a health check: each learns that the database is ready by
+retrying its first connection every 2 seconds for at most 60 seconds. No service of the file has a health
+check and none publishes a port on the host. The reverse proxy (Traefik) reaches `web` and `app` on the
+existing network it reaches applications on (the edge network); everything else talks over the deployment's
+internal network, which has no way out. `idp-provision` is on the edge network alone, since the identity
+provider is reached from outside.
+
+Every service runs with `no-new-privileges`; every service built from this repository runs as the image's
+user `node` on a read-only root file system, with every capability dropped and an init process. The routes
+of `web` and `app` are labels of the file: on each host an HTTPS router with the server's ACME resolver, an
+HTTP router that redirects to HTTPS through the server's `redirect-to-https@file` middleware, a response
+header `X-Robots-Tag` from `PROXY_ROBOTS_TAG`, and a second router with a limit per address for the routes
+that take a form (`POST` on the public host) or a sign-in (`/auth/sign-in`, `/auth/callback` and `POST` on
+the application's host). The platform-as-a-service's own domain feature is not used.
+
+### The five images, by digest
+
+CI builds five images from `infra/docker/service.Dockerfile`, scans them, starts each as a deployment would
+and, on a push to `main`, pushes them to the registry and writes their digests into the run's summary:
+
+| Image           | Workspace            | Used by                                  |
+| --------------- | -------------------- | ---------------------------------------- |
+| `web`           | `apps/web`           | `web`                                    |
+| `app`           | `apps/app`           | `app`                                    |
+| `worker`        | `apps/worker`        | `worker`                                 |
+| `ops`           | `apps/ops`           | `bootstrap`, `migrate`, `seed`, `verify` |
+| `idp-provision` | `apps/idp-provision` | `idp-provision`                          |
+
+A deployment names each image as `ghcr.io/<repository>/<service>@sha256:<digest>`, never by a tag, in the
+variables `WEB_IMAGE`, `APP_IMAGE`, `WORKER_IMAGE`, `OPS_IMAGE` and `IDP_PROVISION_IMAGE`. All five images
+of one deployment come from the same commit. Images are never built on the server.
+
+The images create the two file stores' directories, `/var/lib/platform/files/private` and
+`/var/lib/platform/files/public`, owned by `node`, so that an empty named volume mounted there starts with
+that owner. The compose file sets `FILES_PRIVATE_DIR` and `FILES_PUBLIC_DIR` to those mount points itself;
+they are not settings of a deployment.
+
+### The one-shot services
+
+`ops` has four commands. Each exits 0 when done, 1 when it refused or failed, and 2 on a usage error or a
+setting it cannot use. An error names a setting or a kind and a code, never a value, an address, a password
+or a key.
+
+- `bootstrap --wait <seconds>` reads the superuser's address, the migrator's, the four service addresses,
+  `PLATFORM_DB_ENVIRONMENT` and `PLATFORM_DB_HOST` (set to `db` by the file). An address whose host is not
+  `PLATFORM_DB_HOST`, whose port differs from the superuser's, or whose database differs from the
+  migrator's is refused before anything is sent. With `staging` it writes the mark `staging`; with
+  `production` it writes no mark and refuses a database that already carries one, so a staging database is
+  never promoted to production. A role's password changed in the deployment's environment reaches the
+  cluster at the next deploy.
+- `migrate --keys --wait <seconds>` applies the migrations in the image's `dist/migrations`, then, with a
+  master key set, adds any missing data key. Without `C3_MASTER_KEY` it says `no master key: keys skipped`
+  and exits 0.
+- `seed` writes the demo organisation through the superuser's address for the platform's database, and
+  prints the counts it wrote. The seed writes only to a database marked `development`, `ci` or `staging`,
+  and stops when the database holds rows it did not write.
+- `verify` checks, as each role and with no value printed: the stored mark equals `PLATFORM_DB_ENVIRONMENT`
+  (or is absent for production); the ledger equals the bundled migrations; `web_ro` is refused `select` on
+  `person`; `app_rw` and `worker_rw` do not bypass row security and `backup_ro` does; no role of the
+  platform may connect to `postgres` or `template1`; `PUBLIC` cannot execute `lo_create`.
+
+On the server each is run from the directory where the platform-as-a-service keeps the compose file and its
+environment, with the deployment's project name, for example `docker compose --profile verify run --rm
+verify`.
+
+## The settings a deployment gives
+
+The variables of `infra/compose/server.env.example`, grouped as that file groups them. "Required" means the
+file is written `${NAME:?}` and stops without a value; the others are optional settings of the code, and an
+empty value is read as unset. Every secret is generated once, kept in the deployment's encrypted secret
+store outside any repository, and set in the deployment's environment; it is written nowhere else.
+Passwords are 32 random bytes as printable ASCII without spaces (P-47).
+
+### The deployment
+
+| Variable       | What it is for                                                                                      | Where its value comes from                                                                      |
+| -------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `DEPLOYMENT`   | Required. The name the volumes, the internal network and the proxy's routers and middlewares carry. | Chosen once per deployment; the server's backups and probes match on it, so it does not change. |
+| `EDGE_NETWORK` | Required. The existing network the reverse proxy reaches applications on.                           | The server: the network its reverse proxy is attached to.                                       |
+| `TLS_RESOLVER` | Required. The reverse proxy's ACME resolver that issues the hosts' certificates.                    | The server: the resolver's name in the reverse proxy's settings.                                |
+| `WEB_HOST`     | Required. The host of the public site.                                                              | The preview host during the first deploy, then the public host (runbook steps 8 and 13).        |
+| `APP_HOST`     | Required. The host of the application.                                                              | The application's host.                                                                         |
+
+### Images
+
+| Variable              | What it is for                             | Where its value comes from                                              |
+| --------------------- | ------------------------------------------ | ----------------------------------------------------------------------- |
+| `OPS_IMAGE`           | Required. The image of the one-shot steps. | The summary of the CI run of the commit to deploy: the digest of `ops`. |
+| `WEB_IMAGE`           | Required. The public site's image.         | The same run: the digest of `web`.                                      |
+| `APP_IMAGE`           | Required. The application's image.         | The same run: the digest of `app`.                                      |
+| `WORKER_IMAGE`        | Required. The worker's image.              | The same run: the digest of `worker`.                                   |
+| `IDP_PROVISION_IMAGE` | Required. The provisioning script's image. | The same run: the digest of `idp-provision`.                            |
+
+### The reverse proxy
+
+| Variable                  | What it is for                                                                                     | Where its value comes from                                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `PROXY_ROBOTS_TAG`        | The `X-Robots-Tag` header the proxy adds to every answer of both hosts.                            | `noindex, nofollow` on staging; empty in production, which removes the header.                                              |
+| `PROXY_FORMS_PER_MINUTE`  | Posts a minute per address on the public site's form routes. 10 when unset.                        | The abuse tests of the first deploy (acceptance 15 and 16 of the slice).                                                    |
+| `PROXY_FORMS_BURST`       | The burst of that limit. 5 when unset.                                                             | The same tests.                                                                                                             |
+| `PROXY_SIGNIN_PER_MINUTE` | Requests a minute per address on the application's sign-in routes and posts. 20 when unset.        | The same tests.                                                                                                             |
+| `PROXY_IP_DEPTH`          | Which entry of `X-Forwarded-For` the proxy's limits count. 0 when unset: the connection's address. | `0` while the hosts are not proxied by the content-delivery network, `1` once they are. The abuse tests decide both values. |
+
+### The database
+
+| Variable                  | What it is for                                                                      | Where its value comes from                                                         |
+| ------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `DB_SUPERUSER_PASSWORD`   | Required. The superuser's password, given to the database image at its first start. | Generated; the secret store. `DATABASE_ADMIN_URL` carries the same one.            |
+| `DATABASE_ADMIN_URL`      | Required. The superuser's address, read by `bootstrap`, `seed` and `verify`.        | Built from the superuser's password; host `db`, port 5432, database `postgres`.    |
+| `DATABASE_MIGRATOR_URL`   | Required. The address of `migrator`, the role that owns the schema.                 | Built from its generated password; host `db`, database `platform`.                 |
+| `DATABASE_WEB_URL`        | Required. The address of `web_ro`, as `web` connects.                               | The same, with its own generated password.                                         |
+| `DATABASE_APP_URL`        | Required. The address of `app_rw`, as `app` connects.                               | The same, with its own generated password.                                         |
+| `DATABASE_WORKER_URL`     | Required. The address of `worker_rw`, as the worker connects.                       | The same, with its own generated password.                                         |
+| `DATABASE_BACKUP_URL`     | Required. The address of `backup_ro`, which the server's nightly dump uses.         | The same, with its own generated password.                                         |
+| `PLATFORM_DB_ENVIRONMENT` | Required. The mark the bootstrap writes and `verify` expects.                       | `staging` on staging; `production` on the production server, which writes no mark. |
+
+Every address names the host `db`, the service's name on the internal network; the bootstrap refuses one
+that does not. `PLATFORM_DB_HOST` is written in the file as `db` and is not a setting of a deployment.
+
+### The keys of sensitive data
+
+| Variable           | What it is for                                                                                       | Where its value comes from                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `C3_MASTER_KEY`    | The master key that seals the data keys. Empty: `migrate` skips the keys. `app` reads it from P1-12. | Generated once; its only lasting copy is the secret store. A lost master key leaves every sealed row closed. |
+| `C3_MASTER_KEY_ID` | The id of that key.                                                                                  | Chosen with the key; the secret store.                                                                       |
+
+### Shared by the services
+
+| Variable     | What it is for                                                        | Where its value comes from             |
+| ------------ | --------------------------------------------------------------------- | -------------------------------------- |
+| `WEB_ORIGIN` | Required. The public site's origin.                                   | `https://` and the host in `WEB_HOST`. |
+| `APP_ORIGIN` | Required. The application's origin.                                   | `https://` and the application's host. |
+| `ORG_NAME`   | Required. The organisation's name, as the pages and messages show it. | The organisation.                      |
+| `LOG_LEVEL`  | The lowest level written to the log. `info` when unset.               | `info` on staging.                     |
+
+### `web`
+
+| Variable                  | What it is for                                                                                            | Where its value comes from                                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `TURNSTILE_SITE_KEY`      | The bot check's site key of the public site's forms. Both keys or neither.                                | The vendor's published test keys on staging, or keys of the deployment's own vendor account.                      |
+| `TURNSTILE_SECRET_KEY`    | The bot check's secret key.                                                                               | The same; a real secret key is kept in the secret store.                                                          |
+| `WEB_FORM_SECRET`         | The key the form token is signed with. Empty: the forms say they are not available.                       | Generated (32 random bytes in base64); the secret store.                                                          |
+| `WEB_TRUSTED_PROXIES`     | The proxies, as addresses and CIDR ranges separated by commas, whose `X-Forwarded-For` names the visitor. | The edge network's subnet from the first deploy; the content-delivery network's published ranges added in part 3. |
+| `WEB_ROBOTS`              | `index` lets search engines index the site; anything else hides it.                                       | Unset on staging; `index` in production.                                                                          |
+| `WEB_PREVIEW`             | `on` answers the preview pages.                                                                           | Empty on every deployment people visit.                                                                           |
+| `DONATE_PAYPAL_BUTTON_ID` | The hosted donate button. Empty: no donate action.                                                        | Empty on staging, so nobody gives real money to a staging page; the organisation's button in production.          |
+| `ANALYTICS_SCRIPT_URL`    | The statistics script. Both or neither with the next.                                                     | Empty on staging; the organisation's statistics service in production.                                            |
+| `ANALYTICS_WEBSITE_ID`    | The id the statistics service gave the site.                                                              | The same.                                                                                                         |
+
+### `app`
+
+`app` reads most of these from the slices that read them (P0-02c part 2, P1-12); until then they stay empty.
+
+| Variable                  | What it is for                                                                                                            | Where its value comes from                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `IDP_ENDPOINT`            | The identity provider's origin.                                                                                           | The shared identity provider's origin on staging; the deployment's own provider in production.         |
+| `CHAT_ORIGIN`             | The chat service's origin, which `app` shows in a frame. Empty: `app` frames nothing.                                     | Empty until the chat service is deployed.                                                              |
+| `MAIL_REPLY_TO`           | The organisation's mailbox for replies.                                                                                   | The organisation.                                                                                      |
+| `APP_TRUSTED_PROXIES`     | As `WEB_TRUSTED_PROXIES`, for `app`'s sign-in limit (P0-02c part 2).                                                      | The same values as `WEB_TRUSTED_PROXIES`.                                                              |
+| `APP_SIGNIN_ALLOWED_SUBS` | The identity provider's ids of the accounts the deployment admits, separated by commas. Unset: every account is admitted. | On staging, the ids of the invented test accounts and of the owner's own account; unset in production. |
+| `APP_SESSION_SECRET`      | The session's secret, at least 32 characters.                                                                             | Generated; the secret store.                                                                           |
+| `IDP_APP_ID`              | The application's id at the identity provider.                                                                            | The provisioning script's credentials file (runbook step 18).                                          |
+| `IDP_APP_SECRET`          | The application's secret.                                                                                                 | The same file; then the secret store.                                                                  |
+| `IDP_WEBHOOK_SIGNING_KEY` | The key the provider signs its webhook events with.                                                                       | The same file; then the secret store.                                                                  |
+| `IDP_READER_APP_ID`       | The application `app` reads an account's second factors through, another than the script's.                               | An application made at the identity provider for that reading (P0-02c part 2).                         |
+| `IDP_READER_APP_SECRET`   | Its secret.                                                                                                               | The same; the secret store.                                                                            |
+| `IDP_MANAGEMENT_ENDPOINT` | The Management API's origin when it differs from `IDP_ENDPOINT`. Empty: `IDP_ENDPOINT`.                                   | Empty unless the provider is reached at another address from the server.                               |
+| `APP_FORM_SECRET`         | The key `app`'s form tokens are signed with (P1-12).                                                                      | Generated; the secret store.                                                                           |
+| `RATE_COUNTER_SECRET`     | The key the counters of the database's rate limits are keyed with (P1-12).                                                | Generated; the secret store.                                                                           |
+
+`IDP_MANAGEMENT_RESOURCE`, listed under `idp-provision`, is read by `app` too.
+
+### `worker`
+
+| Variable             | What it is for                                                           | Where its value comes from |
+| -------------------- | ------------------------------------------------------------------------ | -------------------------- |
+| `QUEUE_POLL_SECONDS` | Seconds between looks at the job queue when no job is due. 5 when unset. | Unset.                     |
+
+`MAIL_SMTP_HOST` is not in the file: the worker runs without it, so its mail lane is off and the outbox keeps
+its rows `queued` until P0-08b.
+
+### `idp-provision`
+
+These settings carry empty defaults in the file, so that a deploy does not need the provisioning
+credentials; the script refuses a missing one itself when it runs. Two are required at every deploy all
+the same, because the file fills in the variables of every service, a profiled one included: the tool's
+image (`IDP_PROVISION_IMAGE`, with the other four) and `IDP_OUT_DIR`.
+
+| Variable                                                                                                                        | What it is for                                                                                                                                                       | Where its value comes from                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `IDP_INSTANCE`                                                                                                                  | `own` (the default): the provider is the deployment's own. `shared`: the script owns its application and webhook and writes an instance-wide field only when listed. | `shared` on the shared identity provider; `own` in production.                                                                                   |
+| `IDP_OUT_DIR`                                                                                                                   | Required. The server's directory the credentials file is written into, bound at `/out`.                                                                              | A directory of the server owned by uid 1000 (the image's user `node`), mode 700, made before the first run.                                      |
+| `IDP_MANAGEMENT_APP_ID`, `IDP_MANAGEMENT_APP_SECRET`                                                                            | The machine-to-machine application the script signs in as.                                                                                                           | Made by the owner in the provider's console (runbook step 17); the secret store.                                                                 |
+| `IDP_MANAGEMENT_RESOURCE`                                                                                                       | The Management API's resource indicator. Empty: the self-hosted provider's value.                                                                                    | Empty on a self-hosted provider.                                                                                                                 |
+| `IDP_LOGO_URL`, `IDP_PRIMARY_COLOR`, `IDP_HIDE_PROVIDER_MARK`                                                                   | The sign-in pages' logo, accent colour and the provider's mark.                                                                                                      | Optional and unused with `IDP_INSTANCE=shared`; the organisation's in production.                                                                |
+| `IDP_SMTP_HOST`, `IDP_SMTP_PORT`, `IDP_SMTP_SECURE`, `IDP_SMTP_USER`, `IDP_SMTP_PASSWORD`, `IDP_MAIL_FROM`, `IDP_MAIL_REPLY_TO` | The provider's email connector for its codes.                                                                                                                        | Optional and unused with `IDP_INSTANCE=shared`, where the shared provider keeps its own connector; the deployment's mail provider in production. |
+| `IDP_TURNSTILE_SITE_KEY`, `IDP_TURNSTILE_SECRET_KEY`                                                                            | The bot check of the sign-in pages.                                                                                                                                  | Optional and unused with `IDP_INSTANCE=shared`; the deployment's own keys in production.                                                         |
+
+The file writes `IDP_CREDENTIALS_FILE` itself, as `/out/idp-credentials`.
+
+## The first deploy
+
+The steps run in this order. A step marked **Waits for the owner's word** shows the owner what it will do
+and waits for his yes, each time; a yes for one step is not a yes for the next. Every step that makes or
+removes a DNS record, runs the identity provider's script for real, switches the public host, makes registry
+packages public or turns the deployer on is such a step. Each check is read before the next step begins.
+
+1. **Read the server's facts**, read-only; nothing is changed. Memory (`free -m`, `MemAvailable` and
+   `SUnreclaim` from `/proc/meminfo`, swap in use, `docker stats --no-stream`, seven days of the server's
+   memory history) and the disk free under Docker's data directory. Which application of the
+   platform-as-a-service holds the public host today, its image, status and data mounts, and whether an
+   automatic deploy restarts it. The platform-as-a-service's version and the fields its API takes for a raw
+   compose application. Whether the reverse proxy reads plain containers' labels on the edge network, the
+   resolver's name, that `redirect-to-https@file` exists, the edge network's subnet and the proxy's address
+   on it. The shared identity provider's image, its sign-in experience, connectors, bot check, webhooks and
+   applications, read with read-only calls, and its API description for the fields the script merges. DNS:
+   where the zone is, the public host's present records, whether the server has an IPv6 address. That the
+   intrusion blocking reads the proxy's access log, that the off-site backup repository has room, and the
+   minutes of the existing dumps. The server's open ports as seen from outside, the baseline of the port
+   check.
+2. **Release gate.** Every package the lockfile names can be fetched by anyone. _Check:_ `npm ci` from a
+   clean clone, and CI green on that commit. The image's build stage keeps its compiler while the session
+   helper is installed from its repository's tag; read the container file's comment when the helper's
+   source changes.
+3. **The commit to deploy** is pushed and its CI run is green. _Check:_ the run's summary holds five digests
+   and three memory figures.
+4. **Registry access. Waits for the owner's word.** Show the five packages of the repository at the
+   registry and the change that makes them public (the repository is public and the images hold no secret).
+   After the change, _check:_ the server pulls one image by digest without credentials.
+5. **Memory gate** (see [Memory](#memory)). When it is not met, show the owner the figures; the first
+   deploy waits.
+6. **Secrets.** In the deployment's encrypted secret store: the superuser's password, the five role
+   passwords, `C3_MASTER_KEY` and its id, `WEB_FORM_SECRET`, and later the session secret (P0-02c part 2)
+   and the counters' secret (P1-12). Each is 32 random bytes; nothing of them is written anywhere but the
+   deployment's environment.
+7. **DNS. Waits for the owner's word.** Show every record to be made, with its type, name, value and time
+   to live: the application's host and the preview host (A, and AAAA when the server has an IPv6 address),
+   neither proxied by the content-delivery network. After his yes, the records are made. _Check:_ each name
+   resolves to the server from two outside resolvers.
+8. **The compose application.** In the platform-as-a-service, a compose application named after
+   `DEPLOYMENT` in a project of its own, with `infra/compose/server.yml` of the commit as raw text; its
+   environment from the secret store and the deployment's values, with `WEB_HOST` set to the preview host;
+   `IDP_OUT_DIR` made on the server, owned by uid 1000, mode 700. _Check:_ the environment holds every
+   variable of `server.env.example`; nothing is deployed yet.
+9. **First deploy. Waits for the owner's word.** Show the commit, the five digests, the CI run and the memory
+   figures. After his yes, deploy. _Check:_ the logs of `bootstrap` and `migrate` show exit 0, the mark
+   `staging`, the count of migrations applied and the keys added or skipped; the running image ids equal the
+   digests; the four lasting services are up; `verify` prints only `ok`. _Check from outside:_ the outside
+   probes of [The checks after a deploy](#the-checks-after-a-deploy) on the preview host and the
+   application's host.
+10. **Seed.** `docker compose --profile seed run --rm seed` in the compose application's directory.
+    _Check:_ the counts of the first run (8 people, 1 season, 4 assignments, 2 pages); run again, 0 of each.
+11. **The server-side pieces**, kept in the server's own infrastructure repository: the site probe's entries
+    for both hosts (expecting `"service":"web"` and `"service":"app"`, never restarting the platform), the
+    container probe of the worker and the database, the nightly dump of the platform's database, the two
+    file volumes in the off-site backups, the weekly report's entry, and the deployer, switched off.
+    _Check:_ the site probe passes for the hosts that have a route; a backup snapshot is taken, the dump
+    file exists and `pg_restore --list` reads it, and the snapshot holds the two file volumes.
+12. **Pause the automatic deploy** of the site the public host shows today. _Check:_ the poller's log no
+    longer names it.
+13. **The switch. Waits for the owner's word.** Show the time, the steps and the undo. After his yes: record
+    the present application's domains, port, status and image in the operator's private notes; remove its
+    domain; stop it (not delete it); set `WEB_HOST` to the public host and deploy. _Check from outside:_ the
+    public host answers `/healthz` with `"service":"web"` over a valid certificate, `/` answers 200 with
+    `noindex`, and the HTTP address redirects to HTTPS. The gap between removing the old domain and the new
+    router is under a minute.
+14. **Remove the preview host. Waits for the owner's word.** Its route went with the change of `WEB_HOST`.
+    Show the record to be removed (it was in the list of step 7). After his yes, it is removed, with its
+    probe entry. _Check:_ the name no longer resolves.
+15. **Probe and report entries for the switch.** The previous site's probe entry and data-mount entry are
+    removed; the platform's stay. _Check:_ the next probe run and a preview of the weekly report show no
+    missing site and no missing mount.
+16. **Outside probes and abuse tests**: the checks of [The checks after a deploy](#the-checks-after-a-deploy)
+    from outside, the abuse tests and the restore drill.
+17. **Identity provider, dry run.** The owner makes, in the provider's console, a machine-to-machine
+    application with Management API access for the platform; its id and secret go into the secret store and
+    the environment. Then `docker compose --profile idp run --rm idp-provision --dry-run` with
+    `IDP_INSTANCE=shared`. **Waits for the owner's word:** show him the report, resource by resource and
+    field by field, each marked `owned` or `instance-wide`, with what each instance-wide field would change
+    for his other applications; he names the fields he approves. _Check:_ the run sent no write (the
+    provider's audit log or the script's count).
+18. **Identity provider, real run. Waits for the owner's word.** Show the run to be made, with exactly the
+    fields he approved in `--instance-wide <names>` and the owned resources it writes. After his yes, run.
+    _Check:_ exit 0; a second run reports every resource unchanged; the credentials file holds three values,
+    which go into the environment (`IDP_APP_ID`, `IDP_APP_SECRET`, `IDP_WEBHOOK_SIGNING_KEY`) and the secret
+    store, and the file is then deleted.
+19. **Sign-in opens** when the session of P0-02c part 2 is built and deployed, and not before: with the
+    invented test accounts and `APP_SIGNIN_ALLOWED_SUBS` set to their ids and the owner's own account's id.
+    Until this step the deployment is the public site, the worker and the application's health answer.
+20. **Switch the deployer on. Waits for the owner's word.** Show the change and what the deployer's dry run
+    would deploy. After his yes, apply. _Check:_ a commit that changes only documentation and passes CI is
+    deployed within 10 minutes and mailed.
+
+**Undo of the switch**, at any time after step 13: set `WEB_HOST` back to the preview host while its record
+exists, and afterwards to a placeholder host that has no record (no record is made for the undo), and
+deploy; give the previous site's application its domain again and start it; restore its automatic deploy;
+put its probe and mount entries back. The platform's database and volumes are untouched by the undo.
+
+## Later deploys
+
+Once the owner has approved the first deploy and the switching on of the deployer, a later staging deploy of
+a commit that passed its gates needs no further word. Production deploys always do.
+
+Later deploys are pulled by the server, not pushed by CI. A timer of the server (every 5 minutes) asks the
+public Actions API for the newest successful run of `ci.yml` on `main`, with `If-None-Match`; a run's
+success covers every job (`check`, `browser`, `images`, `compose`). For a newer commit it resolves the five
+images of that commit to digests at the registry without credentials, takes `infra/compose/server.yml` of
+that commit, takes a database dump, writes the file and the five image variables into the compose
+application through the platform-as-a-service's API on the loopback address, deploys, waits for a final
+status, compares the running containers' image ids with the digests, probes both hosts' `/healthz`, and mails
+the outcome. On a failed probe it deploys the previous file and digests again and mails that it did.
+
+It never deploys a commit older than the deployed one and never retries a commit that failed. By hand, its
+`--dry-run` prints what it would deploy, and `--commit <sha>` deploys one commit, which is how a rollback to
+an older commit is made. No secret of the server goes to GitHub.
+
+## The seed and a reset of staging
+
+The seed is run by hand, once after the first deploy and again after a reset; it is never a step of a
+deploy. It refuses a database that holds rows it did not write, and testers on staging write such rows, so
+as a step of every deploy it would stop every deploy after the first tester's row.
+
+```sh
+docker compose --profile seed run --rm seed
+```
+
+It prints the counts it wrote: 8 people, 1 season, 4 assignments and 2 pages on a fresh database, 0 of each
+on a second run.
+
+A reset gives staging a fresh database. It permanently deletes what testers wrote there, so it **waits for
+the owner's word**:
+
+1. Take a dump of the platform's database, as the nightly dump does.
+2. Stop the deployment, then remove its volumes `<deployment>-pg-data`, `<deployment>-files-private` and
+   `<deployment>-files-public`, so that no stored file outlives its row.
+3. Deploy the same commit again: `bootstrap` makes the roles, the database and the mark; `migrate` applies
+   every migration and adds the data keys under the same master key.
+4. Run the seed. _Check:_ its first-run counts, then `verify` prints only `ok`.
+
+## The checks after a deploy
+
+On the server, after every deploy:
+
+- **The one-shot steps.** `docker compose logs bootstrap migrate`: both ended with code 0; the log names the
+  mark, the count of migrations applied and the keys added or skipped. No line holds an address, a password
+  or a key.
+- **Digests and age.** For each service, the running container's image id
+  (`docker inspect --format '{{.Image}}' <container>`) equals the id of the image the deploy named
+  (`docker image inspect --format '{{.Id}}' <image@digest>`), and its start time is after the deploy began.
+  A deploy is read from these, not from the platform-as-a-service's status.
+- **The stack's shape.** `docker inspect` of the deployment's containers: `web`, `app` and `worker` run as a
+  user other than root, with a read-only root and the memory limits of the file; `db` is attached to the
+  internal network only; no container publishes a port; the restart policy is `unless-stopped`; no container
+  has a health check.
+- **The roles.** `docker compose --profile verify run --rm verify` prints one `ok` line per check and exits 0.
+- **The probes.** The server's site probe reads `/healthz` of both hosts through the reverse proxy and
+  expects `"service":"web"` and `"service":"app"` in the body; its container probe reads the worker's and the
+  database's state (running, not ended by the memory limit, restarts not growing).
+
+From a machine outside the server and outside the owner's private network:
+
+- Both hosts answer `/healthz` with their service's name over HTTPS with a valid certificate, and their HTTP
+  address answers a redirect to HTTPS.
+- Answers carry `Strict-Transport-Security`, `X-Content-Type-Options`, `Content-Security-Policy` and, on
+  staging, `X-Robots-Tag: noindex, nofollow`; `/robots.txt` of the public host disallows everything and a page
+  of the public site carries `noindex`.
+- A port scan of the server's address shows the same open ports as the baseline; a TCP connection to 5432 is
+  refused or dropped.
+
+The abuse tests, each with its positive control, are acceptance 14 to 18 of
+[slices/P0-07.md](slices/P0-07.md): the path form `//x/%2e%2e/`, the proxy's limits, forged forwarding
+headers, a foreign `Origin` and the intrusion blocking. The restore drill is acceptance 19: the night's dump,
+taken from the off-site snapshot, restored into a scratch database of a development machine after a local
+bootstrap.
+
+## Memory
+
+The limits fit a server of 2 GB that runs other services. Each Node heap is held under its container's
+limit by `NODE_OPTIONS`, which the file sets:
+
+| Service               | Limit   | Heap    | Notes                                                             |
+| --------------------- | ------- | ------- | ----------------------------------------------------------------- |
+| `db`                  | 192 MiB | —       | Shared buffers 32 MB, 40 connections.                             |
+| `web`                 | 160 MiB | 96 MiB  |                                                                   |
+| `app`                 | 192 MiB | 128 MiB |                                                                   |
+| `worker`              | 256 MiB | 128 MiB | The image library's memory is outside the heap; its cache is off. |
+| each one-shot service | 128 MiB | —       |                                                                   |
+
+The four lasting services may hold at most 800 MiB together; CI's compose check fails a file whose limits
+pass it. Idle use on the server was not measured when the limits were set.
+
+Before the first deploy:
+
+1. The idle memory of `web`, `app` and `worker` on the commit to deploy, from its CI run's summary.
+2. On the server, read-only: `free -m`, `MemAvailable` and `SUnreclaim` from `/proc/meminfo`, swap in use,
+   `docker stats --no-stream` of every container, and the peak of the server's memory history over the last
+   seven days.
+3. The gate: the first deploy goes ahead when the seven-day minimum of available memory, less twice the sum
+   of the three CI figures and less 64 MiB for PostgreSQL, stays above 300 MiB. When it is not met, the
+   figures are shown to the owner with what could be stopped, and the first deploy waits.
+4. After one hour and after 24 hours: `docker stats` of the four lasting services, `OOMKilled` and
+   `RestartCount` of each, swap in use against step 2, and `SUnreclaim` against the server's recorded
+   baseline.
+
+A worker ended by its limit is started again, and its job returns through its lease, then ends `dead` after
+its attempts. A very large image may need more than the worker's 256 MiB; P1-04, the first slice with an
+upload route, measures it.
+
+## Behind a content-delivery network
+
+Until the domain's zone is at the content-delivery network, both hosts' records point at the server directly,
+`PROXY_IP_DEPTH` is `0`, and the trusted proxies are the edge network's subnet. Once the zone is live there:
+
+1. **Waits for the owner's word.** Show both records to be switched to proxied, and the zone's settings as
+   read (the origin's certificate mode, bot settings, cache rules). Nothing is changed before his yes.
+2. Set `WEB_TRUSTED_PROXIES` and `APP_TRUSTED_PROXIES` to the edge network's subnet plus the network's
+   published ranges, as the server's inventory lists them, and `PROXY_IP_DEPTH=1`. The network's rule leaves
+   exactly the visitor in `X-Forwarded-For`, and the reverse proxy keeps that header from the network's ranges
+   only; the platform reads the rightmost entry that lies in no trusted range.
+3. Proxy both records. A cache rule bypasses the cache for the application's host; the public site keeps the
+   network's default, which caches no HTML.
+4. The origin keeps its own certificates, which the network checks in its strict mode. Origin pulls carry
+   the network's client certificate; when the server requires that certificate, the platform's routers are
+   covered by the reverse proxy's default TLS option with no change to the compose file.
+5. Repeat the outside probes and abuse tests through the network. _Check also:_ direct connections to the
+   server's address with either host fail the handshake once the client certificate is required; the
+   proxy's limits count two outside addresses apart; the cache status of the application's host is never a
+   hit.
+6. When the network's ranges change, the trusted proxies change with the server's inventory.
+
+Behind the network, the server's intrusion blocking no longer bans visitors, whose connections come from the
+network's addresses; the network's own rules take that place.
+
+## What production adds
+
+Production runs the same compose file and the same images on the organisation's own server, with other
+settings. Nothing built for staging has to be undone. It adds:
+
+- The server's own infrastructure: the probes, the dumps and off-site backups kept as 30 daily and 12 monthly
+  copies, the deploy step (production deploys wait for the owner's word, so the deployer runs there with
+  `--commit` only), a restore drill on that server, and write-ahead-log archiving.
+- An identity provider of its own, provisioned with `IDP_INSTANCE=own`, with its own bot check keys, mark
+  setting and SMTP connector. No account, passkey or record of staging is carried over.
+- `APP_SIGNIN_ALLOWED_SUBS` unset, `PROXY_ROBOTS_TAG` empty, `WEB_ROBOTS=index`, the statistics settings and
+  the chat host set.
+- A database bootstrapped with `PLATFORM_DB_ENVIRONMENT=production`, which writes no mark, and its first
+  people and assignments written by an instance step, never by the seed.
+- The mail records and the cut-over of P1-17.

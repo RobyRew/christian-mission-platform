@@ -2,6 +2,7 @@
  * The provider's code emails on the platform's layout (docs/slices/P1-14.md, decision 14, acceptance tests
  * 13 and 14).
  */
+import assert from 'node:assert';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -78,25 +79,25 @@ describe('13. emailTemplates on the layout', () => {
   });
 
   test('13. the desired state carries the new contents', () => {
-    const state = desiredState(
-      loadSettings({
-        IDP_ENDPOINT: 'https://auth.example.org',
-        IDP_MANAGEMENT_APP_ID: 'management-app',
-        IDP_MANAGEMENT_APP_SECRET: 'management-secret',
-        APP_ORIGIN: 'https://app.example.org',
-        WEB_ORIGIN: 'https://example.org',
-        ORG_NAME: ORGANISATION,
-        IDP_PRIMARY_COLOR: '#d9541e',
-        IDP_SMTP_HOST: 'smtp.example.org',
-        IDP_SMTP_PORT: '465',
-        IDP_SMTP_SECURE: 'true',
-        IDP_SMTP_USER: 'mailer',
-        IDP_SMTP_PASSWORD: 'smtp-password',
-        IDP_MAIL_FROM: 'missions@example.org',
-        IDP_TURNSTILE_SITE_KEY: 'site-key',
-        IDP_TURNSTILE_SECRET_KEY: 'turnstile-secret',
-      }),
-    );
+    const settings = loadSettings({
+      IDP_ENDPOINT: 'https://auth.example.org',
+      IDP_MANAGEMENT_APP_ID: 'management-app',
+      IDP_MANAGEMENT_APP_SECRET: 'management-secret',
+      APP_ORIGIN: 'https://app.example.org',
+      WEB_ORIGIN: 'https://example.org',
+      ORG_NAME: ORGANISATION,
+      IDP_PRIMARY_COLOR: '#d9541e',
+      IDP_SMTP_HOST: 'smtp.example.org',
+      IDP_SMTP_PORT: '465',
+      IDP_SMTP_SECURE: 'true',
+      IDP_SMTP_USER: 'mailer',
+      IDP_SMTP_PASSWORD: 'smtp-password',
+      IDP_MAIL_FROM: 'missions@example.org',
+      IDP_TURNSTILE_SITE_KEY: 'site-key',
+      IDP_TURNSTILE_SECRET_KEY: 'turnstile-secret',
+    });
+    assert(settings.instance === 'own');
+    const state = desiredState(settings);
     expect(state.emailTemplates).toEqual(templates);
   });
 });

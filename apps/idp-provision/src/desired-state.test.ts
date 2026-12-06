@@ -1,3 +1,5 @@
+import assert from 'node:assert';
+
 import { describe, expect, test } from 'vitest';
 
 import { desiredState } from './desired-state.ts';
@@ -21,8 +23,11 @@ const env = {
   IDP_TURNSTILE_SECRET_KEY: 'turnstile-secret',
 };
 
-const state = (overrides: Record<string, string> = {}) =>
-  desiredState(loadSettings({ ...env, ...overrides }));
+const state = (overrides: Record<string, string> = {}) => {
+  const settings = loadSettings({ ...env, ...overrides });
+  assert(settings.instance === 'own');
+  return desiredState(settings);
+};
 
 describe('desiredState', () => {
   test('gives the connector the English templates as its fallback', () => {

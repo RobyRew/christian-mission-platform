@@ -60,6 +60,25 @@ describe('clientAddress for a trusted peer', () => {
   });
 });
 
+// A peer or an entry in the IPv4-mapped IPv6 spelling is the IPv4 address it maps, also for a set of
+// exact addresses, whose `has` knows one spelling only.
+describe('clientAddress and the IPv4-mapped spelling, with a set of exact addresses', () => {
+  test('a peer in the mapped spelling of a trusted address is trusted', () => {
+    expect(clientAddress('::ffff:10.0.0.1', '198.51.100.7', TRUSTED)).toBe('198.51.100.7');
+  });
+
+  test('an entry in the mapped spelling of a trusted address is read past', () => {
+    expect(clientAddress('10.0.0.1', '198.51.100.7, ::ffff:10.0.0.2', TRUSTED)).toBe(
+      '198.51.100.7',
+    );
+  });
+
+  test('the client entry is given in its one spelling', () => {
+    expect(clientAddress('10.0.0.1', '::ffff:198.51.100.7', TRUSTED)).toBe('198.51.100.7');
+    expect(clientAddress('10.0.0.1', '192.0.2.99, 2001:DB8::7', TRUSTED)).toBe('2001:db8::7');
+  });
+});
+
 describe('addressKey', () => {
   test('gives two IPv4 addresses different keys and one address the same key', () => {
     expect(addressKey('198.51.100.7')).not.toBe(addressKey('198.51.100.8'));

@@ -6,6 +6,7 @@
   "exports": {
     "./actor": "./src/actor.ts",
     "./address": "./src/address.ts",
+    "./bootstrap": "./src/bootstrap.ts",
     "./c3/core": "./src/c3/core.ts",
     "./c3/guardian": "./src/c3/guardian.ts",
     "./c3/helper": "./src/c3/helper.ts",

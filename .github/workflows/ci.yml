@@ -164,7 +164,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [web, app, worker]
+        # The three services, and the two one-shot tools a deployment runs (docs/slices/P0-07.md).
+        service: [web, app, worker, ops, idp-provision]
     env:
       SERVICE: ${{ matrix.service }}
     steps:
@@ -211,7 +212,32 @@ jobs:
       # with an init process. web and app are probed over HTTP from outside the container. The worker has no
       # HTTP listener and is checked by the line it logs once it has started. The settings are the ones
       # the public site and `app` cannot answer without, with invented values; a service reads its own.
+      # A one-shot tool is not started as a service: with no command, or with no setting, it says what
+      # it needs and ends with code 2. It runs as a user other than root, and the image of `ops` holds
+      # every migration beside its bundle.
+      - name: Run the tool's image and check it
+        if: ${{ matrix.service == 'ops' || matrix.service == 'idp-provision' }}
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          code=0
+          docker run --rm --init --read-only "$IMAGE" || code=$?
+          test "$code" = "2"
+          # Each value is taken on a line of its own: a command that fails inside a comparison would not
+          # stop the step, and its empty output would pass for an answer.
+          user="$(docker run --rm --read-only --entrypoint id "$IMAGE" -u)"
+          test -n "$user"
+          test "$user" != "0"
+          if [ "$SERVICE" = "ops" ]; then
+            held="$(docker run --rm --read-only --entrypoint sh "$IMAGE" -c 'ls /srv/dist/migrations | wc -l')"
+            held="$(echo "$held" | tr -d '[:space:]')"
+            wanted="$(ls packages/db/migrations/*.sql | wc -l | tr -d '[:space:]')"
+            test "$held" -gt 0
+            test "$held" = "$wanted"
+          fi
+
       - name: Start the image and check it
+        if: ${{ matrix.service == 'web' || matrix.service == 'app' || matrix.service == 'worker' }}
         env:
           IMAGE: ${{ steps.image.outputs.ref }}
         run: |
@@ -257,13 +283,26 @@ jobs:
             docker exec service test -d /srv/node_modules
             test -z "$(docker exec service ls -A /srv/node_modules)"
           fi
-          test "$(docker exec service id -u)" != "0"
+          # Each value is taken on a line of its own: a command that fails inside a comparison would not
+          # stop the step, and its empty output would pass for an answer.
+          user="$(docker exec service id -u)"
+          test -n "$user"
+          test "$user" != "0"
+          # The two file stores are there and belong to the service's user (decision 9 of P0-07).
+          private_owner="$(docker exec service stat -c '%U' /var/lib/platform/files/private)"
+          public_owner="$(docker exec service stat -c '%U' /var/lib/platform/files/public)"
+          test "$private_owner" = "node"
+          test "$public_owner" = "node"
+          # The idle memory of this image on this machine, for the deployment's memory gate.
+          memory="$(docker stats --no-stream --format '{{.MemUsage}}' service)"
+          test -n "$memory"
+          echo "idle memory of \`$SERVICE\`: $memory" >> "$GITHUB_STEP_SUMMARY"
           docker stop --time 10 service
           code="$(docker inspect --format '{{.State.ExitCode}}' service)"
           test "$code" = "0" || test "$code" = "143"
 
       - name: Show the container log when a step failed
-        if: ${{ failure() }}
+        if: ${{ failure() && (matrix.service == 'web' || matrix.service == 'app' || matrix.service == 'worker') }}
         run: docker logs service || true
 
       - name: Sign in to the registry
@@ -282,3 +321,38 @@ jobs:
           docker push "$IMAGE"
           digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
           echo "\`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # The compose file of a server (docs/slices/P0-07.md): rendered with the example environment, then
+  # read by the repository's check. Needs no secret and no image.
+  compose:
+    name: Compose file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # With the three profiles named: a render leaves out a service whose profile is not enabled, and
+      # the check must read every service of the file.
+      - name: Render the file with the example environment
+        run: |
+          docker compose --file infra/compose/server.yml --env-file infra/compose/server.env.example \
+            --profile seed --profile verify --profile idp config --format json > compose.json
+
+      - name: Refuse to render without a host
+        run: |
+          grep --invert-match '^WEB_HOST=' infra/compose/server.env.example > no-host.env
+          if docker compose --file infra/compose/server.yml --env-file no-host.env config > /dev/null 2>&1; then
+            echo "the file rendered without WEB_HOST" >&2
+            exit 1
+          fi
+
+      - name: Check the rendered file
+        run: node tools/compose/check.ts compose.json infra/compose/server.yml .github/workflows/ci.yml

@@ -1,0 +1,399 @@
+# The platform's stack on a server (docs/slices/P0-07.md): the database, the one-shot bootstrap and
+# migration that run before the services at every deploy, the three services, and the one-shot steps run
+# by hand behind profiles (seed, verify, idp).
+#
+# This file names no host, no domain, no address and no secret. A deployment gives every variable: the
+# ones written ${NAME:?} refuse to start without a value, the ones written ${NAME:-} are optional settings
+# of the code. infra/compose/server.env.example lists every variable with a value that holds no secret.
+# tools/compose/check.ts checks the rendered file in CI.
+#
+# No service has a health check: the platform carries no exec health check, and the one-shot steps learn
+# that the database is ready by retrying their connection. No service publishes a port on the host:
+# Traefik reaches web and app on the edge network. Limits are mem_limit and pids_limit.
+
+services:
+  db:
+    # The same image, by digest, as CI's PostgreSQL service; tools/compose/check.ts keeps the two equal.
+    image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    mem_limit: 192m
+    pids_limit: 128
+    environment:
+      POSTGRES_PASSWORD: ${DB_SUPERUSER_PASSWORD:?}
+      POSTGRES_INITDB_ARGS: --locale-provider=builtin --builtin-locale=C.UTF-8 --encoding=UTF8
+    # The 18 and later images keep their data in a directory of the major version under this mount.
+    volumes:
+      - pg-data:/var/lib/postgresql
+    # The database is on the internal network only.
+    networks:
+      - internal
+    command:
+      - postgres
+      - -c
+      - shared_buffers=32MB
+      - -c
+      - max_connections=40
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - effective_cache_size=128MB
+      - -c
+      - max_wal_size=256MB
+      - -c
+      - log_min_messages=warning
+    restart: unless-stopped
+    stop_grace_period: 60s
+    read_only: true
+    # The server's socket directory and the temporary files are the only writes outside the data volume.
+    tmpfs:
+      - /var/run/postgresql
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  bootstrap:
+    image: ${OPS_IMAGE:?}
+    mem_limit: 128m
+    pids_limit: 32
+    environment:
+      DATABASE_ADMIN_URL: ${DATABASE_ADMIN_URL:?}
+      DATABASE_MIGRATOR_URL: ${DATABASE_MIGRATOR_URL:?}
+      DATABASE_WEB_URL: ${DATABASE_WEB_URL:?}
+      DATABASE_APP_URL: ${DATABASE_APP_URL:?}
+      DATABASE_WORKER_URL: ${DATABASE_WORKER_URL:?}
+      DATABASE_BACKUP_URL: ${DATABASE_BACKUP_URL:?}
+      PLATFORM_DB_ENVIRONMENT: ${PLATFORM_DB_ENVIRONMENT:?}
+      # The service name of the database on the internal network: every address must lead to it.
+      PLATFORM_DB_HOST: db
+    networks:
+      - internal
+    # Readiness is learnt by connecting: the step retries its first connection for at most 60 seconds.
+    command: [bootstrap, --wait, '60']
+    depends_on:
+      db:
+        condition: service_started
+    restart: 'no'
+    read_only: true
+    cap_drop: [ALL]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
+  migrate:
+    image: ${OPS_IMAGE:?}
+    mem_limit: 128m
+    pids_limit: 32
+    environment:
+      DATABASE_MIGRATOR_URL: ${DATABASE_MIGRATOR_URL:?}
+      # Without a master key the step skips the keys and exits 0 until P1-12 makes the key required.
+      C3_MASTER_KEY: ${C3_MASTER_KEY:-}
+      C3_MASTER_KEY_ID: ${C3_MASTER_KEY_ID:-}
+    networks:
+      - internal
+    command: [migrate, --keys, --wait, '60']
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    restart: 'no'
+    read_only: true
+    cap_drop: [ALL]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
+  web:
+    image: ${WEB_IMAGE:?}
+    mem_limit: 160m
+    pids_limit: 64
+    environment:
+      WEB_ORIGIN: ${WEB_ORIGIN:?}
+      APP_ORIGIN: ${APP_ORIGIN:?}
+      ORG_NAME: ${ORG_NAME:?}
+      DATABASE_WEB_URL: ${DATABASE_WEB_URL:?}
+      # The mount point below, which the image creates owned by node (decision 9), so it is not a variable
+      # that could drift from the mount.
+      FILES_PUBLIC_DIR: /var/lib/platform/files/public
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      WEB_FORM_SECRET: ${WEB_FORM_SECRET:-}
+      WEB_TRUSTED_PROXIES: ${WEB_TRUSTED_PROXIES:-}
+      WEB_ROBOTS: ${WEB_ROBOTS:-}
+      WEB_PREVIEW: ${WEB_PREVIEW:-}
+      DONATE_PAYPAL_BUTTON_ID: ${DONATE_PAYPAL_BUTTON_ID:-}
+      ANALYTICS_SCRIPT_URL: ${ANALYTICS_SCRIPT_URL:-}
+      ANALYTICS_WEBSITE_ID: ${ANALYTICS_WEBSITE_ID:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+      # The heap is held under the container's limit.
+      NODE_OPTIONS: --max-old-space-size=96
+    # The public store, read-only; web never mounts the private one.
+    volumes:
+      - files-public:/var/lib/platform/files/public:ro
+    # internal reaches the database; edge is where Traefik reaches web, and its way out serves the bot
+    # check's verification.
+    networks:
+      - internal
+      - edge
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 15s
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    # List form, so that the variables are filled in. The forms router's rule is longer than the main
+    # router's, so Traefik gives it the posts.
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${EDGE_NETWORK}
+      - 'traefik.http.routers.${DEPLOYMENT}-web.rule=Host(`${WEB_HOST:?}`)'
+      - traefik.http.routers.${DEPLOYMENT}-web.entrypoints=websecure
+      - traefik.http.routers.${DEPLOYMENT}-web.tls.certresolver=${TLS_RESOLVER:?}
+      - traefik.http.routers.${DEPLOYMENT}-web.middlewares=${DEPLOYMENT}-robots
+      - traefik.http.routers.${DEPLOYMENT}-web.service=${DEPLOYMENT}-web
+      # The public site takes POST on its form routes only (P-40).
+      - 'traefik.http.routers.${DEPLOYMENT}-web-forms.rule=Host(`${WEB_HOST}`) && Method(`POST`)'
+      - traefik.http.routers.${DEPLOYMENT}-web-forms.entrypoints=websecure
+      - traefik.http.routers.${DEPLOYMENT}-web-forms.tls.certresolver=${TLS_RESOLVER}
+      - traefik.http.routers.${DEPLOYMENT}-web-forms.middlewares=${DEPLOYMENT}-robots,${DEPLOYMENT}-limit-forms
+      - traefik.http.routers.${DEPLOYMENT}-web-forms.service=${DEPLOYMENT}-web
+      - 'traefik.http.routers.${DEPLOYMENT}-web-http.rule=Host(`${WEB_HOST}`)'
+      - traefik.http.routers.${DEPLOYMENT}-web-http.entrypoints=web
+      - traefik.http.routers.${DEPLOYMENT}-web-http.middlewares=redirect-to-https@file
+      - traefik.http.routers.${DEPLOYMENT}-web-http.service=${DEPLOYMENT}-web
+      - traefik.http.services.${DEPLOYMENT}-web.loadbalancer.server.port=8080
+      - traefik.http.services.${DEPLOYMENT}-web.loadbalancer.passhostheader=true
+      # Empty in production, which removes the header.
+      - traefik.http.middlewares.${DEPLOYMENT}-robots.headers.customresponseheaders.X-Robots-Tag=${PROXY_ROBOTS_TAG}
+      - traefik.http.middlewares.${DEPLOYMENT}-limit-forms.ratelimit.average=${PROXY_FORMS_PER_MINUTE:-10}
+      - traefik.http.middlewares.${DEPLOYMENT}-limit-forms.ratelimit.period=1m
+      - traefik.http.middlewares.${DEPLOYMENT}-limit-forms.ratelimit.burst=${PROXY_FORMS_BURST:-5}
+      # 0 counts the connection's address; 1 once the hosts are proxied by the content-delivery network.
+      - traefik.http.middlewares.${DEPLOYMENT}-limit-forms.ratelimit.sourcecriterion.ipstrategy.depth=${PROXY_IP_DEPTH:-0}
+
+  app:
+    image: ${APP_IMAGE:?}
+    mem_limit: 192m
+    pids_limit: 64
+    environment:
+      APP_ORIGIN: ${APP_ORIGIN:?}
+      WEB_ORIGIN: ${WEB_ORIGIN:?}
+      ORG_NAME: ${ORG_NAME:?}
+      IDP_ENDPOINT: ${IDP_ENDPOINT:-}
+      CHAT_ORIGIN: ${CHAT_ORIGIN:-}
+      DATABASE_APP_URL: ${DATABASE_APP_URL:?}
+      # The mount points below, which the image creates owned by node (decision 9).
+      FILES_PRIVATE_DIR: /var/lib/platform/files/private
+      FILES_PUBLIC_DIR: /var/lib/platform/files/public
+      MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+      NODE_OPTIONS: --max-old-space-size=128
+      # Read from the slices that read them (P0-02c part 2, P1-12); optional until then.
+      APP_TRUSTED_PROXIES: ${APP_TRUSTED_PROXIES:-}
+      APP_SIGNIN_ALLOWED_SUBS: ${APP_SIGNIN_ALLOWED_SUBS:-}
+      APP_SESSION_SECRET: ${APP_SESSION_SECRET:-}
+      IDP_APP_ID: ${IDP_APP_ID:-}
+      IDP_APP_SECRET: ${IDP_APP_SECRET:-}
+      IDP_WEBHOOK_SIGNING_KEY: ${IDP_WEBHOOK_SIGNING_KEY:-}
+      IDP_READER_APP_ID: ${IDP_READER_APP_ID:-}
+      IDP_READER_APP_SECRET: ${IDP_READER_APP_SECRET:-}
+      IDP_MANAGEMENT_RESOURCE: ${IDP_MANAGEMENT_RESOURCE:-}
+      IDP_MANAGEMENT_ENDPOINT: ${IDP_MANAGEMENT_ENDPOINT:-}
+      C3_MASTER_KEY: ${C3_MASTER_KEY:-}
+      C3_MASTER_KEY_ID: ${C3_MASTER_KEY_ID:-}
+      APP_FORM_SECRET: ${APP_FORM_SECRET:-}
+      RATE_COUNTER_SECRET: ${RATE_COUNTER_SECRET:-}
+    volumes:
+      - files-private:/var/lib/platform/files/private
+      - files-public:/var/lib/platform/files/public
+    # internal reaches the database; edge is where Traefik reaches app and the way to the identity provider.
+    networks:
+      - internal
+      - edge
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 15s
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    # The limited router's paths are those of packages/core/src/identity.ts; tools/compose/check.ts compares
+    # them.
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${EDGE_NETWORK}
+      - 'traefik.http.routers.${DEPLOYMENT}-app.rule=Host(`${APP_HOST:?}`)'
+      - traefik.http.routers.${DEPLOYMENT}-app.entrypoints=websecure
+      - traefik.http.routers.${DEPLOYMENT}-app.tls.certresolver=${TLS_RESOLVER}
+      - traefik.http.routers.${DEPLOYMENT}-app.middlewares=${DEPLOYMENT}-robots
+      - traefik.http.routers.${DEPLOYMENT}-app.service=${DEPLOYMENT}-app
+      - 'traefik.http.routers.${DEPLOYMENT}-app-signin.rule=Host(`${APP_HOST}`) && (Path(`/auth/sign-in`) || Path(`/auth/callback`) || Method(`POST`))'
+      - traefik.http.routers.${DEPLOYMENT}-app-signin.entrypoints=websecure
+      - traefik.http.routers.${DEPLOYMENT}-app-signin.tls.certresolver=${TLS_RESOLVER}
+      - traefik.http.routers.${DEPLOYMENT}-app-signin.middlewares=${DEPLOYMENT}-robots,${DEPLOYMENT}-limit-signin
+      - traefik.http.routers.${DEPLOYMENT}-app-signin.service=${DEPLOYMENT}-app
+      - 'traefik.http.routers.${DEPLOYMENT}-app-http.rule=Host(`${APP_HOST}`)'
+      - traefik.http.routers.${DEPLOYMENT}-app-http.entrypoints=web
+      - traefik.http.routers.${DEPLOYMENT}-app-http.middlewares=redirect-to-https@file
+      - traefik.http.routers.${DEPLOYMENT}-app-http.service=${DEPLOYMENT}-app
+      - traefik.http.services.${DEPLOYMENT}-app.loadbalancer.server.port=8080
+      - traefik.http.services.${DEPLOYMENT}-app.loadbalancer.passhostheader=true
+      # The same definition as web's, so that each service's routers find it while the other is stopped.
+      - traefik.http.middlewares.${DEPLOYMENT}-robots.headers.customresponseheaders.X-Robots-Tag=${PROXY_ROBOTS_TAG}
+      - traefik.http.middlewares.${DEPLOYMENT}-limit-signin.ratelimit.average=${PROXY_SIGNIN_PER_MINUTE:-20}
+      - traefik.http.middlewares.${DEPLOYMENT}-limit-signin.ratelimit.period=1m
+      - traefik.http.middlewares.${DEPLOYMENT}-limit-signin.ratelimit.burst=10
+      - traefik.http.middlewares.${DEPLOYMENT}-limit-signin.ratelimit.sourcecriterion.ipstrategy.depth=${PROXY_IP_DEPTH:-0}
+
+  worker:
+    image: ${WORKER_IMAGE:?}
+    mem_limit: 256m
+    pids_limit: 128
+    # MAIL_SMTP_HOST stays absent until P0-08b, so the mail lane is off and the outbox keeps its rows queued.
+    environment:
+      DATABASE_WORKER_URL: ${DATABASE_WORKER_URL:?}
+      # The mount point below, which the image creates owned by node (decision 9).
+      FILES_PRIVATE_DIR: /var/lib/platform/files/private
+      ORG_NAME: ${ORG_NAME:?}
+      QUEUE_POLL_SECONDS: ${QUEUE_POLL_SECONDS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+      NODE_OPTIONS: --max-old-space-size=128
+    volumes:
+      - files-private:/var/lib/platform/files/private
+    # No way out before P0-08b.
+    networks:
+      - internal
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    # A job past the grace period returns through its lease (P0-09).
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
+  # Run by hand, once and after a reset; never a step of a deploy (decision 6).
+  seed:
+    profiles: [seed]
+    image: ${OPS_IMAGE:?}
+    mem_limit: 128m
+    pids_limit: 32
+    environment:
+      DATABASE_ADMIN_URL: ${DATABASE_ADMIN_URL:?}
+      DATABASE_MIGRATOR_URL: ${DATABASE_MIGRATOR_URL:?}
+      PLATFORM_DB_HOST: db
+    networks:
+      - internal
+    command: [seed]
+    restart: 'no'
+    read_only: true
+    cap_drop: [ALL]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
+  # A read-only check of the roles, run by hand.
+  verify:
+    profiles: [verify]
+    image: ${OPS_IMAGE:?}
+    mem_limit: 128m
+    pids_limit: 32
+    environment:
+      DATABASE_ADMIN_URL: ${DATABASE_ADMIN_URL:?}
+      DATABASE_MIGRATOR_URL: ${DATABASE_MIGRATOR_URL:?}
+      DATABASE_WEB_URL: ${DATABASE_WEB_URL:?}
+      DATABASE_APP_URL: ${DATABASE_APP_URL:?}
+      DATABASE_WORKER_URL: ${DATABASE_WORKER_URL:?}
+      DATABASE_BACKUP_URL: ${DATABASE_BACKUP_URL:?}
+      PLATFORM_DB_ENVIRONMENT: ${PLATFORM_DB_ENVIRONMENT:?}
+      PLATFORM_DB_HOST: db
+    networks:
+      - internal
+    command: [verify]
+    restart: 'no'
+    read_only: true
+    cap_drop: [ALL]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
+  # Configures the identity provider, run by hand per change of its settings. Its settings carry empty
+  # defaults because the file is filled in for every service, profiled ones included: a required mark here
+  # would make every deploy need the provisioning credentials. The script refuses a missing one itself.
+  idp-provision:
+    profiles: [idp]
+    image: ${IDP_PROVISION_IMAGE:?}
+    mem_limit: 128m
+    pids_limit: 32
+    environment:
+      IDP_ENDPOINT: ${IDP_ENDPOINT:-}
+      IDP_MANAGEMENT_APP_ID: ${IDP_MANAGEMENT_APP_ID:-}
+      IDP_MANAGEMENT_APP_SECRET: ${IDP_MANAGEMENT_APP_SECRET:-}
+      IDP_MANAGEMENT_RESOURCE: ${IDP_MANAGEMENT_RESOURCE:-}
+      IDP_LOGO_URL: ${IDP_LOGO_URL:-}
+      IDP_PRIMARY_COLOR: ${IDP_PRIMARY_COLOR:-}
+      IDP_HIDE_PROVIDER_MARK: ${IDP_HIDE_PROVIDER_MARK:-}
+      IDP_SMTP_HOST: ${IDP_SMTP_HOST:-}
+      IDP_SMTP_PORT: ${IDP_SMTP_PORT:-}
+      IDP_SMTP_SECURE: ${IDP_SMTP_SECURE:-}
+      IDP_SMTP_USER: ${IDP_SMTP_USER:-}
+      IDP_SMTP_PASSWORD: ${IDP_SMTP_PASSWORD:-}
+      IDP_MAIL_FROM: ${IDP_MAIL_FROM:-}
+      IDP_MAIL_REPLY_TO: ${IDP_MAIL_REPLY_TO:-}
+      IDP_TURNSTILE_SITE_KEY: ${IDP_TURNSTILE_SITE_KEY:-}
+      IDP_TURNSTILE_SECRET_KEY: ${IDP_TURNSTILE_SECRET_KEY:-}
+      IDP_INSTANCE: ${IDP_INSTANCE:-}
+      APP_ORIGIN: ${APP_ORIGIN:?}
+      WEB_ORIGIN: ${WEB_ORIGIN:?}
+      ORG_NAME: ${ORG_NAME:?}
+      # The credentials the provider generated land in the bound directory, readable by its owner only.
+      IDP_CREDENTIALS_FILE: /out/idp-credentials
+    # Long form: a directory that does not exist is refused rather than made by the engine.
+    volumes:
+      - type: bind
+        source: ${IDP_OUT_DIR:?}
+        target: /out
+    # The provider is reached from outside, so the script is on edge and not on internal.
+    networks:
+      - edge
+    restart: 'no'
+    read_only: true
+    cap_drop: [ALL]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
+# Names fixed by variables, so that the server's patterns (backups, probes) stay stable.
+volumes:
+  pg-data:
+    name: ${DEPLOYMENT:?}-pg-data
+  files-private:
+    name: ${DEPLOYMENT}-files-private
+  files-public:
+    name: ${DEPLOYMENT}-files-public
+
+networks:
+  # A bridge with no way out: the database and every service of the platform.
+  internal:
+    driver: bridge
+    internal: true
+    name: ${DEPLOYMENT}-internal
+  # The existing network Traefik reaches applications on, joined by web, app and idp-provision only.
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:?}

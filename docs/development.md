@@ -1208,6 +1208,41 @@ second time _(P-83)_. The worker's image holds `sharp` that way, under `/srv/nod
 `web` and `app` use Astro's pass-through image service: they transform no image when they answer a request.
 Images are re-encoded by the worker (`plan/02-architecture.md` §5).
 
+Two more images come from the same container file, for the one-shot steps of a server
+([slices/P0-07.md](slices/P0-07.md), decision 3):
+
+- **`ops`** (`apps/ops`): the commands `bootstrap`, `migrate`, `seed` and `verify` of a server, bundled into
+  `dist/main.js`. Its build copies `packages/db/migrations/*.sql` into `dist/migrations` with
+  `tools/image/copy-migrations.ts`, so the image holds the SQL files beside the bundle and no build
+  toolchain. Its bootstrap calls `packages/db/src/bootstrap.ts`, the code `tools/db/local.ts` calls on a
+  development machine, with the server's check of an address and the server's mark. Exit codes 0 (done), 1
+  (refused or failed), 2 (usage or a setting). Its tests are `apps/ops/test/run.test.ts` (no database) and
+  `apps/ops/test/ops.integration.test.ts` (the local cluster, a database per test).
+- **`idp-provision`** (`apps/idp-provision`), described under "The identity provider".
+
+`infra/compose/server.yml` is the stack of a server: `db`, the one-shot `bootstrap` and `migrate`, `web`,
+`app`, `worker`, and `seed`, `verify` and `idp-provision` behind profiles. It names no host and no secret;
+`infra/compose/server.env.example` lists its variables with values that hold neither.
+[deployment.md](deployment.md) describes a deployment.
+
+The file is checked in two steps. CI renders it with the example environment, then checks the rendered form:
+
+```sh
+docker compose -f infra/compose/server.yml --env-file infra/compose/server.env.example \
+  config --format json > compose.json
+node tools/compose/check.ts compose.json infra/compose/server.yml .github/workflows/ci.yml
+```
+
+The check takes three arguments: the rendered file, the compose file as written (for names written in it),
+and the workflow that gives CI's PostgreSQL image. It fails on a health check, a published port, a missing
+memory limit, a lasting service without `restart: unless-stopped`, a platform image without a read-only root,
+`cap_drop: [ALL]` or an init process, `db` on another network than `internal`, lasting limits above 800 MiB
+in all, a `db` image other than CI's, a router rule with a path that `packages/core/src/identity.ts` does not
+name, and a dotted name written in the file that is not a variable, a label key or an image reference. Each
+fault is one line, its code and where, never a value. Exit 0 with no fault, 1 with faults, 2 on a usage error
+or a file that cannot be read. Its unit tests, `tools/compose/check.test.ts`, run with `npm run test:unit`
+over planted inputs.
+
 ## The identity provider
 
 `apps/idp-provision` configures a deployment's identity provider in one run: the email connector and its
@@ -1242,9 +1277,14 @@ with the invented accounts of `tests/e2e/support/servers.ts`.
    PostgreSQL service, with `PLATFORM_DB_ENVIRONMENT=ci`, it bootstraps the database (marked `ci`),
    migrates it, seeds it with `npm run db:seed`, and runs the integration tests.
 2. `browser` — the browser tests in WebKit and Chromium.
-3. `images` — for each service: build the image, scan it for vulnerabilities, start it as a deployment
-   would (non-root, read-only root file system, an init process) and probe it; on `main`, push it to the
-   registry and write its digest to the run summary.
+3. `images` — for each of the three services and the two one-shot tools (`ops`, `idp-provision`): build
+   the image and scan it for vulnerabilities. A service is started as a deployment would start it
+   (non-root, read-only root file system, an init process) and probed, and its idle memory is written to
+   the run summary; a tool is run with no command and must end with code 2. On `main`, the image is pushed
+   to the registry and its digest written to the run summary.
+4. `compose` — render `infra/compose/server.yml` with the example environment
+   (`docker compose config`), refuse a render without a host, and read the result with
+   `tools/compose/check.ts`.
 
 Third-party actions are pinned to a commit, and the base image to a digest. The image's layer of
 operating-system upgrades names the day of the build (`PATCHED_ON`), so the build cache never serves
@@ -1258,6 +1298,29 @@ environment and never enter the repository.
 The public site's donate action needs `DONATE_PAYPAL_BUTTON_ID`: the id of the organisation's hosted donate
 button at PayPal, 8 to 20 capital letters and digits. Anything else stops the service with the setting's
 name and never its value; absent or empty, the site shows no donate action.
+
+The proxies whose `X-Forwarded-For` names the visitor are `WEB_TRUSTED_PROXIES` for `web` and
+`APP_TRUSTED_PROXIES` for `app` (read from P0-02c part 2): exact addresses and CIDR ranges, IPv4 or IPv6,
+separated by commas, for example `192.0.2.10, 198.51.100.0/24, 2001:db8::/32`. The client is the rightmost
+entry of the header that lies in no trusted range, or the connection's address when that address is not
+trusted (`packages/core/src/http/client-address.ts`). A range is what a server needs: the reverse proxy's
+address on a container network changes when the proxy is recreated, and a stale exact address would make
+every visitor one address for the limits. On a server both start as the subnet of the network the reverse
+proxy reaches the services on, and take the content-delivery network's published ranges as well once the
+hosts are proxied by it. Empty, no proxy is trusted and the client is the connection's address.
+
+Settings of a server, read by `apps/ops` and `apps/idp-provision` ([deployment.md](deployment.md)):
+
+- `PLATFORM_DB_ENVIRONMENT` on a server is `staging` or `production`. `staging` writes the mark `staging`,
+  which the seed accepts; `production` writes no mark and refuses a database that carries one. `development`
+  and `ci` are the marks of a development machine and of CI, and a server's bootstrap refuses them.
+- `PLATFORM_DB_HOST` is the host every database address of a server must name; the compose file sets it to
+  `db`, the database's service name. The bootstrap, the seed and `verify` refuse an address with another
+  host, another port than the superuser's, or another database than the migrator's, before they connect.
+- `IDP_INSTANCE` is `own` (the default), for an identity provider of the deployment's own, or `shared`, for
+  a provider other applications use too: the script then owns its application and its webhook, reports
+  every instance-wide field, and writes one only when it is named in `--instance-wide <names>`. In shared
+  mode the SMTP, bot check, logo, colour and mark settings are optional and unused.
 
 ## Adding a dependency
 

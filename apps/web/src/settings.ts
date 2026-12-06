@@ -2,8 +2,7 @@
  * The settings the public site reads from its environment (docs/slices/P1-05.md, docs/slices/P1-04.md
  * decisions 16 and 17, docs/slices/P1-06.md decision 6). A missing or malformed one is an error that names the setting and never its value.
  */
-import { isIP } from 'node:net';
-
+import { parseTrustedProxies, type TrustedProxySet } from '@platform/core/http/client-address';
 import { isOrigin, isScriptAddress } from '@platform/core/origin';
 import { type Environment, readSettings, SettingsError } from '@platform/core/settings';
 import { readPublicDir } from '@platform/media/settings';
@@ -64,13 +63,11 @@ const schema = z
       .transform((value) => new URL(value).origin)
       .optional(),
     WEB_FORM_SECRET: z.string().refine(isFormSecret).optional(),
+    // Addresses and CIDR ranges (docs/slices/P0-07.md, decision 12); a range of prefix 0 is refused.
     WEB_TRUSTED_PROXIES: z
       .string()
-      .refine((value) => value.split(',').every((entry) => isIP(entry.trim()) !== 0))
-      .transform(
-        (value): ReadonlySet<string> =>
-          new Set(value.split(',').map((entry) => entry.trim().toLowerCase())),
-      )
+      .refine((value) => parseTrustedProxies(value) !== null)
+      .transform((value): TrustedProxySet => parseTrustedProxies(value) ?? new Set<string>())
       .optional(),
   })
   .superRefine((settings, context) => {
@@ -116,10 +113,10 @@ export interface WebSettings {
    */
   forms: WebForms | undefined;
   /**
-   * The reverse proxies whose `X-Forwarded-For` names the client (`WEB_TRUSTED_PROXIES`); `undefined`
-   * when none is set, and then no proxy is trusted.
+   * The reverse proxies, addresses and ranges, whose `X-Forwarded-For` names the client
+   * (`WEB_TRUSTED_PROXIES`); `undefined` when none is set, and then no proxy is trusted.
    */
-  trustedProxies: ReadonlySet<string> | undefined;
+  trustedProxies: TrustedProxySet | undefined;
 }
 
 /** What the two public forms need (docs/slices/P1-09.md, decisions 8 and 10). */

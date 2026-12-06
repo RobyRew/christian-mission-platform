@@ -2,13 +2,19 @@ import { IDENTITY_PATHS, LEGAL_PATHS, urlAt } from '@platform/core/identity';
 
 import blockedEmailDomains from './blocked-email-domains.json' with { type: 'json' };
 import { type EmailTemplate, emailTemplates, FALLBACK_LANGUAGE } from './email-templates.ts';
-import type { Settings } from './settings.ts';
+import type { CommonSettings, OwnSettings, SharedSettings, Settings } from './settings.ts';
 
 /** The provider's name for its SMTP connector. */
 export const SMTP_CONNECTOR_ID = 'simple-mail-transfer-protocol';
 
 /** How the script recognises, on a later run, the application it created. Stored in its custom data. */
 export const APPLICATION_KEY = 'app';
+
+/**
+ * Shared mode's second key in the application's custom data: the deployment's application origin
+ * (`APP_ORIGIN`), so that two deployments on one provider each find their own application.
+ */
+export const APPLICATION_ORIGIN_KEY = 'platformOrigin';
 
 /** The webhook is found again by this name. */
 export const WEBHOOK_NAME = 'platform-user-events';
@@ -48,6 +54,19 @@ export interface DesiredState {
   };
 }
 
+/**
+ * What shared mode compares and writes: the resources it owns, and the sign-in-experience fields it
+ * considers. Each of those fields is written only when the owner approves it (see shared.ts).
+ */
+export interface SharedDesiredState {
+  /** The deployment's application origin, which ties the application and the webhook to it. */
+  origin: string;
+  application: DesiredState['application'];
+  /** The instance-wide fields: the sign-in experience of own mode without `branding` and `color`. */
+  signInExperience: Record<string, unknown>;
+  webhook: DesiredState['webhook'];
+}
+
 /** `"Name" <address>`, with the characters that would end the quoted name removed from it. */
 function sender(name: string, address: string): string {
   const safe = name
@@ -57,8 +76,92 @@ function sender(name: string, address: string): string {
   return `"${safe}" <${address}>`;
 }
 
-/** What the provider must hold for this deployment. A pure function of the settings. */
-export function desiredState(settings: Settings): DesiredState {
+function application(settings: CommonSettings): DesiredState['application'] {
+  return {
+    name: `${settings.organisationName} — application`,
+    description: 'Applications, portal and administration. Managed by the provisioning script.',
+    redirectUris: [urlAt(settings.appOrigin, IDENTITY_PATHS.callback)],
+    postLogoutRedirectUris: [urlAt(settings.appOrigin, IDENTITY_PATHS.afterSignOut)],
+  };
+}
+
+function webhook(settings: CommonSettings): DesiredState['webhook'] {
+  return {
+    name: WEBHOOK_NAME,
+    events: ['User.Deleted', 'User.SuspensionStatus.Updated', 'User.Data.Updated'],
+    url: urlAt(settings.appOrigin, IDENTITY_PATHS.webhook),
+  };
+}
+
+/**
+ * The sign-in-experience fields that apply to the whole provider and depend on no setting of own mode
+ * alone: every field of own mode's sign-in experience but `branding` and `color`, in its order.
+ */
+function instanceWideSignInExperience(settings: CommonSettings) {
+  return {
+    // Whoever verifies an email has an account: registering and signing in are one flow.
+    signInMode: 'SignInAndRegister',
+    signUp: { identifiers: ['email'], password: false, verify: true },
+    signIn: {
+      methods: [
+        {
+          identifier: 'email',
+          password: false,
+          verificationCode: true,
+          isPasswordPrimary: false,
+        },
+      ],
+    },
+    socialSignInConnectorTargets: [],
+    passkeySignIn: { enabled: true, showPasskeyButton: true, allowAutofill: true },
+
+    // Second factors are offered to every account and required of none by the provider: the platform
+    // requires them of staff (docs/plan/03-data-and-permissions.md §4).
+    mfa: { factors: ['Totp', 'WebAuthn', 'BackupCode'], policy: 'NoPrompt' },
+    adaptiveMfa: { enabled: false },
+
+    captchaPolicy: { enabled: true },
+    // Five failed attempts lock an identifier for fifteen minutes.
+    sentinelPolicy: { maxAttempts: 5, lockoutDuration: 15 },
+    verificationCodePolicy: {
+      expirationDuration: CODE_VALIDITY_MINUTES * 60,
+      maxRetryAttempts: 5,
+    },
+    emailBlocklistPolicy: {
+      blockSubaddressing: false,
+      customBlocklist: blockedEmailDomains.map((domain) => `@${domain}`),
+    },
+
+    termsOfUseUrl: urlAt(settings.webOrigin, LEGAL_PATHS.terms),
+    privacyPolicyUrl: urlAt(settings.webOrigin, LEGAL_PATHS.privacy),
+    agreeToTermsPolicy: 'Automatic',
+    languageInfo: { autoDetect: true, fallbackLanguage: FALLBACK_LANGUAGE },
+  };
+}
+
+/** The name of a sign-in-experience field shared mode considers. */
+export type InstanceWideField = keyof ReturnType<typeof instanceWideSignInExperience>;
+
+/**
+ * What the provider must hold for this deployment. A pure function of the settings.
+ *
+ * Own mode gives every resource the script writes. Shared mode gives the resources it owns and the
+ * instance-wide sign-in-experience fields; the email connector and templates, the bot-check provider, the
+ * branding, the colours and the provider's mark are not part of it.
+ */
+export function desiredState(settings: OwnSettings): DesiredState;
+export function desiredState(settings: SharedSettings): SharedDesiredState;
+export function desiredState(settings: Settings): DesiredState | SharedDesiredState;
+export function desiredState(settings: Settings): DesiredState | SharedDesiredState {
+  if (settings.instance === 'shared') {
+    return {
+      origin: settings.appOrigin,
+      application: application(settings),
+      signInExperience: instanceWideSignInExperience(settings),
+      webhook: webhook(settings),
+    };
+  }
+
   const templates = emailTemplates(settings.organisationName);
 
   return {
@@ -88,12 +191,7 @@ export function desiredState(settings: Settings): DesiredState {
 
     emailTemplates: templates,
 
-    application: {
-      name: `${settings.organisationName} — application`,
-      description: 'Applications, portal and administration. Managed by the provisioning script.',
-      redirectUris: [urlAt(settings.appOrigin, IDENTITY_PATHS.callback)],
-      postLogoutRedirectUris: [urlAt(settings.appOrigin, IDENTITY_PATHS.afterSignOut)],
-    },
+    application: application(settings),
 
     botCheck: {
       type: 'Turnstile',
@@ -102,44 +200,7 @@ export function desiredState(settings: Settings): DesiredState {
     },
 
     signInExperience: {
-      // Whoever verifies an email has an account: registering and signing in are one flow.
-      signInMode: 'SignInAndRegister',
-      signUp: { identifiers: ['email'], password: false, verify: true },
-      signIn: {
-        methods: [
-          {
-            identifier: 'email',
-            password: false,
-            verificationCode: true,
-            isPasswordPrimary: false,
-          },
-        ],
-      },
-      socialSignInConnectorTargets: [],
-      passkeySignIn: { enabled: true, showPasskeyButton: true, allowAutofill: true },
-
-      // Second factors are offered to every account and required of none by the provider: the platform
-      // requires them of staff (docs/plan/03-data-and-permissions.md §4).
-      mfa: { factors: ['Totp', 'WebAuthn', 'BackupCode'], policy: 'NoPrompt' },
-      adaptiveMfa: { enabled: false },
-
-      captchaPolicy: { enabled: true },
-      // Five failed attempts lock an identifier for fifteen minutes.
-      sentinelPolicy: { maxAttempts: 5, lockoutDuration: 15 },
-      verificationCodePolicy: {
-        expirationDuration: CODE_VALIDITY_MINUTES * 60,
-        maxRetryAttempts: 5,
-      },
-      emailBlocklistPolicy: {
-        blockSubaddressing: false,
-        customBlocklist: blockedEmailDomains.map((domain) => `@${domain}`),
-      },
-
-      termsOfUseUrl: urlAt(settings.webOrigin, LEGAL_PATHS.terms),
-      privacyPolicyUrl: urlAt(settings.webOrigin, LEGAL_PATHS.privacy),
-      agreeToTermsPolicy: 'Automatic',
-      languageInfo: { autoDetect: true, fallbackLanguage: FALLBACK_LANGUAGE },
-
+      ...instanceWideSignInExperience(settings),
       branding: settings.branding.logoUrl === null ? {} : { logoUrl: settings.branding.logoUrl },
       color: {
         primaryColor: settings.branding.primaryColor,
@@ -150,10 +211,6 @@ export function desiredState(settings: Settings): DesiredState {
 
     hideProviderMark: settings.branding.hideProviderMark,
 
-    webhook: {
-      name: WEBHOOK_NAME,
-      events: ['User.Deleted', 'User.SuspensionStatus.Updated', 'User.Data.Updated'],
-      url: urlAt(settings.appOrigin, IDENTITY_PATHS.webhook),
-    },
+    webhook: webhook(settings),
   };
 }

@@ -1,0 +1,21 @@
+{
+  "name": "@platform/ops",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "vite build && node ../../tools/image/copy-migrations.ts",
+    "start": "node .",
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@platform/core": "*",
+    "@platform/db": "*",
+    "pg": "^8.23.1",
+    "pg-connection-string": "^2.14.1"
+  },
+  "devDependencies": {
+    "vite": "^8.3.8"
+  }
+}

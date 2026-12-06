@@ -1,8 +1,10 @@
-# One container file for the three services. The build context is the repository root:
+# One container file for the three services and the two one-shot tools. The build context is the
+# repository root:
 #
 #   docker build -f infra/docker/service.Dockerfile --build-arg SERVICE=web .
 #
-# SERVICE is web, app or worker. Each service's build bundles every package it imports, so the image holds
+# SERVICE is web, app or worker, or ops or idp-provision (docs/slices/P0-07.md, decision 3): a workspace
+# under apps/. Each service's build bundles every package it imports, so the image holds
 # the Node runtime, the service's package.json (which names the built entry in "main") and its dist
 # directory. Its node_modules is empty, except in the worker's image, which holds the one package its bundle
 # cannot carry (`sharp`, with its native binary and libvips) and that package's run-time dependencies,
@@ -20,10 +22,11 @@ FROM ${NODE_IMAGE} AS build
 ARG SERVICE
 ENV ASTRO_TELEMETRY_DISABLED=1
 WORKDIR /repo
-# The session helper is installed from its repository until it is released as a package (I-18). npm prepares
-# such a dependency by installing what the helper itself is developed with, and one of those is a native
-# module with no ready-made build for this image: the install stopped for want of a compiler. This stage gets
-# one; nothing of this stage but the service's dist and package.json reaches the image.
+# The session helper is installed from its repository's tag. npm prepares such a dependency by installing
+# what the helper itself is developed with, and one of those is a native module with no ready-made build
+# for this image: the install stopped for want of a compiler. This stage gets one, for as long as the
+# helper comes from its repository; nothing of this stage but the service's dist and package.json
+# reaches the image.
 RUN apk add --no-cache python3 make g++
 COPY . .
 RUN npm ci
@@ -58,7 +61,14 @@ COPY --from=build /repo/apps/${SERVICE}/package.json ./package.json
 COPY --from=build /repo/apps/${SERVICE}/dist ./dist
 # Empty for web and app; for the worker, `sharp` and the packages it loads, found by the bundle in dist/.
 COPY --from=build /natives/node_modules ./node_modules
+# The two file stores (docs/slices/P0-07.md, decision 9). The images run as `node` on a read-only root, and
+# an empty named volume takes the owner of the image's directory at its first mount: made here and given
+# to `node`, a volume mounted on either starts writable by the service.
+RUN mkdir -p /var/lib/platform/files/private /var/lib/platform/files/public \
+ && chown -R node:node /var/lib/platform
 USER node
 EXPOSE 8080
 HEALTHCHECK NONE
-CMD ["node", "."]
+# An entry point and no command: a service starts with no word after the image's name, and a one-shot
+# tool takes its command from the words a compose file or `docker run` gives it (`ops migrate --keys`).
+ENTRYPOINT ["node", "."]

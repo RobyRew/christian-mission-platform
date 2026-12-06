@@ -210,13 +210,36 @@ describe('test 7: the trusted proxies', () => {
     expect([...(proxies ?? [])].sort()).toEqual(['10.0.0.2', '10.0.0.3']);
   });
 
+  test('take a range beside an exact address, and answer for the addresses inside it', () => {
+    // docs/slices/P0-07.md, decision 12 and ruling 15: the edge network's subnet is trusted as a range,
+    // since the proxy's address on it changes when the proxy is recreated. A setting that refused every
+    // range again would be refused here by its name.
+    const env = { ...FORMS, WEB_TRUSTED_PROXIES: '10.0.0.2, 172.18.0.0/16' };
+    expect(invalid(env)).toEqual([]);
+    const proxies = loadSettings(env).trustedProxies;
+    expect(proxies).toBeDefined();
+    expect(proxies?.has('172.18.0.1')).toBe(true);
+    expect(proxies?.has('172.18.200.4')).toBe(true);
+    expect(proxies?.has('172.19.0.1')).toBe(false);
+    expect(proxies?.has('10.0.0.2')).toBe(true);
+    expect(proxies?.has('10.0.0.3')).toBe(false);
+  });
+
+  test('take a range alone, of either family', () => {
+    expect(invalid({ ...FORMS, WEB_TRUSTED_PROXIES: '172.18.0.0/16' })).toEqual([]);
+    expect(invalid({ ...FORMS, WEB_TRUSTED_PROXIES: '2001:db8::/32' })).toEqual([]);
+    const proxies = loadSettings({ ...FORMS, WEB_TRUSTED_PROXIES: '2001:db8::/32' }).trustedProxies;
+    expect(proxies?.has('2001:db8:ffff::1')).toBe(true);
+    expect(proxies?.has('2001:db9::1')).toBe(false);
+  });
+
   test.each([
     ['a host name', 'proxy-one.example.org', 'proxy-one'],
     ['an address beside a host name', '10.0.0.2, proxy-two.example.org', 'proxy-two'],
-    ['a network rather than an address', '10.0.0.0/8', '10.0.0.0/8'],
+    ['a range longer than an address', '10.0.0.0/33', '10.0.0.0/33'],
     ['an empty entry after a comma', '10.0.0.9,', '10.0.0.9'],
   ] as const)('refuses %s by its name and never its value', (_what, value, secret) => {
-    // The setting is comma-separated addresses ("The pieces": `src/settings.ts`).
+    // The setting is addresses and ranges separated by commas (docs/slices/P0-07.md, decision 12).
     const env = { ...FORMS, WEB_TRUSTED_PROXIES: value };
     expect(invalid(env)).toEqual(['WEB_TRUSTED_PROXIES']);
     const text = refusal(env);

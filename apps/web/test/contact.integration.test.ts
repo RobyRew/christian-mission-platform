@@ -272,7 +272,10 @@ interface RunningSite {
   stop(): Promise<void>;
 }
 
-/** A port of the loopback interface free now, so that the site's origin is known before it starts. */
+/**
+ * A port of the loopback interface free now, so that the site's origin is known before it starts. Another
+ * process can take it before the site binds it, which `startSite` answers by starting on another one.
+ */
 async function freePort(): Promise<number> {
   const server = createNetServer();
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -286,46 +289,69 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
+/** The ports `startSite` tries, the first one given and then free ones, before the start fails. */
+const START_ATTEMPTS = 3;
+
 /**
  * The site with these settings, served by the framework's development server in this process on `port`,
  * whose origin is `WEB_ORIGIN`. Every optional setting the test does not give is empty, which counts as not
  * set, so a value in the environment of the run changes nothing.
+ *
+ * The server binds `port` or fails (the bundler's strict port): without it, a port taken since `freePort`
+ * gave it moves the server to the next port while the origin names the first, and every request of the
+ * suite is refused. When the port is taken, the start is tried again on a new free port, up to
+ * `START_ATTEMPTS` ports in all, and the origin and `WEB_ORIGIN` are those of the port that was bound.
  */
 async function startSite(port: number, settings: Record<string, string>): Promise<RunningSite> {
-  const origin = `http://127.0.0.1:${String(port)}`;
-  const environment: Record<string, string> = {
-    WEB_ROBOTS: '',
-    WEB_PREVIEW: '',
-    ANALYTICS_SCRIPT_URL: '',
-    ANALYTICS_WEBSITE_ID: '',
-    DONATE_PAYPAL_BUTTON_ID: '',
-    FILES_PUBLIC_DIR: '',
-    DATABASE_WEB_URL: '',
-    TURNSTILE_SITE_KEY: '',
-    TURNSTILE_SECRET_KEY: '',
-    TURNSTILE_ORIGIN: '',
-    WEB_FORM_SECRET: '',
-    WEB_TRUSTED_PROXIES: '',
-    // The framework neither reports its use nor asks the registry for a newer version.
-    ASTRO_TELEMETRY_DISABLED: '1',
-    ASTRO_DISABLE_UPDATE_CHECK: 'true',
-    // The framework's development server adds no route handler while VITEST is set; an empty value counts
-    // as unset there, and vi.unstubAllEnvs gives the runner its value back.
-    VITEST: '',
-    WEB_ORIGIN: origin,
-    ORG_NAME: ORGANISATION,
-    APP_ORIGIN,
-    ...settings,
-  };
-  for (const [name, value] of Object.entries(environment)) vi.stubEnv(name, value);
-  const server = await dev({
-    root: WEB_ROOT,
-    logLevel: 'silent',
-    devToolbar: { enabled: false },
-    server: { host: '127.0.0.1', port },
-    vite: { server: { watch: null }, optimizeDeps: { noDiscovery: true } },
-  });
-  return { origin, stop: () => server.stop() };
+  let tried = port;
+  for (let attempt = 1; ; attempt += 1) {
+    const origin = `http://127.0.0.1:${String(tried)}`;
+    const environment: Record<string, string> = {
+      WEB_ROBOTS: '',
+      WEB_PREVIEW: '',
+      ANALYTICS_SCRIPT_URL: '',
+      ANALYTICS_WEBSITE_ID: '',
+      DONATE_PAYPAL_BUTTON_ID: '',
+      FILES_PUBLIC_DIR: '',
+      DATABASE_WEB_URL: '',
+      TURNSTILE_SITE_KEY: '',
+      TURNSTILE_SECRET_KEY: '',
+      TURNSTILE_ORIGIN: '',
+      WEB_FORM_SECRET: '',
+      WEB_TRUSTED_PROXIES: '',
+      // The framework neither reports its use nor asks the registry for a newer version.
+      ASTRO_TELEMETRY_DISABLED: '1',
+      ASTRO_DISABLE_UPDATE_CHECK: 'true',
+      // The framework's development server adds no route handler while VITEST is set; an empty value
+      // counts as unset there, and vi.unstubAllEnvs gives the runner its value back.
+      VITEST: '',
+      WEB_ORIGIN: origin,
+      ORG_NAME: ORGANISATION,
+      APP_ORIGIN,
+      ...settings,
+    };
+    for (const [name, value] of Object.entries(environment)) vi.stubEnv(name, value);
+    try {
+      const server = await dev({
+        root: WEB_ROOT,
+        logLevel: 'silent',
+        devToolbar: { enabled: false },
+        server: { host: '127.0.0.1', port: tried },
+        vite: { server: { watch: null, strictPort: true }, optimizeDeps: { noDiscovery: true } },
+      });
+      if (server.address.port !== tried) {
+        await server.stop();
+        throw new Error(`The site was bound to another port than ${String(tried)}`);
+      }
+      return { origin, stop: () => server.stop() };
+    } catch (error) {
+      // The bundler refuses a taken port with a plain Error of this text and no code.
+      const taken =
+        error instanceof Error && error.message === `Port ${String(tried)} is already in use`;
+      if (!taken || attempt >= START_ATTEMPTS) throw error;
+      tried = await freePort();
+    }
+  }
 }
 
 interface Answer {
@@ -1169,6 +1195,42 @@ describe('23: the site with a database and without the form settings', () => {
         expect(textOf(answer.html)).toContain(translator('en')('contact.unavailable'));
       }
       expect(await messageCount()).toBe(before);
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// The start of the site when its port is taken.
+// ---------------------------------------------------------------------------------------------------------
+
+describe('startSite on a port another process holds', () => {
+  test(
+    'binds a new free port and names it as the origin and WEB_ORIGIN',
+    async () => {
+      // Another process's listener on the port `freePort` gave, as when the port is taken before the start.
+      const holder = createNetServer();
+      await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
+      const held = holder.address();
+      if (held === null || typeof held === 'string') throw new Error('The holder has no port');
+      const heldOrigin = `http://127.0.0.1:${String(held.port)}`;
+      let site: RunningSite | undefined;
+      try {
+        site = await startSite(held.port, {});
+        expect(site.origin).not.toBe(heldOrigin);
+        expect(process.env['WEB_ORIGIN']).toBe(site.origin);
+        // The bundler's own client script, which the site's development server serves at its origin.
+        const answer = await fetch(new URL('/@vite/client', site.origin));
+        expect(answer.status).toBe(200);
+      } finally {
+        await site?.stop();
+        vi.unstubAllEnvs();
+        await new Promise<void>((resolve) =>
+          holder.close(() => {
+            resolve();
+          }),
+        );
+      }
     },
     LONG_TIMEOUT,
   );

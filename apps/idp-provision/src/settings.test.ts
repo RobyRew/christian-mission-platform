@@ -1,3 +1,5 @@
+import assert from 'node:assert';
+
 import { SettingsError } from '@platform/core/settings';
 import { describe, expect, test } from 'vitest';
 
@@ -33,6 +35,7 @@ function invalid(overrides: Record<string, string>): readonly string[] {
 describe('loadSettings', () => {
   test('reads a complete environment and fills in what is optional', () => {
     expect(loadSettings(complete)).toEqual({
+      instance: 'own',
       logLevel: 'info',
       provider: {
         endpoint: 'https://auth.example.org',
@@ -69,6 +72,7 @@ describe('loadSettings', () => {
       IDP_MAIL_REPLY_TO: 'coordinator@example.org',
       IDP_CREDENTIALS_FILE: '/run/secrets/idp.json',
     });
+    assert(settings.instance === 'own');
 
     expect(settings.logLevel).toBe('debug');
     expect(settings.provider.managementResource).toBe('https://tenant.logto.app/api');
@@ -142,6 +146,7 @@ describe('loadSettings', () => {
       IDP_SMTP_HOST: '  smtp.example.org ',
       ORG_NAME: ' Example Missions ',
     });
+    assert(settings.instance === 'own');
 
     expect(settings.smtp.password).toBe(' spaced secret ');
     expect(settings.smtp.host).toBe('smtp.example.org');

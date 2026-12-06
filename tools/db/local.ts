@@ -17,37 +17,26 @@ import {
   addressProblem,
   databaseOf,
   isLocalAddress,
-  passwordOf,
   withDatabase,
 } from '../../packages/db/src/address.ts';
-import { type Client, withClient } from '../../packages/db/src/client.ts';
-import { createDatabase } from '../../packages/db/src/database.ts';
+import { withClient } from '../../packages/db/src/client.ts';
+import {
+  bootstrap as sharedBootstrap,
+  type BootstrapOptions as SharedBootstrapOptions,
+  ensureRole,
+  planBootstrap,
+  SERVICE_ROLES,
+  type ServiceRole,
+} from '../../packages/db/src/bootstrap.ts';
 import { migrate, type MigrationFile, readMigrations } from '../../packages/db/src/migrate.ts';
 import { type SeedData } from '../../packages/db/src/seed/data.ts';
 import { seed, type SeedResult } from '../../packages/db/src/seed/seed.ts';
-import { secureDatabase } from '../../packages/db/src/secure.ts';
-import { scramVerifier } from './scram.ts';
 
-export { isLocalAddress, withDatabase };
+export { ensureRole, isLocalAddress, SERVICE_ROLES, type ServiceRole, withDatabase };
 
 /** The role that owns the schema and runs the migrations (docs/plan/03-data-and-permissions.md §3). */
 const MIGRATOR = 'migrator';
 
-/**
- * The roles the services and the backup connect as, and the setting that holds the address of each
- * (docs/slices/P0-02a.md). Their rights inside the database are given by the migrations.
- */
-export const SERVICE_ROLES = {
-  web_ro: 'DATABASE_WEB_URL',
-  app_rw: 'DATABASE_APP_URL',
-  worker_rw: 'DATABASE_WORKER_URL',
-  backup_ro: 'DATABASE_BACKUP_URL',
-} as const;
-
-export type ServiceRole = keyof typeof SERVICE_ROLES;
-
-/** The one role that reads past row security: backups read everything. */
-const BYPASSES_ROW_SECURITY: ServiceRole = 'backup_ro';
 /** The superuser of the local cluster. It is reached over the socket only. */
 const SUPERUSER = 'postgres';
 /** The database of the platform. */
@@ -279,9 +268,9 @@ export interface BootstrapOptions {
 }
 
 /**
- * The steps here act as the superuser of a development machine or of a CI job. An address that leads
- * anywhere else is refused before anything is sent to it; a server gets its roles and its database from its
- * own provisioning.
+ * The steps here act as the superuser of a development machine or of a CI job (docs/slices/P0-03b.md P-47).
+ * An address that leads anywhere else is refused before anything is sent to it; a server gets its roles and
+ * its database from its own bootstrap (P0-07).
  */
 function requireLocal(url: string, what: string): void {
   // An address the driver cannot read is said to be that, in words that hold no part of it.
@@ -290,32 +279,6 @@ function requireLocal(url: string, what: string): void {
   if (!isLocalAddress(url)) {
     throw new Error(`${what} does not lead to this machine: the step is refused`);
   }
-}
-
-/** A password as the stored form is computed for: printable ASCII, no space (scram.ts). */
-const PLAIN_PASSWORD = /^[\x21-\x7e]+$/;
-
-/**
- * Makes sure a role is there, may log in, has exactly these rights and this password. The password is
- * given in the form the server stores, so the statement holds that form and not the password.
- */
-export async function ensureRole(
-  client: Client,
-  role: string,
-  rights: { bypassRowSecurity: boolean },
-  password: string,
-): Promise<void> {
-  if (!PLAIN_PASSWORD.test(password)) {
-    throw new Error(`The password of ${role} holds a space or a character outside printable ASCII`);
-  }
-  const name = client.escapeIdentifier(role);
-  const known = await client.query('select 1 from pg_roles where rolname = $1', [role]);
-  if (known.rowCount === 0) await client.query(`create role ${name}`);
-  await client.query(
-    `alter role ${name} with login nocreaterole nosuperuser nocreatedb noreplication ${
-      rights.bypassRowSecurity ? 'bypassrls' : 'nobypassrls'
-    } password ${client.escapeLiteral(scramVerifier(password))}`,
-  );
 }
 
 /**
@@ -329,90 +292,30 @@ function localDatabase(adminUrl: string, database: string): string {
 }
 
 /**
- * The key of the advisory lock a bootstrap holds from its first statement to its last, the ones it sends
- * into the platform's database included. Two bootstraps at once would change the same roles of the cluster,
- * create the same database and take the same rights away in it, and the server refuses the second writer of
- * one row ("tuple concurrently updated"). The lock belongs to the database the superuser's address names, so
- * it puts in turn the bootstraps that go through one address, as the steps of this repository do. The number
- * has no meaning; it only has to be the same in every run.
+ * The options of the bootstrap of packages/db with this machine's check of an address and the mark of the
+ * environment, which this bootstrap writes always (P-56): `development` or `ci`, never none.
  */
-const BOOTSTRAP_LOCK = '4823190119';
-
-/** What a bootstrap needs, read from its options and refused here when it is not all there. */
-interface BootstrapPlan {
-  environment: DatabaseEnvironment;
-  /** The password of `migrator`. */
-  password: string;
-  /** The platform's database. */
-  database: string;
-  /** The superuser's address for that database. */
-  inside: string;
-  /** The password of each service's role that is to be made sure of. */
-  services: [ServiceRole, string][];
-}
-
-/**
- * Everything a bootstrap refuses, before anything is sent anywhere. `reset` asks it before it drops the
- * database: a reset that dropped first and was refused afterwards would leave no database, and the same
- * refusal would meet every later run.
- */
-function planBootstrap(options: BootstrapOptions): BootstrapPlan {
+function sharedOptions(options: BootstrapOptions): SharedBootstrapOptions {
   const environment = options.environment ?? 'development';
   // The type keeps other values out of the code of this repository; a value from elsewhere is checked here.
   if (!isDatabaseEnvironment(environment)) {
     throw new Error(environmentRefusal('The environment of the bootstrap', environment));
   }
-  requireLocal(options.adminUrl, 'The address of the superuser');
-  const password = passwordOf(options.migratorUrl);
-  if (password === undefined)
-    throw new Error('The address of the migration step holds no password');
-  const database = databaseOf(options.migratorUrl);
-  if (database === '') throw new Error('The address of the migration step names no database');
-  const inside = localDatabase(options.adminUrl, database);
-  const services: [ServiceRole, string][] = [];
-  for (const role of Object.keys(SERVICE_ROLES) as ServiceRole[]) {
-    const address = options.serviceUrls?.[role];
-    if (address === undefined) continue;
-    const servicePassword = passwordOf(address);
-    if (servicePassword === undefined) throw new Error(`The address of ${role} holds no password`);
-    services.push([role, servicePassword]);
-  }
-  return { environment, password, database, inside, services };
+  return {
+    adminUrl: options.adminUrl,
+    migratorUrl: options.migratorUrl,
+    serviceUrls: options.serviceUrls,
+    mark: environment,
+    checkAddress: requireLocal,
+  };
 }
 
 /**
- * What only a superuser can do, and nothing else: the roles, which belong to the whole cluster, and the
- * database. Everything inside the database is a migration. `migrator` may log in and nothing more: it owns
- * the schema and creates no role.
+ * The roles and the database of this machine, through the bootstrap a server calls too
+ * (packages/db/src/bootstrap.ts), so that both run one body.
  */
 export async function bootstrap(options: BootstrapOptions): Promise<void> {
-  const { environment, password, database, inside, services } = planBootstrap(options);
-
-  await withClient(options.adminUrl, async (client) => {
-    // Held by the session: it goes when this connection is closed, whatever happened.
-    await client.query('select pg_advisory_lock($1)', [BOOTSTRAP_LOCK]);
-    await ensureRole(client, MIGRATOR, { bypassRowSecurity: false }, password);
-    for (const [role, servicePassword] of services) {
-      await ensureRole(
-        client,
-        role,
-        { bypassRowSecurity: role === BYPASSES_ROW_SECURITY },
-        servicePassword,
-      );
-    }
-    // The databases every cluster starts with let every role connect and make temporary objects. No role of
-    // the platform has business there.
-    await client.query('revoke all on database postgres, template1 from public');
-    const existing = await client.query('select 1 from pg_database where datname = $1', [database]);
-    if (existing.rowCount === 0) await createDatabase(client, database, MIGRATOR);
-    // Written on every run, so that a database made before the mark existed is marked by the next bootstrap.
-    // The seed reads this stored value (packages/db/src/seed/seed.ts).
-    await client.query(
-      `alter database ${client.escapeIdentifier(database)} set platform.environment = ${client.escapeLiteral(environment)}`,
-    );
-    // On a connection of its own, since it is another database; inside the lock, which this one holds.
-    await withClient(inside, secureDatabase);
-  });
+  await sharedBootstrap(sharedOptions(options));
 }
 
 export interface ResetOptions extends BootstrapOptions {
@@ -424,7 +327,7 @@ export async function reset(options: ResetOptions): Promise<void> {
   // Both addresses: the database is dropped through the superuser's.
   requireLocal(options.migratorUrl, 'The address of the migration step');
   // Whatever the bootstrap would refuse is refused now, while the database is still there.
-  const { database } = planBootstrap(options);
+  const { database } = planBootstrap(sharedOptions(options));
   await withClient(options.adminUrl, async (client) => {
     await client.query(`drop database if exists ${client.escapeIdentifier(database)} with (force)`);
   });

@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
+  type BootstrapOptions as SharedBootstrapOptions,
+  planBootstrap,
+} from '../../packages/db/src/bootstrap.ts';
+import {
   bootstrap,
   isLocalAddress,
   localSettings,
@@ -262,9 +266,87 @@ describe('the steps that act as the superuser', () => {
     ).rejects.toThrow(/does not lead to this machine/);
   });
 
+  // The superuser's address leads to this machine, so a step that let the other address through would
+  // connect and fail with a connection error instead of the refusal.
+  test('bootstrap refuses a migrator address that does not lead to this machine', async () => {
+    await expect(
+      bootstrap({
+        adminUrl: 'postgres://postgres@127.0.0.1:1/postgres',
+        migratorUrl: 'postgres://migrator:pw@db.example.org:5432/platform',
+      }),
+    ).rejects.toThrow(/does not lead to this machine/);
+  });
+
+  test.each(['web_ro', 'app_rw', 'worker_rw', 'backup_ro'] as const)(
+    'bootstrap refuses an address of %s that does not lead to this machine',
+    async (role) => {
+      await expect(
+        bootstrap({
+          adminUrl: 'postgres://postgres@127.0.0.1:1/postgres',
+          migratorUrl: LOCAL_MIGRATOR,
+          serviceUrls: { [role]: `postgres://${role}:pw@db.example.org:5432/platform` },
+        }),
+      ).rejects.toThrow(/does not lead to this machine/);
+    },
+  );
+
   test('reset refuses a superuser address that does not lead to this machine', async () => {
     await expect(
       reset({ adminUrl: REMOTE_ADMIN, migratorUrl: LOCAL_MIGRATOR, migrations: [] }),
     ).rejects.toThrow(/does not lead to this machine/);
+  });
+});
+
+describe('the plan of the shared bootstrap (packages/db/src/bootstrap.ts)', () => {
+  // The superuser's address names another database than the migrator's, so that it and the superuser's
+  // address for the platform's database are two addresses.
+  const ADMIN = 'postgres://postgres:pw@db.example.org:5432/postgres';
+  const MIGRATOR = 'postgres://migrator:pw@db.example.org:5432/platform';
+  const INSIDE = 'postgres://postgres:pw@db.example.org:5432/platform';
+  const SERVICES = {
+    web_ro: 'postgres://web_ro:pw@db.example.org:5432/platform',
+    app_rw: 'postgres://app_rw:pw@db.example.org:5432/platform',
+    worker_rw: 'postgres://worker_rw:pw@db.example.org:5432/platform',
+    backup_ro: 'postgres://backup_ro:pw@db.example.org:5432/platform',
+  };
+
+  function options(
+    checkAddress: SharedBootstrapOptions['checkAddress'],
+    mark: string | null = 'staging',
+  ): SharedBootstrapOptions {
+    return { adminUrl: ADMIN, migratorUrl: MIGRATOR, serviceUrls: SERVICES, mark, checkAddress };
+  }
+
+  test('asks the check of an address about every address it is given and the one it connects to inside', () => {
+    const asked: string[] = [];
+    planBootstrap(
+      options((url) => {
+        asked.push(url);
+      }),
+    );
+    expect([...asked].sort()).toEqual([ADMIN, MIGRATOR, INSIDE, ...Object.values(SERVICES)].sort());
+  });
+
+  test.each([
+    ['the superuser', ADMIN],
+    ['the migration step', MIGRATOR],
+    ['the platform database', INSIDE],
+    ...Object.entries(SERVICES),
+  ])('refuses when the check refuses the address of %s', (_which, refused) => {
+    const refusal = new Error('refused by the test');
+    expect(() =>
+      planBootstrap(
+        options((url) => {
+          if (url === refused) throw refusal;
+        }),
+      ),
+    ).toThrow(refusal);
+  });
+
+  test('refuses an empty mark and takes a mark or none', () => {
+    const accept = (): void => undefined;
+    expect(() => planBootstrap(options(accept, ''))).toThrow();
+    expect(planBootstrap(options(accept, 'staging')).mark).toBe('staging');
+    expect(planBootstrap(options(accept, null)).mark).toBeNull();
   });
 });

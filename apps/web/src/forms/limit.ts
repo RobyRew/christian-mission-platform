@@ -4,11 +4,12 @@
  * is counted in memory only and empties at a restart; the reverse proxy's limit on the two routes holds
  * across one (P0-07).
  *
- * The address is read as P0-10 decision 7 says: the socket's peer, or the last entry of `X-Forwarded-For`
- * when the peer is a trusted proxy, and an IPv6 address counted by its /64. The framework's
+ * The address is read as P0-10 decision 7 and P0-07 decision 12 say: the socket's peer, or the rightmost
+ * entry of `X-Forwarded-For` no trusted proxy covers when the peer is a trusted proxy, and an IPv6 address
+ * counted by its /64. The framework's
  * `clientAddress` is the peer here: the site trusts no host, so the framework reads no forwarded header.
  */
-import { addressKey, clientAddress } from '@platform/core/http/client-address';
+import { addressKey, clientAddress, type TrustedProxies } from '@platform/core/http/client-address';
 import { type TakeResult, TokenBucket } from '@platform/core/http/rate-limit';
 
 /** The figures of decision 9. */
@@ -48,19 +49,19 @@ function peerOf(context: LimitContext): string | null {
 }
 
 /** The key the request is counted under: its client's address, an IPv6 address by its /64. */
-export function limitKey(context: LimitContext, trusted: ReadonlySet<string>): string {
+export function limitKey(context: LimitContext, trusted: TrustedProxies): string {
   const peer = peerOf(context);
   if (peer === null) return UNKNOWN_PEER;
   return addressKey(clientAddress(peer, context.request.headers.get('x-forwarded-for'), trusted));
 }
 
 /**
- * Takes one token for the request from `bucket` (the process's one by default). `trusted` is the set of
- * `WEB_TRUSTED_PROXIES`; empty, the peer is the key whatever `X-Forwarded-For` says.
+ * Takes one token for the request from `bucket` (the process's one by default). `trusted` is the proxies of
+ * `WEB_TRUSTED_PROXIES`; when it trusts none, the peer is the key whatever `X-Forwarded-For` says.
  */
 export function takeFor(
   context: LimitContext,
-  trusted: ReadonlySet<string>,
+  trusted: TrustedProxies,
   bucket: TokenBucket = FORM_BUCKET,
 ): TakeResult {
   return bucket.take(limitKey(context, trusted));
