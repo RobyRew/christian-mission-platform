@@ -49,7 +49,7 @@ const heroActions = Astro.slots.has('hero-actions');
   </Site>
 ) : result.state === 'empty' ? (
   <Site title={t(name)} indexed={false}>
-    <section class="frame pt-section pb-section">
+    <section class="frame pt-section">
       <h1 class="text-title text-ink">{result.heading}</h1>
       <p class="mt-4 max-w-measure text-ink-2">{t('pages.empty.text')}</p>
       <p class="mt-8">
@@ -61,7 +61,7 @@ const heroActions = Astro.slots.has('hero-actions');
   </Site>
 ) : (
   <Site title={t(name)} {...describedBy} image={result.view.image}>
-    <div class="pb-section">
+    <div>
       {result.view.heading !== null && (
         <div class="frame pt-section">
           <h1 class="max-w-measure text-display text-ink wrap-break-word">{result.view.heading}</h1>

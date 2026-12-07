@@ -13,12 +13,25 @@ import type { PublicSeason } from '@platform/season/public';
 export interface MissionFacts {
   /** The season's name in the locale, else in English. */
   name: string;
+  /** `en` when the name is the English one standing in for the locale's (the element's `lang`). */
+  nameLang?: 'en';
   /** The days in the order of decision 7, each with its label; a day without a value is omitted. */
   dates: { label: MessageKey; value: string }[];
   /** The training's venue, address and hour, those that are given; null when none is. */
   training: { venue?: string; address?: string; hour?: string } | null;
   /** The contribution by region, in the regions' order; a cost without a value is omitted. */
-  costs: { region: string; regionName: string; value: string; note?: string }[];
+  costs: {
+    region: string;
+    regionName: string;
+    /** `en` when the region's name is the English one standing in for the locale's. */
+    regionLang?: 'en';
+    value: string;
+    /** `en` when the value is the note (no amount) and the note is the English one. */
+    valueLang?: 'en';
+    note?: string;
+    /** `en` when the note is the English one standing in for the locale's. */
+    noteLang?: 'en';
+  }[];
 }
 
 /** The days of decision 7, in its order: each variable with the label of its line. */
@@ -38,6 +51,17 @@ type Translated = PublicSeason['name'];
 function inLocale(text: Translated, locale: Locale): string {
   const own = text[locale];
   return own !== undefined && own !== '' ? own : text.en;
+}
+
+/** `{ [key]: 'en' }` when `inLocale` gives the English text in place of the locale's, otherwise nothing. */
+function englishIn<K extends string>(
+  key: K,
+  text: Translated | null,
+  locale: Locale,
+): Partial<Record<K, 'en'>> {
+  if (text === null || locale === 'en') return {};
+  const own = text[locale];
+  return own !== undefined && own !== '' ? {} : ({ [key]: 'en' } as Partial<Record<K, 'en'>>);
 }
 
 /** The season section of the Mission page for `season`, with the page's `values` (decision 7). */
@@ -69,11 +93,20 @@ export function missionFacts(season: PublicSeason, locale: Locale, values: Value
       {
         region: cost.region,
         regionName: inLocale(cost.regionName, locale),
+        ...englishIn('regionLang', cost.regionName, locale),
         value,
-        ...(beneath ? { note } : {}),
+        // A cost without an amount shows its note as its value, in the note's language.
+        ...(cost.amountMinor === null ? englishIn('valueLang', cost.note, locale) : {}),
+        ...(beneath ? { note, ...englishIn('noteLang', cost.note, locale) } : {}),
       },
     ];
   });
 
-  return { name: inLocale(season.name, locale), dates, training, costs };
+  return {
+    name: inLocale(season.name, locale),
+    ...englishIn('nameLang', season.name, locale),
+    dates,
+    training,
+    costs,
+  };
 }

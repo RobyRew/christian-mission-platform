@@ -23,6 +23,14 @@
 }
 
 /*
+ * The sticky bar covers the top of the screen, safe area included. A fragment link, a field that takes focus
+ * and a script's scroll to the start of an element stop below it, a little clear of its edge.
+ */
+html {
+  scroll-padding-top: calc(env(safe-area-inset-top) + var(--mp-bar) + 1rem);
+}
+
+/*
  * `pill-hidden:` styles the bar while its apply pill is hidden, which is while the page shows an apply
  * action of its own (src/components/SiteHeader.astro). The bar's script marks the bar.
  */

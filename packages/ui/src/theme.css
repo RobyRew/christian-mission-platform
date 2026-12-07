@@ -22,6 +22,8 @@
   --color-on-brand: var(--mp-on-brand);
   /* outline-focus */
   --color-focus: var(--rw-focus);
+  /* border-control-line: the outline of an input control that the design system does not draw (3:1). */
+  --color-control-line: var(--mp-control-line);
 
   /*
    * No utility is called accent. The plan calls the orange the accent, the design system gives that name to

@@ -65,7 +65,7 @@ const [minBody, maxBody] = LIMITS.body;
 <div class="flex max-w-measure flex-col gap-8">
   <h2 class="text-title text-ink">{t('contact.form.heading')}</h2>
   {state.view === 'thanks' ? (
-    <Thanks kind="message" />
+    <Thanks kind="message" level={3} />
   ) : state.view === 'unavailable' || forms === undefined || state.token === undefined ? (
     <p class="text-body text-ink-2" role={state.status >= 500 ? 'alert' : undefined}>
       {t('contact.unavailable')}
@@ -82,7 +82,7 @@ const [minBody, maxBody] = LIMITS.body;
           {notice}
         </p>
       )}
-      <ErrorSummary form={FORM} errors={state.errors} labels={labels} />
+      <ErrorSummary form={FORM} errors={state.errors} labels={labels} level={3} />
       <p class="text-small text-ink-2">{t('contact.form.required')}</p>
       <input type="hidden" name={TOKEN_FIELD} value={state.token} />
       <div aria-hidden="true" class="sr-only">
@@ -168,7 +168,7 @@ const [minBody, maxBody] = LIMITS.body;
       </div>
 
       <p class="text-small text-ink-2">
-        {t('contact.privacy')}
+        {t('contact.privacy')}{' '}
         <a href="/privacy" class="text-ink underline">
           {t('contact.privacy.link')}
         </a>
@@ -189,11 +189,13 @@ const [minBody, maxBody] = LIMITS.body;
 </div>
 
 <script>
+  import { landOnSummary } from './land.ts';
   import { holdSend } from './send.ts';
 
   for (const form of document.querySelectorAll<HTMLFormElement>(
     'form[data-contact-form="message"]',
   )) {
     holdSend(form);
+    landOnSummary(form);
   }
 </script>

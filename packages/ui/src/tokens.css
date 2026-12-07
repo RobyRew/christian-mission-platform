@@ -188,6 +188,17 @@
 }
 
 /*
+ * A field at fault that holds focus. The design system's rule for an invalid value follows its rule for focus
+ * at the same weight, so the danger border and halo replaced the focus ring: the focused field looked like
+ * every other field at fault. Here focus draws the ring it draws on any field, in ink; the fault stays in the
+ * message under the field and in the summary. Two pseudo-classes over the design system's one each.
+ */
+.rw-field:is([aria-invalid='true'], :user-invalid):is(:focus, :focus-visible) {
+  border-color: var(--rw-focus);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--rw-focus) 26%, transparent);
+}
+
+/*
  * The close button of a sheet. The design system draws it 30 px across with a small grey cross and gives a
  * finger no larger area; here it is as large as anything a finger has to hit, with its cross in ink and
  * about as wide as the lines of the menu icon that opened the sheet. The cross is a character, so its size
@@ -206,7 +217,8 @@
 /*
  * A visitor who asks for more contrast: the design system then draws a field's outline in a fixed mix of
  * ink, lighter than the control line. Here it becomes the second ink. The states that colour the outline
- * themselves, focus and an invalid value, are left to the design system.
+ * themselves, focus and an invalid value, are left to the design system and to the rule for a field at
+ * fault that holds focus.
  */
 @media (prefers-contrast: more) {
   .rw-field:not(:focus, :focus-visible, [aria-invalid='true'], :user-invalid) {

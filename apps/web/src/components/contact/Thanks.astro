@@ -9,9 +9,15 @@ import Button from '@platform/ui/components/Button.astro';
 
 interface Props {
   kind: 'message' | 'location';
+  /**
+   * The level of the heading, one below the heading the view sits under: 3 under the contact form's own
+   * heading, in the heading size; 2 under the page's heading, in the title size.
+   */
+  level: 2 | 3;
 }
 
-const { kind } = Astro.props;
+const { kind, level } = Astro.props;
+const Heading = level === 2 ? 'h2' : 'h3';
 const t = translator(Astro.locals.locale);
 const words =
   kind === 'message'
@@ -30,9 +36,13 @@ const words =
 ---
 
 <section class="flex max-w-measure flex-col items-start gap-4" data-contact-thanks>
-  <h2 tabindex="-1" autofocus class="text-title text-ink outline-none">
+  <Heading
+    tabindex="-1"
+    autofocus
+    class:list={[level === 2 ? 'text-title' : 'text-heading', 'text-ink outline-none']}
+  >
     {words.heading}
-  </h2>
+  </Heading>
   <p class="text-body text-ink-2">{words.text}</p>
   <p class="mt-4">
     <Button variant="secondary" href={words.href}>

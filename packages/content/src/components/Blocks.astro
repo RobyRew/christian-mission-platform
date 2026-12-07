@@ -24,7 +24,7 @@ import type { Locale } from '@platform/i18n';
 import type { Block, RichTextBlock } from '../blocks.ts';
 import type { PublicImage } from '../public.ts';
 import { SECTION_CLASS } from '../section.ts';
-import { resolvedRichText, type Values } from '../values.ts';
+import { fallbackLang, resolvedRichText, type Values } from '../values.ts';
 import CallToAction from './CallToAction.astro';
 import DonateBand from './DonateBand.astro';
 import Facts from './Facts.astro';
@@ -122,7 +122,11 @@ const section = SECTION_CLASS;
     case 'rich_text':
       return (
         hasRichText(block) && (
-          <section id={block.key} class:list={[section, 'text-body text-ink']}>
+          <section
+            id={block.key}
+            lang={fallbackLang(block.body, locale)}
+            class:list={[section, 'text-body text-ink']}
+          >
             <div class="flex max-w-measure flex-col gap-4 [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-ink-2">
               <RichText block={block} locale={locale} values={values} />
             </div>

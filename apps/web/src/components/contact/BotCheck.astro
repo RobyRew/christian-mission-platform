@@ -31,8 +31,12 @@ const t = translator(locale);
 const script = new URL(TURNSTILE_SCRIPT_PATH, origin).href;
 ---
 
+{/*
+  The widget's box adds no line to the form: with `contents` only what the vendor draws inside it takes a
+  place in the form's column, so an empty widget leaves no second gap before the send button.
+*/}
 <div
-  class="cf-turnstile"
+  class="cf-turnstile contents"
   data-bot-check
   data-sitekey={siteKey}
   data-action={action}

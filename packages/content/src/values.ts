@@ -4,17 +4,57 @@
  * value. A text with a variable that has no value resolves to `null`, which the components treat as a
  * missing field. Without values, no variable resolves, so a text holding one is missing and a text without
  * one is drawn as written.
+ *
+ * A text that has no words in the page's language is drawn in English (I18N-01). Its variables then take
+ * the English values when the page's values carry them (`pageValues`), so one sentence holds one language
+ * (docs/slices/P1-06.md, ruling 18), and its element takes `lang="en"` from `fallbackLang`, so a screen
+ * reader reads it as English (WCAG 3.1.2).
  */
-import { resolveText } from '@platform/core/season/variables';
+import { resolveText, type SeasonFacts, seasonValues } from '@platform/core/season/variables';
 import { textIn, type Translated } from '@platform/forms/definition';
 import type { Locale } from '@platform/i18n';
 
 import { parseRichText, type Inline, type RichBlock } from './rich-text.ts';
 
-/** The values of a page's variables by name, as `seasonValues` of `@platform/core/season/variables` gives them. */
-export type Values = ReadonlyMap<string, string>;
+/**
+ * The values of a page's variables by name, as `seasonValues` of `@platform/core/season/variables` gives
+ * them, in the page's language. `english` holds the same values written in English, for a text that falls
+ * back to English; without it such a text takes the page's values.
+ */
+export type Values = ReadonlyMap<string, string> & {
+  readonly english?: ReadonlyMap<string, string> | undefined;
+};
 
 const NO_VALUES: Values = new Map();
+
+/**
+ * The values of `facts` for a page in `locale` (`seasonValues` with the same options), with their English
+ * values beside them when `locale` is not English.
+ */
+export function pageValues(
+  facts: SeasonFacts,
+  locale: Locale,
+  options: { region?: string } = {},
+): Values {
+  const values = seasonValues(facts, locale, options);
+  if (locale === 'en') return values;
+  return Object.assign(new Map(values), { english: seasonValues(facts, 'en', options) });
+}
+
+/**
+ * `lang` for the element that draws `text` on a page in `locale`: `en` when the text has no words in
+ * `locale` and its English words stand in; otherwise none, the page's language holding.
+ */
+export function fallbackLang(text: Translated | undefined, locale: Locale): 'en' | undefined {
+  if (text === undefined || locale === 'en') return undefined;
+  return text[locale] === undefined ? 'en' : undefined;
+}
+
+/** The values a text in `locale` resolves with: the English ones when the text falls back to English. */
+function valuesFor(text: Translated, locale: Locale, values: Values | undefined): Values {
+  const given = values ?? NO_VALUES;
+  return fallbackLang(text, locale) === 'en' ? (given.english ?? given) : given;
+}
 
 /** `text` in `locale` with its variables resolved by `values`; `null` when one has no value. */
 export function resolvedText(
@@ -22,7 +62,7 @@ export function resolvedText(
   locale: Locale,
   values: Values | undefined,
 ): string | null {
-  return resolveText(textIn(text, locale), values ?? NO_VALUES);
+  return resolveText(textIn(text, locale), valuesFor(text, locale, values));
 }
 
 /**
@@ -38,7 +78,7 @@ export function resolvedRichText(
 ): RichBlock[] | null {
   const parsed = parseRichText(textIn(source, locale));
   if (!('blocks' in parsed)) return null;
-  const given = values ?? NO_VALUES;
+  const given = valuesFor(source, locale, values);
   // The inlines with a variable that has no value: the whole text resolves or not as one.
   const unresolved: string[] = [];
 

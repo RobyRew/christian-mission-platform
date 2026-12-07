@@ -33,10 +33,10 @@ if (state.retryAfter !== undefined) {
 ---
 
 <Site title={t('proposal.heading')} description={t('proposal.description')}>
-  <div class="frame flex flex-col gap-12 pt-section pb-section">
-    <div class="flex max-w-measure flex-col gap-4">
-      <h1 class="text-display text-ink wrap-break-word">{t('proposal.heading')}</h1>
-      <p class="text-body text-ink-2">{t('proposal.intro')}</p>
+  <div class="frame flex flex-col gap-12 pt-section">
+    <div class="flex flex-col gap-4">
+      <h1 class="max-w-measure text-display text-ink wrap-break-word">{t('proposal.heading')}</h1>
+      <p class="max-w-measure text-body text-ink-2">{t('proposal.intro')}</p>
     </div>
     <LocationForm state={state} />
   </div>

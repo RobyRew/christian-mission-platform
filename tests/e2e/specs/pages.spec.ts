@@ -452,11 +452,14 @@ test.describe('the six pages with the seeded database', { tag: HOME_TAG }, () =>
     test(`Mission writes {season.start} in a block as the date of the season list (${locale})`, async ({
       page,
     }) => {
-      await page.goto(addressOf(WEB_HOME_ORIGIN, '/mission', locale));
-
-      const start = await factValue(page, DATE_LABELS[locale][3] ?? '');
+      // Spanish has no text of its own for the step: it shows the English, marked as English, and a date
+      // inside it takes the form of the text's language (the design pass of 2026-12-07).
+      const textLocale = locale === 'es' ? 'en' : locale;
+      await page.goto(addressOf(WEB_HOME_ORIGIN, '/mission', textLocale));
+      const start = await factValue(page, DATE_LABELS[textLocale][3] ?? '');
       expect(start).not.toBe('');
-      // Spanish has no text of its own for the step: it shows the English, with the date in Spanish.
+
+      await page.goto(addressOf(WEB_HOME_ORIGIN, '/mission', locale));
       const words = locale === 'ro' ? MISSION_LEAVE.ro : MISSION_LEAVE.en;
       await expect(page.getByRole('main')).toContainText(`${words.before}${start}${words.after}`);
     });

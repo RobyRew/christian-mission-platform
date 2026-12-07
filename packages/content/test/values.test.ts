@@ -12,6 +12,7 @@ import { type SeasonFacts, seasonValues } from '@platform/core/season/variables'
 
 import Blocks from '../src/components/Blocks.astro';
 import { type Block } from '../src/blocks.ts';
+import { fallbackLang, pageValues } from '../src/values.ts';
 
 type Locale = 'en' | 'ro' | 'es';
 
@@ -21,7 +22,7 @@ const LOCALES: readonly Locale[] = ['en', 'ro', 'es'];
 async function draw(props: {
   blocks: Block[];
   locale: Locale;
-  values?: ReadonlyMap<string, string>;
+  values?: ReadonlyMap<string, string> | undefined;
 }): Promise<string> {
   const container = await AstroContainer.create();
   return container.renderToString(Blocks, {
@@ -346,5 +347,66 @@ describe('test 23: rich text', () => {
 
     expect(reading.text).not.toContain('{cost}');
     expect(reading.text).toContain('Give with joy');
+  });
+});
+
+describe('a text drawn in English for want of the page language (I18N-01, WCAG 3.1.2)', () => {
+  it.each(['ro', 'es'] as const)(
+    'resolves with the English values and marks the element lang="en" on a page in %s',
+    async (locale) => {
+      const hero: Block = {
+        key: HERO_KEY,
+        type: 'hero',
+        headline: { en: 'Camp starts {season.start}' },
+        sentence: { en: 'Come with us.', [locale]: 'Vino.' },
+      };
+
+      const markup = await draw({ blocks: [hero], locale, values: pageValues(FACTS, locale) });
+      const reading = read(markup);
+      const headline = all(reading, 'h1')[0];
+
+      expect(reading.text).toContain(`Camp starts ${longDate('en', 2027, 8, 2)}`);
+      expect(reading.text).not.toContain(longDate(locale, 2027, 8, 2));
+      expect(headline?.attributes.get('lang')).toBe('en');
+      expect(all(reading, 'p').every((element) => !element.attributes.has('lang'))).toBe(true);
+    },
+  );
+
+  it('keeps the page values for a text in the page language', async () => {
+    const hero: Block = {
+      key: HERO_KEY,
+      type: 'hero',
+      headline: { en: 'Camp starts {season.start}', ro: 'Tabăra începe {season.start}' },
+    };
+
+    const reading = read(
+      await draw({ blocks: [hero], locale: 'ro', values: pageValues(FACTS, 'ro') }),
+    );
+
+    expect(reading.text).toContain(`Tabăra începe ${longDate('ro', 2027, 8, 2)}`);
+    expect(all(reading, 'h1')[0]?.attributes.has('lang')).toBe(false);
+  });
+
+  it('marks a rich text that falls back to English on its section', async () => {
+    const block: Block = { key: RICH_KEY, type: 'rich_text', body: { en: 'Join us.' } };
+
+    const reading = read(
+      await draw({ blocks: [block], locale: 'es', values: pageValues(FACTS, 'es') }),
+    );
+    const section = reading.elements.find((element) => element.attributes.get('id') === RICH_KEY);
+
+    expect(section?.attributes.get('lang')).toBe('en');
+  });
+
+  it('gives no lang on an English page or for a text the page language has', () => {
+    expect(fallbackLang({ en: 'Hello' }, 'en')).toBeUndefined();
+    expect(fallbackLang({ en: 'Hello', ro: 'Salut' }, 'ro')).toBeUndefined();
+    expect(fallbackLang({ en: 'Hello' }, 'ro')).toBe('en');
+    expect(fallbackLang(undefined, 'es')).toBeUndefined();
+  });
+
+  it('holds no English values on an English page', () => {
+    expect(pageValues(FACTS, 'en').english).toBeUndefined();
+    expect(pageValues(FACTS, 'es').english?.get('season.start')).toBe(longDate('en', 2027, 8, 2));
   });
 });

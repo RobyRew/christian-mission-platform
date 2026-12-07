@@ -473,16 +473,34 @@ describe('test 5: the values of a page', () => {
     const start = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(
       new Date(Date.UTC(2027, 6, 11)),
     );
-    expect(resolvedText({ en: 'From {season.start}' }, locale, values)).toBe(`From ${start}`);
+    // A text worded in every language, so each page draws its own words with its own values.
+    const text = {
+      en: 'From {season.start}',
+      ro: 'From {season.start}',
+      es: 'From {season.start}',
+    };
+    expect(resolvedText(text, locale, values)).toBe(`From ${start}`);
   });
 
   test('the dates differ between the locales', async () => {
-    const english = resolvedText({ en: '{season.start}' }, 'en', await valuesOf(regional, 'en'));
-    const romanian = resolvedText({ en: '{season.start}' }, 'ro', await valuesOf(regional, 'ro'));
+    const text = { en: '{season.start}', ro: '{season.start}', es: '{season.start}' };
+    const english = resolvedText(text, 'en', await valuesOf(regional, 'en'));
+    const romanian = resolvedText(text, 'ro', await valuesOf(regional, 'ro'));
     expect(english).not.toBeNull();
     expect(romanian).not.toBeNull();
     expect(english).not.toBe(romanian);
   });
+
+  test.each(['ro', 'es'] as const)(
+    'a text in English only takes the English values on a page in %s',
+    async (locale) => {
+      const values = await valuesOf(regional, locale);
+      const start = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(
+        new Date(Date.UTC(2027, 6, 11)),
+      );
+      expect(resolvedText({ en: 'From {season.start}' }, locale, values)).toBe(`From ${start}`);
+    },
+  );
 
   test('{cost.<region>} resolves and {cost} does not', async () => {
     const values = await valuesOf(regional, 'en');

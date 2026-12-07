@@ -282,7 +282,7 @@ const RULES_BLOCKS: readonly unknown[] = [
             key: 'iseedno0001',
             text: {
               en: 'Post photos of the little ones online.',
-              ro: 'Nu publicăm fotografii cu cei mici pe internet.',
+              ro: 'Publicăm fotografii cu cei mici pe internet.',
             },
           },
           { key: 'iseedno0002', text: { en: 'Go anywhere alone with a child.' } },

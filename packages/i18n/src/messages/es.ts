@@ -585,7 +585,7 @@ export const es: Record<MessageKey, string> = {
   'account.text': 'Esta es la cuenta con la que has iniciado sesión.',
   'account.notAdmitted.title': 'Esta cuenta no está admitida aquí',
   'account.notAdmitted.text':
-    'Este sitio solo admite las cuentas de su lista. No se ha abierto ninguna sesión.',
+    'Este sitio solo admite las cuentas que figuran en la lista. No se ha abierto ninguna sesión.',
   'account.notAdmitted.back': 'Ir a la página principal',
   'admin.title': 'Administración',
   'admin.text': 'Los paneles de administración aparecerán aquí.',

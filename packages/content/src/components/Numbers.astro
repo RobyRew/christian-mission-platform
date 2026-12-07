@@ -10,7 +10,7 @@
  */
 import type { Locale } from '@platform/i18n';
 import type { NumbersBlock } from '../blocks.ts';
-import { resolvedText, type Values } from '../values.ts';
+import { fallbackLang, resolvedText, type Values } from '../values.ts';
 
 interface Props {
   block: NumbersBlock;
@@ -30,18 +30,25 @@ const figures = block.items
   .map(({ value, label }) => ({
     value: format.format(value),
     label: resolvedText(label, locale, values) ?? '',
+    labelLang: fallbackLang(label, locale),
   }))
   .filter(({ label }) => label !== '');
 ---
 
 {figures.length >= 3 && (
   <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
-    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    {heading !== '' && (
+      <h2 lang={fallbackLang(block.heading, locale)} class="text-title text-ink">
+        {heading}
+      </h2>
+    )}
     <ul class="grid grid-cols-1 gap-8 sm:grid-cols-2">
-      {figures.map(({ value, label }) => (
+      {figures.map(({ value, label, labelLang }) => (
         <li class="flex min-w-0 flex-col gap-1">
           <span class="text-title text-ink tabular-nums">{value}</span>
-          <span class="text-body text-ink-2">{label}</span>
+          <span lang={labelLang} class="text-body text-ink-2">
+            {label}
+          </span>
         </li>
       ))}
     </ul>

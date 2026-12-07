@@ -16,7 +16,7 @@
  */
 import { translator, type Locale, type MessageKey } from '@platform/i18n';
 import type { RuleCard, RuleTone } from '../blocks.ts';
-import { resolvedText, type Values } from '../values.ts';
+import { fallbackLang, resolvedText, type Values } from '../values.ts';
 
 interface Props {
   card: RuleCard;
@@ -39,8 +39,11 @@ const TONE_WORDS: Record<RuleTone, MessageKey> = {
 
 const title = resolvedText(card.title, locale, values) ?? '';
 const items = card.items
-  .map((item) => resolvedText(item.text, locale, values) ?? '')
-  .filter((text) => text !== '');
+  .map((item) => ({
+    text: resolvedText(item.text, locale, values) ?? '',
+    lang: fallbackLang(item.text, locale),
+  }))
+  .filter(({ text }) => text !== '');
 // The first item's key is unique in its block and drawn at random, so the title's id is unique on the page.
 const titleId = `${card.items[0]?.key ?? 'card'}-title`;
 const Title = level === 2 ? 'h2' : 'h3';
@@ -54,10 +57,10 @@ const Title = level === 2 ? 'h2' : 'h3';
   >
     <Title id={titleId} class="text-heading text-ink">
       <span class="sr-only">{`${t(TONE_WORDS[card.tone])}: `}</span>
-      {title}
+      <span lang={fallbackLang(card.title, locale)}>{title}</span>
     </Title>
     <ul role="list" class="flex list-none flex-col gap-3 ps-0">
-      {items.map((text) => (
+      {items.map(({ text, lang }) => (
         <li class="flex min-w-0 items-start gap-3 text-body text-ink">
           {card.tone === 'do' ? (
             <svg
@@ -98,7 +101,9 @@ const Title = level === 2 ? 'h2' : 'h3';
               <span class="size-1.5 rounded-full bg-ink-2"></span>
             </span>
           )}
-          <span class="min-w-0">{text}</span>
+          <span lang={lang} class="min-w-0">
+            {text}
+          </span>
         </li>
       ))}
     </ul>

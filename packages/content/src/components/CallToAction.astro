@@ -13,7 +13,7 @@ import { donateForm } from '@platform/core/donate';
 import { translator, type Locale } from '@platform/i18n';
 import type { CallToActionBlock } from '../blocks.ts';
 import { safeHref } from '../links.ts';
-import { resolvedText, type Values } from '../values.ts';
+import { fallbackLang, resolvedText, type Values } from '../values.ts';
 
 interface Props {
   block: CallToActionBlock;
@@ -33,7 +33,7 @@ const t = translator(locale);
 const line = resolvedText(block.line, locale, values) ?? '';
 
 type Drawn =
-  | { kind: 'link'; href: string; label: string }
+  | { kind: 'link'; href: string; label: string; lang?: 'en' | undefined }
   | { kind: 'donate'; buttonId: string; label: string };
 
 function drawnAction(): Drawn | undefined {
@@ -51,7 +51,7 @@ function drawnAction(): Drawn | undefined {
       const label = resolvedText(action.label, locale, values) ?? '';
       const target = safeHref(action.href);
       return label !== '' && 'href' in target
-        ? { kind: 'link', href: target.href, label }
+        ? { kind: 'link', href: target.href, label, lang: fallbackLang(action.label, locale) }
         : undefined;
     }
   }
@@ -67,9 +67,11 @@ const secondary =
 
 {line !== '' && drawn !== undefined && (
   <section id={block.key} class:list={[classes, 'flex flex-col items-start gap-8']}>
-    <h2 class="max-w-measure text-title text-ink">{line}</h2>
+    <h2 lang={fallbackLang(block.line, locale)} class="max-w-measure text-title text-ink">
+      {line}
+    </h2>
     {drawn.kind === 'link' ? (
-      <a href={drawn.href} class={primary}>
+      <a href={drawn.href} lang={drawn.lang} class={primary}>
         {drawn.label}
       </a>
     ) : (

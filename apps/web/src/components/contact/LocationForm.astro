@@ -83,11 +83,18 @@ const fieldClass = 'flex flex-col gap-2';
 const labelClass = 'text-body font-semibold text-ink';
 const optionalClass = 'text-small font-normal text-ink-2';
 const hintClass = 'text-small text-ink-2';
+/*
+ * A radio button drawn by the theme rather than the browser, whose outline is pale grey on the canvas: a
+ * ring in the control line (3:1, as a field's outline), filled with ink when chosen, in the danger colour
+ * while the choice is at fault. Focus takes the theme's ring (theme.css).
+ */
+const RADIO =
+  'size-5 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-control-line bg-panel transition-[border-color,border-width] duration-feedback ease-interface checked:border-6 checked:border-ink aria-[invalid=true]:border-danger aria-[invalid=true]:checked:border-ink';
 ---
 
 <div class="flex max-w-measure flex-col gap-8">
   {state.view === 'thanks' ? (
-    <Thanks kind="location" />
+    <Thanks kind="location" level={2} />
   ) : state.view === 'unavailable' || forms === undefined || state.token === undefined ? (
     <p class="text-body text-ink-2" role={state.status >= 500 ? 'alert' : undefined}>
       {t('contact.unavailable')}
@@ -104,7 +111,7 @@ const hintClass = 'text-small text-ink-2';
           {notice}
         </p>
       )}
-      <ErrorSummary form={FORM} errors={state.errors} labels={labels} />
+      <ErrorSummary form={FORM} errors={state.errors} labels={labels} level={2} />
       <p class="text-small text-ink-2">{t('proposal.required')}</p>
       <input type="hidden" name={TOKEN_FIELD} value={state.token} />
       <div aria-hidden="true" class="sr-only">
@@ -246,7 +253,7 @@ const hintClass = 'text-small text-ink-2';
                 checked={kind === chosenSite}
                 aria-invalid={siteFault === undefined ? undefined : 'true'}
                 autofocus={index === 0 && faults.first === 'site' ? true : undefined}
-                class="accent-ink"
+                class={RADIO}
               />
               <span>{siteNames[kind]}</span>
             </label>
@@ -309,7 +316,7 @@ const hintClass = 'text-small text-ink-2';
       </fieldset>
 
       <p class="text-small text-ink-2">
-        {t('contact.privacy')}
+        {t('contact.privacy')}{' '}
         <a href="/privacy" class="text-ink underline">
           {t('contact.privacy.link')}
         </a>
@@ -330,11 +337,13 @@ const hintClass = 'text-small text-ink-2';
 </div>
 
 <script>
+  import { landOnSummary } from './land.ts';
   import { holdSend } from './send.ts';
 
   for (const form of document.querySelectorAll<HTMLFormElement>(
     'form[data-contact-form="location"]',
   )) {
     holdSend(form);
+    landOnSummary(form);
   }
 </script>

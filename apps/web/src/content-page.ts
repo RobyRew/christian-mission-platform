@@ -14,8 +14,7 @@
  */
 import type { Block, PageKey, RuleCard } from '@platform/content/blocks';
 import type { PublicImage, PublishedPage } from '@platform/content/public';
-import { resolvedText, type Values } from '@platform/content/values';
-import { seasonValues } from '@platform/core/season/variables';
+import { pageValues, resolvedText, type Values } from '@platform/content/values';
 import { type Locale, type MessageKey, translator } from '@platform/i18n';
 import { factsOf, type PublicSeason } from '@platform/season/public';
 
@@ -107,7 +106,7 @@ export async function loadContentPage(options: {
     return { state: 'empty', title, heading: name };
   }
 
-  const values: Values = season === null ? new Map() : seasonValues(factsOf(season), locale);
+  const values: Values = season === null ? new Map() : pageValues(factsOf(season), locale);
   const blocks = page?.blocks ?? [];
   const images = page?.images ?? new Map<string, PublicImage>();
   const described = DESCRIPTIONS[key];

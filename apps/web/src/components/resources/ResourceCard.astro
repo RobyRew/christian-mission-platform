@@ -10,8 +10,11 @@
  *   An address `safeHref` refuses is left out; the table holds none.
  * - The description is plain text: a blank line makes a paragraph and a line break a `<br>`; every text is
  *   written through Astro's escaping.
+ * - A title, a description or a season's name drawn in English for want of the visitor's language carries
+ *   `lang="en"` (`fallbackLang`).
  */
 import { safeHref } from '@platform/content/links';
+import { fallbackLang } from '@platform/content/values';
 import { textIn } from '@platform/forms/definition';
 import { type Locale, translator } from '@platform/i18n';
 import { downloadName, itemsInOrder, sizeLabel } from '@platform/resources/listing';
@@ -39,6 +42,7 @@ const paragraphs =
 const seasons = resource.seasons.map((season) => ({
   slug: season.slug,
   name: textIn(season.name, locale),
+  lang: fallbackLang(season.name, locale),
   archived: season.archived,
 }));
 /** An item as drawn: a PDF carries the name it is downloaded under, a link none. */
@@ -77,21 +81,28 @@ const items = itemsInOrder(resource.items, locale).flatMap((item): DrawnItem[] =
   aria-labelledby={titleId}
   class="flex min-w-0 flex-col gap-4 rounded-card bg-ground-2 p-5 sm:p-6"
 >
-  <Title id={titleId} class="text-heading text-ink wrap-break-word">
+  <Title
+    id={titleId}
+    lang={fallbackLang(resource.title, locale)}
+    class="text-heading text-ink wrap-break-word"
+  >
     {title}
   </Title>
   {seasons.length > 0 && (
     <ul class="flex flex-wrap gap-2">
       {seasons.map((season) => (
         <li class="max-w-full rounded-full border border-hair px-3 py-1 text-small text-ink-2 wrap-break-word">
-          {season.name}
+          <span lang={season.lang}>{season.name}</span>
           {season.archived && <span> · {t('resources.public.pastSeason')}</span>}
         </li>
       ))}
     </ul>
   )}
   {paragraphs.length > 0 && (
-    <div class="flex max-w-measure flex-col gap-3 text-ink-2 wrap-break-word">
+    <div
+      lang={resource.description === null ? undefined : fallbackLang(resource.description, locale)}
+      class="flex max-w-measure flex-col gap-3 text-ink-2 wrap-break-word"
+    >
       {paragraphs.map((lines) => (
         <p>
           {lines.map((line, index) => (

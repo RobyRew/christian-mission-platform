@@ -12,9 +12,10 @@
  */
 import { donateForm } from '@platform/core/donate';
 import { translator, type Locale } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
 import type { DonateBlock } from '../blocks.ts';
 import { safeHref } from '../links.ts';
-import { resolvedText, type Values } from '../values.ts';
+import { fallbackLang, resolvedText, type Values } from '../values.ts';
 
 interface Props {
   block: DonateBlock;
@@ -43,7 +44,9 @@ const donate =
 
 {sentence !== '' && (
   <section id={block.key} class:list={[classes, 'flex flex-col gap-6']}>
-    <p class="max-w-measure text-heading text-ink">{sentence}</p>
+    <p lang={fallbackLang(block.sentence, locale)} class="max-w-measure text-heading text-ink">
+      {sentence}
+    </p>
     {(donate !== undefined || link !== undefined) && (
       <div class="flex flex-wrap items-center gap-4">
         {donate !== undefined && (
@@ -51,16 +54,17 @@ const donate =
             {donate.fields.map(({ name, value }) => (
               <input type="hidden" name={name} value={value} />
             ))}
-            <button
-              type="submit"
-              class="rw-btn cursor-pointer rounded-full border-ink bg-transparent hover:bg-fill"
-            >
+            <Button variant="secondary" type="submit" class="cursor-pointer">
               {t('shell.donate')}
-            </button>
+            </Button>
           </form>
         )}
         {link !== undefined && (
-          <a href={link.href} class="rw-btn rw-btn--plain rounded-full">
+          <a
+            href={link.href}
+            lang={fallbackLang(block.link?.label, locale)}
+            class="rw-btn rw-btn--plain rounded-full"
+          >
             {link.label}
           </a>
         )}

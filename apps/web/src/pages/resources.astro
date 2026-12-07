@@ -17,8 +17,7 @@
 import Blocks from '@platform/content/components/Blocks.astro';
 import type { Block } from '@platform/content/blocks';
 import type { PublicImage } from '@platform/content/public';
-import { resolvedText, type Values } from '@platform/content/values';
-import { seasonValues } from '@platform/core/season/variables';
+import { pageValues, resolvedText, type Values } from '@platform/content/values';
 import { translator } from '@platform/i18n';
 import { type PublicResource, readFilter } from '@platform/resources/listing';
 import { factsOf, type PublicSeason } from '@platform/season/public';
@@ -80,7 +79,7 @@ if (found === null) {
 
 const name = t('resources.public.heading');
 const season = found?.season ?? null;
-const values: Values = season === null ? new Map() : seasonValues(factsOf(season), locale);
+const values: Values = season === null ? new Map() : pageValues(factsOf(season), locale);
 const blocks = found?.blocks ?? [];
 const heading = resourcesHeading(blocks, locale, values, name);
 // Only a resource with an item has something to open (after the review, ruling 12): one without draws no
@@ -110,7 +109,7 @@ const describedBy = sentence === undefined ? {} : { description: sentence };
   </Site>
 ) : (
   <Site title={name} {...describedBy}>
-    <div class="pb-section">
+    <div>
       {heading !== null && (
         <div class="frame pt-section">
           <h1 class="max-w-measure text-display text-ink wrap-break-word">{heading}</h1>

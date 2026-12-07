@@ -3,7 +3,7 @@
  * helper's sign-in and callback against its stand-in provider in this process, with `app_session` held in
  * memory behind a pool that answers the helper's store as PostgreSQL would. Every value is invented.
  */
-import { generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -24,7 +24,7 @@ import { IDENTITY_PATHS } from '@platform/core/identity';
 import { GET as callbackRoute } from '../src/pages/auth/callback.ts';
 import { GET as signInRoute } from '../src/pages/auth/sign-in.ts';
 import { POST as signOutRoute } from '../src/pages/auth/sign-out.ts';
-import { createAuth, readSession } from '../src/session.ts';
+import { createAuth, notAdmittedPage, readSession } from '../src/session.ts';
 import { loadSettings } from '../src/settings.ts';
 
 type Auth = ReturnType<typeof createAuth>;
@@ -783,5 +783,20 @@ describe('the accounts a deployment admits (decision 32, at the callback)', () =
 
     expect(finished.status).toBe(302);
     expect(session?.sub).toBe('acct-outsider-05');
+  });
+  test("32: the refusal's page carries the theme's tokens in one style element allowed by its hash", async () => {
+    const page = notAdmittedPage('ro', 'https://web.example.org');
+    const html = await page.text();
+    const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((found) => found[1] ?? '');
+
+    expect(page.status).toBe(403);
+    expect(html).toContain('<html lang="ro" data-theme="light">');
+    expect(styles).toHaveLength(1);
+    const [style = ''] = styles;
+    expect(style).toContain('--ground:');
+    expect(style).toContain('var(--g-font)');
+    const hash = createHash('sha256').update(style).digest('base64');
+    expect(page.headers.get('content-security-policy')).toBe(`style-src 'sha256-${hash}'`);
+    expect(html).toContain('href="https://web.example.org/"');
   });
 });

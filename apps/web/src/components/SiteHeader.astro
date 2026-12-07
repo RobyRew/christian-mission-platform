@@ -61,7 +61,11 @@ const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
           <a
             href={page.path}
             aria-current={page.path === here ? 'page' : undefined}
-            class:list={[BAR_LINK, 'aria-[current=page]:text-ink']}
+            class:list={[
+              BAR_LINK,
+              // The current page in ink and underlined: a mark beside the colour (WCAG 1.4.1).
+              'aria-[current=page]:text-ink aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-6',
+            ]}
           >
             {t(page.name)}
           </a>

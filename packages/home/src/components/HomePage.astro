@@ -27,8 +27,7 @@ import Steps from '@platform/content/components/Steps.astro';
 import Story from '@platform/content/components/Story.astro';
 import type { PublicImage } from '@platform/content/public';
 import { SECTION_CLASS } from '@platform/content/section';
-import { resolvedRichText, type Values } from '@platform/content/values';
-import { seasonValues } from '@platform/core/season/variables';
+import { pageValues, resolvedRichText, type Values } from '@platform/content/values';
 import type { Locale } from '@platform/i18n';
 import { factsOf, type PublicRegion, type PublicSeason } from '@platform/season/public';
 
@@ -81,7 +80,7 @@ const region = regionFromLanguages(acceptLanguage, regions);
 const values: Values | undefined =
   season === null
     ? undefined
-    : seasonValues(factsOf(season), locale, region === null ? {} : { region });
+    : pageValues(factsOf(season), locale, region === null ? {} : { region });
 
 const given = (value: string | undefined): string | undefined =>
   value === undefined || value === '' ? undefined : value;

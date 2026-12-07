@@ -3,7 +3,8 @@
  * A rich text (docs/slices/P1-04.md, decision 7): the source in the page's language, or in English,
  * parsed by `parseRichText` into elements, each written here as an element with its text through Astro's
  * escaping. It writes `h2`, `h3`, `p` with `br`, `ul`, `ol`, `li`, `strong`, `em` and `a` with `href`, and
- * nothing else; a link opens in the same window, so it carries no `target`. A link carries its address
+ * nothing else; a link opens in the same window, so it carries no `target`. A heading takes the size of the
+ * same level in the other blocks: `h2` the title size, `h3` the heading size. A link carries its address
  * alone: its underline comes from the section around it (Blocks.astro).
  *
  * It draws no wrapper of its own, so its output holds only those elements: Blocks.astro puts it in the
@@ -45,9 +46,9 @@ const parts: RichBlock[] = resolvedRichText(block.body, locale, values) ?? [];
     );
   if (part.type === 'heading') {
     return part.level === 2 ? (
-      <h2 class="mt-4 text-heading text-ink">{inline(part.content)}</h2>
+      <h2 class="mt-8 text-title text-ink first:mt-0">{inline(part.content)}</h2>
     ) : (
-      <h3 class="mt-2 text-body font-semibold text-ink">{inline(part.content)}</h3>
+      <h3 class="mt-4 text-heading text-ink first:mt-0">{inline(part.content)}</h3>
     );
   }
   if (part.type === 'list') {

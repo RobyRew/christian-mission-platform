@@ -20,7 +20,8 @@
  * like one without a page. Its text is invented and is not part of the site.
  */
 import { parseBlocks, RULE_TONES, type Block } from '@platform/content/blocks';
-import { type SeasonFacts, seasonValues } from '@platform/core/season/variables';
+import { pageValues } from '@platform/content/values';
+import type { SeasonFacts } from '@platform/core/season/variables';
 import Blocks from '@platform/content/components/Blocks.astro';
 import {
   ANSWER_MAX,
@@ -381,7 +382,7 @@ const PREVIEW_SEASON: SeasonFacts = {
   trainingAddress: null,
   costs: [],
 };
-const values = seasonValues(PREVIEW_SEASON, shown);
+const values = pageValues(PREVIEW_SEASON, shown);
 ---
 
 {answered ? (
@@ -390,7 +391,7 @@ const values = seasonValues(PREVIEW_SEASON, shown);
     description="A page for looking at every block of page content in the frame."
     preview={PREVIEW_FRAME}
   >
-    <div lang={long && locale !== 'ro' ? 'ro' : undefined} class="pb-section">
+    <div lang={long && locale !== 'ro' ? 'ro' : undefined}>
       <Blocks
         blocks={checked.blocks}
         locale={shown}

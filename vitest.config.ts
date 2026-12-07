@@ -22,6 +22,10 @@ export default defineConfig({
           ],
           environment: 'node',
           restoreMocks: true,
+          // A style sheet imported as text (`?raw`) keeps its text, as it does in the build: `app` writes the
+          // page of a refused sign-in with the theme's tokens in it (apps/app/src/session.ts). Any other
+          // style sheet is read as empty, the test runner's default.
+          css: { include: [/\.css\?raw$/] },
         },
       },
       'packages/forms/vitest.config.ts',

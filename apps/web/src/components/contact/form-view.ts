@@ -59,6 +59,9 @@ export function boundsOf(field: string): Bounds | undefined {
  */
 export const EMAIL_MAX = 254;
 
+/** The fields answered by a choice among options (a list or radio buttons), not by typing. */
+const CHOICE_FIELDS: ReadonlySet<string> = new Set(['route', 'country', 'site']);
+
 /** The words of one fault, in the page's language, with the field's bounds where they say a length. */
 export function faultText(error: FieldError, t: Translate): string {
   const { field, code } = error;
@@ -66,6 +69,8 @@ export function faultText(error: FieldError, t: Translate): string {
   // the choice `other`: each has its own sentence.
   if (field === 'phone' && code === 'address') return t('proposal.error.phone');
   if (field === 'siteDetail' && code === 'blank') return t('proposal.error.siteDetail');
+  // A choice left empty has nothing to fill in: its sentence asks for one of the options.
+  if (CHOICE_FIELDS.has(field) && code === 'blank') return t('contact.error.choice');
   const bounds = boundsOf(field);
   switch (code) {
     case 'blank':

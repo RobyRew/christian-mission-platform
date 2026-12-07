@@ -12,10 +12,12 @@
  * answers a page of status 403 that names neither the account nor the list; the log line carries a count.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
 
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import { createLogger, type Logger } from '@platform/core/log';
 import { LANGUAGE_COOKIE, type Locale, resolveLocale, translator } from '@platform/i18n';
+import tokens from '@platform/ui/tokens.css?raw';
 import {
   createLogtoAuth,
   type LogtoAuth,
@@ -28,6 +30,7 @@ import { type PostgresLike, postgresSessionStore } from '@robyrew/astro-logto/po
 
 import { failureFields } from './database.ts';
 import type { Session } from './guard.ts';
+import refusalSheet from './refusal.css?raw';
 import type { AppSettings, IdentitySettings } from './settings.ts';
 
 /** What the helper's `resolveUser` makes of the claims: read from them alone, no database. */
@@ -136,8 +139,22 @@ function localeOf(context: RouteContext): Locale {
 }
 
 /**
+ * The style of the refusal's page: the instance theme's tokens (packages/ui/src/tokens.css) and the page's
+ * own sheet (src/refusal.css), with their comments taken out. The page is written here and not by the
+ * framework, so the sheet is placed in it and allowed by its hash.
+ */
+const REFUSAL_STYLE = `${tokens}\n${refusalSheet}`.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+
+/**
+ * The policy the refusal's page comes back with: its one style element by its hash. The middleware
+ * completes it as the policy of a page (packages/core/src/http/headers.ts, `pagePolicy`).
+ */
+export const REFUSAL_POLICY = `style-src 'sha256-${createHash('sha256').update(REFUSAL_STYLE).digest('base64')}'`;
+
+/**
  * The page of a refused sign-in (decision 32): status 403, the words that this deployment admits listed
- * accounts only and a link to the public site; no name of the account and no list.
+ * accounts only and a link to the public site; no name of the account and no list. It is drawn with the
+ * instance theme's tokens on the light theme (docs/plan/05-design.md §1.6 and §7).
  */
 export function notAdmittedPage(locale: Locale, webOrigin: string): Response {
   const t = translator(locale);
@@ -146,14 +163,20 @@ export function notAdmittedPage(locale: Locale, webOrigin: string): Response {
     '<!doctype html>',
     `<html lang="${locale}" data-theme="light">`,
     '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${title}</title></head>`,
-    `<body><main><h1>${title}</h1><p>${escapeHtml(t('account.notAdmitted.text'))}</p>`,
-    `<p><a href="${escapeHtml(new URL('/', webOrigin).href)}">`,
+    '<meta name="robots" content="noindex">',
+    `<title>${title}</title><style>${REFUSAL_STYLE}</style></head>`,
+    `<body><main id="main" class="frame"><h1>${title}</h1>`,
+    `<p class="text">${escapeHtml(t('account.notAdmitted.text'))}</p>`,
+    `<p class="way"><a class="home" href="${escapeHtml(new URL('/', webOrigin).href)}">`,
     `${escapeHtml(t('account.notAdmitted.back'))}</a></p></main></body></html>`,
   ].join('');
   return new Response(body, {
     status: 403,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': REFUSAL_POLICY,
+    },
   });
 }
 

@@ -12,7 +12,7 @@
  */
 import type { Locale } from '@platform/i18n';
 import type { StepsBlock } from '../blocks.ts';
-import { resolvedText, type Values } from '../values.ts';
+import { fallbackLang, resolvedText, type Values } from '../values.ts';
 
 interface Props {
   block: StepsBlock;
@@ -29,24 +29,36 @@ const heading =
 const steps = block.items
   .map((item) => ({
     label: resolvedText(item.label, locale, values) ?? '',
+    labelLang: fallbackLang(item.label, locale),
     text: item.text === undefined ? '' : (resolvedText(item.text, locale, values) ?? ''),
+    textLang: fallbackLang(item.text, locale),
   }))
   .filter(({ label }) => label !== '');
 ---
 
 {steps.length > 0 && (
   <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
-    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    {heading !== '' && (
+      <h2 lang={fallbackLang(block.heading, locale)} class="text-title text-ink">
+        {heading}
+      </h2>
+    )}
     <ol
       role="list"
       class="grid max-w-measure list-none grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-6 ps-0"
     >
-      {steps.map(({ label, text }, index) => (
+      {steps.map(({ label, labelLang, text, textLang }, index) => (
         <li class="col-span-2 grid grid-cols-subgrid">
           <span class="text-body font-semibold text-ink-2 tabular-nums">{`${String(index + 1)}.`}</span>
           <div>
-            <p class="text-body font-semibold text-ink">{label}</p>
-            {text !== '' && <p class="mt-1 text-body text-ink-2">{text}</p>}
+            <p lang={labelLang} class="text-body font-semibold text-ink">
+              {label}
+            </p>
+            {text !== '' && (
+              <p lang={textLang} class="mt-1 text-body text-ink-2">
+                {text}
+              </p>
+            )}
           </div>
         </li>
       ))}

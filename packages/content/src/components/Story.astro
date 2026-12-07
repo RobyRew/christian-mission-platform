@@ -15,7 +15,7 @@
 import type { Locale } from '@platform/i18n';
 import type { StoryBlock } from '../blocks.ts';
 import type { PublicImage } from '../public.ts';
-import { resolvedText, type Values } from '../values.ts';
+import { fallbackLang, resolvedText, type Values } from '../values.ts';
 import Picture from './Picture.astro';
 
 interface Props {
@@ -43,7 +43,12 @@ const scenes = block.scenes
         : resolvedText(scene.picture.alt, locale, values);
     const image =
       scene.picture === undefined || alt === null ? undefined : images.get(scene.picture.asset);
-    return { words: resolvedText(scene.words, locale, values) ?? '', image, alt: alt ?? '' };
+    return {
+      words: resolvedText(scene.words, locale, values) ?? '',
+      wordsLang: fallbackLang(scene.words, locale),
+      image,
+      alt: alt ?? '',
+    };
   })
   .filter(({ words, image }) => words !== '' || image !== undefined);
 /** The scene whose picture is the first drawn: the only one fetched at once, and only in a first block. */
@@ -52,7 +57,7 @@ const eagerScene = first ? scenes.findIndex(({ image }) => image !== undefined) 
 
 {scenes.length > 0 && (
   <section id={block.key} class:list={[classes, 'flex flex-col gap-section']}>
-    {scenes.map(({ words, image, alt }, index) => (
+    {scenes.map(({ words, wordsLang, image, alt }, index) => (
       <figure class="flex flex-col gap-6">
         {image !== undefined && (
           <Picture
@@ -64,7 +69,11 @@ const eagerScene = first ? scenes.findIndex(({ image }) => image !== undefined) 
             class="h-auto w-full rounded-media object-cover"
           />
         )}
-        {words !== '' && <figcaption class="max-w-measure text-title text-ink">{words}</figcaption>}
+        {words !== '' && (
+          <figcaption lang={wordsLang} class="max-w-measure text-title text-ink">
+            {words}
+          </figcaption>
+        )}
       </figure>
     ))}
   </section>

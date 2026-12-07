@@ -14,7 +14,7 @@
 import type { Locale } from '@platform/i18n';
 import type { PeopleBlock } from '../blocks.ts';
 import type { PublicImage } from '../public.ts';
-import { resolvedText, type Values } from '../values.ts';
+import { fallbackLang, resolvedText, type Values } from '../values.ts';
 import Picture from './Picture.astro';
 
 interface Props {
@@ -58,6 +58,8 @@ const people = block.people
     return {
       name: person.name,
       role: resolvedText(person.role, locale, values) ?? '',
+      roleLang: fallbackLang(person.role, locale),
+      regionLang: fallbackLang(person.region, locale),
       region:
         person.region === undefined ? '' : (resolvedText(person.region, locale, values) ?? ''),
       image,
@@ -72,9 +74,13 @@ const eagerPerson = first ? people.findIndex(({ image }) => image !== undefined)
 
 {people.length > 0 && (
   <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
-    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    {heading !== '' && (
+      <h2 lang={fallbackLang(block.heading, locale)} class="text-title text-ink">
+        {heading}
+      </h2>
+    )}
     <ul class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      {people.map(({ name, role, region, image, alt, initials }, index) => (
+      {people.map(({ name, role, roleLang, region, regionLang, image, alt, initials }, index) => (
         <li class="flex min-w-0 items-start gap-4">
           {image !== undefined ? (
             <Picture
@@ -95,8 +101,14 @@ const eagerPerson = first ? people.findIndex(({ image }) => image !== undefined)
           )}
           <div class="flex min-w-0 flex-col gap-1">
             <p class="text-body font-semibold text-ink">{name}</p>
-            <p class="text-small text-ink-2">{role}</p>
-            {region !== '' && <p class="text-small text-ink-3">{region}</p>}
+            <p lang={roleLang} class="text-small text-ink-2">
+              {role}
+            </p>
+            {region !== '' && (
+              <p lang={regionLang} class="text-small text-ink-3">
+                {region}
+              </p>
+            )}
           </div>
         </li>
       ))}

@@ -5,6 +5,10 @@
  * field's label and its message, with the height of a touch target (ruling 20 after the review). Focus
  * goes to the first field at fault (its `autofocus`), not here; the summary is where a visitor finds every
  * fault at once. Nothing is drawn without a fault.
+ *
+ * Its heading stands one level below the heading the form sits under (`level`). Where the page lands is the
+ * form script's (`landOnSummary` of land.ts, which finds the summary by `data-error-summary`). A link's
+ * target stops below the bar by the page's scroll padding (src/styles/site.css).
  */
 import type { FieldError } from '@platform/contact/fields';
 import { translator } from '@platform/i18n';
@@ -17,9 +21,12 @@ interface Props {
   errors: readonly FieldError[];
   /** The label of each field, as the form shows it. */
   labels: Readonly<Record<string, string>>;
+  /** The level of the heading: one below the heading the form sits under. */
+  level: 2 | 3;
 }
 
-const { form, errors, labels } = Astro.props;
+const { form, errors, labels, level } = Astro.props;
+const Heading = level === 2 ? 'h2' : 'h3';
 const t = translator(Astro.locals.locale);
 const faults = [...faultsOf(errors).byField.values()];
 const headingId = `${form}-summary`;
@@ -29,10 +36,11 @@ const headingId = `${form}-summary`;
   <section
     aria-labelledby={headingId}
     class="flex flex-col gap-3 rounded-card border border-danger bg-panel p-5"
+    data-error-summary
   >
-    <h2 id={headingId} class="text-body font-semibold text-ink">
+    <Heading id={headingId} class="text-body font-semibold text-pretty text-ink">
       {t('contact.summary')}
-    </h2>
+    </Heading>
     <ul class="flex list-disc flex-col gap-1 ps-5 text-danger">
       {faults.map((fault) => (
         <li>

@@ -8,7 +8,7 @@
  */
 import type { Locale } from '@platform/i18n';
 import type { RuleCard as RuleCardData, RuleCardsBlock } from '../blocks.ts';
-import { resolvedText, type Values } from '../values.ts';
+import { fallbackLang, resolvedText, type Values } from '../values.ts';
 import RuleCard from './RuleCard.astro';
 
 interface Props {
@@ -33,7 +33,11 @@ const cards = block.cards.filter(
 
 {cards.length > 0 && (
   <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
-    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    {heading !== '' && (
+      <h2 lang={fallbackLang(block.heading, locale)} class="text-title text-ink">
+        {heading}
+      </h2>
+    )}
     <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
       {cards.map((card) => (
         <RuleCard card={card} locale={locale} values={values} level={heading === '' ? 2 : 3} />

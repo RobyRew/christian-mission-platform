@@ -18,9 +18,8 @@
 import Blocks from '@platform/content/components/Blocks.astro';
 import type { Block } from '@platform/content/blocks';
 import type { PublicImage } from '@platform/content/public';
-import type { Values } from '@platform/content/values';
+import { pageValues, type Values } from '@platform/content/values';
 import { readRoutes } from '@platform/contact/submit';
-import { seasonValues } from '@platform/core/season/variables';
 import { translator } from '@platform/i18n';
 import { factsOf, type PublicSeason } from '@platform/season/public';
 import Button from '@platform/ui/components/Button.astro';
@@ -96,7 +95,7 @@ async function choices(): Promise<RouteChoice[]> {
 const [found, routes] = await Promise.all([read(), choices()]);
 const name = t('nav.contact');
 const values: Values =
-  found.season === null ? new Map() : seasonValues(factsOf(found.season), locale);
+  found.season === null ? new Map() : pageValues(factsOf(found.season), locale);
 const heading = pageHeading(found.blocks, locale, values, name);
 const description = pageDescription(found.blocks, locale, values, t('contact.description'));
 const actions = {
@@ -106,7 +105,7 @@ const actions = {
 ---
 
 <Site title={name} description={description}>
-  <div class="pb-section">
+  <div>
     {heading !== null && (
       <div class="frame flex flex-col gap-4 pt-section">
         <h1 class="max-w-measure text-display text-ink wrap-break-word">{heading}</h1>
@@ -127,11 +126,11 @@ const actions = {
       <ContactForm state={state} routes={routes} />
     </div>
     <section aria-labelledby="contact-location" class="frame pt-section">
-      <div class="flex max-w-measure flex-col items-start gap-4">
-        <h2 id="contact-location" class="text-title text-ink">
+      <div class="flex flex-col items-start gap-4">
+        <h2 id="contact-location" class="max-w-measure text-title text-ink">
           {t('contact.location.heading')}
         </h2>
-        <p class="text-body text-ink-2">{t('contact.location.text')}</p>
+        <p class="max-w-measure text-body text-ink-2">{t('contact.location.text')}</p>
         <p class="mt-4">
           <Button variant="secondary" href="/contact/location">
             {t('contact.location.action')}

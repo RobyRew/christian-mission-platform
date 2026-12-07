@@ -12,6 +12,7 @@
  * The view in use carries `aria-current="true"` and a check mark, so it is told from the others by more
  * than a colour. Without a resource there is nothing to filter, and nothing is drawn.
  */
+import { fallbackLang } from '@platform/content/values';
 import { textIn } from '@platform/forms/definition';
 import { type Locale, translator } from '@platform/i18n';
 import {
@@ -39,25 +40,32 @@ const t = translator(locale);
 interface FilterLink {
   href: string;
   label: string;
+  /** `en` for a season's name drawn in English for want of the visitor's language. */
+  lang?: 'en' | undefined;
   current: boolean;
 }
 
 const choices = seasonChoices(resources);
 /** A season's link: the season, every kind; current when the season is the one in use. */
-const seasonLink = (slug: string, label: string): FilterLink => ({
+const seasonLink = (slug: string, label: string, lang?: 'en'): FilterLink => ({
   href: filterHref(slug),
   label,
+  lang,
   current: filter.season === slug,
 });
 const seasons: FilterLink[] = [
   seasonLink('all', t('resources.public.allSeasons')),
   ...choices
     .filter((season) => !season.archived)
-    .map((season) => seasonLink(season.slug, textIn(season.name, locale))),
+    .map((season) =>
+      seasonLink(season.slug, textIn(season.name, locale), fallbackLang(season.name, locale)),
+    ),
 ];
 const pastSeasons: FilterLink[] = choices
   .filter((season) => season.archived)
-  .map((season) => seasonLink(season.slug, textIn(season.name, locale)));
+  .map((season) =>
+    seasonLink(season.slug, textIn(season.name, locale), fallbackLang(season.name, locale)),
+  );
 const offered = kindsOffered(resources, filter.season);
 const kinds: FilterLink[] = [
   {
@@ -104,7 +112,7 @@ const rows = [
                 class="inline-flex min-h-target max-w-full items-center gap-2 rounded-full border border-ink-3 px-4 py-2 text-small font-semibold text-ink no-underline wrap-break-word hover:bg-fill aria-[current=true]:border-ink aria-[current=true]:bg-fill"
               >
                 {link.current && <Icon name="check" size={16} />}
-                {link.label}
+                <span lang={link.lang}>{link.label}</span>
               </a>
             </li>
           ))}

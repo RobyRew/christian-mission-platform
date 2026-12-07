@@ -8,7 +8,7 @@
  */
 import type { Locale } from '@platform/i18n';
 import type { QuestionsBlock } from '../blocks.ts';
-import { resolvedText, type Values } from '../values.ts';
+import { fallbackLang, resolvedText, type Values } from '../values.ts';
 
 interface Props {
   block: QuestionsBlock;
@@ -25,21 +25,32 @@ const heading =
 const questions = block.items
   .map((item) => ({
     question: resolvedText(item.question, locale, values) ?? '',
+    questionLang: fallbackLang(item.question, locale),
     answer: resolvedText(item.answer, locale, values) ?? '',
+    answerLang: fallbackLang(item.answer, locale),
   }))
   .filter(({ question, answer }) => question !== '' && answer !== '');
 ---
 
 {questions.length > 0 && (
   <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
-    {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
+    {heading !== '' && (
+      <h2 lang={fallbackLang(block.heading, locale)} class="text-title text-ink">
+        {heading}
+      </h2>
+    )}
     <div class="flex max-w-measure flex-col border-b border-hair">
-      {questions.map(({ question, answer }) => (
+      {questions.map(({ question, questionLang, answer, answerLang }) => (
         <details class="group border-t border-hair">
-          <summary class="flex min-h-target cursor-pointer items-center gap-4 py-3 text-body font-semibold text-ink marker:text-ink-2">
+          <summary
+            lang={questionLang}
+            class="flex min-h-target cursor-pointer items-center gap-4 py-3 text-body font-semibold text-ink marker:text-ink-2"
+          >
             {question}
           </summary>
-          <p class="pb-4 text-body whitespace-pre-line text-ink-2">{answer}</p>
+          <p lang={answerLang} class="pb-4 text-body whitespace-pre-line text-ink-2">
+            {answer}
+          </p>
         </details>
       ))}
     </div>
