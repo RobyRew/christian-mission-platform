@@ -207,50 +207,44 @@ async function writeFile(path: string, body: Body): Promise<void> {
 }
 
 /**
- * The bytes of the file at `path` as a stream. The file is opened at the first read, not before: a caller
- * that never reads the body (a HEAD answer, a 304) holds no open file, which Node would otherwise close at
- * garbage collection with an uncaught error. The file opened has to be the one `get` measured (same inode
- * and size); a file replaced in between errors the stream, so the size given and the bytes read agree. The
- * file is closed at its end, on an error and when the stream is cancelled.
+ * The bytes of the file at `path` as a stream. No file stays open between two reads: each read opens the
+ * file, checks that it is the one `get` measured (same inode and size), reads one chunk at its place and
+ * closes it. A reader that leaves the stream before its end (a visitor who goes away mid-download, a
+ * server that does not cancel the body) then leaves no open file behind, which Node would close at garbage
+ * collection with an uncaught error that ends the process. A file replaced or cut between two reads errors
+ * the stream, so the size given and the bytes read agree and no stream mixes two files.
  */
 function streamOf(
   key: string,
   path: string,
   expected: { ino: number; size: number },
 ): ReadableStream<Uint8Array> {
-  let handle: FileHandle | undefined;
-  let closed = false;
-  const close = async (): Promise<void> => {
-    if (closed) return;
-    closed = true;
-    await handle?.close();
-  };
+  let position = 0;
   return new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
+        if (position >= expected.size) {
+          controller.close();
+          return;
+        }
+        let handle: FileHandle | undefined;
         try {
-          if (handle === undefined) {
-            handle = await open(path, 'r');
-            const found = await handle.stat();
-            if (found.ino !== expected.ino || found.size !== expected.size) {
-              throw new Error('replaced');
-            }
+          handle = await open(path, 'r');
+          const found = await handle.stat();
+          if (found.ino !== expected.ino || found.size !== expected.size) {
+            throw new Error('replaced');
           }
-          const buffer = new Uint8Array(READ_CHUNK);
-          const { bytesRead } = await handle.read(buffer, 0, READ_CHUNK, null);
-          if (bytesRead === 0) {
-            await close();
-            controller.close();
-            return;
-          }
+          const length = Math.min(READ_CHUNK, expected.size - position);
+          const buffer = new Uint8Array(length);
+          const { bytesRead } = await handle.read(buffer, 0, length, position);
+          if (bytesRead === 0) throw new Error('cut');
+          position += bytesRead;
           controller.enqueue(buffer.subarray(0, bytesRead));
         } catch {
-          await close().catch(() => undefined);
           controller.error(new StoreError('io', key));
+        } finally {
+          await handle?.close().catch(() => undefined);
         }
-      },
-      async cancel() {
-        await close();
       },
     },
     // No read ahead: with the default high-water mark of 1 the stream would pull, and open the file, as

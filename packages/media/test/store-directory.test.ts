@@ -274,4 +274,49 @@ describe('directoryStore on a directory', () => {
 
     expect(readdirSync(parent)).toEqual(['store']);
   });
+
+  // A stream a reader leaves before its end (a visitor who goes away mid-download) is never cancelled by
+  // some servers: a file it held open would be closed by the garbage collector, which Node answers with an
+  // uncaught ERR_INVALID_STATE that ends the process. So no file stays open between two reads.
+  test('holds no file open before the first read, between two reads, or after the last', async () => {
+    const root = temporaryRoot();
+    const store = directoryStore(root);
+    const body = Uint8Array.from(randomBytes(200_000));
+    await store.put('abc/original', body, 'image/png');
+
+    const openFiles = (): number => readdirSync('/dev/fd').length;
+    const before = openFiles();
+    const file = await store.get('abc/original');
+    if (file === null) throw new Error('the file was not found');
+    expect(openFiles()).toBe(before);
+
+    const reader = file.body.getReader();
+    const read: Uint8Array[] = [];
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      read.push(next.value);
+      expect(openFiles()).toBe(before);
+    }
+    expect(read.length).toBeGreaterThan(2);
+    expect(Buffer.concat(read).equals(Buffer.from(body))).toBe(true);
+    expect(openFiles()).toBe(before);
+  });
+
+  test('errors a stream whose file was replaced between two reads', async () => {
+    const root = temporaryRoot();
+    const store = directoryStore(root);
+    await store.put('abc/original', Uint8Array.from(randomBytes(200_000)), 'image/png');
+    const file = await store.get('abc/original');
+    if (file === null) throw new Error('the file was not found');
+    const reader = file.body.getReader();
+    expect((await reader.read()).done).toBe(false);
+
+    await store.put('abc/original', Uint8Array.from(randomBytes(200_000)), 'image/png');
+    await expect(
+      (async () => {
+        for (;;) if ((await reader.read()).done) return;
+      })(),
+    ).rejects.toBeInstanceOf(StoreError);
+  });
 });
