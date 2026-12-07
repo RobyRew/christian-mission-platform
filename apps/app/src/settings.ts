@@ -1,11 +1,14 @@
 /**
  * The settings `app` reads from its environment (docs/slices/P0-10.md; docs/slices/P0-02c.md, part 2,
- * decisions 25 and 32). A missing or malformed one is an error that names the setting and never its value.
+ * decisions 25 and 32; docs/slices/P1-12.md, part 2). A missing or malformed one is an error that names the
+ * setting and never its value; every setting at fault is named in one error.
  */
+import { readKeySettings } from '@platform/apply/keys';
 import { parseTrustedProxies, type TrustedProxySet } from '@platform/core/http/client-address';
 import { isOrigin } from '@platform/core/origin';
-import { type Environment, readSettings } from '@platform/core/settings';
+import { type Environment, readSettings, SettingsError } from '@platform/core/settings';
 import { addressProblem } from '@platform/db/address';
+import type { MasterKey } from '@platform/db/c3/core';
 import { z } from 'zod';
 
 /** An origin, written without the slash a setting may end it with. */
@@ -91,7 +94,34 @@ const schema = z.object({
     .string()
     .refine((value) => parseAllowedSubs(value) !== null)
     .optional(),
+  // The organisation's name, the frame's mark and footer line (docs/slices/P1-12.md, part 2). Required, as
+  // the public site requires it (ruling 30 after the review of part 2): the frame names the organisation by
+  // this setting and by nothing else. Written into every page as text, so one line of printable
+  // characters, read with the public site's rule (apps/web/src/settings.ts).
+  ORG_NAME: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[^\p{Cc}]+$/u),
 });
+
+/** The settings of the master key of the sensitive kinds (docs/slices/P1-12.md, decision 17). */
+const KEY_SETTINGS = ['C3_MASTER_KEY', 'C3_MASTER_KEY_ID'] as const;
+
+/**
+ * The master key of the sensitive kinds, read through `readKeySettings`, or `undefined` when neither of its
+ * two settings is set: `app` starts without it, and the guardian's page answers 503 (part 2). One of the
+ * two set without the other is a fault of the missing one. An empty value counts as not set, as
+ * `readSettings` counts it.
+ */
+function masterKeyOf(env: Environment): MasterKey | undefined {
+  const set = KEY_SETTINGS.some((name) => {
+    const value = env[name];
+    return value !== undefined && value !== '';
+  });
+  return set ? readKeySettings(env) : undefined;
+}
 
 /** The reader of the provider's Management API (decision 21). */
 export interface ReaderSettings {
@@ -133,11 +163,36 @@ export interface AppSettings {
   trustedProxies: TrustedProxySet;
   /** The accounts this deployment admits, by the provider's id; `undefined` admits every account. */
   allowedSubs: ReadonlySet<string> | undefined;
+  /** The organisation's name (`ORG_NAME`), the frame's mark and footer line. */
+  organisation: string;
+  /**
+   * The master key the ring of data keys is opened with (`src/keys.ts`); `undefined` when the deployment
+   * sets none, and then no page reads or writes a sensitive value.
+   */
+  masterKey: MasterKey | undefined;
   idp: IdentitySettings;
 }
 
+/**
+ * Runs `read`, and adds the names of a `SettingsError` it throws to `faults`; any other error is thrown on.
+ */
+function collect<T>(faults: string[], read: () => T): T | undefined {
+  try {
+    return read();
+  } catch (error) {
+    if (!(error instanceof SettingsError)) throw error;
+    faults.push(...error.settings);
+    return undefined;
+  }
+}
+
 export function loadSettings(env: Environment): AppSettings {
-  const settings = readSettings(schema, env);
+  const faults: string[] = [];
+  const settings = collect(faults, () => readSettings(schema, env));
+  const masterKey = collect(faults, () => masterKeyOf(env));
+  if (settings === undefined || faults.length > 0) {
+    throw new SettingsError([...new Set(faults)].sort());
+  }
   const trusted = parseTrustedProxies(settings.APP_TRUSTED_PROXIES ?? '');
   const allowed =
     settings.APP_SIGNIN_ALLOWED_SUBS === undefined
@@ -154,6 +209,8 @@ export function loadSettings(env: Environment): AppSettings {
     // Both were checked by the schema; the fallbacks are what an empty setting gives.
     trustedProxies: trusted ?? new Set<string>(),
     allowedSubs: allowed ?? undefined,
+    organisation: settings.ORG_NAME,
+    masterKey,
     idp: {
       endpoint: settings.IDP_ENDPOINT,
       appId: settings.IDP_APP_ID,

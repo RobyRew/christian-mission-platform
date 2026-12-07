@@ -70,6 +70,7 @@ beforeAll(async () => {
     loadSettings({
       APP_ORIGIN,
       WEB_ORIGIN: 'https://mission.example.org',
+      ORG_NAME: 'Example Missions',
       APP_SESSION_SECRET: 'an-invented-session-secret-of-the-loaders-test',
       IDP_ENDPOINT: provider.endpoint,
       IDP_APP_ID: APP_ID,

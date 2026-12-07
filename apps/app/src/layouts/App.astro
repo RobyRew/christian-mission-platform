@@ -1,0 +1,130 @@
+---
+/**
+ * The frame of every page of `app` (docs/slices/P1-12.md, part 2): the instance theme of packages/ui, the
+ * light theme declared on the root element, the link that skips to the main region, a bar with the mark
+ * and the language switch, the main region, and a footer with the legal links of the public site. What it
+ * shows is made by `frameOf` (./frame.ts) from the settings of the request (`WEB_ORIGIN`, `ORG_NAME`); the
+ * page that the session's callback writes itself draws the same frame through `frameDocument`.
+ *
+ * A page behind a session gives `handle`: the bar then names the signed-in account by its handle and holds
+ * the sign-out. The handle is shown, never trusted (docs/slices/P0-02c.md, decision 20). The sign-out is a
+ * form that posts to the sign-out route: the helper answers `POST` only, from a page of this service.
+ *
+ * The frame draws no heading: each page writes its own `h1` in the main region. It loads no script.
+ *
+ * The platform's font (P-33) comes in as the public site has it, through packages/ui's font faces, before
+ * the tokens, in the order of packages/ui's theme.css: the system font on Apple devices, Inter on the
+ * others, its file copied by the build into `app`'s own assets, so the policy's `font-src 'self'` allows
+ * it (docs/slices/P1-12.md, ruling 35 after the review of part 2). The public site reaches the sheet
+ * through theme.css, which needs Tailwind, which `app` does not build with, so `app` imports it alone. The
+ * page of a refused sign-in (src/session.ts) keeps the system font stack and loads no font file.
+ */
+import '@platform/ui/fonts.css';
+import '@platform/ui/tokens.css';
+import './frame.css';
+
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { type Locale, translator } from '@platform/i18n';
+
+import { frameOf } from './frame.ts';
+
+interface Props {
+  /** The page's own title. */
+  title: string;
+  locale: Locale;
+  /** The signed-in account's handle, without the `@`, on a page behind a session. */
+  handle?: string | undefined;
+  /**
+   * Whether the bar offers the language switch (links to this page with `?lang=`). True unless given; a
+   * page drawn in a language it does not take from the reader may leave it out.
+   */
+  languages?: boolean;
+}
+
+const { title, locale, handle, languages = true } = Astro.props;
+const { settings } = Astro.locals;
+const t = translator(locale);
+const frame = frameOf({
+  locale,
+  webOrigin: settings.webOrigin,
+  organisation: settings.organisation,
+  languages,
+});
+---
+
+<!doctype html>
+<html lang={locale} data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>{title}</title>
+  </head>
+  <body class="app">
+    <a class="app-skip" href="#main">
+      {frame.skip}
+    </a>
+    <header class="app-bar">
+      <div class="app-row app-bar-row">
+        <a class="app-mark" href={frame.mark.href} aria-label={frame.mark.label}>
+          {frame.mark.name}
+        </a>
+        {(frame.languages !== undefined || handle !== undefined) && (
+          <div class="app-tools">
+            {frame.languages !== undefined && (
+              <nav class="app-languages" aria-label={frame.languages.label}>
+                <ul>
+                  {frame.languages.links.map((link) => (
+                    <li>
+                      <a
+                        class="app-language"
+                        href={link.href}
+                        hreflang={link.locale}
+                        lang={link.locale}
+                        aria-current={link.current ? 'true' : undefined}
+                      >
+                        {link.name}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
+            {handle !== undefined && (
+              <div class="app-account">
+                <p class="app-who">
+                  <span class="app-who-label">{t('account.signedInAs')}</span>
+                  <span class="app-handle">@{handle}</span>
+                </p>
+                <form method="post" action={IDENTITY_PATHS.signOut}>
+                  <button type="submit" class="app-sign-out">
+                    {t('account.signOut')}
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </header>
+    <main id="main" tabindex="-1" class="app-main">
+      <slot />
+    </main>
+    <footer class="app-foot">
+      <div class="app-row app-foot-row">
+        <nav aria-label={frame.legal.label}>
+          <ul class="app-legal-list">
+            {frame.legal.links.map((link) => (
+              <li>
+                <a class="app-legal" href={link.href}>
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <p class="app-line">{frame.line}</p>
+      </div>
+    </footer>
+  </body>
+</html>

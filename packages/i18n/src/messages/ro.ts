@@ -584,4 +584,48 @@ export const ro: Record<MessageKey, string> = {
   'account.notAdmitted.back': 'Mergi la pagina principală',
   'admin.title': 'Administrare',
   'admin.text': 'Panourile de administrare vor apărea aici.',
+
+  // The guardian's page (docs/slices/P1-12.md, part 2).
+  'guardian.title': 'Acordul unui părinte sau tutore',
+  'guardian.intro':
+    '{name} s-a înscris pentru {season}. Pentru că {name} are sub 18 ani, înscrierea poate fi acceptată doar cu acordul unui părinte sau tutore legal.',
+  'guardian.who':
+    'Dacă nu ești părinte sau tutore legal pentru {name}, nu răspunde pe această pagină.',
+  'guardian.processing.title': 'Date personale și de sănătate',
+  'guardian.rules.title': 'Regulile de participare',
+  'guardian.rules.link': 'Citește regulile de participare',
+  'guardian.photo.title': 'Fotografii și înregistrări',
+  'guardian.photo.no':
+    'Dacă alegi Nu, fotografiile și înregistrările în care apare persoana minoră nu sunt publicate.',
+  'guardian.chat.title': 'Chatul misiunii',
+  'guardian.chat.no': 'Dacă alegi Nu, chatul misiunii nu se deschide pentru persoana minoră.',
+  'guardian.agree': 'Sunt de acord',
+  'guardian.give': 'Îmi dau acordul',
+  'guardian.decline': 'Refuz',
+  'guardian.declineText':
+    'Dacă nu ești de acord, alege Refuz: toate răspunsurile sunt atunci înregistrate ca acord nedat. Fără acest acord, înscrierea nu poate fi acceptată.',
+  'guardian.summary': 'Lipsesc unele răspunsuri',
+  'guardian.again':
+    'Răspunsul tău nu a putut fi citit. Alege din nou unul dintre cele două butoane.',
+  'guardian.error.agree': 'Bifează căsuța ca să îți dai acordul sau alege Refuz.',
+  'guardian.error.choice': 'Alege da sau nu.',
+  'guardian.thanks.title': 'Mulțumim',
+  'guardian.thanks.given': 'Acordul tău pentru {name} a fost înregistrat.',
+  'guardian.thanks.declined':
+    'Răspunsul tău a fost înregistrat: nu ți-ai dat acordul pentru {name}.',
+  'guardian.thanks.close': 'Poți închide această pagină.',
+  'guardian.gone.title': 'Acest link nu mai poate fi folosit',
+  'guardian.gone.text':
+    'Dacă mai trebuie să răspunzi, roagă persoana care s-a înscris să ceară un link nou pentru tine.',
+  'guardian.limit.title': 'Prea multe încercări',
+  'guardian.limit.text': 'Așteaptă câteva minute, apoi deschide din nou linkul.',
+  'guardian.unavailable.title': 'Această pagină nu este disponibilă acum',
+  'guardian.unavailable.text': 'Te rugăm să încerci din nou mai târziu.',
+
+  // The frame of `app`'s pages (docs/slices/P1-12.md, part 2): the skip link, the mark, the language
+  // switch and the footer's legal links.
+  'app.frame.skip': 'Sari la conținut',
+  'app.frame.home': '{organisation}, pagina principală',
+  'app.frame.language': 'Limbă',
+  'app.frame.legal': 'Informații legale',
 };

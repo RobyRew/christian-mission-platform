@@ -48,6 +48,7 @@ const LISTED = 'acct-listed-0001';
  */
 const ENV: Readonly<Record<string, string>> = {
   APP_ORIGIN: ORIGIN,
+  ORG_NAME: 'Example Missions',
   APP_SESSION_SECRET: 'session-secret-of-an-example-0001',
   IDP_ENDPOINT: 'https://id.example.org',
   IDP_APP_ID: 'example-app-id',

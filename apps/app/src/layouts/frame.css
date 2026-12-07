@@ -1,0 +1,272 @@
+/*
+ * The frame of `app`'s pages (src/layouts/frame.ts): drawn by App.astro, and written into the one style
+ * element of the page the session's callback answers itself (src/session.ts), after the instance theme's
+ * tokens. Tokens only (docs/plan/05-design.md §2).
+ *
+ * It sets the frame as the public site sets its own (§5 rows 0 and 11, §7): the canvas and the ink of the
+ * theme, the site's column at the gutter, a bar of the bar's height under the top safe area, the mark in
+ * the heading's weight, and a footer on the second canvas with the legal links and the organisation's line.
+ * Every link and button is a target of at least 44 points and shows the focus ring (§9, 9).
+ *
+ * The defaults of the main region's heading and paragraphs are written under :where(), so that a page's
+ * own rules win over them whatever their order.
+ */
+.app {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--g-font);
+  font-size: var(--mp-text-body);
+  line-height: var(--mp-leading-body);
+  -webkit-font-smoothing: antialiased;
+  text-size-adjust: 100%;
+}
+
+.app a:focus-visible,
+.app button:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+/* Out of sight until it takes the focus, then over the bar at the gutter. */
+.app-skip {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app-skip:focus {
+  position: fixed;
+  z-index: 10;
+  inset-inline: max(var(--gutter), env(safe-area-inset-left))
+    max(var(--gutter), env(safe-area-inset-right));
+  top: calc(env(safe-area-inset-top) + 0.5rem);
+  width: auto;
+  height: auto;
+  padding: 0.75rem 1rem;
+  overflow: visible;
+  clip-path: none;
+  border-radius: var(--rw-r-ctl);
+  background: var(--ink);
+  color: var(--ground);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+}
+
+.app .app-skip:focus-visible {
+  outline-color: var(--ground);
+  outline-offset: -0.25rem;
+}
+
+/* The site's column at the gutter, inside the side safe areas. */
+.app-row {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--site-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
+}
+
+.app-bar {
+  padding-top: env(safe-area-inset-top);
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  background: var(--ground);
+}
+
+.app-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-height: var(--mp-bar);
+  padding-block: 0.25rem;
+}
+
+/* The organisation's name; a name too long for its line runs onto a second. */
+.app-mark {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.2;
+  text-decoration: none;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.app-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+/* Out by the links' padding on both sides, so the words of the first and the last align with the column. */
+.app-languages ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+  margin: 0 -0.625rem;
+  padding: 0;
+  list-style: none;
+}
+
+/* The language in use is told from the others by its underline as well as its ink (WCAG 1.4.1). */
+.app-language {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  padding-inline: 0.625rem;
+  border-radius: 9999rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-decoration: none;
+  transition: background-color var(--rw-dur-1) var(--rw-ease);
+}
+
+.app-language[aria-current='true'] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 0.125rem;
+  text-underline-offset: 0.375rem;
+}
+
+/* The signed-in account and its sign-out, on the pages behind a session. */
+.app-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.app-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+  font-size: var(--mp-text-small);
+}
+
+.app-who-label {
+  color: var(--ink-2);
+}
+
+.app-handle {
+  font-weight: var(--mp-weight-heading);
+  overflow-wrap: anywhere;
+}
+
+.app-account form {
+  margin: 0;
+}
+
+.app-sign-out {
+  min-height: var(--mp-target);
+  padding-inline: 1rem;
+  border: 0.0625rem solid var(--ink);
+  border-radius: 9999rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  cursor: pointer;
+  transition: background-color var(--rw-dur-1) var(--rw-ease);
+}
+
+@media (hover: hover) {
+  .app-language:hover,
+  .app-sign-out:hover {
+    background: var(--ground-2);
+  }
+
+  .app-legal:hover {
+    color: var(--ink);
+  }
+}
+
+.app-main {
+  flex: 1;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--site-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-block: 2rem 4rem;
+  padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
+  outline: none;
+}
+
+:where(.app-main) h1 {
+  margin: 0 0 1rem;
+  max-width: 18em;
+  font-size: var(--mp-text-heading);
+  line-height: var(--mp-leading-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  font-weight: var(--mp-weight-heading);
+  text-wrap: balance;
+}
+
+:where(.app-main) p {
+  max-width: var(--mp-measure);
+  text-wrap: pretty;
+}
+
+.app-foot {
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--ground-2);
+}
+
+.app-foot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding-block: 1.5rem;
+}
+
+.app-legal-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-legal {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  text-decoration: none;
+}
+
+.app-line {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+@media (min-width: 48rem) {
+  .app-main {
+    padding-block: 3rem 6rem;
+  }
+}

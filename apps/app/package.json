@@ -13,6 +13,7 @@
   "dependencies": {
     "@astrojs/node": "^11.1.14",
     "@logto/node": "^4.0.2",
+    "@platform/apply": "*",
     "@platform/core": "*",
     "@platform/db": "*",
     "@robyrew/astro-logto": "github:RobyRew/astro-logto#v0.3.1",

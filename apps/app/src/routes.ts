@@ -73,6 +73,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   [IDENTITY_PATHS.signOut]: { methods: { POST: PUBLIC } },
   [IDENTITY_PATHS.webhook]: { methods: { POST: WEBHOOK } },
   '/account': { methods: { GET: SESSION }, page: true },
+  // docs/slices/P1-12.md, part 2: the guardian's consent by a link; the token is the only key to the page.
+  '/guardian/[token]': { methods: { GET: PUBLIC, POST: PUBLIC } },
   '/admin': {
     methods: { GET: { kind: 'permission', permission: 'system.manage', target: organisation } },
     page: true,

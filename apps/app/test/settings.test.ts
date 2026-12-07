@@ -10,8 +10,12 @@ import { loadSettings } from '../src/settings.ts';
 
 const SESSION_SECRET = 'session-secret-of-an-example-0001';
 const DATABASE = 'postgresql://app_rw:database-password-0001@db.example.org:5432/platform';
+const ORG_NAME = 'Example Missions';
 
-/** Every required setting of decision 25, with invented values in form. */
+/**
+ * Every required setting of decision 25, with invented values in form, and the organisation's name, which
+ * `app` requires as `web` does (docs/slices/P1-12.md, ruling 30).
+ */
 const FULL: Readonly<Record<string, string>> = {
   APP_ORIGIN: 'https://app.example.org',
   APP_SESSION_SECRET: SESSION_SECRET,
@@ -23,9 +27,10 @@ const FULL: Readonly<Record<string, string>> = {
   IDP_READER_APP_SECRET: 'example-reader-secret-0001',
   WEB_ORIGIN: 'https://example.org',
   DATABASE_APP_URL: DATABASE,
+  ORG_NAME,
 };
 
-/** The settings of decision 25 that `loadSettings` cannot do without. */
+/** The settings of decision 25 and ruling 30 that `loadSettings` cannot do without. */
 const REQUIRED = [
   'APP_ORIGIN',
   'APP_SESSION_SECRET',
@@ -37,6 +42,7 @@ const REQUIRED = [
   'IDP_READER_APP_SECRET',
   'WEB_ORIGIN',
   'DATABASE_APP_URL',
+  'ORG_NAME',
 ] as const;
 
 /** The value of the self-hosted provider's Management API resource (infra/.env.example). */
@@ -167,6 +173,24 @@ describe('the session settings of app (P0-02c acceptance 27)', () => {
     expect(faults(envWith({ [name]: undefined }))).toEqual([name]);
     expect(faults(envWith({ [name]: '' }))).toEqual([name]);
   });
+
+  test("ruling 30: take the organisation's name as it is written, trimmed", () => {
+    expect(loadSettings(FULL).organisation).toBe(ORG_NAME);
+    expect(loadSettings(envWith({ ORG_NAME: `  ${ORG_NAME} ` })).organisation).toBe(ORG_NAME);
+  });
+
+  test.each([
+    ['81 characters', 'E'.repeat(81)],
+    ['a line break', 'Example\nMissions'],
+    ['a control character', 'Example\u0007Missions'],
+  ])(
+    'ruling 30: refuse an organisation name of %s, naming ORG_NAME and not its value',
+    (_, value) => {
+      const error = refusalOf(envWith({ ORG_NAME: value }));
+      expect(error.settings).toEqual(['ORG_NAME']);
+      expect(textsOf(error)).not.toContain(value);
+    },
+  );
 
   test('27: refuse a session secret of 31 characters and take one of 32', () => {
     expect(faults(envWith({ APP_SESSION_SECRET: 's'.repeat(31) }))).toEqual(['APP_SESSION_SECRET']);

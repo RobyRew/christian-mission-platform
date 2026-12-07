@@ -33,7 +33,7 @@
     "check:deps": "node tools/check-dependencies.ts",
     "mail:catch": "node packages/email/scripts/catch.ts",
     "check:contrast": "node packages/ui/scripts/check-contrast.ts",
-    "check": "npm run lint && npm run lint:theme && npm run format:check && npm run check:deps && npm run check:contrast && npm run typecheck && npm run test:unit && npm run test:integration",
+    "check": "npm run lint && npm run lint:theme && npm run format:check && npm run check:deps && npm run check:contrast && npm run typecheck && npm run test:unit && npm run build -w @platform/app && npm run test:integration",
     "db:setup": "node tools/db/local.ts setup",
     "db:init": "node tools/db/local.ts init",
     "db:start": "node tools/db/local.ts start",

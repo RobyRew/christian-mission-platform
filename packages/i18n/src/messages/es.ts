@@ -589,4 +589,47 @@ export const es: Record<MessageKey, string> = {
   'account.notAdmitted.back': 'Ir a la página principal',
   'admin.title': 'Administración',
   'admin.text': 'Los paneles de administración aparecerán aquí.',
+
+  // The guardian's page (docs/slices/P1-12.md, part 2).
+  'guardian.title': 'Consentimiento de un padre, una madre o un tutor',
+  'guardian.intro':
+    '{name} ha solicitado participar en {season}. Como {name} tiene menos de 18 años, la solicitud solo puede aceptarse con el consentimiento de su padre, su madre o su tutor legal.',
+  'guardian.who':
+    'Si no eres el padre, la madre o el tutor legal de {name}, no respondas en esta página.',
+  'guardian.processing.title': 'Datos personales y de salud',
+  'guardian.rules.title': 'Normas de participación',
+  'guardian.rules.link': 'Lee las normas de participación',
+  'guardian.photo.title': 'Fotografías y grabaciones',
+  'guardian.photo.no':
+    'Si eliges No, las fotografías y grabaciones en las que aparece la persona menor no se publican.',
+  'guardian.chat.title': 'Chat de la misión',
+  'guardian.chat.no': 'Si eliges No, el chat de la misión no se abre para la persona menor.',
+  'guardian.agree': 'Estoy de acuerdo',
+  'guardian.give': 'Dar consentimiento',
+  'guardian.decline': 'Rechazar',
+  'guardian.declineText':
+    'Si no estás de acuerdo, elige Rechazar: todas las respuestas se registran entonces como consentimiento no dado. Sin este consentimiento, la solicitud no puede aceptarse.',
+  'guardian.summary': 'Faltan algunas respuestas',
+  'guardian.again': 'No se ha podido leer tu respuesta. Elige de nuevo uno de los dos botones.',
+  'guardian.error.agree': 'Marca esta casilla para dar tu consentimiento, o elige Rechazar.',
+  'guardian.error.choice': 'Elige sí o no.',
+  'guardian.thanks.title': 'Gracias',
+  'guardian.thanks.given': 'Se ha registrado tu consentimiento para {name}.',
+  'guardian.thanks.declined':
+    'Se ha registrado tu respuesta: no has dado tu consentimiento para {name}.',
+  'guardian.thanks.close': 'Puedes cerrar esta página.',
+  'guardian.gone.title': 'Este enlace ya no se puede usar',
+  'guardian.gone.text':
+    'Si aún tienes que responder, pide a la persona que se inscribió que solicite un enlace nuevo para ti.',
+  'guardian.limit.title': 'Demasiados intentos',
+  'guardian.limit.text': 'Espera unos minutos y vuelve a abrir el enlace.',
+  'guardian.unavailable.title': 'Esta página no está disponible ahora',
+  'guardian.unavailable.text': 'Vuelve a intentarlo más tarde.',
+
+  // The frame of `app`'s pages (docs/slices/P1-12.md, part 2): the skip link, the mark, the language
+  // switch and the footer's legal links.
+  'app.frame.skip': 'Saltar al contenido',
+  'app.frame.home': '{organisation}, página principal',
+  'app.frame.language': 'Idioma',
+  'app.frame.legal': 'Información legal',
 };

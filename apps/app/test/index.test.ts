@@ -13,6 +13,7 @@ const WEB_ORIGIN = 'https://example.org';
 
 const SETTINGS = loadSettings({
   APP_ORIGIN: 'https://app.example.org',
+  ORG_NAME: 'Example Missions',
   APP_SESSION_SECRET: 'session-secret-of-an-example-0001',
   IDP_ENDPOINT: 'https://id.example.org',
   IDP_APP_ID: 'example-app-id',

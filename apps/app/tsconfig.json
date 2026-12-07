@@ -10,7 +10,8 @@
     "src/**/*",
     "test/**/*",
     "astro.config.ts",
-    "vite.server.config.ts"
+    "vite.server.config.ts",
+    "vitest.config.ts"
   ],
   "exclude": ["dist"]
 }

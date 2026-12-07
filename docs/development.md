@@ -66,6 +66,11 @@ site's Astro components with the container API, and which the project `unit` lea
 `apps/web/test/astro.d.ts` types the import of a component. `apps/web/test/mission-none.render.test.ts` is
 an example.
 
+`app`'s rendering tests are the project `app` (`apps/app/vitest.config.ts`, the same settings): the files
+`apps/app/test/**/*.render.test.ts`, which draw its pages, the guardian's page among them; alone,
+`npx vitest run --project app`. `apps/app/test/guardian.integration.test.ts` runs `app`'s built server,
+so `npm run build -w @platform/app` comes before `npm run test:integration`.
+
 ## Browser tests
 
 `tests/e2e/playwright.config.ts` starts the built `web` and `app` on `127.0.0.1:4401` and `:4402`, the
@@ -267,6 +272,48 @@ import Site from '../layouts/Site.astro';
 To look at it: `npm run build -w @platform/web`, then from `apps/web`
 `WEB_ORIGIN=http://127.0.0.1:4321 ORG_NAME="Example Missions" WEB_PREVIEW=on node .` and open
 `http://127.0.0.1:4321/preview/shell`.
+
+## The frame of app
+
+`apps/app/src/layouts/App.astro` is the frame of every page of `app`: `/account`, `/admin` and the
+guardian's pages ([slices/P1-12.md](slices/P1-12.md), part 2). A page is written inside it, with its own
+`h1`:
+
+```astro
+---
+import App from '../layouts/App.astro';
+---
+
+<App title={t('account.title')} locale={locale} handle={session.handle}>
+  <h1>{t('account.title')}</h1>
+</App>
+```
+
+- **What it draws.** The instance theme's tokens of `packages/ui` with the light theme declared on the root
+  element, the link that skips to the main region, a bar with the mark and the language switch, the main
+  region (`#main`), and a footer with the legal links of the public site and a line of the year and the
+  organisation's name. It serves the platform's font as the public site does (`@platform/ui/fonts.css`,
+  the file copied into `app`'s own assets, so `font-src 'self'` allows it); the page of a refused sign-in
+  keeps the system font stack. It writes `noindex`, draws no heading and loads no script. Its rules are in
+  `src/layouts/frame.css`, theme tokens only; the defaults of the main region's headings and paragraphs are
+  written under `:where()`, so a page's own rules win over them.
+- **What it shows** is made once by `frameOf` (`src/layouts/frame.ts`) from the page's language and the
+  settings: the mark is `ORG_NAME` and leads to the public site's home page; the legal links are the
+  public site's privacy and terms pages (`LEGAL_PATHS` of `@platform/core/identity`). Both carry `?lang=`
+  of the page's language, so the public site opens in the language the reader was reading. The words are
+  the keys `app.frame.*`, and the legal links are named as the public site's footer names them
+  (`nav.privacy`, `nav.terms`).
+- **Its props.** `title` and `locale`; `handle`, on a page behind a session, names the signed-in account
+  in the bar beside a sign-out form that posts to `/auth/sign-out` (the handle is shown, never trusted);
+  `languages` (true unless given) offers the switch, links to the same page with `?lang=` of each language.
+  A page drawn in a language it does not take from the reader leaves it out: the guardian's page, drawn in
+  the language of the request.
+- **The page the session writes itself.** The refusal of an account the deployment does not list is
+  answered by the session's callback, not by a page of the framework: `frameDocument` of
+  `src/layouts/frame.ts` writes the same elements with the same classes, without the language switch, and
+  its one style element holds the tokens, `frame.css` and `src/refusal.css`, allowed by its hash.
+
+To look at it: start `app` as [Signing in on a development machine](#routes) says, and open `/account`.
 
 ## The local database
 
@@ -818,7 +865,8 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   own; `/hooks/idp` (`POST`, `webhook`) the receiver. The four paths come from `IDENTITY_PATHS` of
   `packages/core/src/identity.ts`. `/account` (`GET`, `session`) shows the signed-in account's handle and
   the sign-out form; `/admin` (`GET`, `system.manage` on the organisation) is the start of the
-  administration, with the handle. Both are drawn in `src/layouts/Plain.astro` until `app` has its frame.
+  administration, with the handle. Both are drawn in `app`'s frame (see
+  [The frame of app](#the-frame-of-app)), which names the account by its handle and holds the sign-out.
 - **The session is the session helper's** (`@robyrew/astro-logto` at its tag v0.3.1, decision 18), made
   once per process in `src/session.ts` (`createAuth`). Its cookie is `__Host-sid` on an https origin
   (host-only, `Secure`, `Path=/`) and `sid` on http, `HttpOnly` and `SameSite=Lax` both, for 14 days; a new
@@ -867,7 +915,8 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   account of the provider is admitted, which is production's setting. When it is set, the helper's
   `resolveUser` refuses an account the list leaves out, so the callback writes no signed-in row, drops the
   sign-in in progress and answers a page of status 403 that says the deployment admits listed accounts
-  only, naming neither the account nor the list; the log line carries a count. The code goes one step
+  only, naming neither the account nor the list; the log line carries a count. The session module writes
+  that page itself, in `app`'s frame without the language switch (`frameDocument`). The code goes one step
   further than the slice's text: `resolveUser` runs at every request and the loaders check the list too,
   so a session made before the list was set is read as none. The receiver reads a signed, current event
   from a copy of the request with the helper's own check and acknowledges one about an account the list
@@ -902,6 +951,40 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   `APP_SIGNIN_ALLOWED_SUBS=user-ana,user-sam,user-kit` admits the accounts the browser tests admit and
   refuses `user-lee` at the callback. The browser tests sign in the same way, with these values, on the
   seeded database of their run (`tests/e2e/playwright.config.ts`).
+- **The guardian's page** ([slices/P1-12.md](slices/P1-12.md), decision 22, part 2). `/guardian/[token]`
+  (`GET` and `POST`, `public`) is where a parent or guardian answers the consent a minor's application asks
+  for, reached by the link of the email and by no account. `src/pages/guardian/[token].astro` draws what
+  `handleGuardian` (`src/components/guardian/handle.ts`) decides, in this order: the middleware holds the
+  method and, for a post, the origin (403 `origin`); the token's form (`guardianTokenHash` of
+  `@platform/apply/token`: 43 characters of base64url) is checked before anything is read, and a malformed
+  one is answered as a link that cannot be used, with no statement sent; then the pool (`appPool`) and the
+  key ring (`appKeyRing` of `src/keys.ts`); for a post, the body (`application/x-www-form-urlencoded` only,
+  at most 8 KiB, else the form is drawn again with 415 or 413 and a sentence asking for a button again) and
+  the limit per address (one bucket in the process, 10 posts and 10 more an hour, the address read behind
+  `APP_TRUSTED_PROXIES`; a refusal is 429 with `Retry-After`); then, under the context `guardian-consent`,
+  `viewGuardianRequest` and, for a post, `confirmGuardianConsent`, its evidence sealed through the ring's
+  `withRing` and `writeSealed`. A `GET` changes nothing, so a mail client that opens the link does not
+  consent.
+  - **What it shows.** The applicant's given name and the season's name, and four answers: processing
+    and rules, two boxes a consent needs, and photographs and chat, yes or no, drawn with no chosen. The
+    words of each answer are the message its text reference names (`consent.guardian_*.text`), and the
+    button to give consent and the one to decline post to the page itself; the decline skips the browser's
+    check of the boxes (`formnovalidate`). A field at fault draws the form again with 422; an answer
+    recorded draws the thanks. The page is drawn in the language of the request, the one the applicant
+    chose for the guardian, and the four text references are taken in it, so that the stored language and
+    the stored words agree (ruling 19); it offers no language switch.
+  - **What it answers otherwise.** An unknown, expired, used or superseded token, and a malformed one, get
+    one and the same page, "This link can no longer be used", with 410, in the browser's language. Without
+    the C3 keys, or when the database cannot be reached, the page answers 503 with a sentence
+    (`guardian.unavailable.*`). Every answer carries `Cache-Control: no-store` and
+    `X-Robots-Tag: noindex`; the page loads no script and nothing of another origin.
+  - **Its log.** Each line names the route by its pattern (`/guardian/[token]`), the method, the request
+    id and the answer drawn (`form`, `given`, `declined`, `gone`, `fields`, `unreadable`, `limit`,
+    `unavailable`); a failure is logged by its name and code. No line, error or answer holds the token,
+    its hash, the guardian's details or answers, or the applicant's sealed answers.
+  - **Its words** are the keys `guardian.*` of `packages/i18n/src/messages/*`. Until the pages of part 3
+    send an application, a link is made only by code: `apps/app/test/guardian.integration.test.ts` makes
+    one through the functions of `@platform/apply`.
 - **The public site** has a list of its own (`apps/web/src/routes.ts`): each route with its methods and no
   guard, since `web` holds no session. Its middleware reads the methods from it (`methodsFor`), and the same test
   compares it with the files. What both lists share is in `packages/core/src/routes.ts`.
@@ -1390,12 +1473,13 @@ button at PayPal, 8 to 20 capital letters and digits. Anything else stops the se
 name and never its value; absent or empty, the site shows no donate action.
 
 The proxies whose `X-Forwarded-For` names the visitor are `WEB_TRUSTED_PROXIES` for `web` and
-`APP_TRUSTED_PROXIES` for `app` (its sign-in limit): exact addresses and CIDR ranges, IPv4 or IPv6,
-separated by commas, for example `192.0.2.10, 198.51.100.0/24, 2001:db8::/32`. The client is the rightmost
-entry of the header that lies in no trusted range, or the connection's address when that address is not
-trusted (`packages/core/src/http/client-address.ts`). A range is what a server needs: the reverse proxy's
-address on a container network changes when the proxy is recreated, and a stale exact address would make
-every visitor one address for the limits. On a server both start as the subnet of the network the reverse
+`APP_TRUSTED_PROXIES` for `app` (its sign-in limit and the limit of the guardian's page): exact addresses
+and CIDR ranges, IPv4 or IPv6, separated by commas, for example
+`192.0.2.10, 198.51.100.0/24, 2001:db8::/32`. The client is the rightmost entry of the header that lies in
+no trusted range, or the connection's address when that address is not trusted
+(`packages/core/src/http/client-address.ts`). A range is what a server needs: the reverse proxy's address
+on a container network changes when the proxy is recreated, and a stale exact address would make every
+visitor one address for the limits. On a server both start as the subnet of the network the reverse
 proxy reaches the services on, and take the content-delivery network's published ranges as well once the
 hosts are proxied by it. Empty, no proxy is trusted and the client is the connection's address.
 
@@ -1425,12 +1509,31 @@ and the error names the setting, never its value.
   `form-action` names it beside the provider (decision 27).
 - `DATABASE_APP_URL`, required: the address of `app_rw`, read as the driver reads it (P-67). The pool is
   made at the first request that needs it.
-- `APP_TRUSTED_PROXIES`, optional: the proxies of the sign-in limit, above. The slice's text says
-  addresses; the code takes CIDR ranges too, read as `WEB_TRUSTED_PROXIES` is (P0-07 decision 12).
+- `APP_TRUSTED_PROXIES`, optional: the proxies of the sign-in limit and of the guardian page's limit,
+  above. The slice's text says addresses; the code takes CIDR ranges too, read as `WEB_TRUSTED_PROXIES` is
+  (P0-07 decision 12).
 - `APP_SIGNIN_ALLOWED_SUBS`, optional: the provider's ids of the accounts the deployment admits, separated
   by commas with no space, each 1 to 128 printable characters other than a comma or a space. Unset or
   empty, every account is admitted, which is production's setting; on staging, the invented test accounts
   and the owner's own account, their ids read from the provider's console.
+
+Settings `app` reads for its frame and the guardian's page ([slices/P1-12.md](slices/P1-12.md), part 2),
+read at the same moment as those above. The name is required, as `web` requires it (ruling 30 after the
+review of part 2); the master key is optional for `app`'s start.
+
+- `ORG_NAME`, required: the organisation's name, the mark and the footer line of the frame, which names
+  the organisation by this setting and by nothing else. At most 80 characters once trimmed, with no
+  control character, since it is written into every page as text: the rule of `web`
+  (`apps/web/src/settings.ts`). Missing, empty or out of form, it is a fault named by the setting, never
+  by its value. `web`, the worker and the provisioning script read the same setting.
+- `C3_MASTER_KEY` and `C3_MASTER_KEY_ID`, optional, both or neither: the master key of the sensitive data,
+  read through `readKeySettings` of `@platform/apply/keys` (P0-10's `loadMasterKey`): 32 bytes written as
+  base64, and an id of 1 to 32 lower-case letters, digits and hyphens. They are the values the key step
+  (`c3-keys`) wrapped the data keys under. With them `app` keeps one `KeyRingHolder` per process over its
+  pool (`src/keys.ts`), which loads the ring of `c3_key` at its first use and again once it is 10 minutes
+  old. With neither, `app` starts and the guardian's page answers 503 with a sentence; so does it while the
+  database cannot be reached. One set without the other, or either out of form, is a fault like any other
+  above, named by the setting and never by its value.
 
 Settings of a server, read by `apps/ops` and `apps/idp-provision` ([deployment.md](deployment.md)):
 

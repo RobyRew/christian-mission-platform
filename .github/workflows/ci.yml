@@ -76,6 +76,8 @@ jobs:
         run: npm run db:bootstrap
       - run: npm run db:migrate
       - run: npm run db:seed
+      # apps/app/test/guardian.integration.test.ts runs the built server of `app` against the database.
+      - run: npm run build -w @platform/app
       - run: npm run test:integration
 
   browser:

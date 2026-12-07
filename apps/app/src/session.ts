@@ -30,6 +30,8 @@ import { type PostgresLike, postgresSessionStore } from '@robyrew/astro-logto/po
 
 import { failureFields } from './database.ts';
 import type { Session } from './guard.ts';
+import frameSheet from './layouts/frame.css?raw';
+import { escapeHtml, frameDocument, frameOf } from './layouts/frame.ts';
 import refusalSheet from './refusal.css?raw';
 import type { AppSettings, IdentitySettings } from './settings.ts';
 
@@ -43,10 +45,13 @@ export interface AccountFacts {
 
 export type AppAuth = LogtoAuth<AccountFacts>;
 
-/** What the session reads of `app`'s settings. */
+/**
+ * What the session reads of `app`'s settings. The organisation's name (`ORG_NAME`, required) is the mark of
+ * the refusal's frame.
+ */
 export type SessionSettings = Pick<
   AppSettings,
-  'origin' | 'sessionSecret' | 'allowedSubs' | 'webOrigin'
+  'origin' | 'sessionSecret' | 'allowedSubs' | 'webOrigin' | 'organisation'
 > & {
   idp: Pick<IdentitySettings, 'endpoint' | 'appId' | 'appSecret'>;
 };
@@ -119,16 +124,6 @@ class NotAdmitted extends Error {
 /** The callbacks running in this process, each with its own mark. */
 const callbacks = new AsyncLocalStorage<CallbackMark>();
 
-/** Text written into the page, with the characters of markup escaped. */
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
 /** The language of the refusal's page: `?lang=`, the language cookie, then the browser's languages. */
 function localeOf(context: RouteContext): Locale {
   return resolveLocale({
@@ -139,11 +134,14 @@ function localeOf(context: RouteContext): Locale {
 }
 
 /**
- * The style of the refusal's page: the instance theme's tokens (packages/ui/src/tokens.css) and the page's
- * own sheet (src/refusal.css), with their comments taken out. The page is written here and not by the
- * framework, so the sheet is placed in it and allowed by its hash.
+ * The style of the refusal's page: the instance theme's tokens (packages/ui/src/tokens.css), the sheet of
+ * `app`'s frame (src/layouts/frame.css) and the page's own sheet (src/refusal.css), with their comments
+ * taken out. The page is written here and not by the framework, so the sheet is placed in it and allowed by
+ * its hash.
  */
-const REFUSAL_STYLE = `${tokens}\n${refusalSheet}`.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+const REFUSAL_STYLE = `${tokens}\n${frameSheet}\n${refusalSheet}`
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .trim();
 
 /**
  * The policy the refusal's page comes back with: its one style element by its hash. The middleware
@@ -153,23 +151,26 @@ export const REFUSAL_POLICY = `style-src 'sha256-${createHash('sha256').update(R
 
 /**
  * The page of a refused sign-in (decision 32): status 403, the words that this deployment admits listed
- * accounts only and a link to the public site; no name of the account and no list. It is drawn with the
- * instance theme's tokens on the light theme (docs/plan/05-design.md §1.6 and §7).
+ * accounts only and a link to the public site; no name of the account and no list. It is drawn in `app`'s
+ * frame (src/layouts/frame.ts) with the instance theme's tokens on the light theme (docs/plan/05-design.md
+ * §1.6 and §7), its mark `organisation`. The frame's language switch is left out: its links would lead
+ * back to the callback's address, which answers once.
  */
-export function notAdmittedPage(locale: Locale, webOrigin: string): Response {
+export function notAdmittedPage(locale: Locale, webOrigin: string, organisation: string): Response {
   const t = translator(locale);
-  const title = escapeHtml(t('account.notAdmitted.title'));
-  const body = [
-    '<!doctype html>',
-    `<html lang="${locale}" data-theme="light">`,
-    '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<meta name="robots" content="noindex">',
-    `<title>${title}</title><style>${REFUSAL_STYLE}</style></head>`,
-    `<body><main id="main" class="frame"><h1>${title}</h1>`,
+  const title = t('account.notAdmitted.title');
+  const main = [
+    `<h1>${escapeHtml(title)}</h1>`,
     `<p class="text">${escapeHtml(t('account.notAdmitted.text'))}</p>`,
     `<p class="way"><a class="home" href="${escapeHtml(new URL('/', webOrigin).href)}">`,
-    `${escapeHtml(t('account.notAdmitted.back'))}</a></p></main></body></html>`,
+    `${escapeHtml(t('account.notAdmitted.back'))}</a></p>`,
   ].join('');
+  const body = frameDocument({
+    frame: frameOf({ locale, webOrigin, organisation, languages: false }),
+    title,
+    style: REFUSAL_STYLE,
+    main,
+  });
   return new Response(body, {
     status: 403,
     headers: {
@@ -251,7 +252,7 @@ export function createAuth(
     refusals += 1;
     // A count, never the account's id (decision 32).
     logger.warn('sign-in refused: account not listed', { refusals });
-    return notAdmittedPage(localeOf(context), settings.webOrigin);
+    return notAdmittedPage(localeOf(context), settings.webOrigin, settings.organisation);
   }
 
   return { ...auth, callback };

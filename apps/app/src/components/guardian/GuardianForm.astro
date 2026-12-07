@@ -1,0 +1,487 @@
+---
+/**
+ * The consent asked of a parent or guardian by the link (docs/slices/P1-12.md, decisions 18 and 22): what
+ * the page shows of the request (the applicant's given name and the season's name), the four answers with
+ * the words of each consent, and the two buttons. Processing and rules are boxes the form requires; the
+ * photographs and the chat are yes or no, drawn with "no" chosen until the guardian chooses "yes", so
+ * what is drawn is what a post records.
+ *
+ * The words of each consent are the message the text reference names (`consent.guardian_*.text`), in the
+ * request's language, so the words shown are the words stored (ruling 19). Under the photographs and the
+ * chat a sentence says what "no" means, the description of its group (ruling 34); the consents' own texts
+ * stay as their references store them. The decline button skips the browser's own check of the required
+ * boxes (`formnovalidate`): declining needs none of them.
+ *
+ * Give consent is the view's main action, filled with the brand through the theme's class of the main
+ * action (`rw-btn--primary` of packages/ui/src/tokens.css); Decline keeps the ink outline. The boxes and the
+ * radio buttons are drawn here, since the theme draws none: a border of the control line (3:1 on every
+ * surface, WCAG 1.4.11), filled with ink around a mark of the panel once chosen, and the native control
+ * again when the system forces its colours (ruling 35).
+ *
+ * The form posts to the page's own address and needs no script. A field at fault is listed in the summary
+ * above the answers, its message under its legend, and the first one takes the focus when the page loads.
+ */
+import { CONSENT_TEXT } from '@platform/apply/application';
+import { inLanguage, type Locale, type MessageKey, translator } from '@platform/i18n';
+
+import type { GuardianFault, GuardianField, GuardianValues } from './handle.ts';
+
+interface Props {
+  locale: Locale;
+  givenName: string;
+  season: string;
+  values: GuardianValues;
+  faults: readonly GuardianFault[];
+  notice: 'again' | undefined;
+  /** The public site's origin, where the participation rules are published. */
+  webOrigin: string;
+}
+
+const { locale, givenName, season, values, faults, notice, webOrigin } = Astro.props;
+const t = translator(locale);
+
+interface Answer {
+  field: GuardianField;
+  title: MessageKey;
+  text: MessageKey;
+  /** A box the form requires, rather than a choice of yes or no. */
+  required: boolean;
+  /** For a choice of yes or no: the sentence of what "no" means (ruling 34). */
+  no?: MessageKey;
+}
+
+const ANSWERS: readonly Answer[] = [
+  {
+    field: 'processing',
+    title: 'guardian.processing.title',
+    text: CONSENT_TEXT.guardian_processing,
+    required: true,
+  },
+  {
+    field: 'rules',
+    title: 'guardian.rules.title',
+    text: CONSENT_TEXT.guardian_rules,
+    required: true,
+  },
+  {
+    field: 'photo',
+    title: 'guardian.photo.title',
+    text: CONSENT_TEXT.guardian_photo,
+    required: false,
+    no: 'guardian.photo.no',
+  },
+  {
+    field: 'chat',
+    title: 'guardian.chat.title',
+    text: CONSENT_TEXT.guardian_chat,
+    required: false,
+    no: 'guardian.chat.no',
+  },
+];
+
+const faultOf = (field: GuardianField): GuardianFault | undefined =>
+  faults.find((fault) => fault.field === field);
+const firstFault = faults[0]?.field;
+const message = (fault: GuardianFault): string =>
+  t(fault.code === 'agree' ? 'guardian.error.agree' : 'guardian.error.choice');
+const ids = (field: GuardianField) => ({
+  input: `guardian-${field}`,
+  text: `guardian-${field}-text`,
+  no: `guardian-${field}-no`,
+  error: `guardian-${field}-error`,
+});
+const titles = new Map(ANSWERS.map((answer) => [answer.field, t(answer.title)]));
+const rulesHref = inLanguage(new URL('/rules', webOrigin), locale);
+---
+
+<div class="guardian">
+  <h1>{t('guardian.title')}</h1>
+  <p class="lead">{t('guardian.intro', { name: givenName, season })}</p>
+  <p class="aside">{t('guardian.who', { name: givenName })}</p>
+
+  {notice === 'again' && (
+    <p class="notice" role="alert">
+      {t('guardian.again')}
+    </p>
+  )}
+
+  {faults.length > 0 && (
+    <section class="summary" aria-labelledby="guardian-summary">
+      <h2 id="guardian-summary">{t('guardian.summary')}</h2>
+      <ul>
+        {faults.map((fault) => (
+          <li>
+            <a href={`#${ids(fault.field).input}`}>
+              {titles.get(fault.field)}: {message(fault)}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  <form method="post" class="answers">
+    {ANSWERS.map((answer) => {
+      const id = ids(answer.field);
+      const fault = faultOf(answer.field);
+      const described = fault === undefined ? id.text : `${id.text} ${id.error}`;
+      return (
+        <fieldset class="answer" aria-describedby={answer.no === undefined ? undefined : id.no}>
+          <legend>
+            {t(answer.title)}
+            {answer.required && <span class="required"> ({t('forms.required')})</span>}
+          </legend>
+          <p id={id.text} class="text">
+            {t(answer.text)}
+          </p>
+          {answer.no !== undefined && (
+            <p id={id.no} class="no">
+              {t(answer.no)}
+            </p>
+          )}
+          {answer.field === 'rules' && (
+            <p class="more">
+              <a href={rulesHref}>{t('guardian.rules.link')}</a>
+            </p>
+          )}
+          {fault !== undefined && (
+            <p id={id.error} class="error">
+              {message(fault)}
+            </p>
+          )}
+          {answer.required ? (
+            <label class="option">
+              <input
+                type="checkbox"
+                id={id.input}
+                name={answer.field}
+                value="yes"
+                required
+                checked={values[answer.field]}
+                aria-describedby={described}
+                aria-invalid={fault === undefined ? undefined : 'true'}
+                autofocus={firstFault === answer.field}
+              />
+              <span>{t('guardian.agree')}</span>
+            </label>
+          ) : (
+            <div class="choices">
+              <label class="option">
+                <input
+                  type="radio"
+                  id={id.input}
+                  name={answer.field}
+                  value="yes"
+                  checked={values[answer.field]}
+                  aria-describedby={described}
+                  aria-invalid={fault === undefined ? undefined : 'true'}
+                  autofocus={firstFault === answer.field}
+                />
+                <span>{t('forms.yes')}</span>
+              </label>
+              <label class="option">
+                <input
+                  type="radio"
+                  id={`${id.input}-no`}
+                  name={answer.field}
+                  value="no"
+                  checked={!values[answer.field]}
+                  aria-describedby={described}
+                  aria-invalid={fault === undefined ? undefined : 'true'}
+                />
+                <span>{t('forms.no')}</span>
+              </label>
+            </div>
+          )}
+        </fieldset>
+      );
+    })}
+
+    <div class="actions">
+      <button type="submit" name="outcome" value="given" class="give rw-btn--primary">
+        {t('guardian.give')}
+      </button>
+      <p class="decline-text">{t('guardian.declineText')}</p>
+      <button type="submit" name="outcome" value="declined" class="decline" formnovalidate>
+        {t('guardian.decline')}
+      </button>
+    </div>
+  </form>
+</div>
+
+<style>
+  .guardian {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: var(--mp-measure);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: var(--mp-text-title);
+    line-height: var(--mp-leading-title);
+    letter-spacing: var(--mp-tracking-title);
+    font-weight: var(--mp-weight-display);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  .lead {
+    margin: 0;
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+  }
+
+  .aside {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--mp-text-small);
+    text-wrap: pretty;
+  }
+
+  .notice {
+    margin: 0;
+    padding: 1rem 1.25rem;
+    border: 0.0625rem solid var(--rw-danger);
+    border-radius: var(--rw-r-card);
+    background: var(--panel);
+  }
+
+  .summary {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 1rem 1.25rem;
+    border: 0.0625rem solid var(--rw-danger);
+    border-radius: var(--rw-r-card);
+    background: var(--panel);
+  }
+
+  .summary h2 {
+    margin: 0;
+    font-size: var(--mp-text-body);
+    font-weight: var(--mp-weight-heading);
+  }
+
+  .summary ul {
+    margin: 0;
+    padding-inline-start: 1.25rem;
+  }
+
+  .summary a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--mp-target);
+    max-width: 100%;
+    color: var(--rw-danger);
+    font-size: var(--mp-text-small);
+    overflow-wrap: anywhere;
+  }
+
+  .answers {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    margin-block-start: 1rem;
+  }
+
+  /*
+   * A block, not a flex box: a floated legend is drawn inside the card only when the fieldset lays it out
+   * as a float, and WebKit drew the legend of a flex fieldset across the card's top border. The space
+   * between the children is their own margin.
+   */
+  .answer {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    padding: 1.25rem;
+    border: 0.0625rem solid var(--hair);
+    border-radius: var(--rw-r-card);
+    background: var(--panel);
+  }
+
+  .answer > :not(legend):not(:last-child) {
+    margin-block-end: 0.75rem;
+  }
+
+  legend {
+    float: inline-start;
+    width: 100%;
+    margin-block-end: 0.75rem;
+    padding: 0;
+    font-size: var(--mp-text-heading);
+    line-height: var(--mp-leading-heading);
+    letter-spacing: var(--mp-tracking-heading);
+    font-weight: var(--mp-weight-heading);
+    overflow-wrap: break-word;
+  }
+
+  .required {
+    color: var(--ink-2);
+    font-size: var(--mp-text-small);
+    font-weight: normal;
+    letter-spacing: normal;
+  }
+
+  .text {
+    clear: both;
+    margin: 0;
+    color: var(--ink-2);
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+  }
+
+  .no {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--mp-text-small);
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+  }
+
+  .more {
+    margin: 0;
+  }
+
+  .more a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--mp-target);
+    color: var(--ink);
+    font-size: var(--mp-text-small);
+    overflow-wrap: anywhere;
+  }
+
+  .error {
+    margin: 0;
+    color: var(--rw-danger);
+    font-size: var(--mp-text-small);
+  }
+
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+  }
+
+  .option {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: var(--mp-target);
+    cursor: pointer;
+  }
+
+  /*
+   * The theme draws no box or radio button, and the browser's own outline of one is fainter than 3:1 on
+   * the panel. Each is drawn here: a border of the control line on the panel; once chosen, filled with ink
+   * around a mark of the panel drawn by an inset shadow (a square in a box, a dot in a radio button), so
+   * that the state does not rest on colour alone.
+   */
+  .option input {
+    flex: none;
+    box-sizing: border-box;
+    width: 1.375rem;
+    height: 1.375rem;
+    margin: 0;
+    border: 0.125rem solid var(--mp-control-line);
+    background: var(--panel);
+    appearance: none;
+    cursor: pointer;
+    transition:
+      background-color var(--rw-dur-1) var(--rw-ease),
+      border-color var(--rw-dur-1) var(--rw-ease);
+  }
+
+  .option input[type='checkbox'] {
+    border-radius: 0.3125rem;
+  }
+
+  .option input[type='radio'] {
+    border-radius: 50%;
+  }
+
+  .option input:checked {
+    border-color: var(--ink);
+    background: var(--ink);
+    box-shadow: inset 0 0 0 0.25rem var(--panel);
+  }
+
+  /* Under forced colours the system draws the control itself, in its own colours. */
+  @media (forced-colors: active) {
+    .option input {
+      border: revert;
+      background: revert;
+      box-shadow: none;
+      appearance: auto;
+    }
+  }
+
+  a:focus-visible,
+  .option input:focus-visible,
+  button:focus-visible {
+    outline: 0.125rem solid var(--rw-focus);
+    outline-offset: 0.125rem;
+  }
+
+  .actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-block-start: 0.5rem;
+  }
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: 0.375rem 1.5rem;
+    border-radius: 9999rem;
+    font: inherit;
+    font-weight: var(--mp-weight-heading);
+    line-height: 1.2;
+    text-align: center;
+    overflow-wrap: break-word;
+    cursor: pointer;
+    transition: background-color var(--rw-dur-1) var(--rw-ease);
+  }
+
+  /* Within `rw-btn--primary` the accent pair is the brand and its label (packages/ui/src/tokens.css). */
+  .give {
+    min-height: var(--rw-ctl-h-lg);
+    border: 0;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: var(--mp-text-body);
+  }
+
+  .decline-text {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--mp-text-small);
+    text-wrap: pretty;
+  }
+
+  .decline {
+    min-height: var(--rw-ctl-h);
+    border: 0.0625rem solid var(--ink);
+    background: transparent;
+    color: var(--ink);
+    font-size: var(--mp-text-small);
+  }
+
+  @media (hover: hover) {
+    /* Under a pointer ink is mixed into the fill, as the design system does with its filled button. */
+    .give:hover {
+      background: color-mix(in oklab, var(--accent) 88%, var(--ink));
+    }
+
+    .decline:hover {
+      background: var(--ground-2);
+    }
+  }
+</style>

@@ -180,22 +180,30 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin', methods: { GET: 'permission' }, page: true },
   ] as const;
 
-  test('28: holds the seven entries of decision 22 beside the health route, and nothing else', () => {
+  /** The routes later slices add beside those of decision 22: P1-12 part 2's guardian link. */
+  const LATER = [
+    { path: '/guardian/[token]', methods: { GET: 'public', POST: 'public' }, page: false },
+  ] as const;
+
+  test('28: holds the seven entries of decision 22 beside the health route and the routes of later slices, and nothing else', () => {
     expect(Object.keys(ROUTES).sort()).toEqual(
-      ['/healthz', ...EXPECTED.map((route) => route.path)].sort(),
+      ['/healthz', ...[...EXPECTED, ...LATER].map((route) => route.path)].sort(),
     );
   });
 
-  test.each(EXPECTED)('28: $path answers its methods alone, each with its guard', (route) => {
-    const entry = routeOf(route.path);
-    expect(entry).toBeDefined();
-    const methods = entry?.methods ?? {};
-    expect(Object.keys(methods).sort()).toEqual(Object.keys(route.methods).sort());
-    for (const [method, kind] of Object.entries(route.methods)) {
-      expect(methods[method as keyof typeof methods]?.kind, method).toBe(kind);
-    }
-    expect(entry?.page === true).toBe(route.page);
-  });
+  test.each([...EXPECTED, ...LATER])(
+    '28: $path answers its methods alone, each with its guard',
+    (route) => {
+      const entry = routeOf(route.path);
+      expect(entry).toBeDefined();
+      const methods = entry?.methods ?? {};
+      expect(Object.keys(methods).sort()).toEqual(Object.keys(route.methods).sort());
+      for (const [method, kind] of Object.entries(route.methods)) {
+        expect(methods[method as keyof typeof methods]?.kind, method).toBe(kind);
+      }
+      expect(entry?.page === true).toBe(route.page);
+    },
+  );
 
   test('28: the public routes and the receiver use the shared guards', () => {
     expect(routeOf('/')?.methods.GET).toEqual(PUBLIC);

@@ -592,6 +592,51 @@ export const en = {
   'account.notAdmitted.back': 'Go to the home page',
   'admin.title': 'Administration',
   'admin.text': 'The administration panels will appear here.',
+
+  // The guardian's page (docs/slices/P1-12.md, part 2; decisions 22 and 23): the consent asked by the
+  // link, its thanks, the page of a link that can no longer be used, the limit's page and the page shown
+  // while the service cannot answer. Drawn in the language of the request (ruling 19); the four consents'
+  // own words are the `consent.guardian_*.text` keys.
+  'guardian.title': 'Consent of a parent or guardian',
+  'guardian.intro':
+    '{name} has applied to take part in {season}. As {name} is under 18, the application can be accepted only with the consent of a parent or legal guardian.',
+  'guardian.who':
+    'If you are not a parent or legal guardian of {name}, do not answer on this page.',
+  'guardian.processing.title': 'Personal and health details',
+  'guardian.rules.title': 'Participation rules',
+  'guardian.rules.link': 'Read the participation rules',
+  'guardian.photo.title': 'Photographs and recordings',
+  'guardian.photo.no':
+    'If you choose No, photographs and recordings in which the young person appears are not published.',
+  'guardian.chat.title': "The mission's chat",
+  'guardian.chat.no': "If you choose No, the mission's chat does not open for the young person.",
+  'guardian.agree': 'I agree',
+  'guardian.give': 'Give consent',
+  'guardian.decline': 'Decline',
+  'guardian.declineText':
+    'If you do not agree, choose Decline: every answer is then recorded as not given. Without this consent the application cannot be accepted.',
+  'guardian.summary': 'Some answers are missing',
+  'guardian.again': 'Your answer could not be read. Choose one of the two buttons again.',
+  'guardian.error.agree': 'Tick this box to give consent, or choose Decline.',
+  'guardian.error.choice': 'Choose yes or no.',
+  'guardian.thanks.title': 'Thank you',
+  'guardian.thanks.given': 'Your consent for {name} has been recorded.',
+  'guardian.thanks.declined': 'Your answer has been recorded: you did not give consent for {name}.',
+  'guardian.thanks.close': 'You can close this page.',
+  'guardian.gone.title': 'This link can no longer be used',
+  'guardian.gone.text':
+    'If you still need to answer, ask the person who applied to request a new link for you.',
+  'guardian.limit.title': 'Too many attempts',
+  'guardian.limit.text': 'Wait a few minutes, then open the link again.',
+  'guardian.unavailable.title': 'This page is not available right now',
+  'guardian.unavailable.text': 'Please try again later.',
+
+  // The frame of `app`'s pages (docs/slices/P1-12.md, part 2): the skip link, the mark, the language
+  // switch and the footer's legal links.
+  'app.frame.skip': 'Skip to content',
+  'app.frame.home': '{organisation}, home page',
+  'app.frame.language': 'Language',
+  'app.frame.legal': 'Legal',
 } as const;
 
 export type MessageKey = keyof typeof en;

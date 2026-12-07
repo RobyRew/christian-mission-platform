@@ -6,7 +6,7 @@
  */
 import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
 
-import Plain from '../../layouts/Plain.astro';
+import App from '../../layouts/App.astro';
 
 export const prerender = false;
 
@@ -23,6 +23,7 @@ const t = translator(locale);
 Astro.response.headers.set('cache-control', 'no-store');
 ---
 
-<Plain title={t('admin.title')} locale={locale} handle={session.handle}>
+<App title={t('admin.title')} locale={locale} handle={session.handle}>
+  <h1>{t('admin.title')}</h1>
   <p>{t('admin.text')}</p>
-</Plain>
+</App>

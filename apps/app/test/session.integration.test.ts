@@ -50,6 +50,7 @@ function settingsWith(
     ...extra,
     APP_ORIGIN,
     WEB_ORIGIN,
+    ORG_NAME: 'Example Missions',
     APP_SESSION_SECRET: sessionSecret,
     IDP_ENDPOINT: provider.endpoint,
     IDP_APP_ID: APP_ID,

@@ -36,7 +36,10 @@ const SESSION_SECRET = 'an-invented-session-secret-of-48-characters-0000';
 const DB_HOST = 'db-host.example.org';
 const DB_USER = 'app_rw_invented_user';
 
-/** The settings of decision 25, invented, with the provider at `endpoint`. */
+/**
+ * The settings of decision 25, invented, with the provider at `endpoint`, and the organisation's name
+ * (docs/slices/P1-12.md, ruling 30).
+ */
 function environment(
   appOrigin: string,
   endpoint: string,
@@ -53,6 +56,7 @@ function environment(
     IDP_READER_APP_SECRET: 'reader-secret-example',
     WEB_ORIGIN: 'https://www.example.org',
     DATABASE_APP_URL: `postgres://${DB_USER}:pw@127.0.0.1:5440/none`,
+    ORG_NAME: 'Example Missions',
     ...extra,
   };
 }
@@ -773,6 +777,24 @@ describe('the accounts a deployment admits (decision 32, at the callback)', () =
     }
   });
 
+  test("32: the callback's refusal names the organisation by ORG_NAME, never by the public site's host", async () => {
+    const { pool } = memoryPool();
+    const auth = authFor(HTTP_ORIGIN, pool, { ...ALLOWED, ORG_NAME: 'Example Fellowship' });
+    const jar = cookieJar();
+
+    const { finished } = await signIn(auth, jar, HTTP_ORIGIN, logto, 'acct-outsider-05');
+    const body = await finished.text();
+
+    expect(finished.status).toBe(403);
+    const marks = [...body.matchAll(/<a class="app-mark"[^>]*>([^<]*)<\/a>/g)].map(
+      (found) => found[1] ?? '',
+    );
+    expect(marks).toEqual(['Example Fellowship']);
+    const line = /<p class="app-line">([^<]*)<\/p>/.exec(body)?.[1] ?? '';
+    expect(line).toContain('Example Fellowship');
+    expect(line).not.toContain('www.example.org');
+  });
+
   test('32: unset, every account of the provider is admitted', async () => {
     const { pool } = memoryPool();
     const auth = authFor(HTTP_ORIGIN, pool);
@@ -785,7 +807,7 @@ describe('the accounts a deployment admits (decision 32, at the callback)', () =
     expect(session?.sub).toBe('acct-outsider-05');
   });
   test("32: the refusal's page carries the theme's tokens in one style element allowed by its hash", async () => {
-    const page = notAdmittedPage('ro', 'https://web.example.org');
+    const page = notAdmittedPage('ro', 'https://web.example.org', 'Example Missions');
     const html = await page.text();
     const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((found) => found[1] ?? '');
 
@@ -795,6 +817,10 @@ describe('the accounts a deployment admits (decision 32, at the callback)', () =
     const [style = ''] = styles;
     expect(style).toContain('--ground:');
     expect(style).toContain('var(--g-font)');
+    // The system font stack only: the page fetches no font file (docs/slices/P1-12.md, ruling 35).
+    expect(style).not.toContain('@font-face');
+    expect(style).not.toMatch(/url\(/);
+    expect(html).toContain('Example Missions');
     const hash = createHash('sha256').update(style).digest('base64');
     expect(page.headers.get('content-security-policy')).toBe(`style-src 'sha256-${hash}'`);
     expect(html).toContain('href="https://web.example.org/"');

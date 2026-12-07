@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 import { defineConfig, devices } from '@playwright/test';
 
+import { GUARDIAN_MASTER_KEY } from './support/guardian-fixture.ts';
 import { HOME_PUBLIC_DIR, homeDatabaseUrls } from './support/home-fixture.ts';
 import { PUBLIC_DIR } from './support/public-store.ts';
 import {
@@ -156,9 +157,12 @@ export default defineConfig({
     // invented (see support/servers.ts). Its reader asks the stand-in of the factor list for an account's
     // second factors (decision 29); it trusts the loopback address as a proxy, as the fifth instance of
     // the site does, so a test may name a client of its own for the sign-in's limit (decision 26); and it
-    // admits the listed stand-in accounts only (decision 32), so that the one left out is refused.
+    // admits the listed stand-in accounts only (decision 32), so that the one left out is refused. Its
+    // frame requires the organisation's name, the one the site's instances carry (docs/slices/P1-12.md,
+    // ruling 30 after the review of part 2).
     service('app', APP_ORIGIN, {
       APP_ORIGIN,
+      ORG_NAME: ORGANISATION,
       APP_SESSION_SECRET: FAKE_IDP.sessionSecret,
       IDP_ENDPOINT: IDP_ORIGIN,
       IDP_APP_ID: FAKE_IDP.appId,
@@ -172,6 +176,9 @@ export default defineConfig({
       DATABASE_APP_URL: homeDatabaseUrls().app,
       APP_TRUSTED_PROXIES: TRUSTED_PROXY,
       APP_SIGNIN_ALLOWED_SUBS: FAKE_IDP.admitted.join(','),
+      // The master key of the sensitive kinds, invented, under which the guardian's fixture makes the data
+      // keys the guardian's page seals its evidence with (docs/slices/P1-12.md, part 2).
+      ...GUARDIAN_MASTER_KEY,
     }),
     {
       // The stand-in identity provider, with invented accounts, and the stand-in of its list of second

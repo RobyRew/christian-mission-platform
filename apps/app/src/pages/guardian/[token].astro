@@ -1,0 +1,78 @@
+---
+/**
+ * The guardian's page (docs/slices/P1-12.md, decision 22, part 2): the consent of a parent or guardian
+ * asked by the link of the email, reached by its token and by no account (route `public`). `GET` draws the
+ * consent asked and changes nothing, so a mail client that opens the link does not consent; `POST` records
+ * the answer. What is answered is decided by `handleGuardian` (src/components/guardian/handle.ts), which
+ * runs the guards in their order; this page draws it in the frame of `app`.
+ *
+ * The page shows only the applicant's given name and the season's name, in the request's language (ruling
+ * 19), with no language switch. A link that cannot be used gets one page (410) whatever the reason: its
+ * heading and one sentence that says to ask the person who applied for a new link (ruling 33); the
+ * page without its database or its keys answers 503 with a sentence; too many posts from one address, 429
+ * with `Retry-After`. Every answer is `Cache-Control: no-store` and asks not to be indexed. The page loads
+ * no script and nothing of another origin.
+ */
+import { translator } from '@platform/i18n';
+
+import GuardianForm from '../../components/guardian/GuardianForm.astro';
+import GuardianMessage from '../../components/guardian/GuardianMessage.astro';
+import { type GuardianState, handleGuardian } from '../../components/guardian/handle.ts';
+import { appPool } from '../../database.ts';
+import { appKeyRing } from '../../keys.ts';
+import App from '../../layouts/App.astro';
+
+export const prerender = false;
+
+const { settings } = Astro.locals;
+const state: GuardianState = await handleGuardian(Astro, {
+  pool: () => appPool(settings),
+  keys: () => appKeyRing(settings),
+  trustedProxies: settings.trustedProxies,
+});
+
+Astro.response.status = state.status;
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+if (state.view === 'limit') Astro.response.headers.set('Retry-After', String(state.retryAfter));
+
+const t = translator(state.locale);
+const TITLES = {
+  form: 'guardian.title',
+  thanks: 'guardian.thanks.title',
+  gone: 'guardian.gone.title',
+  limit: 'guardian.limit.title',
+  unavailable: 'guardian.unavailable.title',
+} as const;
+const title = t(TITLES[state.view]);
+---
+
+<App title={title} locale={state.locale} languages={false}>
+  {state.view === 'form' && (
+    <GuardianForm
+      locale={state.locale}
+      givenName={state.givenName}
+      season={state.season}
+      values={state.values}
+      faults={state.faults}
+      notice={state.notice}
+      webOrigin={settings.webOrigin}
+    />
+  )}
+  {state.view === 'thanks' && (
+    <GuardianMessage
+      title={title}
+      lines={[
+        t(state.outcome === 'given' ? 'guardian.thanks.given' : 'guardian.thanks.declined', {
+          name: state.givenName,
+        }),
+        t('guardian.thanks.close'),
+      ]}
+    />
+  )}
+  {state.view === 'gone' && <GuardianMessage title={title} lines={[t('guardian.gone.text')]} />}
+  {state.view === 'limit' && <GuardianMessage title={title} lines={[t('guardian.limit.text')]} />}
+  {state.view === 'unavailable' && (
+    <GuardianMessage title={title} lines={[t('guardian.unavailable.text')]} />
+  )}
+</App>
