@@ -144,6 +144,8 @@ jobs:
           DATABASE_ADMIN_URL: postgres://postgres:ci-superuser@127.0.0.1:5432/postgres
           DATABASE_MIGRATOR_URL: postgres://migrator:${{ steps.database.outputs.password }}@127.0.0.1:5432/platform
           DATABASE_WEB_URL: postgres://web_ro:${{ steps.database.outputs.password }}@127.0.0.1:5432/platform
+          # The instance of app the session's browser tests sign in to (docs/slices/P0-02c.md, decision 29).
+          DATABASE_APP_URL: postgres://app_rw:${{ steps.database.outputs.password }}@127.0.0.1:5432/platform
         run: npm run test:ci --workspace @platform/e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
