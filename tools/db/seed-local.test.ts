@@ -22,11 +22,29 @@ function personNamed(givenName: string): (typeof SEED_PEOPLE)[number] {
   return found;
 }
 
-describe('the accounts of the seed', () => {
-  test('are exactly those of the stand-in identity provider', () => {
-    const subs = SEED_PEOPLE.flatMap((row) => (!present(row.accountSub) ? [] : [row.accountSub]));
+/**
+ * The stand-in's accounts that no person of the seed is linked to (tests/e2e/support/servers.ts;
+ * docs/slices/P0-02c.md, part 2): Kit's, which has no email and no person, and Lee's, an account of the
+ * provider that a deployment does not list (the lead's ruling 1).
+ */
+const STAND_IN_ACCOUNTS_WITHOUT_PERSON: readonly string[] = ['user-kit', 'user-lee'];
 
-    expect([...subs].sort()).toEqual(FAKE_IDP.users.map((user) => user.id).sort());
+describe('the accounts of the seed', () => {
+  test('are accounts of the stand-in identity provider, and every one of its accounts with a person', () => {
+    const subs = SEED_PEOPLE.flatMap((row) => (!present(row.accountSub) ? [] : [row.accountSub]));
+    const standIn = FAKE_IDP.users.map((user): string => user.id);
+
+    // Every account the seed links to a person exists at the stand-in.
+    for (const sub of subs) expect(standIn, sub).toContain(sub);
+    // The accounts without a person are the stand-in's, and the seed links none of them.
+    for (const id of STAND_IN_ACCOUNTS_WITHOUT_PERSON) {
+      expect(standIn, id).toContain(id);
+      expect(subs, id).not.toContain(id);
+    }
+    // Every other account of the stand-in has a seeded person, and the seed links it.
+    expect([...subs].sort()).toEqual(
+      standIn.filter((id) => !STAND_IN_ACCOUNTS_WITHOUT_PERSON.includes(id)).sort(),
+    );
   });
 
   test('user-ana belongs to a system admin and user-sam to the coordinator', () => {

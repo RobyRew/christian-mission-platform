@@ -1,5 +1,7 @@
+import { IDENTITY_PATHS } from '@platform/core/identity';
+
 import { expect, test } from '../support/fixtures.ts';
-import { APP_ORIGIN, WEB_ORIGIN } from '../support/servers.ts';
+import { APP_ORIGIN, IDP_ORIGIN, WEB_ORIGIN } from '../support/servers.ts';
 
 // docs/slices/P0-02c.md, acceptance test 26: the guard as `app` serves it. Every request to `app` passes
 // the guard of the route it reached; a route that is not in the manifest, and a method a route does not
@@ -15,13 +17,21 @@ test('app answers its health route to a read, with and without its body', async 
 });
 
 test('app refuses an address that is no route of its manifest', async ({ request }) => {
-  for (const path of ['/no-such-route', '/auth/sign-in', '/_image']) {
+  for (const path of ['/no-such-route', '/_image']) {
     const response = await request.get(`${APP_ORIGIN}${path}`, { maxRedirects: 0 });
     expect(response.status(), path).toBe(404);
     // The guard's own answer, not a page of the framework's.
     expect(response.headers()['cache-control'], path).toBe('no-store');
     expect(await response.json(), path).toEqual({ error: 'not-found' });
   }
+});
+
+// Part 2 of the same slice, decision 22: the sign-in is a route of the manifest, the session helper's
+// `signIn`, which sends the browser to the identity provider.
+test('app answers its sign-in with a redirect to the identity provider', async ({ request }) => {
+  const response = await request.get(`${APP_ORIGIN}${IDENTITY_PATHS.signIn}`, { maxRedirects: 0 });
+  expect(response.status()).toBe(302);
+  expect(new URL(response.headers()['location'] ?? '', APP_ORIGIN).origin).toBe(IDP_ORIGIN);
 });
 
 test('app refuses a method its health route does not name, and says which it answers', async ({

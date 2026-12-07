@@ -101,12 +101,19 @@ function setting(name: string): string {
   return value;
 }
 
-/** The addresses of the home database, for the superuser, its owner and the public site's role. */
-export function homeDatabaseUrls(): { admin: string; migrator: string; web: string } {
+/** The addresses of the home database, for the superuser, its owner, the public site's role and `app`'s. */
+export function homeDatabaseUrls(): {
+  admin: string;
+  migrator: string;
+  web: string;
+  app: string;
+} {
   return {
     admin: withDatabase(setting('DATABASE_ADMIN_URL'), HOME_DATABASE),
     migrator: withDatabase(setting('DATABASE_MIGRATOR_URL'), HOME_DATABASE),
     web: withDatabase(setting('DATABASE_WEB_URL'), HOME_DATABASE),
+    // The role `app_rw`, which `app` is started with (docs/slices/P0-02c.md, part 2, decision 25).
+    app: withDatabase(setting('DATABASE_APP_URL'), HOME_DATABASE),
   };
 }
 

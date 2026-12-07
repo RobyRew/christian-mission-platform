@@ -572,4 +572,16 @@ export const ro: Record<MessageKey, string> = {
     'Sunt de acord ca fotografiile și înregistrările în care apare persoana minoră numită mai sus, făcute în timpul misiunii, să fie publicate de organizație pe site-ul ei și în comunicările ei.',
   'consent.guardian_chat.text':
     'Sunt de acord ca persoana minoră numită mai sus să folosească chatul misiunii. O conversație între două persoane în care una dintre ele are sub 18 ani este supravegheată, iar ecranul arată acest lucru.',
+
+  // The session of `app` (docs/slices/P0-02c.md, part 2).
+  'account.signedInAs': 'Te-ai conectat ca',
+  'account.signOut': 'Deconectează-te',
+  'account.title': 'Contul tău',
+  'account.text': 'Acesta este contul cu care te-ai conectat.',
+  'account.notAdmitted.title': 'Acest cont nu este admis aici',
+  'account.notAdmitted.text':
+    'Acest site admite doar conturile aflate pe listă. Nu s-a deschis nicio sesiune.',
+  'account.notAdmitted.back': 'Mergi la pagina principală',
+  'admin.title': 'Administrare',
+  'admin.text': 'Panourile de administrare vor apărea aici.',
 };

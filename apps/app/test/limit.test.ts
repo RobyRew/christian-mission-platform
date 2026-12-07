@@ -1,0 +1,174 @@
+import { parseTrustedProxies, type TrustedProxies } from '@platform/core/http/client-address';
+import { tooManyRequests } from '@platform/core/http/rate-limit';
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { describe, expect, test } from 'vitest';
+
+import { SIGN_IN_LIMIT, signInBucket, takeSignIn } from '../src/limit.ts';
+
+// docs/slices/P0-02c.md, part 2, decision 26 and acceptance 39: one in-process bucket for the sign-in and
+// the callback, 20 tokens and 20 more an hour, at most 10,000 addresses, keyed by the client's address as
+// P0-10 decision 7 reads it with APP_TRUSTED_PROXIES.
+
+const ORIGIN = 'https://app.example.org';
+const HOUR_MS = 3_600_000;
+
+/** A clock the test moves by hand, in milliseconds. */
+function clock(start = 1_800_000_000_000): { now: () => number; advance: (ms: number) => void } {
+  let time = start;
+  return {
+    now: () => time,
+    advance: (ms) => {
+      time += ms;
+    },
+  };
+}
+
+/** What the limit reads of a request: the framework's peer address and the request itself. */
+function contextOf(
+  peer: string,
+  options: { path?: string; forwardedFor?: string } = {},
+): { clientAddress: string; request: Request } {
+  const headers = new Headers();
+  if (options.forwardedFor !== undefined) headers.set('x-forwarded-for', options.forwardedFor);
+  const path = options.path ?? IDENTITY_PATHS.signIn;
+  return { clientAddress: peer, request: new Request(new URL(path, ORIGIN), { headers }) };
+}
+
+function trustedOf(text: string): TrustedProxies {
+  const parsed = parseTrustedProxies(text);
+  if (parsed === null) throw new Error('The trusted proxies of the test are out of form.');
+  return parsed;
+}
+
+const NONE = trustedOf('');
+const PROXY = '10.0.0.2';
+const BEHIND_PROXY = trustedOf(PROXY);
+
+describe('the sign-in limit (P0-02c acceptance 39)', () => {
+  test('39: holds the figures of decision 26', () => {
+    expect(SIGN_IN_LIMIT).toMatchObject({ capacity: 20, maxKeys: 10_000 });
+    expect(SIGN_IN_LIMIT.refillPerSecond * 3600).toBeCloseTo(20, 9);
+  });
+
+  test('39: the 21st sign-in within an hour from one address is refused, with a time to retry', () => {
+    const bucket = signInBucket(clock().now);
+    for (let index = 1; index <= 20; index += 1) {
+      expect(takeSignIn(contextOf('198.51.100.7'), NONE, bucket).allowed, `sign-in ${index}`).toBe(
+        true,
+      );
+    }
+    const refused = takeSignIn(contextOf('198.51.100.7'), NONE, bucket);
+    expect(refused.allowed).toBe(false);
+    expect(refused.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+    expect(refused.retryAfterSeconds).toBeLessThanOrEqual(180);
+
+    const response = tooManyRequests(refused.retryAfterSeconds);
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe(String(refused.retryAfterSeconds));
+  });
+
+  test('39: the sign-in and the callback take from one bucket', () => {
+    const bucket = signInBucket(clock().now);
+    for (let index = 1; index <= 10; index += 1) {
+      expect(takeSignIn(contextOf('198.51.100.8'), NONE, bucket).allowed).toBe(true);
+      const callback = contextOf('198.51.100.8', { path: IDENTITY_PATHS.callback });
+      expect(takeSignIn(callback, NONE, bucket).allowed).toBe(true);
+    }
+    const callback = contextOf('198.51.100.8', { path: IDENTITY_PATHS.callback });
+    expect(takeSignIn(callback, NONE, bucket).allowed).toBe(false);
+    expect(takeSignIn(contextOf('198.51.100.8'), NONE, bucket).allowed).toBe(false);
+  });
+
+  test('39: another address passes when one is refused', () => {
+    const bucket = signInBucket(clock().now);
+    for (let index = 0; index < 20; index += 1) takeSignIn(contextOf('198.51.100.9'), NONE, bucket);
+    expect(takeSignIn(contextOf('198.51.100.9'), NONE, bucket).allowed).toBe(false);
+    expect(takeSignIn(contextOf('198.51.100.10'), NONE, bucket).allowed).toBe(true);
+    expect(takeSignIn(contextOf('2001:db8:1::5'), NONE, bucket).allowed).toBe(true);
+  });
+
+  test('39: twenty more are given an hour, one every three minutes', () => {
+    const time = clock();
+    const bucket = signInBucket(time.now);
+    for (let index = 0; index < 20; index += 1)
+      takeSignIn(contextOf('198.51.100.11'), NONE, bucket);
+    expect(takeSignIn(contextOf('198.51.100.11'), NONE, bucket).allowed).toBe(false);
+
+    time.advance(180_000);
+    expect(takeSignIn(contextOf('198.51.100.11'), NONE, bucket).allowed).toBe(true);
+    expect(takeSignIn(contextOf('198.51.100.11'), NONE, bucket).allowed).toBe(false);
+
+    time.advance(HOUR_MS);
+    for (let index = 1; index <= 20; index += 1) {
+      expect(takeSignIn(contextOf('198.51.100.11'), NONE, bucket).allowed, `after ${index}`).toBe(
+        true,
+      );
+    }
+    expect(takeSignIn(contextOf('198.51.100.11'), NONE, bucket).allowed).toBe(false);
+  });
+
+  test('39: an IPv6 client is counted by its /64', () => {
+    const bucket = signInBucket(clock().now);
+    for (let index = 1; index <= 20; index += 1) {
+      expect(takeSignIn(contextOf(`2001:db8:2::${index.toString(16)}`), NONE, bucket).allowed).toBe(
+        true,
+      );
+    }
+    expect(takeSignIn(contextOf('2001:db8:2::ffff'), NONE, bucket).allowed).toBe(false);
+    expect(takeSignIn(contextOf('2001:db8:3::1'), NONE, bucket).allowed).toBe(true);
+  });
+
+  test('39: with no trusted proxy, the peer is the address whatever X-Forwarded-For says', () => {
+    const bucket = signInBucket(clock().now);
+    for (let index = 1; index <= 20; index += 1) {
+      const context = contextOf('198.51.100.12', { forwardedFor: `203.0.113.${index}` });
+      expect(takeSignIn(context, NONE, bucket).allowed).toBe(true);
+    }
+    const another = contextOf('198.51.100.12', { forwardedFor: '203.0.113.200' });
+    expect(takeSignIn(another, NONE, bucket).allowed).toBe(false);
+  });
+
+  test('39: behind a trusted proxy, the last entry of X-Forwarded-For is the address', () => {
+    const bucket = signInBucket(clock().now);
+    for (let index = 1; index <= 20; index += 1) {
+      // The entries left of the last are the client's to write; only the last is the proxy's.
+      const context = contextOf(PROXY, { forwardedFor: `192.0.2.${index}, 203.0.113.50` });
+      expect(takeSignIn(context, BEHIND_PROXY, bucket).allowed, `request ${index}`).toBe(true);
+    }
+    const sameClient = contextOf(PROXY, { forwardedFor: '192.0.2.99, 203.0.113.50' });
+    expect(takeSignIn(sameClient, BEHIND_PROXY, bucket).allowed).toBe(false);
+
+    const anotherClient = contextOf(PROXY, { forwardedFor: '203.0.113.50, 203.0.113.51' });
+    expect(takeSignIn(anotherClient, BEHIND_PROXY, bucket).allowed).toBe(true);
+
+    // The proxy itself is not the address: another client behind it still passes.
+    const third = contextOf(PROXY, { forwardedFor: '203.0.113.52' });
+    expect(takeSignIn(third, BEHIND_PROXY, bucket).allowed).toBe(true);
+  });
+
+  test('39: past 10,000 addresses the oldest is dropped first and starts again full', () => {
+    const bucket = signInBucket(clock().now);
+    for (let index = 0; index < 20; index += 1)
+      takeSignIn(contextOf('198.51.100.13'), NONE, bucket);
+    expect(takeSignIn(contextOf('198.51.100.13'), NONE, bucket).allowed).toBe(false);
+
+    // 10,000 other addresses, each once: the refused address is the oldest held, and goes.
+    for (let index = 0; index < 10_000; index += 1) {
+      const address = `10.${Math.floor(index / 65_536) % 256}.${Math.floor(index / 256) % 256}.${index % 256}`;
+      takeSignIn(contextOf(address), NONE, bucket);
+    }
+    expect(takeSignIn(contextOf('198.51.100.13'), NONE, bucket).allowed).toBe(true);
+  });
+
+  test('39: 9,999 other addresses keep the refused one held', () => {
+    const bucket = signInBucket(clock().now);
+    for (let index = 0; index < 20; index += 1)
+      takeSignIn(contextOf('198.51.100.14'), NONE, bucket);
+    expect(takeSignIn(contextOf('198.51.100.14'), NONE, bucket).allowed).toBe(false);
+    for (let index = 0; index < 9_999; index += 1) {
+      const address = `10.${Math.floor(index / 65_536) % 256}.${Math.floor(index / 256) % 256}.${index % 256}`;
+      takeSignIn(contextOf(address), NONE, bucket);
+    }
+    expect(takeSignIn(contextOf('198.51.100.14'), NONE, bucket).allowed).toBe(false);
+  });
+});

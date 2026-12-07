@@ -2,49 +2,113 @@
  * What every request to this service passes through (docs/slices/P0-02c.md, docs/slices/P0-10.md): a
  * request id, the content policy header, and the guard of the route it reached. A route that is not in the
  * manifest is refused here, before any of its code runs.
+ *
+ * The settings are read at the first request; the pool, the session helper, the second-factor answers, the
+ * receiver of the provider's events and the sign-in bucket are made at the first request that needs them
+ * (part 2, decision 25), once per process. The probe of `/healthz` reads the settings and makes nothing
+ * else, so it opens no connection.
  */
+import { type TokenBucket, tooManyRequests } from '@platform/core/http/rate-limit';
 import { answerPolicy, type PolicyOptions } from '@platform/core/http/headers';
 import { checkOrigin } from '@platform/core/http/origin-check';
 import { requestId } from '@platform/core/http/request-id';
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { createLogger } from '@platform/core/log';
 import { defineMiddleware, sequence } from 'astro:middleware';
+import type pg from 'pg';
 
-import { guard, type Loaders, refusal } from './guard.ts';
+import { appPool } from './database.ts';
+import { factorCache, type FactorCache, managementFactors } from './factors.ts';
+import { guard, refusal } from './guard.ts';
+import { signInBucket, takeSignIn } from './limit.ts';
+import { requestLoaders } from './loaders.ts';
+import { toPublicSite } from './pages/index.ts';
+import { idpReceiver } from './receiver.ts';
 import { routeOf } from './routes.ts';
-import { loadSettings } from './settings.ts';
+import { admits, type AppAuth, createAuth } from './session.ts';
+import { type AppSettings, loadSettings } from './settings.ts';
 
-// Read once, when the server takes its first request. A setting at fault fails every request, the health
-// probe included, so a deployment with a wrong environment is not put into service.
-const settings = loadSettings(process.env);
+/** What the routes of this process share, made once at the first request that needs one of them. */
+export interface AppServices {
+  pool: pg.Pool;
+  auth: AppAuth;
+  /** The second-factor answers kept per account (decision 21). */
+  factors: FactorCache;
+  /** The receiver of the provider's webhook (decision 23). */
+  receiver: (request: Request) => Promise<Response>;
+  /** The bucket of the sign-in and the callback (decision 26). */
+  signIns: TokenBucket;
+  /** Whether the deployment admits an account (decision 32). */
+  admits: (sub: string) => boolean;
+}
 
-/** What the policy of an answer is made from: the same for every answer of this process. */
-const POLICY_OPTIONS: PolicyOptions = {
-  service: 'app',
-  ...(settings.identityOrigin === undefined ? {} : { identityOrigin: settings.identityOrigin }),
-  ...(settings.chatOrigin === undefined ? {} : { chatOrigin: settings.chatOrigin }),
-};
+const log = createLogger({ service: 'app' });
+
+let settingsRead: AppSettings | undefined;
+
+/**
+ * The settings, read at the first request and kept. A setting at fault fails every request, the health
+ * probe included, so a deployment with a wrong environment is not put into service; it is read again at
+ * each request until it is right.
+ */
+function settingsOf(): AppSettings {
+  settingsRead ??= loadSettings(process.env);
+  return settingsRead;
+}
+
+let policyMade: ReturnType<typeof answerPolicy> | undefined;
 
 /**
  * The policy an answer leaves with, from the one it came back with, its content type, its status and
- * whether it has a body; `null` leaves the answer's header as it is.
+ * whether it has a body; `null` leaves the answer's header as it is. The same options for every answer of
+ * this process; the public site's origin is named in `form-action`, where the sign-out's redirects end
+ * (decision 27).
  */
-const policyOf = answerPolicy(POLICY_OPTIONS);
-
-function unreached(): Promise<never> {
-  return Promise.reject(new Error('No session exists in this build, so nothing leads here'));
+function policyOf(): ReturnType<typeof answerPolicy> {
+  if (policyMade === undefined) {
+    const settings = settingsOf();
+    const options: PolicyOptions = {
+      service: 'app',
+      identityOrigin: settings.identityOrigin,
+      webOrigin: settings.webOrigin,
+      ...(settings.chatOrigin === undefined ? {} : { chatOrigin: settings.chatOrigin }),
+    };
+    policyMade = answerPolicy(options);
+  }
+  return policyMade;
 }
 
-/**
- * The loaders of this build. The session comes with the release of the session helper
- * (docs/slices/P0-02c.md, part 2): until then every request is signed out, so a route of the kinds
- * `session` and `permission` answers as to a visitor, and nothing reads a person, an actor or a second
- * factor.
- */
-const LOADERS: Loaders = {
-  session: () => Promise.resolve(undefined),
-  person: unreached,
-  actor: unreached,
-  secondFactor: unreached,
-};
+let servicesMade: AppServices | undefined;
+
+/** The services of the process, made at the first call. Making them opens no connection. */
+function servicesOf(): AppServices {
+  if (servicesMade === undefined) {
+    const settings = settingsOf();
+    const pool = appPool(settings);
+    const auth = createAuth(settings, pool, log);
+    const factors = factorCache({ reader: managementFactors(settings.idp.reader) });
+    const allowed = settings.allowedSubs;
+    const admitted = (sub: string): boolean => admits(allowed, sub);
+    servicesMade = {
+      pool,
+      auth,
+      factors,
+      receiver: idpReceiver({
+        signingKey: settings.idp.webhookSigningKey,
+        auth,
+        factors,
+        logger: log,
+        ...(allowed === undefined ? {} : { admits: admitted }),
+      }),
+      signIns: signInBucket(),
+      admits: admitted,
+    };
+  }
+  return servicesMade;
+}
+
+/** The routes whose every request takes a token of the sign-in bucket before its handler runs. */
+const LIMITED: ReadonlySet<string> = new Set([IDENTITY_PATHS.signIn, IDENTITY_PATHS.callback]);
 
 /** The proxy's id of the request when it is in form, a new one otherwise; sent back with the answer. */
 const requestIds = defineMiddleware(async (context, next) => {
@@ -68,7 +132,7 @@ const requestIds = defineMiddleware(async (context, next) => {
  */
 const policy = defineMiddleware(async (_context, next) => {
   const response = await next();
-  const decided = policyOf({
+  const decided = policyOf()({
     policy: response.headers.get('Content-Security-Policy'),
     contentType: response.headers.get('Content-Type'),
     status: response.status,
@@ -79,20 +143,53 @@ const policy = defineMiddleware(async (_context, next) => {
 });
 
 const guarded = defineMiddleware(async (context, next) => {
+  const settings = settingsOf();
   context.locals.settings = settings;
+  context.locals.services = servicesOf;
+  // A route is named by the pattern the router matched, not by the address as written: the router
+  // decodes an address before it matches it.
+  const pattern = context.routePattern;
+  const entry = routeOf(pattern);
   const outcome = await guard({
-    // A route is named by the pattern the router matched, not by the address as written: the router
-    // decodes an address before it matches it.
-    entry: routeOf(context.routePattern),
+    entry,
     method: context.request.method,
     params: context.params,
     url: context.url,
     origin: checkOrigin(context.request, settings.origin),
-    loaders: LOADERS,
+    // Made only for a route that reads a session: a `public` or `webhook` route, and the probe, read none.
+    loaders: lazyLoaders(context.request),
   });
   if (!outcome.pass) return refusal(outcome);
   context.locals.access = outcome.access;
+
+  // `/` is answered here, once its guard passed, and not by a page (decision 22, 02 §3).
+  if (pattern === '/') return toPublicSite(settings.webOrigin);
+  if (LIMITED.has(pattern)) {
+    const taken = takeSignIn(context, settings.trustedProxies, servicesOf().signIns);
+    if (!taken.allowed) return tooManyRequests(taken.retryAfterSeconds);
+  }
   return next();
 });
+
+/**
+ * The loaders of a request, made with the services of the process at the first loader the guard calls:
+ * a request the guard reads no session for makes no service.
+ */
+function lazyLoaders(request: Request): ReturnType<typeof requestLoaders> {
+  let loaders: ReturnType<typeof requestLoaders> | undefined;
+  const made = (): ReturnType<typeof requestLoaders> => {
+    if (loaders === undefined) {
+      const { auth, pool, factors, admits } = servicesOf();
+      loaders = requestLoaders({ request, auth, pool, factors, admits, log });
+    }
+    return loaders;
+  };
+  return {
+    session: () => made().session(),
+    person: (sub) => made().person(sub),
+    actor: (person) => made().actor(person),
+    secondFactor: (session) => made().secondFactor(session),
+  };
+}
 
 export const onRequest = sequence(requestIds, policy, guarded);

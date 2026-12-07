@@ -10,6 +10,8 @@ import {
   BOT_CHECK,
   BOT_CHECK_ORIGIN,
   DONATE_BUTTON_ID,
+  FACTORS_ORIGIN,
+  FAKE_IDP,
   FORM_SECRET,
   TRUSTED_PROXY,
   IDP_ORIGIN,
@@ -30,7 +32,8 @@ const ci = Boolean(process.env['CI']);
  * inherits the runner's environment, which in CI holds the superuser's address and every role's
  * (docs/slices/P1-06.md, ruling 1): every server is started with these, and only the fifth instance of the
  * site sets one of them again, `DATABASE_WEB_URL`, in its own settings (the sixth sets it to an address
- * where nothing listens).
+ * where nothing listens), and `app` sets `DATABASE_APP_URL` to the home database (docs/slices/P0-02c.md,
+ * part 2, decision 25).
  */
 const NO_DATABASE = {
   DATABASE_ADMIN_URL: '',
@@ -148,9 +151,32 @@ export default defineConfig({
     }),
     // And as one whose database cannot be reached (see support/servers.ts).
     web(WEB_DOWN_ORIGIN, { DATABASE_WEB_URL: UNREACHABLE_DATABASE_URL }),
-    service('app', APP_ORIGIN, { APP_ORIGIN }),
+    // The application service, on the home database as the role `app_rw`, signing in through the stand-in
+    // provider started below, with every setting of docs/slices/P0-02c.md, part 2, decision 25, each
+    // invented (see support/servers.ts). Its reader asks the stand-in of the factor list for an account's
+    // second factors (decision 29); it trusts the loopback address as a proxy, as the fifth instance of
+    // the site does, so a test may name a client of its own for the sign-in's limit (decision 26); and it
+    // admits the listed stand-in accounts only (decision 32), so that the one left out is refused.
+    service('app', APP_ORIGIN, {
+      APP_ORIGIN,
+      APP_SESSION_SECRET: FAKE_IDP.sessionSecret,
+      IDP_ENDPOINT: IDP_ORIGIN,
+      IDP_APP_ID: FAKE_IDP.appId,
+      IDP_APP_SECRET: FAKE_IDP.appSecret,
+      IDP_WEBHOOK_SIGNING_KEY: FAKE_IDP.webhookSigningKey,
+      IDP_READER_APP_ID: FAKE_IDP.reader.appId,
+      IDP_READER_APP_SECRET: FAKE_IDP.reader.appSecret,
+      IDP_MANAGEMENT_RESOURCE: FAKE_IDP.managementResource,
+      IDP_MANAGEMENT_ENDPOINT: FACTORS_ORIGIN,
+      WEB_ORIGIN: WEB_HOME_ORIGIN,
+      DATABASE_APP_URL: homeDatabaseUrls().app,
+      APP_TRUSTED_PROXIES: TRUSTED_PROXY,
+      APP_SIGNIN_ALLOWED_SUBS: FAKE_IDP.admitted.join(','),
+    }),
     {
-      // The stand-in identity provider, with invented accounts (support/fake-idp.ts).
+      // The stand-in identity provider, with invented accounts, and the stand-in of its list of second
+      // factors, which fake-idp.ts starts before the provider, so that both listen once the provider's
+      // discovery document answers (support/fake-idp.ts, support/fake-factors.ts).
       command: 'node support/fake-idp.ts',
       cwd: fileURLToPath(new URL('./', import.meta.url)),
       env: NO_DATABASE,

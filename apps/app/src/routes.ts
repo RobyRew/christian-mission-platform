@@ -6,6 +6,7 @@
  */
 import type { Condition, PermissionKey } from '@platform/core/access/catalogue';
 import { normalId, ORGANISATION, type Target } from '@platform/core/access/scopes';
+import { IDENTITY_PATHS } from '@platform/core/identity';
 import type { Method } from '@platform/core/routes';
 
 /** The parameters the router read from an address, by their names in the route's pattern. */
@@ -42,6 +43,7 @@ export interface RouteEntry {
 
 export const PUBLIC: Guard = { kind: 'public' };
 export const SESSION: Guard = { kind: 'session' };
+export const WEBHOOK: Guard = { kind: 'webhook' };
 
 /** The target of a route that acts on the organisation itself. */
 export function organisation(): Target {
@@ -63,6 +65,18 @@ export function seasonTarget(name: string): (params: Params) => Target | undefin
 /** The routes, each under the pattern the router matches it by. */
 export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/healthz': { methods: { GET: PUBLIC } },
+  // docs/slices/P0-02c.md, part 2 (decision 22). `/` sends the browser to the public site; the provider
+  // returns there after a sign-out and after a failed callback.
+  '/': { methods: { GET: PUBLIC } },
+  [IDENTITY_PATHS.signIn]: { methods: { GET: PUBLIC } },
+  [IDENTITY_PATHS.callback]: { methods: { GET: PUBLIC } },
+  [IDENTITY_PATHS.signOut]: { methods: { POST: PUBLIC } },
+  [IDENTITY_PATHS.webhook]: { methods: { POST: WEBHOOK } },
+  '/account': { methods: { GET: SESSION }, page: true },
+  '/admin': {
+    methods: { GET: { kind: 'permission', permission: 'system.manage', target: organisation } },
+    page: true,
+  },
 };
 
 /**

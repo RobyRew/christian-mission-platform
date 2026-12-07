@@ -580,6 +580,18 @@ export const en = {
     'I agree that photographs and recordings in which the young person named above appears, taken during the mission, may be published by the organisation on its website and in its communications.',
   'consent.guardian_chat.text':
     "I agree that the young person named above may use the mission's chat. A conversation between two people in which one of them is under 18 is supervised, and the screen says so.",
+
+  // The session of `app` (docs/slices/P0-02c.md, part 2): the bar of its pages, the account page, the start
+  // of the administration, and the page that refuses an account the deployment does not list (decision 32).
+  'account.signedInAs': 'Signed in as',
+  'account.signOut': 'Sign out',
+  'account.title': 'Your account',
+  'account.text': 'This is the account you signed in with.',
+  'account.notAdmitted.title': 'This account is not admitted here',
+  'account.notAdmitted.text': 'This site admits listed accounts only. No session was opened.',
+  'account.notAdmitted.back': 'Go to the home page',
+  'admin.title': 'Administration',
+  'admin.text': 'The administration panels will appear here.',
 } as const;
 
 export type MessageKey = keyof typeof en;

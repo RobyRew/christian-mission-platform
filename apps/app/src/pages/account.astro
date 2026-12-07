@@ -1,0 +1,28 @@
+---
+/**
+ * The signed-in account's page (docs/slices/P0-02c.md, part 2, decision 22): behind the session guard,
+ * whether or not a person is linked to the account. It shows the account's handle and the sign-out. A read
+ * without a session is sent to the sign-in by the guard, with this path to come back to.
+ */
+import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+
+import Plain from '../layouts/Plain.astro';
+
+export const prerender = false;
+
+const { session } = Astro.locals.access;
+// The guard passed with a session; a request without one never reaches this page.
+if (session === undefined) throw new Error('The account page was reached without a session');
+
+const locale = resolveLocale({
+  parameter: Astro.url.searchParams.get('lang'),
+  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
+  acceptLanguage: Astro.request.headers.get('accept-language'),
+});
+const t = translator(locale);
+Astro.response.headers.set('cache-control', 'no-store');
+---
+
+<Plain title={t('account.title')} locale={locale} handle={session.handle}>
+  <p>{t('account.text')}</p>
+</Plain>

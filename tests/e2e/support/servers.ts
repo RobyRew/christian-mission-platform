@@ -134,6 +134,13 @@ export const ANALYTICS = {
   websiteId: '0b5b4d0e-6a56-4d1c-9a55-2f7f3a2f9d10',
 } as const;
 
+/**
+ * The stand-in of the provider's list of an account's second factors (fake-factors.ts; docs/slices/
+ * P0-02c.md, decision 29): the helper's stand-in answers nothing of second factors, so `app` is started with
+ * this origin as `IDP_MANAGEMENT_ENDPOINT` and asks here for the reader's token and an account's entries.
+ */
+export const FACTORS_ORIGIN = 'http://127.0.0.1:4411';
+
 export const LOCAL_ORIGINS: readonly string[] = [
   WEB_ORIGIN,
   APP_ORIGIN,
@@ -144,18 +151,59 @@ export const LOCAL_ORIGINS: readonly string[] = [
   WEB_HOME_ORIGIN,
   WEB_DOWN_ORIGIN,
   BOT_CHECK_ORIGIN,
+  FACTORS_ORIGIN,
   new URL(ANALYTICS.script).origin,
 ];
 
 /**
- * What the stand-in provider is started with. The accounts are invented: no real person has these names
- * or addresses.
+ * What the stand-in provider is started with, and the settings of `app` that go with it (docs/slices/
+ * P0-02c.md, part 2, decisions 25, 29 and 32). Every value is invented: no real person has these names or
+ * addresses, and no id, secret or key below is used outside these tests.
+ *
+ * Each account has a user name that passes the shared handle rule, which `app` shows as its handle. Ana
+ * and Sam are linked to people of the seed (packages/db/src/seed/data.ts); Kit has no email and no person;
+ * Lee is an account of the provider that `app`'s list of admitted accounts leaves out (decision 32).
  */
 export const FAKE_IDP = {
   appId: 'app-under-test',
   appSecret: 'not-a-secret-outside-tests',
   users: [
-    { id: 'user-ana', name: 'Ana Example', primaryEmail: 'ana@example.org' },
-    { id: 'user-sam', name: 'Sam Example', primaryEmail: 'sam@example.org' },
+    {
+      id: 'user-ana',
+      username: 'ana_example',
+      name: 'Ana Example',
+      primaryEmail: 'ana@example.org',
+    },
+    {
+      id: 'user-sam',
+      username: 'sam_example',
+      name: 'Sam Example',
+      primaryEmail: 'sam@example.org',
+    },
+    { id: 'user-kit', username: 'kit_example', name: 'Kit Example', primaryEmail: null },
+    {
+      id: 'user-lee',
+      username: 'lee_example',
+      name: 'Lee Example',
+      primaryEmail: 'lee@example.org',
+    },
   ],
+  /** The accounts `app` admits (`APP_SIGNIN_ALLOWED_SUBS`): every one above but Lee's. */
+  admitted: ['user-ana', 'user-sam', 'user-kit'],
+  /** The reader of the second factors (`IDP_READER_APP_ID`, `IDP_READER_APP_SECRET`). */
+  reader: { appId: 'reader-under-test', appSecret: 'reader-secret-not-for-use' },
+  /** The Management API's resource indicator `app` is started with (`IDP_MANAGEMENT_RESOURCE`). */
+  managementResource: 'https://idp.example.org/api',
+  /** The key the stand-in signs its webhook's events with (`IDP_WEBHOOK_SIGNING_KEY`). */
+  webhookSigningKey: 'webhook-signing-key-not-for-use',
+  /** The key `app` seals its session rows with (`APP_SESSION_SECRET`): 40 characters. */
+  sessionSecret: 'e2e-session-secret-not-for-use-000000001',
+  /**
+   * The stand-in's machine-to-machine application: a test changes an account through the stand-in's
+   * Management API with it, so that the stand-in sends its event to `app`'s receiver.
+   */
+  changer: { appId: 'changer-under-test', appSecret: 'changer-secret-not-for-use' },
 } as const;
+
+/** One account of the stand-in provider. */
+export type FakeAccount = (typeof FAKE_IDP.users)[number];

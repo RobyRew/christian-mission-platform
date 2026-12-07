@@ -577,4 +577,16 @@ export const es: Record<MessageKey, string> = {
     'Acepto que las fotografías y grabaciones en las que aparece la persona menor nombrada arriba, tomadas durante la misión, sean publicadas por la organización en su sitio web y en sus comunicaciones.',
   'consent.guardian_chat.text':
     'Acepto que la persona menor nombrada arriba use el chat de la misión. Una conversación entre dos personas en la que una de ellas tiene menos de 18 años está supervisada, y la pantalla lo indica.',
+
+  // The session of `app` (docs/slices/P0-02c.md, part 2).
+  'account.signedInAs': 'Has iniciado sesión como',
+  'account.signOut': 'Cerrar sesión',
+  'account.title': 'Tu cuenta',
+  'account.text': 'Esta es la cuenta con la que has iniciado sesión.',
+  'account.notAdmitted.title': 'Esta cuenta no está admitida aquí',
+  'account.notAdmitted.text':
+    'Este sitio solo admite las cuentas de su lista. No se ha abierto ninguna sesión.',
+  'account.notAdmitted.back': 'Ir a la página principal',
+  'admin.title': 'Administración',
+  'admin.text': 'Los paneles de administración aparecerán aquí.',
 };

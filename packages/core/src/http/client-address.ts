@@ -242,3 +242,38 @@ export function addressKey(address: string): string {
     .map((group) => group.toString(16))
     .join(':')}::/64`;
 }
+
+/** The key of a request whose peer the framework cannot give: such requests share one bucket. */
+export const UNKNOWN_PEER = 'unknown';
+
+/** What `limitKey` reads of a request: the framework's peer address and the request's headers. */
+export interface LimitContext {
+  readonly clientAddress: string;
+  readonly request: Request;
+}
+
+/**
+ * The socket's peer as the framework gives it, or `null` when it has none to give. The framework reads
+ * no forwarded header for it here: a service trusts no host in its configuration, so its `clientAddress`
+ * is the peer.
+ */
+function peerOf(context: LimitContext): string | null {
+  try {
+    const peer = context.clientAddress;
+    return typeof peer === 'string' && peer !== '' ? peer : null;
+  } catch {
+    // The framework throws when its adapter gives no address for a request.
+    return null;
+  }
+}
+
+/**
+ * The key a limit counts a request under (docs/slices/P0-02c.md, part 2, ruling 3): its client's address
+ * as `clientAddress` reads it from the peer and `X-Forwarded-For` behind `trusted`, an IPv6 address by its
+ * /64; `UNKNOWN_PEER` when the framework gives no peer. `app` and `web` both read it here.
+ */
+export function limitKey(context: LimitContext, trusted: TrustedProxies): string {
+  const peer = peerOf(context);
+  if (peer === null) return UNKNOWN_PEER;
+  return addressKey(clientAddress(peer, context.request.headers.get('x-forwarded-for'), trusted));
+}

@@ -25,7 +25,16 @@ const TARGETS = [TARGET_A, TARGET_B];
 function loadersOf(who: Persona, overrides: Partial<Loaders> = {}): Loaders {
   return {
     session: () =>
-      Promise.resolve(who.person === undefined ? undefined : { sub: `sub-${who.person}` }),
+      Promise.resolve(
+        who.person === undefined
+          ? undefined
+          : {
+              sub: `sub-${who.person}`,
+              signedInAt: 0,
+              handle: `handle-${who.person}`,
+              verifiedEmail: undefined,
+            },
+      ),
     person: () => Promise.resolve(who.person),
     actor: () => {
       const actor = actorOf(who);

@@ -1,16 +1,21 @@
 import { describe, expect, test } from 'vitest';
 
 import { CONDITIONS, isPermissionKey } from '@platform/core/access/catalogue';
+import { ORGANISATION } from '@platform/core/access/scopes';
+import { IDENTITY_PATHS } from '@platform/core/identity';
 import { isMethod, patternOf } from '@platform/core/routes';
 
+import { guard, type Loaders, refusal } from '../src/guard.ts';
 import {
   organisation,
   PUBLIC,
   ROUTE_FILES,
   type RouteEntry,
+  routeOf,
   ROUTES,
   seasonTarget,
   SESSION,
+  WEBHOOK,
 } from '../src/routes.ts';
 import { FIXTURE } from './support/fixture.ts';
 
@@ -75,8 +80,8 @@ describe('every entry of the manifest', () => {
     expect(problemsOf(ROUTES)).toEqual([]);
   });
 
-  // The manifest holds only public routes yet, so the checks of a permission guard are run over the
-  // fixture of the route matrix too, which has them.
+  // The manifest holds one permission guard, so the checks of a permission guard are run over the
+  // fixture of the route matrix too, which has them with conditions.
   test('holds, in each permission guard, a key of the catalogue, a target and only known conditions', () => {
     expect(problemsOf(FIXTURE)).toEqual([]);
     const guards = Object.values(FIXTURE).flatMap((entry) => Object.values(entry.methods));
@@ -159,5 +164,122 @@ describe('the health route in the manifest', () => {
   test('uses the shared guards without fields as constants', () => {
     expect(PUBLIC).toEqual({ kind: 'public' });
     expect(SESSION).toEqual({ kind: 'session' });
+  });
+});
+
+// docs/slices/P0-02c.md, part 2, decision 22 and acceptance 28: the routes of the session.
+describe('the routes of the session in the manifest (P0-02c acceptance 28)', () => {
+  /** Each route of decision 22: its methods and their guards, and whether it is a page. */
+  const EXPECTED = [
+    { path: '/', methods: { GET: 'public' }, page: false },
+    { path: '/auth/sign-in', methods: { GET: 'public' }, page: false },
+    { path: '/auth/callback', methods: { GET: 'public' }, page: false },
+    { path: '/auth/sign-out', methods: { POST: 'public' }, page: false },
+    { path: '/hooks/idp', methods: { POST: 'webhook' }, page: false },
+    { path: '/account', methods: { GET: 'session' }, page: true },
+    { path: '/admin', methods: { GET: 'permission' }, page: true },
+  ] as const;
+
+  test('28: holds the seven entries of decision 22 beside the health route, and nothing else', () => {
+    expect(Object.keys(ROUTES).sort()).toEqual(
+      ['/healthz', ...EXPECTED.map((route) => route.path)].sort(),
+    );
+  });
+
+  test.each(EXPECTED)('28: $path answers its methods alone, each with its guard', (route) => {
+    const entry = routeOf(route.path);
+    expect(entry).toBeDefined();
+    const methods = entry?.methods ?? {};
+    expect(Object.keys(methods).sort()).toEqual(Object.keys(route.methods).sort());
+    for (const [method, kind] of Object.entries(route.methods)) {
+      expect(methods[method as keyof typeof methods]?.kind, method).toBe(kind);
+    }
+    expect(entry?.page === true).toBe(route.page);
+  });
+
+  test('28: the public routes and the receiver use the shared guards', () => {
+    expect(routeOf('/')?.methods.GET).toEqual(PUBLIC);
+    expect(routeOf(IDENTITY_PATHS.signIn)?.methods.GET).toEqual(PUBLIC);
+    expect(routeOf(IDENTITY_PATHS.callback)?.methods.GET).toEqual(PUBLIC);
+    expect(routeOf(IDENTITY_PATHS.signOut)?.methods.POST).toEqual(PUBLIC);
+    expect(routeOf(IDENTITY_PATHS.webhook)?.methods.POST).toEqual(WEBHOOK);
+    expect(WEBHOOK).toEqual({ kind: 'webhook' });
+    expect(routeOf('/account')?.methods.GET).toEqual(SESSION);
+  });
+
+  test('28: /admin holds system.manage on the organisation, under no condition', () => {
+    const taken = routeOf('/admin')?.methods.GET;
+    if (taken?.kind !== 'permission') throw new Error('/admin GET holds no permission guard.');
+    expect(taken.permission).toBe('system.manage');
+    expect(taken.target({})).toEqual(ORGANISATION);
+    expect(taken.target({ season: '5ca1e000-0000-4000-8000-00000000000a' })).toEqual(ORGANISATION);
+    expect(taken.holds ?? []).toEqual([]);
+  });
+
+  test('28: the three identity routes and the receiver are at the paths of IDENTITY_PATHS', () => {
+    expect(IDENTITY_PATHS.signIn).toBe('/auth/sign-in');
+    expect(IDENTITY_PATHS.callback).toBe('/auth/callback');
+    expect(IDENTITY_PATHS.signOut).toBe('/auth/sign-out');
+    expect(IDENTITY_PATHS.webhook).toBe('/hooks/idp');
+    for (const path of [
+      IDENTITY_PATHS.signIn,
+      IDENTITY_PATHS.callback,
+      IDENTITY_PATHS.signOut,
+      IDENTITY_PATHS.webhook,
+    ]) {
+      expect(Object.hasOwn(ROUTES, path), path).toBe(true);
+    }
+    // The provider returns to `/` after a sign-out: the route it lands on is in the manifest.
+    expect(Object.hasOwn(ROUTES, IDENTITY_PATHS.afterSignOut)).toBe(true);
+  });
+
+  test('28: a GET of the sign-out answers 405 with Allow: POST and reads nothing', async () => {
+    const fail = (): never => {
+      throw new Error('A loader was read.');
+    };
+    const loaders: Loaders = { session: fail, person: fail, actor: fail, secondFactor: fail };
+    const outcome = await guard({
+      entry: routeOf(IDENTITY_PATHS.signOut),
+      method: 'GET',
+      params: {},
+      url: new URL(IDENTITY_PATHS.signOut, 'https://app.example.org'),
+      origin: 'pass',
+      loaders,
+    });
+    if (outcome.pass) throw new Error('The guard passed a GET of the sign-out.');
+    const response = refusal(outcome);
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('POST');
+    await expect(response.json()).resolves.toEqual({ error: 'method-not-allowed' });
+  });
+
+  test('28: a POST of the sign-out from the service itself passes the guard and reads nothing', async () => {
+    const fail = (): never => {
+      throw new Error('A loader was read.');
+    };
+    const outcome = await guard({
+      entry: routeOf(IDENTITY_PATHS.signOut),
+      method: 'POST',
+      params: {},
+      url: new URL(IDENTITY_PATHS.signOut, 'https://app.example.org'),
+      origin: 'pass',
+      loaders: { session: fail, person: fail, actor: fail, secondFactor: fail },
+    });
+    expect(outcome.pass).toBe(true);
+  });
+
+  test('28: a POST of the sign-out from another origin is refused by the origin check', async () => {
+    const fail = (): never => {
+      throw new Error('A loader was read.');
+    };
+    const outcome = await guard({
+      entry: routeOf(IDENTITY_PATHS.signOut),
+      method: 'POST',
+      params: {},
+      url: new URL(IDENTITY_PATHS.signOut, 'https://app.example.org'),
+      origin: 'origin',
+      loaders: { session: fail, person: fail, actor: fail, secondFactor: fail },
+    });
+    expect(outcome).toMatchObject({ pass: false, status: 403, error: 'origin' });
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { baseHeaders, policyHeader } from './headers.ts';
+import { baseHeaders, pagePolicy, policyHeader } from './headers.ts';
 
 // Reads a policy into its directives, each with its list of sources.
 function directives(policy: string): Map<string, string[]> {
@@ -232,5 +232,89 @@ describe('policyHeader and the statistics origin', () => {
     ]) {
       expect(() => policyHeader({ service, statisticsOrigin }), statisticsOrigin).toThrow();
     }
+  });
+});
+
+// docs/slices/P0-02c.md, part 2, decision 27 and acceptance 41: the sign-out's post is followed by
+// redirects to the provider, back to `/` and then to the public site, and a browser may check
+// `form-action` at each of them, so `app` names the public site's origin after `'self'` and the provider.
+describe('policyHeader for app and the public site origin (P0-02c acceptance 41)', () => {
+  test('41: names self, the identity provider and the public site in form-action, in that order', () => {
+    const policy = directives(
+      policyHeader({
+        service: 'app',
+        identityOrigin: 'https://id.example.org',
+        webOrigin: 'https://example.org',
+      }),
+    );
+    expect(policy.get('form-action')).toEqual([
+      "'self'",
+      'https://id.example.org',
+      'https://example.org',
+    ]);
+  });
+
+  test('41: adds the public site origin to form-action and to nothing else', () => {
+    const plain = directives(
+      policyHeader({ service: 'app', identityOrigin: 'https://id.example.org' }),
+    );
+    const policy = directives(
+      policyHeader({
+        service: 'app',
+        identityOrigin: 'https://id.example.org',
+        webOrigin: 'https://example.org',
+      }),
+    );
+    expect([...policy.keys()]).toEqual([...plain.keys()]);
+    for (const [name, sources] of plain) {
+      if (name !== 'form-action') expect(policy.get(name), name).toEqual(sources);
+    }
+  });
+
+  test('41: names the public site after self when no identity provider is given', () => {
+    const policy = directives(policyHeader({ service: 'app', webOrigin: 'https://example.org' }));
+    expect(policy.get('form-action')).toEqual(["'self'", 'https://example.org']);
+  });
+
+  test('41: writes the public site origin given with a slash at its end without the slash', () => {
+    const header = policyHeader({
+      service: 'app',
+      identityOrigin: 'https://id.example.org/',
+      webOrigin: 'https://example.org/',
+    });
+    expect(header).toContain("form-action 'self' https://id.example.org https://example.org;");
+    expect(header).not.toMatch(/example\.org\//);
+  });
+
+  test('41: names the public site origin in the form-action of a page of app', () => {
+    const framework = "script-src 'self'; style-src 'self'; style-src-attr 'none';";
+    const policy = directives(
+      pagePolicy(framework, {
+        service: 'app',
+        identityOrigin: 'https://id.example.org',
+        webOrigin: 'https://example.org',
+      }),
+    );
+    expect(policy.get('form-action')).toEqual([
+      "'self'",
+      'https://id.example.org',
+      'https://example.org',
+    ]);
+  });
+
+  test('41: the public site does not name its own origin in its form-action', () => {
+    const policy = directives(policyHeader({ service: 'web', webOrigin: 'https://example.org' }));
+    expect(policy.get('form-action')).toEqual(["'self'"]);
+  });
+
+  test.each([
+    'https://example.org/path',
+    'https://example.org/?a=1',
+    'http://example.org',
+    'example.org',
+    '',
+    "https://example.org; script-src 'unsafe-inline'",
+  ])('41: throws for a public site origin out of form: %j', (webOrigin) => {
+    expect(() => policyHeader({ service: 'app', webOrigin })).toThrow();
   });
 });

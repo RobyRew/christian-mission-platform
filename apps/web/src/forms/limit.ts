@@ -4,13 +4,19 @@
  * is counted in memory only and empties at a restart; the reverse proxy's limit on the two routes holds
  * across one (P0-07).
  *
- * The address is read as P0-10 decision 7 and P0-07 decision 12 say: the socket's peer, or the rightmost
- * entry of `X-Forwarded-For` no trusted proxy covers when the peer is a trusted proxy, and an IPv6 address
- * counted by its /64. The framework's
- * `clientAddress` is the peer here: the site trusts no host, so the framework reads no forwarded header.
+ * The key is read by `limitKey` of `packages/core`, which `app` reads its sign-in limit with too
+ * (docs/slices/P0-02c.md, part 2, ruling 3): the socket's peer, or the rightmost entry of
+ * `X-Forwarded-For` no trusted proxy covers when the peer is a trusted proxy (P0-10 decision 7, P0-07
+ * decision 12), and an IPv6 address counted by its /64.
  */
-import { addressKey, clientAddress, type TrustedProxies } from '@platform/core/http/client-address';
+import {
+  type LimitContext,
+  limitKey,
+  type TrustedProxies,
+} from '@platform/core/http/client-address';
 import { type TakeResult, TokenBucket } from '@platform/core/http/rate-limit';
+
+export type { LimitContext };
 
 /** The figures of decision 9. */
 export const FORM_LIMIT = {
@@ -20,15 +26,6 @@ export const FORM_LIMIT = {
   maxKeys: 10_000,
 } as const;
 
-/** The key of a request whose peer the framework cannot give: such requests share one bucket. */
-const UNKNOWN_PEER = 'unknown';
-
-/** What `takeFor` reads of a request: the framework's peer address and the request's headers. */
-export interface LimitContext {
-  readonly clientAddress: string;
-  readonly request: Request;
-}
-
 /** A bucket with the figures of decision 9, on the clock `now` (milliseconds; the system clock by default). */
 export function formBucket(now?: () => number): TokenBucket {
   return new TokenBucket({ ...FORM_LIMIT, ...(now === undefined ? {} : { now }) });
@@ -36,24 +33,6 @@ export function formBucket(now?: () => number): TokenBucket {
 
 /** The one bucket of this process, which both forms take from. */
 export const FORM_BUCKET: TokenBucket = formBucket();
-
-/** The socket's peer as the framework gives it, or `null` when it has none to give. */
-function peerOf(context: LimitContext): string | null {
-  try {
-    const peer = context.clientAddress;
-    return typeof peer === 'string' && peer !== '' ? peer : null;
-  } catch {
-    // The framework throws when its adapter gives no address for a request.
-    return null;
-  }
-}
-
-/** The key the request is counted under: its client's address, an IPv6 address by its /64. */
-export function limitKey(context: LimitContext, trusted: TrustedProxies): string {
-  const peer = peerOf(context);
-  if (peer === null) return UNKNOWN_PEER;
-  return addressKey(clientAddress(peer, context.request.headers.get('x-forwarded-for'), trusted));
-}
 
 /**
  * Takes one token for the request from `bucket` (the process's one by default). `trusted` is the proxies of

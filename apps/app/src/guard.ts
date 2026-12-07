@@ -16,10 +16,19 @@ import { allowedMethods, isMethod, type Method, METHODS } from '@platform/core/r
 
 import type { Guard, Params, RouteEntry } from './routes.ts';
 
-/** A signed-in account. */
+/**
+ * A signed-in account (docs/slices/P0-02c.md, decision 19). Access is decided by `sub` alone; the handle
+ * and the email are shown or used by what names them, never read by a guard.
+ */
 export interface Session {
   /** The identity provider's id of the account. */
   sub: string;
+  /** When the callback made the session, in milliseconds; a refresh of the session does not move it. */
+  signedInAt: number;
+  /** The account's handle as the shared rule shows it, or the fallback made from its id. */
+  handle: string;
+  /** The account's email, only when the provider says it is verified. */
+  verifiedEmail: string | undefined;
 }
 
 /**

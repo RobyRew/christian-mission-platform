@@ -241,9 +241,20 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.ref }}
         run: |
+          # The settings `app` requires (docs/slices/P0-02c.md, part 2, decision 25), each invented. Its
+          # database address names a host that does not exist: reading the address contacts nothing, and
+          # the probe of /healthz opens no connection.
           docker run --detach --name service --init --read-only --publish 127.0.0.1:8080:8080 \
             --env WEB_ORIGIN=https://example.org --env APP_ORIGIN=https://app.example.org \
-            --env "ORG_NAME=Example Missions" "$IMAGE"
+            --env "ORG_NAME=Example Missions" \
+            --env APP_SESSION_SECRET=invented-session-secret-for-the-image-probe \
+            --env IDP_ENDPOINT=https://idp.example.org \
+            --env IDP_APP_ID=invented-app-id --env IDP_APP_SECRET=invented-app-secret \
+            --env IDP_WEBHOOK_SIGNING_KEY=invented-webhook-signing-key \
+            --env IDP_READER_APP_ID=invented-reader-id \
+            --env IDP_READER_APP_SECRET=invented-reader-secret \
+            --env DATABASE_APP_URL=postgres://app_rw:invented@db.invalid:5432/platform \
+            "$IMAGE"
           if [ "$SERVICE" = "worker" ]; then
             started=no
             for attempt in $(seq 1 20); do

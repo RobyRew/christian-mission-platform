@@ -38,6 +38,12 @@ export interface PolicyOptions {
   chatOrigin?: string;
   /** `app`: the identity provider's origin, which the sign-in form posts to. */
   identityOrigin?: string;
+  /**
+   * `app`: the public site's origin. The sign-out's post is followed by redirects to the provider, back to
+   * `app`, then to the public site, and a browser may check `form-action` at each redirect a form's post
+   * follows (docs/slices/P0-02c.md, part 2, decision 27).
+   */
+  webOrigin?: string;
   /** `web`: the origin a page loads the statistics script from, and the script sends its counts to. */
   statisticsOrigin?: string;
   /**
@@ -72,12 +78,13 @@ function directive(name: string, values: readonly (string | undefined)[]): strin
 function fixedDirectives(options: PolicyOptions): string[] {
   const chat = source('chatOrigin', options.chatOrigin);
   const identity = source('identityOrigin', options.identityOrigin);
+  const webSite = source('webOrigin', options.webOrigin);
   const botCheck = botCheckSource(options);
   const web = options.service === 'web';
 
   const formAction = web
     ? ["'self'", options.donate === true ? PAYPAL_ORIGIN : undefined]
-    : ["'self'", identity];
+    : ["'self'", identity, webSite];
   // The bot check's widget is drawn in a frame of the vendor's origin. It is named here and not only in
   // `pagePolicy`, since this text is a page's whole policy under the development server.
   const frameSrc =

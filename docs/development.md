@@ -809,9 +809,99 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
 - **A refusal** is one word in a JSON body, with its status: `not-found` (404), `method-not-allowed` (405,
   with `Allow`), `unauthenticated` (401), `forbidden` (403), `second-factor` (403: a second factor is all
   that is missing), `identity-provider-unavailable` (503). It names no permission, role or person.
-- **No sign-in yet.** The session comes with the release of the session helper (part 2 of the slice): until
-  then every request to `app` is signed out, and a route of the kinds `session` and `permission` answers as
-  to a visitor.
+- **The routes of the session** (part 2 of the slice, decision 22). `/` (`GET`, `public`) answers 303 to
+  `WEB_ORIGIN` with `cache-control: no-store`, signed in or not; the middleware answers it once its guard
+  passed, and `src/pages/index.ts` gives the router the route through the same function. The provider
+  returns the browser there after a sign-out and after a failed callback, so neither lands on a 404.
+  `/auth/sign-in` and `/auth/callback` (`GET`, `public`) are the helper's `signIn` and `callback`;
+  `/auth/sign-out` (`POST` only, `public`) its `signOut`, behind the guard's origin check and the helper's
+  own; `/hooks/idp` (`POST`, `webhook`) the receiver. The four paths come from `IDENTITY_PATHS` of
+  `packages/core/src/identity.ts`. `/account` (`GET`, `session`) shows the signed-in account's handle and
+  the sign-out form; `/admin` (`GET`, `system.manage` on the organisation) is the start of the
+  administration, with the handle. Both are drawn in `src/layouts/Plain.astro` until `app` has its frame.
+- **The session is the session helper's** (`@robyrew/astro-logto` at its tag v0.3.1, decision 18), made
+  once per process in `src/session.ts` (`createAuth`). Its cookie is `__Host-sid` on an https origin
+  (host-only, `Secure`, `Path=/`) and `sid` on http, `HttpOnly` and `SameSite=Lax` both, for 14 days; a new
+  id is given at the sign-in and again after the callback, and a session is revalidated with the provider
+  by a refresh grant after 10 minutes. `readSession` reads it into `Session`: the account's id (`sub`),
+  `signedInAt` (the moment of the callback that made it, which a refresh does not move), the handle
+  (`displayHandle` of the claims: the provider's user name when it passes the shared handle rule, otherwise
+  a fallback made from the id) and `verifiedEmail`, only when the provider says the email is verified. An
+  account without one signs in all the same. The claims go no further. Access is decided by `sub` alone,
+  through `person_of_account`; the handle is shown and never read by a guard, a query or a log line. A
+  sign-in and a sign-out write no audit entry (decision 31).
+- **Its table is `app_session`** (`packages/db/migrations/0023_app_session.sql`): the helper's five columns
+  and two indexes, class C1 without row security, read and written by `app_rw` alone (`backup_ro` reads it
+  as it reads everything). The helper's store (`postgresSessionStore`) issues no DDL and runs outside any
+  context, on `app`'s one pool (`src/database.ts`, `createPool(DATABASE_APP_URL, 10)`, made at its first
+  use, so the probe of `/healthz` opens no connection). A row holds a blob sealed with AES-256-GCM under a
+  key drawn from `APP_SESSION_SECRET`, an id that is an HMAC of the cookie's value and a user key that is an
+  HMAC of the account's id: nothing in it opens without the secret, and a row sealed under another secret
+  is dropped when read. A store that cannot be read is read as signed out (the lead's ruling 5).
+- **The loaders of a request** (`src/loaders.ts`, decision 24), in order: the session, the person of the
+  account (`findPerson`), the actor (`loadActor`, as without a second factor), the second factor. Each runs
+  only when the guard reaches it, at most once, and its answer is kept for the request; a `public` or
+  `webhook` route reads none. An account no person is linked to has a session without an actor. A read of
+  the database that fails is logged by its name and code and answered with an error of the module's own
+  with no cause.
+- **The second factor is the provider's, asked per account** (`src/factors.ts`, decision 21). A session has
+  one when its account had a TOTP or passkey entry at the moment it signed in: the earliest creation time
+  among those entries is at or before `signedInAt`. Backup codes alone do not count. The reader asks the
+  provider's Management API (`GET /api/users/{id}/mfa-verifications`, the id one encoded path segment) as a
+  machine-to-machine application of `app`'s own, with a `client_credentials` token kept until 30 seconds
+  before it expires. Answers are kept in the process per account for five minutes, at most 10,000 accounts,
+  the oldest first out; an answer of none given before the session signed in is asked again. A 404 is
+  none. A refusal, no answer within 5 seconds or another shape is `ProviderUnavailable` (method, path
+  pattern and status; never a body or a secret): a kept answer then stands, and without one the guard
+  answers 503 `identity-provider-unavailable` where only a second factor would open the way. Only the guard
+  asks, and only for an actor holding a staff assignment, so an applicant never causes a call. A factor
+  enrolled during a session lifts nothing until the person signs in again; a factor removed takes the mark
+  at the next answer.
+- **The receiver of the provider's webhook** (`src/receiver.ts`, decision 23) answers 411 to a request
+  without `Content-Length` and 413 to one that declares more than 64 KiB, before the body is read; then the
+  helper's handler checks the signature (`logto-signature-sha-256`) in constant time (401), refuses an event
+  older than 15 minutes (400) and acknowledges a delivery id it handled before in this process without its
+  callbacks. `User.Deleted` and a suspension drop every session of the account; those two and
+  `User.Data.Updated` forget its second-factor answer. It opens no context.
+- **A deployment may admit listed accounts only** (decision 32, `APP_SIGNIN_ALLOWED_SUBS`). Unset, every
+  account of the provider is admitted, which is production's setting. When it is set, the helper's
+  `resolveUser` refuses an account the list leaves out, so the callback writes no signed-in row, drops the
+  sign-in in progress and answers a page of status 403 that says the deployment admits listed accounts
+  only, naming neither the account nor the list; the log line carries a count. The code goes one step
+  further than the slice's text: `resolveUser` runs at every request and the loaders check the list too,
+  so a session made before the list was set is read as none. The receiver reads a signed, current event
+  from a copy of the request with the helper's own check and acknowledges one about an account the list
+  leaves out with 200, without handing it to the helper: nothing of it is kept, not even its delivery id,
+  and no line is written of it.
+- **The sign-in has a limit per client address** (`src/limit.ts`, decision 26): one bucket in the process
+  for `/auth/sign-in` and `/auth/callback`, 20 tokens and 20 more an hour, at most 10,000 addresses, the
+  address read behind `APP_TRUSTED_PROXIES` by `limitKey` of `packages/core/src/http/client-address.ts`;
+  a refusal is 429 with `Retry-After`. Each sign-in writes a row that only its expiry removes.
+- **What reaches a log** (decision 28, P-185). The logger `app` hands the helper keeps the helper's fixed
+  text, reduced to plain characters and 120 of them, and drops the detail the helper hands it with, which
+  can quote a driver's message. No line holds an account's id, a handle, an email, a token or a secret.
+- **Signing in on a development machine.** `app` signs in through the session helper's stand-in provider
+  (`@robyrew/astro-logto/testing`), never through a real one: it signs in whichever of its accounts is
+  picked. With the local database running, migrated and seeded, start the stand-ins from `tests/e2e`
+  (`node support/fake-idp.ts`): the helper's on `127.0.0.1:4403`, with the invented accounts and
+  applications of `FAKE_IDP` in `support/servers.ts`, and the stand-in of the factor list
+  (`support/fake-factors.ts`) on `127.0.0.1:4411`, since the helper's answers nothing of second factors
+  (decision 29). Build `app` (`npm run build -w @platform/app`) and start it from `apps/app` with
+  `HOST=127.0.0.1`, `PORT=4402` and `APP_ORIGIN=http://127.0.0.1:4402` (the browser tests' origin of `app`,
+  which the stand-in's webhook is addressed to; over http the cookie is `sid`),
+  `IDP_ENDPOINT=http://127.0.0.1:4403`, `IDP_MANAGEMENT_ENDPOINT=http://127.0.0.1:4411`, and from
+  `FAKE_IDP` the application's id and secret as `IDP_APP_ID` and `IDP_APP_SECRET`, `webhookSigningKey` as
+  `IDP_WEBHOOK_SIGNING_KEY`, the reader's id and secret as `IDP_READER_APP_ID` and
+  `IDP_READER_APP_SECRET` and `managementResource` as `IDP_MANAGEMENT_RESOURCE`: the stand-ins accept
+  those values only. Add an invented `APP_SESSION_SECRET` (`openssl rand -base64 32`), a `WEB_ORIGIN`, and
+  the address of `app_rw` from `.env` as `DATABASE_APP_URL`; then open `/auth/sign-in?returnTo=/account`
+  and pick `user-ana`, the seeded System Admin's account. The factor list holds no entry until one is set
+  at `PUT /test/entries/{id}` of the stand-in (a JSON array of `{ type, createdAt }`, `type` `Totp`,
+  `WebAuthn` or `BackupCode`), so `/admin` answers `second-factor` until a `Totp` or `WebAuthn` entry is set
+  and the account signs out and in again, as a real account's enrolment does.
+  `APP_SIGNIN_ALLOWED_SUBS=user-ana,user-sam,user-kit` admits the accounts the browser tests admit and
+  refuses `user-lee` at the callback. The browser tests sign in the same way, with these values, on the
+  seeded database of their run (`tests/e2e/playwright.config.ts`).
 - **The public site** has a list of its own (`apps/web/src/routes.ts`): each route with its methods and no
   guard, since `web` holds no session. Its middleware reads the methods from it (`methodsFor`), and the same test
   compares it with the files. What both lists share is in `packages/core/src/routes.ts`.
@@ -1300,7 +1390,7 @@ button at PayPal, 8 to 20 capital letters and digits. Anything else stops the se
 name and never its value; absent or empty, the site shows no donate action.
 
 The proxies whose `X-Forwarded-For` names the visitor are `WEB_TRUSTED_PROXIES` for `web` and
-`APP_TRUSTED_PROXIES` for `app` (read from P0-02c part 2): exact addresses and CIDR ranges, IPv4 or IPv6,
+`APP_TRUSTED_PROXIES` for `app` (its sign-in limit): exact addresses and CIDR ranges, IPv4 or IPv6,
 separated by commas, for example `192.0.2.10, 198.51.100.0/24, 2001:db8::/32`. The client is the rightmost
 entry of the header that lies in no trusted range, or the connection's address when that address is not
 trusted (`packages/core/src/http/client-address.ts`). A range is what a server needs: the reverse proxy's
@@ -1308,6 +1398,39 @@ address on a container network changes when the proxy is recreated, and a stale 
 every visitor one address for the limits. On a server both start as the subnet of the network the reverse
 proxy reaches the services on, and take the content-delivery network's published ranges as well once the
 hosts are proxied by it. Empty, no proxy is trusted and the client is the connection's address.
+
+Settings of `app` for the sign-in and the session ([slices/P0-02c.md](slices/P0-02c.md), part 2, decisions
+25 and 32; `apps/app/src/settings.ts`). They are read once, at the first request, beside `APP_ORIGIN`
+and `CHAT_ORIGIN`; a setting missing or out of form fails every request, the probe of `/healthz` included,
+and the error names the setting, never its value.
+
+- `APP_SESSION_SECRET`, required: at least 32 characters, made with `openssl rand -base64 32`. The helper
+  seals each session row under a key drawn from it; a new value signs every account out.
+- `IDP_ENDPOINT`, required: the provider's origin, where the sign-in sends the browser.
+- `IDP_APP_ID` and `IDP_APP_SECRET` (1 to 128 and 1 to 256 printable characters) and
+  `IDP_WEBHOOK_SIGNING_KEY` (1 to 256), required: what the provisioning script writes to its credentials
+  file as `application.clientId`, `application.clientSecret` and `webhook.signingKey`.
+- `IDP_READER_APP_ID` and `IDP_READER_APP_SECRET`, required, in the same forms: the reader of the second
+  factors, a machine-to-machine application of the provider with the Management API's resource. It is
+  another application than the script's (`IDP_MANAGEMENT_APP_ID`), so that each is rotated alone and the
+  script's credential stays off the service. On a provider shared with other applications its credential
+  reaches every account there.
+- `IDP_MANAGEMENT_RESOURCE`, optional: the Management API's resource indicator, an absolute http or https
+  address without a fragment, a user name or a password; empty, the self-hosted value
+  `https://default.logto.app/api`. The provisioning script reads the same setting.
+- `IDP_MANAGEMENT_ENDPOINT`, optional: the origin the reader reaches the Management API and its token
+  endpoint at; empty, `IDP_ENDPOINT`. It lets `app` reach the provider at another address than the
+  browser's, and the browser tests reach their stand-in of the factor list.
+- `WEB_ORIGIN`, required: where `/` sends the browser and the sign-out's redirects end; `app`'s
+  `form-action` names it beside the provider (decision 27).
+- `DATABASE_APP_URL`, required: the address of `app_rw`, read as the driver reads it (P-67). The pool is
+  made at the first request that needs it.
+- `APP_TRUSTED_PROXIES`, optional: the proxies of the sign-in limit, above. The slice's text says
+  addresses; the code takes CIDR ranges too, read as `WEB_TRUSTED_PROXIES` is (P0-07 decision 12).
+- `APP_SIGNIN_ALLOWED_SUBS`, optional: the provider's ids of the accounts the deployment admits, separated
+  by commas with no space, each 1 to 128 printable characters other than a comma or a space. Unset or
+  empty, every account is admitted, which is production's setting; on staging, the invented test accounts
+  and the owner's own account, their ids read from the provider's console.
 
 Settings of a server, read by `apps/ops` and `apps/idp-provision` ([deployment.md](deployment.md)):
 

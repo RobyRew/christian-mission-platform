@@ -1,7 +1,9 @@
+import type { Request } from '@playwright/test';
+
 import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
 
 import { expect, test } from '../support/fixtures.ts';
-import { APP_ORIGIN, FAKE_IDP, IDP_ORIGIN } from '../support/servers.ts';
+import { APP_ORIGIN, FAKE_IDP, IDP_ORIGIN, WEB_HOME_ORIGIN } from '../support/servers.ts';
 
 test.describe('the stand-in identity provider', () => {
   test('serves its discovery document at the local address', async ({ page, blockedRequests }) => {
@@ -33,14 +35,42 @@ test.describe('the stand-in identity provider', () => {
 
     await page.goto(`${IDP_ORIGIN}/oidc/auth?${request.toString()}`);
     await expect(page.getByRole('link')).toHaveCount(FAKE_IDP.users.length);
-    await page.getByRole('link', { name: /Ana Example/ }).click();
-    await page.waitForURL((url) => url.href.startsWith(callback));
 
-    const landed = new URL(page.url());
-    expect(landed.origin).toBe(APP_ORIGIN);
-    expect(landed.pathname).toBe(IDENTITY_PATHS.callback);
-    expect(landed.searchParams.get('state')).toBe('state-under-test');
-    expect(landed.searchParams.get('code')).toBeTruthy();
+    // `app`'s session helper did not issue this state and holds no sign-in for this browser: its callback
+    // sends the browser to `afterError` with `auth_error=1`, and `/` sends it on to the public site that
+    // `app` is started with, the fifth instance (docs/slices/P0-02c.md, part 2, decision 22). No page is
+    // committed at the callback, so the redirects are read from the request that reaches the public site.
+    const reachedPublicSite = page.waitForRequest(
+      (sent) => sent.isNavigationRequest() && new URL(sent.url()).origin === WEB_HOME_ORIGIN,
+    );
+    await page.getByRole('link', { name: /Ana Example/ }).click();
+    const hops: URL[] = [];
+    for (
+      let hop: Request | null = await reachedPublicSite;
+      hop !== null;
+      hop = hop.redirectedFrom()
+    ) {
+      hops.unshift(new URL(hop.url()));
+    }
+
+    const at = hops.findIndex(
+      (hop) => hop.origin === APP_ORIGIN && hop.pathname === IDENTITY_PATHS.callback,
+    );
+    expect(at).toBeGreaterThan(0);
+    // The stand-in sends the browser from its own origin to the callback, with a code and the state it
+    // was given.
+    expect(hops[at - 1]?.origin).toBe(IDP_ORIGIN);
+    const landed = hops[at];
+    expect(landed?.href.startsWith(callback)).toBe(true);
+    expect(landed?.searchParams.get('state')).toBe('state-under-test');
+    expect(landed?.searchParams.get('code')).toBeTruthy();
+    // From the callback to `/` with the error mark, then to the public site's root.
+    expect(hops.slice(at + 1).map((hop) => hop.href)).toEqual([
+      `${APP_ORIGIN}/?auth_error=1`,
+      `${WEB_HOME_ORIGIN}/`,
+    ]);
+
+    await page.waitForURL(`${WEB_HOME_ORIGIN}/`);
     expect(blockedRequests).toEqual([]);
   });
 });

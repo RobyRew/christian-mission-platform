@@ -1,0 +1,253 @@
+/**
+ * The sign-in limit as the middleware applies it (docs/slices/P0-02c.md, part 2, decision 26; the lead's
+ * ruling 13): the middleware's own `onRequest`, driven with a stand-in of the framework's context, takes a
+ * token of the sign-in bucket for `/auth/sign-in` and `/auth/callback` only, and answers the 21st from one
+ * address with 429 and `Retry-After`. limit.test.ts tests the bucket itself; this file tests that the
+ * middleware hands it the two routes and no other. It also tests the two other things the middleware does
+ * past the guard: it answers `/` itself (decision 22), and the receiver it makes for `/hooks/idp` is given
+ * the deployment's list (decision 32, ruling 9).
+ *
+ * The framework's `astro:middleware` is replaced by the two functions the middleware takes from it, each as
+ * the framework runs it: `defineMiddleware` gives the handler back, `sequence` runs the handlers in order,
+ * each one's `next` calling the next handler and the last one's calling the route. Every value is invented.
+ */
+import { createHmac } from 'node:crypto';
+
+import type { APIContext, MiddlewareHandler, MiddlewareNext } from 'astro';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+
+import { IDENTITY_PATHS } from '@platform/core/identity';
+
+import { onRequest } from '../src/middleware.ts';
+import { POST as receiveEvent } from '../src/pages/hooks/idp.ts';
+
+vi.mock('astro:middleware', () => ({
+  defineMiddleware: (handler: MiddlewareHandler): MiddlewareHandler => handler,
+  sequence:
+    (...handlers: MiddlewareHandler[]): MiddlewareHandler =>
+    (context, next) => {
+      const run = async (index: number): Promise<Response> => {
+        const handler = handlers[index];
+        if (handler === undefined) return next();
+        const answer = await handler(context, () => run(index + 1));
+        if (answer instanceof Response) return answer;
+        throw new Error('A handler of the stand-in sequence gave no answer');
+      };
+      return run(0);
+    },
+}));
+
+const ORIGIN = 'https://app.example.org';
+
+/** The one account the deployment lists (decision 32). */
+const LISTED = 'acct-listed-0001';
+
+/**
+ * Every setting `loadSettings` needs, with invented values in form; no proxy is trusted, and the
+ * deployment lists one account.
+ */
+const ENV: Readonly<Record<string, string>> = {
+  APP_ORIGIN: ORIGIN,
+  APP_SESSION_SECRET: 'session-secret-of-an-example-0001',
+  IDP_ENDPOINT: 'https://id.example.org',
+  IDP_APP_ID: 'example-app-id',
+  IDP_APP_SECRET: 'example-app-secret-0001',
+  IDP_WEBHOOK_SIGNING_KEY: 'example-signing-key-0001',
+  IDP_READER_APP_ID: 'example-reader-id',
+  IDP_READER_APP_SECRET: 'example-reader-secret-0001',
+  WEB_ORIGIN: 'https://example.org',
+  DATABASE_APP_URL: 'postgresql://app_rw:database-password-0001@db.example.invalid:5432/platform',
+  APP_TRUSTED_PROXIES: '',
+  APP_SIGNIN_ALLOWED_SUBS: LISTED,
+};
+
+/** The figure of decision 26: twenty sign-ins at once from one address. */
+const CAPACITY = 20;
+
+/** What the route answers once the middleware lets the request through. */
+const ROUTE_STATUS = 299;
+
+/**
+ * A stand-in of the framework's context for a request of `method` to `path`, matched by the router as
+ * `pattern`, from the socket peer `peer`. The middleware reads these fields of it and writes `locals`.
+ */
+function contextOf(pattern: string, method: string, peer: string): APIContext {
+  const url = new URL(pattern, ORIGIN);
+  // A post comes from the service's own origin, so that the guard's check of origins lets it by.
+  const headers = new Headers(method === 'POST' ? { origin: ORIGIN, host: url.host } : {});
+  const request = new Request(url, { method, headers });
+  const context = {
+    request,
+    url,
+    params: {},
+    routePattern: pattern,
+    locals: {},
+    clientAddress: peer,
+  };
+  return context as unknown as APIContext;
+}
+
+/** The route behind the middleware, counting the requests that reach it. */
+function route(): { next: MiddlewareNext; reached: () => number } {
+  let count = 0;
+  return {
+    next: () => {
+      count += 1;
+      return Promise.resolve(new Response(null, { status: ROUTE_STATUS }));
+    },
+    reached: () => count,
+  };
+}
+
+/** The answer of the middleware to one request; the test fails when it gives none. */
+async function answer(context: APIContext, next: MiddlewareNext): Promise<Response> {
+  const given = await onRequest(context, next);
+  if (!(given instanceof Response)) throw new Error('The middleware gave no answer');
+  return given;
+}
+
+beforeAll(() => {
+  for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('the middleware applies the sign-in limit (ruling 13, decision 26)', () => {
+  test.each([
+    ['the sign-in', IDENTITY_PATHS.signIn, '198.51.100.21'],
+    ['the callback', IDENTITY_PATHS.callback, '198.51.100.22'],
+  ])(
+    '%s: twenty pass, the 21st from the address is 429 with Retry-After',
+    async (_name, path, peer) => {
+      const { next, reached } = route();
+      for (let index = 1; index <= CAPACITY; index += 1) {
+        const passed = await answer(contextOf(path, 'GET', peer), next);
+        expect(passed.status, `request ${index}`).toBe(ROUTE_STATUS);
+      }
+
+      const refused = await answer(contextOf(path, 'GET', peer), next);
+
+      expect(refused.status).toBe(429);
+      const retryAfter = Number(refused.headers.get('retry-after'));
+      expect(Number.isInteger(retryAfter)).toBe(true);
+      expect(retryAfter).toBeGreaterThanOrEqual(1);
+      expect(retryAfter).toBeLessThanOrEqual(180);
+      expect(reached()).toBe(CAPACITY);
+
+      // Another address still passes: the refusal is the address's, not the route's.
+      const other = await answer(contextOf(path, 'GET', '198.51.100.23'), next);
+      expect(other.status).toBe(ROUTE_STATUS);
+    },
+  );
+
+  test('the sign-in and the callback take from one bucket', async () => {
+    const { next } = route();
+    const peer = '198.51.100.24';
+    for (let index = 0; index < CAPACITY / 2; index += 1) {
+      expect((await answer(contextOf(IDENTITY_PATHS.signIn, 'GET', peer), next)).status).toBe(
+        ROUTE_STATUS,
+      );
+      expect((await answer(contextOf(IDENTITY_PATHS.callback, 'GET', peer), next)).status).toBe(
+        ROUTE_STATUS,
+      );
+    }
+
+    expect((await answer(contextOf(IDENTITY_PATHS.callback, 'GET', peer), next)).status).toBe(429);
+    expect((await answer(contextOf(IDENTITY_PATHS.signIn, 'GET', peer), next)).status).toBe(429);
+  });
+
+  test.each([
+    ['the sign-out', IDENTITY_PATHS.signOut, 'POST', '198.51.100.25'],
+    ['the probe', '/healthz', 'GET', '198.51.100.26'],
+  ])(
+    '%s takes no token: past twenty, the route is still reached',
+    async (_name, path, method, peer) => {
+      const { next, reached } = route();
+      for (let index = 1; index <= CAPACITY + 5; index += 1) {
+        const passed = await answer(contextOf(path, method, peer), next);
+        expect(passed.status, `request ${index}`).toBe(ROUTE_STATUS);
+      }
+      expect(reached()).toBe(CAPACITY + 5);
+
+      // Those requests spent nothing of the address's tokens: its sign-ins all pass.
+      for (let index = 1; index <= CAPACITY; index += 1) {
+        const signIn = await answer(contextOf(IDENTITY_PATHS.signIn, 'GET', peer), next);
+        expect(signIn.status, `sign-in ${index}`).toBe(ROUTE_STATUS);
+      }
+      expect((await answer(contextOf(IDENTITY_PATHS.signIn, 'GET', peer), next)).status).toBe(429);
+    },
+  );
+});
+
+describe('the middleware past the guard (decisions 22 and 32)', () => {
+  test('22: `/` is answered by the middleware with 303 to WEB_ORIGIN, and the route is not reached', async () => {
+    const { next, reached } = route();
+
+    const response = await answer(contextOf('/', 'GET', '198.51.100.31'), next);
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('https://example.org/');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(reached()).toBe(0);
+  });
+
+  /**
+   * A post of the provider to `/hooks/idp` about `userId`, signed with a key that is not the webhook's,
+   * passed through the middleware to the route's own handler.
+   */
+  async function badlySignedEvent(userId: string): Promise<Response> {
+    const body = JSON.stringify({
+      hookId: 'hook-example',
+      deliveryId: `delivery-${userId}`,
+      event: 'User.Deleted',
+      params: { userId },
+      data: null,
+      createdAt: new Date().toISOString(),
+    });
+    const url = new URL('/hooks/idp', ORIGIN);
+    const request = new Request(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(Buffer.byteLength(body)),
+        'logto-signature-sha-256': createHmac('sha256', 'another-signing-key-example')
+          .update(body)
+          .digest('hex'),
+      },
+      body,
+    });
+    const context = {
+      request,
+      url,
+      params: {},
+      routePattern: '/hooks/idp',
+      locals: {},
+      clientAddress: '198.51.100.32',
+    } as unknown as APIContext;
+    return answer(context, () => Promise.resolve(receiveEvent(context)));
+  }
+
+  test("32: the receiver it makes drops an event about an account the list leaves out, before the helper's checks", async () => {
+    const written: string[] = [];
+    const output = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
+      written.push(String(chunk));
+      return true;
+    });
+    try {
+      // The helper refuses the signature of an event about the listed account, and writes a line of it.
+      expect((await badlySignedEvent(LISTED)).status).toBe(401);
+      expect(written).toHaveLength(1);
+
+      // The same event about an account not listed is dropped and acknowledged as a handled one is, and
+      // no line is written of it.
+      const dropped = await badlySignedEvent('acct-unlisted-0002');
+      expect(dropped.status).toBe(200);
+      expect(await dropped.json()).toEqual({ ok: true });
+      expect(written).toHaveLength(1);
+    } finally {
+      output.mockRestore();
+    }
+  });
+});

@@ -63,7 +63,12 @@ function throwing(): Loaders {
   return { session: fail, person: fail, actor: fail, secondFactor: fail };
 }
 
-const SESSION: Session = { sub: 'user-example' };
+const SESSION: Session = {
+  sub: 'user-example',
+  signedInAt: 0,
+  handle: 'example',
+  verifiedEmail: undefined,
+};
 const PUBLIC: Guard = { kind: 'public' };
 const WEBHOOK: Guard = { kind: 'webhook' };
 const SESSION_GUARD: Guard = { kind: 'session' };

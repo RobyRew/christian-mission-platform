@@ -4,6 +4,8 @@ import { rawGet } from '../support/raw-request.ts';
 import {
   ANALYTICS,
   APP_ORIGIN,
+  IDP_ORIGIN,
+  WEB_HOME_ORIGIN,
   WEB_LIVE_ORIGIN,
   WEB_ORIGIN,
   WEB_PLAIN_ORIGIN,
@@ -187,18 +189,28 @@ test.describe('the content policy of a page', () => {
 });
 
 test.describe('the content policy of an answer that is not a page', () => {
-  for (const [name, origin, paths] of [
-    ['web', WEB_PLAIN_ORIGIN, ['/healthz', '/robots.txt', '/sitemap.xml']],
-    ['app', APP_ORIGIN, ['/healthz', '/no-such-route']],
+  for (const [name, origin, paths, formAction, hosts] of [
+    ['web', WEB_PLAIN_ORIGIN, ['/healthz', '/robots.txt', '/sitemap.xml'], ["'self'"], 'no host'],
+    // docs/slices/P0-02c.md, part 2, decision 27 and acceptance test 41: `app`'s form-action names
+    // 'self', the identity provider's origin and the public site's, in that order. `app` is started with
+    // the stand-in provider and the fifth instance of the site as those (playwright.config.ts).
+    [
+      'app',
+      APP_ORIGIN,
+      ['/healthz', '/no-such-route'],
+      ["'self'", IDP_ORIGIN, WEB_HOME_ORIGIN],
+      'no host but the provider and the public site in form-action',
+    ],
   ] as const) {
-    test(`${name} sends the five directives alone, naming no host`, async ({ request }) => {
+    test(`${name} sends the five directives alone, naming ${hosts}`, async ({ request }) => {
       for (const path of paths) {
         const response = await request.get(`${origin}${path}`);
         const text = policyOf(response.headers(), path);
         const policy = directives(text);
         expect([...policy.keys()], path).toEqual([...FIXED]);
-        expectFixed(policy, ["'self'"], path);
-        expect(text, path).not.toMatch(/https?:/);
+        expectFixed(policy, [...formAction], path);
+        // The hosts the whole policy names are those of form-action, each once.
+        expect(text.match(/https?:[^\s;]*/g) ?? [], path).toEqual(formAction.slice(1));
       }
     });
   }
