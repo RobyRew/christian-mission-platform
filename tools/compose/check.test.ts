@@ -12,7 +12,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { IDENTITY_PATHS } from '../../packages/core/src/identity.ts';
 
-import { checkConfig, checkSource, main, postgresImageOf } from './check.ts';
+import {
+  checkConfig,
+  checkSource,
+  checkWebSettings,
+  main,
+  postgresImageOf,
+  settingsReadIn,
+} from './check.ts';
 import type { ComposeFacts, Fault } from './check.ts';
 
 const MIB = 1024 * 1024;
@@ -567,6 +574,9 @@ const SOUND_SOURCE = [
   '      PLATFORM_DB_HOST: db',
   '      LC_ALL: ${LC_ALL:-C.UTF-8}',
   '      NODE_OPTIONS: --max-old-space-size=96',
+  '      WEB_ORIGIN: ${WEB_ORIGIN:?}',
+  '      FILES_PUBLIC_DIR: /var/lib/platform/files/public',
+  '      SOCIAL_FACEBOOK_URL: ${SOCIAL_FACEBOOK_URL:-}',
   '    labels:',
   '      - traefik.enable=true',
   '      - traefik.docker.network=${EDGE_NETWORK}',
@@ -690,6 +700,178 @@ describe('checkSource, acceptance 1', () => {
   });
 });
 
+/**
+ * A settings module of `web` in the form of apps/web/src/settings.ts: the schema's keys written in upper
+ * snake case at the start of a line, and a setting read beside the schema as `env['NAME']`. A comment, a
+ * string and an interface's keys name no setting.
+ */
+const SOUND_SETTINGS = [
+  "import { z } from 'zod';",
+  '',
+  'const schema = z',
+  '  .object({',
+  '    // The origin of the site. NOT_A_SETTING: a comment names no setting.',
+  '    WEB_ORIGIN: z.string().refine(isOrigin),',
+  '    SOCIAL_FACEBOOK_URL: socialAddress(SOCIAL_HOSTS.facebook),',
+  '  })',
+  '  .superRefine((settings, context) => {',
+  "    for (const [given] of [['WEB_ORIGIN', 'SOCIAL_FACEBOOK_URL']] as const) void given;",
+  '  });',
+  '',
+  'export interface WebSettings {',
+  '  origin: string;',
+  '}',
+  '',
+  'function readOptionalPublicDir(env: Environment): string | undefined {',
+  "  const value = env['FILES_PUBLIC_DIR'];",
+  '  return value;',
+  '}',
+  '',
+].join('\n');
+
+/** The environment example: each variable the sound source's web environment reads, and another. */
+const SOUND_ENV_EXAMPLE = [
+  '# The example environment. SOCIAL_INSTAGRAM_URL= in a comment lists nothing.',
+  'DEPLOYMENT=mission-platform-example',
+  'WEB_ORIGIN=https://example.org',
+  '# The footer link; empty, none.',
+  'SOCIAL_FACEBOOK_URL=',
+  '',
+].join('\n');
+
+/** The sound settings with one more setting in the schema, which nothing passes to web. */
+const SETTINGS_WITH_ONE_LEFT_OUT = SOUND_SETTINGS.replace(
+  '    SOCIAL_FACEBOOK_URL:',
+  '    SOCIAL_EXAMPLE_URL: z.string().optional(),\n    SOCIAL_FACEBOOK_URL:',
+);
+
+describe('checkWebSettings, ruling 28 of docs/slices/P1-15.md', () => {
+  test('ruling 28: the settings web reads, each passed to web and its variable listed, give no fault', () => {
+    expect(settingsReadIn(SOUND_SETTINGS)).toEqual([
+      'FILES_PUBLIC_DIR',
+      'SOCIAL_FACEBOOK_URL',
+      'WEB_ORIGIN',
+    ]);
+    expect(checkWebSettings(SOUND_SETTINGS, SOUND_SOURCE, SOUND_ENV_EXAMPLE)).toEqual([]);
+  });
+
+  test('ruling 28: a setting of the schema not passed to web is a web_setting fault naming it', () => {
+    expect(SETTINGS_WITH_ONE_LEFT_OUT).not.toBe(SOUND_SETTINGS);
+    expect(checkWebSettings(SETTINGS_WITH_ONE_LEFT_OUT, SOUND_SOURCE, SOUND_ENV_EXAMPLE)).toEqual([
+      { code: 'web_setting', where: 'web SOCIAL_EXAMPLE_URL' },
+    ]);
+  });
+
+  test("ruling 28: a setting read as env['NAME'] beside the schema and not passed is a web_setting fault", () => {
+    const source = SOUND_SOURCE.replace(
+      '      FILES_PUBLIC_DIR: /var/lib/platform/files/public\n',
+      '',
+    );
+    expect(source).not.toBe(SOUND_SOURCE);
+    expect(checkWebSettings(SOUND_SETTINGS, source, SOUND_ENV_EXAMPLE)).toEqual([
+      { code: 'web_setting', where: 'web FILES_PUBLIC_DIR' },
+    ]);
+  });
+
+  test('ruling 28: a setting passed to another service only is a web_setting fault', () => {
+    const source = SOUND_SOURCE.replace(
+      '      SOCIAL_FACEBOOK_URL: ${SOCIAL_FACEBOOK_URL:-}\n',
+      '',
+    ).replace(
+      'networks:\n  internal:',
+      '  app:\n    environment:\n      SOCIAL_FACEBOOK_URL: ${SOCIAL_FACEBOOK_URL:-}\nnetworks:\n  internal:',
+    );
+    expect(source).toContain('  app:\n');
+    expect(checkWebSettings(SOUND_SETTINGS, source, SOUND_ENV_EXAMPLE)).toEqual([
+      { code: 'web_setting', where: 'web SOCIAL_FACEBOOK_URL' },
+    ]);
+  });
+
+  test('ruling 28: a setting passed in a comment only is a web_setting fault', () => {
+    const source = SOUND_SOURCE.replace(
+      '      SOCIAL_FACEBOOK_URL: ${SOCIAL_FACEBOOK_URL:-}',
+      '      # SOCIAL_FACEBOOK_URL: ${SOCIAL_FACEBOOK_URL:-}',
+    );
+    expect(source).not.toBe(SOUND_SOURCE);
+    expect(checkWebSettings(SOUND_SETTINGS, source, SOUND_ENV_EXAMPLE)).toEqual([
+      { code: 'web_setting', where: 'web SOCIAL_FACEBOOK_URL' },
+    ]);
+  });
+
+  test('ruling 28: a variable web reads that the example does not list is a web_setting fault', () => {
+    const example = SOUND_ENV_EXAMPLE.replace('SOCIAL_FACEBOOK_URL=\n', '');
+    expect(example).not.toBe(SOUND_ENV_EXAMPLE);
+    expect(checkWebSettings(SOUND_SETTINGS, SOUND_SOURCE, example)).toEqual([
+      { code: 'web_setting', where: 'server.env.example SOCIAL_FACEBOOK_URL' },
+    ]);
+  });
+
+  test('ruling 28: a variable listed in a comment of the example only is a web_setting fault', () => {
+    const example = SOUND_ENV_EXAMPLE.replace('SOCIAL_FACEBOOK_URL=\n', '# SOCIAL_FACEBOOK_URL=\n');
+    expect(example).not.toBe(SOUND_ENV_EXAMPLE);
+    expect(checkWebSettings(SOUND_SETTINGS, SOUND_SOURCE, example)).toEqual([
+      { code: 'web_setting', where: 'server.env.example SOCIAL_FACEBOOK_URL' },
+    ]);
+  });
+
+  test('ruling 28: a setting passed from a variable of another name needs that variable listed', () => {
+    const source = SOUND_SOURCE.replace(
+      '${SOCIAL_FACEBOOK_URL:-}',
+      '${FACEBOOK_PAGE:-${SOCIAL_FACEBOOK_URL:-}}',
+    );
+    expect(source).not.toBe(SOUND_SOURCE);
+    expect(checkWebSettings(SOUND_SETTINGS, source, SOUND_ENV_EXAMPLE)).toEqual([
+      { code: 'web_setting', where: 'server.env.example FACEBOOK_PAGE' },
+    ]);
+  });
+
+  test('ruling 28: the list form of an environment is read as the map form is', () => {
+    const source = SOUND_SOURCE.replace(
+      /^ {6}([A-Z_]+): (.*)$/gm,
+      (_line, name: string, value: string) => `      - ${name}=${value}`,
+    );
+    expect(source).toContain('      - WEB_ORIGIN=${WEB_ORIGIN:?}');
+    expect(checkWebSettings(SOUND_SETTINGS, source, SOUND_ENV_EXAMPLE)).toEqual([]);
+    const without = source.replace('      - WEB_ORIGIN=${WEB_ORIGIN:?}\n', '');
+    expect(without).not.toBe(source);
+    expect(checkWebSettings(SOUND_SETTINGS, without, SOUND_ENV_EXAMPLE)).toEqual([
+      { code: 'web_setting', where: 'web WEB_ORIGIN' },
+    ]);
+  });
+
+  test('ruling 28: settingsReadIn reads the settings of apps/web/src/settings.ts, the social ones included', () => {
+    const text = readFileSync(
+      join(import.meta.dirname, '..', '..', 'apps', 'web', 'src', 'settings.ts'),
+      'utf8',
+    );
+    const names = settingsReadIn(text);
+    for (const name of [
+      'WEB_ORIGIN',
+      'APP_ORIGIN',
+      'ORG_NAME',
+      'DATABASE_WEB_URL',
+      'FILES_PUBLIC_DIR',
+      'SOCIAL_INSTAGRAM_URL',
+      'SOCIAL_FACEBOOK_URL',
+    ]) {
+      expect(names).toContain(name);
+    }
+    expect(names.every((name) => /^[A-Z][A-Z0-9_]*$/.test(name))).toBe(true);
+  });
+
+  test('ruling 28: apps/web/src/settings.ts, infra/compose/server.yml and server.env.example as written give no fault', () => {
+    const root = join(import.meta.dirname, '..', '..');
+    const read = (...parts: string[]): string => readFileSync(join(root, ...parts), 'utf8');
+    expect(
+      checkWebSettings(
+        read('apps', 'web', 'src', 'settings.ts'),
+        read('infra', 'compose', 'server.yml'),
+        read('infra', 'compose', 'server.env.example'),
+      ),
+    ).toEqual([]);
+  });
+});
+
 function workflow(firstImage: string | null, secondImage: string | null): string {
   const job = (name: string, image: string | null): string[] => [
     `  ${name}:`,
@@ -747,18 +929,28 @@ describe('main, acceptance 1 and 2', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  /** The three files; `written` replaces the text of one of them as it is written to disk. */
+  /** The five files; `written` replaces the text of one of them as it is written to disk. */
   function files(
     config: unknown,
-    written: { config?: string; compose?: string; ci?: string } = {},
+    written: {
+      config?: string;
+      compose?: string;
+      ci?: string;
+      settings?: string;
+      example?: string;
+    } = {},
   ): string[] {
     const configFile = join(root, 'compose.json');
     const composeFile = join(root, 'server.yml');
     const ciFile = join(root, 'ci.yml');
+    const settingsFile = join(root, 'settings.ts');
+    const exampleFile = join(root, 'server.env.example');
     writeFileSync(configFile, written.config ?? JSON.stringify(config));
     writeFileSync(composeFile, written.compose ?? SOUND_SOURCE);
     writeFileSync(ciFile, written.ci ?? workflow(CI_IMAGE, CI_IMAGE));
-    return [configFile, composeFile, ciFile];
+    writeFileSync(settingsFile, written.settings ?? SOUND_SETTINGS);
+    writeFileSync(exampleFile, written.example ?? SOUND_ENV_EXAMPLE);
+    return [configFile, composeFile, ciFile, settingsFile, exampleFile];
   }
 
   function captureOutput(): () => string {
@@ -792,6 +984,31 @@ describe('main, acceptance 1 and 2', () => {
     const line = compose.split('\n').findIndex((entry) => entry.includes('www.example.org')) + 1;
     expect(await main(files(soundConfig(), { compose }))).toBe(1);
     expect(output()).toBe(`literal_name web line ${line}\n`);
+  });
+
+  test('ruling 28: main exits 1 on a setting web reads that is not passed to it and prints its line', async () => {
+    const output = captureOutput();
+    expect(await main(files(soundConfig(), { settings: SETTINGS_WITH_ONE_LEFT_OUT }))).toBe(1);
+    expect(output()).toBe('web_setting web SOCIAL_EXAMPLE_URL\n');
+  });
+
+  test('ruling 28: main exits 2 with four arguments: the settings and the example go together', async () => {
+    captureOutput();
+    expect(await main(files(soundConfig()).slice(0, 4))).toBe(2);
+  });
+
+  test('ruling 28: main exits 2 when the settings module cannot be read', async () => {
+    captureOutput();
+    const [configFile, composeFile, ciFile, , exampleFile] = files(soundConfig());
+    expect(
+      await main([
+        configFile ?? '',
+        composeFile ?? '',
+        ciFile ?? '',
+        join(root, 'absent.ts'),
+        exampleFile ?? '',
+      ]),
+    ).toBe(2);
   });
 
   test('acceptance 1: main exits 2 with no argument', async () => {

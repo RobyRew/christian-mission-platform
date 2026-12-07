@@ -7,6 +7,7 @@
     "./advance": "./src/advance.ts",
     "./change": "./src/change.ts",
     "./errors": "./src/errors.ts",
+    "./input": "./src/input.ts",
     "./public": "./src/public.ts",
     "./readiness": "./src/readiness.ts",
     "./store": "./src/store.ts"
@@ -18,6 +19,7 @@
     "@platform/content": "*",
     "@platform/core": "*",
     "@platform/db": "*",
+    "@platform/i18n": "*",
     "@platform/forms": "*",
     "@platform/media": "*",
     "@platform/resources": "*",

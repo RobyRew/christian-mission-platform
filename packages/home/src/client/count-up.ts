@@ -10,6 +10,7 @@
  * Each figure is written by `Intl.NumberFormat` of the page's language, grouped always, as the server
  * writes it; the boxes keep the width of the final text, so the count moves nothing.
  */
+import { BASE_LOCALE, isLocale, type Locale } from '@platform/i18n';
 import { EASE_ENTRANCE, MOTION, REDUCED_MOTION_QUERY, type Bezier } from '@platform/ui/motion';
 
 /** The share of a section on screen at which its count starts. */
@@ -56,6 +57,17 @@ function count(figures: readonly Figure[], format: Intl.NumberFormat): void {
   requestAnimationFrame(frame);
 }
 
+/**
+ * The language `section` is written in, always one: its own mark, else the page's `lang`, else the base
+ * language. An attribute that is missing or holds no language would leave `Intl` the runtime's own.
+ */
+function localeOf(section: HTMLElement): Locale {
+  const marked = section.dataset['locale'];
+  if (isLocale(marked)) return marked;
+  const page = document.documentElement.lang;
+  return isLocale(page) ? page : BASE_LOCALE;
+}
+
 /** Whether any part of `element` is inside the viewport. */
 function onScreen(element: HTMLElement): boolean {
   const box = element.getBoundingClientRect();
@@ -68,7 +80,7 @@ export function startCountUps(): void {
   if (!('IntersectionObserver' in window)) return;
   for (const section of document.querySelectorAll<HTMLElement>('[data-count-up]')) {
     if (onScreen(section)) continue;
-    const format = new Intl.NumberFormat(section.dataset['locale'], { useGrouping: 'always' });
+    const format = new Intl.NumberFormat(localeOf(section), { useGrouping: 'always' });
     const figures = [...section.querySelectorAll<HTMLElement>('[data-count-to]')].flatMap(
       (element): Figure[] => {
         const target = Number(element.dataset['countTo']);

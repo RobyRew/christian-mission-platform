@@ -123,7 +123,7 @@ test.describe('an address without a page', () => {
       'About',
       'Resources',
       'Get involved',
-      'Rules & preparation',
+      'Rules & packing',
       'Contact',
       'Privacy',
       'Terms',
@@ -131,14 +131,7 @@ test.describe('an address without a page', () => {
     await bar.getByRole('button', { name: 'Menu' }).click();
     await expect(
       page.getByRole('dialog', { name: 'Menu' }).getByRole('navigation').getByRole('link'),
-    ).toHaveText([
-      'Mission',
-      'About',
-      'Resources',
-      'Get involved',
-      'Rules & preparation',
-      'Contact',
-    ]);
+    ).toHaveText(['Mission', 'About', 'Resources', 'Get involved', 'Rules & packing', 'Contact']);
     await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Close' }).click();
     await expect(footer.getByRole('list', { name: 'Language' }).getByRole('link')).toHaveText([
       'English',
@@ -159,7 +152,7 @@ test.describe('an address without a page', () => {
       'About',
       'Resources',
       'Get involved',
-      'Rules & preparation',
+      'Rules & packing',
       'Contact',
     ]);
     await expect(
@@ -239,7 +232,7 @@ test.describe('the frame on a phone', () => {
       'About',
       'Resources',
       'Get involved',
-      'Rules & preparation',
+      'Rules & packing',
       'Contact',
     ]);
     await expect(
@@ -702,7 +695,7 @@ test.describe('the frame on a wide screen', () => {
       'About',
       'Resources',
       'Get involved',
-      'Rules & preparation',
+      'Rules & packing',
       'Contact',
       'Privacy',
       'Terms',

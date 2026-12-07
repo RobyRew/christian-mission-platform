@@ -11,7 +11,8 @@
     "test/**/*",
     "astro.config.ts",
     "vite.server.config.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "vitest.integration.config.ts"
   ],
   "exclude": ["dist"]
 }

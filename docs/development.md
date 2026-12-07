@@ -69,7 +69,11 @@ an example.
 `app`'s rendering tests are the project `app` (`apps/app/vitest.config.ts`, the same settings): the files
 `apps/app/test/**/*.render.test.ts`, which draw its pages, the guardian's page among them; alone,
 `npx vitest run --project app`. `apps/app/test/guardian.integration.test.ts` runs `app`'s built server,
-so `npm run build -w @platform/app` comes before `npm run test:integration`.
+so `npm run build -w @platform/app -w @platform/web` comes before `npm run test:integration` (the public
+site's redirects are tested the same way). The site's rendering tests that read a database
+(`apps/web/test/*.render.integration.test.ts`) are the project `web-integration` of
+`vitest.integration.config.ts` (`apps/web/vitest.integration.config.ts`); alone,
+`npx vitest run --config vitest.integration.config.ts --project web-integration`.
 
 ## Browser tests
 
@@ -1362,6 +1366,165 @@ The home page (`/`) is drawn by the workspace `packages/home` around the feature
   copies the source may list); layout shift, largest contentful paint and interaction to next paint are
   measured in CI's Chromium.
 
+## Translations
+
+The words of the code are the message files `packages/i18n/src/messages/{en,ro,es}.ts`: English defines the
+keys, and Romanian and Spanish are complete when part 1 of [slices/P1-15.md](slices/P1-15.md) is built
+(decisions 2 and 3). A new key is added in the three files in the same change; the type checker refuses a
+key missing from `ro` or `es`.
+
+- **What a test holds** (`packages/i18n/test/messages.test.ts`): the same keys in the three files; no text
+  empty or padded with spaces; the same holes (`{name}`) in each language; every base with a `.one` key has
+  `.few` and `.other` in each language; button labels of at most 18 characters and the home page's words
+  within their lengths (`test/home-words.test.ts`: headlines 40, sentences 120, no year and no price).
+- **The equal-to-English list.** A Romanian or Spanish text equal to its English text fails the test unless
+  its key is in `SAME_AS_ENGLISH` of `messages.test.ts`, an object of language to key to reason: the entry
+  says why the word is the same in that language (`nav.contact` in Romanian, a network's own name in the
+  footer). The keys equal to English are exactly the keys of the list, and every reason is a sentence.
+- **The ledger of second readings** (`packages/i18n/reviewed.json`). For each source and key, the first 16
+  hexadecimal characters of the SHA-256 of the text in NFC, as a second reader read it. The sources are
+  `messages.ro`, `messages.es`, `providerEmails.ro` and `providerEmails.es` (the subject, the sentence above
+  the code and the note under it of each code email of `apps/idp-provision/src/email-templates.ts`, keyed
+  `<language tag>.<usage type>.subject|lead|note`, as `ro-RO.SignIn.lead`). `signIn.ro`, the provider's
+  Romanian phrases, joins them with the file that holds those phrases (decision 14). A text with no digest,
+  or with the digest of another text, is unread: a changed text is unread again by construction.
+  `packages/i18n/test/review.test.ts` fails for every unread text and names its source and key, never the
+  text. The functions are `@platform/i18n/review` (`digestOf`, `unread`); the script is
+  `packages/i18n/scripts/review.ts`.
+- **`npm run i18n:unread`** writes one line per unread text, `<source> <key>`, then a count, and exits 1
+  when any text is unread, 2 when the ledger cannot be read.
+- **`npm run i18n:review -- <source> <key>…`** records the current digests of the named keys of one source;
+  `--all` in place of the keys records every key of the source. A key the source does not have is refused
+  and nothing is recorded. A recording holds `packages/i18n/reviewed.json.lock` while it reads and writes;
+  a lock left by a reader that stopped is removed by hand.
+- **Who records.** The build writes the Romanian and Spanish from the English; a reader who did not write
+  them reads each text against the English and records the keys read. Never record a text that was not
+  read. The owner reads the pages in both languages before launch; a correction of his is a new text, read
+  and recorded again. Romanian addresses the reader as _tu_ and Spanish as _tú_.
+- **Dates, numbers and money** follow the locale (I18N-03): `packages/i18n/test/sources.test.ts` reads every
+  source under `apps/*/src` and `packages/*/src`, tests left out, and refuses `toLocaleString`,
+  `toLocaleDateString` or `toLocaleTimeString` without a locale, an `Intl` formatter without its first
+  argument, and an `Intl.DateTimeFormat` whose options name no `timeZone` (a spread of options counts when a
+  comment beside it says it carries the time zone). Money is written by `Intl.NumberFormat` with
+  `style: 'currency'`, never with a sign written by hand. Its planted lines are
+  `packages/i18n/test/fixtures/locale-forms.txt`.
+- **No word outside the messages.** `apps/web/test/marked.render.integration.test.ts` draws each public
+  page in Romanian against the seeded database with every message replaced by a marked text, and fails on
+  a text node that is neither marked, nor a row's content, the organisation's name, a language's own name
+  or a value written by `Intl` (the project `web-integration`, see
+  [Gates on the development machine](#gates-on-the-development-machine)).
+
+The content's translations (pages, seasons, resources, routes, questions) are checked by the content tool's
+`check` and `report`, below.
+
+## Content load
+
+`apps/content-load` (`@platform/content-load`) brings the organisation's material into a deployment from a
+bundle the owner supplies ([slices/P1-15.md](slices/P1-15.md), decisions 4 to 11;
+[content-bundle.md](content-bundle.md) describes the bundle for the owner). It is built and started as the
+provisioning script is: `npm run build --workspace @platform/content-load` bundles it into
+`apps/content-load/dist/main.js`, then
+
+```sh
+node apps/content-load check <dir> [--languages en,ro,es]
+node apps/content-load load <dir> --as <person id> [--dry-run]
+node apps/content-load report --as <person id> [--languages en,ro,es]
+```
+
+- **What each module does** (`apps/content-load/src`): `bundle.ts` reads the folder (regular files only,
+  directly in it, never through a link) and `bundle.json` against `bundleSchema`, strict at every level, and
+  gives each item's digest for the ledger; `check.ts` reads each item through the input schemas of the
+  package that owns its table (`SeasonInput`, `resourceInput`, `seasonsInput`, `linkInput`, `parseBlocks`
+  in publish mode with placeholder ids for the pictures, `missingTranslations`, the question definition,
+  `redirectSource` and `isRedirectTarget`), restates the few rules those packages do not export (a region,
+  a cost, a state's words, a contact route), resolves references within the bundle and sniffs each file;
+  `finding.ts` the one line of a finding; `settings.ts` the settings; `main.ts` the commands and the exit
+  codes. `load.ts`, `ledger.ts` and `report.ts` carry `load`, the ledger and `report`.
+- **No value of a bundle in a line.** A finding names the section, the item's key, the field (field names,
+  indices and block keys), the locale and a code; `formatFinding` writes `?` for any part out of that form.
+  Standard output holds the findings only; a fault of the command line, the settings or the run is one line
+  on standard error with names and codes, never a message that might quote a value.
+- **Writes go through the stores** of the slices that own the tables, connected as `app_rw` under the
+  context of the person of `--as`, never as the superuser: `saveRegion`, `createSeason`, `updateSeason`,
+  `setCost`, `setWords`, `setHeroAsset`, `changeState` (draft to archived), the page drafts and
+  `publishPage`, the resources' store and publishing, `saveRoute`, the questions' drafts and publication,
+  and `acceptUpload` for every file. The person must hold, for the organisation, `seasons.manage`,
+  `content.manage` and `inbox.manage` (held plainly) as the bundle's sections need; otherwise nothing is
+  written. The tool adds one audit entry of its own per run, `content.load`.
+- **The ledger** is the table `content_load` (`0025_content_load.sql`, class C1): for each item
+  (`<section>:<key>`) the row it made and the SHA-256 of the item with its fields sorted together with the
+  digests of its files' bytes. A second run leaves an unchanged item alone, writes a changed one again
+  through the same functions, reports an item no longer in the bundle as `absent`, and deletes nothing.
+- **Pictures** are uploaded into the private store and wait for the worker's variants
+  (`CONTENT_LOAD_WAIT_SECONDS`, 60 to 7200, 900 by default, polled every 5 seconds) before the pages that show
+  them are published; a picture that ends `failed` leaves its page or hero unset and the run ends with 1.
+  The tests call `processPending` themselves through `load`'s `process` option.
+- **Settings**, read through `@platform/core/settings` and named in a refusal, never shown: `check` reads
+  none; `load` reads `DATABASE_APP_URL`, `FILES_PRIVATE_DIR`, `FILES_PUBLIC_DIR` and
+  `CONTENT_LOAD_WAIT_SECONDS`; `report` reads `DATABASE_APP_URL`.
+- **Exit codes**, as the provisioning script's: 0 done (a `same` warning leaves a run done), 1 something
+  refused or missing, 2 the command line, the settings or the bundle cannot be used.
+- **Tests.** `apps/content-load/test/support/bundle.ts` writes the invented bundle into a temporary
+  directory with pictures and PDFs generated at test time; its words are `test/fixtures/bundle.json`, with
+  Romanian and Spanish left out in a known set of fields, and `test/fixtures/bundle-complete.json`, complete.
+  `bundle.test.ts` and `check.test.ts` run with `npm run test:unit`; `load.integration.test.ts` and
+  `report.integration.test.ts` load into databases of their own (`migratedDatabase`) as the seeded System
+  Admin. No file of the organisation enters a fixture.
+- **On a development machine**, after `npm run db:setup`, `check` runs on any bundle folder, and `report`
+  reads the local database with the addresses of `.env`:
+
+  ```sh
+  node --env-file=.env apps/content-load report --as 5eed0001-0000-4000-8000-000000000001
+  ```
+
+  The id is Ana Example's, a System Admin of the seed; the seed's intended gaps in Romanian and Spanish are
+  listed and the command exits 1. `load` needs the two file stores as well, and a worker running on the
+  same private store and database for the pictures to be processed within the wait.
+
+- **The organisation's bundle** is checked on the owner's machine and loaded on production as a step of
+  P1-17's runbook, on his word; it is never loaded on staging unless he says so, and neither it nor any
+  output of a run on it enters the repository (`private/work/` or the server).
+
+## Redirects
+
+The addresses of the old site that still receive visits answer with a permanent redirect to the page that
+replaces them ([slices/P1-15.md](slices/P1-15.md), decisions 12, 13 and 21).
+
+- **The map is instance data**, the table `redirect` (`0025_content_load.sql`, class C1, no row security):
+  `source`, the old address reduced, and `target`, a path of the site. `web_ro` reads the view
+  `redirect_public` and not the table; the content tool writes it from the bundle's `redirects`. No address
+  of an organisation is in the code.
+- **One rule for an old address**, `redirectSource` of `@platform/core/redirects`, used by the tool and by
+  the site: the path percent-decoded as UTF-8, in NFC, in lower case, without its trailing slash (`/` stays
+  `/`), at most 500 code points; for the path `/` only, one query parameter `p` or `page_id` with digits
+  (`/?page_id=12`), every other parameter ignored. `isRedirectTarget` takes a path of lower-case letters,
+  digits, `/` and `-`, never `//`, with an optional query naming only `lang`, `season` and `kind`, each once.
+  The table's checks hold the same forms.
+- **The middleware step** `redirects` (`apps/web/src/middleware.ts`) runs after `origin` and before
+  `language`, for `GET` and `HEAD`, only when the router found no route (the not-found page's pattern) or
+  the route is `/` with `p` or `page_id` in the query. A page of the site is never redirected, whatever the
+  map holds. A hit answers 301 with `Location: <WEB_ORIGIN><target>` and
+  `Cache-Control: public, max-age=86400`, no body, no cookie and no `Content-Language`; a target that fails
+  `isRedirectTarget`, or whose path is neither `/` nor a page of `PAGE_PATHS`, is passed over and the
+  address is answered as unknown. A request whose target P-162 refuses (an address not in normal form) is
+  answered 400 before this step.
+- **The map in the process** (`apps/web/src/redirects.ts`): the view read whole on the pool the page and
+  season readers share, kept 300 seconds (`REDIRECT_MAP_SECONDS`), one read at a time. A failed read is
+  logged as `redirect read failed` with the error's name and code, never the driver's message, and the
+  request goes on as a miss. Without `DATABASE_WEB_URL` the map is empty and nothing is read.
+- **A language in an old path** stays out of the new one (D-08): an old Romanian address leads to
+  `?lang=ro`, and the answer of the target page sets the language cookie, as the language switch does.
+- **The seed** writes five invented entries: `/old-about-us` to `/about`, `/ro/despre-noi` to
+  `/about?lang=ro`, `/?page_id=12` and `/2019-mission-trip` to `/mission`, and `/gone` to `/no-such-page`,
+  whose target is no page, so the step's refusal has a row.
+- **Tests.** `packages/core/src/redirects.test.ts` (the two rules), `apps/web/test/redirects.integration.test.ts`
+  (the built site over HTTP against seeded databases: run `npm run build -w @platform/web` first) and
+  `tests/e2e/specs/redirects.spec.ts` (the browser following a redirect). The sitemap lists no source of
+  the map.
+- **The list of an organisation's old addresses** is made from the old site's public answers and the
+  owner's word on which addresses are visited, and kept under `private/work/`, never in the repository; its
+  entries reach the database as the bundle's `redirects`.
+
 ## Services and their images
 
 Each service is started with `node .` from its directory: `main` in its `package.json` names the built entry.
@@ -1407,11 +1570,15 @@ node tools/compose/check.ts compose.json infra/compose/server.yml .github/workfl
 ```
 
 The check takes three arguments: the rendered file, the compose file as written (for names written in it),
-and the workflow that gives CI's PostgreSQL image. It fails on a health check, a published port, a missing
+and the workflow that gives CI's PostgreSQL image. Two more may follow, the module of web's settings and the
+example environment; without them it reads `apps/web/src/settings.ts` and `infra/compose/server.env.example`.
+It fails on a health check, a published port, a missing
 memory limit, a lasting service without `restart: unless-stopped`, a platform image without a read-only root,
 `cap_drop: [ALL]` or an init process, `db` on another network than `internal`, lasting limits above 800 MiB
 in all, a `db` image other than CI's, a router rule with a path that `packages/core/src/identity.ts` does not
-name, and a dotted name written in the file that is not a variable, a label key or an image reference. Each
+name, a dotted name written in the file that is not a variable, a label key or an image reference, and a
+setting web's settings read that web's environment does not pass, or whose variable the example environment
+does not list (`web_setting`: a setting left out would reach web unset and a deployment's value be ignored). Each
 fault is one line, its code and where, never a value. Exit 0 with no fault, 1 with faults, 2 on a usage error
 or a file that cannot be read. Its unit tests, `tools/compose/check.test.ts`, run with `npm run test:unit`
 over planted inputs.
@@ -1471,6 +1638,16 @@ environment and never enter the repository.
 The public site's donate action needs `DONATE_PAYPAL_BUTTON_ID`: the id of the organisation's hosted donate
 button at PayPal, 8 to 20 capital letters and digits. Anything else stops the service with the setting's
 name and never its value; absent or empty, the site shows no donate action.
+
+The footer's social links are `SOCIAL_INSTAGRAM_URL` and `SOCIAL_FACEBOOK_URL` of `web`
+([slices/P1-15.md](slices/P1-15.md), decision 16; `apps/web/src/settings.ts`): the addresses of the
+organisation's pages on the two networks, each optional. A value is an `https:` address on the network's own
+host (`instagram.com` or `www.instagram.com`, `facebook.com` or `www.facebook.com`), on the default port,
+with no user name or password, no query and no fragment, and no space, control character or backslash, for
+example `https://www.instagram.com/example/`; it is kept in the form the URL parser writes it. Anything else
+stops the service with the setting's name and never its value. Set, the footer shows a group named
+`footer.social` with a text link named after the network (`footer.instagram`, `footer.facebook`), opened in
+the same window, with no image, script or embed of the network; absent or empty, nothing of it.
 
 The proxies whose `X-Forwarded-For` names the visitor are `WEB_TRUSTED_PROXIES` for `web` and
 `APP_TRUSTED_PROXIES` for `app` (its sign-in limit and the limit of the guardian's page): exact addresses

@@ -84,6 +84,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   application_sensitive_answer: 'C3',
   // Sessions: a blob sealed under the session secret and two keyed digests; nothing opens without it.
   app_session: 'C1',
+  // The map of the old site's addresses, and the content tool's ledger of what it loaded: no person's data.
+  redirect: 'C1',
+  content_load: 'C1',
 };
 
 /**

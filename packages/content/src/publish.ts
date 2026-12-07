@@ -67,6 +67,38 @@ export async function lockPublicUseShared(client: MediaClient): Promise<void> {
   ]);
 }
 
+/**
+ * The settings of a context (migrations/0002_context.sql), as `withContext` of `@platform/db` writes them:
+ * the person's, then every other one, each empty. This package imports nothing of `@platform/db` (see
+ * store.ts), so the names are listed here.
+ */
+const OTHER_SETTINGS = [
+  'platform.system',
+  'platform.purpose',
+  'platform.permissions',
+  'platform.regions',
+  'platform.seasons',
+  'platform.teams',
+  'platform.reason',
+  'platform.conditions',
+] as const;
+
+const ACT_AS_PERSON = `select set_config('platform.at', now()::text, true),
+  set_config('platform.person', $1::uuid::text, true),
+  ${OTHER_SETTINGS.map((name) => `set_config('${name}', '', true)`).join(',\n  ')}`;
+
+/**
+ * Writes into the transaction under way on `client` the context of the person who publishes, holding no
+ * permission: the audit entry `record` writes through `recordChange` takes its actor from the context
+ * (0003_records.sql), so it names that person for every caller of `publishPage` (docs/slices/P1-15.md,
+ * ruling 20). Without one the entry has no actor and the table refuses it. Every setting is written, the
+ * others empty, so that nothing set on the connection for its whole session is read with the person. No
+ * statement of the mark reads a table under row security.
+ */
+async function actAsPerson(client: MediaClient, personId: string): Promise<void> {
+  await client.query(ACT_AS_PERSON, [personId]);
+}
+
 /** Turns the media package's refusal of a connection inside a transaction into this package's. */
 async function asContentError<T>(work: () => Promise<T>): Promise<T> {
   try {
@@ -131,10 +163,10 @@ async function readDraft(
 }
 
 /**
- * Step 3, in one transaction: the lock of the page key, the mark lock shared, the draft locked and compared
- * with what step 1 read, each picture still public (one withdrawn in between is `not_ready`, and a later
- * call publishes it again), the draft marked published, the candidates of the withdrawal read, then
- * `record`.
+ * Step 3, in one transaction acting for the person who publishes: the lock of the page key, the mark lock
+ * shared, the draft locked and compared with what step 1 read, each picture still public (one withdrawn in
+ * between is `not_ready`, and a later call publishes it again), the draft marked published, the candidates
+ * of the withdrawal read, then `record`.
  *
  * The pictures are read `for share`, in the order of their ids (ruling 16): a withdrawal under way by
  * `withdrawAsset` alone, which takes no lock of the pages, holds the row, so the mark waits for it to end
@@ -155,6 +187,7 @@ async function markPublished(options: {
 }): Promise<{ revision: Revision; candidates: string[] }> {
   const { client, key, draft, blocks, ids, personId, record } = options;
   return inTransaction(client, '', async () => {
+    await actAsPerson(client, personId);
     await client.query(PAGE_LOCK, [key]);
     await lockPublicUseShared(client);
 
@@ -269,7 +302,9 @@ async function withdrawUnused(options: {
  *    library no longer takes (`invalid`, each named), its blocks in `publish` mode (`invalid`), every
  *    picture an image that is `ready` (`not_ready`, the block and field named);
  * 2. `publishAsset` for each picture not public;
- * 3. one transaction that marks the draft published and calls `record` when given;
+ * 3. one transaction that acts for the person `personId` (a context of that person, with no permission),
+ *    marks the draft published and calls `record` when given, so that the audit entry `record` writes names
+ *    the person;
  * 4. `withdrawAsset` for each public picture named by a published revision of the page that is not the
  *    new one, that the current revision of no page uses.
  *

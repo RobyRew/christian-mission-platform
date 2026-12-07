@@ -42,6 +42,7 @@ const COUNTS = {
   resource_season: 4,
   resource_item: 6,
   contact_route: 1,
+  redirect: 5,
   form_definition: 1,
   application: 2,
   consent: 4,
@@ -65,6 +66,7 @@ const NONE = {
   resource_season: 0,
   resource_item: 0,
   contact_route: 0,
+  redirect: 0,
   form_definition: 0,
   application: 0,
   consent: 0,
@@ -115,6 +117,7 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from resource_item) as resource_item,
               -- The two built-in routes are the migration's, in every database.
               (select count(*) from contact_route where not built_in) as contact_route,
+              (select count(*) from redirect) as redirect,
               (select count(*) from form_definition) as form_definition,
               (select count(*) from application) as application,
               (select count(*) from consent) as consent,
@@ -139,6 +142,7 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       resource_season: Number(row?.resource_season),
       resource_item: Number(row?.resource_item),
       contact_route: Number(row?.contact_route),
+      redirect: Number(row?.redirect),
       form_definition: Number(row?.form_definition),
       application: Number(row?.application),
       consent: Number(row?.consent),
@@ -209,6 +213,7 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'resource_season',
       'resource_item',
       'contact_route',
+      'redirect',
       'form_definition',
       'application',
       'consent',
@@ -884,6 +889,48 @@ describe('rows of the tables of resources and routes the seed did not write', ()
     },
     LONG_TIMEOUT,
   );
+
+  test(
+    'stop it on an old address of someone else, before anything is written, without the address in the message',
+    async () => {
+      await marked('development', async (database) => {
+        await on(database.urls.admin, (client) =>
+          client.query(
+            `insert into redirect (source, target) values ('/someone-elses-page', '/about')`,
+          ),
+        );
+
+        const error = await failureOf(seed({ adminUrl: database.urls.admin }));
+
+        expect(error).toBeInstanceOf(SeedError);
+        expect(error).toMatchObject({ code: 'foreign-rows', table: 'redirect' });
+        expect((error as SeedError).message).not.toContain('someone-elses-page');
+        expect(await counts(database)).toEqual({ ...NONE, redirect: 1 });
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    "stop it on a row of the content tool's ledger, before anything is written",
+    async () => {
+      await marked('development', async (database) => {
+        await on(database.urls.admin, (client) =>
+          client.query(
+            `insert into content_load (item, entity, entity_id, digest)
+             values ('redirects:someone-elses', 'redirect', '/someone-elses-page', repeat('a', 64))`,
+          ),
+        );
+
+        const error = await failureOf(seed({ adminUrl: database.urls.admin }));
+
+        expect(error).toBeInstanceOf(SeedError);
+        expect(error).toMatchObject({ code: 'foreign-rows', table: 'content_load' });
+        expect(await counts(database)).toEqual(NONE);
+      });
+    },
+    LONG_TIMEOUT,
+  );
 });
 
 describe('the route of the contact form the seed adds', () => {
@@ -1006,6 +1053,7 @@ describe('a seed that fails', () => {
           resourceSeasons: [],
           resourceItems: [],
           contactRoutes: [],
+          redirects: [],
           applicantRoles: [],
           formDefinitions: [],
           applications: [],
@@ -1060,6 +1108,7 @@ describe('a seed that fails', () => {
           resourceSeasons: [],
           resourceItems: [],
           contactRoutes: [],
+          redirects: [],
           applicantRoles: [],
           formDefinitions: [],
           applications: [],

@@ -34,6 +34,8 @@ import {
   heroAltSchema,
   isCurrency,
   REGION_KEY,
+  regionInput,
+  type RegionInput,
   SeasonInput,
   type SeasonValues,
   sentenceSchema,
@@ -576,6 +578,76 @@ function refuseRegionKey(region: unknown): asserts region is string {
   if (typeof region !== 'string' || (!REGION_KEY.test(region) && idOf(region) === null)) {
     throw new SeasonError('invalid', { fields: ['region'] });
   }
+}
+
+/**
+ * Writes a region by its key (docs/slices/P1-15.md, decision 7): inserts it, or sets the name and position
+ * of the region that has the key, then moves each named country to it; a country it does not name stays in
+ * its region. The input is checked before anything is written (`invalid` names `key`, `name`, `position` or
+ * `countries`, an unknown or repeated country code among them). The region row is always written, even
+ * when nothing changes, so that `region_guard` of migration 0025 refuses a context that does not hold
+ * seasons.manage for the organisation (`not_allowed`). Records one change naming the fields that changed,
+ * `countries` when a named country was in no region or another. Returns the region as `listRegions` gives
+ * it.
+ */
+export async function saveRegion(client: Queryable, input: RegionInput): Promise<Region> {
+  const parsed = regionInput.safeParse(input);
+  if (!parsed.success) throw new SeasonError('invalid', { fields: fieldsOf(parsed.error, {}) });
+  const { key, name, position, countries } = parsed.data;
+
+  // `for update` keeps the region as read until the write below, so that the fields recorded are the
+  // ones this write changes.
+  const [before] = rowsOf<{ name: Translated; position: number }>(
+    await client.query(`select name, position from region where key = $1 for update`, [key]),
+  );
+  const [row] = rowsOf<{ id: string }>(
+    await refused(() =>
+      client.query(
+        `insert into region (key, name, position) values ($1, $2::jsonb, $3)
+         on conflict (key) do update set name = excluded.name, position = excluded.position
+         returning id`,
+        [key, JSON.stringify(name), position],
+      ),
+    ),
+  );
+  if (row === undefined) throw new SeasonError('not_found');
+
+  const [moving] = rowsOf<{ count: number }>(
+    await client.query(
+      `select count(*)::int as count
+         from unnest($1::text[]) as named (country)
+         left join country_region cr on cr.country = named.country
+        where cr.region_id is distinct from $2::uuid`,
+      [countries, row.id],
+    ),
+  );
+  if (countries.length > 0) {
+    await refused(() =>
+      client.query(
+        `insert into country_region (country, region_id)
+         select country, $2::uuid from unnest($1::text[]) as named (country)
+         on conflict (country) do update set region_id = excluded.region_id
+           where country_region.region_id is distinct from excluded.region_id`,
+        [countries, row.id],
+      ),
+    );
+  }
+
+  const fields: string[] = [];
+  if (before === undefined) fields.push('key');
+  if (!sameTranslated(before?.name ?? null, name)) fields.push('name');
+  if (before?.position !== position) fields.push('position');
+  if ((moving?.count ?? 0) > 0) fields.push('countries');
+  await recordChange(client, {
+    action: 'region.save',
+    entity: 'region',
+    entityId: row.id,
+    fields,
+  });
+
+  const region = (await listRegions(client)).find((candidate) => candidate.id === row.id);
+  if (region === undefined) throw new SeasonError('not_found');
+  return region;
 }
 
 /** The costs of a season by region, in the regions' order. */

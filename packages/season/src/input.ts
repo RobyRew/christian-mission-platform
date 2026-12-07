@@ -7,6 +7,7 @@
 import { ALT_MAX } from '@platform/content/limits';
 import { isCalendarDate, translatedSchema } from '@platform/forms/definition';
 import { charCount, normaliseText } from '@platform/forms/text';
+import { isCountry } from '@platform/i18n/countries';
 import { z } from 'zod';
 
 /** A slug as `0004_base_tables.sql` checks it: lower-case words of letters and digits joined by `-`. */
@@ -166,6 +167,39 @@ export const sentenceSchema = translatedSchema(SENTENCE_MAX, false).nullable();
 
 /** The alternative text of the hero, as a P1-04 picture's; `null` is a decorative picture (decision 16). */
 export const heroAltSchema = translatedSchema(ALT_MAX, false).nullable();
+
+/** The most characters of a region's name, as `0016_season.sql` checks it. */
+const REGION_NAME_MAX = 60;
+/** The highest position a region may take in the list. */
+const REGION_POSITION_MAX = 999;
+/** The most countries one save may move to a region. */
+const REGION_COUNTRIES_MAX = 60;
+
+/**
+ * A region as `saveRegion` writes it (docs/slices/P1-15.md, decision 7): its key, its name, its place in
+ * the list, and the countries to move to it, each an ISO 3166-1 alpha-2 code as `isCountry` takes it, each
+ * once. A refusal names `key`, `name`, `position` or `countries`.
+ */
+export const regionInput = z.object({
+  key: z.string().refine((value) => REGION_KEY.test(value), { error: 'format' }),
+  name: translatedSchema(REGION_NAME_MAX, false),
+  position: z.number().int().min(0).max(REGION_POSITION_MAX),
+  countries: z
+    .array(z.string().refine(isCountry, { error: 'unknown' }))
+    .max(REGION_COUNTRIES_MAX)
+    .superRefine((countries, ctx) => {
+      const seen = new Set<string>();
+      countries.forEach((country, index) => {
+        if (seen.has(country)) ctx.addIssue({ code: 'custom', path: [index], message: 'repeated' });
+        seen.add(country);
+      });
+    }),
+});
+
+/** What a caller gives `saveRegion`. */
+export type RegionInput = z.input<typeof regionInput>;
+/** The same, checked and normalised. */
+export type RegionValues = z.output<typeof regionInput>;
 
 /** The column each field of `SeasonInput` is stored in: the name a refusal gives. */
 export const COLUMN_OF: Readonly<Record<keyof SeasonValues, string>> = {

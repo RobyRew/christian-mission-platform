@@ -433,7 +433,7 @@ test.describe('the page in each state of the featured season', { tag: HOME_TAG }
       expect(after.some((section) => section.includes('Get ready'))).toBe(prepare);
       const cards = page.locator('main section#prepare').getByRole('link');
       if (prepare) {
-        await expect(cards).toHaveText([/^Resources/, /^Rules & preparation/]);
+        await expect(cards).toHaveText([/^Resources/, /^Rules & packing/]);
         expect(
           await cards.evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
         ).toEqual(['/resources', '/rules']);

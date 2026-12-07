@@ -81,8 +81,8 @@ const WORDING: Record<TemplateLanguage, Record<TemplateType, Wording>> = {
   },
   es: {
     SignIn: {
-      subject: 'Tu código de acceso para {organisation}',
-      lead: 'Tu código de acceso es:',
+      subject: 'Tu código de inicio de sesión para {organisation}',
+      lead: 'Tu código de inicio de sesión es:',
     },
     Register: {
       subject: 'Confirma tu correo para {organisation}',

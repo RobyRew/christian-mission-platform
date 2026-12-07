@@ -59,7 +59,7 @@ test.describe.configure({ mode: 'default' });
 const NAMES: Record<ContentPageKey, Record<Locale, string>> = {
   about: { en: 'About', ro: 'Despre noi', es: 'Quiénes somos' },
   mission: { en: 'Mission', ro: 'Misiunea', es: 'La misión' },
-  rules: { en: 'Rules & preparation', ro: 'Reguli și pregătire', es: 'Normas y preparación' },
+  rules: { en: 'Rules & packing', ro: 'Reguli și bagaj', es: 'Normas y equipaje' },
   'get-involved': { en: 'Get involved', ro: 'Implică-te', es: 'Participa' },
   privacy: { en: 'Privacy', ro: 'Confidențialitate', es: 'Privacidad' },
   terms: { en: 'Terms', ro: 'Termeni', es: 'Condiciones' },
@@ -748,16 +748,9 @@ test.describe('the six pages while the database cannot be reached', () => {
 /**
  * The site group in the navigation's order (src/navigation.ts), with the pages the site has: this slice's
  * four, Resources (P1-08) and Contact (P1-09). The bar holds the first four (after the review of part 1,
- * ruling 10); Rules & preparation and Contact are in the menu sheet and the footer.
+ * ruling 10); Rules & packing and Contact are in the menu sheet and the footer.
  */
-const SITE_PAGES = [
-  'Mission',
-  'About',
-  'Resources',
-  'Get involved',
-  'Rules & preparation',
-  'Contact',
-];
+const SITE_PAGES = ['Mission', 'About', 'Resources', 'Get involved', 'Rules & packing', 'Contact'];
 const BAR_PAGES = ['Mission', 'About', 'Resources', 'Get involved'];
 const LEGAL_PAGES = ['Privacy', 'Terms'];
 
@@ -786,9 +779,7 @@ test.describe('the navigation to the six pages', () => {
         page.getByRole('contentinfo').getByRole('link', { name: 'Terms', exact: true }),
       ).toHaveAttribute('href', '/terms');
       await expect(
-        page
-          .getByRole('contentinfo')
-          .getByRole('link', { name: 'Rules & preparation', exact: true }),
+        page.getByRole('contentinfo').getByRole('link', { name: 'Rules & packing', exact: true }),
       ).toHaveAttribute('href', '/rules');
     });
   });
@@ -809,9 +800,10 @@ test.describe('the navigation to the six pages', () => {
       'href',
       '/get-involved',
     );
-    await expect(
-      menu.getByRole('link', { name: 'Rules & preparation', exact: true }),
-    ).toHaveAttribute('href', '/rules');
+    await expect(menu.getByRole('link', { name: 'Rules & packing', exact: true })).toHaveAttribute(
+      'href',
+      '/rules',
+    );
   });
 
   test('the sitemap lists the six pages, each with its alternates', async ({ request }) => {

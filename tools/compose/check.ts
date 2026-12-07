@@ -1,16 +1,19 @@
 /**
  * Checks the platform's compose file (docs/slices/P0-07.md, the job `compose` of the ci.yml piece).
  *
- *   node tools/compose/check.ts <config.json> <compose file> <ci workflow>
+ *   node tools/compose/check.ts <config.json> <compose file> <ci workflow> [<web settings> <env example>]
  *
  * `config.json` is the output of `docker compose config --format json` on `infra/compose/server.yml` with
  * the example environment; the compose file is read as written, for names written in it; the workflow
- * gives the PostgreSQL image of CI. Exit 0 with no fault, 1 with faults (one line each: the code, a space,
- * where), 2 on a usage error or a file that cannot be read. A fault names a service, a label key or a
+ * gives the PostgreSQL image of CI. The module of web's settings and the example environment default to
+ * `apps/web/src/settings.ts` and `infra/compose/server.env.example` of this repository (ruling 28 of
+ * docs/slices/P1-15.md). Exit 0 with no fault, 1 with faults (one line each: the code, a space, where), 2
+ * on a usage error or a file that cannot be read. A fault names a service, a label key, a setting or a
  * line, never a value of the environment (P-185).
  */
 
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { IDENTITY_PATHS } from '../../packages/core/src/identity.ts';
 
@@ -25,7 +28,8 @@ export type FaultCode =
   | 'limit_sum'
   | 'db_image'
   | 'label_path'
-  | 'literal_name';
+  | 'literal_name'
+  | 'web_setting';
 
 export interface Fault {
   code: FaultCode;
@@ -392,6 +396,128 @@ export function checkSource(text: string): Fault[] {
   return faults;
 }
 
+/** A name of a setting or a variable as the environment holds it. */
+const VARIABLE_NAME = '[A-Za-z_][A-Za-z0-9_]*';
+
+/**
+ * The settings a module of web's settings reads, sorted: the keys of its schema, written in upper snake
+ * case at the start of a line (`WEB_ORIGIN: z.string()`), and the names it reads from the environment
+ * beside the schema (`env['FILES_PUBLIC_DIR']`). The reading is lexical and follows the form of
+ * `apps/web/src/settings.ts`: a key written after other text on its line is not read, and a comment's
+ * line starts with `//` or `*`, so it names none.
+ */
+export function settingsReadIn(source: string): string[] {
+  const names = new Set<string>();
+  for (const match of source.matchAll(/^[ \t]*([A-Z][A-Z0-9_]*)[ \t]*:/gm)) {
+    if (match[1] !== undefined) names.add(match[1]);
+  }
+  for (const match of source.matchAll(/\benv\[\s*(['"])([A-Z][A-Z0-9_]*)\1\s*\]/g)) {
+    if (match[2] !== undefined) names.add(match[2]);
+  }
+  return [...names].sort();
+}
+
+/** The variables a value of the compose file reads: `${NAME...}`, nested ones included, and `$NAME`. */
+function variablesIn(value: string): string[] {
+  const names: string[] = [];
+  for (const match of value.matchAll(new RegExp(`(?<!\\$)\\$\\{?(${VARIABLE_NAME})`, 'g'))) {
+    if (match[1] !== undefined) names.push(match[1]);
+  }
+  return names;
+}
+
+/**
+ * The environment of the service `web` as written in the compose file: each name passed, with the
+ * variables its value reads. Both block forms are read: the map (`NAME: value`, `NAME:`) and the list
+ * (`- NAME=value`, `- NAME`, quoted or not). A name without a value is passed from the environment of
+ * the deployment, so it reads the variable of its own name. An inline form (`environment: [...]` or
+ * `{...}`) is not read, and passes nothing.
+ */
+function webEnvironment(composeText: string): Map<string, string[]> {
+  const passed = new Map<string, string[]>();
+  let top = '';
+  let serviceIndent: number | undefined;
+  let service = '';
+  let environmentIndent: number | undefined;
+  for (const raw of composeText.split('\n')) {
+    const line = withoutComment(raw);
+    if (line.trim() === '') continue;
+    const indent = indentOf(line);
+    const key = /^\s*([A-Za-z0-9_.-]+):(?:\s|$)/.exec(line)?.[1];
+
+    if (environmentIndent !== undefined && indent > environmentIndent) {
+      const item = line.trim();
+      const listed = new RegExp(`^-\\s*(["']?)(${VARIABLE_NAME})(?:=(.*?))?\\1\\s*$`).exec(item);
+      const mapped = new RegExp(`^(["']?)(${VARIABLE_NAME})\\1:(?:\\s+(.*))?$`).exec(item);
+      const name = listed?.[2] ?? mapped?.[2];
+      const value = listed === null ? mapped?.[3] : listed[3];
+      if (name !== undefined) {
+        const empty = value === undefined || value.trim() === '';
+        passed.set(name, empty ? [name] : variablesIn(value));
+      }
+      continue;
+    }
+    environmentIndent = undefined;
+
+    if (indent === 0 && key !== undefined) {
+      top = key;
+      serviceIndent = undefined;
+      service = '';
+    } else if (top === 'services' && key !== undefined) {
+      serviceIndent ??= indent;
+      if (indent === serviceIndent) service = key;
+      else if (service === 'web' && key === 'environment' && /:\s*$/.test(line)) {
+        environmentIndent = indent;
+      }
+    }
+  }
+  return passed;
+}
+
+/** The variables an environment file lists, each on a line of its own as `NAME=` (a comment lists none). */
+function listedIn(envExample: string): Set<string> {
+  const names = new Set<string>();
+  for (const line of envExample.split('\n')) {
+    const name = new RegExp(`^\\s*(?:export\\s+)?(${VARIABLE_NAME})=`).exec(line)?.[1];
+    if (name !== undefined) names.add(name);
+  }
+  return names;
+}
+
+/**
+ * "every setting `web` reads is passed to it and listed in `server.env.example`" (ruling 28 of
+ * docs/slices/P1-15.md): a setting the module of web's settings reads that web's environment in the
+ * compose file does not pass is a fault named `web <setting>`; a variable such a setting's value reads
+ * that the example environment does not list is a fault named `server.env.example <variable>`. A setting
+ * passed as a fixed value (`FILES_PUBLIC_DIR`, the mount point) reads no variable, so nothing is listed
+ * for it. A setting left out reaches web as unset, which the schema takes as absent, so a deployment's
+ * value would be ignored without a word.
+ */
+export function checkWebSettings(
+  settingsSource: string,
+  composeText: string,
+  envExample: string,
+): Fault[] {
+  const passed = webEnvironment(composeText);
+  const listed = listedIn(envExample);
+  const faults: Fault[] = [];
+  const unlisted = new Set<string>();
+  for (const setting of settingsReadIn(settingsSource)) {
+    const variables = passed.get(setting);
+    if (variables === undefined) {
+      faults.push({ code: 'web_setting', where: `web ${setting}` });
+      continue;
+    }
+    for (const variable of variables) {
+      if (!listed.has(variable)) unlisted.add(variable);
+    }
+  }
+  for (const variable of [...unlisted].sort()) {
+    faults.push({ code: 'web_setting', where: `server.env.example ${variable}` });
+  }
+  return faults;
+}
+
 /**
  * The PostgreSQL image of CI's service: the value of every `image:` of the workflow that names
  * `postgres`. Both jobs name the same one; none, or two different ones, give null.
@@ -406,7 +532,13 @@ export function postgresImageOf(ciWorkflow: string): string | null {
   return images.size === 1 && only !== undefined ? only : null;
 }
 
-const USAGE = 'usage: node tools/compose/check.ts <config.json> <compose file> <ci workflow>\n';
+const USAGE =
+  'usage: node tools/compose/check.ts <config.json> <compose file> <ci workflow> [<web settings> <env example>]\n';
+
+/** The repository's root, from which the two default files are read. */
+const REPOSITORY = join(import.meta.dirname, '..', '..');
+const DEFAULT_WEB_SETTINGS = join(REPOSITORY, 'apps', 'web', 'src', 'settings.ts');
+const DEFAULT_ENV_EXAMPLE = join(REPOSITORY, 'infra', 'compose', 'server.env.example');
 
 async function readText(path: string): Promise<string | undefined> {
   try {
@@ -416,11 +548,17 @@ async function readText(path: string): Promise<string | undefined> {
   }
 }
 
-/** Runs the checks on the three files; returns the exit code. */
+/** Runs the checks on the five files; returns the exit code. */
 export async function main(argv: readonly string[]): Promise<number> {
-  const [configPath, composePath, workflowPath] = argv;
+  const [
+    configPath,
+    composePath,
+    workflowPath,
+    settingsPath = DEFAULT_WEB_SETTINGS,
+    examplePath = DEFAULT_ENV_EXAMPLE,
+  ] = argv;
   if (
-    argv.length !== 3 ||
+    (argv.length !== 3 && argv.length !== 5) ||
     configPath === undefined ||
     composePath === undefined ||
     workflowPath === undefined
@@ -428,18 +566,30 @@ export async function main(argv: readonly string[]): Promise<number> {
     process.stderr.write(USAGE);
     return 2;
   }
-  const [configText, composeText, workflowText] = await Promise.all([
+  const [configText, composeText, workflowText, settingsText, exampleText] = await Promise.all([
     readText(configPath),
     readText(composePath),
     readText(workflowPath),
+    readText(settingsPath),
+    readText(examplePath),
   ]);
-  if (configText === undefined || composeText === undefined || workflowText === undefined) {
+  if (
+    configText === undefined ||
+    composeText === undefined ||
+    workflowText === undefined ||
+    settingsText === undefined ||
+    exampleText === undefined
+  ) {
     const which =
       configText === undefined
         ? 'config'
         : composeText === undefined
           ? 'compose file'
-          : 'ci workflow';
+          : workflowText === undefined
+            ? 'ci workflow'
+            : settingsText === undefined
+              ? 'web settings'
+              : 'env example';
     process.stderr.write(`compose check: cannot read the ${which}\n`);
     return 2;
   }
@@ -456,7 +606,11 @@ export async function main(argv: readonly string[]): Promise<number> {
     return 2;
   }
   const facts: ComposeFacts = { ciPostgresImage, identityPaths: Object.values(IDENTITY_PATHS) };
-  const faults = [...checkConfig(config, facts), ...checkSource(composeText)];
+  const faults = [
+    ...checkConfig(config, facts),
+    ...checkSource(composeText),
+    ...checkWebSettings(settingsText, composeText, exampleText),
+  ];
   for (const fault of faults) process.stdout.write(`${fault.code} ${fault.where}\n`);
   return faults.length === 0 ? 0 : 1;
 }

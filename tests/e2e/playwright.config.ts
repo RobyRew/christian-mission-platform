@@ -139,8 +139,12 @@ export default defineConfig({
     // And as the one every test of the seeded database reads: the only instance with a database, made by
     // the home fixture before the first test, with a public file store of its own that holds the copies of
     // the fixture's pictures, and with the forms, whose bot check is the stand-in started below (see
-    // support/servers.ts). The first instance has neither, and shows that the form is not available.
+    // support/servers.ts). The first instance has neither, and shows that the form is not available. It
+    // also names the organisation's pages on the two networks, invented, which its footer links to
+    // (docs/slices/P1-15.md, decision 16; specs/redirects.spec.ts).
     web(WEB_HOME_ORIGIN, {
+      SOCIAL_INSTAGRAM_URL: 'https://www.instagram.com/example',
+      SOCIAL_FACEBOOK_URL: 'https://www.facebook.com/example',
       DATABASE_WEB_URL: homeDatabaseUrls().web,
       FILES_PUBLIC_DIR: HOME_PUBLIC_DIR,
       DONATE_PAYPAL_BUTTON_ID: DONATE_BUTTON_ID,

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { withClient } from '../../db/src/client.ts';
+import { recordChange } from '../../db/src/records.ts';
 import { migratedDatabase } from '../../db/test/support/database.ts';
 import type { MediaClient } from '../../media/src/assets.ts';
 import { processAsset } from '../../media/src/process.ts';
@@ -710,4 +711,98 @@ describe('an undo that cannot withdraw a picture made public for a mark that fai
   test('leaves the draft a draft', async () => {
     expect((await revisionRows(key)).at(-1)?.status).toBe('draft');
   });
+});
+
+// docs/slices/P1-15.md, ruling 20: the marking transaction acts for the person who publishes, so the audit
+// entry `record` writes through `recordChange` names that person, whoever calls `publishPage`.
+describe('the audit entry record writes in the marking transaction', () => {
+  interface AuditRow {
+    action: string;
+    entity: string;
+    entity_id: string | null;
+    actor_person: string | null;
+    actor_system: string | null;
+  }
+
+  async function auditAfter(id: number): Promise<AuditRow[]> {
+    return withClient(database.urls.admin, async (client) => {
+      const result = await client.query<AuditRow>(
+        `select action, entity, entity_id, actor_person, actor_system from audit_event
+          where id > $1 order by id`,
+        [id],
+      );
+      return result.rows;
+    });
+  }
+
+  async function lastAudit(): Promise<number> {
+    return withClient(database.urls.admin, async (client) => {
+      const result = await client.query<{ id: string | null }>(
+        'select max(id)::text as id from audit_event',
+      );
+      return Number(result.rows[0]?.id ?? 0);
+    });
+  }
+
+  function recordPublication(client: MediaClient, revision: Revision): Promise<void> {
+    return recordChange(client, {
+      action: 'page.publish',
+      entity: 'page_revision',
+      entityId: revision.id,
+      fields: ['status', 'published_at', 'published_by'],
+    });
+  }
+
+  test(
+    'names the person who publishes, and no system',
+    async () => {
+      const key: PageKey = 'rules';
+      const before = await lastAudit();
+      const draft = await draftOf(key, [richText(1, 'Example rules')]);
+      const result = await publish(key, draft.version, { record: recordPublication });
+      expect(await auditAfter(before)).toEqual([
+        {
+          action: 'page.publish',
+          entity: 'page_revision',
+          entity_id: result.revision.id,
+          actor_person: person,
+          actor_system: null,
+        },
+      ]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'names the person on a connection where a system context was set for the whole session',
+    async () => {
+      const key: PageKey = 'get-involved';
+      const before = await lastAudit();
+      const draft = await draftOf(key, [richText(2, 'Example steps')]);
+      const result = await withClient(database.urls.app, async (client) => {
+        // A value set for the session outlives every transaction; the mark writes every setting of a
+        // context, so none of it is read with the person.
+        await client.query(`select set_config('platform.system', 'digest', false)`);
+        await client.query(`select set_config('platform.permissions', 'content.manage', false)`);
+        return publishPage({
+          client,
+          stores,
+          key,
+          expected: draft.version,
+          personId: person,
+          record: recordPublication,
+        });
+      });
+      expect(await auditAfter(before)).toEqual([
+        {
+          action: 'page.publish',
+          entity: 'page_revision',
+          entity_id: result.revision.id,
+          actor_person: person,
+          actor_system: null,
+        },
+      ]);
+    },
+    LONG_TIMEOUT,
+  );
 });

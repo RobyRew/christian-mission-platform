@@ -26,6 +26,7 @@ import {
   applicationEvent,
   auditEvent,
   consent,
+  contentLoad,
   contactRoute,
   countryRegion,
   dataAccessEvent,
@@ -39,6 +40,7 @@ import {
   pageRevision,
   person,
   personContact,
+  redirect,
   region,
   resource,
   resourceItem,
@@ -74,6 +76,7 @@ export type SeedTable =
   | 'resource_season'
   | 'resource_item'
   | 'contact_route'
+  | 'redirect'
   | 'form_definition'
   | 'application'
   | 'consent'
@@ -82,13 +85,14 @@ export type SeedTable =
 
 /**
  * The tables the seed looks at before it writes: the ones it writes, the three tables of an application it
- * writes no row of, and the two record tables.
+ * writes no row of, the content tool's ledger, and the two record tables.
  */
 export type GuardedTable =
   | SeedTable
   | 'dependent'
   | 'document'
   | 'guardian_consent_request'
+  | 'content_load'
   | 'audit_event'
   | 'data_access_event';
 
@@ -174,6 +178,8 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     resource_item: [...new Set(data.resourceItems.map((row) => row.resourceId))],
     // A route has no id: it is named by its key.
     contact_route: data.contactRoutes.map((row) => row.key),
+    // A redirect has no id: it is named by its old address.
+    redirect: data.redirects.map((row) => row.source),
     form_definition: data.formDefinitions.map((row) => row.id),
     application: data.applications.map((row) => row.id),
     consent: data.consents.map((row) => row.id),
@@ -303,6 +309,9 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         contactRoute,
         and(notInArray(contactRoute.key, ids.contact_route), eq(contactRoute.builtIn, false)),
       ] as const,
+      ['redirect', redirect, notInArray(redirect.source, ids.redirect)] as const,
+      // The seed loads nothing through the content tool: any row of its ledger is someone else's load.
+      ['content_load', contentLoad, isNotNull(contentLoad.item)] as const,
     ];
     for (const [name, table, foreignRows] of checks) {
       const [row] = await db.select({ rows: count() }).from(table).where(foreignRows);
@@ -361,6 +370,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       resource_season: 0,
       resource_item: 0,
       contact_route: 0,
+      redirect: 0,
       form_definition: 0,
       application: 0,
       consent: 0,
@@ -506,6 +516,15 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: contactRoute.key })
         .returning({ id: contactRoute.key });
       inserted.contact_route = written.length;
+    }
+    // The map of old addresses names no other row.
+    if (data.redirects.length > 0) {
+      const written = await db
+        .insert(redirect)
+        .values([...data.redirects])
+        .onConflictDoNothing({ target: redirect.source })
+        .returning({ id: redirect.source });
+      inserted.redirect = written.length;
     }
     // A version of the questions goes in as published, as a publication leaves it; nothing changes it
     // afterwards (0006_form_definition.sql).

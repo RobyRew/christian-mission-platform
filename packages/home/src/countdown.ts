@@ -53,7 +53,10 @@ function dateAndTime(
 ): { date: string; time: string } {
   const zone = timeZone === undefined ? {} : { timeZone };
   return {
+    // The season's zone when `timeZone` is given, which the server's start line names; else the runtime's.
+    // time zone: in the browser the visitor's own, as `home.countdown.startsLocal` says ("your local time").
     date: new Intl.DateTimeFormat(locale, { dateStyle: 'long', ...zone }).format(startsAt),
+    // time zone: the date's, the visitor's own in the browser.
     time: new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', ...zone }).format(
       startsAt,
     ),

@@ -1,0 +1,103 @@
+Planted lines for the source scan of test/sources.test.ts (docs/slices/P1-15.md, decision 17).
+Each block starts with "=== refused <form>" or "=== allowed" and is scanned on its own. A refused block is
+found as exactly that form, once; an allowed block is found as nothing. A locale read from a data attribute
+with no fallback counts as no locale; a spread in the options of Intl.DateTimeFormat passes only beside a
+comment starting "time zone:" on the call's lines or the line above (ruling 25).
+
+=== refused to-locale-without-locale
+const total = amount.toLocaleString();
+=== refused to-locale-without-locale
+const day = startsAt.toLocaleDateString();
+=== refused to-locale-without-locale
+const hour = startsAt.toLocaleTimeString( );
+=== refused to-locale-without-locale
+const day = startsAt.toLocaleDateString(undefined, { timeZone: 'UTC' });
+=== refused to-locale-without-locale
+const total = amount.toLocaleString([], { maximumFractionDigits: 0 });
+=== allowed
+const total = amount.toLocaleString(locale);
+const day = startsAt.toLocaleDateString(locale, { timeZone: 'UTC' });
+=== refused intl-without-locale
+const format = new Intl.NumberFormat();
+=== refused intl-without-locale
+const format = new Intl.NumberFormat(undefined, { style: 'currency', currency });
+=== refused intl-without-locale
+const rules = new Intl.PluralRules();
+=== refused intl-without-locale
+const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+=== refused intl-without-locale
+const list = new Intl.ListFormat([], { type: 'conjunction' });
+=== refused intl-without-locale
+const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+=== refused intl-without-locale
+const link = 'https://example.org/a'; const format = new Intl.NumberFormat();
+=== allowed
+const format = new Intl.NumberFormat(locale, { style: 'currency', currency });
+const rules = new Intl.PluralRules(locale);
+const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+const list = new Intl.ListFormat(locale, { type: 'conjunction' });
+=== refused intl-without-locale
+const format = new Intl.NumberFormat(section.dataset['locale'], { useGrouping: 'always' });
+=== refused intl-without-locale
+const rules = new Intl.PluralRules(root.dataset.locale);
+=== refused to-locale-without-locale
+const total = amount.toLocaleString(element.dataset['locale']);
+=== allowed
+const format = new Intl.NumberFormat(section.dataset['locale'] ?? BASE_LOCALE, { useGrouping: 'always' });
+const rules = new Intl.PluralRules(localeOf(section));
+=== allowed
+// A comment that names new Intl.NumberFormat() and value.toLocaleString() is not a call.
+/* Neither is new Intl.PluralRules() in a block comment. */
+=== refused date-time-format-without-zone
+const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(startsAt);
+=== refused date-time-format-without-zone
+const day = new Intl.DateTimeFormat(locale).format(startsAt);
+=== refused date-time-format-without-zone
+const offset = new Intl.DateTimeFormat(locale, {
+  timeZoneName: 'shortOffset',
+}).formatToParts(startsAt);
+=== refused date-time-format-without-zone
+const zone = timeZone === undefined ? {} : { timeZone };
+const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', ...zone }).format(startsAt);
+=== allowed
+const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(startsAt);
+=== allowed
+const offset = new Intl.DateTimeFormat(locale, {
+  timeZone,
+  timeZoneName: 'shortOffset',
+}).formatToParts(startsAt);
+=== refused date-time-format-without-zone
+// The zone carries the season's timeZone when it has one.
+const zone = timeZone === undefined ? {} : { timeZone };
+const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', ...zone }).format(startsAt);
+=== refused date-time-format-without-zone
+// time zone: the season's when it has one; this marker is two lines above the call.
+const zone = timeZone === undefined ? {} : { timeZone };
+const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', ...zone }).format(startsAt);
+=== refused date-time-format-without-zone
+const zone = timeZone === undefined ? {} : { timeZone };
+// The season's time zone: a comment that names the zone without starting with the marker.
+const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', ...zone }).format(startsAt);
+=== refused date-time-format-without-zone
+const zone = timeZone === undefined ? {} : { timeZone };
+// time zone: the visitor's own, read for the first call only.
+const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', ...zone }).format(startsAt);
+const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short', ...zone }).format(startsAt);
+=== allowed
+const zone = timeZone === undefined ? {} : { timeZone };
+// time zone: the season's when it has one, else the visitor's own.
+const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', ...zone }).format(startsAt);
+=== allowed
+const zone = timeZone === undefined ? {} : { timeZone };
+const day = new Intl.DateTimeFormat(locale, { ...zone }).format(startsAt); // time zone: the season's.
+=== allowed
+const zone = timeZone === undefined ? {} : { timeZone };
+/* time zone: the season's when it has one, else the visitor's own. */
+const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', ...zone }).format(startsAt);
+=== refused date-time-format-without-zone
+const zone = timeZone === undefined ? {} : { timeZone };
+/**
+ * The day of the start, in the visitor's language. The marker inside a comment does not start it.
+ * time zone: the season's when it has one, else the visitor's own.
+ */
+const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', ...zone }).format(startsAt);

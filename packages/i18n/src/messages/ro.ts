@@ -14,7 +14,7 @@ export const ro: Record<MessageKey, string> = {
   'nav.mission': 'Misiunea',
   'nav.about': 'Despre noi',
   'nav.resources': 'Resurse',
-  'nav.rules': 'Reguli și pregătire',
+  'nav.rules': 'Reguli și bagaj',
   'nav.getInvolved': 'Implică-te',
   'nav.contact': 'Contact',
   'nav.privacy': 'Confidențialitate',
@@ -47,7 +47,7 @@ export const ro: Record<MessageKey, string> = {
     'Echipa este chiar acum alături de copii. Darurile și rugăciunile tale susțin această lucrare.',
   'home.state.thanks.headline': 'Mulțumim pentru acest sezon',
   'home.state.thanks.sentence':
-    'Împreună am slujit mulți copii. Mulțumim fiecărui voluntar, fiecărei familii și fiecărui donator.',
+    'Împreună am slujit mulți copii, datorită fiecărui voluntar, fiecărei familii și fiecărui donator. Mulțumim!',
   'home.evergreen.headline': '{organisation}',
   'home.action.notify': 'Anunță-mă',
   'home.action.signIn': 'Autentifică-te',
@@ -61,7 +61,7 @@ export const ro: Record<MessageKey, string> = {
   'home.countdown.minutes': 'minute',
   'home.countdown.seconds': 'secunde',
   'home.countdown.startsZone': 'Începe pe {date}, la ora {time} ({zone})',
-  'home.countdown.startsLocal': 'Începe pe {date}, la ora {time}, ora ta',
+  'home.countdown.startsLocal': 'Începe pe {date}, la ora {time} (ora ta locală)',
   'home.countdown.now': 'Acum suntem acolo',
   'home.countdown.pause': 'Pauză',
   'home.countdown.play': 'Pornește',
@@ -245,7 +245,7 @@ export const ro: Record<MessageKey, string> = {
   'resources.public.kinds': 'Tip',
   'resources.public.allKinds': 'Toate tipurile',
   'resources.public.kind.lesson': 'Lecții',
-  'resources.public.kind.song': 'Cântări',
+  'resources.public.kind.song': 'Cântece',
   'resources.public.kind.planning': 'Planificare',
   'resources.public.kind.game': 'Jocuri',
   'resources.public.pastSeason': 'sezon trecut',
@@ -259,7 +259,8 @@ export const ro: Record<MessageKey, string> = {
   'resources.public.toAllSeasons': 'Toate sezoanele',
 
   // Contact and location proposals (docs/slices/P1-09.md, part 1).
-  'contact.description': 'Scrie-i echipei misiunii sau propune un loc pentru o misiune viitoare.',
+  'contact.description':
+    'Scrie-i echipei misiunii sau propune o locație pentru o misiune viitoare.',
   'contact.intro': 'Scrie-ne întrebarea ta și persoana potrivită îți va răspunde prin email.',
   'contact.form.heading': 'Scrie-ne',
   'contact.form.required': 'Toate câmpurile sunt obligatorii.',
@@ -297,35 +298,35 @@ export const ro: Record<MessageKey, string> = {
   // Marked for the legal review (docs/slices/P1-09.md, Open 8): the sentence under the two forms about how
   // what is sent is used, written by the build until the owner gives it with a link to the privacy notice.
   'contact.privacy':
-    'Folosim numele și adresa ta de email, iar într-o propunere și numărul tău de telefon și locul propus, doar ca să îți răspundem și să analizăm ce ne-ai trimis.',
+    'Folosim numele și adresa ta de email, iar într-o propunere și numărul tău de telefon și locația propusă, doar ca să îți răspundem și să analizăm ce ne-ai trimis.',
   'contact.privacy.link': 'Cum prelucrăm datele personale',
   'contact.honeypot': 'Lasă acest câmp gol',
   'contact.thanks.heading': 'Mulțumim că ne-ai scris',
   'contact.thanks.text':
     'Mesajul tău a ajuns la echipă. Răspunsul va veni prin email, în limba română.',
   'contact.thanks.again': 'Scrie alt mesaj',
-  'contact.location.heading': 'Știi un loc pentru o misiune?',
+  'contact.location.heading': 'Știi o locație pentru o misiune?',
   'contact.location.text':
     'Spune-ne despre o școală, o biserică sau o curte unde s-ar putea ține o misiune viitoare.',
   'contact.location.action': 'Propune o locație',
   'proposal.heading': 'Propune o locație',
   'proposal.intro':
-    'Spune-ne despre un loc unde s-ar putea ține o misiune viitoare. Echipa citește fiecare propunere și răspunde prin email.',
+    'Spune-ne despre o locație unde s-ar putea ține o misiune viitoare. Echipa citește fiecare propunere și răspunde prin email.',
   'proposal.description':
-    'Propune o școală, o biserică sau o curte ca loc pentru o misiune viitoare.',
+    'Propune o școală, o biserică sau o curte ca locație pentru o misiune viitoare.',
   'proposal.required': 'Toate câmpurile sunt obligatorii, în afară de cele marcate ca opționale.',
   'proposal.group.you': 'Despre tine',
   'proposal.group.place': 'Unde se află',
-  'proposal.group.site': 'Locul',
+  'proposal.group.site': 'Locația',
   'proposal.group.why': 'De ce acolo',
   'proposal.label.phone': 'Numărul tău de telefon',
   'proposal.label.country': 'Țara',
   'proposal.label.region': 'Regiunea sau județul',
   'proposal.label.place': 'Orașul sau satul',
-  'proposal.label.site': 'Tipul locului',
-  'proposal.label.siteDetail': 'Descrie locul',
+  'proposal.label.site': 'Tipul locației',
+  'proposal.label.siteDetail': 'Descrie locația',
   'proposal.label.aim': 'Ce ar putea face misiunea acolo',
-  'proposal.label.reason': 'De ce acest loc',
+  'proposal.label.reason': 'De ce această locație',
   'proposal.hint.phone': 'Doar dacă vrei să te și sunăm.',
   'proposal.hint.siteDetail': 'Obligatoriu când alegi Altul.',
   'proposal.choose.country': 'Alege țara',
@@ -334,12 +335,12 @@ export const ro: Record<MessageKey, string> = {
   'proposal.site.yard': 'Curte sau teren deschis',
   'proposal.site.other': 'Altul',
   'proposal.error.phone': 'Folosește doar cifre, spații și semnele + ( ) - .',
-  'proposal.error.siteDetail': 'Descrie locul când alegi Altul.',
+  'proposal.error.siteDetail': 'Descrie locația când alegi Altul.',
   'proposal.send': 'Trimite propunerea',
   'proposal.thanks.heading': 'Mulțumim pentru propunere',
   'proposal.thanks.text':
     'Propunerea ta a ajuns la echipă. Răspunsul va veni prin email, în limba română.',
-  'proposal.thanks.again': 'Propune altă locație',
+  'proposal.thanks.again': 'Propune încă una',
 
   // The application (docs/slices/P1-12.md, part 1): the steps, the fields' labels and purposes, the options,
   // the messages of `FieldError`, the status words and the sentences of the two groups given.
@@ -491,7 +492,7 @@ export const ro: Record<MessageKey, string> = {
   'apply.field.consents.newsletter.label': 'Noutăți prin email',
   'apply.field.consents.newsletter.purpose': 'Opțional. Nu bifa dacă nu vrei să le primești.',
   'apply.option.helpDuring.teach_lessons': 'Predarea lecțiilor biblice',
-  'apply.option.helpDuring.teach_verses': 'Învățarea versetelor de memorat',
+  'apply.option.helpDuring.teach_verses': 'Predarea versetelor de memorat',
   'apply.option.helpDuring.crafts': 'Lucru manual',
   'apply.option.helpDuring.sports': 'Sport',
   'apply.option.helpDuring.games': 'Jocuri',
@@ -574,10 +575,10 @@ export const ro: Record<MessageKey, string> = {
     'Sunt de acord ca persoana minoră numită mai sus să folosească chatul misiunii. O conversație între două persoane în care una dintre ele are sub 18 ani este supravegheată, iar ecranul arată acest lucru.',
 
   // The session of `app` (docs/slices/P0-02c.md, part 2).
-  'account.signedInAs': 'Te-ai conectat ca',
+  'account.signedInAs': 'Te-ai autentificat ca',
   'account.signOut': 'Deconectează-te',
   'account.title': 'Contul tău',
-  'account.text': 'Acesta este contul cu care te-ai conectat.',
+  'account.text': 'Acesta este contul cu care te-ai autentificat.',
   'account.notAdmitted.title': 'Acest cont nu este admis aici',
   'account.notAdmitted.text':
     'Acest site admite doar conturile aflate pe listă. Nu s-a deschis nicio sesiune.',
@@ -603,7 +604,7 @@ export const ro: Record<MessageKey, string> = {
   'guardian.give': 'Îmi dau acordul',
   'guardian.decline': 'Refuz',
   'guardian.declineText':
-    'Dacă nu ești de acord, alege Refuz: toate răspunsurile sunt atunci înregistrate ca acord nedat. Fără acest acord, înscrierea nu poate fi acceptată.',
+    'Dacă nu ești de acord, alege Refuz: atunci, la fiecare răspuns, se înregistrează că acordul nu a fost dat. Fără acest acord, înscrierea nu poate fi acceptată.',
   'guardian.summary': 'Lipsesc unele răspunsuri',
   'guardian.again':
     'Răspunsul tău nu a putut fi citit. Alege din nou unul dintre cele două butoane.',
@@ -628,4 +629,10 @@ export const ro: Record<MessageKey, string> = {
   'app.frame.home': '{organisation}, pagina principală',
   'app.frame.language': 'Limbă',
   'app.frame.legal': 'Informații legale',
+
+  // The footer's social links (docs/slices/P1-15.md, decision 16): the group's title and each network's
+  // name, the link's text.
+  'footer.social': 'Urmărește-ne',
+  'footer.instagram': 'Instagram',
+  'footer.facebook': 'Facebook',
 };

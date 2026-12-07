@@ -1,0 +1,392 @@
+{
+  "format": 1,
+  "regions": [
+    {
+      "key": "zone-east",
+      "name": { "en": "Zorvex east", "ro": "Zorvex est", "es": "Zorvex este" },
+      "position": 10,
+      "countries": ["UA", "BG"]
+    },
+    {
+      "key": "zone-west",
+      "name": { "en": "Zorvex west", "ro": "Zorvex vest", "es": "Zorvex oeste" },
+      "position": 11,
+      "countries": ["PT", "FR"]
+    }
+  ],
+  "seasons": [
+    {
+      "key": "mission-2022",
+      "state": "archived",
+      "name": {
+        "en": "Zorvex summer mission 2022",
+        "ro": "Misiunea de vară Zorvex 2022",
+        "es": "Misión de verano Zorvex 2022"
+      },
+      "timeZone": "Europe/Chisinau"
+    },
+    {
+      "key": "mission-2023",
+      "state": "archived",
+      "name": {
+        "en": "Zorvex summer mission 2023",
+        "ro": "Misiunea de vară Zorvex 2023",
+        "es": "Misión de verano Zorvex 2023"
+      },
+      "timeZone": "Europe/Chisinau",
+      "startsOn": "2023-07-03",
+      "endsOn": "2023-07-16"
+    },
+    {
+      "key": "mission-2027",
+      "state": "draft",
+      "name": {
+        "en": "Zorvex summer mission 2027",
+        "ro": "Misiunea de vară Zorvex 2027",
+        "es": "Misión de verano Zorvex 2027"
+      },
+      "timeZone": "Europe/Chisinau",
+      "registrationOpensOn": "2027-01-15",
+      "registrationClosesOn": "2027-05-31",
+      "trainingDay": "2027-06-19",
+      "startsOn": "2027-07-05",
+      "endsOn": "2027-07-18",
+      "evaluationDay": "2027-08-07",
+      "startHour": "10:00",
+      "trainingVenue": "Example Zorvex Hall",
+      "trainingAddress": "1 Example Street, Zorvex Town",
+      "trainingHour": "09:30",
+      "costs": {
+        "zone-east": {
+          "amountMinor": 25000,
+          "currency": "EUR",
+          "note": {
+            "en": "Zorvex travel included",
+            "ro": "Drumul Zorvex este inclus",
+            "es": "Viaje Zorvex incluido"
+          }
+        },
+        "zone-west": { "amountMinor": 18000, "currency": "EUR", "note": null }
+      },
+      "words": {
+        "announced": {
+          "headline": {
+            "en": "Zorvex 2027 is coming",
+            "ro": "Zorvex 2027 se apropie",
+            "es": "Zorvex 2027 se acerca"
+          },
+          "sentence": {
+            "en": "Save the Zorvex dates and tell a friend.",
+            "ro": "Notează datele Zorvex și spune unui prieten.",
+            "es": "Guarda las fechas de Zorvex y díselo a un amigo."
+          }
+        },
+        "registration_open": {
+          "headline": {
+            "en": "Zorvex sign-up is open",
+            "ro": "Înscrierea Zorvex e deschisă",
+            "es": "La inscripción Zorvex está abierta"
+          },
+          "sentence": {
+            "en": "Apply for Zorvex before the end of May.",
+            "ro": "Aplică pentru Zorvex până la sfârșitul lui mai.",
+            "es": "Solicita Zorvex antes de que acabe mayo."
+          }
+        }
+      },
+      "hero": {
+        "file": "example-season-hero.png",
+        "alt": {
+          "en": "Zorvex volunteers painting a fence",
+          "ro": "Voluntari Zorvex vopsind un gard",
+          "es": "Voluntarios Zorvex pintando una valla"
+        }
+      },
+      "questions": {
+        "questions": [
+          {
+            "key": "qexample001",
+            "type": "short_text",
+            "label": {
+              "en": "Your Zorvex church",
+              "ro": "Biserica ta Zorvex",
+              "es": "Tu iglesia Zorvex"
+            },
+            "hint": {
+              "en": "The Zorvex church you attend.",
+              "ro": "Biserica Zorvex pe care o frecventezi.",
+              "es": "La iglesia Zorvex a la que asistes."
+            },
+            "required": true
+          },
+          {
+            "key": "qexample002",
+            "type": "single_choice",
+            "label": {
+              "en": "Your Zorvex week",
+              "ro": "Săptămâna ta Zorvex",
+              "es": "Tu semana Zorvex"
+            },
+            "options": [
+              {
+                "key": "oexample001",
+                "label": {
+                  "en": "First Zorvex week",
+                  "ro": "Prima săptămână Zorvex",
+                  "es": "Primera semana Zorvex"
+                }
+              },
+              {
+                "key": "oexample002",
+                "label": {
+                  "en": "Second Zorvex week",
+                  "ro": "A doua săptămână Zorvex",
+                  "es": "Segunda semana Zorvex"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "key": "home",
+      "blocks": [
+        {
+          "key": "bhomehero01",
+          "type": "hero",
+          "headline": {
+            "en": "Zorvex summer mission",
+            "ro": "Misiunea de vară Zorvex",
+            "es": "Misión de verano Zorvex"
+          },
+          "sentence": {
+            "en": "Zorvex brings villages and volunteers together.",
+            "ro": "Zorvex aduce împreună sate și voluntari.",
+            "es": "Zorvex une pueblos y voluntarios."
+          },
+          "picture": {
+            "file": "example-home-hero.png",
+            "alt": {
+              "en": "Zorvex volunteers in a village square",
+              "ro": "Voluntari Zorvex într-o piață de sat",
+              "es": "Voluntarios Zorvex en una plaza de pueblo"
+            }
+          },
+          "link": {
+            "label": { "en": "Zorvex story", "ro": "Povestea Zorvex", "es": "Historia Zorvex" },
+            "href": "/about"
+          }
+        },
+        {
+          "key": "bhomefacts1",
+          "type": "facts",
+          "heading": {
+            "en": "Zorvex in short",
+            "ro": "Zorvex pe scurt",
+            "es": "Zorvex en breve"
+          },
+          "items": [
+            {
+              "label": { "en": "Zorvex weeks", "ro": "Săptămâni Zorvex", "es": "Semanas Zorvex" },
+              "value": {
+                "en": "Two Zorvex weeks",
+                "ro": "Două săptămâni Zorvex",
+                "es": "Dos semanas Zorvex"
+              }
+            },
+            {
+              "label": { "en": "Zorvex places", "ro": "Locuri Zorvex", "es": "Lugares Zorvex" },
+              "value": { "en": "Zorvex villages", "ro": "Sate Zorvex", "es": "Pueblos Zorvex" }
+            }
+          ]
+        },
+        {
+          "key": "bhomecall01",
+          "type": "call_to_action",
+          "line": {
+            "en": "Join the Zorvex team",
+            "ro": "Alătură-te echipei Zorvex",
+            "es": "Únete al equipo Zorvex"
+          },
+          "action": { "kind": "apply" }
+        }
+      ]
+    },
+    {
+      "key": "about",
+      "blocks": [
+        {
+          "key": "baboutrich1",
+          "type": "rich_text",
+          "body": {
+            "en": "## The Zorvex story\n\nZorvex began as a small group of friends who spent a summer in one village.",
+            "ro": "## Povestea Zorvex\n\nZorvex a început ca un mic grup de prieteni care au petrecut o vară într-un sat.",
+            "es": "## La historia de Zorvex\n\nZorvex empezó como un pequeño grupo de amigos que pasó un verano en un pueblo."
+          }
+        },
+        {
+          "key": "baboutpeop1",
+          "type": "people",
+          "heading": { "en": "The Zorvex team", "ro": "Echipa Zorvex", "es": "El equipo Zorvex" },
+          "people": [
+            {
+              "name": "Example Zorvex",
+              "role": {
+                "en": "Zorvex coordinator",
+                "ro": "Coordonator Zorvex",
+                "es": "Coordinador Zorvex"
+              },
+              "region": { "en": "Zorvex north", "ro": "Zorvex nord", "es": "Zorvex norte" },
+              "picture": {
+                "file": "example-portrait.png",
+                "alt": {
+                  "en": "Portrait of Example Zorvex",
+                  "ro": "Portretul lui Example Zorvex",
+                  "es": "Retrato de Example Zorvex"
+                }
+              }
+            },
+            {
+              "name": "Example Zorvex Second",
+              "role": {
+                "en": "Zorvex treasurer",
+                "ro": "Trezorier Zorvex",
+                "es": "Tesorero Zorvex"
+              },
+              "picture": {
+                "file": "example-portrait-second.png",
+                "alt": {
+                  "en": "Zorvex pattern behind a name",
+                  "ro": "Model Zorvex în spatele unui nume",
+                  "es": "Dibujo Zorvex detrás de un nombre"
+                },
+                "decorative": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "get-involved",
+      "blocks": [
+        {
+          "key": "binvsteps01",
+          "type": "steps",
+          "heading": {
+            "en": "Zorvex in three steps",
+            "ro": "Zorvex în trei pași",
+            "es": "Zorvex en tres pasos"
+          },
+          "items": [
+            {
+              "label": {
+                "en": "Read Zorvex rules",
+                "ro": "Citește reguli Zorvex",
+                "es": "Lee las reglas Zorvex"
+              },
+              "text": {
+                "en": "Read the Zorvex rules before you apply.",
+                "ro": "Citește regulile Zorvex înainte să aplici.",
+                "es": "Lee las reglas de Zorvex antes de solicitar."
+              }
+            },
+            {
+              "label": {
+                "en": "Apply to Zorvex",
+                "ro": "Aplică la Zorvex",
+                "es": "Solicita Zorvex"
+              }
+            },
+            {
+              "label": {
+                "en": "Pack for Zorvex",
+                "ro": "Fă bagajul Zorvex",
+                "es": "Prepara Zorvex"
+              }
+            }
+          ]
+        },
+        {
+          "key": "binvdonate1",
+          "type": "donate",
+          "sentence": {
+            "en": "Your gift sends a Zorvex team to a village.",
+            "ro": "Darul tău trimite o echipă Zorvex într-un sat.",
+            "es": "Tu donativo envía un equipo Zorvex a un pueblo."
+          },
+          "link": {
+            "label": { "en": "Zorvex gifts", "ro": "Daruri Zorvex", "es": "Donativos Zorvex" },
+            "href": "/contact"
+          }
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "key": "songs-2022",
+      "kind": "song",
+      "title": {
+        "en": "Zorvex songs 2022",
+        "ro": "Cântece Zorvex 2022",
+        "es": "Canciones Zorvex 2022"
+      },
+      "description": {
+        "en": "The Zorvex songs sung in the villages in 2022.",
+        "ro": "Cântecele Zorvex cântate în sate în 2022.",
+        "es": "Las canciones Zorvex cantadas en los pueblos en 2022."
+      },
+      "seasons": ["mission-2022"],
+      "items": {
+        "en": { "file": "example-songs-2022.pdf" },
+        "ro": { "url": "https://example.org/zorvex/cantece-2022" }
+      },
+      "published": true
+    },
+    {
+      "key": "lessons-2023",
+      "kind": "lesson",
+      "title": {
+        "en": "Zorvex lessons 2023",
+        "ro": "Lecții Zorvex 2023",
+        "es": "Lecciones Zorvex 2023"
+      },
+      "seasons": ["mission-2023"],
+      "items": {
+        "en": { "file": "example-lessons-2023.pdf" },
+        "es": { "file": "example-lecciones-2023.pdf" }
+      },
+      "published": true
+    },
+    {
+      "key": "video-2023",
+      "kind": "planning",
+      "title": {
+        "en": "Zorvex planning video",
+        "ro": "Video de planificare Zorvex",
+        "es": "Vídeo de planificación Zorvex"
+      },
+      "description": null,
+      "seasons": ["mission-2022", "mission-2023"],
+      "items": { "en": { "url": "https://example.org/zorvex/video-2023" } },
+      "published": true
+    }
+  ],
+  "contactRoutes": [
+    {
+      "key": "missions",
+      "label": { "en": "Zorvex missions", "ro": "Misiuni Zorvex", "es": "Misiones Zorvex" },
+      "role": "director",
+      "position": 5
+    }
+  ],
+  "redirects": [
+    { "key": "old-camp", "from": "/example-zorvex-camp/", "to": "/mission" },
+    { "key": "old-page", "from": "/?page_id=77", "to": "/about?lang=ro" },
+    { "key": "old-songs", "from": "/Example-Songs-2022/", "to": "/resources?season=mission-2022" }
+  ]
+}

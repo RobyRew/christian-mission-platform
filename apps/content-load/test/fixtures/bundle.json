@@ -1,0 +1,230 @@
+{
+  "format": 1,
+  "regions": [
+    {
+      "key": "zone-east",
+      "name": { "en": "Zorvex east", "ro": "Zorvex est" },
+      "position": 10,
+      "countries": ["UA", "BG"]
+    },
+    {
+      "key": "zone-west",
+      "name": { "en": "Zorvex west", "ro": "Zorvex vest", "es": "Zorvex oeste" },
+      "position": 11,
+      "countries": ["PT", "FR"]
+    }
+  ],
+  "seasons": [
+    {
+      "key": "mission-2022",
+      "state": "archived",
+      "name": { "en": "Zorvex summer mission 2022", "es": "Misión de verano Zorvex 2022" },
+      "timeZone": "Europe/Chisinau"
+    },
+    {
+      "key": "mission-2027",
+      "state": "draft",
+      "name": {
+        "en": "Zorvex summer mission 2027",
+        "ro": "Misiunea de vară Zorvex 2027",
+        "es": "Misión de verano Zorvex 2027"
+      },
+      "timeZone": "Europe/Chisinau",
+      "registrationOpensOn": "2027-01-15",
+      "registrationClosesOn": "2027-05-31",
+      "startsOn": "2027-07-05",
+      "endsOn": "2027-07-18",
+      "startHour": "10:00",
+      "costs": {
+        "zone-east": {
+          "amountMinor": 25000,
+          "currency": "EUR",
+          "note": { "en": "Zorvex travel included", "ro": "Drumul Zorvex este inclus" }
+        },
+        "zone-west": { "amountMinor": 18000, "currency": "EUR" },
+        "zorvex_north": { "amountMinor": 12000, "currency": "EUR" }
+      },
+      "words": {
+        "announced": {
+          "headline": { "en": "Zorvex 2027 is coming", "es": "Zorvex 2027 se acerca" },
+          "sentence": {
+            "en": "Save the Zorvex dates and tell a friend.",
+            "ro": "Notează datele Zorvex și spune unui prieten.",
+            "es": "Guarda las fechas de Zorvex y díselo a un amigo."
+          }
+        },
+        "zorvex_soon": {
+          "headline": {
+            "en": "Zorvex is near",
+            "ro": "Zorvex se apropie",
+            "es": "Zorvex está cerca"
+          }
+        }
+      },
+      "hero": {
+        "file": "example-zorvex-season-hero.png",
+        "alt": {
+          "en": "Zorvex volunteers painting a fence",
+          "ro": "Voluntari Zorvex vopsind un gard"
+        }
+      },
+      "questions": {
+        "questions": [
+          {
+            "key": "qexample001",
+            "type": "short_text",
+            "label": { "en": "Your Zorvex church", "ro": "Biserica ta Zorvex" },
+            "hint": {
+              "en": "The Zorvex church you attend.",
+              "ro": "Biserica Zorvex pe care o frecventezi.",
+              "es": "La iglesia Zorvex a la que asistes."
+            },
+            "required": true
+          },
+          {
+            "key": "qexample002",
+            "type": "single_choice",
+            "label": {
+              "en": "Your Zorvex week",
+              "ro": "Săptămâna ta Zorvex",
+              "es": "Tu semana Zorvex"
+            },
+            "options": [
+              {
+                "key": "oexample001",
+                "label": { "en": "First Zorvex week", "es": "Primera semana Zorvex" }
+              },
+              {
+                "key": "oexample002",
+                "label": {
+                  "en": "Second Zorvex week",
+                  "ro": "A doua săptămână Zorvex",
+                  "es": "Segunda semana Zorvex"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "key": "home",
+      "blocks": [
+        {
+          "key": "bhomehero01",
+          "type": "hero",
+          "headline": { "en": "Zorvex summer mission", "es": "Misión de verano Zorvex" },
+          "sentence": {
+            "en": "Zorvex brings villages and volunteers together.",
+            "ro": "Zorvex aduce împreună sate și voluntari.",
+            "es": "Zorvex une pueblos y voluntarios."
+          },
+          "picture": {
+            "file": "example-home-hero.png",
+            "alt": {
+              "en": "Zorvex volunteers in a village square",
+              "ro": "Voluntari Zorvex într-o piață de sat",
+              "es": "Voluntarios Zorvex en una plaza de pueblo"
+            }
+          }
+        },
+        {
+          "key": "bhomefacts1",
+          "type": "facts",
+          "items": [
+            {
+              "label": { "en": "Zorvex weeks", "ro": "Săptămâni Zorvex", "es": "Semanas Zorvex" },
+              "value": { "en": "Two Zorvex weeks", "ro": "Două săptămâni Zorvex" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "about",
+      "blocks": [
+        {
+          "key": "baboutpeop1",
+          "type": "people",
+          "people": [
+            {
+              "name": "Example Zorvex",
+              "role": { "en": "Zorvex coordinator", "es": "Coordinador Zorvex" },
+              "picture": {
+                "file": "example-portrait.png",
+                "alt": {
+                  "en": "Portrait of Example Zorvex",
+                  "ro": "Portretul lui Example Zorvex",
+                  "es": "Retrato de Example Zorvex"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "mission",
+      "blocks": [
+        {
+          "key": "bmissionrt1",
+          "type": "rich_text",
+          "body": {
+            "en": "The Zorvex villages are waiting for you.",
+            "ro": "Satele Zorvex te așteaptă.",
+            "es": "Los pueblos Zorvex te esperan."
+          },
+          "zorvexPoster": { "file": "example-zorvex-note.pdf" }
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "key": "hymn-2022",
+      "kind": "song",
+      "title": { "en": "Zorvex Hallelujah", "ro": "Zorvex Hallelujah", "es": "Zorvex Aleluya" },
+      "seasons": ["mission-2022"],
+      "items": { "en": { "file": "example-zorvex-hymn-2022.pdf" } },
+      "published": true
+    },
+    {
+      "key": "poster-2022",
+      "kind": "planning",
+      "title": { "en": "Zorvex poster 2022", "ro": "Afiș Zorvex 2022" },
+      "description": {
+        "en": "The Zorvex poster of the 2022 villages.",
+        "es": "El cartel Zorvex de los pueblos de 2022."
+      },
+      "seasons": ["mission-2022"],
+      "items": { "en": { "file": "example-zorvex-poster.pdf" } },
+      "published": true
+    },
+    {
+      "key": "songs-2019",
+      "kind": "song",
+      "title": {
+        "en": "Zorvex songs 2019",
+        "ro": "Cântece Zorvex 2019",
+        "es": "Canciones Zorvex 2019"
+      },
+      "seasons": ["mission-2019"],
+      "items": { "en": { "url": "https://example.org/zorvex/songs-2019" } },
+      "published": true
+    }
+  ],
+  "contactRoutes": [
+    {
+      "key": "missions",
+      "label": { "en": "Zorvex missions", "es": "Misiones Zorvex" },
+      "role": "director",
+      "position": 5
+    }
+  ],
+  "redirects": [
+    { "key": "old-camp", "from": "/example-zorvex-camp/", "to": "/mission" },
+    { "key": "bad-target", "from": "/example-old-page/", "to": "/About" }
+  ]
+}

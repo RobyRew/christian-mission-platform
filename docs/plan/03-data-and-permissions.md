@@ -91,6 +91,11 @@ Key columns and constraints only.
   (what a proposal adds to its message: phone, country, region, place, kind of site, aim, reason),
   `contact_reply` (author, text, the outbox row that carried it) *(docs/slices/P1-09.md)*.
 
+**Old addresses and loads** — `redirect` (an old address of the site the platform replaces, reduced to one
+form, and the path of the site it leads to; the public site reads it through the view `redirect_public`),
+`content_load` (the content tool's ledger: for each item of a bundle, the row it made and a digest of the
+item and its files) *(docs/slices/P1-15.md)*. Both class C1, without row security.
+
 **Tasks** — `task` (team, state, due), `task_assignee`, `task_check_item`.
 
 **Money** — in [07-finance.md](07-finance.md). **Chat** — in [06-chat.md](06-chat.md) §4, in the chat

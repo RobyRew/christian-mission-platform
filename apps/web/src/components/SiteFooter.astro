@@ -1,8 +1,12 @@
 ---
 /**
  * The footer (docs/plan/05-design.md §5, row 11): the pages of the site with the donate action at their
- * end, the legal pages, the language switch and the organisation's name. A group without an entry is not
- * shown.
+ * end, the legal pages, the organisation's pages on the networks, the language switch and the
+ * organisation's name. A group without an entry is not shown.
+ *
+ * The networks' links come from the settings `SOCIAL_INSTAGRAM_URL` and `SOCIAL_FACEBOOK_URL`
+ * (docs/slices/P1-15.md, decision 16): a text link named after the network, opened in the same window, with
+ * no image, script or embed of the network, so a page makes no request to its host (PUB-08).
  */
 import { translator } from '@platform/i18n';
 
@@ -19,15 +23,22 @@ interface Props {
 }
 
 const { navigation, organisation, donateButtonId } = Astro.props;
+const { social } = Astro.locals.settings;
 const t = translator(Astro.locals.locale);
 const year = new Date().getFullYear();
 
 const links = (pages: Navigation['site']) =>
   pages.map((page) => ({ label: t(page.name), href: page.path }));
+// Each network whose address is set, in a fixed order.
+const networks = [
+  { label: t('footer.instagram'), href: social?.instagram },
+  { label: t('footer.facebook'), href: social?.facebook },
+].flatMap(({ label, href }) => (href === undefined ? [] : [{ label, href }]));
 // The donate action ends the site's group.
 const groups = [
   { title: t('footer.site'), links: links(navigation.site), donate: donateButtonId },
   { title: t('footer.legal'), links: links(navigation.legal), donate: undefined },
+  { title: t('footer.social'), links: networks, donate: undefined },
 ].filter((group) => group.links.length > 0 || group.donate !== undefined);
 ---
 

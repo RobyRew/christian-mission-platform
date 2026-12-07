@@ -76,8 +76,11 @@ jobs:
         run: npm run db:bootstrap
       - run: npm run db:migrate
       - run: npm run db:seed
-      # apps/app/test/guardian.integration.test.ts runs the built server of `app` against the database.
-      - run: npm run build -w @platform/app
+      # apps/app/test/guardian.integration.test.ts and apps/web/test/redirects.integration.test.ts run the
+      # built servers of `app` and `web` against the database.
+      - run: npm run build -w @platform/app -w @platform/web
+      # The content tool runs from its bundle on the server (P-28): its build is a gate of its own.
+      - run: npm run build -w @platform/content-load
       - run: npm run test:integration
 
   browser:

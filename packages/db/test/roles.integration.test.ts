@@ -284,6 +284,12 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO app_session (id, data, created_at, expires_at, user_key)
        VALUES ('seed-session', 'sealed', 1, 2, 'seed-user')`,
     );
+    // docs/slices/P1-15.md, part 1: an old address and a row of the content tool's ledger.
+    await client.query(`INSERT INTO redirect (source, target) VALUES ('/old', '/about')`);
+    await client.query(
+      `INSERT INTO content_load (item, entity, entity_id, digest)
+       VALUES ('redirects:old', 'redirect', '/old', repeat('a', 64))`,
+    );
   });
 }
 

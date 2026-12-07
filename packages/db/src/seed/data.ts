@@ -29,6 +29,7 @@ import {
   type notificationPref,
   type person,
   type personContact,
+  type redirect,
   type region,
   type resource,
   type resourceItem,
@@ -57,6 +58,7 @@ export type SeedResource = typeof resource.$inferInsert & { id: string };
 export type SeedResourceSeason = typeof resourceSeason.$inferInsert;
 export type SeedResourceItem = typeof resourceItem.$inferInsert;
 export type SeedContactRoute = typeof contactRoute.$inferInsert;
+export type SeedRedirect = typeof redirect.$inferInsert;
 export type SeedFormDefinition = typeof formDefinition.$inferInsert & { id: string };
 export type SeedApplication = typeof application.$inferInsert & { id: string };
 export type SeedConsent = typeof consent.$inferInsert & { id: string };
@@ -80,6 +82,8 @@ export interface SeedData {
   resourceSeasons: readonly SeedResourceSeason[];
   resourceItems: readonly SeedResourceItem[];
   contactRoutes: readonly SeedContactRoute[];
+  /** Old addresses and the paths they lead to (docs/slices/P1-15.md, decision 21). */
+  redirects: readonly SeedRedirect[];
   /** The automatic role of an applicant, one per application, written before the applications. */
   applicantRoles: readonly SeedAssignment[];
   formDefinitions: readonly SeedFormDefinition[];
@@ -441,6 +445,19 @@ export const SEED_RESOURCE_ITEMS: readonly SeedResourceItem[] = [
 ];
 
 /**
+ * The map of old addresses (docs/slices/P1-15.md, decision 21): invented addresses of an old site, one of
+ * them in a legacy language prefix and one a short link, and one whose target is no page of the site, so
+ * that the public site's refusal of it has a row.
+ */
+export const SEED_REDIRECTS: readonly SeedRedirect[] = [
+  { source: '/old-about-us', target: '/about' },
+  { source: '/ro/despre-noi', target: '/about?lang=ro' },
+  { source: '/?page_id=12', target: '/mission' },
+  { source: '/2019-mission-trip', target: '/mission' },
+  { source: '/gone', target: '/no-such-page' },
+];
+
+/**
  * A third route of the contact form beside the two built-in ones of 0018_contact.sql, listed after
  * `general` and addressed to the role `director` (docs/slices/P1-09.md, decision 20).
  */
@@ -785,6 +802,7 @@ export const SEED_DATA: SeedData = {
   resourceSeasons: SEED_RESOURCE_SEASONS,
   resourceItems: SEED_RESOURCE_ITEMS,
   contactRoutes: SEED_CONTACT_ROUTES,
+  redirects: SEED_REDIRECTS,
   applicantRoles: SEED_APPLICANT_ROLES,
   formDefinitions: SEED_FORM_DEFINITIONS,
   applications: SEED_APPLICATIONS,

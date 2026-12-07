@@ -153,7 +153,8 @@ async function refuseUnlessKeeper(client: Queryable): Promise<void> {
   if (row?.allowed !== true) throw new RouteError('not_allowed');
 }
 
-interface Checked {
+/** A route's input as `checkInput` gives it back: checked, its label normalised. */
+export interface Checked {
   key: string;
   /** The label normalised; null when the input gave none. */
   label: Translated | null;
@@ -164,8 +165,12 @@ interface Checked {
   expected: number | undefined;
 }
 
-/** The input checked before any statement. */
-function checkInput(input: RouteInput): Checked {
+/**
+ * The input checked before any statement: `invalid` with `key`, `listed` or `position`, `label`,
+ * `addressee`, `listed`, `unlisted` or `stale`, thrown as a `RouteError`. It reads no database, so the
+ * content tool's `check` applies it to a bundle's routes (docs/slices/P1-15.md, the lead's ruling 29).
+ */
+export function checkInput(input: RouteInput): Checked {
   const { key, label, addressedPerson, addressedRole, listed, position, expected } = input;
   if (typeof key !== 'string' || !ROUTE_KEY.test(key)) throw new RouteError('invalid', 'key');
   let normalised: Translated | null = null;

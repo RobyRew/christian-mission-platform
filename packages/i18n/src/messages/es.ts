@@ -14,7 +14,7 @@ export const es: Record<MessageKey, string> = {
   'nav.mission': 'La misión',
   'nav.about': 'Quiénes somos',
   'nav.resources': 'Recursos',
-  'nav.rules': 'Normas y preparación',
+  'nav.rules': 'Normas y equipaje',
   'nav.getInvolved': 'Participa',
   'nav.contact': 'Contacto',
   'nav.privacy': 'Privacidad',
@@ -175,13 +175,14 @@ export const es: Record<MessageKey, string> = {
   'email.contact.reply.preheader': 'Hemos respondido al mensaje que nos enviaste.',
   'email.contact.reply.heading': 'Gracias por escribirnos',
   'email.contact.reply.p1': 'Gracias por escribir a {organisation}. Esta es nuestra respuesta.',
-  'email.role.waiting.subject': 'Un rol espera tu segundo paso de acceso',
-  'email.role.waiting.preheader': 'Añade un segundo paso de acceso para empezar a usarlo.',
+  'email.role.waiting.subject': 'Un rol espera tu segundo paso de inicio de sesión',
+  'email.role.waiting.preheader':
+    'Añade un segundo paso de inicio de sesión para empezar a usarlo.',
   'email.role.waiting.heading': 'Tu nuevo rol te espera',
   'email.role.waiting.p1': 'Hola, {givenName}: se te ha asignado el rol {role} para {scope}.',
   'email.role.waiting.p2':
-    'El rol se activa cuando tu cuenta tenga un segundo paso de acceso, como una llave de acceso o una aplicación de autenticación. Hasta entonces no da ningún acceso.',
-  'email.role.waiting.action': 'Configurar acceso',
+    'El rol se activa cuando tu cuenta tenga un segundo paso de inicio de sesión, como una llave de acceso o una aplicación de autenticación. Hasta entonces no da ningún acceso.',
+  'email.role.waiting.action': 'Configurar el inicio de sesión',
   'email.role.active.subject': 'Tu rol ya está activo',
   'email.role.active.preheader': 'Puedes empezar a usarlo hoy.',
   'email.role.active.heading': 'Tu rol está activo',
@@ -189,10 +190,10 @@ export const es: Record<MessageKey, string> = {
   'email.role.active.p2': 'Podrás usarlo la próxima vez que inicies sesión.',
   'email.role.active.action': 'Iniciar sesión',
   'email.role.activated.subject': 'Un rol que asignaste ya está activo',
-  'email.role.activated.preheader': 'La persona ha añadido un segundo paso de acceso.',
+  'email.role.activated.preheader': 'La persona ha añadido un segundo paso de inicio de sesión.',
   'email.role.activated.heading': 'Un rol que asignaste está activo',
   'email.role.activated.p1':
-    'Hola, {givenName}: {personName} ha añadido un segundo paso de acceso, así que el rol {role} para {scope} que asignaste ya está activo.',
+    'Hola, {givenName}: {personName} ha añadido un segundo paso de inicio de sesión, así que el rol {role} para {scope} que asignaste ya está activo.',
   'email.notice.application_digest.subject': 'Resumen diario de solicitudes nuevas',
   'email.notice.application_digest.preheader': 'Hay solicitudes nuevas pendientes de revisión.',
   'email.notice.application_digest.heading': 'Solicitudes nuevas',
@@ -242,7 +243,7 @@ export const es: Record<MessageKey, string> = {
   // The public resources (docs/slices/P1-08.md, part 1).
   'resources.public.heading': 'Recursos',
   'resources.public.seasons': 'Temporadas',
-  'resources.public.allSeasons': 'Todas las temporadas',
+  'resources.public.allSeasons': 'Todas',
   'resources.public.pastSeasons': 'Temporadas anteriores',
   'resources.public.kinds': 'Tipo',
   'resources.public.allKinds': 'Todos los tipos',
@@ -307,7 +308,7 @@ export const es: Record<MessageKey, string> = {
   'contact.thanks.heading': 'Gracias por escribirnos',
   'contact.thanks.text':
     'Tu mensaje ha llegado al equipo. La respuesta llegará por correo electrónico, en español.',
-  'contact.thanks.again': 'Escribir otro mensaje',
+  'contact.thanks.again': 'Escribe otro',
   'contact.location.heading': '¿Conoces un lugar para una misión?',
   'contact.location.text':
     'Háblanos de una escuela, una iglesia o un patio donde podría celebrarse una misión futura.',
@@ -343,7 +344,7 @@ export const es: Record<MessageKey, string> = {
   'proposal.thanks.heading': 'Gracias por tu propuesta',
   'proposal.thanks.text':
     'Tu propuesta ha llegado al equipo. La respuesta llegará por correo electrónico, en español.',
-  'proposal.thanks.again': 'Proponer otro lugar',
+  'proposal.thanks.again': 'Propón otro lugar',
 
   // The application (docs/slices/P1-12.md, part 1): the steps, the fields' labels and purposes, the options,
   // the messages of `FieldError`, the status words and the sentences of the two groups given.
@@ -385,7 +386,7 @@ export const es: Record<MessageKey, string> = {
     'Para que el equipo pueda localizarte rápido antes de la misión y durante ella.',
   'apply.field.country.label': 'País de residencia',
   'apply.field.country.purpose':
-    'Fija tu región, de la que dependen tu contribución y tu coordinador regional.',
+    'Fija tu región, de la que dependen tu aportación y tu coordinador regional.',
   'apply.field.city.label': 'Localidad',
   'apply.field.city.purpose': 'Ayuda al equipo a planificar el viaje a la misión.',
   'apply.field.postalAddress.label': 'Dirección postal',
@@ -501,7 +502,7 @@ export const es: Record<MessageKey, string> = {
   'apply.option.helpDuring.games': 'Juegos',
   'apply.option.helpDuring.songs': 'Canciones y música',
   'apply.option.helpDuring.counsel_children': 'Aconsejar a los niños',
-  'apply.option.helpDuring.chapel': 'Tiempo de alabanza',
+  'apply.option.helpDuring.chapel': 'Culto y alabanza',
   'apply.option.helpDuring.other': 'Otra cosa',
   'apply.option.helpBefore.prayer': 'Orar por la misión',
   'apply.option.helpBefore.games': 'Preparar juegos',
@@ -632,4 +633,10 @@ export const es: Record<MessageKey, string> = {
   'app.frame.home': '{organisation}, página principal',
   'app.frame.language': 'Idioma',
   'app.frame.legal': 'Información legal',
+
+  // The footer's social links (docs/slices/P1-15.md, decision 16): the group's title and each network's
+  // name, the link's text.
+  'footer.social': 'Síguenos',
+  'footer.instagram': 'Instagram',
+  'footer.facebook': 'Facebook',
 };

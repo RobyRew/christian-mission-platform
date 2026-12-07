@@ -1,0 +1,29 @@
+{
+  "name": "@platform/content-load",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "vite build",
+    "start": "node .",
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@platform/contact": "*",
+    "@platform/content": "*",
+    "@platform/core": "*",
+    "@platform/db": "*",
+    "@platform/forms": "*",
+    "@platform/i18n": "*",
+    "@platform/media": "*",
+    "@platform/resources": "*",
+    "@platform/season": "*",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "vite": "^8.3.8"
+  }
+}

@@ -15,7 +15,7 @@ export const en = {
   'nav.mission': 'Mission',
   'nav.about': 'About',
   'nav.resources': 'Resources',
-  'nav.rules': 'Rules & preparation',
+  'nav.rules': 'Rules & packing',
   'nav.getInvolved': 'Get involved',
   'nav.contact': 'Contact',
   'nav.privacy': 'Privacy',
@@ -311,7 +311,7 @@ export const en = {
   'contact.thanks.heading': 'Thank you for writing',
   'contact.thanks.text':
     'Your message has reached the team. The answer will come by email, in English.',
-  'contact.thanks.again': 'Write another message',
+  'contact.thanks.again': 'Write another',
   'contact.location.heading': 'Do you know a place for a mission?',
   'contact.location.text':
     'Tell us about a school, a church or a yard where a future mission could take place.',
@@ -346,7 +346,7 @@ export const en = {
   'proposal.thanks.heading': 'Thank you for your proposal',
   'proposal.thanks.text':
     'Your proposal has reached the team. The answer will come by email, in English.',
-  'proposal.thanks.again': 'Propose another location',
+  'proposal.thanks.again': 'Propose another',
 
   // The application (docs/slices/P1-12.md, part 1): the steps (decision 14), each field's label and the one
   // sentence under it that says why it is asked (decision 8, 04 §4.1; the pastor's included, D-13), the
@@ -637,6 +637,12 @@ export const en = {
   'app.frame.home': '{organisation}, home page',
   'app.frame.language': 'Language',
   'app.frame.legal': 'Legal',
+
+  // The footer's social links (docs/slices/P1-15.md, decision 16): the group's title and each network's
+  // name, the link's text.
+  'footer.social': 'Follow us',
+  'footer.instagram': 'Instagram',
+  'footer.facebook': 'Facebook',
 } as const;
 
 export type MessageKey = keyof typeof en;

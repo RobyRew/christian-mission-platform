@@ -22,6 +22,7 @@
     "./identity": "./src/identity.ts",
     "./log": "./src/log.ts",
     "./origin": "./src/origin.ts",
+    "./redirects": "./src/redirects.ts",
     "./routes": "./src/routes.ts",
     "./season/states": "./src/season/states.ts",
     "./season/time": "./src/season/time.ts",

@@ -8,27 +8,100 @@ import {
   MESSAGES,
   translate,
   translator,
+  type Locale,
   type MessageKey,
 } from '../src/index.ts';
 
 const KEYS = Object.keys(MESSAGES.en) as MessageKey[];
 
-/** Labels of buttons: 18 characters at most in every language (docs/plan/05-design.md §5). */
+/**
+ * Labels drawn as a button: 18 characters at most in every language (docs/plan/05-design.md §5; ruling 26
+ * of docs/slices/P1-15.md). Every label drawn inside the `Button` component, as a button with the theme's
+ * button classes, or as a capsule link (`rounded-full` with `min-h-target`) in the sources of apps/web
+ * and of the packages, found by reading the components.
+ */
 const BUTTON_LABELS: MessageKey[] = [
+  // The frame: the apply pill, the donate action, the menu button and the sheet's close button.
   'shell.apply',
   'shell.donate',
   'shell.menu',
   'shell.close',
+  // The bar's links (BAR_LINK of apps/web/src/components/looks.ts): any page of the site can stand there.
+  'nav.mission',
+  'nav.about',
+  'nav.resources',
+  'nav.getInvolved',
+  'nav.rules',
+  'nav.contact',
+  // A page that is missing or failed (ErrorMessage.astro, ContentPage.astro).
   'error.home',
+  // The home hero's main action of the season's state (HomeHero.astro).
+  'home.action.signIn',
+  'home.action.notify',
+  // The contact page and its forms: the send buttons, the way to a proposal and the thanks' way back.
+  'contact.send',
+  'proposal.send',
+  'contact.location.action',
+  'contact.thanks.again',
+  'proposal.thanks.again',
+  // The resources' filter capsules, the way to every season and a card's link capsule.
+  'resources.public.allSeasons',
+  'resources.public.allKinds',
+  'resources.public.kind.lesson',
+  'resources.public.kind.song',
+  'resources.public.kind.planning',
+  'resources.public.kind.game',
+  'resources.public.toAllSeasons',
+  'resources.public.link',
+  // Not listed, on purpose (P-243): a card's file capsule, `resources.public.pdf`. It names the kind of
+  // file and two values, a language and a size, and runs to about 23 characters at its widest
+  // ("PDF in Romanian, 999 kB"); it wraps inside the card rather than being cut.
 ];
 
-/** Keys whose text is the same word in English and in another language. */
-const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', MessageKey[]>> = {
-  // The home page's evergreen headline is the organisation's name in every language (P1-06, decision 25).
-  ro: ['nav.contact', 'home.evergreen.headline'],
-  // "No" is the Spanish word too.
-  es: ['home.evergreen.headline', 'forms.no'],
+/**
+ * The texts a hole of a button label takes in a language: the label is measured with each hole filled by
+ * the longest of them, as the page draws it at its widest.
+ */
+const HOLE_TEXTS: Readonly<Record<string, (locale: Locale) => string[]>> = {
+  // A resource item's language, named in the page's language (ResourceCard.astro).
+  language: (locale) =>
+    LOCALES.map((other) => MESSAGES[locale][`resources.public.language.${other}`] ?? ''),
 };
+
+/** The label of `key` in `locale` with each hole filled by the longest text it takes. */
+function drawnLabel(locale: Locale, key: MessageKey): string {
+  return (MESSAGES[locale][key] ?? '').replace(/\{(\w+)\}/g, (hole, name: string) => {
+    const texts = HOLE_TEXTS[name]?.(locale);
+    if (texts === undefined) throw new Error(`no texts for the hole ${hole} of ${key}`);
+    return texts.reduce((longest, text) => (text.length > longest.length ? text : longest), '');
+  });
+}
+
+/**
+ * Keys whose text is the same word in English and in another language, each with the reason it is
+ * (docs/slices/P1-15.md, decision 2). Any other text equal to English is a translation still owed.
+ */
+const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, string>>>> = {
+  ro: {
+    'nav.contact': 'Romanian names the contact page "Contact", the same word as English.',
+    'home.evergreen.headline':
+      "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
+    'footer.instagram':
+      "The footer's link is named by the network's own name (P1-15, decision 16).",
+    'footer.facebook': "The footer's link is named by the network's own name (P1-15, decision 16).",
+  },
+  es: {
+    'home.evergreen.headline':
+      "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
+    'forms.no': 'The Spanish answer "No" is written as the English one.',
+    'footer.instagram':
+      "The footer's link is named by the network's own name (P1-15, decision 16).",
+    'footer.facebook': "The footer's link is named by the network's own name (P1-15, decision 16).",
+  },
+};
+
+/** The plural forms a counted text has in every language (P1-06, decision 25). */
+const PLURAL_FORMS = ['one', 'few', 'other'] as const;
 
 describe('the languages', () => {
   test('are English, Romanian and Spanish, each with the name it calls itself', () => {
@@ -74,17 +147,41 @@ describe('the messages', () => {
   });
 
   test('keep a button label to 18 characters in every language', () => {
+    const over: string[] = [];
     for (const locale of LOCALES) {
       for (const key of BUTTON_LABELS) {
-        expect((MESSAGES[locale][key] ?? '').length, `${locale} ${key}`).toBeLessThanOrEqual(18);
+        const label = drawnLabel(locale, key);
+        if (label.length > 18) over.push(`${locale} ${key}: ${label}`);
       }
     }
+    expect(over).toEqual([]);
   });
 
   test('are translated: a text equals the English one only where the word is the same', () => {
     for (const locale of ['ro', 'es'] as const) {
-      const same = KEYS.filter((key) => MESSAGES[locale][key] === MESSAGES.en[key]);
-      expect(same, locale).toEqual(SAME_AS_ENGLISH[locale] ?? []);
+      const same = KEYS.filter((key) => MESSAGES[locale][key] === MESSAGES.en[key]).sort();
+      expect(same, locale).toEqual(Object.keys(SAME_AS_ENGLISH[locale] ?? {}).sort());
+    }
+  });
+
+  test('give each text kept equal to English a reason', () => {
+    for (const locale of ['ro', 'es'] as const) {
+      for (const [key, reason] of Object.entries(SAME_AS_ENGLISH[locale] ?? {})) {
+        expect(reason.trim().length, `${locale} ${key}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  test('have every plural form in every language for each counted text', () => {
+    const bases = KEYS.filter((key) => key.endsWith('.one')).map((key) => key.slice(0, -4));
+    expect(bases.length).toBeGreaterThan(0);
+    for (const locale of LOCALES) {
+      const keys = new Set(Object.keys(MESSAGES[locale]));
+      for (const base of bases) {
+        for (const form of PLURAL_FORMS) {
+          expect(keys.has(`${base}.${form}`), `${locale} ${base}.${form}`).toBe(true);
+        }
+      }
     }
   });
 });

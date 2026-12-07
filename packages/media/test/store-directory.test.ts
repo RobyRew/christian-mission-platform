@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   chmodSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -284,8 +285,19 @@ describe('directoryStore on a directory', () => {
     const body = Uint8Array.from(randomBytes(200_000));
     await store.put('abc/original', body, 'image/png');
 
-    const openFiles = (): number => readdirSync('/dev/fd').length;
+    // The descriptors of this process open on the stored file, found by its inode: other descriptors the
+    // test runner opens or closes meanwhile do not count.
+    const { ino } = statSync(join(root, 'abc', 'original'));
+    const openFiles = (): number =>
+      readdirSync('/dev/fd').filter((name) => {
+        try {
+          return fstatSync(Number(name)).ino === ino;
+        } catch {
+          return false;
+        }
+      }).length;
     const before = openFiles();
+    expect(before).toBe(0);
     const file = await store.get('abc/original');
     if (file === null) throw new Error('the file was not found');
     expect(openFiles()).toBe(before);

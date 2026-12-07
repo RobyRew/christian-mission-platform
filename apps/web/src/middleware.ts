@@ -1,6 +1,6 @@
 /**
  * What every request to the public site passes through (docs/slices/P1-05.md): the methods a visitor may
- * use, and the language of the answer.
+ * use, the redirect of an old address (docs/slices/P1-15.md, decision 12), and the language of the answer.
  */
 import {
   isLocale,
@@ -12,9 +12,16 @@ import {
 import { answerPolicy, type PolicyOptions } from '@platform/core/http/headers';
 import { checkOrigin } from '@platform/core/http/origin-check';
 import { requestId } from '@platform/core/http/request-id';
+import {
+  isRedirectTarget,
+  REDIRECT_QUERY_KEYS,
+  redirectSource,
+  redirectTargetPath,
+} from '@platform/core/redirects';
 import { defineMiddleware, sequence } from 'astro:middleware';
 
-import { methodsFor, ROUTES } from './routes.ts';
+import { redirectMap } from './redirects.ts';
+import { methodsFor, PAGE_PATHS, ROUTES } from './routes.ts';
 import { routePath } from './seo.ts';
 import { loadSettings } from './settings.ts';
 
@@ -146,4 +153,51 @@ const origin = defineMiddleware((context, next) => {
   return new Response(null, { status: 403, headers: { 'Cache-Control': 'no-store' } });
 });
 
-export const onRequest = sequence(requestIds, policy, methods, origin, language);
+/** The pattern the router gives a request it found no route for: the not-found page's. */
+const NOT_FOUND_PATTERN = '/404';
+
+/**
+ * The home and the pages of the site (src/routes.ts): the paths a redirect may lead to, and the sources the
+ * step passes over whatever the map holds (docs/slices/P1-15.md, ruling 9 of "After the review: part 1").
+ * As a source, `/` is the home without a kept query. The site's own page wins, and a spelling of it the
+ * router does not match (`/About`) answers the not-found page rather than the map.
+ */
+const SITE_PATHS: ReadonlySet<string> = new Set(['/', ...PAGE_PATHS]);
+
+/** How long a browser or a cache keeps a redirect: a day bounds how long a wrong entry lives there. */
+const REDIRECT_CACHE = 'public, max-age=86400';
+
+/**
+ * Whether a request may be an old address: a read the router found no route for, or the home with one of
+ * the old site's short forms in its query. Every other request, a page of the site above all, is never
+ * redirected, whatever the map holds.
+ */
+function mayRedirect(method: string, routePattern: string, search: URLSearchParams): boolean {
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  if (routePattern === NOT_FOUND_PATTERN) return true;
+  return routePattern === '/' && REDIRECT_QUERY_KEYS.some((key) => search.has(key));
+}
+
+/**
+ * An old address found in the stored map is answered with a permanent redirect to its target on the
+ * site's public origin (docs/slices/P1-15.md, decision 12). A reduced source that is the home without a
+ * query or a page of the site is passed over before the map is read (ruling 9). The target comes from the
+ * map, never from the request, and is checked again here: one that is not a path of the site in form, or whose path is
+ * neither the home nor a page, is passed over and the address is answered as unknown. The answer has no
+ * body, sets no cookie and has no language, as the language step after this one is not reached. A miss,
+ * or a map that could not be read, goes on unchanged.
+ */
+const redirects = defineMiddleware(async (context, next) => {
+  const { searchParams } = context.url;
+  if (!mayRedirect(context.request.method, context.routePattern, searchParams)) return next();
+  const source = redirectSource(context.url.pathname, searchParams);
+  if (source === null || SITE_PATHS.has(source)) return next();
+  const target = (await redirectMap()).get(source);
+  if (!isRedirectTarget(target) || !SITE_PATHS.has(redirectTargetPath(target))) return next();
+  return new Response(null, {
+    status: 301,
+    headers: { Location: `${settings.origin}${target}`, 'Cache-Control': REDIRECT_CACHE },
+  });
+});
+
+export const onRequest = sequence(requestIds, policy, methods, origin, redirects, language);

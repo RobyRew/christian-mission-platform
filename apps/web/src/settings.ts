@@ -1,6 +1,7 @@
 /**
  * The settings the public site reads from its environment (docs/slices/P1-05.md, docs/slices/P1-04.md
- * decisions 16 and 17, docs/slices/P1-06.md decision 6). A missing or malformed one is an error that names the setting and never its value.
+ * decisions 16 and 17, docs/slices/P1-06.md decision 6, docs/slices/P1-15.md decision 16). A missing or
+ * malformed one is an error that names the setting and never its value.
  */
 import { parseTrustedProxies, type TrustedProxySet } from '@platform/core/http/client-address';
 import { isOrigin, isScriptAddress } from '@platform/core/origin';
@@ -12,6 +13,50 @@ import { TURNSTILE_DEFAULT_ORIGIN } from './forms/bot-check.ts';
 
 /** The scheme of an address the PostgreSQL driver connects to. */
 const POSTGRES_ADDRESS = /^postgres(?:ql)?:\/\//;
+
+/** The hosts of each network the footer links to (docs/slices/P1-15.md, decision 16). */
+const SOCIAL_HOSTS = {
+  instagram: ['instagram.com', 'www.instagram.com'],
+  facebook: ['facebook.com', 'www.facebook.com'],
+} as const;
+
+/**
+ * Whether a value is an address of the organisation's page on a network: `https:` on one of `hosts`, with
+ * no port written, no user name or password, no query and no fragment, and nothing a parser would drop or
+ * rewrite (a space, a control character, a backslash).
+ *
+ * The authority is read as written, between `https://` and the next `/`: the parser drops a written
+ * default port (`:443`, `:0443`, an empty `:`), so its parsed `port` would not show one (ruling 28).
+ */
+function isSocialAddress(value: string, hosts: readonly string[]): boolean {
+  if (/[^\x21-\x7e]|[\\?#]/.test(value)) return false;
+  const written = /^https:\/\/([^/]*)/i.exec(value)?.[1];
+  if (written === undefined || /[:@]/.test(written)) return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    url.protocol === 'https:' &&
+    hosts.includes(url.hostname) &&
+    url.port === '' &&
+    url.username === '' &&
+    url.password === '' &&
+    url.search === '' &&
+    url.hash === ''
+  );
+}
+
+/** A setting holding an address on one network's hosts, taken in the form the URL parser writes it. */
+function socialAddress(hosts: readonly string[]) {
+  return z
+    .string()
+    .refine((value) => isSocialAddress(value, hosts))
+    .transform((value) => new URL(value).href)
+    .optional();
+}
 
 const schema = z
   .object({
@@ -69,6 +114,10 @@ const schema = z
       .refine((value) => parseTrustedProxies(value) !== null)
       .transform((value): TrustedProxySet => parseTrustedProxies(value) ?? new Set<string>())
       .optional(),
+    // P1-15: the organisation's pages on two networks, shown as text links in the footer
+    // (docs/slices/P1-15.md, decision 16).
+    SOCIAL_INSTAGRAM_URL: socialAddress(SOCIAL_HOSTS.instagram),
+    SOCIAL_FACEBOOK_URL: socialAddress(SOCIAL_HOSTS.facebook),
   })
   .superRefine((settings, context) => {
     // The script without the identifier counts nothing, and the identifier alone loads nothing.
@@ -117,6 +166,17 @@ export interface WebSettings {
    * (`WEB_TRUSTED_PROXIES`); `undefined` when none is set, and then no proxy is trusted.
    */
   trustedProxies: TrustedProxySet | undefined;
+  /**
+   * The organisation's pages on the networks the footer links to (docs/slices/P1-15.md, decision 16);
+   * `undefined` when neither is set, and then the footer shows no such group.
+   */
+  social: SocialLinks | undefined;
+}
+
+/** The addresses of the organisation's pages on the networks, each when it is set. */
+export interface SocialLinks {
+  instagram: string | undefined;
+  facebook: string | undefined;
 }
 
 /** What the two public forms need (docs/slices/P1-09.md, decisions 8 and 10). */
@@ -203,5 +263,9 @@ export function loadSettings(env: Environment): WebSettings {
           }
         : undefined,
     trustedProxies: settings.WEB_TRUSTED_PROXIES,
+    social:
+      settings.SOCIAL_INSTAGRAM_URL === undefined && settings.SOCIAL_FACEBOOK_URL === undefined
+        ? undefined
+        : { instagram: settings.SOCIAL_INSTAGRAM_URL, facebook: settings.SOCIAL_FACEBOOK_URL },
   };
 }

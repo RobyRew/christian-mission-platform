@@ -835,6 +835,28 @@ export const appSession = pgTable('app_session', {
   userKey: text('user_key'),
 });
 
+/**
+ * The map of old addresses (docs/slices/P1-15.md, decision 12): an old address as `redirectSource` reduces
+ * it, and the path of the site it leads to. The public site reads it through the view `redirect_public`.
+ */
+export const redirect = pgTable('redirect', {
+  source: text('source').primaryKey(),
+  target: text('target').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/**
+ * The content tool's ledger (docs/slices/P1-15.md, decision 9): for each item of a bundle, the row it made
+ * and the digest of the item and of the bytes of the files it names.
+ */
+export const contentLoad = pgTable('content_load', {
+  item: text('item').primaryKey(),
+  entity: text('entity').notNull(),
+  entityId: text('entity_id').notNull(),
+  digest: text('digest').notNull(),
+  loadedAt: instant('loaded_at').notNull().defaultNow(),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -885,4 +907,6 @@ export const TABLES = {
   application_sensitive_answer: applicationSensitiveAnswer,
   guardian_consent_request: guardianConsentRequest,
   app_session: appSession,
+  redirect,
+  content_load: contentLoad,
 } as const;
