@@ -228,6 +228,7 @@ function streamOf(
           return;
         }
         let handle: FileHandle | undefined;
+        let chunk: Uint8Array;
         try {
           handle = await open(path, 'r');
           const found = await handle.stat();
@@ -239,12 +240,16 @@ function streamOf(
           const { bytesRead } = await handle.read(buffer, 0, length, position);
           if (bytesRead === 0) throw new Error('cut');
           position += bytesRead;
-          controller.enqueue(buffer.subarray(0, bytesRead));
+          chunk = buffer.subarray(0, bytesRead);
         } catch {
           controller.error(new StoreError('io', key));
+          return;
         } finally {
+          // Closed before the chunk is handed over: a reader is given the chunk only once the file is
+          // closed, so a busy machine that finishes the close late leaves no file open between two reads.
           await handle?.close().catch(() => undefined);
         }
+        controller.enqueue(chunk);
       },
     },
     // No read ahead: with the default high-water mark of 1 the stream would pull, and open the file, as
