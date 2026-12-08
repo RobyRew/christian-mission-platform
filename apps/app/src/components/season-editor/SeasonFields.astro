@@ -10,9 +10,9 @@
 import { type Locale, translator } from '@platform/i18n';
 import { ADDRESS_MAX, NAME_MAX, SLUG_MAX, VENUE_MAX } from '@platform/season/input';
 
-import Field from './Field.astro';
+import Field from '../staff/Field.astro';
 import type { Faults } from './form.ts';
-import Translated from './Translated.astro';
+import Translated from '../staff/Translated.astro';
 import { fieldName } from './words.ts';
 
 interface Props {
@@ -43,6 +43,7 @@ const field = (column: string, type: 'date' | 'time' | 'text' = 'date') => ({
 <fieldset class="se-fieldset se-section">
   <legend class="se-section-legend">{t('season.section.identity')}</legend>
   <Translated
+    prefix="season"
     id="season-name"
     name="name"
     legend={fieldName(t, 'name')}
@@ -53,6 +54,7 @@ const field = (column: string, type: 'date' | 'time' | 'text' = 'date') => ({
     required
   />
   <Field
+    prefix="season"
     {...field('slug', 'text')}
     hint={slugFixed ? t('season.hint.slugFixed') : t('season.hint.slug')}
     required
@@ -102,21 +104,21 @@ const field = (column: string, type: 'date' | 'time' | 'text' = 'date') => ({
 <fieldset class="se-fieldset se-section">
   <legend class="se-section-legend">{t('season.section.dates')}</legend>
   <div class="se-grid">
-    <Field {...field('registration_opens_on')} />
-    <Field {...field('registration_closes_on')} />
-    <Field {...field('starts_on')} />
-    <Field {...field('start_hour', 'time')} hint={t('season.hint.start_hour')} />
-    <Field {...field('ends_on')} />
-    <Field {...field('evaluation_day')} />
+    <Field prefix="season" {...field('registration_opens_on')} />
+    <Field prefix="season" {...field('registration_closes_on')} />
+    <Field prefix="season" {...field('starts_on')} />
+    <Field prefix="season" {...field('start_hour', 'time')} hint={t('season.hint.start_hour')} />
+    <Field prefix="season" {...field('ends_on')} />
+    <Field prefix="season" {...field('evaluation_day')} />
   </div>
 </fieldset>
 
 <fieldset class="se-fieldset se-section">
   <legend class="se-section-legend">{t('season.section.training')}</legend>
   <div class="se-grid">
-    <Field {...field('training_day')} />
-    <Field {...field('training_hour', 'time')} />
-    <Field {...field('training_venue', 'text')} maxlength={VENUE_MAX} />
-    <Field {...field('training_address', 'text')} maxlength={ADDRESS_MAX} />
+    <Field prefix="season" {...field('training_day')} />
+    <Field prefix="season" {...field('training_hour', 'time')} />
+    <Field prefix="season" {...field('training_venue', 'text')} maxlength={VENUE_MAX} />
+    <Field prefix="season" {...field('training_address', 'text')} maxlength={ADDRESS_MAX} />
   </div>
 </fieldset>

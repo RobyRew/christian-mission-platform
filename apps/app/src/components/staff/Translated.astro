@@ -1,16 +1,16 @@
 ---
 /**
- * A text in the three languages (docs/slices/P1-01.md, decision 20; part 2, ruling 29): a group with its
- * legend and one field per language, named `<name>.en`, `<name>.ro` and `<name>.es`. English is required
- * when the text is; a Romanian or Spanish text that is missing carries a marker that says so in words.
- * The fault of the whole text (a refusal of the store names the column alone) is drawn under the legend.
+ * A text in the three languages (docs/slices/P1-01.md, decision 20; part 2, ruling 29; docs/slices/P1-04.md,
+ * rulings 29 and 37): a group with its legend and one field per language, named `<name>.en`, `<name>.ro`
+ * and `<name>.es`. English is required when the text is; a Romanian or Spanish text that is missing carries
+ * a marker that says so in words. The fault of the whole text (a refusal of the store that names the field
+ * alone) is drawn under the legend. The words come from the editor's messages, under `prefix`.
  */
 import { type Locale, translator } from '@platform/i18n';
 
 import Field from './Field.astro';
 import type { Faults } from './form.ts';
-import { LANGUAGES } from './form.ts';
-import { languageName } from './words.ts';
+import { type EditorPrefix, faultText, languageLabel, LANGUAGES } from './words.ts';
 
 interface Props {
   /** Unique on the page, the start of each field's id. */
@@ -21,11 +21,15 @@ interface Props {
   values: Readonly<Record<string, string>>;
   faults: Faults;
   locale: Locale;
+  /** The prefix of the editor's messages. */
+  prefix: EditorPrefix;
   max: number;
   multiline?: boolean;
   /** Whether the English text is required: a text that may be absent leaves all three empty. */
   required?: boolean;
   hint?: string | undefined;
+  /** One language under the other at every width, for a long text such as a rich text's source. */
+  stacked?: boolean;
 }
 
 const {
@@ -35,10 +39,12 @@ const {
   values,
   faults,
   locale,
+  prefix,
   max,
   multiline = false,
   required = false,
   hint,
+  stacked = false,
 } = Astro.props;
 const t = translator(locale);
 const whole = faults.get(name);
@@ -50,10 +56,10 @@ const english = (values[`${name}.en`] ?? '').trim();
   {hint !== undefined && <p class="se-hint">{hint}</p>}
   {whole !== undefined && (
     <p id={`${id}-fault`} class="se-fault">
-      {t(`season.fault.${whole}`)}
+      {faultText(t, prefix, whole)}
     </p>
   )}
-  <div class="se-grid">
+  <div class={stacked ? 'se-stack' : 'se-grid'}>
     {LANGUAGES.map((language) => {
       const field = `${name}.${language}`;
       const value = values[field] ?? '';
@@ -64,9 +70,10 @@ const english = (values[`${name}.en`] ?? '').trim();
         <Field
           id={`${id}-${language}`}
           name={field}
-          label={languageName(t, language)}
+          label={languageLabel(t, prefix, language)}
           value={value}
           locale={locale}
+          prefix={prefix}
           type={multiline ? 'textarea' : 'text'}
           fault={faults.get(field)}
           required={required && language === 'en'}
@@ -75,7 +82,7 @@ const english = (values[`${name}.en`] ?? '').trim();
         >
           {missing && (
             <span slot="marker" class="se-marker">
-              {t('season.marker.missing', { language: languageName(t, language) })}
+              {t(`${prefix}.marker.missing`, { language: languageLabel(t, prefix, language) })}
             </span>
           )}
         </Field>

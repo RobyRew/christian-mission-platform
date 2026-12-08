@@ -1,21 +1,18 @@
 /**
  * The words the season editor draws for what the engine names by code (docs/slices/P1-01.md, part 2): a
- * state, a column, a readiness item, the line of `?done` and `?error` (ruling 26). Each comes from the
- * messages of packages/i18n; a code the messages do not name falls back to a line that quotes the code, or
- * to nothing where ruling 26 says an unknown value shows nothing.
+ * state, a column, a readiness item. Each comes from the messages of packages/i18n; a code the messages do
+ * not name falls back to a line that quotes the code. The lines of `?done` and `?error` (ruling 26) are
+ * drawn by ../staff/StatusLine.astro with the prefix `season` and the routes of `ERROR_SOURCES`.
  */
 import type { SeasonState } from '@platform/core/season/states';
 import type { ReadinessItem } from '@platform/season/readiness';
-import { type Locale, type MessageKey, MESSAGES, type Translate } from '@platform/i18n';
+import type { Locale, Translate } from '@platform/i18n';
+
+import { isMessageKey, languageLabel } from '../staff/words.ts';
 
 /** A text in the three languages, in the page's language, or in English when it has none there. */
 export function textIn(text: { en: string; ro?: string; es?: string }, locale: Locale): string {
   return text[locale] ?? text.en;
-}
-
-/** Whether `key` is a key of the messages, so that a code read from a request or a row may name one. */
-export function isMessageKey(key: string): key is MessageKey {
-  return Object.hasOwn(MESSAGES.en, key);
 }
 
 /** The name of a state, as the editor shows it. */
@@ -125,32 +122,7 @@ export function groupsOf<T extends { code: string }>(
 
 /** The name of one of the three languages, in the page's language. */
 export function languageName(t: Translate, locale: Locale): string {
-  return t(`season.language.${locale}`);
-}
-
-/**
- * The line of `?done=<action>` (ruling 26): `season.done.<action>`, or nothing for an action the messages
- * do not name.
- */
-export function doneLine(t: Translate, done: string | null): string | undefined {
-  if (done === null) return undefined;
-  const key = `season.done.${done}`;
-  return isMessageKey(key) ? t(key) : undefined;
-}
-
-/** The routes whose refusals come back as `?error=<route>.<code>`: the hero upload and the feature. */
-const ERROR_SOURCES: ReadonlySet<string> = new Set(['hero', 'feature']);
-
-/**
- * The line of `?error=<route>.<code>`: `season.error.<code>` for the hero's and the feature's codes, or
- * nothing for a value of any other form.
- */
-export function errorLine(t: Translate, error: string | null): string | undefined {
-  if (error === null) return undefined;
-  const dot = error.indexOf('.');
-  if (dot <= 0 || !ERROR_SOURCES.has(error.slice(0, dot))) return undefined;
-  const key = `season.error.${error.slice(dot + 1)}`;
-  return isMessageKey(key) ? t(key) : undefined;
+  return languageLabel(t, 'season', locale);
 }
 
 /** A calendar day `YYYY-MM-DD` written in the page's language, as the day it names wherever one reads it. */
@@ -175,3 +147,6 @@ export function amountText(locale: Locale, amountMinor: number, currency: string
   const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
   return format.format(amountMinor / 10 ** digits);
 }
+
+/** The routes whose refusals come back as `?error=<route>.<code>`: the hero upload and the feature. */
+export const ERROR_SOURCES: ReadonlySet<string> = new Set(['hero', 'feature']);

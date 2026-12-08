@@ -908,4 +908,263 @@ export const ro: Record<MessageKey, string> = {
     'Debifează căsuța sau șterge textul alternativ: o imagine este fie decorativă, fie descrisă.',
   'season.field.decorative': 'Decorativă',
   'season.section.season': 'Nume, date și instruire',
+  // docs/slices/P1-04.md, part 2: the page editor, its list and its actions.
+  'content.language.en': 'Engleză',
+  'content.language.ro': 'Română',
+  'content.language.es': 'Spaniolă',
+  'content.marker.missing': 'Lipsește: {language}',
+
+  'content.page.home': 'Pagina principală',
+  'content.page.about': 'Despre noi',
+  'content.page.mission': 'Misiunea',
+  'content.page.resources': 'Resurse',
+  'content.page.rules': 'Reguli',
+  'content.page.get-involved': 'Implică-te',
+  'content.page.contact': 'Contact',
+  'content.page.privacy': 'Confidențialitate',
+  'content.page.terms': 'Termeni',
+
+  'content.type.hero': 'Deschidere',
+  'content.type.facts': 'Detalii',
+  'content.type.story': 'Poveste',
+  'content.type.numbers': 'Cifre',
+  'content.type.steps': 'Pași',
+  'content.type.donate': 'Donații',
+  'content.type.questions': 'Întrebări',
+  'content.type.call_to_action': 'Îndemn',
+  'content.type.rich_text': 'Text formatat',
+  'content.type.people': 'Oameni',
+  'content.type.rule_cards': 'Carduri cu reguli',
+  'content.type.unknown': 'Tip necunoscut',
+
+  'content.list.title': 'Pagini',
+  'content.list.intro':
+    'Paginile site-ului public. Deschide o pagină ca să-i modifici ciorna, s-o previzualizezi și s-o publici.',
+  'content.list.caption': 'Paginile, versiunea lor actuală, ciorna lor și traducerile care lipsesc',
+  'content.list.page': 'Pagină',
+  'content.list.current': 'Versiunea actuală',
+  'content.list.draft': 'Ciornă',
+  'content.list.missing': 'Traduceri care lipsesc',
+  'content.list.revision': 'Versiunea {number}, publicată pe {time}',
+  'content.list.notPublished': 'Nepublicată',
+  'content.list.hasDraft': 'Salvată pe {time}',
+  'content.list.noDraft': 'Nicio ciornă',
+  'content.list.missingCounts': 'Română {ro}, spaniolă {es}',
+  'content.list.noneMissing': 'Niciuna',
+
+  'content.editor.title': '{page}: editorul paginii',
+  'content.editor.back': 'Toate paginile',
+  'content.editor.history': 'Istoric',
+  'content.editor.current': 'Versiunea actuală: {number}, publicată pe {time}.',
+  'content.editor.notPublished': 'Această pagină nu este publicată încă.',
+  'content.editor.noDraftTitle': 'Nicio ciornă',
+  'content.editor.noDraft':
+    'Ca să modifici această pagină, deschide o ciornă. Ea pornește de la versiunea actuală, iar site-ul arată versiunea actuală până când ciorna este publicată.',
+  'content.editor.draftTitle': 'Ciornă',
+  'content.editor.draft': 'Salvată pe {time}.',
+  'content.editor.missing': 'Traduceri care lipsesc: română {ro}, spaniolă {es}.',
+  'content.editor.noneMissing': 'Nu lipsește nicio traducere.',
+  'content.editor.previews': 'Previzualizările ciornei',
+  'content.editor.preview': 'Previzualizare: {language}',
+  'content.editor.publishHint':
+    'Publicarea face din ciornă pagina pe care o arată site-ul. Un text în română sau în spaniolă care lipsește nu o oprește: în locul lui apare textul în engleză.',
+  'content.editor.blocks': 'Blocuri',
+  'content.editor.empty': 'Ciorna nu are încă niciun bloc.',
+  'content.editor.full': 'Pagina are numărul maxim de blocuri: {max}.',
+
+  'content.block.heading': '{type}, blocul {place}',
+  'content.add.first': 'Blocul de adăugat la început',
+  'content.add.after': 'Blocul de adăugat după acesta',
+
+  'content.field.headline': 'Titlu',
+  'content.field.sentence': 'Frază',
+  'content.field.picture': 'Imagine',
+  'content.field.link': 'Link',
+  'content.field.heading': 'Subtitlu',
+  'content.field.label': 'Etichetă',
+  'content.field.value': 'Valoare',
+  'content.field.words': 'Cuvinte',
+  'content.field.figure': 'Cifră',
+  'content.field.text': 'Text',
+  'content.field.question': 'Întrebare',
+  'content.field.answer': 'Răspuns',
+  'content.field.line': 'Rând',
+  'content.field.action': 'Acțiune',
+  'content.field.actionKind': 'Ce face butonul',
+  'content.field.body': 'Text',
+  'content.field.name': 'Nume',
+  'content.field.role': 'Rol',
+  'content.field.region': 'Regiune',
+  'content.field.title': 'Titlul cardului',
+  'content.field.tone': 'Felul cardului',
+  'content.field.facts': 'Detalii',
+  'content.field.scenes': 'Scene',
+  'content.field.figures': 'Cifre',
+  'content.field.steps': 'Pași',
+  'content.field.questions': 'Întrebări',
+  'content.field.people': 'Oameni',
+  'content.field.cards': 'Carduri',
+  'content.field.items': 'Elemente',
+  'content.field.alt': 'Text alternativ',
+  'content.field.href': 'Adresă',
+
+  'content.item.fact': 'Detaliul {number}',
+  'content.item.scene': 'Scena {number}',
+  'content.item.figure': 'Cifra {number}',
+  'content.item.step': 'Pasul {number}',
+  'content.item.question': 'Întrebarea {number}',
+  'content.item.person': 'Persoana {number}',
+  'content.item.card': 'Cardul {number}',
+  'content.item.rule': 'Elementul {number}',
+  'content.item.new': '{item}, de adăugat',
+  'content.item.remove': 'Elimină la salvarea blocului',
+
+  'content.tone.do': 'Permis',
+  'content.tone.dont': 'Nepermis',
+  'content.tone.bring': 'De luat',
+  'content.tone.note': 'Notă',
+
+  'content.action.apply': 'Înscriere',
+  'content.action.donate': 'Donație',
+  'content.action.link': 'Un link',
+
+  'content.hint.limit': 'Numărul de caractere: cel mult {max} în fiecare limbă.',
+  'content.hint.plain':
+    'Numărul de caractere: cel mult {max}. Textul se scrie o singură dată pentru toate limbile.',
+  'content.hint.required': 'Textul în engleză este necesar pentru publicare.',
+  'content.hint.richText':
+    'Lasă un rând gol între paragrafe. Un rând care începe cu ## sau ### este un subtitlu, cu - un element de listă, cu 1. un element de listă numerotată. Scrie **îngroșat**, _accentuat_ și [text](adresă).',
+  'content.hint.figure': 'Un număr întreg, scris cu cifre. Numărul 0 nu este afișat.',
+  'content.hint.count': 'Între {min} și {max} pentru publicare.',
+  'content.hint.newItem':
+    'Completat, este adăugat când blocul este salvat; lăsat gol, nu este adăugat.',
+  'content.hint.link':
+    'Completează eticheta și adresa sau lasă-le pe amândouă goale dacă nu vrei un link.',
+  'content.hint.href':
+    'O adresă care începe cu https:// sau o cale a acestui site care începe cu /, de exemplu /about.',
+  'content.hint.action': 'Eticheta și adresa sunt folosite când butonul este un link.',
+  'content.hint.alt':
+    'Ce arată imaginea, pentru cineva care nu o poate vedea. Numărul de caractere: cel mult {max} în fiecare limbă. Textul în engleză este necesar pentru publicare, afară de cazul în care imaginea este decorativă.',
+  'content.hint.decorative':
+    'Bifează când imaginea nu adaugă nimic cuvintelor din jurul ei și lasă-i textul alternativ gol.',
+  'content.hint.file':
+    'O imagine JPEG, PNG, WebP sau AVIF. Este adăugată în ciornă când este încărcată.',
+  'content.hint.replace': 'O imagine nouă o înlocuiește pe aceasta în ciornă.',
+  'content.hint.uploadLater': 'Salvează mai întâi blocul; apoi îi poți încărca imaginea.',
+
+  'content.picture.none': 'Nicio imagine încă.',
+  'content.picture.processing': 'Se pregătește',
+  'content.picture.failedTag': 'Eșuată',
+  'content.picture.failed': 'Imaginea nu a putut fi citită. Încarcă alt fișier.',
+  'content.picture.preview': 'Previzualizarea imaginii',
+  'content.picture.decorative': 'Decorativă',
+  'content.picture.remove': 'Elimină imaginea când blocul este salvat',
+  'content.picture.file': 'Fișierul imaginii',
+
+  'content.left.notCarried':
+    'Aceste blocuri ale versiunii nu mai sunt valide, iar ciorna nu le conține:',
+  'content.left.leftOut':
+    'Aceste blocuri salvate ale ciornei nu mai sunt valide și sunt lăsate deoparte. Salvarea oricărui bloc le elimină, iar apoi ciorna poate fi publicată:',
+  'content.left.block': '{type} ({key})',
+  'content.left.noKey': 'fără cheie',
+
+  'content.confirm.discard':
+    'Renunți la ciornă? Schimbările ei se pierd, iar site-ul arată în continuare versiunea actuală.',
+  'content.confirm.restore':
+    'Restaurezi versiunea {number}? Ea înlocuiește ciorna, iar schimbările ciornei se pierd.',
+  'content.confirm.keep': 'Păstrează ciorna',
+
+  'content.button.open': 'Editează pagina',
+  'content.button.save': 'Salvează blocul',
+  'content.button.add': 'Adaugă blocul',
+  'content.button.up': 'Mută în sus',
+  'content.button.down': 'Mută în jos',
+  'content.button.remove': 'Elimină blocul',
+  'content.button.discard': 'Renunță la ciornă',
+  'content.button.replace': 'Înlocuiește ciorna',
+  'content.button.publish': 'Publică',
+  'content.button.upload': 'Încarcă imaginea',
+
+  'content.done.open': 'Ciorna a fost deschisă.',
+  'content.done.save': 'Blocul a fost salvat.',
+  'content.done.add': 'Blocul a fost adăugat.',
+  'content.done.move': 'Blocul a fost mutat.',
+  'content.done.remove': 'Blocul a fost eliminat.',
+  'content.done.discard': 'S-a renunțat la ciornă.',
+  'content.done.restore': 'Versiunea a fost restaurată în ciornă.',
+  'content.done.publish': 'Pagina a fost publicată.',
+
+  'content.refused.invalid': 'Unele câmpuri trebuie verificate.',
+  'content.refused.stale':
+    'Altcineva a schimbat între timp această ciornă. Iat-o așa cum este acum: fă din nou schimbarea.',
+  'content.refused.no_draft': 'Această pagină nu are acum o ciornă. Deschide una ca s-o modifici.',
+  'content.refused.not_a_draft':
+    'Acea versiune este publicată, iar o versiune publicată nu se mai schimbă.',
+  'content.refused.not_ready':
+    'O imagine a ciornei nu este gata încă, așa că pagina nu a fost publicată. Încearcă din nou peste puțin timp:',
+  'content.refused.not_found': 'Nu există pagina, blocul sau versiunea cerută.',
+  'content.refused.not_allowed': 'Nu ai voie să faci această schimbare.',
+  'content.refused.form': 'Formularul nu a putut fi citit. Încearcă din nou.',
+  'content.refused.page': 'Pagina în întregime:',
+
+  'content.fault.blank': 'Completează acest câmp.',
+  'content.fault.too_long': 'Textul este prea lung.',
+  'content.fault.too_few': 'Această listă are nevoie de mai multe elemente ca să fie publicată.',
+  'content.fault.too_many': 'Această listă are prea multe elemente.',
+  'content.fault.markup':
+    'Șterge parantezele unghiulare: un text care arată ca un marcaj nu este acceptat.',
+  'content.fault.control_character':
+    'Șterge caracterul care nu poate fi păstrat aici, de exemplu un rând nou într-un câmp de un singur rând.',
+  'content.fault.link':
+    'Folosește o adresă care începe cu https:// sau o cale a acestui site care începe cu /.',
+  'content.fault.type': 'Aceasta nu este o valoare pe care o acceptă acest bloc.',
+  'content.fault.duplicate_key': 'Două blocuri sau două elemente au aceeași cheie.',
+  'content.fault.position': 'O deschidere poate fi doar primul bloc al unei pagini.',
+  'content.fault.too_large': 'Pagina este prea mare. Scurtează un text sau elimină un bloc.',
+  'content.fault.not_ready': 'Imaginea nu este gata încă.',
+  'content.fault.format': 'Nu are forma așteptată.',
+  'content.fault.both':
+    'Debifează căsuța sau șterge textul alternativ: o imagine este fie decorativă, fie descrisă.',
+  'content.fault.invalid': 'Verifică acest câmp.',
+  // docs/slices/P1-04.md, part 2: the preview, the history and the upload's answers.
+  'content.done.upload': 'Imaginea a fost încărcată. Apare ca „Se pregătește” până când este gata.',
+  'content.error.type':
+    'Acest fișier nu este o imagine pe care site-ul o acceptă. Alege alt fișier.',
+  'content.error.stale':
+    'Altcineva a schimbat această ciornă după ce ai deschis-o, așa că imaginea nu a fost păstrată. Încarc-o din nou în ciorna de acum.',
+  'content.error.no_draft':
+    'Această pagină nu are acum o ciornă, așa că imaginea nu a fost păstrată. Deschide una, apoi încarc-o.',
+  'content.error.not_found':
+    'Acel bloc sau acea imagine nu mai este în ciornă, așa că imaginea nu a fost păstrată.',
+  'content.error.failed': 'Imaginea nu a putut fi stocată. Încearcă din nou.',
+
+  'content.back.editor': 'Înapoi la editor',
+
+  'content.preview.title': 'Previzualizare: {page}',
+  'content.preview.tag': 'Previzualizare',
+  'content.preview.draft': 'Ciornă, salvată pe {time}.',
+  'content.preview.revision': 'Versiunea {number}, publicată pe {time}.',
+  'content.preview.language': 'Limba: {language}.',
+  'content.preview.languages': 'Această previzualizare în fiecare limbă',
+  'content.preview.draftNote':
+    'Ciorna apare așa cum este salvată: un text care nu este scris încă și o imagine care încă se pregătește nu sunt afișate.',
+  'content.preview.leftOut':
+    'Aceste blocuri sunt lăsate deoparte din previzualizare, așa cum le-ar lăsa deoparte site-ul public:',
+  'content.preview.empty': 'Nu este încă nimic de afișat pe această pagină.',
+
+  'content.history.title': '{page}: istoric',
+  'content.history.intro':
+    'Fiecare versiune publicată a acestei pagini, începând cu cea mai nouă. Restaurarea unei versiuni îi copiază blocurile în ciornă, care se publică apoi ca orice ciornă. Orele sunt în UTC.',
+  'content.history.restoreHint': 'Restaurarea unei versiuni deschide o ciornă cu blocurile ei.',
+  'content.history.restoreAsks':
+    'Această pagină are o ciornă: editorul te întreabă înainte ca o versiune restaurată s-o înlocuiască.',
+  'content.history.none': 'Această pagină nu a fost publicată încă, așa că nu are versiuni.',
+  'content.history.caption': 'Versiunile publicate ale paginii, începând cu cea mai nouă',
+  'content.history.revision': 'Versiune',
+  'content.history.published': 'Publicată',
+  'content.history.actions': 'Acțiuni',
+  'content.history.number': 'Versiunea {number}',
+  'content.history.currentNumber': 'Versiunea {number} (actuală)',
+  'content.history.preview': 'Previzualizare',
+  'content.button.restore': 'Restaurează',
 };

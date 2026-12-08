@@ -1,0 +1,113 @@
+---
+/**
+ * The pages of the public site (docs/slices/P1-04.md, part 2, ruling 30), behind `content.manage` for the
+ * organisation: every page key in the order of `PAGE_KEYS`, each with its current revision's number and
+ * time, whether it has a draft, and the count of Romanian and Spanish texts missing from the draft, or from
+ * the current revision when there is none. A page's name leads to its editor. Times are written in the
+ * page's language in UTC, with the zone named. Below 600 pixels each page is drawn as a card, each cell
+ * under the name of its column (ruling 37). A refusal is answered with its status and its own sentence: 403
+ * for a context that may not act, as the history and the preview answer it; only a failure that is no
+ * refusal gets the frame's 500 sentence (ruling 49). No script.
+ */
+import { type ListedPage, loadPageList } from '../../../components/page-editor/load.ts';
+import { pagePath } from '../../../components/page-editor/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/page-editor/refusal.ts';
+import { pageName, utcText } from '../../../components/page-editor/words.ts';
+import Failed from '../../../components/staff/Failed.astro';
+import { withQuery } from '../../../components/staff/paths.ts';
+import App from '../../../layouts/App.astro';
+import { asStaff, staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
+import '../../../components/page-editor/editor.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+
+let pages: ListedPage[] | undefined;
+let refusal: Refusal | undefined;
+try {
+  const { pool } = Astro.locals.services();
+  pages = await asStaff(pool, actor, 'content.manage', (client) => loadPageList(client));
+} catch (error) {
+  refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'content.list' });
+  Astro.response.status = refusal.status;
+}
+/** The sentence of a list refused for a reason that is no failure. */
+const refusedText =
+  refusal?.kind === 'not_allowed'
+    ? t('content.refused.not_allowed')
+    : t('content.refused.not_found');
+---
+
+<App
+  title={refusal === undefined || refusal.kind === 'failed' ? t('content.list.title') : refusedText}
+  locale={locale}
+  handle={session.handle}
+>
+  {refusal?.kind === 'failed' ? (
+    <Failed locale={locale} />
+  ) : pages === undefined ? (
+    <div class="se-page">
+      <h1>{refusedText}</h1>
+    </div>
+  ) : (
+    <div class="se-page">
+      <h1>{t('content.list.title')}</h1>
+      <p class="se-lead">{t('content.list.intro')}</p>
+      <div class="se-table-wrap">
+        <table class="se-table se-table--cards" role="table">
+          <caption>{t('content.list.caption')}</caption>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">
+                {t('content.list.page')}
+              </th>
+              <th scope="col" role="columnheader">
+                {t('content.list.current')}
+              </th>
+              <th scope="col" role="columnheader">
+                {t('content.list.draft')}
+              </th>
+              <th scope="col" role="columnheader">
+                {t('content.list.missing')}
+              </th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            {pages.map((page) => (
+              <tr role="row">
+                <th scope="row" role="rowheader">
+                  <a class="se-link" href={withQuery(pagePath(page.key), Astro.url)}>
+                    {pageName(t, page.key)}
+                  </a>
+                </th>
+                <td role="cell" data-label={t('content.list.current')}>
+                  {page.current === null
+                    ? t('content.list.notPublished')
+                    : t('content.list.revision', {
+                        number: String(page.current.number),
+                        time: utcText(locale, page.current.publishedAt),
+                      })}
+                </td>
+                <td role="cell" data-label={t('content.list.draft')}>
+                  {page.draft === null
+                    ? t('content.list.noDraft')
+                    : t('content.list.hasDraft', { time: utcText(locale, page.draft.updatedAt) })}
+                </td>
+                <td role="cell" data-label={t('content.list.missing')}>
+                  {page.missing.ro + page.missing.es === 0
+                    ? t('content.list.noneMissing')
+                    : t('content.list.missingCounts', {
+                        ro: String(page.missing.ro),
+                        es: String(page.missing.es),
+                      })}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )}
+</App>

@@ -1,13 +1,15 @@
 ---
 /**
- * One field of a season editor's form (docs/slices/P1-01.md, part 2): its label, the control, a hint and
- * the fault the post was refused for (ruling 26), the hint and the fault tied to the control by
- * `aria-describedby`. The field is named in the form by the column it is stored in, so that a refusal of
- * the store lands beside it. `id` is unique on the page: one form per region or state repeats a name.
+ * One field of a staff editor's form (docs/slices/P1-01.md, part 2; docs/slices/P1-04.md, ruling 29): its
+ * label, the control, a hint and the fault the post was refused for, the hint and the fault tied to the
+ * control by `aria-describedby`. The field is named in the form as its store names it (a column of a season,
+ * the dotted path of a block's field), so that a refusal of the store lands beside it. `id` is unique on the
+ * page: one form per region, state or block repeats a name. The fault's sentence is `<prefix>.fault.<code>`
+ * of the editor's messages.
  */
 import { translator, type Locale } from '@platform/i18n';
 
-import type { FaultCode } from './form.ts';
+import { type EditorPrefix, faultText } from './words.ts';
 
 interface Props {
   id: string;
@@ -15,9 +17,12 @@ interface Props {
   label: string;
   value: string;
   locale: Locale;
+  /** The prefix of the editor's messages. */
+  prefix: EditorPrefix;
   type?: 'text' | 'date' | 'time' | 'number' | 'textarea';
   hint?: string | undefined;
-  fault?: FaultCode | undefined;
+  /** The code of the fault, as the editor's messages name it under `<prefix>.fault.*`. */
+  fault?: string | undefined;
   required?: boolean;
   readonly?: boolean;
   maxlength?: number | undefined;
@@ -34,6 +39,7 @@ const {
   label,
   value,
   locale,
+  prefix,
   type = 'text',
   hint,
   fault,
@@ -96,7 +102,7 @@ const described =
   )}
   {fault !== undefined && (
     <p id={faultId} class="se-fault">
-      {t(`season.fault.${fault}`)}
+      {faultText(t, prefix, fault)}
     </p>
   )}
 </div>

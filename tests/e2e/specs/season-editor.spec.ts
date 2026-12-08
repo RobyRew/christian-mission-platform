@@ -21,6 +21,7 @@ import {
   HOME_TAG,
   IDP_ORIGIN,
 } from '../support/servers.ts';
+import { screenRules } from '../support/staff-browser.ts';
 
 // docs/slices/P1-01.md, part 2, acceptance test 30: a Coordinator of the organisation creates a draft,
 // fills its dates, a cost and the words of a state, reads the readiness items, announces the season and
@@ -473,12 +474,47 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     ] as const;
 
     /**
+     * The screen rules of P1-04 ruling 50 on `screen`: a control at fault has the danger colour for its
+     * border (the refused new season draws one); at 1280 a label with the marker of a missing translation
+     * is as tall as the label beside it without one; a cell of a table sits in the middle of its row; the
+     * label of a check box is set at the size of the other labels.
+     */
+    async function expectScreenRules(screen: string, width: number): Promise<void> {
+      const at = `${screen} at ${String(width)}`;
+      const rules = await screenRules(page);
+      if (screen === 'new-refused') {
+        expect(rules.invalid.length, `the controls at fault of ${at}`).toBeGreaterThan(0);
+      }
+      for (const control of rules.invalid) {
+        expect(control.dangerValue, `the danger colour of ${at}`).not.toBe('');
+        expect(control.borders, `the border of a control at fault of ${at}`).toEqual(
+          Array.from({ length: 4 }, () => control.danger),
+        );
+      }
+      if (width === 1280) {
+        for (const { marked, plain } of rules.markedLabels) {
+          expect(marked, `a label with a marker against one without, ${at}`).toBeCloseTo(plain, 1);
+        }
+      }
+      if (screen === 'list') {
+        expect(rules.cells.length, `the cells of ${at}`).toBeGreaterThan(0);
+      }
+      for (const align of rules.cells) expect(align, `a cell of ${at}`).toBe('middle');
+      const [label] = rules.labels;
+      for (const check of rules.checks) {
+        expect(check, `the label of a check box against a field's label, ${at}`).toBe(label);
+      }
+    }
+
+    /**
      * Checks that nothing widens the page past the viewport, that every select reaches the 44-point
      * target (ruling 48: WebKit draws its own menu button lower unless the page draws it) and that only
-     * one element is drawn as the primary, and saves its picture when asked.
+     * one element is drawn as the primary, and the screen rules of P1-04 ruling 50, and saves its picture
+     * when asked.
      */
     async function review(screen: string, width: number): Promise<void> {
       await expectNoScript(page);
+      await expectScreenRules(screen, width);
       const selects = await page
         .locator('main select')
         .evaluateAll((elements) =>

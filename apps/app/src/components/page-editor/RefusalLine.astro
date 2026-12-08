@@ -1,0 +1,79 @@
+---
+/**
+ * The line of a refused action of the page editor, drawn above the blocks (docs/slices/P1-04.md, ruling
+ * 32): one sentence for each kind, and for `invalid` and `not_ready` a list of the faults, each naming its
+ * block by its heading and its field in words, and leading to the field's control. A fault of the page as a
+ * whole, or of a block the draft does not hold, is named as the page's; the type of a refused add, which
+ * is drawn beside the select of its form, leads to that select (ruling 49). The status of the page is set
+ * by the page itself.
+ */
+import type { Block } from '@platform/content/blocks';
+import { type Locale, translator } from '@platform/i18n';
+
+import { faultText } from '../staff/words.ts';
+
+import { controlId } from './fields.ts';
+import type { Refusal } from './refusal.ts';
+import { blockHeading, faultField } from './words.ts';
+
+interface Props {
+  refusal: Refusal | undefined;
+  /** The blocks of the draft as drawn, to name a block at fault by its heading. */
+  blocks: readonly Block[];
+  locale: Locale;
+  /** The id of the type select of the add form whose post was refused, when the page draws it. */
+  addControl?: string | undefined;
+}
+
+const { refusal, blocks, locale, addControl } = Astro.props;
+const t = translator(locale);
+
+const sentence =
+  refusal === undefined
+    ? undefined
+    : {
+        invalid: t('content.refused.invalid'),
+        stale: t('content.refused.stale'),
+        no_draft: t('content.refused.no_draft'),
+        not_a_draft: t('content.refused.not_a_draft'),
+        not_ready: t('content.refused.not_ready'),
+        not_found: t('content.refused.not_found'),
+        not_allowed: t('content.refused.not_allowed'),
+        form: t('content.refused.form'),
+        failed: undefined,
+      }[refusal.kind];
+
+const faults = refusal?.kind === 'invalid' || refusal?.kind === 'not_ready' ? refusal.faults : [];
+
+/** A fault as the list says it, and the id of the control it leads to, when there is one. */
+const lines = faults.map((fault) => {
+  const place = blocks.findIndex((block) => block.key === fault.block);
+  const block = blocks[place];
+  const what = faultText(t, 'content', fault.code);
+  if (block === undefined) {
+    const id = fault.block === '' && fault.field === 'type' ? addControl : undefined;
+    return { text: `${t('content.refused.page')} ${what}`, id };
+  }
+  const named = blockHeading(t, block.type, place + 1);
+  if (fault.field === '') return { text: `${named}: ${what}`, id: block.key };
+  const field = fault.field.endsWith('.asset') ? fault.field.slice(0, -6) : fault.field;
+  const { words, control } = faultField(t, block.type, field);
+  return {
+    text: words === '' ? `${named}: ${what}` : `${named} · ${words}: ${what}`,
+    id: control === '' ? block.key : controlId(block.key, control),
+  };
+});
+---
+
+{sentence !== undefined && (
+  <div class="se-alert" role="alert">
+    <p>{sentence}</p>
+    {lines.length > 0 && (
+      <ul>
+        {lines.map((line) => (
+          <li>{line.id === undefined ? line.text : <a href={`#${line.id}`}>{line.text}</a>}</li>
+        ))}
+      </ul>
+    )}
+  </div>
+)}

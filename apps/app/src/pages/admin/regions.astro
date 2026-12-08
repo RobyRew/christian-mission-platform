@@ -16,19 +16,22 @@ import { countryNames } from '@platform/i18n';
 import { SeasonError } from '@platform/season/errors';
 import { addRegion, listRegions, type Region, saveRegion } from '@platform/season/store';
 
-import Failed from '../../components/season-editor/Failed.astro';
-import Field from '../../components/season-editor/Field.astro';
+import Failed from '../../components/staff/Failed.astro';
+import Field from '../../components/staff/Field.astro';
 import { type Faults, NO_FAULTS } from '../../components/season-editor/form.ts';
-import { REGIONS_PATH, SEASONS_PATH, withQuery } from '../../components/season-editor/paths.ts';
+import { REGIONS_PATH, SEASONS_PATH } from '../../components/season-editor/paths.ts';
+import { withQuery } from '../../components/staff/paths.ts';
 import RefusalLine from '../../components/season-editor/RefusalLine.astro';
 import { NEW_REGION, parseRegion, regionFormOf } from '../../components/season-editor/region.ts';
 import { type Refusal, refusalOf } from '../../components/season-editor/refusal.ts';
-import StatusLine from '../../components/season-editor/StatusLine.astro';
-import Translated from '../../components/season-editor/Translated.astro';
-import { postedValues, regionValues, type Values } from '../../components/season-editor/values.ts';
-import { textIn } from '../../components/season-editor/words.ts';
+import StatusLine from '../../components/staff/StatusLine.astro';
+import Translated from '../../components/staff/Translated.astro';
+import { regionValues, type Values } from '../../components/season-editor/values.ts';
+import { postedValues } from '../../components/staff/form.ts';
+import { textIn, ERROR_SOURCES } from '../../components/season-editor/words.ts';
 import App from '../../layouts/App.astro';
 import { asStaff, readForm, staffRequest } from '../../staff.ts';
+import '../../components/staff/editor.css';
 import '../../components/season-editor/editor.css';
 
 export const prerender = false;
@@ -120,7 +123,7 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
         </ul>
         <h1>{t('region.title')}</h1>
         <p class="se-lead">{t('region.intro')}</p>
-        <StatusLine url={Astro.url} locale={locale} />
+        <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
         <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
         {regions.length === 0 && <p>{t('region.empty')}</p>}
 
@@ -138,6 +141,7 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
                 <input type="hidden" name="action" value="region.save" />
                 <input type="hidden" name="form" value={region.key} />
                 <Field
+                  prefix="season"
                   id={`${prefix}-key`}
                   name="key"
                   label={t('region.key')}
@@ -148,6 +152,7 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
                   readonly
                 />
                 <Translated
+                  prefix="season"
                   id={`${prefix}-name`}
                   name="name"
                   legend={t('region.name')}
@@ -159,6 +164,7 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
                 />
                 <div class="se-grid">
                   <Field
+                    prefix="season"
                     id={`${prefix}-position`}
                     name="position"
                     label={t('region.position')}
@@ -171,6 +177,7 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
                     required
                   />
                   <Field
+                    prefix="season"
                     id={`${prefix}-countries`}
                     name="countries"
                     label={t('region.countries')}
@@ -196,6 +203,7 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
             <input type="hidden" name="action" value="region.save" />
             <input type="hidden" name="form" value={NEW} />
             <Field
+              prefix="season"
               id={`region-${NEW}-key`}
               name="key"
               label={t('region.key')}
@@ -207,6 +215,7 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
               required
             />
             <Translated
+              prefix="season"
               id={`region-${NEW}-name`}
               name="name"
               legend={t('region.name')}
@@ -218,6 +227,7 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
             />
             <div class="se-grid">
               <Field
+                prefix="season"
                 id={`region-${NEW}-position`}
                 name="position"
                 label={t('region.position')}
@@ -230,6 +240,7 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
                 required
               />
               <Field
+                prefix="season"
                 id={`region-${NEW}-countries`}
                 name="countries"
                 label={t('region.countries')}

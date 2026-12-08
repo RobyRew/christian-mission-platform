@@ -46,7 +46,8 @@ import { getSeason, type Season, setHeroAsset } from '@platform/season/store';
 import type pg from 'pg';
 
 import { withdrawIfUnused } from '../../../../components/season-editor/media.ts';
-import { seasonPath, withQuery } from '../../../../components/season-editor/paths.ts';
+import { seasonPath } from '../../../../components/season-editor/paths.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
 import { failureFields } from '../../../../database.ts';
 import { asStaff, FormRefusal, readForm, seeOther } from '../../../../staff.ts';
 import { appStores } from '../../../../stores.ts';

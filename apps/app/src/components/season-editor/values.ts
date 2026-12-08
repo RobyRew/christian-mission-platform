@@ -1,16 +1,19 @@
 /**
  * The values a form of the season editor is drawn with, by the names of its fields (src/components/
  * season-editor/form.ts): what is stored, or, for the form whose post was refused as `invalid`, what was
- * posted (docs/slices/P1-01.md, part 2, ruling 26).
+ * posted (docs/slices/P1-01.md, part 2, ruling 26), read by `postedValues` of ../staff/form.ts
+ * (docs/slices/P1-04.md, ruling 47).
  */
 import type { Region, Season, SeasonCost, SeasonWords } from '@platform/season/store';
 
+import type { Values } from '../staff/form.ts';
+
 import { amountInUnits } from './form.ts';
+
+export type { Values };
 
 /** A text in the three languages, as the store reads it. */
 type Translated = Season['name'];
-
-export type Values = Readonly<Record<string, string>>;
 
 /** A translated text as the three fields `<name>.en`, `<name>.ro` and `<name>.es`. */
 export function translatedValues(name: string, text: Translated | null | undefined): Values {
@@ -19,13 +22,6 @@ export function translatedValues(name: string, text: Translated | null | undefin
     [`${name}.ro`]: text?.ro ?? '',
     [`${name}.es`]: text?.es ?? '',
   };
-}
-
-/** The fields of a post, as it came: a field given twice keeps its first value. */
-export function postedValues(form: URLSearchParams): Values {
-  const values: Record<string, string> = {};
-  for (const [name, value] of form) if (!(name in values)) values[name] = value;
-  return values;
 }
 
 /** The time zone a new season's form starts with: the organisation's, as the seed's seasons have it. */

@@ -8,24 +8,19 @@
  */
 import { createSeason } from '@platform/season/store';
 
-import Failed from '../../../components/season-editor/Failed.astro';
-import {
-  FieldFaults,
-  NO_FAULTS,
-  seasonFaults,
-  seasonInputOf,
-} from '../../../components/season-editor/form.ts';
-import { seasonPath, SEASONS_PATH, withQuery } from '../../../components/season-editor/paths.ts';
+import Failed from '../../../components/staff/Failed.astro';
+import { NO_FAULTS, seasonFaults, seasonInputOf } from '../../../components/season-editor/form.ts';
+import { FieldFaults } from '../../../components/staff/form.ts';
+import { seasonPath, SEASONS_PATH } from '../../../components/season-editor/paths.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
 import RefusalLine from '../../../components/season-editor/RefusalLine.astro';
 import { type Refusal, refusalOf } from '../../../components/season-editor/refusal.ts';
 import SeasonFields from '../../../components/season-editor/SeasonFields.astro';
-import {
-  newSeasonValues,
-  postedValues,
-  type Values,
-} from '../../../components/season-editor/values.ts';
+import { newSeasonValues, type Values } from '../../../components/season-editor/values.ts';
+import { postedValues } from '../../../components/staff/form.ts';
 import App from '../../../layouts/App.astro';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
 import '../../../components/season-editor/editor.css';
 
 export const prerender = false;

@@ -8,15 +8,14 @@
  * 415), and a post that names no action of the page is 400. Anything else is logged by its name and code,
  * never its message, and answered 500 with the frame's sentence.
  */
-import { createLogger } from '@platform/core/log';
 import type { ReadinessItem } from '@platform/season/errors';
 import { SeasonError } from '@platform/season/errors';
 import { seasonRefusal } from '@platform/season/store';
 
-import { failureFields } from '../../database.ts';
-import { FormRefusal } from '../../staff.ts';
+import { FieldFaults } from '../staff/form.ts';
+import { failure, formRefusalOf } from '../staff/refusal.ts';
 
-import { type Faults, faultsOfColumns, FieldFaults, NO_FAULTS, UnknownAction } from './form.ts';
+import { type Faults, faultsOfColumns, NO_FAULTS } from './form.ts';
 
 /** How a refused action is drawn. */
 export type Refusal =
@@ -33,16 +32,15 @@ export function invalid(faults: Faults): Refusal {
   return { kind: 'invalid', status: 422, faults };
 }
 
-const log = createLogger({ service: 'app' });
-
 /**
  * How `error`, thrown by an action, is drawn. A failure that is no refusal is logged here, with the id of
  * the request and the page it happened on.
  */
 export function refusalOf(error: unknown, where: { requestId: string; page: string }): Refusal {
-  if (error instanceof FormRefusal) return { kind: 'form', status: error.status };
-  if (error instanceof UnknownAction) return { kind: 'form', status: 400 };
-  if (error instanceof FieldFaults) return invalid(error.faults);
+  const form = formRefusalOf(error);
+  if (form !== undefined) return form;
+  // The season editor's pages throw `FieldFaults` with the codes of `FaultCode` alone.
+  if (error instanceof FieldFaults) return invalid(error.faults as Faults);
   const refusal = error instanceof SeasonError ? error : seasonRefusal(error);
   if (refusal !== null) {
     switch (refusal.code) {
@@ -64,12 +62,7 @@ export function refusalOf(error: unknown, where: { requestId: string; page: stri
         break;
     }
   }
-  log.error('season editor failure', {
-    ...failureFields(error),
-    requestId: where.requestId,
-    page: where.page,
-  });
-  return { kind: 'failed', status: 500 };
+  return failure(error, 'season editor failure', where);
 }
 
 /** The faults of a refusal, or none. */

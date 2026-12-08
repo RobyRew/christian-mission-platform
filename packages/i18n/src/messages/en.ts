@@ -908,6 +908,261 @@ export const en = {
     'Untick the box or clear the alternative text: a picture is either decorative or described.',
   'season.field.decorative': 'Decorative',
   'season.section.season': 'Name, dates and training',
+  // docs/slices/P1-04.md, part 2: the page editor, its list and its actions.
+  'content.language.en': 'English',
+  'content.language.ro': 'Romanian',
+  'content.language.es': 'Spanish',
+  'content.marker.missing': '{language} missing',
+
+  'content.page.home': 'Home',
+  'content.page.about': 'About',
+  'content.page.mission': 'Mission',
+  'content.page.resources': 'Resources',
+  'content.page.rules': 'Rules',
+  'content.page.get-involved': 'Get involved',
+  'content.page.contact': 'Contact',
+  'content.page.privacy': 'Privacy',
+  'content.page.terms': 'Terms',
+
+  'content.type.hero': 'Hero',
+  'content.type.facts': 'Facts',
+  'content.type.story': 'Story',
+  'content.type.numbers': 'Numbers',
+  'content.type.steps': 'Steps',
+  'content.type.donate': 'Give',
+  'content.type.questions': 'Questions',
+  'content.type.call_to_action': 'Call to action',
+  'content.type.rich_text': 'Rich text',
+  'content.type.people': 'People',
+  'content.type.rule_cards': 'Rule cards',
+  'content.type.unknown': 'Unknown type',
+
+  'content.list.title': 'Pages',
+  'content.list.intro':
+    'The pages of the public site. Open a page to change its draft, preview it and publish it.',
+  'content.list.caption': 'Pages, their current revision, their draft and missing translations',
+  'content.list.page': 'Page',
+  'content.list.current': 'Current revision',
+  'content.list.draft': 'Draft',
+  'content.list.missing': 'Missing translations',
+  'content.list.revision': 'Revision {number}, published {time}',
+  'content.list.notPublished': 'Not published',
+  'content.list.hasDraft': 'Saved {time}',
+  'content.list.noDraft': 'No draft',
+  'content.list.missingCounts': 'Romanian {ro}, Spanish {es}',
+  'content.list.noneMissing': 'None',
+
+  'content.editor.title': '{page}: page editor',
+  'content.editor.back': 'All pages',
+  'content.editor.history': 'History',
+  'content.editor.current': 'Current revision: {number}, published {time}.',
+  'content.editor.notPublished': 'This page is not published yet.',
+  'content.editor.noDraftTitle': 'No draft',
+  'content.editor.noDraft':
+    'To change this page, open a draft. It starts from the current revision, and the site shows the current revision until the draft is published.',
+  'content.editor.draftTitle': 'Draft',
+  'content.editor.draft': 'Saved {time}.',
+  'content.editor.missing': 'Missing translations: Romanian {ro}, Spanish {es}.',
+  'content.editor.noneMissing': 'No translation is missing.',
+  'content.editor.previews': 'Previews of the draft',
+  'content.editor.preview': 'Preview in {language}',
+  'content.editor.publishHint':
+    'Publishing makes the draft the page the site shows. A missing Romanian or Spanish text does not stop it: the English text is shown in its place.',
+  'content.editor.blocks': 'Blocks',
+  'content.editor.empty': 'The draft has no blocks yet.',
+  'content.editor.full': 'The page holds {max} blocks, the most it may.',
+
+  'content.block.heading': '{type}, block {place}',
+  'content.add.first': 'Block to add at the start',
+  'content.add.after': 'Block to add after this one',
+
+  'content.field.headline': 'Headline',
+  'content.field.sentence': 'Sentence',
+  'content.field.picture': 'Picture',
+  'content.field.link': 'Link',
+  'content.field.heading': 'Heading',
+  'content.field.label': 'Label',
+  'content.field.value': 'Value',
+  'content.field.words': 'Words',
+  'content.field.figure': 'Figure',
+  'content.field.text': 'Text',
+  'content.field.question': 'Question',
+  'content.field.answer': 'Answer',
+  'content.field.line': 'Line',
+  'content.field.action': 'Action',
+  'content.field.actionKind': 'What the button does',
+  'content.field.body': 'Text',
+  'content.field.name': 'Name',
+  'content.field.role': 'Role',
+  'content.field.region': 'Region',
+  'content.field.title': 'Title',
+  'content.field.tone': 'Kind of card',
+  'content.field.facts': 'Facts',
+  'content.field.scenes': 'Scenes',
+  'content.field.figures': 'Figures',
+  'content.field.steps': 'Steps',
+  'content.field.questions': 'Questions',
+  'content.field.people': 'People',
+  'content.field.cards': 'Cards',
+  'content.field.items': 'Items',
+  'content.field.alt': 'Alternative text',
+  'content.field.href': 'Address',
+
+  'content.item.fact': 'Fact {number}',
+  'content.item.scene': 'Scene {number}',
+  'content.item.figure': 'Figure {number}',
+  'content.item.step': 'Step {number}',
+  'content.item.question': 'Question {number}',
+  'content.item.person': 'Person {number}',
+  'content.item.card': 'Card {number}',
+  'content.item.rule': 'Item {number}',
+  'content.item.new': '{item}, new',
+  'content.item.remove': 'Remove this one when the block is saved',
+
+  'content.tone.do': 'Permitted',
+  'content.tone.dont': 'Not permitted',
+  'content.tone.bring': 'To bring',
+  'content.tone.note': 'Note',
+
+  'content.action.apply': 'Apply',
+  'content.action.donate': 'Give',
+  'content.action.link': 'A link',
+
+  'content.hint.limit': 'At most {max} characters in each language.',
+  'content.hint.plain': 'At most {max} characters, written once for every language.',
+  'content.hint.required': 'English is needed to publish.',
+  'content.hint.richText':
+    'Leave a blank line between paragraphs. A line starting ## or ### is a heading, - an item of a list, 1. an item of a numbered list. Write **strong**, _emphasis_ and [text](address).',
+  'content.hint.figure': 'A whole number, written in digits. A figure of 0 is not shown.',
+  'content.hint.count': 'From {min} to {max} to publish.',
+  'content.hint.newItem':
+    'Filled in, this is added when the block is saved; left empty, it is not.',
+  'content.hint.link': 'Fill in the label and the address, or leave both empty for no link.',
+  'content.hint.href':
+    'An address starting with https://, or a path of this site starting with /, such as /about.',
+  'content.hint.action': 'The label and the address are used when the button is a link.',
+  'content.hint.alt':
+    'What the picture shows, for a reader who cannot see it. At most {max} characters in each language; English is needed to publish unless the picture is decorative.',
+  'content.hint.decorative':
+    'Tick when the picture adds nothing to the words around it, and leave its alternative text empty.',
+  'content.hint.file':
+    'A JPEG, PNG, WebP or AVIF picture. It is added to the draft when it is uploaded.',
+  'content.hint.replace': 'A new picture replaces this one in the draft.',
+  'content.hint.uploadLater': 'Save the block first; its picture can then be uploaded.',
+
+  'content.picture.none': 'No picture yet.',
+  'content.picture.processing': 'Being prepared',
+  'content.picture.failedTag': 'Failed',
+  'content.picture.failed': 'The picture could not be read. Upload another file.',
+  'content.picture.preview': 'Preview of the picture',
+  'content.picture.decorative': 'Decorative',
+  'content.picture.remove': 'Remove the picture when the block is saved',
+  'content.picture.file': 'Picture file',
+
+  'content.left.notCarried':
+    'These blocks of the revision no longer pass, and the draft does not hold them:',
+  'content.left.leftOut':
+    'These stored blocks of the draft no longer pass and are left out. Saving any block drops them, and the draft can then be published:',
+  'content.left.block': '{type} ({key})',
+  'content.left.noKey': 'no key',
+
+  'content.confirm.discard':
+    'Discard the draft? Its changes are lost, and the site keeps showing the current revision.',
+  'content.confirm.restore':
+    'Restore revision {number}? It replaces the draft, and the draft’s changes are lost.',
+  'content.confirm.keep': 'Keep the draft',
+
+  'content.button.open': 'Edit this page',
+  'content.button.save': 'Save block',
+  'content.button.add': 'Add block',
+  'content.button.up': 'Move up',
+  'content.button.down': 'Move down',
+  'content.button.remove': 'Remove block',
+  'content.button.discard': 'Discard draft',
+  'content.button.replace': 'Replace draft',
+  'content.button.publish': 'Publish',
+  'content.button.upload': 'Upload picture',
+
+  'content.done.open': 'The draft was opened.',
+  'content.done.save': 'The block was saved.',
+  'content.done.add': 'The block was added.',
+  'content.done.move': 'The block was moved.',
+  'content.done.remove': 'The block was removed.',
+  'content.done.discard': 'The draft was discarded.',
+  'content.done.restore': 'The revision was restored into the draft.',
+  'content.done.publish': 'The page was published.',
+
+  'content.refused.invalid': 'Some fields need attention.',
+  'content.refused.stale':
+    'Someone else changed this draft in the meantime. Here it is as it is now: make your change again.',
+  'content.refused.no_draft': 'This page has no draft now. Open one to change it.',
+  'content.refused.not_a_draft':
+    'That revision is published, and a published revision does not change.',
+  'content.refused.not_ready':
+    'A picture of the draft is not ready yet, so the page was not published. Try again in a moment:',
+  'content.refused.not_found': 'There is no such page, block or revision.',
+  'content.refused.not_allowed': 'You may not make this change.',
+  'content.refused.form': 'The form could not be read. Try again.',
+  'content.refused.page': 'The page as a whole:',
+
+  'content.fault.blank': 'Fill this in.',
+  'content.fault.too_long': 'This is too long.',
+  'content.fault.too_few': 'This list needs more items to be published.',
+  'content.fault.too_many': 'This list holds too many items.',
+  'content.fault.markup': 'Remove the angle brackets: text that looks like markup is not taken.',
+  'content.fault.control_character':
+    'Remove the character that cannot be kept here, such as a line break in a one-line field.',
+  'content.fault.link':
+    'Use an address starting with https://, or a path of this site starting with /.',
+  'content.fault.type': 'This is not a value this block takes.',
+  'content.fault.duplicate_key': 'Two blocks or items have the same key.',
+  'content.fault.position': 'A hero can only be the first block of a page.',
+  'content.fault.too_large': 'The page is too large. Shorten a text or remove a block.',
+  'content.fault.not_ready': 'The picture is not ready yet.',
+  'content.fault.format': 'This is not in the expected form.',
+  'content.fault.both':
+    'Untick the box or clear the alternative text: a picture is either decorative or described.',
+  'content.fault.invalid': 'Check this field.',
+  // docs/slices/P1-04.md, part 2: the preview, the history and the upload's answers.
+  'content.done.upload': 'The picture was uploaded. It shows as being prepared until it is ready.',
+  'content.error.type': 'That file is not a picture this site takes. Choose another file.',
+  'content.error.stale':
+    'Someone else changed this draft since you opened it, so the picture was not kept. Upload it again on the draft as it is now.',
+  'content.error.no_draft':
+    'This page has no draft now, so the picture was not kept. Open one, then upload it.',
+  'content.error.not_found':
+    'That block or picture is no longer in the draft, so the picture was not kept.',
+  'content.error.failed': 'The picture could not be stored. Try again.',
+
+  'content.back.editor': 'Back to the editor',
+
+  'content.preview.title': 'Preview: {page}',
+  'content.preview.tag': 'Preview',
+  'content.preview.draft': 'Draft, saved {time}.',
+  'content.preview.revision': 'Revision {number}, published {time}.',
+  'content.preview.language': 'Language: {language}.',
+  'content.preview.languages': 'This preview in each language',
+  'content.preview.draftNote':
+    'The draft is drawn as it is saved: a text not written yet and a picture still being prepared are not shown.',
+  'content.preview.leftOut':
+    'These blocks are left out of the preview, as the public site would leave them out:',
+  'content.preview.empty': 'There is nothing to show on this page yet.',
+
+  'content.history.title': '{page}: history',
+  'content.history.intro':
+    'Every published revision of this page, newest first. Restoring a revision copies its blocks into the draft, which is then published like any draft. Times are in UTC.',
+  'content.history.restoreHint': 'Restoring a revision opens a draft with its blocks.',
+  'content.history.restoreAsks':
+    'This page has a draft: the editor asks before a restored revision replaces it.',
+  'content.history.none': 'This page has not been published yet, so it has no revisions.',
+  'content.history.caption': 'Published revisions of the page, newest first',
+  'content.history.revision': 'Revision',
+  'content.history.published': 'Published',
+  'content.history.actions': 'Actions',
+  'content.history.number': 'Revision {number}',
+  'content.history.currentNumber': 'Revision {number} (current)',
+  'content.history.preview': 'Preview',
+  'content.button.restore': 'Restore',
 } as const;
 
 export type MessageKey = keyof typeof en;

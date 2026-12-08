@@ -1,0 +1,360 @@
+/**
+ * The fields of one block as the page editor's form posts them, and back (docs/slices/P1-04.md, rulings 31
+ * and 32). Each field is named by its dotted path in the block (`items.2.label.ro`); a text in three
+ * languages by its path and the language.
+ *
+ * A list is drawn with its items and, while it holds fewer than its most, one empty item more: filled in,
+ * that item is added; left blank, it is not. Each item that is stored carries a box that removes it. What a
+ * post cannot change is taken from the draft as read, not from the post: a picture's asset, which only the
+ * upload sets, and an item's key. A posted field the block's form does not draw, or a value out of its form
+ * (a figure that is no whole number, a tone or an action the block does not take), is a fault `format`
+ * beside the field; a picture marked decorative with an alternative text written is a fault `both`
+ * (P1-01 ruling 46): neither reaches the store. A one-line text drawn in text areas (the sentence of a hero
+ * and of a donate block, ruling 50) has each line break turned into a space, with the season editor's
+ * `oneLine` (P1-01 ruling 47).
+ *
+ * A field posted twice is read by its first value (`URLSearchParams.get`), as `postedValues` of
+ * ../staff/form.ts draws it again (ruling 47).
+ */
+import { type Block, ITEM_KEY, RULE_TONES } from '@platform/content/blocks';
+import { newKey } from '@platform/forms/definition';
+
+import { oneLine } from '../staff/form.ts';
+import type { Values } from '../staff/form.ts';
+import { LANGUAGES } from '../staff/words.ts';
+
+import { BLOCK_FIELDS, type FieldSpec, type ListSpec, pathOf } from './fields.ts';
+
+/** The values of a block's form, by the names of its fields. */
+export type { Values };
+
+/** The fields every post of a block's form carries beside the block's own. */
+const FORM_FIELDS: ReadonlySet<string> = new Set(['action', 'expected', 'block']);
+
+/** The posted value of a box that is ticked. */
+const TICKED = 'yes';
+
+const ACTION_KINDS: readonly string[] = ['apply', 'donate', 'link'];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A stored value's property, or `undefined` when the value is no object. */
+function child(value: unknown, name: string): unknown {
+  return isRecord(value) ? value[name] : undefined;
+}
+
+/** A stored text as its field, or an empty text for anything else. */
+function textValue(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** A stored text in the three languages as its three fields: a language it lacks is an empty text. */
+function translatedValues(value: unknown, path: string, into: Record<string, string>): void {
+  for (const language of LANGUAGES) {
+    const text = child(value, language);
+    into[pathOf(path, language)] = typeof text === 'string' ? text : '';
+  }
+}
+
+/** The number of items a list is drawn with: the stored ones, and one empty item while it has room. */
+export function slotsOf(spec: ListSpec, stored: readonly unknown[]): number {
+  return stored.length < spec.count.max ? stored.length + 1 : stored.length;
+}
+
+/** The stored items of a list, or none. */
+export function itemsOf(value: unknown): readonly unknown[] {
+  return Array.isArray(value) ? (value as readonly unknown[]) : [];
+}
+
+function storedValues(
+  specs: readonly FieldSpec[],
+  stored: unknown,
+  parent: string,
+  into: Record<string, string>,
+): void {
+  for (const spec of specs) {
+    const path = pathOf(parent, spec.name);
+    const value = child(stored, spec.name);
+    switch (spec.kind) {
+      case 'text':
+        translatedValues(value, path, into);
+        break;
+      case 'plain':
+        into[path] = typeof value === 'string' ? value : '';
+        break;
+      case 'number':
+        into[path] = typeof value === 'number' ? String(value) : '';
+        break;
+      case 'tone':
+        into[path] = typeof value === 'string' ? value : 'do';
+        break;
+      case 'picture':
+        if (value !== undefined) {
+          translatedValues(child(value, 'alt'), pathOf(path, 'alt'), into);
+          if (child(value, 'decorative') === true) into[pathOf(path, 'decorative')] = TICKED;
+        }
+        break;
+      case 'link':
+        translatedValues(child(value, 'label'), pathOf(path, 'label'), into);
+        into[pathOf(path, 'href')] = textValue(child(value, 'href'));
+        break;
+      case 'action': {
+        const kind = child(value, 'kind');
+        into[pathOf(path, 'kind')] = typeof kind === 'string' ? kind : 'apply';
+        translatedValues(child(value, 'label'), pathOf(path, 'label'), into);
+        into[pathOf(path, 'href')] = textValue(child(value, 'href'));
+        break;
+      }
+      case 'list':
+        itemsOf(value).forEach((item, index) => {
+          storedValues(spec.fields, item, pathOf(path, String(index)), into);
+        });
+        break;
+    }
+  }
+}
+
+/** The values a stored block's form is drawn with. */
+export function blockValues(block: Block): Values {
+  const into: Record<string, string> = {};
+  storedValues(BLOCK_FIELDS[block.type], block, '', into);
+  return into;
+}
+
+/** A block read from a post: its value for the store, and the faults the page found before the store. */
+export interface PostedBlock {
+  value: Record<string, unknown>;
+  faults: Map<string, string>;
+  /**
+   * The path of a field as the post named it, from its path in `value`: an item removed or left blank
+   * moves the items after it up one place in `value`, and a fault of the store names that place.
+   */
+  postedPath: (field: string) => string;
+}
+
+/** Reads a post of one block's form against the block as stored. */
+export class BlockReader {
+  private readonly form: URLSearchParams;
+  private readonly read = new Set<string>();
+  readonly faults = new Map<string, string>();
+  /** The posted index of each item of a list in `value`, by the list's path in `value`. */
+  private readonly places = new Map<string, number[]>();
+
+  constructor(form: URLSearchParams) {
+    this.form = form;
+  }
+
+  private text(name: string): string {
+    this.read.add(name);
+    return this.form.get(name) ?? '';
+  }
+
+  private translated(path: string): { en: string; ro: string; es: string } {
+    return {
+      en: this.text(pathOf(path, 'en')),
+      ro: this.text(pathOf(path, 'ro')),
+      es: this.text(pathOf(path, 'es')),
+    };
+  }
+
+  /** Whether the box `name` is ticked; a value other than the box's own is a fault `format`. */
+  private ticked(name: string): boolean {
+    const value = this.text(name);
+    if (value !== '' && value !== TICKED) this.faults.set(name, 'format');
+    return value === TICKED;
+  }
+
+  /** Whether every text a slot posted is blank: the empty item of a list, left as it was drawn. */
+  private blankSlot(specs: readonly FieldSpec[], path: string): boolean {
+    return specs.every((spec) => {
+      const own = pathOf(path, spec.name);
+      switch (spec.kind) {
+        case 'text':
+          return LANGUAGES.every((language) => this.peek(pathOf(own, language)) === '');
+        case 'plain':
+        case 'number':
+          return this.peek(own) === '';
+        case 'list':
+          return this.blankSlot(spec.fields, pathOf(own, '0'));
+        default:
+          return true;
+      }
+    });
+  }
+
+  private peek(name: string): string {
+    return (this.form.get(name) ?? '').trim();
+  }
+
+  /** The value of `specs` at `posted` in the post, built over `stored`, its place in the value `built`. */
+  private fields(
+    specs: readonly FieldSpec[],
+    stored: unknown,
+    posted: string,
+    built: string,
+  ): Record<string, unknown> {
+    const value: Record<string, unknown> = {};
+    for (const spec of specs) {
+      const own = pathOf(posted, spec.name);
+      const kept = child(stored, spec.name);
+      switch (spec.kind) {
+        case 'text': {
+          const text = this.translated(own);
+          // A one-line text is drawn in text areas (ruling 50): its line breaks become spaces before the
+          // check, and any other control character is left for the library to refuse.
+          value[spec.name] = spec.oneLine
+            ? { en: oneLine(text.en), ro: oneLine(text.ro), es: oneLine(text.es) }
+            : text;
+          break;
+        }
+        case 'plain':
+          value[spec.name] = this.text(own);
+          break;
+        case 'number': {
+          const written = this.text(own).trim();
+          if (/^[0-9]{1,10}$/.test(written)) value[spec.name] = Number(written);
+          else this.faults.set(own, 'format');
+          break;
+        }
+        case 'tone': {
+          const tone = this.text(own);
+          if ((RULE_TONES as readonly string[]).includes(tone)) value[spec.name] = tone;
+          else this.faults.set(own, 'format');
+          break;
+        }
+        case 'picture': {
+          // A picture has fields only once the upload has stored one; its asset is the draft's.
+          const asset = child(kept, 'asset');
+          if (typeof asset !== 'string') break;
+          const alt = this.translated(pathOf(own, 'alt'));
+          const decorative = this.ticked(pathOf(own, 'decorative'));
+          const removed = this.ticked(pathOf(own, 'remove'));
+          const described = LANGUAGES.some((language) => alt[language].trim() !== '');
+          if (decorative && described) this.faults.set(pathOf(own, 'decorative'), 'both');
+          if (removed) break;
+          value[spec.name] = decorative
+            ? { asset, alt: { en: '', ro: '', es: '' }, decorative: true }
+            : { asset, alt };
+          break;
+        }
+        case 'link':
+          value[spec.name] = {
+            label: this.translated(pathOf(own, 'label')),
+            href: this.text(pathOf(own, 'href')),
+          };
+          break;
+        case 'action': {
+          const kind = this.text(pathOf(own, 'kind'));
+          const label = this.translated(pathOf(own, 'label'));
+          const href = this.text(pathOf(own, 'href'));
+          if (!ACTION_KINDS.includes(kind)) this.faults.set(pathOf(own, 'kind'), 'format');
+          value[spec.name] = kind === 'link' ? { kind, label, href } : { kind };
+          break;
+        }
+        case 'list':
+          value[spec.name] = this.list(spec, itemsOf(kept), own, pathOf(built, spec.name));
+          break;
+      }
+    }
+    return value;
+  }
+
+  private list(
+    spec: ListSpec,
+    stored: readonly unknown[],
+    posted: string,
+    built: string,
+  ): Record<string, unknown>[] {
+    const items: Record<string, unknown>[] = [];
+    const places: number[] = [];
+    const slots = slotsOf(spec, stored);
+    for (let index = 0; index < slots; index += 1) {
+      const own = pathOf(posted, String(index));
+      const isStored = index < stored.length;
+      const removed = isStored && this.ticked(pathOf(own, 'remove'));
+      const blank = !isStored && this.blankSlot(spec.fields, own);
+      // Every field of every slot is read, so that a field of a removed or blank item is no stray field;
+      // the faults of such an item are dropped with it.
+      const before = new Set(this.faults.keys());
+      const item = this.fields(
+        spec.fields,
+        stored[index],
+        own,
+        pathOf(built, String(items.length)),
+      );
+      if (removed || blank) {
+        for (const name of [...this.faults.keys()]) {
+          if (!before.has(name) && name !== pathOf(own, 'remove')) this.faults.delete(name);
+        }
+        continue;
+      }
+      if (spec.keyed) {
+        const key = child(stored[index], 'key');
+        item['key'] = typeof key === 'string' && ITEM_KEY.test(key) ? key : newKey('i');
+      }
+      places.push(index);
+      items.push(item);
+    }
+    this.places.set(built, places);
+    return items;
+  }
+
+  /** The block posted for `stored`: its key and type are the stored block's. */
+  block(stored: Block): PostedBlock {
+    const value = {
+      ...this.fields(BLOCK_FIELDS[stored.type], stored, '', ''),
+      key: stored.key,
+      type: stored.type,
+    };
+    for (const name of this.form.keys()) {
+      if (!FORM_FIELDS.has(name) && !this.read.has(name)) this.faults.set(name, 'format');
+    }
+    return { value, faults: this.faults, postedPath: (field) => this.postedPath(field) };
+  }
+
+  private postedPath(field: string): string {
+    const steps = field === '' ? [] : field.split('.');
+    const built: string[] = [];
+    const posted: string[] = [];
+    for (const step of steps) {
+      const places = this.places.get(built.join('.'));
+      const place =
+        places !== undefined && /^[0-9]+$/.test(step) ? places[Number(step)] : undefined;
+      built.push(step);
+      posted.push(place === undefined ? step : String(place));
+    }
+    return posted.join('.');
+  }
+}
+
+/**
+ * The path of each picture field of a stored block, in the order of its fields: the field an upload names
+ * (ruling 33). Only items the draft holds have one: an item not yet saved takes no upload.
+ */
+export function picturePaths(block: Block): string[] {
+  const paths: string[] = [];
+  const visit = (specs: readonly FieldSpec[], stored: unknown, parent: string): void => {
+    for (const spec of specs) {
+      const path = pathOf(parent, spec.name);
+      if (spec.kind === 'picture') paths.push(path);
+      if (spec.kind === 'list') {
+        itemsOf(child(stored, spec.name)).forEach((item, index) => {
+          visit(spec.fields, item, pathOf(path, String(index)));
+        });
+      }
+    }
+  };
+  visit(BLOCK_FIELDS[block.type], block, '');
+  return paths;
+}
+
+/** The value a stored block holds at a dotted path, or `undefined`. */
+export function storedAt(block: Block, path: string): unknown {
+  let value: unknown = block;
+  for (const step of path === '' ? [] : path.split('.')) {
+    value = Array.isArray(value) ? (value as unknown[])[Number(step)] : child(value, step);
+  }
+  return value;
+}

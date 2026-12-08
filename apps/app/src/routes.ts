@@ -76,6 +76,9 @@ const SEASONS_OF_SEASON: Guard = {
   target: seasonTarget('season'),
 };
 
+/** `content.manage` for the organisation: every route of the page editor (docs/slices/P1-04.md, decision 22). */
+const CONTENT: Guard = { kind: 'permission', permission: 'content.manage', target: organisation };
+
 /** The routes, each under the pattern the router matches it by. */
 export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/healthz': { methods: { GET: PUBLIC } },
@@ -117,6 +120,13 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: SEASONS_ORGANISATION, POST: SEASONS_ORGANISATION },
     page: true,
   },
+  // docs/slices/P1-04.md, part 2 (ruling 30): the page editor. A key that names no page is the route's 404.
+  '/admin/pages': { methods: { GET: CONTENT }, page: true },
+  '/admin/pages/[key]': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
+  '/admin/pages/[key]/upload': { methods: { POST: CONTENT } },
+  '/admin/pages/[key]/preview': { methods: { GET: CONTENT }, page: true },
+  '/admin/pages/[key]/history': { methods: { GET: CONTENT }, page: true },
+  '/admin/pages/files/[asset]/[width].[format]': { methods: { GET: CONTENT } },
 };
 
 /**

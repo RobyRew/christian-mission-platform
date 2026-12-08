@@ -205,6 +205,17 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: false,
     },
     { path: '/admin/regions', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    // docs/slices/P1-04.md, part 2: the page editor (ruling 30).
+    { path: '/admin/pages', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/pages/[key]', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    { path: '/admin/pages/[key]/upload', methods: { POST: 'permission' }, page: false },
+    { path: '/admin/pages/[key]/preview', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/pages/[key]/history', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/pages/files/[asset]/[width].[format]',
+      methods: { GET: 'permission' },
+      page: false,
+    },
   ] as const;
 
   test('28: holds the seven entries of decision 22 beside the health route and the routes of later slices, and nothing else', () => {
@@ -281,6 +292,30 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     const ofSeason = routeOf('/admin/seasons/[season]')?.methods.GET;
     if (ofSeason?.kind !== 'permission') throw new Error('no permission guard');
     expect(ofSeason.target({ season: 'not-an-id' })).toBeUndefined();
+  });
+
+  test('P1-04 ruling 30: every route of the page editor holds content.manage on the organisation, under no condition', () => {
+    const routes = [
+      ['/admin/pages', 'GET'],
+      ['/admin/pages/[key]', 'GET'],
+      ['/admin/pages/[key]', 'POST'],
+      ['/admin/pages/[key]/upload', 'POST'],
+      ['/admin/pages/[key]/preview', 'GET'],
+      ['/admin/pages/[key]/history', 'GET'],
+      ['/admin/pages/files/[asset]/[width].[format]', 'GET'],
+    ] as const;
+    for (const [path, method] of routes) {
+      const taken = (routeOf(path)?.methods as Record<string, Guard | undefined> | undefined)?.[
+        method
+      ];
+      if (taken?.kind !== 'permission')
+        throw new Error(`${path} ${method} holds no permission guard.`);
+      expect([path, method, taken.permission]).toEqual([path, method, 'content.manage']);
+      expect([path, method, taken.holds ?? []]).toEqual([path, method, []]);
+      for (const params of [{}, { key: 'home' }, { key: 'not-a-page' }, { season: 'x' }]) {
+        expect([path, method, taken.target(params)]).toEqual([path, method, ORGANISATION]);
+      }
+    }
   });
 
   test('28: the three identity routes and the receiver are at the paths of IDENTITY_PATHS', () => {

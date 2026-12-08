@@ -1,0 +1,385 @@
+---
+/**
+ * The editor of a page (docs/slices/P1-04.md, part 2, rulings 30 to 32 and 36 to 38), behind
+ * `content.manage` for the organisation; a key that is not one of `PAGE_KEYS` is 404. Without a draft it
+ * offers "Edit this page", which opens one from the current revision. With a draft it draws each block as a
+ * card (src/components/page-editor/), the draft's previews in the three languages, and the forms that
+ * publish and discard it.
+ *
+ * Each action is a form of its own that posts `action` here, with the draft's version (`expected`) for every
+ * action but `open`. After an action the browser is sent back here with `?done=<action>`, and `open` and
+ * `restore` add `?left=` with the blocks the draft did not carry; a refused action draws the page again
+ * with its status (ruling 32). `discard`, and `restore` while a draft exists, ask first: the page is drawn
+ * with the question and a form that posts the action again with `confirm=yes`. The restore is posted from
+ * the history (`/admin/pages/<key>/history`). Publishing runs outside a transaction (ruling 36). No script.
+ *
+ * Its posts are read within `PAGE_FORM_MAX_BYTES` (ruling 45): a block at the library's limits is a post
+ * of more than the staff pages' 64 KiB. A field posted twice is read by its first value, and a refused save
+ * is drawn again with that value (`postedValues`, ruling 47). The links to the preview name the language
+ * the editor is drawn in, for the preview's way back (ruling 48).
+ *
+ * The upload of a picture posts to `/admin/pages/<key>/upload`, which comes back here with `?done=upload`
+ * or `?error=upload.<code>`; the status line says either.
+ */
+import {
+  type Block,
+  BLOCK_TYPES,
+  missingTranslations,
+  type PageKey,
+} from '@platform/content/blocks';
+import { MAX_BLOCKS } from '@platform/content/limits';
+import { isPageKey } from '@platform/content/store';
+import { LOCALES } from '@platform/i18n';
+
+import {
+  PAGE_FORM_MAX_BYTES,
+  type ParsedAction,
+  parseAction,
+  performAction,
+} from '../../../../components/page-editor/actions.ts';
+import BlockCard from '../../../../components/page-editor/BlockCard.astro';
+import { addTypeId } from '../../../../components/page-editor/fields.ts';
+import { blockValues, type Values } from '../../../../components/page-editor/form.ts';
+import { type EditorPage, loadEditor } from '../../../../components/page-editor/load.ts';
+import {
+  historyPath,
+  pagePath,
+  PAGES_PATH,
+  previewPath,
+} from '../../../../components/page-editor/paths.ts';
+import { publishDraft } from '../../../../components/page-editor/publish.ts';
+import RefusalLine from '../../../../components/page-editor/RefusalLine.astro';
+import {
+  faultsOfBlock,
+  type Refusal,
+  refusalOf,
+} from '../../../../components/page-editor/refusal.ts';
+import {
+  leftOfParameter,
+  leftOutName,
+  leftParameter,
+  missingCounts,
+  pageName,
+  typeName,
+  utcText,
+} from '../../../../components/page-editor/words.ts';
+import Failed from '../../../../components/staff/Failed.astro';
+import { postedValues } from '../../../../components/staff/form.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import StatusLine from '../../../../components/staff/StatusLine.astro';
+import { faultText, languageLabel } from '../../../../components/staff/words.ts';
+import App from '../../../../layouts/App.astro';
+import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/staff/editor.css';
+import '../../../../components/page-editor/editor.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const raw = Astro.params['key'];
+const key: PageKey | undefined = isPageKey(raw) ? raw : undefined;
+const where = { requestId: Astro.locals.requestId, page: 'content.page' };
+
+/** The routes whose refusals come back here as `?error=<route>.<code>`: the upload (ruling 33). */
+const ERROR_SOURCES: ReadonlySet<string> = new Set(['upload']);
+
+let refusal: Refusal | undefined;
+/** The block whose save was refused as `invalid`, with the values posted. */
+let posted: { block: string; values: Values } | undefined;
+/**
+ * The add form whose type was refused (ruling 32: the fault beside its field): the block it adds after, an
+ * empty text for the form that adds first, and the fault's code.
+ */
+let addFault: { after: string; code: string } | undefined;
+/** The question asked before a discard or a restore. */
+let confirm: { action: 'discard' } | { action: 'restore'; number: number } | undefined;
+
+if (Astro.request.method === 'POST' && key !== undefined) {
+  let parsed: ParsedAction | undefined;
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request, PAGE_FORM_MAX_BYTES);
+    parsed = parseAction(form);
+    const { pool } = Astro.locals.services();
+    if (parsed.action === 'publish') {
+      await publishDraft(pool, {
+        key,
+        expected: parsed.expected,
+        personId: actor.person,
+        requestId: Astro.locals.requestId,
+      });
+      Astro.locals.seeOther = withQuery(pagePath(key), Astro.url, { done: 'publish' });
+    } else {
+      const action = parsed;
+      const outcome = await asStaff(pool, actor, 'content.manage', (client) =>
+        performAction(client, { key, action, personId: actor.person }),
+      );
+      if ('confirm' in outcome) {
+        confirm =
+          outcome.confirm === 'restore'
+            ? { action: 'restore', number: outcome.number }
+            : { action: 'discard' };
+      } else {
+        const left = leftParameter(outcome.notCarried);
+        Astro.locals.seeOther = withQuery(pagePath(key), Astro.url, {
+          done: outcome.done,
+          ...(left === undefined ? {} : { left }),
+        });
+      }
+    }
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (refusal.kind === 'invalid' && parsed?.action === 'save') {
+      posted = { block: parsed.block, values: postedValues(parsed.form) };
+    }
+    if (refusal.kind === 'invalid' && form?.get('action') === 'add') {
+      const fault = refusal.faults.find((each) => each.block === '' && each.field === 'type');
+      if (fault !== undefined) addFault = { after: form.get('after') ?? '', code: fault.code };
+    }
+  }
+}
+
+let page: EditorPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed' && key !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    page = await asStaff(pool, actor, 'content.manage', (client) => loadEditor(client, key));
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+if (key === undefined) Astro.response.status = 404;
+
+const draft = page?.draft ?? null;
+const blocks: readonly Block[] = draft?.blocks ?? [];
+const expected = draft === null ? '' : String(draft.version);
+const self = withQuery(Astro.url.pathname, Astro.url);
+const left = leftOfParameter(Astro.url.searchParams.get('left'));
+const missing = missingCounts(missingTranslations(blocks));
+const room = blocks.length < MAX_BLOCKS;
+// A block added first would go before a hero, which only the first block may be: a page that starts with
+// a hero adds blocks after it. A page without one at its start has none, and may add one first.
+const firstAddable = blocks[0]?.type !== 'hero';
+/**
+ * The type select the refusal's summary leads to when an add's type was refused: the one the page draws
+ * the fault beside, and none when it draws no such form (ruling 49).
+ */
+function addControlOf(refused: { after: string } | undefined): string | undefined {
+  if (refused === undefined || !room) return undefined;
+  if (refused.after === '') return firstAddable ? addTypeId('') : undefined;
+  return blocks.some((block) => block.key === refused.after) ? addTypeId(refused.after) : undefined;
+}
+const addControl = addControlOf(addFault);
+
+/** The values a block's form is drawn with: what was posted, for the block whose save was refused. */
+function valuesOf(block: Block): Values {
+  return posted !== undefined && posted.block === block.key ? posted.values : blockValues(block);
+}
+---
+
+{Astro.locals.seeOther === undefined && (
+  <App
+    title={
+      key === undefined
+        ? t('content.refused.not_found')
+        : t('content.editor.title', { page: pageName(t, key) })
+    }
+    locale={locale}
+    handle={session.handle}
+  >
+    {refusal?.kind === 'failed' ? (
+      <Failed locale={locale} />
+    ) : key === undefined || page === undefined ? (
+      <div class="se-page">
+        <h1>{t('content.refused.not_found')}</h1>
+        <p>
+          <a class="se-link" href={withQuery(PAGES_PATH, Astro.url)}>
+            {t('content.editor.back')}
+          </a>
+        </p>
+      </div>
+    ) : (
+      <div class="se-page">
+        <ul class="se-links">
+          <li>
+            <a href={withQuery(PAGES_PATH, Astro.url)}>{t('content.editor.back')}</a>
+          </li>
+          <li>
+            <a href={withQuery(historyPath(page.key), Astro.url)}>{t('content.editor.history')}</a>
+          </li>
+        </ul>
+        <h1>{t('content.editor.title', { page: pageName(t, page.key) })}</h1>
+        <p>
+          {page.current === null
+            ? t('content.editor.notPublished')
+            : t('content.editor.current', {
+                number: String(page.current.number),
+                time: utcText(locale, page.current.publishedAt),
+              })}
+        </p>
+        <StatusLine url={Astro.url} locale={locale} prefix="content" sources={ERROR_SOURCES} />
+        {left.length > 0 && (
+          <div class="se-alert" role="status">
+            <p>{t('content.left.notCarried')}</p>
+            <ul>
+              {left.map((block) => (
+                <li>{leftOutName(t, block)}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <RefusalLine refusal={refusal} blocks={blocks} locale={locale} addControl={addControl} />
+        {confirm !== undefined && draft !== null && (
+          <section class="se-alert pe-confirm" role="alert" aria-labelledby="confirm-heading">
+            <h2 id="confirm-heading">
+              {confirm.action === 'discard'
+                ? t('content.confirm.discard')
+                : t('content.confirm.restore', { number: String(confirm.number) })}
+            </h2>
+            <form method="post" action={self} class="se-inline">
+              <input type="hidden" name="action" value={confirm.action} />
+              <input type="hidden" name="expected" value={expected} />
+              {confirm.action === 'restore' && (
+                <input type="hidden" name="number" value={String(confirm.number)} />
+              )}
+              <input type="hidden" name="confirm" value="yes" />
+              <button type="submit" class="se-button">
+                {confirm.action === 'discard'
+                  ? t('content.button.discard')
+                  : t('content.button.replace')}
+              </button>
+              <a class="se-link" href={self}>
+                {t('content.confirm.keep')}
+              </a>
+            </form>
+          </section>
+        )}
+
+        {draft === null ? (
+          <section class="se-card" aria-labelledby="open-heading">
+            <h2 id="open-heading">{t('content.editor.noDraftTitle')}</h2>
+            <p>{t('content.editor.noDraft')}</p>
+            <form method="post" action={self} class="se-inline">
+              <input type="hidden" name="action" value="open" />
+              <button type="submit" class="se-button rw-btn--primary">
+                {t('content.button.open')}
+              </button>
+            </form>
+          </section>
+        ) : (
+          <>
+            <section class="se-card" aria-labelledby="draft-heading">
+              <h2 id="draft-heading">{t('content.editor.draftTitle')}</h2>
+              <p>{t('content.editor.draft', { time: utcText(locale, draft.updatedAt) })}</p>
+              <p>
+                {missing.ro + missing.es === 0
+                  ? t('content.editor.noneMissing')
+                  : t('content.editor.missing', {
+                      ro: String(missing.ro),
+                      es: String(missing.es),
+                    })}
+              </p>
+              <ul class="se-links" aria-label={t('content.editor.previews')}>
+                {LOCALES.map((language) => (
+                  <li>
+                    <a href={previewPath(page.key, 'draft', language, locale)}>
+                      {t('content.editor.preview', {
+                        language: languageLabel(t, 'content', language),
+                      })}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {draft.leftOut.length > 0 && (
+                <div class="se-alert" role="status">
+                  <p>{t('content.left.leftOut')}</p>
+                  <ul>
+                    {draft.leftOut.map((block) => (
+                      <li>{leftOutName(t, block)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p class="se-hint">{t('content.editor.publishHint')}</p>
+              <div class="se-actions">
+                <form method="post" action={self} class="se-inline">
+                  <input type="hidden" name="action" value="publish" />
+                  <input type="hidden" name="expected" value={expected} />
+                  <button type="submit" class="se-button rw-btn--primary">
+                    {t('content.button.publish')}
+                  </button>
+                </form>
+                <form method="post" action={self} class="se-inline">
+                  <input type="hidden" name="action" value="discard" />
+                  <input type="hidden" name="expected" value={expected} />
+                  <button type="submit" class="se-button">
+                    {t('content.button.discard')}
+                  </button>
+                </form>
+              </div>
+            </section>
+
+            <section class="pe-blocks" aria-labelledby="blocks-heading">
+              <h2 id="blocks-heading">{t('content.editor.blocks')}</h2>
+              {blocks.length === 0 && <p>{t('content.editor.empty')}</p>}
+              {!room && (
+                <p class="se-hint">{t('content.editor.full', { max: String(MAX_BLOCKS) })}</p>
+              )}
+              {room && firstAddable && (
+                <form method="post" action={self} class="se-inline pe-add">
+                  <input type="hidden" name="action" value="add" />
+                  <input type="hidden" name="expected" value={expected} />
+                  <input type="hidden" name="after" value="" />
+                  <div class="se-field">
+                    <label class="se-label" for={addTypeId('')}>
+                      {t('content.add.first')}
+                    </label>
+                    <select
+                      id={addTypeId('')}
+                      name="type"
+                      aria-invalid={addFault?.after === '' ? 'true' : undefined}
+                      aria-describedby={
+                        addFault?.after === '' ? `${addTypeId('')}-fault` : undefined
+                      }
+                    >
+                      {BLOCK_TYPES.map((type) => (
+                        <option value={type}>{typeName(t, type)}</option>
+                      ))}
+                    </select>
+                    {addFault?.after === '' && (
+                      <p id={`${addTypeId('')}-fault`} class="se-fault">
+                        {faultText(t, 'content', addFault.code)}
+                      </p>
+                    )}
+                  </div>
+                  <button type="submit" class="se-button">
+                    {t('content.button.add')}
+                  </button>
+                </form>
+              )}
+              {blocks.map((block, index) => (
+                <BlockCard
+                  page={page.key}
+                  block={block}
+                  place={index + 1}
+                  addFault={addFault?.after === block.key ? addFault.code : undefined}
+                  previous={blocks[index - 1]?.type}
+                  last={index === blocks.length - 1}
+                  room={room}
+                  expected={draft.version}
+                  values={valuesOf(block)}
+                  faults={faultsOfBlock(refusal, block.key)}
+                  assets={page.assets}
+                  locale={locale}
+                  url={Astro.url}
+                  self={self}
+                />
+              ))}
+            </section>
+          </>
+        )}
+      </div>
+    )}
+  </App>
+)}

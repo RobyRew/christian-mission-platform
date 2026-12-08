@@ -1,0 +1,36 @@
+---
+/**
+ * The line of a page opened after an action (docs/slices/P1-01.md, part 2, ruling 26; docs/slices/P1-04.md,
+ * rulings 29 and 32): `?done=<action>` shows `<prefix>.done.<action>`, and `?error=<route>.<code>` for a
+ * route of `sources` the sentence `<prefix>.error.<code>`, in a status region. An unknown value shows
+ * nothing.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { doneLine, type EditorPrefix, errorLine } from './words.ts';
+
+interface Props {
+  url: URL;
+  locale: Locale;
+  /** The prefix of the editor's messages. */
+  prefix: EditorPrefix;
+  /** The routes whose refusals come back to the page as `?error=<route>.<code>`. */
+  sources: ReadonlySet<string>;
+}
+
+const { url, locale, prefix, sources } = Astro.props;
+const t = translator(locale);
+const done = doneLine(t, prefix, url.searchParams.get('done'));
+const error = errorLine(t, prefix, sources, url.searchParams.get('error'));
+---
+
+{done !== undefined && (
+  <div class="se-status" role="status">
+    <p>{done}</p>
+  </div>
+)}
+{error !== undefined && (
+  <div class="se-alert" role="status">
+    <p>{error}</p>
+  </div>
+)}

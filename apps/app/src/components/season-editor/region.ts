@@ -8,14 +8,9 @@
  */
 import { type RegionInput, regionInput } from '@platform/season/input';
 
-import {
-  type FaultCode,
-  faultsOf,
-  FieldFaults,
-  textOf,
-  translatedOf,
-  UnknownAction,
-} from './form.ts';
+import { FieldFaults, UnknownAction } from '../staff/form.ts';
+
+import { type FaultCode, faultsOf, textOf, translatedOf } from './form.ts';
 
 /** The value of the field `form` of the form that adds a region; no key has this form (`REGION_KEY`). */
 export const NEW_REGION = '_new';

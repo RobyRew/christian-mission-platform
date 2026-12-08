@@ -1,0 +1,167 @@
+/**
+ * What a browser test of a staff page of `app` does with the keyboard alone, with script turned off in the
+ * browser (docs/slices/P1-01.md, part 2, ruling 29; docs/slices/P1-04.md, ruling 37): reach a control by
+ * the key that moves the focus, type into a field, press a link or a button and wait for the page it leads
+ * to, and sign in through the stand-in provider's pick list. The page editor's spec reads it; the season
+ * editor's spec holds the same steps of its own, written before this file.
+ */
+import type { Locator, Page, Response } from '@playwright/test';
+
+import { IDENTITY_PATHS } from '@platform/core/identity';
+
+import { expect } from './fixtures.ts';
+import { APP_ORIGIN, type FakeAccount, IDP_ORIGIN } from './servers.ts';
+
+/**
+ * The key that moves the focus to the next control. WebKit on a Mac, as Safari, gives the plain Tab to
+ * text fields and menus only, and Option-Tab moves through links and buttons too; elsewhere Tab does.
+ */
+export function nextKey(page: Page): string {
+  const webkit = page.context().browser()?.browserType().name() === 'webkit';
+  return webkit && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+}
+
+/**
+ * Moves the focus from where it is to `target` with the key of `nextKey` alone, and fails when `target`
+ * is not reached within `max` presses: what this reaches, a person reaches with the keyboard.
+ */
+export async function keyTo(page: Page, target: Locator, max = 400): Promise<void> {
+  const key = nextKey(page);
+  // Waits for the control to be on the page, and keeps the element the presses are compared with.
+  const handle = await target.elementHandle();
+  for (let press = 0; press < max; press += 1) {
+    const focused = await handle.evaluate(
+      (element) => element === element.ownerDocument.activeElement,
+    );
+    if (focused) return;
+    await page.keyboard.press(key);
+  }
+  throw new Error(`The control was not reached within ${String(max)} presses of ${key}`);
+}
+
+/** Reaches a text field with the keyboard and types `text` into it, after clearing what it held. */
+export async function typeInto(page: Page, field: Locator, text: string): Promise<void> {
+  await keyTo(page, field);
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type(text);
+  await expect(field).toHaveValue(text);
+}
+
+/**
+ * Reaches a link with the keyboard, presses Enter and waits until the page it leads to has loaded, at the
+ * path `path`.
+ */
+export async function follow(page: Page, link: Locator, path: string): Promise<void> {
+  await keyTo(page, link);
+  await Promise.all([page.waitForEvent('load'), page.keyboard.press('Enter')]);
+  await expect(page).toHaveURL((url) => url.pathname === path);
+}
+
+/**
+ * Reaches a form's button with the keyboard, presses Enter, and waits until the page the post leads to has
+ * loaded: the page a 303 sends the browser to, or the page drawn again with the post's refusal. Gives the
+ * answer to the post, whose status tells the two apart.
+ */
+export async function submit(page: Page, button: Locator): Promise<Response> {
+  await keyTo(page, button);
+  const [answer] = await Promise.all([
+    page.waitForResponse((response) => response.request().method() === 'POST'),
+    page.waitForEvent('load'),
+    page.keyboard.press('Enter'),
+  ]);
+  return answer;
+}
+
+/**
+ * Signs in as `who` through the stand-in's pick list, starting at the sign-in with `returnTo`, by the
+ * keyboard, and waits until the browser is back on `app`.
+ */
+export async function signIn(page: Page, who: FakeAccount, returnTo: string): Promise<void> {
+  await page.goto(`${APP_ORIGIN}${IDENTITY_PATHS.signIn}?returnTo=${encodeURIComponent(returnTo)}`);
+  await expect(page).toHaveURL((url) => url.origin === IDP_ORIGIN);
+  await keyTo(page, page.getByRole('link', { name: who.username }));
+  await page.keyboard.press('Enter');
+  await page.waitForURL(`${APP_ORIGIN}${returnTo}`);
+}
+
+/** The page carries no script of its own: no element, and none of the frame's. */
+export async function expectNoScript(page: Page): Promise<void> {
+  await expect(page.locator('script')).toHaveCount(0);
+}
+
+/** The screen rules of ruling 50 as the browser draws them, measured on the page's `main`. */
+export interface ScreenRules {
+  /** Each control marked `aria-invalid`: its four border colours, and the theme's danger colour. */
+  invalid: { borders: string[]; danger: string; dangerValue: string }[];
+  /** The font sizes of a block's heading, an item's legend and a field's legend, in pixels. */
+  headings: number[];
+  itemLegends: number[];
+  fieldLegends: number[];
+  /** In each row of a text's languages that has a marker: the label with one, and one without. */
+  markedLabels: { marked: number; plain: number }[];
+  /** The `vertical-align` of each cell of a table. */
+  cells: string[];
+  /** The font size of each check box's label, and of the labels of the screen's other fields. */
+  checks: number[];
+  labels: number[];
+}
+
+/**
+ * Measures the screen rules of docs/slices/P1-04.md ruling 50 in the browser, on either staff editor (the
+ * measures of the page editor's blocks are empty on the season editor), as the design critic measured them. The danger
+ * colour is the value of `--rw-danger` read on the control, set as the colour of a probe beside it so that
+ * the browser writes it as it writes a border's colour; the probe is taken away again.
+ */
+export async function screenRules(page: Page): Promise<ScreenRules> {
+  return page.evaluate(() => {
+    const main = document.querySelector('main');
+    if (main === null) throw new Error('The screen has no main');
+    const all = (selector: string): Element[] => [...main.querySelectorAll(selector)];
+    const fontSize = (element: Element): number => parseFloat(getComputedStyle(element).fontSize);
+    const invalid = all(
+      ':is(input:not([type="checkbox"]), select, textarea)[aria-invalid="true"]',
+    ).map((control) => {
+      const style = getComputedStyle(control);
+      const dangerValue = style.getPropertyValue('--rw-danger').trim();
+      const probe = document.createElement('span');
+      probe.style.color = dangerValue;
+      control.parentElement?.append(probe);
+      const danger = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        borders: [
+          style.borderTopColor,
+          style.borderRightColor,
+          style.borderBottomColor,
+          style.borderLeftColor,
+        ],
+        danger,
+        dangerValue,
+      };
+    });
+    const markedLabels = all('.se-grid').flatMap((grid) => {
+      const labels = [...grid.querySelectorAll('.se-field > .se-label')];
+      const plain = labels.find((label) => label.querySelector('.se-marker') === null);
+      if (plain === undefined) return [];
+      const row = plain.getBoundingClientRect();
+      return labels
+        .filter((label) => label.querySelector('.se-marker') !== null)
+        .map((label) => label.getBoundingClientRect())
+        .filter((marked) => Math.abs(marked.top - row.top) < 1)
+        .map((marked) => ({ marked: marked.height, plain: row.height }));
+    });
+    return {
+      invalid,
+      headings: all('.pe-block > h3').map(fontSize),
+      itemLegends: all('.pe-item > legend').map(fontSize),
+      fieldLegends: all('.pe-block .se-fieldset:not(.pe-item):not(.pe-list) > legend').map(
+        fontSize,
+      ),
+      markedLabels,
+      cells: all('.se-table th, .se-table td').map((cell) => getComputedStyle(cell).verticalAlign),
+      checks: all('.se-check').map(fontSize),
+      labels: all('.se-label').map(fontSize),
+    };
+  });
+}

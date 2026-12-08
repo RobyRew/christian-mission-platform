@@ -1,0 +1,163 @@
+---
+/**
+ * The history of a page (docs/slices/P1-04.md, part 2, decision 14 and ruling 30), behind `content.manage`
+ * for the organisation: its published revisions, newest first, each with its number, its time, a link to
+ * its preview and a form that restores it. A time is written in the page's language and in UTC, with the
+ * zone named: the organisation has no time zone of its own. Who published a revision is not shown: a name
+ * is a person, and an Editor sees no personal data.
+ *
+ * A restore form posts `action=restore`, `number` and `expected` (the draft's version, or empty when the
+ * page has none) to the editor, which restores the revision into the draft, or, over a draft, asks first
+ * (ruling 31). The preview links are in the page's language, which they also name as the language of their
+ * way back (ruling 48). A key that is not one of `PAGE_KEYS` is 404. Below 600 pixels each revision is
+ * drawn as a card, each cell under the name of its column (ruling 37). A failure is logged by its name and
+ * code and answered 500 with the frame's sentence. No script.
+ */
+import { history, getDraft, isPageKey } from '@platform/content/store';
+
+import { pagePath, PAGES_PATH, previewPath } from '../../../../components/page-editor/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/page-editor/refusal.ts';
+import { pageName, utcText } from '../../../../components/page-editor/words.ts';
+import Failed from '../../../../components/staff/Failed.astro';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import App from '../../../../layouts/App.astro';
+import { asStaff, staffRequest } from '../../../../staff.ts';
+import '../../../../components/staff/editor.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const raw = Astro.params['key'];
+const key = isPageKey(raw) ? raw : undefined;
+
+interface Read {
+  revisions: { number: number; publishedAt: Date }[];
+  /** The draft's version as a restore form carries it, or empty without a draft. */
+  expected: string;
+}
+
+let read: Read | undefined;
+let refusal: Refusal | undefined;
+if (key !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    read = await asStaff(pool, actor, 'content.manage', async (client) => {
+      const revisions = await history(client, key);
+      const draft = await getDraft(client, key);
+      return { revisions, expected: draft === null ? '' : String(draft.version) };
+    });
+  } catch (error) {
+    refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'content.history' });
+  }
+}
+Astro.response.status = refusal?.status ?? (key === undefined ? 404 : 200);
+
+const editor = key === undefined ? undefined : withQuery(pagePath(key), Astro.url);
+/** The sentence of a page that draws no history: the refusal's, or that there is no such page. */
+const refusedText =
+  refusal?.kind === 'not_allowed'
+    ? t('content.refused.not_allowed')
+    : t('content.refused.not_found');
+---
+
+<App
+  title={
+    key === undefined || read === undefined
+      ? refusedText
+      : t('content.history.title', { page: pageName(t, key) })
+  }
+  locale={locale}
+  handle={session.handle}
+>
+  {refusal?.kind === 'failed' ? (
+    <Failed locale={locale} />
+  ) : key === undefined || read === undefined ? (
+    <div class="se-page">
+      <h1>{refusedText}</h1>
+      <p>
+        <a class="se-link" href={withQuery(PAGES_PATH, Astro.url)}>
+          {t('content.editor.back')}
+        </a>
+      </p>
+    </div>
+  ) : (
+    <div class="se-page">
+      <ul class="se-links">
+        <li>
+          <a href={withQuery(PAGES_PATH, Astro.url)}>{t('content.editor.back')}</a>
+        </li>
+        <li>
+          <a href={editor}>{t('content.back.editor')}</a>
+        </li>
+      </ul>
+      <h1>{t('content.history.title', { page: pageName(t, key) })}</h1>
+      <p class="se-lead">{t('content.history.intro')}</p>
+      {read.revisions.length === 0 ? (
+        <p>{t('content.history.none')}</p>
+      ) : (
+        <>
+          <p class="se-hint">
+            {read.expected === ''
+              ? t('content.history.restoreHint')
+              : t('content.history.restoreAsks')}
+          </p>
+          <div class="se-table-wrap">
+            <table class="se-table se-table--cards" role="table">
+              <caption>{t('content.history.caption')}</caption>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">
+                    {t('content.history.revision')}
+                  </th>
+                  <th scope="col" role="columnheader">
+                    {t('content.history.published')}
+                  </th>
+                  <th scope="col" role="columnheader">
+                    {t('content.history.actions')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                {read.revisions.map((revision, index) => (
+                  <tr role="row">
+                    <th scope="row" role="rowheader" id={`revision-${String(revision.number)}`}>
+                      {index === 0
+                        ? t('content.history.currentNumber', { number: String(revision.number) })
+                        : t('content.history.number', { number: String(revision.number) })}
+                    </th>
+                    <td role="cell" data-label={t('content.history.published')}>
+                      {utcText(locale, revision.publishedAt)}
+                    </td>
+                    <td role="cell" data-label={t('content.history.actions')}>
+                      <div class="se-actions">
+                        <a
+                          class="se-link"
+                          href={previewPath(key, revision.number, locale, locale)}
+                          aria-describedby={`revision-${String(revision.number)}`}
+                        >
+                          {t('content.history.preview')}
+                        </a>
+                        <form method="post" action={editor} class="se-inline">
+                          <input type="hidden" name="action" value="restore" />
+                          <input type="hidden" name="number" value={String(revision.number)} />
+                          <input type="hidden" name="expected" value={read.expected} />
+                          <button
+                            type="submit"
+                            class="se-button"
+                            aria-describedby={`revision-${String(revision.number)}`}
+                          >
+                            {t('content.button.restore')}
+                          </button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  )}
+</App>

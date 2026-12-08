@@ -77,6 +77,18 @@ const BUTTON_LABELS: MessageKey[] = [
   'season.button.thanks',
   'season.button.archived',
   'region.button.save',
+  // docs/slices/P1-04.md, part 2 (ruling 38): the page editor's buttons.
+  'content.button.open',
+  'content.button.save',
+  'content.button.add',
+  'content.button.up',
+  'content.button.down',
+  'content.button.remove',
+  'content.button.discard',
+  'content.button.replace',
+  'content.button.publish',
+  'content.button.upload',
+  'content.button.restore',
   // Not listed, on purpose (P-243): a card's file capsule, `resources.public.pdf`. It names the kind of
   // file and two values, a language and a size, and runs to about 23 characters at its widest
   // ("PDF in Romanian, 999 kB"); it wraps inside the card rather than being cut.
@@ -113,12 +125,19 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'footer.instagram':
       "The footer's link is named by the network's own name (P1-15, decision 16).",
     'footer.facebook': "The footer's link is named by the network's own name (P1-15, decision 16).",
+    'content.page.contact': 'Romanian names the contact page "Contact", as nav.contact does.',
+    'content.field.text': 'The Romanian word for a text is "Text", as in English.',
+    'content.field.body':
+      'The body of a rich text is named "Text" in Romanian, the word English uses.',
+    'content.field.link': 'Romanian names a link "Link", as resources.public.link does.',
+    'content.left.block': 'The text holds only its holes, the type and the key of a block.',
   },
   es: {
     'season.itemPart.variable': 'The Spanish word for a variable is "Variable", as in English.',
     'home.evergreen.headline':
       "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
     'forms.no': 'The Spanish answer "No" is written as the English one.',
+    'content.left.block': 'The text holds only its holes, the type and the key of a block.',
     'footer.instagram':
       "The footer's link is named by the network's own name (P1-15, decision 16).",
     'footer.facebook': "The footer's link is named by the network's own name (P1-15, decision 16).",

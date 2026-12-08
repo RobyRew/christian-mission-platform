@@ -1,0 +1,306 @@
+---
+/**
+ * The fields of a block, or of one item of a list in it, as ./fields.ts describes them (docs/slices/
+ * P1-04.md, ruling 37): a text in three languages with a marker for each missing Romanian or Spanish text,
+ * a rich text with its syntax named under it, a picture with its state and upload, a link, an action, a
+ * tone, a figure, and a list with its items. A list draws one empty item more while it has room, filled in
+ * to add an item, and a box on each stored item that removes it (./form.ts). An item's fields are drawn by
+ * this component again.
+ */
+import { BUTTON_LABEL_MAX, HREF_MAX } from '@platform/content/limits';
+import { RULE_TONES } from '@platform/content/blocks';
+import type { MediaAsset } from '@platform/media/assets';
+import { type Locale, translator } from '@platform/i18n';
+
+import Field from '../staff/Field.astro';
+import Translated from '../staff/Translated.astro';
+import { faultText } from '../staff/words.ts';
+
+import { controlId, type FieldSpec, pathOf } from './fields.ts';
+import { itemsOf, slotsOf, type Values } from './form.ts';
+import PictureField from './PictureField.astro';
+import { fieldLabel } from './words.ts';
+
+interface Props {
+  specs: readonly FieldSpec[];
+  /** The path of the object that holds these fields: empty for the block itself. */
+  parent: string;
+  /** The key of the block. */
+  block: string;
+  /** The stored object that holds these fields, or nothing for an item not yet stored. */
+  stored: unknown;
+  values: Values;
+  faults: ReadonlyMap<string, string>;
+  assets: ReadonlyMap<string, MediaAsset>;
+  locale: Locale;
+  /** The id of the upload form of the picture field at a path; none for an item not yet stored. */
+  uploadForm: (path: string) => string | undefined;
+}
+
+const { specs, parent, block, stored, values, faults, assets, locale, uploadForm } = Astro.props;
+const t = translator(locale);
+
+function childOf(value: unknown, name: string): unknown {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)[name]
+    : undefined;
+}
+
+/** The hint of a text: its limit, and whether English is needed to publish it. */
+function textHint(spec: Extract<FieldSpec, { kind: 'text' }>): string {
+  const lines = [t('content.hint.limit', { max: String(spec.max) })];
+  if (!spec.optional) lines.push(t('content.hint.required'));
+  if (spec.rich) lines.unshift(t('content.hint.richText'));
+  return lines.join(' ');
+}
+
+/** The asset a stored picture names, by its id in lower case. */
+function assetOf(value: unknown): MediaAsset | undefined {
+  const asset = childOf(value, 'asset');
+  return typeof asset === 'string' ? assets.get(asset.toLowerCase()) : undefined;
+}
+---
+
+{specs.map((spec) => {
+  const path = pathOf(parent, spec.name);
+  const id = controlId(block, path);
+  const kept = childOf(stored, spec.name);
+  const fault = faults.get(path);
+  switch (spec.kind) {
+    case 'text':
+      return (
+        <Translated
+          id={id}
+          name={path}
+          legend={fieldLabel(t, spec.label)}
+          values={values}
+          faults={faults}
+          locale={locale}
+          prefix="content"
+          max={spec.max}
+          multiline={spec.multiline || spec.oneLine}
+          stacked={spec.rich}
+          hint={textHint(spec)}
+        />
+      );
+    case 'plain':
+      return (
+        <Field
+          id={id}
+          name={path}
+          label={fieldLabel(t, spec.label)}
+          value={values[path] ?? ''}
+          locale={locale}
+          prefix="content"
+          fault={fault}
+          maxlength={spec.max}
+          hint={t('content.hint.plain', { max: String(spec.max) })}
+        />
+      );
+    case 'number':
+      return (
+        <Field
+          id={id}
+          name={path}
+          label={fieldLabel(t, spec.label)}
+          value={values[path] ?? ''}
+          locale={locale}
+          prefix="content"
+          fault={fault}
+          inputmode="numeric"
+          maxlength={10}
+          hint={t('content.hint.figure')}
+        />
+      );
+    case 'tone':
+      return (
+        <div class="se-field">
+          <label class="se-label" for={id}>
+            {fieldLabel(t, spec.label)}
+          </label>
+          <select
+            id={id}
+            name={path}
+            aria-describedby={fault === undefined ? undefined : `${id}-fault`}
+            aria-invalid={fault === undefined ? undefined : 'true'}
+          >
+            {RULE_TONES.map((tone) => (
+              <option value={tone} selected={(values[path] ?? 'do') === tone}>
+                {t(`content.tone.${tone}`)}
+              </option>
+            ))}
+          </select>
+          {fault !== undefined && (
+            <p id={`${id}-fault`} class="se-fault">
+              {faultText(t, 'content', fault)}
+            </p>
+          )}
+        </div>
+      );
+    case 'picture':
+      return (
+        <PictureField
+          block={block}
+          path={path}
+          label={fieldLabel(t, spec.label)}
+          stored={kept}
+          asset={assetOf(kept)}
+          values={values}
+          faults={faults}
+          locale={locale}
+          upload={uploadForm(path)}
+        />
+      );
+    case 'link':
+      return (
+        <fieldset class="se-fieldset pe-group" id={id}>
+          <legend>{fieldLabel(t, spec.label)}</legend>
+          <p class="se-hint">{t('content.hint.link')}</p>
+          {fault !== undefined && <p class="se-fault">{faultText(t, 'content', fault)}</p>}
+          <Translated
+            id={`${id}-label`}
+            name={pathOf(path, 'label')}
+            legend={fieldLabel(t, 'label')}
+            values={values}
+            faults={faults}
+            locale={locale}
+            prefix="content"
+            max={BUTTON_LABEL_MAX}
+            hint={t('content.hint.limit', { max: String(BUTTON_LABEL_MAX) })}
+          />
+          <Field
+            id={`${id}-href`}
+            name={pathOf(path, 'href')}
+            label={t('content.field.href')}
+            value={values[pathOf(path, 'href')] ?? ''}
+            locale={locale}
+            prefix="content"
+            fault={faults.get(pathOf(path, 'href'))}
+            maxlength={HREF_MAX}
+            hint={t('content.hint.href')}
+          />
+        </fieldset>
+      );
+    case 'action': {
+      const kindName = pathOf(path, 'kind');
+      const kindFault = faults.get(kindName);
+      const chosen = values[kindName] ?? 'apply';
+      return (
+        <fieldset class="se-fieldset pe-group" id={id}>
+          <legend>{fieldLabel(t, spec.label)}</legend>
+          <div class="se-field">
+            <label class="se-label" for={`${id}-kind`}>
+              {t('content.field.actionKind')}
+            </label>
+            <select
+              id={`${id}-kind`}
+              name={kindName}
+              aria-describedby={kindFault === undefined ? undefined : `${id}-kind-fault`}
+              aria-invalid={kindFault === undefined ? undefined : 'true'}
+            >
+              <option value="apply" selected={chosen === 'apply'}>
+                {t('content.action.apply')}
+              </option>
+              <option value="donate" selected={chosen === 'donate'}>
+                {t('content.action.donate')}
+              </option>
+              <option value="link" selected={chosen === 'link'}>
+                {t('content.action.link')}
+              </option>
+            </select>
+            {kindFault !== undefined && (
+              <p id={`${id}-kind-fault`} class="se-fault">
+                {faultText(t, 'content', kindFault)}
+              </p>
+            )}
+          </div>
+          <p class="se-hint">{t('content.hint.action')}</p>
+          <Translated
+            id={`${id}-label`}
+            name={pathOf(path, 'label')}
+            legend={fieldLabel(t, 'label')}
+            values={values}
+            faults={faults}
+            locale={locale}
+            prefix="content"
+            max={BUTTON_LABEL_MAX}
+            hint={t('content.hint.limit', { max: String(BUTTON_LABEL_MAX) })}
+          />
+          <Field
+            id={`${id}-href`}
+            name={pathOf(path, 'href')}
+            label={t('content.field.href')}
+            value={values[pathOf(path, 'href')] ?? ''}
+            locale={locale}
+            prefix="content"
+            fault={faults.get(pathOf(path, 'href'))}
+            maxlength={HREF_MAX}
+            hint={t('content.hint.href')}
+          />
+        </fieldset>
+      );
+    }
+    case 'list': {
+      const items = itemsOf(kept);
+      const slots = slotsOf(spec, items);
+      return (
+        <fieldset
+          class="se-fieldset pe-list"
+          id={id}
+          aria-describedby={`${id}-hint${fault === undefined ? '' : ` ${id}-fault`}`}
+        >
+          <legend>{fieldLabel(t, spec.label)}</legend>
+          <p id={`${id}-hint`} class="se-hint">
+            {t('content.hint.count', { min: String(spec.count.min), max: String(spec.count.max) })}
+          </p>
+          {fault !== undefined && (
+            <p id={`${id}-fault`} class="se-fault">
+              {faultText(t, 'content', fault)}
+            </p>
+          )}
+          {Array.from({ length: slots }, (_, index) => {
+            const itemPath = pathOf(path, String(index));
+            const itemId = controlId(block, itemPath);
+            const isStored = index < items.length;
+            const removeName = pathOf(itemPath, 'remove');
+            return (
+              <fieldset class="se-fieldset pe-item" id={itemId}>
+                <legend>
+                  {isStored
+                    ? t(`content.item.${spec.item}`, { number: String(index + 1) })
+                    : t('content.item.new', {
+                        item: t(`content.item.${spec.item}`, { number: String(index + 1) }),
+                      })}
+                </legend>
+                {!isStored && <p class="se-hint">{t('content.hint.newItem')}</p>}
+                <Astro.self
+                  specs={spec.fields}
+                  parent={itemPath}
+                  block={block}
+                  stored={items[index]}
+                  values={values}
+                  faults={faults}
+                  assets={assets}
+                  locale={locale}
+                  uploadForm={uploadForm}
+                />
+                {isStored && (
+                  <label class="se-check">
+                    <input
+                      id={`${itemId}-remove`}
+                      type="checkbox"
+                      name={removeName}
+                      value="yes"
+                      checked={values[removeName] === 'yes'}
+                    />
+                    <span>{t('content.item.remove')}</span>
+                  </label>
+                )}
+              </fieldset>
+            );
+          })}
+        </fieldset>
+      );
+    }
+  }
+})}

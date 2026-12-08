@@ -1,0 +1,19 @@
+---
+/**
+ * What a staff editor's page draws when an action failed for a reason that is no refusal (docs/slices/
+ * P1-01.md, part 2, ruling 26; docs/slices/P1-04.md, ruling 32): the frame's sentence, with status 500 set
+ * by the page. The failure itself is logged by its name and code where it was caught (./refusal.ts).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = translator(Astro.props.locale);
+---
+
+<div class="se-page">
+  <h1>{t('error.server.title')}</h1>
+  <p>{t('error.server.text')}</p>
+</div>

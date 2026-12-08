@@ -1,0 +1,181 @@
+---
+/**
+ * One block of the draft as a card (docs/slices/P1-04.md, rulings 31 and 37): its heading (its type and
+ * place), the form of its fields that saves the block, the upload form of each of its picture fields, the
+ * buttons that move it up and down and remove it, and the form that adds a block of a type after it. Each
+ * is a form of its own carrying the draft's version (`expected`); every button names the block by its
+ * heading (`aria-describedby`). No script.
+ *
+ * A hero is only ever the first block (decision 6): it has no move buttons, the block after it does not
+ * move up past it, and no block can add a hero after itself.
+ */
+import { BLOCK_TYPES, type Block, type BlockType, type PageKey } from '@platform/content/blocks';
+import type { MediaAsset } from '@platform/media/assets';
+import { type Locale, translator } from '@platform/i18n';
+
+import { withQuery } from '../staff/paths.ts';
+import { faultText } from '../staff/words.ts';
+
+import { addTypeId, BLOCK_FIELDS, controlId } from './fields.ts';
+import Fields from './Fields.astro';
+import { picturePaths, type Values } from './form.ts';
+import { uploadPath } from './paths.ts';
+import { blockHeading, typeName } from './words.ts';
+
+interface Props {
+  page: PageKey;
+  block: Block;
+  /** Its place on the page, counted from one. */
+  place: number;
+  /** The type of the block before it, if any, and whether one comes after it. */
+  previous: BlockType | undefined;
+  last: boolean;
+  /** Whether the page has room for another block. */
+  room: boolean;
+  /** The draft's version. */
+  expected: number;
+  values: Values;
+  faults: ReadonlyMap<string, string>;
+  assets: ReadonlyMap<string, MediaAsset>;
+  locale: Locale;
+  url: URL;
+  /** Where the editor's forms post. */
+  self: string;
+  /** The code of the fault of its add form's type, when an add after this block was refused for it. */
+  addFault?: string | undefined;
+}
+
+const {
+  page,
+  block,
+  place,
+  previous,
+  last,
+  room,
+  expected,
+  values,
+  faults,
+  assets,
+  locale,
+  url,
+  self,
+  addFault,
+} = Astro.props;
+const t = translator(locale);
+const heading = `${block.key}-heading`;
+const version = String(expected);
+const uploads = new Map(
+  picturePaths(block).map((path) => [path, `${controlId(block.key, path)}-upload`]),
+);
+const isHero = block.type === 'hero';
+const canUp = !isHero && previous !== undefined && previous !== 'hero';
+const canDown = !isHero && !last;
+const addable = BLOCK_TYPES.filter((type) => type !== 'hero');
+const addType = addTypeId(block.key);
+---
+
+<section class="se-card pe-block" id={block.key} aria-labelledby={heading}>
+  <h3 id={heading}>{blockHeading(t, block.type, place)}</h3>
+  <form
+    method="post"
+    action={self}
+    class="se-form"
+    id={`${block.key}-save`}
+    aria-labelledby={heading}
+  >
+    <input type="hidden" name="action" value="save" />
+    <input type="hidden" name="expected" value={version} />
+    <input type="hidden" name="block" value={block.key} />
+    <Fields
+      specs={BLOCK_FIELDS[block.type]}
+      parent=""
+      block={block.key}
+      stored={block}
+      values={values}
+      faults={faults}
+      assets={assets}
+      locale={locale}
+      uploadForm={(path: string) => uploads.get(path)}
+    />
+    <div class="se-actions">
+      <button type="submit" class="se-button" aria-describedby={heading}>
+        {t('content.button.save')}
+      </button>
+    </div>
+  </form>
+  {[...uploads].map(([path, id]) => (
+    <form
+      id={id}
+      method="post"
+      action={withQuery(uploadPath(page), url)}
+      enctype="multipart/form-data"
+      class="pe-upload"
+    >
+      <input type="hidden" name="block" value={block.key} />
+      <input type="hidden" name="field" value={path} />
+      <input type="hidden" name="expected" value={version} />
+    </form>
+  ))}
+  <div class="se-actions pe-tools">
+    {canUp && (
+      <form method="post" action={self} class="se-inline">
+        <input type="hidden" name="action" value="move" />
+        <input type="hidden" name="expected" value={version} />
+        <input type="hidden" name="block" value={block.key} />
+        <input type="hidden" name="direction" value="up" />
+        <button type="submit" class="se-button" aria-describedby={heading}>
+          {t('content.button.up')}
+        </button>
+      </form>
+    )}
+    {canDown && (
+      <form method="post" action={self} class="se-inline">
+        <input type="hidden" name="action" value="move" />
+        <input type="hidden" name="expected" value={version} />
+        <input type="hidden" name="block" value={block.key} />
+        <input type="hidden" name="direction" value="down" />
+        <button type="submit" class="se-button" aria-describedby={heading}>
+          {t('content.button.down')}
+        </button>
+      </form>
+    )}
+    <form method="post" action={self} class="se-inline">
+      <input type="hidden" name="action" value="remove" />
+      <input type="hidden" name="expected" value={version} />
+      <input type="hidden" name="block" value={block.key} />
+      <button type="submit" class="se-button" aria-describedby={heading}>
+        {t('content.button.remove')}
+      </button>
+    </form>
+  </div>
+  {room && (
+    <form method="post" action={self} class="se-inline pe-add">
+      <input type="hidden" name="action" value="add" />
+      <input type="hidden" name="expected" value={version} />
+      <input type="hidden" name="after" value={block.key} />
+      <div class="se-field">
+        <label class="se-label" for={addType}>
+          {t('content.add.after')}
+        </label>
+        <select
+          id={addType}
+          name="type"
+          aria-invalid={addFault === undefined ? undefined : 'true'}
+          aria-describedby={addFault === undefined ? undefined : `${addType}-fault`}
+        >
+          {addable.map((type) => (
+            <option value={type}>{typeName(t, type)}</option>
+          ))}
+        </select>
+        {addFault !== undefined && (
+          <p id={`${addType}-fault`} class="se-fault">
+            {faultText(t, 'content', addFault)}
+          </p>
+        )}
+      </div>
+      <button type="submit" class="se-button" aria-describedby={heading}>
+        {t('content.button.add')}
+      </button>
+    </form>
+  )}
+</section>

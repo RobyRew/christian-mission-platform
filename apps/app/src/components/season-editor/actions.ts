@@ -28,10 +28,11 @@ import {
 } from '@platform/season/store';
 import type { SeasonState } from '@platform/core/season/states';
 
+import { FieldFaults, UnknownAction, versionOf } from '../staff/form.ts';
+
 import {
   costAmountOf,
   type FaultCode,
-  FieldFaults,
   isBlank,
   optionalTranslatedOf,
   seasonFaults,
@@ -41,8 +42,6 @@ import {
   type TranslatedFields,
   translatedLineOf,
   translatedOf,
-  UnknownAction,
-  versionOf,
 } from './form.ts';
 
 /** The actions of a season's page, in the order of its sections. */

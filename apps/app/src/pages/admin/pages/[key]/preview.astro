@@ -1,0 +1,182 @@
+---
+/**
+ * The preview of a page (docs/slices/P1-04.md, part 2, ruling 34), behind `content.manage` for the
+ * organisation: `GET /admin/pages/<key>/preview?revision=draft|<number>&lang=<en|ro|es>`. The revision is
+ * drawn through the components of packages/content (`Blocks.astro`) in the language of `lang`, with the
+ * featured season's variables resolved as the public site resolves them, inside the frame of `app` under a
+ * band that says "Preview", the page, the revision and the language, and names each block left out by its
+ * type and key. Its pictures come from the private route of ruling 35 (src/components/page-editor/
+ * preview-read.ts). The frame is drawn in the preview's language; its own language switch, which would drop
+ * `revision`, is left out, and the band offers the same revision in the other languages instead.
+ *
+ * Its links back to the editor, the history and the list carry the language the page it was opened from was
+ * drawn in, which the address names in `editor` (ruling 48), not the preview's own: a person working in
+ * Romanian who previews the English text returns to a Romanian editor. The band's links to the other
+ * languages carry `editor` on.
+ *
+ * A key that is not one of `PAGE_KEYS`, a `revision` out of form or naming no revision, and a `lang` that is
+ * not one of the three are 404. A failure is logged by its name and code and answered 500 with the frame's
+ * sentence. No script.
+ */
+import Blocks from '@platform/content/components/Blocks.astro';
+import { isPageKey } from '@platform/content/store';
+import { isLocale, type Locale, LOCALES, translator } from '@platform/i18n';
+
+import {
+  backPath,
+  editorLanguageOf,
+  historyPath,
+  pagePath,
+  PAGES_PATH,
+  previewPath,
+} from '../../../../components/page-editor/paths.ts';
+import {
+  type Preview,
+  previewRevisionOf,
+  readPreview,
+} from '../../../../components/page-editor/preview-read.ts';
+import { type Refusal, refusalOf } from '../../../../components/page-editor/refusal.ts';
+import { leftOutName, pageName, utcText } from '../../../../components/page-editor/words.ts';
+import Failed from '../../../../components/staff/Failed.astro';
+import { languageLabel } from '../../../../components/staff/words.ts';
+import App from '../../../../layouts/App.astro';
+import { asStaff, staffRequest } from '../../../../staff.ts';
+import '../../../../components/staff/editor.css';
+import '../../../../components/page-editor/preview-page.css';
+
+export const prerender = false;
+
+const { session, actor, locale: requested } = staffRequest(Astro);
+const rawKey = Astro.params['key'];
+const key = isPageKey(rawKey) ? rawKey : undefined;
+const revision = previewRevisionOf(Astro.url.searchParams.get('revision'));
+const lang = Astro.url.searchParams.get('lang');
+const language: Locale | undefined = isLocale(lang) ? lang : undefined;
+// The frame and the band are in the preview's language; a page refused for its language is drawn in the
+// language the request resolves to.
+const locale: Locale = language ?? requested;
+const t = translator(locale);
+
+let preview: Preview | null = null;
+let refusal: Refusal | undefined;
+if (key !== undefined && revision !== undefined && language !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    preview = await asStaff(pool, actor, 'content.manage', (client) =>
+      readPreview(client, key, revision, language),
+    );
+  } catch (error) {
+    refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'content.preview' });
+  }
+}
+Astro.response.status = refusal?.status ?? (preview === null ? 404 : 200);
+
+/** The revision in words: the draft with the time it was saved, or a revision with its number and time. */
+function revisionText(shown: Preview): string {
+  const read = shown.revision;
+  if (read.status === 'draft' || read.publishedAt === null) {
+    return t('content.preview.draft', { time: utcText(locale, read.updatedAt) });
+  }
+  return t('content.preview.revision', {
+    number: String(read.number),
+    time: utcText(locale, read.publishedAt),
+  });
+}
+
+/** The language of the page the preview was opened from, which its links back are drawn in. */
+const back = editorLanguageOf(Astro.url);
+const editor = key === undefined ? undefined : backPath(pagePath(key), Astro.url);
+const history = key === undefined ? undefined : backPath(historyPath(key), Astro.url);
+/** The sentence of a page that draws no preview: the refusal's, or that there is no such revision. */
+const refusedText =
+  refusal?.kind === 'not_allowed'
+    ? t('content.refused.not_allowed')
+    : t('content.refused.not_found');
+---
+
+<App
+  title={
+    key === undefined || preview === null
+      ? refusedText
+      : t('content.preview.title', { page: pageName(t, key) })
+  }
+  locale={locale}
+  handle={session.handle}
+  languages={false}
+>
+  {refusal?.kind === 'failed' ? (
+    <Failed locale={locale} />
+  ) : key === undefined || preview === null || revision === undefined || language === undefined ? (
+    <div class="se-page">
+      <h1>{refusedText}</h1>
+      <p>
+        <a class="se-link" href={editor ?? backPath(PAGES_PATH, Astro.url)}>
+          {editor === undefined ? t('content.editor.back') : t('content.back.editor')}
+        </a>
+      </p>
+    </div>
+  ) : (
+    <>
+      <section class="pv-band" aria-labelledby="pv-title">
+        <p class="pv-tag">{t('content.preview.tag')}</p>
+        <h1 id="pv-title">{t('content.preview.title', { page: pageName(t, key) })}</h1>
+        <p>{revisionText(preview)}</p>
+        <p>
+          {t('content.preview.language', {
+            language: languageLabel(t, 'content', language),
+          })}
+        </p>
+        {preview.revision.status === 'draft' && (
+          <p class="se-hint">{t('content.preview.draftNote')}</p>
+        )}
+        {preview.revision.leftOut.length > 0 && (
+          <div class="se-alert" role="status">
+            <p>{t('content.preview.leftOut')}</p>
+            <ul>
+              {preview.revision.leftOut.map((block) => (
+                <li>{leftOutName(t, block)}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <nav class="pv-languages" aria-label={t('content.preview.languages')}>
+          <ul class="se-links">
+            {LOCALES.map((other) => (
+              <li>
+                <a
+                  href={previewPath(key, revision, other, back)}
+                  hreflang={other}
+                  aria-current={other === language ? 'true' : undefined}
+                >
+                  {languageLabel(t, 'content', other)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <ul class="se-links">
+          <li>
+            <a href={editor}>{t('content.back.editor')}</a>
+          </li>
+          <li>
+            <a href={history}>{t('content.editor.history')}</a>
+          </li>
+        </ul>
+      </section>
+      <div class="pv-page" lang={language}>
+        {preview.revision.blocks.length === 0 ? (
+          <p>{t('content.preview.empty')}</p>
+        ) : (
+          <Blocks
+            blocks={preview.revision.blocks}
+            locale={language}
+            images={preview.images}
+            src={(name: string) => name}
+            actions={{ apply: preview.apply }}
+            values={preview.values}
+          />
+        )}
+      </div>
+    </>
+  )}
+</App>

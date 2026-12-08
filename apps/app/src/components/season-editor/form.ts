@@ -11,6 +11,8 @@
 import { isCurrency, SeasonInput } from '@platform/season/input';
 import type { z } from 'zod';
 
+import { type Faults as StaffFaults, oneLine } from '../staff/form.ts';
+
 /** What is wrong with a field, as a message of `season.fault.*` says it. */
 export type FaultCode =
   | 'blank'
@@ -27,28 +29,9 @@ export type FaultCode =
   | 'both';
 
 /** The faults of a post, by the name of the field in the form. */
-export type Faults = ReadonlyMap<string, FaultCode>;
+export type Faults = StaffFaults<FaultCode>;
 
 export const NO_FAULTS: Faults = new Map();
-
-/** Faults the page found in a post before it called the store: the post is refused as `invalid`. */
-export class FieldFaults extends Error {
-  readonly faults: Faults;
-
-  constructor(faults: Faults) {
-    super('The post has faults in its fields');
-    this.name = 'FieldFaults';
-    this.faults = faults;
-  }
-}
-
-/** A post the page does not take: no action it knows, or a field of another form than its own. */
-export class UnknownAction extends Error {
-  constructor() {
-    super('The post names no action of this page');
-    this.name = 'UnknownAction';
-  }
-}
 
 const FAULT_CODES: ReadonlySet<string> = new Set([
   'blank',
@@ -61,9 +44,6 @@ const FAULT_CODES: ReadonlySet<string> = new Set([
   'markup',
   'control_character',
 ]);
-
-/** The three languages of a translated text, in the order the forms draw them. */
-export const LANGUAGES = ['en', 'ro', 'es'] as const;
 
 /** A translated text as a form posts it: the English text, and the others when given. */
 export interface TranslatedFields {
@@ -95,18 +75,6 @@ export function isBlank(text: TranslatedFields): boolean {
 export function optionalTranslatedOf(form: URLSearchParams, name: string): TranslatedFields | null {
   const text = translatedOf(form, name);
   return isBlank(text) ? null : text;
-}
-
-/** A line break as a text area sends it: `\r\n`, or a lone `\n` or `\r`. */
-const LINE_BREAK = /\r\n|\n|\r/g;
-
-/**
- * A one-line text of the store drawn in a text area (part 2, ruling 47), with each line break turned into
- * one space, so that a text wrapped or broken by the person is kept as one line. Any other control
- * character is left for the store's schema to refuse.
- */
-export function oneLine(text: string): string {
-  return text.replace(LINE_BREAK, ' ');
 }
 
 /** The three texts of the translated field `name`, drawn in text areas, each made one line. */
@@ -246,12 +214,4 @@ export function amountInUnits(amountMinor: number, currency: string): string {
   if (digits === 0) return String(amountMinor);
   const text = String(amountMinor).padStart(digits + 1, '0');
   return `${text.slice(0, -digits)}.${text.slice(-digits)}`;
-}
-
-/** A version the form carries (`expected`), or `null` for a text that is none. */
-export function versionOf(form: URLSearchParams): number | null {
-  const text = form.get('expected') ?? '';
-  if (!/^[1-9][0-9]{0,9}$/.test(text)) return null;
-  const value = Number(text);
-  return value <= 2_147_483_647 ? value : null;
 }

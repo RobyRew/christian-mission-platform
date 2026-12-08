@@ -912,4 +912,262 @@ export const es: Record<MessageKey, string> = {
     'Desmarca la casilla o borra el texto alternativo: una imagen es decorativa o está descrita.',
   'season.field.decorative': 'Decorativa',
   'season.section.season': 'Nombre, fechas y formación',
+  // docs/slices/P1-04.md, part 2: the page editor, its list and its actions.
+  'content.language.en': 'Inglés',
+  'content.language.ro': 'Rumano',
+  'content.language.es': 'Español',
+  'content.marker.missing': 'Falta: {language}',
+
+  'content.page.home': 'Página principal',
+  'content.page.about': 'Quiénes somos',
+  'content.page.mission': 'La misión',
+  'content.page.resources': 'Recursos',
+  'content.page.rules': 'Normas',
+  'content.page.get-involved': 'Participa',
+  'content.page.contact': 'Contacto',
+  'content.page.privacy': 'Privacidad',
+  'content.page.terms': 'Condiciones',
+
+  'content.type.hero': 'Portada',
+  'content.type.facts': 'Datos',
+  'content.type.story': 'Historia',
+  'content.type.numbers': 'Cifras',
+  'content.type.steps': 'Pasos',
+  'content.type.donate': 'Donativos',
+  'content.type.questions': 'Preguntas',
+  'content.type.call_to_action': 'Llamada a la acción',
+  'content.type.rich_text': 'Texto con formato',
+  'content.type.people': 'Personas',
+  'content.type.rule_cards': 'Tarjetas de normas',
+  'content.type.unknown': 'Tipo desconocido',
+
+  'content.list.title': 'Páginas',
+  'content.list.intro':
+    'Las páginas del sitio público. Abre una página para cambiar su borrador, verlo en vista previa y publicarlo.',
+  'content.list.caption': 'Páginas, su versión actual, su borrador y las traducciones que faltan',
+  'content.list.page': 'Página',
+  'content.list.current': 'Versión actual',
+  'content.list.draft': 'Borrador',
+  'content.list.missing': 'Traducciones que faltan',
+  'content.list.revision': 'Versión {number}, publicada el {time}',
+  'content.list.notPublished': 'Sin publicar',
+  'content.list.hasDraft': 'Guardado el {time}',
+  'content.list.noDraft': 'Sin borrador',
+  'content.list.missingCounts': 'Rumano {ro}, español {es}',
+  'content.list.noneMissing': 'Ninguna',
+
+  'content.editor.title': '{page}: editor de la página',
+  'content.editor.back': 'Todas las páginas',
+  'content.editor.history': 'Historial',
+  'content.editor.current': 'Versión actual: {number}, publicada el {time}.',
+  'content.editor.notPublished': 'Esta página aún no está publicada.',
+  'content.editor.noDraftTitle': 'Sin borrador',
+  'content.editor.noDraft':
+    'Para cambiar esta página, abre un borrador. Parte de la versión actual, y el sitio muestra la versión actual hasta que se publique el borrador.',
+  'content.editor.draftTitle': 'Borrador',
+  'content.editor.draft': 'Guardado el {time}.',
+  'content.editor.missing': 'Traducciones que faltan: rumano {ro}, español {es}.',
+  'content.editor.noneMissing': 'No falta ninguna traducción.',
+  'content.editor.previews': 'Vistas previas del borrador',
+  'content.editor.preview': 'Vista previa: {language}',
+  'content.editor.publishHint':
+    'Al publicar, el borrador pasa a ser la página que muestra el sitio. Que falte un texto en rumano o en español no lo impide: en su lugar se muestra el texto en inglés.',
+  'content.editor.blocks': 'Bloques',
+  'content.editor.empty': 'El borrador aún no tiene bloques.',
+  'content.editor.full': 'La página tiene {max} bloques, el máximo que admite.',
+
+  'content.block.heading': '{type}, bloque {place}',
+  'content.add.first': 'Bloque que añadir al principio',
+  'content.add.after': 'Bloque que añadir después de este',
+
+  'content.field.headline': 'Titular',
+  'content.field.sentence': 'Frase',
+  'content.field.picture': 'Imagen',
+  'content.field.link': 'Enlace',
+  'content.field.heading': 'Encabezado',
+  'content.field.label': 'Etiqueta',
+  'content.field.value': 'Valor',
+  'content.field.words': 'Palabras',
+  'content.field.figure': 'Cifra',
+  'content.field.text': 'Texto',
+  'content.field.question': 'Pregunta',
+  'content.field.answer': 'Respuesta',
+  'content.field.line': 'Línea',
+  'content.field.action': 'Acción',
+  'content.field.actionKind': 'Qué hace el botón',
+  'content.field.body': 'Texto',
+  'content.field.name': 'Nombre',
+  'content.field.role': 'Función',
+  'content.field.region': 'Región',
+  'content.field.title': 'Título',
+  'content.field.tone': 'Tipo de tarjeta',
+  'content.field.facts': 'Datos',
+  'content.field.scenes': 'Escenas',
+  'content.field.figures': 'Cifras',
+  'content.field.steps': 'Pasos',
+  'content.field.questions': 'Preguntas',
+  'content.field.people': 'Personas',
+  'content.field.cards': 'Tarjetas',
+  'content.field.items': 'Elementos',
+  'content.field.alt': 'Texto alternativo',
+  'content.field.href': 'Dirección',
+
+  'content.item.fact': 'Dato {number}',
+  'content.item.scene': 'Escena {number}',
+  'content.item.figure': 'Cifra {number}',
+  'content.item.step': 'Paso {number}',
+  'content.item.question': 'Pregunta {number}',
+  'content.item.person': 'Persona {number}',
+  'content.item.card': 'Tarjeta {number}',
+  'content.item.rule': 'Elemento {number}',
+  'content.item.new': '{item}, por añadir',
+  'content.item.remove': 'Quitar este elemento al guardar el bloque',
+
+  'content.tone.do': 'Permitido',
+  'content.tone.dont': 'No permitido',
+  'content.tone.bring': 'Qué llevar',
+  'content.tone.note': 'Nota',
+
+  'content.action.apply': 'Inscribirse',
+  'content.action.donate': 'Donar',
+  'content.action.link': 'Un enlace',
+
+  'content.hint.limit': 'Como máximo {max} caracteres en cada idioma.',
+  'content.hint.plain':
+    'Como máximo {max} caracteres, escritos una sola vez para todos los idiomas.',
+  'content.hint.required': 'El texto en inglés es necesario para publicar.',
+  'content.hint.richText':
+    'Deja una línea en blanco entre párrafos. Una línea que empieza por ## o ### es un encabezado; por -, un elemento de una lista; por 1., un elemento de una lista numerada. Escribe **negrita**, _énfasis_ y [texto](dirección).',
+  'content.hint.figure': 'Un número entero, escrito en cifras. Una cifra de 0 no se muestra.',
+  'content.hint.count': 'De {min} a {max} para publicar.',
+  'content.hint.newItem':
+    'Si rellenas este elemento, se añade al guardar el bloque; si lo dejas vacío, no se añade.',
+  'content.hint.link':
+    'Rellena la etiqueta y la dirección, o deja las dos vacías para no poner ningún enlace.',
+  'content.hint.href':
+    'Una dirección que empiece por https://, o una ruta de este sitio que empiece por /, como /about.',
+  'content.hint.action': 'La etiqueta y la dirección se usan cuando el botón es un enlace.',
+  'content.hint.alt':
+    'Lo que muestra la imagen, para quien no puede verla. Como máximo {max} caracteres en cada idioma; el texto en inglés es necesario para publicar, salvo que la imagen sea decorativa.',
+  'content.hint.decorative':
+    'Marca la casilla cuando la imagen no añada nada a las palabras que la rodean, y deja vacío su texto alternativo.',
+  'content.hint.file': 'Una imagen JPEG, PNG, WebP o AVIF. Se añade al borrador en cuanto se sube.',
+  'content.hint.replace': 'Una imagen nueva sustituye a esta en el borrador.',
+  'content.hint.uploadLater': 'Guarda primero el bloque; después podrás subir su imagen.',
+
+  'content.picture.none': 'Aún no hay imagen.',
+  'content.picture.processing': 'En preparación',
+  'content.picture.failedTag': 'Fallida',
+  'content.picture.failed': 'No se ha podido leer la imagen. Sube otro archivo.',
+  'content.picture.preview': 'Vista previa de la imagen',
+  'content.picture.decorative': 'Decorativa',
+  'content.picture.remove': 'Quitar la imagen al guardar el bloque',
+  'content.picture.file': 'Archivo de imagen',
+
+  'content.left.notCarried':
+    'Estos bloques de la versión ya no son válidos, y el borrador no los contiene:',
+  'content.left.leftOut':
+    'Estos bloques guardados del borrador ya no son válidos y se dejan fuera. Al guardar cualquier bloque se descartan, y después se puede publicar el borrador:',
+  'content.left.block': '{type} ({key})',
+  'content.left.noKey': 'sin clave',
+
+  'content.confirm.discard':
+    '¿Descartar el borrador? Sus cambios se pierden, y el sitio sigue mostrando la versión actual.',
+  'content.confirm.restore':
+    '¿Restaurar la versión {number}? Sustituye al borrador, y los cambios del borrador se pierden.',
+  'content.confirm.keep': 'Mantener borrador',
+
+  'content.button.open': 'Editar la página',
+  'content.button.save': 'Guardar bloque',
+  'content.button.add': 'Añadir bloque',
+  'content.button.up': 'Mover arriba',
+  'content.button.down': 'Mover abajo',
+  'content.button.remove': 'Quitar bloque',
+  'content.button.discard': 'Descartar borrador',
+  'content.button.replace': 'Sustituir borrador',
+  'content.button.publish': 'Publicar',
+  'content.button.upload': 'Subir imagen',
+
+  'content.done.open': 'Se ha abierto el borrador.',
+  'content.done.save': 'Se ha guardado el bloque.',
+  'content.done.add': 'Se ha añadido el bloque.',
+  'content.done.move': 'Se ha movido el bloque.',
+  'content.done.remove': 'Se ha quitado el bloque.',
+  'content.done.discard': 'Se ha descartado el borrador.',
+  'content.done.restore': 'Se ha restaurado la versión en el borrador.',
+  'content.done.publish': 'Se ha publicado la página.',
+
+  'content.refused.invalid': 'Hay campos que revisar.',
+  'content.refused.stale':
+    'Otra persona ha cambiado este borrador mientras tanto. Aquí lo tienes tal como está ahora: vuelve a hacer tu cambio.',
+  'content.refused.no_draft': 'Esta página no tiene borrador ahora. Abre uno para cambiarla.',
+  'content.refused.not_a_draft': 'Esa versión está publicada, y una versión publicada no cambia.',
+  'content.refused.not_ready':
+    'Una imagen del borrador aún no está lista, así que no se ha publicado la página. Vuelve a intentarlo dentro de un momento:',
+  'content.refused.not_found': 'No existe esa página, ese bloque o esa versión.',
+  'content.refused.not_allowed': 'No puedes hacer este cambio.',
+  'content.refused.form': 'No se ha podido leer el formulario. Vuelve a intentarlo.',
+  'content.refused.page': 'La página en su conjunto:',
+
+  'content.fault.blank': 'Rellena este campo.',
+  'content.fault.too_long': 'Es demasiado largo.',
+  'content.fault.too_few': 'Esta lista necesita más elementos para publicarse.',
+  'content.fault.too_many': 'Esta lista tiene demasiados elementos.',
+  'content.fault.markup':
+    'Quita los signos < y >: no se acepta un texto que parezca código de marcado.',
+  'content.fault.control_character':
+    'Quita el carácter que no se puede guardar aquí, como un salto de línea en un campo de una sola línea.',
+  'content.fault.link':
+    'Usa una dirección que empiece por https://, o una ruta de este sitio que empiece por /.',
+  'content.fault.type': 'No es un valor que acepte este bloque.',
+  'content.fault.duplicate_key': 'Dos bloques o dos elementos tienen la misma clave.',
+  'content.fault.position': 'Una portada solo puede ser el primer bloque de una página.',
+  'content.fault.too_large': 'La página es demasiado grande. Acorta un texto o quita un bloque.',
+  'content.fault.not_ready': 'La imagen aún no está lista.',
+  'content.fault.format': 'No tiene la forma esperada.',
+  'content.fault.both':
+    'Desmarca la casilla o borra el texto alternativo: una imagen es decorativa o está descrita.',
+  'content.fault.invalid': 'Revisa este campo.',
+  // docs/slices/P1-04.md, part 2: the preview, the history and the upload's answers.
+  'content.done.upload':
+    'Se ha subido la imagen. Aparece como «En preparación» hasta que esté lista.',
+  'content.error.type': 'Ese archivo no es una imagen que este sitio acepte. Elige otro archivo.',
+  'content.error.stale':
+    'Otra persona ha cambiado este borrador desde que lo abriste, así que no se ha guardado la imagen. Vuelve a subirla en el borrador tal como está ahora.',
+  'content.error.no_draft':
+    'Esta página no tiene borrador ahora, así que no se ha guardado la imagen. Abre uno y súbela después.',
+  'content.error.not_found':
+    'Ese bloque o esa imagen ya no está en el borrador, así que no se ha guardado la imagen.',
+  'content.error.failed': 'No se ha podido almacenar la imagen. Vuelve a intentarlo.',
+
+  'content.back.editor': 'Volver al editor',
+
+  'content.preview.title': 'Vista previa: {page}',
+  'content.preview.tag': 'Vista previa',
+  'content.preview.draft': 'Borrador, guardado el {time}.',
+  'content.preview.revision': 'Versión {number}, publicada el {time}.',
+  'content.preview.language': 'Idioma: {language}.',
+  'content.preview.languages': 'Esta vista previa en cada idioma',
+  'content.preview.draftNote':
+    'El borrador se muestra tal como está guardado: un texto aún sin escribir y una imagen todavía en preparación no se muestran.',
+  'content.preview.leftOut':
+    'Estos bloques se dejan fuera de la vista previa, como los dejaría fuera el sitio público:',
+  'content.preview.empty': 'Aún no hay nada que mostrar en esta página.',
+
+  'content.history.title': '{page}: historial',
+  'content.history.intro':
+    'Cada versión publicada de esta página, de la más reciente a la más antigua. Restaurar una versión copia sus bloques en el borrador, que luego se publica como cualquier borrador. Las horas están en UTC.',
+  'content.history.restoreHint': 'Restaurar una versión abre un borrador con sus bloques.',
+  'content.history.restoreAsks':
+    'Esta página tiene un borrador: el editor pregunta antes de que una versión restaurada lo sustituya.',
+  'content.history.none': 'Esta página aún no se ha publicado, así que no tiene versiones.',
+  'content.history.caption':
+    'Versiones publicadas de la página, de la más reciente a la más antigua',
+  'content.history.revision': 'Versión',
+  'content.history.published': 'Publicada',
+  'content.history.actions': 'Acciones',
+  'content.history.number': 'Versión {number}',
+  'content.history.currentNumber': 'Versión {number} (actual)',
+  'content.history.preview': 'Vista previa',
+  'content.button.restore': 'Restaurar',
 };

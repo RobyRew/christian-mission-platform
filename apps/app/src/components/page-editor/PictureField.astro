@@ -1,0 +1,184 @@
+---
+/**
+ * A picture field of a block (docs/slices/P1-04.md, decision 9 and ruling 33): its state, its description,
+ * and the input of its upload.
+ *
+ * - No picture yet: a sentence that says so.
+ * - A picture: "processing" until the worker has made its variants, "failed" when it could not, or a small
+ *   preview through the private file route (ruling 35), drawn with the variant's own width and height. Then
+ *   the box that marks it decorative, its alternative text in three languages, and a box that removes it
+ *   from the block; these belong to the block's form and are saved with it.
+ * - The file input and its button belong to the upload form of the field (`form`), which the card draws
+ *   after the block's form, since a form holds no other form; the block's form is not sent by them, and
+ *   the input's `required` holds for the upload alone. An item the draft does not hold yet has no upload:
+ *   it is saved first.
+ * - A fault of the picture itself (no picture where one is needed, one not ready to publish) is drawn under
+ *   the legend and marked on the file input, the control the refusal's summary leads to (ruling 49):
+ *   `aria-invalid`, and described by the fault after its hint. Without a file input the fieldset is
+ *   described by it.
+ */
+import { ALT_MAX } from '@platform/content/limits';
+import { acceptAttribute } from '@platform/media/kinds';
+import type { MediaAsset } from '@platform/media/assets';
+import { type Locale, translator } from '@platform/i18n';
+
+import Translated from '../staff/Translated.astro';
+import { faultText } from '../staff/words.ts';
+
+import { controlId, pathOf } from './fields.ts';
+import type { Values } from './form.ts';
+import { pageFilePath } from './paths.ts';
+
+interface Props {
+  block: string;
+  path: string;
+  label: string;
+  /** The picture the draft holds in this field, as stored. */
+  stored: unknown;
+  /** The asset the picture names, when there is one. */
+  asset: MediaAsset | undefined;
+  values: Values;
+  faults: ReadonlyMap<string, string>;
+  locale: Locale;
+  /** The id of the upload form of this field; none for an item the draft does not hold yet. */
+  upload: string | undefined;
+}
+
+const { block, path, label, stored, asset, values, faults, locale, upload } = Astro.props;
+const t = translator(locale);
+const id = controlId(block, path);
+const fault = faults.get(path);
+const held =
+  typeof stored === 'object' &&
+  stored !== null &&
+  typeof (stored as { asset?: unknown }).asset === 'string';
+const state = !held ? 'none' : asset === undefined ? 'failed' : asset.state;
+const decorative = pathOf(path, 'decorative');
+const decorativeFault = faults.get(decorative);
+const removeName = pathOf(path, 'remove');
+
+/** The smallest WebP variant at least 320 pixels wide, or the widest there is: a small preview. */
+const preview = (() => {
+  if (asset?.state !== 'ready') return undefined;
+  const webp = asset.variants
+    .filter((variant) => variant.format === 'webp')
+    .sort((a, b) => a.width - b.width);
+  const chosen = webp.find((variant) => variant.width >= 320) ?? webp.at(-1);
+  return chosen === undefined
+    ? undefined
+    : {
+        src: pageFilePath(asset.id, chosen.width, 'webp'),
+        width: chosen.width,
+        height: chosen.height,
+      };
+})();
+---
+
+<fieldset
+  class="se-fieldset pe-picture"
+  id={id}
+  aria-describedby={fault === undefined || upload !== undefined ? undefined : `${id}-fault`}
+>
+  <legend>{label}</legend>
+  {fault !== undefined && (
+    <p id={`${id}-fault`} class="se-fault">
+      {faultText(t, 'content', fault)}
+    </p>
+  )}
+  {state === 'none' && <p>{t('content.picture.none')}</p>}
+  {state === 'pending' && (
+    <p>
+      <span class="se-tag">{t('content.picture.processing')}</span>
+    </p>
+  )}
+  {state === 'failed' && (
+    <p>
+      <span class="se-tag">{t('content.picture.failedTag')}</span> {t('content.picture.failed')}
+    </p>
+  )}
+  {preview !== undefined && (
+    <img
+      class="se-picture pe-thumb"
+      src={preview.src}
+      alt={t('content.picture.preview')}
+      width={preview.width}
+      height={preview.height}
+    />
+  )}
+  {held && (
+    <>
+      <div class="se-field">
+        <label class="se-check">
+          <input
+            id={`${id}-decorative`}
+            type="checkbox"
+            name={decorative}
+            value="yes"
+            checked={values[decorative] === 'yes'}
+            aria-describedby={`${id}-decorative-hint${decorativeFault === undefined ? '' : ` ${id}-decorative-fault`}`}
+            aria-invalid={decorativeFault === undefined ? undefined : 'true'}
+          />
+          <span>{t('content.picture.decorative')}</span>
+        </label>
+        <p id={`${id}-decorative-hint`} class="se-hint">
+          {t('content.hint.decorative')}
+        </p>
+        {decorativeFault !== undefined && (
+          <p id={`${id}-decorative-fault`} class="se-fault">
+            {faultText(t, 'content', decorativeFault)}
+          </p>
+        )}
+      </div>
+      <Translated
+        id={`${id}-alt`}
+        name={pathOf(path, 'alt')}
+        legend={t('content.field.alt')}
+        values={values}
+        faults={faults}
+        locale={locale}
+        prefix="content"
+        max={ALT_MAX}
+        hint={t('content.hint.alt', { max: String(ALT_MAX) })}
+      />
+      <label class="se-check">
+        <input
+          id={`${id}-remove`}
+          type="checkbox"
+          name={removeName}
+          value="yes"
+          checked={values[removeName] === 'yes'}
+        />
+        <span>{t('content.picture.remove')}</span>
+      </label>
+    </>
+  )}
+  {upload === undefined ? (
+    <p class="se-hint">{t('content.hint.uploadLater')}</p>
+  ) : (
+    <>
+      <div class="se-field">
+        <label class="se-label" for={`${id}-file`}>
+          {t('content.picture.file')}
+        </label>
+        <input
+          id={`${id}-file`}
+          type="file"
+          name="file"
+          form={upload}
+          accept={acceptAttribute(['image'])}
+          required
+          aria-describedby={`${id}-file-hint${fault === undefined ? '' : ` ${id}-fault`}`}
+          aria-invalid={fault === undefined ? undefined : 'true'}
+        />
+        <p id={`${id}-file-hint`} class="se-hint">
+          {held ? t('content.hint.replace') : t('content.hint.file')}
+        </p>
+      </div>
+      <div class="se-actions">
+        <button type="submit" class="se-button" form={upload}>
+          {t('content.button.upload')}
+        </button>
+      </div>
+    </>
+  )}
+</fieldset>

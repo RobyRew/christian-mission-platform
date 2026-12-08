@@ -16,8 +16,9 @@ import { setFeatured } from '@platform/season/change';
 import { SeasonError } from '@platform/season/errors';
 import { seasonRefusal } from '@platform/season/store';
 
-import { versionOf } from '../../../../components/season-editor/form.ts';
-import { SEASONS_PATH, withQuery } from '../../../../components/season-editor/paths.ts';
+import { versionOf } from '../../../../components/staff/form.ts';
+import { SEASONS_PATH } from '../../../../components/season-editor/paths.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
 import { refusalOf } from '../../../../components/season-editor/refusal.ts';
 import { asStaff, FormRefusal, readForm, seeOther } from '../../../../staff.ts';
 

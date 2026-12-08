@@ -22,8 +22,8 @@ import {
   parseAction,
   performAction,
 } from '../../../../components/season-editor/actions.ts';
-import Failed from '../../../../components/season-editor/Failed.astro';
-import Field from '../../../../components/season-editor/Field.astro';
+import Failed from '../../../../components/staff/Failed.astro';
+import Field from '../../../../components/staff/Field.astro';
 import { type Faults, NO_FAULTS } from '../../../../components/season-editor/form.ts';
 import { loadSeasonPage, type SeasonPage } from '../../../../components/season-editor/load.ts';
 import { withdrawIfUnused } from '../../../../components/season-editor/media.ts';
@@ -34,17 +34,17 @@ import {
   seasonPath,
   SEASONS_PATH,
   statePath,
-  withQuery,
 } from '../../../../components/season-editor/paths.ts';
+import { postedValues } from '../../../../components/staff/form.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
 import RefusalLine from '../../../../components/season-editor/RefusalLine.astro';
 import { type Refusal, refusalOf } from '../../../../components/season-editor/refusal.ts';
 import SeasonFields from '../../../../components/season-editor/SeasonFields.astro';
-import StatusLine from '../../../../components/season-editor/StatusLine.astro';
-import Translated from '../../../../components/season-editor/Translated.astro';
+import StatusLine from '../../../../components/staff/StatusLine.astro';
+import Translated from '../../../../components/staff/Translated.astro';
 import {
   altValues,
   costValues,
-  postedValues,
   seasonValues,
   type Values,
   wordsValues,
@@ -54,9 +54,11 @@ import {
   fieldName,
   stateName,
   textIn,
+  ERROR_SOURCES,
 } from '../../../../components/season-editor/words.ts';
 import App from '../../../../layouts/App.astro';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/staff/editor.css';
 import '../../../../components/season-editor/editor.css';
 
 export const prerender = false;
@@ -220,7 +222,7 @@ const preview = (() => {
           </span>
           {season.featured && <span class="se-tag">{t('season.list.isFeatured')}</span>}
         </p>
-        <StatusLine url={Astro.url} locale={locale} />
+        <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
         <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
 
         <section class="se-card" aria-labelledby="identity">
@@ -299,6 +301,7 @@ const preview = (() => {
                   <input type="hidden" name="region" value={region.key} />
                   <div class="se-grid">
                     <Field
+                      prefix="season"
                       id={`${prefix}-amount_minor`}
                       name="amount_minor"
                       label={fieldName(t, 'amount_minor')}
@@ -310,6 +313,7 @@ const preview = (() => {
                       maxlength={16}
                     />
                     <Field
+                      prefix="season"
                       id={`${prefix}-currency`}
                       name="currency"
                       label={fieldName(t, 'currency')}
@@ -321,6 +325,7 @@ const preview = (() => {
                     />
                   </div>
                   <Translated
+                    prefix="season"
                     id={`${prefix}-note`}
                     name="note"
                     legend={fieldName(t, 'note')}
@@ -451,6 +456,7 @@ const preview = (() => {
                   <input type="hidden" name="expected" value={expected} />
                   <input type="hidden" name="state" value={state} />
                   <Translated
+                    prefix="season"
                     id={`${prefix}-headline`}
                     name="headline"
                     legend={fieldName(t, 'headline')}
@@ -461,6 +467,7 @@ const preview = (() => {
                     required
                   />
                   <Translated
+                    prefix="season"
                     id={`${prefix}-sentence`}
                     name="sentence"
                     legend={fieldName(t, 'sentence')}
@@ -538,6 +545,7 @@ const preview = (() => {
                       )}
                     </div>
                     <Translated
+                      prefix="season"
                       id="hero-hero_alt"
                       name="hero_alt"
                       legend={fieldName(t, 'hero_alt')}

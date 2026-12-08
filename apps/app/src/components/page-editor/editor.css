@@ -1,0 +1,79 @@
+/*
+ * What only the page editor's pages draw (docs/slices/P1-04.md, ruling 37): a block's card, the items of a
+ * list in it, a picture's small preview, the forms beside a block. Imported after ../staff/editor.css,
+ * which holds what both staff editors draw alike (ruling 29). Tokens of packages/ui only. No rule here
+ * needs a script.
+ */
+
+/* The blocks of the draft, one card under the other. */
+.pe-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+/*
+ * A block's heading, a step of the type scale above the legends of its fields (P1-04 ruling 50), which are
+ * set at the size of the text. The shared sheet sets an h3 at that size too, for the season editor's parts.
+ */
+.pe-block > h3 {
+  font-size: var(--mp-text-heading);
+  line-height: var(--mp-leading-heading);
+  letter-spacing: var(--mp-tracking-heading);
+}
+
+/* A group of fields inside a block: a link, an action, a picture, a list and its items. */
+.pe-group,
+.pe-picture,
+.pe-list {
+  padding-block-start: 1rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+/* An item of a list, set off by a line at its start so that its fields read as one. */
+.pe-item {
+  padding-inline-start: 1rem;
+  border-inline-start: 0.1875rem solid var(--hair);
+}
+
+/*
+ * An item's legend sits between the block's heading and the legends of the item's own fields (P1-04 ruling
+ * 50): half way from the size of the text to the size of a heading. It was the size of a label, below the
+ * fields it names. The legend of the list that holds the items takes the same step, so that a list is not
+ * named smaller than its items.
+ */
+.pe-list > legend,
+.pe-item > legend {
+  font-size: calc((var(--mp-text-body) + var(--mp-text-heading)) / 2);
+  line-height: var(--mp-leading-heading);
+}
+
+/* A picture's preview: small, its width and height kept by the attributes on the element. */
+.pe-thumb {
+  max-width: 12rem;
+}
+
+/* An upload form holds hidden fields only: its file input and button are drawn in the block's card. */
+.pe-upload {
+  display: none;
+}
+
+/* The buttons that move and remove a block, and the form that adds one after it. */
+.pe-tools {
+  padding-block-start: 1rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pe-add {
+  align-items: flex-end;
+}
+
+.pe-add .se-field {
+  flex: 1 1 14rem;
+}
+
+/* The question asked before a discard or a restore. */
+.pe-confirm h2 {
+  font-size: var(--mp-text-body);
+}
