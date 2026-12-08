@@ -62,6 +62,20 @@ export function seasonTarget(name: string): (params: Params) => Target | undefin
   };
 }
 
+/** `seasons.manage` for the organisation: the list of seasons, a new season, the feature, the regions. */
+const SEASONS_ORGANISATION: Guard = {
+  kind: 'permission',
+  permission: 'seasons.manage',
+  target: organisation,
+};
+
+/** `seasons.manage` for the season the address names. */
+const SEASONS_OF_SEASON: Guard = {
+  kind: 'permission',
+  permission: 'seasons.manage',
+  target: seasonTarget('season'),
+};
+
 /** The routes, each under the pattern the router matches it by. */
 export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/healthz': { methods: { GET: PUBLIC } },
@@ -77,6 +91,30 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/guardian/[token]': { methods: { GET: PUBLIC, POST: PUBLIC } },
   '/admin': {
     methods: { GET: { kind: 'permission', permission: 'system.manage', target: organisation } },
+    page: true,
+  },
+  // docs/slices/P1-01.md, part 2: the season editor (the route table of "The pieces") and the regions
+  // (ruling 24). The feature names its season in the body, so its guard is the organisation's.
+  '/admin/seasons': { methods: { GET: SEASONS_ORGANISATION }, page: true },
+  '/admin/seasons/new': {
+    methods: { GET: SEASONS_ORGANISATION, POST: SEASONS_ORGANISATION },
+    page: true,
+  },
+  '/admin/seasons/[season]': {
+    methods: { GET: SEASONS_OF_SEASON, POST: SEASONS_OF_SEASON },
+    page: true,
+  },
+  '/admin/seasons/[season]/state': {
+    methods: { GET: SEASONS_OF_SEASON, POST: SEASONS_OF_SEASON },
+    page: true,
+  },
+  '/admin/seasons/[season]/feature': { methods: { POST: SEASONS_ORGANISATION } },
+  '/admin/seasons/[season]/hero': { methods: { POST: SEASONS_OF_SEASON } },
+  '/admin/seasons/[season]/files/[asset]/[width].[format]': {
+    methods: { GET: SEASONS_OF_SEASON },
+  },
+  '/admin/regions': {
+    methods: { GET: SEASONS_ORGANISATION, POST: SEASONS_ORGANISATION },
     page: true,
   },
 };

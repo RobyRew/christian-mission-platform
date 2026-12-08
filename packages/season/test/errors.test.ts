@@ -12,6 +12,7 @@ const CODES: readonly SeasonErrorCode[] = [
   'not_ready',
   'in_transaction',
   'not_candidate',
+  'taken',
 ];
 
 describe('SeasonError', () => {

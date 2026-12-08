@@ -252,3 +252,55 @@ describe('the middleware past the guard (decisions 22 and 32)', () => {
     }
   });
 });
+
+/**
+ * docs/slices/P1-01.md, part 2: nothing this service answers is for a search engine, so every answer leaves
+ * with `X-Robots-Tag: noindex`, whatever wrote it: a page or endpoint, the guard's refusal, the bucket's
+ * 429, the redirect of `/`, and the 303 the middleware writes after a post.
+ */
+describe('every answer says noindex', () => {
+  test.each([
+    ['an answer of a route', '/healthz', 'GET', '198.51.100.41'],
+    ['the redirect of `/`', '/', 'GET', '198.51.100.42'],
+    ['the refusal of a route not in the manifest', '/nowhere', 'GET', '198.51.100.43'],
+    [
+      'the refusal of a method the route does not answer',
+      IDENTITY_PATHS.signOut,
+      'PUT',
+      '198.51.100.44',
+    ],
+  ])('%s', async (_name, path, method, peer) => {
+    const { next } = route();
+
+    const response = await answer(contextOf(path, method, peer), next);
+
+    expect(response.headers.get('x-robots-tag')).toBe('noindex');
+  });
+
+  test("the bucket's 429", async () => {
+    const { next } = route();
+    const peer = '198.51.100.45';
+    for (let index = 0; index < CAPACITY; index += 1) {
+      await answer(contextOf(IDENTITY_PATHS.signIn, 'GET', peer), next);
+    }
+
+    const refused = await answer(contextOf(IDENTITY_PATHS.signIn, 'GET', peer), next);
+
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('x-robots-tag')).toBe('noindex');
+  });
+
+  test('the 303 after a post that changed something', async () => {
+    const context = contextOf('/healthz', 'GET', '198.51.100.46');
+    const next: MiddlewareNext = () => {
+      context.locals.seeOther = '/admin/seasons?done=save';
+      return Promise.resolve(new Response('the page', { status: 200 }));
+    };
+
+    const response = await answer(context, next);
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/admin/seasons?done=save');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex');
+  });
+});

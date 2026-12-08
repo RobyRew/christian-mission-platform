@@ -1,0 +1,536 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+
+import type { Locator, Page, TestInfo } from '@playwright/test';
+
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { withContext } from '@platform/db/context';
+import { SEED_ASSIGNMENTS, SEED_PEOPLE, SEED_REGIONS } from '@platform/db/seed/data';
+
+import { en } from '../../../packages/i18n/src/messages/en.ts';
+import { setFactorEntries } from '../support/fake-factors.ts';
+import { expect, test } from '../support/fixtures.ts';
+import { HOME_SEASON, withHomeAdmin } from '../support/home-fixture.ts';
+import {
+  APP_ORIGIN,
+  clientHeaders,
+  FACTORS_ORIGIN,
+  type FakeAccount,
+  FAKE_IDP,
+  HOME_TAG,
+  IDP_ORIGIN,
+} from '../support/servers.ts';
+
+// docs/slices/P1-01.md, part 2, acceptance test 30: a Coordinator of the organisation creates a draft,
+// fills its dates, a cost and the words of a state, reads the readiness items, announces the season and
+// reads the change in its history, in WebKit on a phone, with script turned off in the browser and every
+// control reached and pressed with the keyboard (ruling 29). The second test draws each screen of the
+// editor at the review widths of docs/plan/05-design.md §10 and checks that none widens the page; with
+// `SEASON_EDITOR_SHOTS` set it also saves a picture of each for the design pass (gate 8).
+//
+// The person is Sam of the seed, whose account the stand-in provider holds. The seed makes him the
+// Coordinator of the seeded season only, which opens neither the list nor `new` (acceptance test 26), so
+// the tests give him the role in the organisation's scope for their run and revoke it after the last. The
+// stand-in of the factor list answers a TOTP entry for him, made before his sign-in, since the guard asks a
+// person with a staff role for a second factor (docs/slices/P0-02c.md, decision 21).
+//
+// Tagged `@home`: the tests write a season, an assignment and a cost in the home database, so they run in
+// the invocation of one worker. The season of the first test is archived after the run, so that no other
+// spec reads a public season it did not make.
+
+/** The stand-in account of Sam, the person of the seed the tests sign in as. */
+const SAM = (() => {
+  const found = FAKE_IDP.users.find((user) => user.id === 'user-sam');
+  if (found === undefined) throw new Error('No stand-in account for Sam');
+  return found;
+})();
+
+/** Sam's person, by the account the seed links to it. */
+const SAM_PERSON = (() => {
+  const found = SEED_PEOPLE.find((person) => person.accountSub === SAM.id);
+  if (found === undefined) throw new Error('The seed links no person to Sam’s account');
+  return found.id;
+})();
+
+/** A System Admin of the seed: the granter of the test's assignment and the one who revokes it. */
+const ADMIN_PERSON = (() => {
+  const found = SEED_ASSIGNMENTS.find((assignment) => assignment.role === 'system_admin');
+  if (found === undefined) throw new Error('The seed holds no System Admin');
+  return found.personId;
+})();
+
+/** The English name of the first region in the order of the editor, whose cost the first test sets. */
+const REGION_NAME = (() => {
+  const first = [...SEED_REGIONS].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0];
+  const name: unknown = first?.name;
+  if (typeof name !== 'object' || name === null || !('en' in name) || typeof name.en !== 'string') {
+    throw new Error('The seed holds no region with an English name');
+  }
+  return name.en;
+})();
+
+const SEASONS_PATH = '/admin/seasons';
+const REGIONS_PATH = '/admin/regions';
+
+/** The review widths of docs/plan/05-design.md §10, each with its height. */
+const WIDTHS = [
+  [375, 667],
+  [390, 844],
+  [430, 932],
+  [768, 1024],
+  [1280, 800],
+  [1440, 900],
+] as const;
+
+/** Where the design pass's pictures go: under the runner's output, which git ignores. */
+const SHOTS_DIR = fileURLToPath(new URL('../test-results/season-editor-shots/', import.meta.url));
+
+/**
+ * The test clients of the sign-in's limit (docs/slices/P0-02c.md, decision 26), one per test and attempt,
+ * so that a retried test spends no tokens of the first attempt (support/servers.ts, `clientHeaders`).
+ */
+const CLIENT = { flow: 141, screens: 143 } as const;
+
+function clientOf(testInfo: TestInfo, base: number): Record<string, string> {
+  return clientHeaders(base + testInfo.retry);
+}
+
+/** The id of the assignment the tests give Sam for their run. */
+let assignment: string | undefined;
+/** The season the first test made, archived after the run. */
+let made: string | undefined;
+
+/**
+ * Gives Sam the Coordinator's role in the organisation's scope, granted by a System Admin of the seed.
+ * Written through the superuser's address, as the seed writes its assignments.
+ */
+async function grantCoordinator(): Promise<string> {
+  const id = randomUUID();
+  await withHomeAdmin(async (client) => {
+    await client.query(
+      `insert into role_assignment (id, person_id, role, scope_type, granted_by, reason, active)
+       values ($1, $2, 'coordinator', 'org', $3, $4, true)`,
+      [id, SAM_PERSON, ADMIN_PERSON, 'Example: the season editor’s browser test'],
+    );
+  });
+  return id;
+}
+
+/** Revokes the assignment `grantCoordinator` made, as a System Admin revokes one. */
+async function revokeCoordinator(id: string): Promise<void> {
+  await withHomeAdmin(async (client) => {
+    await client.query(
+      `update role_assignment set revoked_at = now(), revoked_by = $2
+        where id = $1 and revoked_at is null`,
+      [id, ADMIN_PERSON],
+    );
+  });
+}
+
+/**
+ * Archives the season the first test made and clears its feature. A person moves an announced season
+ * forward one state at a time, so the table's guard is turned off for this one statement inside the
+ * transaction, which turns it back on (`always`, as the migration leaves it) before it commits, as the home
+ * fixture's `setFeaturedState` does; the history is written under the System Admin.
+ */
+async function archiveSeason(id: string): Promise<void> {
+  await withHomeAdmin((admin) =>
+    withContext(
+      admin,
+      {
+        actor: {
+          person: ADMIN_PERSON,
+          purpose: 'seasons.manage',
+          permissions: ['seasons.manage'],
+          regions: [],
+          seasons: [],
+          teams: [],
+        },
+      },
+      async (client) => {
+        await client.query('alter table season disable trigger season_guard');
+        await client.query(
+          `update season set state = 'archived', featured = false, version = version + 1,
+                  updated_at = now()
+            where id = $1`,
+          [id],
+        );
+        await client.query('alter table season enable always trigger season_guard');
+      },
+    ),
+  );
+}
+
+/**
+ * The key that moves the focus to the next control. WebKit on a Mac, as Safari, gives the plain Tab to
+ * text fields and menus only, and Option-Tab moves through links and buttons too; elsewhere Tab does.
+ */
+function nextKey(page: Page): string {
+  const webkit = page.context().browser()?.browserType().name() === 'webkit';
+  return webkit && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+}
+
+/**
+ * Moves the focus from where it is to `target` with the key of `nextKey` alone, and fails when `target`
+ * is not reached within `max` presses: what this reaches, a person reaches with the keyboard.
+ */
+async function keyTo(page: Page, target: Locator, max = 300): Promise<void> {
+  const key = nextKey(page);
+  // Waits for the control to be on the page, and keeps the element the presses are compared with.
+  const handle = await target.elementHandle();
+  for (let press = 0; press < max; press += 1) {
+    const focused = await handle.evaluate(
+      (element) => element === element.ownerDocument.activeElement,
+    );
+    if (focused) return;
+    await page.keyboard.press(key);
+  }
+  throw new Error(`The control was not reached within ${String(max)} presses of ${key}`);
+}
+
+/** Reaches a text field with the keyboard and types `text` into it, after what it held. */
+async function typeInto(page: Page, field: Locator, text: string): Promise<void> {
+  await keyTo(page, field);
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type(text);
+  await expect(field).toHaveValue(text);
+}
+
+/**
+ * Reaches a date field with the keyboard and gives it the day. The runner's WebKit draws the date field as
+ * a control that opens the platform's picker and takes no typed digits (measured 2026-12-07: typing into a
+ * focused date field leaves its value empty, with and without the phone's settings), so the value is set
+ * on the focused field by the runner, as the picker would set it.
+ */
+async function enterDate(page: Page, field: Locator, iso: string): Promise<void> {
+  await keyTo(page, field);
+  await field.fill(iso);
+  await expect(field).toHaveValue(iso);
+}
+
+/** Reaches a link or a button with the keyboard, presses Enter and waits for the page it leads to. */
+async function press(page: Page, control: Locator, path: string | RegExp): Promise<void> {
+  await keyTo(page, control);
+  await page.keyboard.press('Enter');
+  await page.waitForURL(
+    typeof path === 'string' ? (url) => url.pathname === path : (url) => path.test(url.pathname),
+  );
+}
+
+/**
+ * Signs in as `who` through the stand-in's pick list, starting at the sign-in with `returnTo`, by the
+ * keyboard, and waits until the browser is back on `app`.
+ */
+async function signIn(page: Page, who: FakeAccount, returnTo: string): Promise<void> {
+  await page.goto(`${APP_ORIGIN}${IDENTITY_PATHS.signIn}?returnTo=${encodeURIComponent(returnTo)}`);
+  await expect(page).toHaveURL((url) => url.origin === IDP_ORIGIN);
+  await keyTo(page, page.getByRole('link', { name: who.username }));
+  await page.keyboard.press('Enter');
+  await page.waitForURL(`${APP_ORIGIN}${returnTo}`);
+}
+
+/** Answers a TOTP entry for Sam, made an hour before the sign-in that follows. */
+async function enrolSam(page: Page): Promise<void> {
+  await setFactorEntries(page.request, FACTORS_ORIGIN, SAM.id, [
+    { type: 'Totp', createdAt: new Date(Date.now() - 3_600_000).toISOString() },
+  ]);
+}
+
+/** The page carries no script of its own: no element, and none of the frame's. */
+async function expectNoScript(page: Page): Promise<void> {
+  await expect(page.locator('script')).toHaveCount(0);
+}
+
+/** The status line of `?done` (ruling 26). */
+function statusLine(page: Page): Locator {
+  return page.getByRole('status');
+}
+
+/** One step of the state page: the part under the heading of the state it moves into. */
+function step(page: Page, state: string): Locator {
+  const section = page.getByRole('region', { name: en['season.statePage.next'] });
+  return section.locator('div').filter({
+    has: page.getByRole('heading', { level: 3, name: state, exact: true }),
+  });
+}
+
+test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
+  test.use({ javaScriptEnabled: false });
+
+  test.beforeAll(async () => {
+    assignment = await grantCoordinator();
+  });
+
+  test.afterAll(async () => {
+    if (made !== undefined) await archiveSeason(made);
+    if (assignment !== undefined) await revokeCoordinator(assignment);
+  });
+
+  test('a Coordinator makes a draft, fills it, reads its readiness and announces it', async ({
+    page,
+    blockedRequests,
+  }, testInfo) => {
+    await page.context().setExtraHTTPHeaders(clientOf(testInfo, CLIENT.flow));
+    await enrolSam(page);
+    await signIn(page, SAM, SEASONS_PATH);
+
+    // The list, and the way to a new season.
+    await expect(
+      page.getByRole('heading', { level: 1, name: en['season.list.title'] }),
+    ).toBeVisible();
+    await expectNoScript(page);
+    await press(
+      page,
+      page.getByRole('link', { name: en['season.button.new'] }),
+      `${SEASONS_PATH}/new`,
+    );
+
+    // The draft: its name in the three languages and its address name, no date yet.
+    const suffix = randomBytes(3).toString('hex');
+    const name = `Example Summer ${suffix}`;
+    await expect(
+      page.getByRole('heading', { level: 1, name: en['season.new.title'] }),
+    ).toBeVisible();
+    await expectNoScript(page);
+    const nameGroup = page.getByRole('group', { name: en['season.field.name'] });
+    await typeInto(page, nameGroup.getByLabel(en['season.language.en']), name);
+    await typeInto(page, nameGroup.getByLabel(en['season.language.ro']), `Vară exemplu ${suffix}`);
+    await typeInto(
+      page,
+      nameGroup.getByLabel(en['season.language.es']),
+      `Verano ejemplo ${suffix}`,
+    );
+    await typeInto(page, page.getByLabel(en['season.field.slug']), `example-summer-${suffix}`);
+    await expect(page.getByLabel(en['season.field.time_zone'])).toHaveValue('Europe/Bucharest');
+    await press(
+      page,
+      page.getByRole('button', { name: en['season.button.create'] }),
+      /^\/admin\/seasons\/[0-9a-f-]{36}$/,
+    );
+    made = new URL(page.url()).pathname.split('/').at(-1);
+    const seasonPath = new URL(page.url()).pathname;
+    const statePath = `${seasonPath}/state`;
+    await expect(statusLine(page)).toHaveText(en['season.done.create']);
+    await expect(
+      page.getByText(en['season.page.inState'].replace('{state}', en['season.state.draft'])),
+    ).toBeVisible();
+    await expectNoScript(page);
+
+    // The readiness before the announcement: the three public dates are missing and block it.
+    await press(page, page.getByRole('link', { name: en['season.page.toState'] }), statePath);
+    await expectNoScript(page);
+    const announce = step(page, en['season.state.announced']);
+    await expect(
+      announce.getByRole('heading', { level: 4, name: en['season.statePage.blocking'] }),
+    ).toBeVisible();
+    // The items are grouped by their code (ruling 48): the sentence once, as a heading, the three fields
+    // under it.
+    const dates = page.getByRole('heading', { level: 5, name: en['season.item.date_missing'] });
+    await expect(announce.locator(dates)).toHaveCount(1);
+    await expect(
+      announce.getByRole('listitem').filter({ has: dates }).getByRole('listitem'),
+    ).toHaveCount(3);
+    await expect(announce.getByText(en['season.statePage.blocked'])).toBeVisible();
+    await expect(announce.getByRole('button', { name: en['season.button.announced'] })).toHaveCount(
+      0,
+    );
+    await expect(page.getByText(en['season.statePage.noHistory'])).toBeVisible();
+
+    // The dates.
+    await press(page, page.getByRole('link', { name: en['season.statePage.back'] }), seasonPath);
+    const identity = page.getByRole('region', { name: en['season.section.season'] });
+    await enterDate(
+      page,
+      identity.getByLabel(en['season.field.registration_opens_on']),
+      '2027-12-01',
+    );
+    await enterDate(
+      page,
+      identity.getByLabel(en['season.field.registration_closes_on']),
+      '2028-05-31',
+    );
+    await enterDate(page, identity.getByLabel(en['season.field.starts_on']), '2028-08-07');
+    await enterDate(page, identity.getByLabel(en['season.field.ends_on']), '2028-08-18');
+    await press(page, identity.getByRole('button', { name: en['season.button.save'] }), seasonPath);
+    await expect(statusLine(page)).toHaveText(en['season.done.save']);
+    await expect(
+      page
+        .getByRole('region', { name: en['season.section.season'] })
+        .getByLabel(en['season.field.starts_on']),
+    ).toHaveValue('2028-08-07');
+
+    // A cost in the first region.
+    const cost = page
+      .getByRole('region', { name: en['season.section.costs'] })
+      .getByRole('form', { name: REGION_NAME });
+    await typeInto(page, cost.getByLabel(en['season.field.amount_minor']), '150');
+    await typeInto(page, cost.getByLabel(en['season.field.currency']), 'EUR');
+    await typeInto(
+      page,
+      cost
+        .getByRole('group', { name: en['season.field.note'] })
+        .getByLabel(en['season.language.en']),
+      'Travel and meals included.',
+    );
+    await press(page, cost.getByRole('button', { name: en['season.button.saveCost'] }), seasonPath);
+    await expect(statusLine(page)).toHaveText(en['season.done.cost.set']);
+    await expect(
+      page
+        .getByRole('region', { name: en['season.section.costs'] })
+        .getByText(/150.* · Travel and meals included\./u),
+    ).toBeVisible();
+
+    // The words of the announced state, in the three languages.
+    const words = page
+      .getByRole('region', { name: en['season.section.words'] })
+      .getByRole('form', { name: en['season.state.announced'], exact: true });
+    const headline = words.getByRole('group', { name: en['season.field.headline'] });
+    await typeInto(page, headline.getByLabel(en['season.language.en']), 'Example camps are coming');
+    await typeInto(page, headline.getByLabel(en['season.language.ro']), 'Taberele exemplu vin');
+    await typeInto(page, headline.getByLabel(en['season.language.es']), 'Llegan los campamentos');
+    const sentence = words.getByRole('group', { name: en['season.field.sentence'] });
+    await typeInto(page, sentence.getByLabel(en['season.language.en']), 'Registration opens soon.');
+    await press(
+      page,
+      words.getByRole('button', { name: en['season.button.saveWords'] }),
+      seasonPath,
+    );
+    await expect(statusLine(page)).toHaveText(en['season.done.words.set']);
+    await expect(
+      page
+        .getByRole('region', { name: en['season.section.words'] })
+        .getByRole('form', { name: en['season.state.announced'], exact: true })
+        .getByRole('group', { name: en['season.field.headline'] })
+        .getByLabel(en['season.language.en']),
+    ).toHaveValue('Example camps are coming');
+
+    // The readiness now: nothing blocks; the warnings are listed, and the announcement is offered.
+    await press(page, page.getByRole('link', { name: en['season.page.toState'] }), statePath);
+    const ready = step(page, en['season.state.announced']);
+    await expect(
+      ready.getByRole('heading', { level: 4, name: en['season.statePage.blocking'] }),
+    ).toHaveCount(0);
+    await expect(ready.getByText(en['season.item.date_missing'])).toHaveCount(0);
+    await expect(
+      ready.getByRole('heading', { level: 4, name: en['season.statePage.warnings'] }),
+    ).toBeVisible();
+    await expect(
+      ready.getByRole('heading', { level: 5, name: en['season.item.contact_missing'] }),
+    ).toBeVisible();
+    await expect(
+      ready.getByRole('heading', { level: 5, name: en['season.item.hero_missing'] }),
+    ).toBeVisible();
+    await expect(ready.getByText(en['season.item.words_missing'])).toHaveCount(0);
+
+    // The announcement, and the history that records it.
+    await press(
+      page,
+      ready.getByRole('button', { name: en['season.button.announced'] }),
+      statePath,
+    );
+    await expectNoScript(page);
+    await expect(statusLine(page)).toHaveText(en['season.done.state']);
+    await expect(
+      page.getByText(
+        en['season.statePage.current'].replace('{state}', en['season.state.announced']),
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('region', { name: en['season.statePage.changed'] })).toBeVisible();
+    const history = page.getByRole('region', { name: en['season.statePage.history'] });
+    const rows = history.getByRole('row');
+    await expect(rows).toHaveCount(2);
+    const cells = rows.nth(1).getByRole('cell');
+    await expect(cells.nth(0)).toHaveText(en['season.state.draft']);
+    await expect(cells.nth(1)).toHaveText(en['season.state.announced']);
+    await expect(cells.nth(2)).toHaveText(en['season.statePage.person']);
+
+    // The list shows the season in its new state.
+    await press(page, page.getByRole('link', { name: en['season.statePage.back'] }), seasonPath);
+    await press(page, page.getByRole('link', { name: en['season.page.back'] }), SEASONS_PATH);
+    const row = page.getByRole('row').filter({ has: page.getByRole('link', { name }) });
+    await expect(row.getByRole('cell').first()).toHaveText(en['season.state.announced']);
+    expect(blockedRequests).toEqual([]);
+  });
+
+  test('every screen of the editor fits each review width', async ({
+    page,
+    blockedRequests,
+  }, testInfo) => {
+    const shots = process.env['SEASON_EDITOR_SHOTS'] !== undefined;
+    if (shots) await mkdir(SHOTS_DIR, { recursive: true });
+    await page.context().setExtraHTTPHeaders(clientOf(testInfo, CLIENT.screens));
+    await enrolSam(page);
+    await signIn(page, SAM, SEASONS_PATH);
+
+    const screens = [
+      ['list', SEASONS_PATH],
+      ['new', `${SEASONS_PATH}/new`],
+      ['season', `${SEASONS_PATH}/${HOME_SEASON.id}`],
+      ['state', `${SEASONS_PATH}/${HOME_SEASON.id}/state`],
+      ['regions', REGIONS_PATH],
+    ] as const;
+
+    /**
+     * Checks that nothing widens the page past the viewport, that every select reaches the 44-point
+     * target (ruling 48: WebKit draws its own menu button lower unless the page draws it) and that only
+     * one element is drawn as the primary, and saves its picture when asked.
+     */
+    async function review(screen: string, width: number): Promise<void> {
+      await expectNoScript(page);
+      const selects = await page
+        .locator('main select')
+        .evaluateAll((elements) =>
+          elements.map((element) => element.getBoundingClientRect().height),
+        );
+      for (const height of selects) {
+        expect(height, `a select of ${screen} at ${String(width)}`).toBeGreaterThanOrEqual(44);
+      }
+      // The state page has none when its step forward is blocked; every other screen has its one.
+      const primaries = await page.locator('main .rw-btn--primary').count();
+      expect(primaries, `the primaries of ${screen} at ${String(width)}`).toBe(
+        screen === 'state' ? Math.min(primaries, 1) : 1,
+      );
+      // A table scrolls inside its card rather than widening the page.
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${screen} at ${String(width)}`).toBeLessThanOrEqual(0);
+      if (shots) {
+        await page.screenshot({
+          path: `${SHOTS_DIR}${screen}-${String(width)}.png`,
+          fullPage: true,
+        });
+      }
+    }
+
+    for (const [width, height] of WIDTHS) {
+      await page.setViewportSize({ width, height });
+      for (const [screen, path] of screens) {
+        const response = await page.goto(`${APP_ORIGIN}${path}`);
+        expect(response?.status(), `${screen} at ${String(width)}`).toBe(200);
+        await review(screen, width);
+      }
+
+      // The error state of a form (§9, item 11): a new season whose address name the schema refuses is
+      // drawn again with 422, the fault beside the field and the values posted kept (ruling 26).
+      await page.goto(`${APP_ORIGIN}${SEASONS_PATH}/new`);
+      const nameGroup = page.getByRole('group', { name: en['season.field.name'] });
+      await typeInto(page, nameGroup.getByLabel(en['season.language.en']), 'Example Winter');
+      await typeInto(page, page.getByLabel(en['season.field.slug']), 'Not a slug');
+      await keyTo(page, page.getByRole('button', { name: en['season.button.create'] }));
+      const [refused] = await Promise.all([
+        page.waitForResponse((answer) => answer.request().method() === 'POST'),
+        page.keyboard.press('Enter'),
+      ]);
+      expect(refused.status(), `new refused at ${String(width)}`).toBe(422);
+      const slug = page.getByLabel(en['season.field.slug']);
+      await expect(slug).toHaveValue('Not a slug');
+      await expect(slug).toHaveAttribute('aria-invalid', 'true');
+      await expect(slug).toHaveAccessibleDescription(new RegExp(en['season.fault.format'], 'u'));
+      await review('new-refused', width);
+    }
+    expect(blockedRequests).toEqual([]);
+  });
+});

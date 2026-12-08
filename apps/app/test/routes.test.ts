@@ -7,6 +7,7 @@ import { isMethod, patternOf } from '@platform/core/routes';
 
 import { guard, type Loaders, refusal } from '../src/guard.ts';
 import {
+  type Guard,
   organisation,
   PUBLIC,
   ROUTE_FILES,
@@ -183,6 +184,27 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
   /** The routes later slices add beside those of decision 22: P1-12 part 2's guardian link. */
   const LATER = [
     { path: '/guardian/[token]', methods: { GET: 'public', POST: 'public' }, page: false },
+    // docs/slices/P1-01.md, part 2: the season editor and the regions (ruling 24).
+    { path: '/admin/seasons', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/seasons/new', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    {
+      path: '/admin/seasons/[season]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/seasons/[season]/state',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/seasons/[season]/feature', methods: { POST: 'permission' }, page: false },
+    { path: '/admin/seasons/[season]/hero', methods: { POST: 'permission' }, page: false },
+    {
+      path: '/admin/seasons/[season]/files/[asset]/[width].[format]',
+      methods: { GET: 'permission' },
+      page: false,
+    },
+    { path: '/admin/regions', methods: { GET: 'permission', POST: 'permission' }, page: true },
   ] as const;
 
   test('28: holds the seven entries of decision 22 beside the health route and the routes of later slices, and nothing else', () => {
@@ -222,6 +244,43 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     expect(taken.target({})).toEqual(ORGANISATION);
     expect(taken.target({ season: '5ca1e000-0000-4000-8000-00000000000a' })).toEqual(ORGANISATION);
     expect(taken.holds ?? []).toEqual([]);
+  });
+
+  test('P1-01 ruling 24: the editor holds seasons.manage, on the organisation or on the season the address names', () => {
+    const SEASON = '5ca1e000-0000-4000-8000-00000000000a';
+    const onOrganisation = [
+      ['/admin/seasons', 'GET'],
+      ['/admin/seasons/new', 'GET'],
+      ['/admin/seasons/new', 'POST'],
+      ['/admin/seasons/[season]/feature', 'POST'],
+      ['/admin/regions', 'GET'],
+      ['/admin/regions', 'POST'],
+    ] as const;
+    const onSeason = [
+      ['/admin/seasons/[season]', 'GET'],
+      ['/admin/seasons/[season]', 'POST'],
+      ['/admin/seasons/[season]/state', 'GET'],
+      ['/admin/seasons/[season]/state', 'POST'],
+      ['/admin/seasons/[season]/hero', 'POST'],
+      ['/admin/seasons/[season]/files/[asset]/[width].[format]', 'GET'],
+    ] as const;
+    for (const [path, method] of [...onOrganisation, ...onSeason]) {
+      const taken = (routeOf(path)?.methods as Record<string, Guard | undefined> | undefined)?.[
+        method
+      ];
+      if (taken?.kind !== 'permission')
+        throw new Error(`${path} ${method} holds no permission guard.`);
+      expect([path, method, taken.permission]).toEqual([path, method, 'seasons.manage']);
+      expect(taken.holds ?? []).toEqual([]);
+      const aimed = taken.target({ season: SEASON });
+      const wanted = onSeason.some(([p, m]) => p === path && m === method)
+        ? { season: SEASON }
+        : ORGANISATION;
+      expect([path, method, aimed]).toEqual([path, method, wanted]);
+    }
+    const ofSeason = routeOf('/admin/seasons/[season]')?.methods.GET;
+    if (ofSeason?.kind !== 'permission') throw new Error('no permission guard');
+    expect(ofSeason.target({ season: 'not-an-id' })).toBeUndefined();
   });
 
   test('28: the three identity routes and the receiver are at the paths of IDENTITY_PATHS', () => {

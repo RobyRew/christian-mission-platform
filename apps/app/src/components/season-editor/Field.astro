@@ -1,0 +1,102 @@
+---
+/**
+ * One field of a season editor's form (docs/slices/P1-01.md, part 2): its label, the control, a hint and
+ * the fault the post was refused for (ruling 26), the hint and the fault tied to the control by
+ * `aria-describedby`. The field is named in the form by the column it is stored in, so that a refusal of
+ * the store lands beside it. `id` is unique on the page: one form per region or state repeats a name.
+ */
+import { translator, type Locale } from '@platform/i18n';
+
+import type { FaultCode } from './form.ts';
+
+interface Props {
+  id: string;
+  name: string;
+  label: string;
+  value: string;
+  locale: Locale;
+  type?: 'text' | 'date' | 'time' | 'number' | 'textarea';
+  hint?: string | undefined;
+  fault?: FaultCode | undefined;
+  required?: boolean;
+  readonly?: boolean;
+  maxlength?: number | undefined;
+  /** The label's language, when it is not the page's: the Romanian text's field is labelled in Romanian. */
+  lang?: string | undefined;
+  inputmode?: 'decimal' | 'numeric' | undefined;
+  autocomplete?: string | undefined;
+  autofocus?: boolean;
+}
+
+const {
+  id,
+  name,
+  label,
+  value,
+  locale,
+  type = 'text',
+  hint,
+  fault,
+  required = false,
+  readonly = false,
+  maxlength,
+  lang,
+  inputmode,
+  autocomplete = 'off',
+  autofocus = false,
+} = Astro.props;
+const t = translator(locale);
+const hintId = `${id}-hint`;
+const faultId = `${id}-fault`;
+const described =
+  [hint === undefined ? undefined : hintId, fault === undefined ? undefined : faultId]
+    .filter((part) => part !== undefined)
+    .join(' ') || undefined;
+---
+
+<div class="se-field">
+  <label class="se-label" for={id}>
+    {label}
+    <slot name="marker" />
+  </label>
+  {type === 'textarea' ? (
+    <textarea
+      id={id}
+      name={name}
+      lang={lang}
+      required={required}
+      readonly={readonly}
+      maxlength={maxlength}
+      aria-describedby={described}
+      aria-invalid={fault === undefined ? undefined : 'true'}
+      autofocus={autofocus}
+      set:text={value}
+    />
+  ) : (
+    <input
+      id={id}
+      name={name}
+      type={type}
+      value={value}
+      lang={lang}
+      required={required}
+      readonly={readonly}
+      maxlength={maxlength}
+      inputmode={inputmode}
+      autocomplete={autocomplete}
+      aria-describedby={described}
+      aria-invalid={fault === undefined ? undefined : 'true'}
+      autofocus={autofocus}
+    />
+  )}
+  {hint !== undefined && (
+    <p id={hintId} class="se-hint">
+      {hint}
+    </p>
+  )}
+  {fault !== undefined && (
+    <p id={faultId} class="se-fault">
+      {t(`season.fault.${fault}`)}
+    </p>
+  )}
+</div>

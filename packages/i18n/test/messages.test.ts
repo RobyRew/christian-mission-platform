@@ -53,6 +53,30 @@ const BUTTON_LABELS: MessageKey[] = [
   'resources.public.kind.game',
   'resources.public.toAllSeasons',
   'resources.public.link',
+  // The season editor and the regions screen of app (docs/slices/P1-01.md, part 2, ruling 31).
+  'season.button.new',
+  'season.button.create',
+  'season.button.save',
+  'season.button.feature',
+  'season.button.unfeature',
+  'season.button.advanceOn',
+  'season.button.advanceOff',
+  'season.button.saveCost',
+  'season.button.removeCost',
+  'season.button.saveContact',
+  'season.button.removeContact',
+  'season.button.saveWords',
+  'season.button.saveAlt',
+  'season.button.removeHero',
+  'season.button.upload',
+  'season.button.useHero',
+  'season.button.announced',
+  'season.button.registration_open',
+  'season.button.preparation',
+  'season.button.in_mission',
+  'season.button.thanks',
+  'season.button.archived',
+  'region.button.save',
   // Not listed, on purpose (P-243): a card's file capsule, `resources.public.pdf`. It names the kind of
   // file and two values, a language and a size, and runs to about 23 characters at its widest
   // ("PDF in Romanian, 999 kB"); it wraps inside the card rather than being cut.
@@ -91,6 +115,7 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'footer.facebook': "The footer's link is named by the network's own name (P1-15, decision 16).",
   },
   es: {
+    'season.itemPart.variable': 'The Spanish word for a variable is "Variable", as in English.',
     'home.evergreen.headline':
       "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
     'forms.no': 'The Spanish answer "No" is written as the English one.',

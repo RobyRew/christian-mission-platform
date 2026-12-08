@@ -1,0 +1,60 @@
+---
+/**
+ * The line of a refused action, drawn above the page drawn again (docs/slices/P1-01.md, part 2, ruling 26):
+ * for `invalid`, a summary that links to each field at fault; for `stale`, that someone else changed the
+ * season; for `not_allowed`, `not_ready` and a form the page could not read, one sentence. The first link
+ * of the summary leads to the field, whose id is `fieldId` of its name.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import type { Refusal } from './refusal.ts';
+import { fieldName } from './words.ts';
+
+interface Props {
+  refusal: Refusal | undefined;
+  locale: Locale;
+  /** The id of the control of a field at fault, by the field's name; `undefined` draws no link. */
+  fieldId: (name: string) => string | undefined;
+}
+
+const { refusal, locale, fieldId } = Astro.props;
+const t = translator(locale);
+
+/** The field a fault names, as the summary says it: `Name (Romanian)` for a language of a text. */
+function faultLabel(name: string): string {
+  const [column = name, language] = name.split('.');
+  const label = fieldName(t, column);
+  return language === 'en' || language === 'ro' || language === 'es'
+    ? `${label} (${t(`season.language.${language}`)})`
+    : label;
+}
+
+const faults = refusal?.kind === 'invalid' ? [...refusal.faults] : [];
+const sentence =
+  refusal === undefined
+    ? undefined
+    : {
+        invalid: t('season.refused.invalid'),
+        stale: t('season.error.stale'),
+        not_allowed: t('season.error.not_allowed'),
+        not_ready: t('season.refused.not_ready'),
+        not_found: t('season.refused.missing'),
+        form: t('season.refused.form'),
+        failed: undefined,
+      }[refusal.kind];
+---
+
+{sentence !== undefined && (
+  <div class="se-alert" role="alert">
+    <p>{sentence}</p>
+    {faults.length > 0 && (
+      <ul>
+        {faults.map(([name, code]) => {
+          const id = fieldId(name);
+          const text = `${faultLabel(name)}: ${t(`season.fault.${code}`)}`;
+          return <li>{id === undefined ? text : <a href={`#${id}`}>{text}</a>}</li>;
+        })}
+      </ul>
+    )}
+  </div>
+)}

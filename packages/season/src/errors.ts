@@ -9,6 +9,7 @@
  * - `not_ready`: a blocking item of the readiness check stands; `items` lists them (decision 12).
  * - `in_transaction`: the connection is inside a transaction, and the work needs to begin its own.
  * - `not_candidate`: the person may not be a region's contact (decision 6).
+ * - `taken`: a region is added under a key another region has (part 2, ruling 41); `fields` is `key`.
  */
 import type { PageKey } from '@platform/content/blocks';
 
@@ -35,7 +36,8 @@ export type SeasonErrorCode =
   | 'not_allowed'
   | 'not_ready'
   | 'in_transaction'
-  | 'not_candidate';
+  | 'not_candidate'
+  | 'taken';
 
 const MESSAGES: Readonly<Record<SeasonErrorCode, string>> = {
   not_found: 'There is no such season or region',
@@ -45,6 +47,7 @@ const MESSAGES: Readonly<Record<SeasonErrorCode, string>> = {
   not_ready: 'A blocking item of the readiness check stands',
   in_transaction: 'The connection is inside a transaction',
   not_candidate: 'The person may not be the contact of that region',
+  taken: 'Another region has that key',
 };
 
 export class SeasonError extends Error {

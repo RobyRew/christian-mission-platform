@@ -1,0 +1,226 @@
+---
+/**
+ * The state of a season (docs/slices/P1-01.md, part 2, "The pieces"), behind `seasons.manage` for the
+ * season the address names: the states a person may move it into (decision 7), the items of the readiness
+ * check before each, blocking first (decision 12), and the history of its changes (decision 9). A step with
+ * a blocking item offers no change; a step without one is a form that posts `target` and the version it
+ * was drawn with (`expected`).
+ *
+ * `POST` calls `changeState`, which opens its own transactions on one connection of the pool, publishes the
+ * hero on announcing and withdraws it on archiving (decision 16): it takes a connection outside any
+ * transaction and the context of `seasons.manage` where the actor holds it plainly, as `asStaff` makes it.
+ * After a change the browser comes back here with `?done=state`, and the page lists the warnings of a
+ * change into the state the season is now in (acceptance test 28); a refused change draws the page again
+ * with its status (ruling 26). The step forward is the page's one primary button and archiving is
+ * secondary; the items of each step are grouped by their code under one heading each (ruling 48). No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { createLogger } from '@platform/core/log';
+import { isSeasonState } from '@platform/core/season/states';
+import { changeState } from '@platform/season/change';
+
+import Failed from '../../../../components/season-editor/Failed.astro';
+import { UnknownAction, versionOf } from '../../../../components/season-editor/form.ts';
+import ItemList from '../../../../components/season-editor/ItemList.astro';
+import { loadStatePage, type StatePage } from '../../../../components/season-editor/load.ts';
+import { appStores } from '../../../../stores.ts';
+import {
+  seasonPath,
+  SEASONS_PATH,
+  statePath,
+  withQuery,
+} from '../../../../components/season-editor/paths.ts';
+import RefusalLine from '../../../../components/season-editor/RefusalLine.astro';
+import { type Refusal, refusalOf } from '../../../../components/season-editor/refusal.ts';
+import StatusLine from '../../../../components/season-editor/StatusLine.astro';
+import {
+  instantText,
+  moveLabel,
+  stateName,
+  textIn,
+} from '../../../../components/season-editor/words.ts';
+import App from '../../../../layouts/App.astro';
+import { asStaff, readForm, staffContext, staffRequest } from '../../../../staff.ts';
+import '../../../../components/season-editor/editor.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['season'] ?? '');
+const where = { requestId: Astro.locals.requestId, page: 'season.state' };
+const log = createLogger({ service: 'app' });
+
+let refusal: Refusal | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    const target = form.get('target');
+    if (!isSeasonState(target)) throw new UnknownAction();
+    if (id === undefined) throw new Error('A state page was reached without a season id');
+    const { pool } = Astro.locals.services();
+    const client = await pool.connect();
+    try {
+      const result = await changeState({
+        client,
+        stores: appStores(),
+        context: staffContext(actor, 'seasons.manage'),
+        season: id,
+        target,
+        expected: versionOf(form) ?? 0,
+      });
+      if (result.notWithdrawn.length > 0) {
+        log.warn('hero not withdrawn', { requestId: where.requestId, season: id });
+      }
+    } finally {
+      client.release();
+    }
+    Astro.locals.seeOther = withQuery(statePath(id), Astro.url, { done: 'state' });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: StatePage | null = null;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed' && id !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    page = await asStaff(pool, actor, 'seasons.manage', (client) =>
+      loadStatePage(client, {
+        id,
+        locale,
+        changed: Astro.url.searchParams.get('done') === 'state',
+      }),
+    );
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+if (Astro.locals.seeOther === undefined && page === null && refusal?.kind !== 'failed') {
+  Astro.response.status = 404;
+}
+
+const season = page?.season;
+const self = withQuery(Astro.url.pathname, Astro.url);
+const title =
+  season === undefined
+    ? t('season.refused.missing')
+    : t('season.statePage.title', { name: textIn(season.name, locale) });
+---
+
+{Astro.locals.seeOther === undefined && (
+  <App title={title} locale={locale} handle={session.handle}>
+    {refusal?.kind === 'failed' ? (
+      <Failed locale={locale} />
+    ) : page === null || season === undefined ? (
+      <div class="se-page">
+        <h1>{t('season.refused.missing')}</h1>
+        <p>
+          <a class="se-link" href={withQuery(SEASONS_PATH, Astro.url)}>
+            {t('season.page.back')}
+          </a>
+        </p>
+      </div>
+    ) : (
+      <div class="se-page">
+        <ul class="se-links">
+          <li>
+            <a href={withQuery(seasonPath(season.id), Astro.url)}>{t('season.statePage.back')}</a>
+          </li>
+        </ul>
+        <h1>{title}</h1>
+        <p>
+          <span class="se-tag">
+            {t('season.statePage.current', { state: stateName(t, season.state) })}
+          </span>
+        </p>
+        <StatusLine url={Astro.url} locale={locale} />
+        <RefusalLine refusal={refusal} locale={locale} fieldId={() => undefined} />
+
+        {page.warnings.length > 0 && (
+          <section class="se-card" aria-labelledby="changed">
+            <h2 id="changed">{t('season.statePage.changed')}</h2>
+            <ItemList items={page.warnings} locale={locale} names={page.names} level={3} />
+          </section>
+        )}
+
+        <section class="se-card" aria-labelledby="next">
+          <h2 id="next">{t('season.statePage.next')}</h2>
+          {page.steps.length === 0 && <p>{t('season.statePage.none')}</p>}
+          {page.steps.map((step) => {
+            const blocking = step.items.filter((item) => item.weight === 'blocking');
+            const warnings = step.items.filter((item) => item.weight === 'warning');
+            const heading = `step-${step.target}`;
+            return (
+              <div class="se-part">
+                <h3 id={heading}>{stateName(t, step.target)}</h3>
+                {blocking.length > 0 && (
+                  <>
+                    <h4 class="se-label">{t('season.statePage.blocking')}</h4>
+                    <ItemList items={blocking} locale={locale} names={page.names} level={5} />
+                  </>
+                )}
+                {warnings.length > 0 && (
+                  <>
+                    <h4 class="se-label">{t('season.statePage.warnings')}</h4>
+                    <p class="se-hint">{t('season.statePage.warningsNote')}</p>
+                    <ItemList items={warnings} locale={locale} names={page.names} level={5} />
+                  </>
+                )}
+                {step.blocked ? (
+                  <p>{t('season.statePage.blocked')}</p>
+                ) : (
+                  <form method="post" action={self} class="se-inline" aria-labelledby={heading}>
+                    {step.items.length === 0 && <p>{t('season.statePage.ready')}</p>}
+                    <input type="hidden" name="target" value={step.target} />
+                    <input type="hidden" name="expected" value={String(season.version)} />
+                    <button
+                      type="submit"
+                      class={step.target === 'archived' ? 'se-button' : 'se-button rw-btn--primary'}
+                    >
+                      {moveLabel(t, step.target)}
+                    </button>
+                  </form>
+                )}
+              </div>
+            );
+          })}
+        </section>
+
+        <section class="se-card" aria-labelledby="history">
+          <h2 id="history">{t('season.statePage.history')}</h2>
+          {page.history.length === 0 ? (
+            <p>{t('season.statePage.noHistory')}</p>
+          ) : (
+            <div class="se-table-wrap">
+              <table class="se-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('season.statePage.from')}</th>
+                    <th scope="col">{t('season.statePage.to')}</th>
+                    <th scope="col">{t('season.statePage.by')}</th>
+                    <th scope="col">{t('season.statePage.when')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {page.history.map((row) => (
+                    <tr>
+                      <td>{stateName(t, row.from)}</td>
+                      <td>{stateName(t, row.to)}</td>
+                      <td>
+                        {row.automatic
+                          ? t('season.statePage.automatic')
+                          : t('season.statePage.person')}
+                      </td>
+                      <td>{instantText(locale, row.at, season.timeZone)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    )}
+  </App>
+)}

@@ -187,6 +187,8 @@ const CONSTRAINT_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
 /** Codes of the checks whose refusal is `invalid`: a check, a unique key, a foreign key. */
 const CHECK_CODES: ReadonlySet<string> = new Set(['23514', '23505', '23503']);
+/** A second row under a unique key. */
+const UNIQUE_VIOLATION = '23505';
 /** A refusal of row security, or of a right. */
 const INSUFFICIENT_PRIVILEGE = '42501';
 /** The class of SQLSTATE of a value the database cannot read (a data exception), such as `22008`. */
@@ -612,13 +614,73 @@ export async function saveRegion(client: Queryable, input: RegionInput): Promise
   );
   if (row === undefined) throw new SeasonError('not_found');
 
+  const fields: string[] = [];
+  if (before === undefined) fields.push('key');
+  if (!sameTranslated(before?.name ?? null, name)) fields.push('name');
+  if (before?.position !== position) fields.push('position');
+  return placeCountries(client, row.id, countries, fields);
+}
+
+/**
+ * Adds a region (part 2, rulings 40 and 41): inserts it and moves each named country to it, and never
+ * updates a region. The input is checked before anything is written, as `saveRegion` checks it. A key
+ * another region has is `taken` on `key`: when that region is there as this call reads, and when another
+ * transaction adds it between this read and the insert, which the unique index of `region.key` then
+ * refuses once that transaction commits, so that a race ends in the same refusal. `region_guard` refuses a
+ * context that does not hold seasons.manage for the organisation (`not_allowed`). Records one change as
+ * `saveRegion` records an insert. Returns the region as `listRegions` gives it.
+ */
+export async function addRegion(client: Queryable, input: RegionInput): Promise<Region> {
+  const parsed = regionInput.safeParse(input);
+  if (!parsed.success) throw new SeasonError('invalid', { fields: fieldsOf(parsed.error, {}) });
+  const { key, name, position, countries } = parsed.data;
+
+  const [taken] = rowsOf<{ id: string }>(
+    await client.query(`select id from region where key = $1`, [key]),
+  );
+  if (taken !== undefined) throw new SeasonError('taken', { fields: ['key'] });
+  const [row] = rowsOf<{ id: string }>(
+    await refused(async () => {
+      try {
+        return await client.query(
+          `insert into region (key, name, position) values ($1, $2::jsonb, $3) returning id`,
+          [key, JSON.stringify(name), position],
+        );
+      } catch (error) {
+        if (isTakenKey(error)) throw new SeasonError('taken', { fields: ['key'] });
+        throw error;
+      }
+    }),
+  );
+  if (row === undefined) throw new SeasonError('not_found');
+  return placeCountries(client, row.id, countries, ['key', 'name', 'position']);
+}
+
+/** The unique index of `region.key` (0016_season.sql) refusing a second region of one key. */
+function isTakenKey(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { code, constraint } = error as { code?: unknown; constraint?: unknown };
+  return code === UNIQUE_VIOLATION && constraint === 'region_key_key';
+}
+
+/**
+ * Moves each of `countries` to the region `id`, leaving a country it does not name in its region, and
+ * records one change `region.save` naming `fields` and `countries` when a named country was in no region
+ * or another. Returns the region as `listRegions` gives it.
+ */
+async function placeCountries(
+  client: Queryable,
+  id: string,
+  countries: readonly string[],
+  fields: readonly string[],
+): Promise<Region> {
   const [moving] = rowsOf<{ count: number }>(
     await client.query(
       `select count(*)::int as count
          from unnest($1::text[]) as named (country)
          left join country_region cr on cr.country = named.country
         where cr.region_id is distinct from $2::uuid`,
-      [countries, row.id],
+      [countries, id],
     ),
   );
   if (countries.length > 0) {
@@ -628,24 +690,19 @@ export async function saveRegion(client: Queryable, input: RegionInput): Promise
          select country, $2::uuid from unnest($1::text[]) as named (country)
          on conflict (country) do update set region_id = excluded.region_id
            where country_region.region_id is distinct from excluded.region_id`,
-        [countries, row.id],
+        [countries, id],
       ),
     );
   }
 
-  const fields: string[] = [];
-  if (before === undefined) fields.push('key');
-  if (!sameTranslated(before?.name ?? null, name)) fields.push('name');
-  if (before?.position !== position) fields.push('position');
-  if ((moving?.count ?? 0) > 0) fields.push('countries');
   await recordChange(client, {
     action: 'region.save',
     entity: 'region',
-    entityId: row.id,
-    fields,
+    entityId: id,
+    fields: (moving?.count ?? 0) > 0 ? [...fields, 'countries'] : [...fields],
   });
 
-  const region = (await listRegions(client)).find((candidate) => candidate.id === row.id);
+  const region = (await listRegions(client)).find((candidate) => candidate.id === id);
   if (region === undefined) throw new SeasonError('not_found');
   return region;
 }

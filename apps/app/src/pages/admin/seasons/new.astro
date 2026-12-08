@@ -1,0 +1,90 @@
+---
+/**
+ * A new season (docs/slices/P1-01.md, part 2, "The pieces"): the identity and dates form, behind
+ * `seasons.manage` for the organisation. `POST` checks the fields with the store's schema, creates the
+ * season as a draft (`createSeason`) and sends the browser to its page with `?done=create`; a post the
+ * schema or the database refuses draws the form again with each field's fault and the values posted
+ * (ruling 26). No script.
+ */
+import { createSeason } from '@platform/season/store';
+
+import Failed from '../../../components/season-editor/Failed.astro';
+import {
+  FieldFaults,
+  NO_FAULTS,
+  seasonFaults,
+  seasonInputOf,
+} from '../../../components/season-editor/form.ts';
+import { seasonPath, SEASONS_PATH, withQuery } from '../../../components/season-editor/paths.ts';
+import RefusalLine from '../../../components/season-editor/RefusalLine.astro';
+import { type Refusal, refusalOf } from '../../../components/season-editor/refusal.ts';
+import SeasonFields from '../../../components/season-editor/SeasonFields.astro';
+import {
+  newSeasonValues,
+  postedValues,
+  type Values,
+} from '../../../components/season-editor/values.ts';
+import App from '../../../layouts/App.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/season-editor/editor.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+
+let refusal: Refusal | undefined;
+let values: Values = newSeasonValues();
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request);
+    const input = seasonInputOf(form);
+    const faults = seasonFaults(input);
+    if (faults.size > 0) throw new FieldFaults(faults);
+    const { pool } = Astro.locals.services();
+    const season = await asStaff(pool, actor, 'seasons.manage', (client) =>
+      createSeason(client, input),
+    );
+    Astro.locals.seeOther = withQuery(seasonPath(season.id), Astro.url, { done: 'create' });
+  } catch (error) {
+    refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'season.new' });
+    Astro.response.status = refusal.status;
+    if (refusal.kind === 'invalid' && form !== undefined) values = postedValues(form);
+  }
+}
+const faults = refusal?.kind === 'invalid' ? refusal.faults : NO_FAULTS;
+/** The id of the control of a field at fault: the English text for the name as a whole. */
+const fieldId = (name: string): string =>
+  `season-${(name === 'name' ? 'name.en' : name).replace('.', '-')}`;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <App title={t('season.new.title')} locale={locale} handle={session.handle}>
+    {refusal?.kind === 'failed' ? (
+      <Failed locale={locale} />
+    ) : (
+      <div class="se-page">
+        <ul class="se-links">
+          <li>
+            <a href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</a>
+          </li>
+        </ul>
+        <h1>{t('season.new.title')}</h1>
+        <p class="se-lead">{t('season.new.intro')}</p>
+        <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
+        <form
+          method="post"
+          action={withQuery(Astro.url.pathname, Astro.url)}
+          class="se-form se-card"
+        >
+          <SeasonFields values={values} faults={faults} locale={locale} slugFixed={false} />
+          <div class="se-actions">
+            <button type="submit" class="se-button rw-btn--primary">
+              {t('season.button.create')}
+            </button>
+          </div>
+        </form>
+      </div>
+    )}
+  </App>
+)}

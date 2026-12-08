@@ -1,0 +1,85 @@
+---
+/**
+ * A text in the three languages (docs/slices/P1-01.md, decision 20; part 2, ruling 29): a group with its
+ * legend and one field per language, named `<name>.en`, `<name>.ro` and `<name>.es`. English is required
+ * when the text is; a Romanian or Spanish text that is missing carries a marker that says so in words.
+ * The fault of the whole text (a refusal of the store names the column alone) is drawn under the legend.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Field from './Field.astro';
+import type { Faults } from './form.ts';
+import { LANGUAGES } from './form.ts';
+import { languageName } from './words.ts';
+
+interface Props {
+  /** Unique on the page, the start of each field's id. */
+  id: string;
+  name: string;
+  legend: string;
+  /** The values of the form, by the names of its fields. */
+  values: Readonly<Record<string, string>>;
+  faults: Faults;
+  locale: Locale;
+  max: number;
+  multiline?: boolean;
+  /** Whether the English text is required: a text that may be absent leaves all three empty. */
+  required?: boolean;
+  hint?: string | undefined;
+}
+
+const {
+  id,
+  name,
+  legend,
+  values,
+  faults,
+  locale,
+  max,
+  multiline = false,
+  required = false,
+  hint,
+} = Astro.props;
+const t = translator(locale);
+const whole = faults.get(name);
+const english = (values[`${name}.en`] ?? '').trim();
+---
+
+<fieldset class="se-fieldset" aria-describedby={whole === undefined ? undefined : `${id}-fault`}>
+  <legend>{legend}</legend>
+  {hint !== undefined && <p class="se-hint">{hint}</p>}
+  {whole !== undefined && (
+    <p id={`${id}-fault`} class="se-fault">
+      {t(`season.fault.${whole}`)}
+    </p>
+  )}
+  <div class="se-grid">
+    {LANGUAGES.map((language) => {
+      const field = `${name}.${language}`;
+      const value = values[field] ?? '';
+      // A marker where the English text is given and this translation is not: a text left wholly
+      // empty is absent, not untranslated.
+      const missing = language !== 'en' && english !== '' && value.trim() === '';
+      return (
+        <Field
+          id={`${id}-${language}`}
+          name={field}
+          label={languageName(t, language)}
+          value={value}
+          locale={locale}
+          type={multiline ? 'textarea' : 'text'}
+          fault={faults.get(field)}
+          required={required && language === 'en'}
+          maxlength={max}
+          lang={language}
+        >
+          {missing && (
+            <span slot="marker" class="se-marker">
+              {t('season.marker.missing', { language: languageName(t, language) })}
+            </span>
+          )}
+        </Field>
+      );
+    })}
+  </div>
+</fieldset>

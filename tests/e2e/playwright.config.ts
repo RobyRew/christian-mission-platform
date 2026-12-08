@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
 import { GUARDIAN_MASTER_KEY } from './support/guardian-fixture.ts';
-import { HOME_PUBLIC_DIR, homeDatabaseUrls } from './support/home-fixture.ts';
+import { HOME_PRIVATE_DIR, HOME_PUBLIC_DIR, homeDatabaseUrls } from './support/home-fixture.ts';
 import { PUBLIC_DIR } from './support/public-store.ts';
 import {
   ANALYTICS,
@@ -178,6 +178,9 @@ export default defineConfig({
       IDP_MANAGEMENT_ENDPOINT: FACTORS_ORIGIN,
       WEB_ORIGIN: WEB_HOME_ORIGIN,
       DATABASE_APP_URL: homeDatabaseUrls().app,
+      // The season editor's hero (docs/slices/P1-01.md, part 2) reads and writes the home database's files.
+      FILES_PRIVATE_DIR: HOME_PRIVATE_DIR,
+      FILES_PUBLIC_DIR: HOME_PUBLIC_DIR,
       APP_TRUSTED_PROXIES: TRUSTED_PROXY,
       APP_SIGNIN_ALLOWED_SUBS: FAKE_IDP.admitted.join(','),
       // The master key of the sensitive kinds, invented, under which the guardian's fixture makes the data

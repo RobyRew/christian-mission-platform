@@ -1333,6 +1333,33 @@ auto-advance and what the public site reads; the editor in `app` comes after par
   through `apps/web/src/season.ts`. Drafts, archived seasons, contacts, the history, `auto_advance` and
   `version` are in none of them.
 
+**The season editor** is part 2 of the slice, in `app`: the pages under `apps/app/src/pages/admin/seasons/`
+and `apps/app/src/pages/admin/regions.astro`, the cards and fields in
+`apps/app/src/components/season-editor/`. `/admin/seasons` lists every season with its state, its feature, its dates and the state its dates give it (`season_due_state`), with
+what holds it there: auto-advance off, or the blocking items the worker would meet. `/admin/seasons/new`
+creates a draft. A season's page has one form per action (`save`, `auto_advance`, `cost.set`, `cost.remove`,
+`contact.set`, `contact.remove`, `words.set`, `hero.alt`, `hero.remove`), each carrying the version it was
+drawn with (`expected`); the hero's upload and the use of a picture uploaded on a public season post to
+`/admin/seasons/<id>/hero`. `/admin/seasons/<id>/state` lists the states a person may choose with the
+readiness items before each, blocking first, and the history; `/admin/seasons/<id>/feature` features or
+unfeatures from the list; `/admin/regions` keeps the regions and their countries (`saveRegion`). A page reads
+and writes through `asStaff` (src/staff.ts) and reads a post with `readForm`; the state page alone takes a
+connection of the pool for `changeState`, which opens its own transactions. A form names each field by the
+column it is stored in (`name.en` for a language), and the store's own schemas check a post before the store
+is called, so each fault is drawn beside its field. After a change the page answers 303 to itself with
+`?done=<action>`, shown in a status line; a refused post draws the page again: 422 with the faults and the
+values posted, 409 for `stale` (read again, nothing kept), 403, 404, and 500 with the frame's sentence for any
+other failure, logged by its name and code. No page loads a script. The words are `season.*` and `region.*`
+in packages/i18n; a key under `season.button.` or `region.button.` is drawn as a button and keeps to 18
+characters. The hero's alternative text and its decorative box are one choice: the box ticked with any text
+written is 422 with the fault `both` beside the box and the texts kept. The sentences of a state and the
+alternative text are one-line texts drawn in text areas; the page turns each line break into one space before
+it checks them, and refuses any other control character. Each view has one primary button (the season page's
+"Save season", the state page's step forward; archiving is secondary); the page draws its selects itself so
+that they keep the 44-point target in WebKit; the list of seasons becomes cards below 600 px; every page of
+the editor keeps one column width. The state page groups its readiness items by code, one heading each, and
+names a block by its heading and a resource by its title where the store gives one, by its key otherwise.
+
 ## The home page
 
 The home page (`/`) is drawn by the workspace `packages/home` around the featured season

@@ -15,6 +15,11 @@ declare global {
       access: Access;
       /** The services of the process, made at the first call: a route that needs none calls nothing. */
       services: () => AppServices;
+      /**
+       * Where the browser goes after a post that changed something, a path of this service: the middleware
+       * answers 303 there in place of the page (src/staff.ts, `seeOther`).
+       */
+      seeOther?: string;
     }
   }
 }

@@ -101,7 +101,7 @@ async function reaches(client: Queryable, id: string): Promise<boolean> {
  * An asset that is private already is left alone. It throws nothing: a question or a withdrawal that fails
  * gives `failed`.
  */
-async function withdrawUnused(
+export async function withdrawUnused(
   client: MediaClient,
   stores: MediaStores,
   id: string,

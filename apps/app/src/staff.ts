@@ -1,0 +1,155 @@
+/**
+ * How a staff page of `app` acts (docs/slices/P1-01.md, part 2, rulings 25 and 26): the request's session,
+ * actor and language; one transaction under the context of the permission its route was guarded by; the
+ * body of a form read within a limit; and the redirect after a post, which the middleware writes from the
+ * path a page leaves in `locals.seeOther` (docs/slices/P1-12.md, decision 14).
+ *
+ * A page never builds a database context itself: `asStaff` makes it from the actor with `plainContext`,
+ * so a page acts where the actor holds the permission plainly and nowhere else.
+ */
+import type { AstroGlobal } from 'astro';
+import { type Actor, plainContext } from '@platform/core/access/authorize';
+import type { PermissionKey } from '@platform/core/access/catalogue';
+import { type Context, withContext } from '@platform/db/context';
+import { LANGUAGE_COOKIE, type Locale, resolveLocale, translator } from '@platform/i18n';
+import type pg from 'pg';
+
+import type { Session } from './guard.ts';
+
+/** The largest body of a form a staff page reads, in bytes (ruling 25). */
+export const FORM_MAX_BYTES = 65_536;
+
+/** What a staff page knows of its request once the guard has passed it. */
+export interface StaffRequest {
+  session: Session;
+  actor: Actor;
+  locale: Locale;
+  t: ReturnType<typeof translator>;
+}
+
+/**
+ * The session, the actor and the language of a request to a staff page, which the guard passed with a
+ * permission and so with both; the answer is marked not to be stored or indexed. A page reached without
+ * them is a fault of the manifest, and is thrown as one.
+ */
+export function staffRequest(
+  astro: Pick<AstroGlobal, 'locals' | 'url' | 'cookies' | 'request' | 'response'>,
+): StaffRequest {
+  const { session, actor } = astro.locals.access;
+  if (session === undefined || actor === undefined) {
+    throw new Error('A staff page was reached without a session and an actor');
+  }
+  const locale = resolveLocale({
+    parameter: astro.url.searchParams.get('lang'),
+    cookie: astro.cookies.get(LANGUAGE_COOKIE)?.value,
+    acceptLanguage: astro.request.headers.get('accept-language'),
+  });
+  astro.response.headers.set('Cache-Control', 'no-store');
+  astro.response.headers.set('X-Robots-Tag', 'noindex');
+  return { session, actor, locale, t: translator(locale) };
+}
+
+/**
+ * The context of a transaction acting for `actor` with `permission`, where the actor holds it plainly
+ * (`plainContext`): for a function that opens its own transactions and takes a context, such as
+ * `changeState`. A page never builds one itself.
+ */
+export function staffContext(actor: Actor, permission: PermissionKey): Context {
+  return { actor: plainContext(actor, permission) };
+}
+
+/**
+ * Runs `work` in one transaction acting for `actor` with `permission`, where the actor holds it plainly,
+ * on a connection of the driver, and commits; whatever `work` throws rolls it back and is thrown on.
+ */
+export async function asStaff<T>(
+  pool: pg.Pool,
+  actor: Actor,
+  permission: PermissionKey,
+  work: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  return withContext<T, pg.PoolClient>(pool, staffContext(actor, permission), work);
+}
+
+/** A body a staff page does not read: its status says why. */
+export class FormRefusal extends Error {
+  readonly status: 400 | 413 | 415;
+
+  constructor(status: 400 | 413 | 415) {
+    super(`The form was refused with ${String(status)}`);
+    this.name = 'FormRefusal';
+    this.status = status;
+  }
+}
+
+/**
+ * The fields of a form posted as `application/x-www-form-urlencoded`. Refused before anything is read: a
+ * body of another type (415), or one without `Content-Length` or with one above `maxBytes` (413). The body
+ * is then read through a counter that stops at `maxBytes`, whatever the header said (413), and decoded as
+ * UTF-8, a malformed sequence refused (400).
+ */
+export async function readForm(
+  request: Request,
+  maxBytes: number = FORM_MAX_BYTES,
+): Promise<URLSearchParams> {
+  const type = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  if (type !== 'application/x-www-form-urlencoded') throw new FormRefusal(415);
+  const declared = request.headers.get('content-length');
+  if (declared === null || !/^[0-9]{1,15}$/.test(declared) || Number(declared) > maxBytes) {
+    throw new FormRefusal(413);
+  }
+  const body = request.body;
+  if (body === null) return new URLSearchParams();
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new FormRefusal(413);
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new FormRefusal(400);
+  }
+  return new URLSearchParams(text);
+}
+
+/**
+ * Whether a value is a path of this service a redirect may name: it begins with one `/`, holds no
+ * backslash and no control character. `//host` and `/\host` would lead a browser to another host.
+ */
+export function isOwnPath(value: string): boolean {
+  if (!value.startsWith('/') || value.startsWith('//')) return false;
+  if (value.includes('\\')) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return false;
+  }
+  return true;
+}
+
+/**
+ * The answer after a post that changed something (ruling 26): 303 to a path of this service, stored by
+ * no one. A path of any other form is a fault of the page that named it, and is thrown as one.
+ */
+export function seeOther(path: string): Response {
+  if (!isOwnPath(path)) throw new Error('A redirect after a post must name a path of this service');
+  return new Response(null, {
+    status: 303,
+    headers: { Location: path, 'Cache-Control': 'no-store' },
+  });
+}

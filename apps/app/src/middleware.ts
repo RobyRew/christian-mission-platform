@@ -27,6 +27,7 @@ import { idpReceiver } from './receiver.ts';
 import { routeOf } from './routes.ts';
 import { admits, type AppAuth, createAuth } from './session.ts';
 import { type AppSettings, loadSettings } from './settings.ts';
+import { seeOther } from './staff.ts';
 
 /** What the routes of this process share, made once at the first request that needs one of them. */
 export interface AppServices {
@@ -120,7 +121,9 @@ const requestIds = defineMiddleware(async (context, next) => {
 });
 
 /**
- * The policy of each answer (docs/slices/P0-10.md, decision 4). A page comes back with the policy the
+ * The policy of each answer (docs/slices/P0-10.md, decision 4), and `X-Robots-Tag: noindex` on every
+ * answer, whatever wrote it (docs/slices/P1-01.md, part 2): nothing of this service is for a search engine,
+ * and a redirect, a refusal or a 429 of the guard carries no header of a page. A page comes back with the policy the
  * framework wrote for it, its scripts and styles by their hashes, and leaves with that policy completed.
  * An answer without a policy leaves with the directives that need no page. An answer that is not a page and
  * has a policy of its own, such as a published file, keeps it and leaves with those directives beside it.
@@ -139,6 +142,7 @@ const policy = defineMiddleware(async (_context, next) => {
     bodyless: response.body === null,
   });
   if (decided !== null) response.headers.set('Content-Security-Policy', decided);
+  response.headers.set('X-Robots-Tag', 'noindex');
   return response;
 });
 
@@ -168,7 +172,13 @@ const guarded = defineMiddleware(async (context, next) => {
     const taken = takeSignIn(context, settings.trustedProxies, servicesOf().signIns);
     if (!taken.allowed) return tooManyRequests(taken.retryAfterSeconds);
   }
-  return next();
+  const response = await next();
+  // A page that changed something on a post leaves where the browser goes next (docs/slices/P1-12.md,
+  // decision 14; docs/slices/P1-01.md, ruling 26): its body is dropped and the answer is a 303 there.
+  const location = context.locals.seeOther;
+  if (location === undefined) return response;
+  await response.body?.cancel();
+  return seeOther(location);
 });
 
 /**

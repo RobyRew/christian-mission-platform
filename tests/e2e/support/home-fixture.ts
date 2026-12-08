@@ -71,7 +71,8 @@ export const HOME_FILES_DIR = join(tmpdir(), 'mission-platform-e2e', 'home');
 /** The public file store the fifth instance is started with (`FILES_PUBLIC_DIR`). */
 export const HOME_PUBLIC_DIR = join(HOME_FILES_DIR, 'public');
 
-const HOME_PRIVATE_DIR = join(HOME_FILES_DIR, 'private');
+/** The private file store the fifth instance and `app` are started with (`FILES_PRIVATE_DIR`). */
+export const HOME_PRIVATE_DIR = join(HOME_FILES_DIR, 'private');
 
 /** What the global setup wrote down for the tests, which run in other processes. */
 const RECORD_FILE = join(HOME_FILES_DIR, 'record.json');

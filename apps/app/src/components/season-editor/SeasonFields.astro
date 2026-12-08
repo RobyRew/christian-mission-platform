@@ -1,0 +1,122 @@
+---
+/**
+ * The identity, dates and training of a season (docs/slices/P1-01.md, decision 20; part 2, "The pieces"):
+ * the fields `createSeason` and `updateSeason` take, in three groups, each field named by its column. The
+ * address name (`slug`) is read-only once the season has left draft (decision 3); it is still posted, so
+ * that the store compares it. The time zone is one of those the engine lists, and `UTC`. Each group is a
+ * part of the card that holds it, its legend the size of a part's heading, so that it stays below the
+ * card's own heading (ruling 48).
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { ADDRESS_MAX, NAME_MAX, SLUG_MAX, VENUE_MAX } from '@platform/season/input';
+
+import Field from './Field.astro';
+import type { Faults } from './form.ts';
+import Translated from './Translated.astro';
+import { fieldName } from './words.ts';
+
+interface Props {
+  values: Readonly<Record<string, string>>;
+  faults: Faults;
+  locale: Locale;
+  /** Whether the address name is fixed: the season has left draft. */
+  slugFixed: boolean;
+}
+
+const { values, faults, locale, slugFixed } = Astro.props;
+const t = translator(locale);
+const ZONES = [...Intl.supportedValuesOf('timeZone'), 'UTC'].sort();
+const zone = values['time_zone'] ?? '';
+const zoneFault = faults.get('time_zone');
+
+const field = (column: string, type: 'date' | 'time' | 'text' = 'date') => ({
+  id: `season-${column}`,
+  name: column,
+  label: fieldName(t, column),
+  value: values[column] ?? '',
+  locale,
+  type,
+  fault: faults.get(column),
+});
+---
+
+<fieldset class="se-fieldset se-section">
+  <legend class="se-section-legend">{t('season.section.identity')}</legend>
+  <Translated
+    id="season-name"
+    name="name"
+    legend={fieldName(t, 'name')}
+    values={values}
+    faults={faults}
+    locale={locale}
+    max={NAME_MAX}
+    required
+  />
+  <Field
+    {...field('slug', 'text')}
+    hint={slugFixed ? t('season.hint.slugFixed') : t('season.hint.slug')}
+    required
+    readonly={slugFixed}
+    maxlength={SLUG_MAX}
+  />
+  <div class="se-field">
+    <label class="se-label" for="season-time_zone">
+      {fieldName(t, 'time_zone')}
+    </label>
+    <select
+      id="season-time_zone"
+      name="time_zone"
+      required
+      aria-describedby={
+        zoneFault === undefined
+          ? 'season-time_zone-hint'
+          : 'season-time_zone-hint season-time_zone-fault'
+      }
+      aria-invalid={zoneFault === undefined ? undefined : 'true'}
+    >
+      {
+        // A zone the list does not hold, as a refused post gave it, is kept so that it is seen at fault.
+        zone !== '' && !ZONES.includes(zone) && (
+          <option value={zone} selected>
+            {zone}
+          </option>
+        )
+      }
+      {ZONES.map((name) => (
+        <option value={name} selected={name === zone}>
+          {name}
+        </option>
+      ))}
+    </select>
+    <p id="season-time_zone-hint" class="se-hint">
+      {t('season.hint.time_zone')}
+    </p>
+    {zoneFault !== undefined && (
+      <p id="season-time_zone-fault" class="se-fault">
+        {t(`season.fault.${zoneFault}`)}
+      </p>
+    )}
+  </div>
+</fieldset>
+
+<fieldset class="se-fieldset se-section">
+  <legend class="se-section-legend">{t('season.section.dates')}</legend>
+  <div class="se-grid">
+    <Field {...field('registration_opens_on')} />
+    <Field {...field('registration_closes_on')} />
+    <Field {...field('starts_on')} />
+    <Field {...field('start_hour', 'time')} hint={t('season.hint.start_hour')} />
+    <Field {...field('ends_on')} />
+    <Field {...field('evaluation_day')} />
+  </div>
+</fieldset>
+
+<fieldset class="se-fieldset se-section">
+  <legend class="se-section-legend">{t('season.section.training')}</legend>
+  <div class="se-grid">
+    <Field {...field('training_day')} />
+    <Field {...field('training_hour', 'time')} />
+    <Field {...field('training_venue', 'text')} maxlength={VENUE_MAX} />
+    <Field {...field('training_address', 'text')} maxlength={ADDRESS_MAX} />
+  </div>
+</fieldset>

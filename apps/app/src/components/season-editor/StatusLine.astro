@@ -1,0 +1,31 @@
+---
+/**
+ * The line of a page opened after an action (docs/slices/P1-01.md, part 2, ruling 26): `?done=<action>`
+ * shows `season.done.<action>`, and `?error=hero.<code>` or `?error=feature.<code>` the sentence of the
+ * code, in a status region. An unknown value shows nothing.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { doneLine, errorLine } from './words.ts';
+
+interface Props {
+  url: URL;
+  locale: Locale;
+}
+
+const { url, locale } = Astro.props;
+const t = translator(locale);
+const done = doneLine(t, url.searchParams.get('done'));
+const error = errorLine(t, url.searchParams.get('error'));
+---
+
+{done !== undefined && (
+  <div class="se-status" role="status">
+    <p>{done}</p>
+  </div>
+)}
+{error !== undefined && (
+  <div class="se-alert" role="status">
+    <p>{error}</p>
+  </div>
+)}
