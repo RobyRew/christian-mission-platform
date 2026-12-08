@@ -88,15 +88,19 @@ test.describe(`the footer's links to the networks ${HOME_TAG}`, () => {
     blockedRequests,
   }) => {
     // Each request to a network's host is counted and aborted here, before the fixture's rule for every
-    // other host, so that a link, a preload or an embed of either network would show in this count.
+    // other host, so that a link, a preload or an embed of either network would show in this count. A
+    // page's rule comes before the context's, on every page that takes it.
     const toNetworks: string[] = [];
-    await page.route(
-      (url) => NETWORKS.some(({ host }) => onHost(url.href, host)),
-      async (route) => {
-        toNetworks.push(route.request().url());
-        await route.abort('blockedbyclient');
-      },
-    );
+    const countNetworks = async (target: Page): Promise<void> => {
+      await target.route(
+        (url) => NETWORKS.some(({ host }) => onHost(url.href, host)),
+        async (route) => {
+          toNetworks.push(route.request().url());
+          await route.abort('blockedbyclient');
+        },
+      );
+    };
+    await countNetworks(page);
 
     await page.goto(`${WEB_HOME_ORIGIN}/about`);
     const footer = page.getByRole('contentinfo');
@@ -134,12 +138,22 @@ test.describe(`the footer's links to the networks ${HOME_TAG}`, () => {
 
     // The count's own control: following each link from the keyboard asks for the network's page, which the
     // rule above counts and aborts before the fixture's rule sees it. (A fetch from the page would not do:
-    // the page's policy stops it before any request is made.)
+    // the page's policy stops it before any request is made.) Each link is followed from a page of its own
+    // in the same context: Chromium draws its error page for the aborted navigation, and a later
+    // navigation of the same page could be overtaken by it ("interrupted by another navigation to
+    // chrome-error://chromewebdata/").
     for (const [index, network] of NETWORKS.entries()) {
-      if (index > 0) await page.goto(`${WEB_HOME_ORIGIN}/about`);
-      const link = footer.getByRole('link', { name: network.name, exact: true });
+      let tab = page;
+      if (index > 0) {
+        tab = await page.context().newPage();
+        await countNetworks(tab);
+        await tab.goto(`${WEB_HOME_ORIGIN}/about`);
+      }
+      const link = tab
+        .getByRole('contentinfo')
+        .getByRole('link', { name: network.name, exact: true });
       await link.focus();
-      await page.keyboard.press('Enter');
+      await tab.keyboard.press('Enter');
       await expect.poll(() => toNetworks.length).toBe(index + 1);
     }
     expect(toNetworks).toEqual(NETWORKS.map(({ href }) => href));
