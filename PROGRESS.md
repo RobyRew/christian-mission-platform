@@ -962,6 +962,9 @@ Gates 3 and 9 of `08-phases.md` do not apply to part 1 (no route and no list vie
   applications exist. For `1d4e58b`: `migrate` applied `0025_content_load.sql` (1 applied, 24 before),
   `ops verify` six `ok`, both `/healthz` 200 from outside over HTTPS, HTTP sent to HTTPS, the home page with
   `X-Robots-Tag: noindex, nofollow`, eight pages 200
+- 2026-12-08 · `web`, `worker` and `ops` moved by digest to `f6c6fab` (P1-01 part 2 among it): `migrate` 0
+  applied (25 before), `ops verify` six `ok`, both `/healthz` 200 from outside, the home page with
+  `X-Robots-Tag: noindex, nofollow`, three pages 200. The season editor is not on staging: it is `app`'s
 - Waiting: the switch of the public host; the identity provider's dry run; the deploy as an application of
   the platform-as-a-service
 
