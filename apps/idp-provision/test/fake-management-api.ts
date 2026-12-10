@@ -13,7 +13,15 @@
  *   asks otherwise;
  * - a write to the sign-in experience replaces each top-level field it names as a whole;
  * - the applications and the webhooks are paged, twenty items a page unless the request says otherwise
- *   (the API description gives `page` and `page_size` for these two collections).
+ *   (the API description gives `page` and `page_size` for these two collections);
+ * - an application's named secrets are listed with their values by `GET /api/applications/{id}/secrets`,
+ *   and one is made by `POST` there with a name, answered 201 with its value (read at 1.46.0 on
+ *   2026-12-08, `core/src/routes/applications/application-secret.ts`);
+ * - from 1.46.0 the application's own secret is internal and no answer carries it, when the test asks for
+ *   that provider.
+ *
+ * A second secret under a name the application's secrets already hold is refused with 422; the error code
+ * is the stand-in's.
  *
  * One rule is the stand-in's own, to hold the script to its order: the bot check cannot be switched on
  * before its provider is set. Whether the provider itself refuses that order was not read from its source.
@@ -50,6 +58,14 @@ export interface FakeApplication {
   isThirdParty: boolean;
 }
 
+export interface FakeApplicationSecret {
+  applicationId: string;
+  name: string;
+  value: string;
+  createdAt: number;
+  expiresAt: number | null;
+}
+
 export interface FakeHook {
   id: string;
   name: string;
@@ -63,6 +79,7 @@ export interface FakeState {
   connectors: FakeConnector[];
   emailTemplates: { id: string; languageTag: string; templateType: string; details: Json }[];
   applications: FakeApplication[];
+  applicationSecrets: FakeApplicationSecret[];
   botCheck: { id: string; config: Json } | null;
   signInExperience: Json;
   hooks: FakeHook[];
@@ -92,6 +109,8 @@ export interface FakeManagementApi {
 export interface FakeOptions {
   /** True for a provider whose licence lets the mark be hidden. */
   allowHidingMark?: boolean;
+  /** True for a provider that answers an application without its own secret, as 1.46.0 does. */
+  withholdApplicationSecret?: boolean;
 }
 
 function isJson(value: unknown): value is Json {
@@ -153,6 +172,7 @@ export async function startFakeManagementApi(
     connectors: [],
     emailTemplates: [],
     applications: [],
+    applicationSecrets: [],
     botCheck: null,
     signInExperience: freshSignInExperience(),
     hooks: [],
@@ -191,6 +211,34 @@ export async function startFakeManagementApi(
     const size = Number(query.get('page_size') ?? '20');
     const number = Number(query.get('page') ?? '1');
     return items.slice((number - 1) * size, number * size);
+  }
+
+  /** An application as the provider answers it. */
+  function present(application: FakeApplication): Json {
+    const answered: Json = { ...application };
+    if (options.withholdApplicationSecret === true) delete answered['secret'];
+    return answered;
+  }
+
+  function createApplicationSecret(id: string | undefined, body: Json): [number, unknown] {
+    if (id === undefined || !state.applications.some((candidate) => candidate.id === id)) {
+      return [404, { code: 'entity.not_found' }];
+    }
+    const name = body['name'];
+    if (typeof name !== 'string' || name === '') return [400, { code: 'request.invalid_input' }];
+    const taken = state.applicationSecrets.some(
+      (secret) => secret.applicationId === id && secret.name === name,
+    );
+    if (taken) return [422, { code: 'stand_in.secret_name_taken' }];
+    const secret: FakeApplicationSecret = {
+      applicationId: id,
+      name,
+      value: next('named-secret'),
+      createdAt: Date.now(),
+      expiresAt: typeof body['expiresAt'] === 'number' ? body['expiresAt'] : null,
+    };
+    state.applicationSecrets.push(secret);
+    return [201, secret];
   }
 
   function hasEmailConnector(): boolean {
@@ -248,10 +296,12 @@ export async function startFakeManagementApi(
     const override = method === 'GET' ? overrides.get(path) : undefined;
     if (override !== undefined) return [200, override];
 
-    const [, , collection, id] = path.split('/');
+    const [, , collection, id, member] = path.split('/');
     const notFound: [number, unknown] = [404, { code: 'entity.not_found' }];
 
-    switch (`${method} /api/${collection ?? ''}${id === undefined ? '' : '/:id'}`) {
+    switch (
+      `${method} /api/${collection ?? ''}${id === undefined ? '' : '/:id'}${member === undefined ? '' : `/${member}`}`
+    ) {
       case 'GET /api/connectors':
         return [200, state.connectors];
       case 'POST /api/connectors':
@@ -295,7 +345,7 @@ export async function startFakeManagementApi(
         const matching = state.applications.filter(
           (application) => types.length === 0 || types.includes(application.type),
         );
-        return [200, page(matching, query)];
+        return [200, page(matching, query).map(present)];
       }
       case 'POST /api/applications': {
         if (typeof body['name'] !== 'string' || typeof body['type'] !== 'string') {
@@ -312,7 +362,7 @@ export async function startFakeManagementApi(
           isThirdParty: body['isThirdParty'] === true,
         };
         state.applications.push(application);
-        return [200, application];
+        return [200, present(application)];
       }
       case 'PATCH /api/applications/:id': {
         const application = state.applications.find((candidate) => candidate.id === id);
@@ -322,8 +372,13 @@ export async function startFakeManagementApi(
         if (isJson(body['oidcClientMetadata'])) {
           application.oidcClientMetadata = body['oidcClientMetadata'];
         }
-        return [200, application];
+        return [200, present(application)];
       }
+      case 'GET /api/applications/:id/secrets':
+        if (!state.applications.some((candidate) => candidate.id === id)) return notFound;
+        return [200, state.applicationSecrets.filter((secret) => secret.applicationId === id)];
+      case 'POST /api/applications/:id/secrets':
+        return createApplicationSecret(id, body);
 
       case 'GET /api/captcha-provider':
         return state.botCheck === null ? notFound : [200, state.botCheck];

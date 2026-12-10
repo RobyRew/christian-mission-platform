@@ -105,6 +105,7 @@ const ALL_UNCHANGED = {
   'email-connector': 'unchanged',
   'email-templates': 'unchanged',
   application: 'unchanged',
+  'application-secret': 'unchanged',
   'bot-check-provider': 'unchanged',
   'sign-in-experience': 'unchanged',
   webhook: 'unchanged',
@@ -120,6 +121,7 @@ describe('a first run on an empty provider', () => {
       'email-connector': 'created',
       'email-templates': 'created',
       application: 'created',
+      'application-secret': 'unchanged',
       'bot-check-provider': 'created',
       'sign-in-experience': 'updated',
       webhook: 'created',
@@ -464,6 +466,7 @@ describe('--dry-run', () => {
       'email-connector': 'updated',
       'email-templates': 'updated',
       application: 'updated',
+      'application-secret': 'unchanged',
       'bot-check-provider': 'updated',
       'sign-in-experience': 'updated',
       webhook: 'updated',
@@ -485,12 +488,13 @@ describe('--dry-run', () => {
       'email-connector': 'created',
       'email-templates': 'created',
       application: 'created',
+      'application-secret': 'created',
       'bot-check-provider': 'created',
       'sign-in-experience': 'updated',
       webhook: 'created',
       'provider-mark': 'unchanged',
     });
-    expect(outcome.lines.filter((line) => line.msg === 'resource')).toHaveLength(7);
+    expect(outcome.lines.filter((line) => line.msg === 'resource')).toHaveLength(8);
     expect(outcome.lines.every((line) => line.msg !== 'resource' || line['dry_run'] === true)).toBe(
       true,
     );
@@ -792,5 +796,167 @@ describe('a provider that does not answer as expected', () => {
     expect(outcome.code).toBe(EXIT_PROVIDER);
     expect(outcome.lines.at(-1)).toMatchObject({ level: 'error', msg: 'stopped' });
     expect(fake.writes()).toHaveLength(writesBefore);
+  });
+});
+
+// From 1.46.0 the provider keeps an application's own secret internal: no answer of the Management API
+// carries it. The script takes the application's secret named `platform-app`, and makes it when absent.
+describe('a provider that withholds the application’s own secret (1.46.0)', () => {
+  const SECRET_NAME = 'platform-app';
+
+  let withheld: FakeManagementApi;
+
+  beforeEach(async () => {
+    withheld = await start({ withholdApplicationSecret: true });
+  });
+
+  function secretsOf(target: FakeManagementApi, applicationId: string | undefined) {
+    return target.state.applicationSecrets.filter(
+      (secret) => secret.applicationId === applicationId,
+    );
+  }
+
+  test('a first run makes the named secret after the application and writes its value to the file', async () => {
+    const file = join(directory, 'credentials.json');
+
+    const outcome = await provisionWith(settings({ IDP_CREDENTIALS_FILE: file }, withheld));
+
+    expect(outcome.code).toBe(EXIT_DONE);
+    const application = withheld.state.applications[0];
+    const secrets = secretsOf(withheld, application?.id);
+    expect(secrets.map((secret) => secret.name)).toEqual([SECRET_NAME]);
+    const order = withheld.writes().map((request) => `${request.method} ${request.path}`);
+    expect(order.indexOf(`POST /api/applications/${application?.id}/secrets`)).toBe(
+      order.indexOf('POST /api/applications') + 1,
+    );
+    expect(outcome.actions['application-secret']).toBe('created');
+    expect(outcome.fields['application-secret']).toBe(SECRET_NAME);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      application: { clientId: application?.id, clientSecret: secrets[0]?.value },
+      webhook: { signingKey: withheld.state.hooks[0]?.signingKey },
+    });
+    expect(outcome.lines).toContainEqual(
+      expect.objectContaining({ msg: 'credentials written', application_secret: true }),
+    );
+  });
+
+  test('a second run reuses the named secret and writes nothing', async () => {
+    const file = join(directory, 'credentials.json');
+    await provisionWith(settings({}, withheld));
+    const writesBefore = withheld.writes().length;
+
+    const second = await provisionWith(settings({ IDP_CREDENTIALS_FILE: file }, withheld));
+
+    expect(second.code).toBe(EXIT_DONE);
+    expect(second.actions).toEqual(ALL_UNCHANGED);
+    expect(withheld.writes()).toHaveLength(writesBefore);
+    expect(second.lines.at(-1)).toMatchObject({ msg: 'done', writes: 0 });
+    expect(withheld.state.applicationSecrets).toHaveLength(1);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
+      application: { clientSecret: withheld.state.applicationSecrets[0]?.value },
+    });
+  });
+
+  test('a secret under another name is left alone, and the named one is made beside it', async () => {
+    await provisionWith(settings({}, withheld));
+    const application = withheld.state.applications[0];
+    if (application === undefined) throw new Error('the first run made no application');
+    withheld.state.applicationSecrets = [
+      {
+        applicationId: application.id,
+        name: 'platform-staging',
+        value: 'hand-made-secret-6M',
+        createdAt: 0,
+        expiresAt: null,
+      },
+    ];
+    const file = join(directory, 'credentials.json');
+
+    const outcome = await provisionWith(settings({ IDP_CREDENTIALS_FILE: file }, withheld));
+
+    expect(outcome.code).toBe(EXIT_DONE);
+    expect(outcome.actions).toEqual({ ...ALL_UNCHANGED, 'application-secret': 'created' });
+    expect(withheld.state.applicationSecrets.map((secret) => secret.name)).toEqual([
+      'platform-staging',
+      SECRET_NAME,
+    ]);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
+      application: { clientSecret: withheld.state.applicationSecrets[1]?.value },
+    });
+  });
+
+  test('--dry-run reports the secret it would make and writes nothing', async () => {
+    await provisionWith(settings({}, withheld));
+    withheld.state.applicationSecrets = [];
+    const writesBefore = withheld.writes().length;
+    const file = join(directory, 'credentials.json');
+
+    const outcome = await provisionWith(settings({ IDP_CREDENTIALS_FILE: file }, withheld), [
+      '--dry-run',
+    ]);
+
+    expect(outcome.code).toBe(EXIT_DONE);
+    expect(outcome.actions).toEqual({ ...ALL_UNCHANGED, 'application-secret': 'created' });
+    expect(outcome.fields['application-secret']).toBe(SECRET_NAME);
+    expect(withheld.writes()).toHaveLength(writesBefore);
+    expect(withheld.state.applicationSecrets).toEqual([]);
+    expect(() => statSync(file)).toThrow();
+  });
+
+  test('--dry-run on an empty provider reports the application and its secret as made', async () => {
+    const outcome = await provisionWith(settings({}, withheld), ['--dry-run']);
+
+    expect(outcome.actions).toMatchObject({
+      application: 'created',
+      'application-secret': 'created',
+    });
+    expect(withheld.writes()).toEqual([]);
+  });
+
+  test('the named secret’s value appears in no log line', async () => {
+    const outcomes = [
+      await provisionWith(
+        settings({ IDP_CREDENTIALS_FILE: join(directory, 'credentials.json') }, withheld),
+      ),
+      await provisionWith(settings({ LOG_LEVEL: 'debug' }, withheld)),
+      await provisionWith(settings({}, withheld), ['--dry-run']),
+    ];
+
+    const value = withheld.state.applicationSecrets[0]?.value;
+    expect(typeof value).toBe('string');
+    expect(outcomes.flatMap((outcome) => outcome.text).join('\n')).not.toContain(value);
+  });
+
+  test('an answer of the secrets of another shape ends with exit 1 and is not repeated', async () => {
+    await provisionWith(settings({}, withheld));
+    const application = withheld.state.applications[0];
+    withheld.answerWith(`/api/applications/${application?.id}/secrets`, [
+      { name: SECRET_NAME, unexpected: 'private-looking-value' },
+    ]);
+
+    const outcome = await provisionWith(settings({}, withheld));
+
+    expect(outcome.code).toBe(EXIT_PROVIDER);
+    expect(outcome.lines.at(-1)).toMatchObject({
+      msg: 'provider request failed',
+      method: 'GET',
+      code: 'unexpected_answer',
+    });
+    expect(outcome.text.join('\n')).not.toContain('private-looking-value');
+  });
+});
+
+describe('a provider that still answers the application’s own secret', () => {
+  test('that secret goes to the file and the application’s secrets are not asked for', async () => {
+    const file = join(directory, 'credentials.json');
+
+    const outcome = await provisionWith(settings({ IDP_CREDENTIALS_FILE: file }));
+
+    expect(outcome.actions['application-secret']).toBe('unchanged');
+    expect(fake.requests.some((request) => request.path.endsWith('/secrets'))).toBe(false);
+    expect(fake.state.applicationSecrets).toEqual([]);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
+      application: { clientSecret: fake.state.applications[0]?.secret },
+    });
   });
 });

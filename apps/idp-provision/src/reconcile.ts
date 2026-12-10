@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   APPLICATION_KEY,
   APPLICATION_ORIGIN_KEY,
+  APPLICATION_SECRET_NAME,
   type DesiredState,
   type SharedDesiredState,
 } from './desired-state.ts';
@@ -113,6 +114,9 @@ const applicationShape = z.looseObject({
   isThirdParty: z.boolean().optional(),
   customData: z.record(z.string(), z.unknown()).optional(),
 });
+
+/** One of an application's named secrets, as `GET /api/applications/{id}/secrets` lists it. */
+const applicationSecretShape = z.looseObject({ name: z.string(), value: z.string() });
 
 const botCheckShape = z.looseObject({ config: z.record(z.string(), z.unknown()) });
 
@@ -289,13 +293,15 @@ async function findSharedWebhook(
  *
  * `customData` is what the application's custom data must hold: the platform's key, and in shared mode
  * the origin. An application found without one of them is given it beside the entries it holds.
+ *
+ * Gives back the application as the provider answered it, or null when a dry run would create it.
  */
 async function reconcileApplication(
   { api, dryRun }: Context,
   wanted: DesiredState['application'],
   current: Application | undefined,
   customData: Record<string, unknown>,
-): Promise<{ report: OwnedOutcome; credentials: Credentials['application'] }> {
+): Promise<{ report: OwnedOutcome; application: Application | null }> {
   const resource = 'application';
   const path = APPLICATIONS_PATH;
 
@@ -309,7 +315,7 @@ async function reconcileApplication(
   };
 
   if (!current) {
-    if (dryRun) return { report: { resource, action: 'created', fields: [] }, credentials: null };
+    if (dryRun) return { report: { resource, action: 'created', fields: [] }, application: null };
     const created = expectShape(
       applicationShape,
       await api.post(path, {
@@ -322,10 +328,7 @@ async function reconcileApplication(
       'POST',
       path,
     );
-    return {
-      report: { resource, action: 'created', fields: [] },
-      credentials: { clientId: created.id, clientSecret: created.secret ?? null },
-    };
+    return { report: { resource, action: 'created', fields: [] }, application: created };
   }
 
   if (current.isThirdParty === true) {
@@ -333,7 +336,6 @@ async function reconcileApplication(
       'the application is registered as third-party at the provider, which cannot be changed; remove it there, then run again',
     );
   }
-  const credentials = { clientId: current.id, clientSecret: current.secret ?? null };
   const fields = differingKeys(current, settings);
   const payload = pick(settings, fields);
   if (!satisfies(current.customData, customData)) {
@@ -341,9 +343,57 @@ async function reconcileApplication(
     payload['customData'] = { ...current.customData, ...customData };
   }
   if (fields.length === 0)
-    return { report: { resource, action: 'unchanged', fields }, credentials };
+    return { report: { resource, action: 'unchanged', fields }, application: current };
   if (!dryRun) await api.patch(`${path}/${current.id}`, payload);
-  return { report: { resource, action: 'updated', fields }, credentials };
+  return { report: { resource, action: 'updated', fields }, application: current };
+}
+
+/**
+ * The client secret the `app` service signs in with, as a step of its own after the application's.
+ *
+ * A provider older than 1.46.0 answers the application with its own secret, which is taken as it is and
+ * nothing else is asked. From 1.46.0 that secret is internal and no answer carries it: the application's
+ * named secrets are read, the one named `APPLICATION_SECRET_NAME` is taken, and when there is none it is
+ * made, a write of an owned resource. Secrets under other names, such as one made by hand in the
+ * provider's console, are left as they are.
+ *
+ * `application` is null when a dry run would create the application, which would then need its secret.
+ * The report names the secret by its name, never by its value.
+ */
+async function reconcileApplicationSecret(
+  { api, dryRun }: Context,
+  application: Application | null,
+): Promise<{ report: OwnedOutcome; credentials: Credentials['application'] }> {
+  const resource = 'application-secret';
+  const made: OwnedOutcome = { resource, action: 'created', fields: [APPLICATION_SECRET_NAME] };
+
+  if (application === null) return { report: made, credentials: null };
+  const clientId = application.id;
+  const own = application.secret;
+  if (own !== undefined && own !== '') {
+    return {
+      report: { resource, action: 'unchanged', fields: [] },
+      credentials: { clientId, clientSecret: own },
+    };
+  }
+
+  const path = `${APPLICATIONS_PATH}/${clientId}/secrets`;
+  const secrets = expectShape(z.array(applicationSecretShape), await api.get(path), 'GET', path);
+  const named = secrets.find((secret) => secret.name === APPLICATION_SECRET_NAME);
+  if (named) {
+    return {
+      report: { resource, action: 'unchanged', fields: [] },
+      credentials: { clientId, clientSecret: named.value },
+    };
+  }
+  if (dryRun) return { report: made, credentials: { clientId, clientSecret: null } };
+  const created = expectShape(
+    applicationSecretShape,
+    await api.post(path, { name: APPLICATION_SECRET_NAME }),
+    'POST',
+    path,
+  );
+  return { report: made, credentials: { clientId, clientSecret: created.value } };
 }
 
 async function reconcileBotCheck(
@@ -522,6 +572,7 @@ export async function provision(
     await findOwnApplication(api),
     { platformKey: APPLICATION_KEY },
   );
+  const applicationSecret = await reconcileApplicationSecret(context, application.application);
   const botCheck = await reconcileBotCheck(context, wanted.botCheck);
   const signInExperience = await reconcileSignInExperience(context, wanted.signInExperience);
   const webhook = await reconcileWebhook(
@@ -536,12 +587,13 @@ export async function provision(
       connector,
       templates,
       application.report,
+      applicationSecret.report,
       botCheck,
       signInExperience,
       webhook.report,
       mark.report,
     ].map((report): OwnedResourceReport => ({ ...report, scope: 'owned' })),
-    credentials: { application: application.credentials, webhook: webhook.credentials },
+    credentials: { application: applicationSecret.credentials, webhook: webhook.credentials },
     refusal: mark.refusal,
   };
 }
@@ -556,7 +608,7 @@ export async function provision(
  *
  * The email connector and templates, the bot-check provider and the provider's mark are neither read nor
  * written: they serve the owner's other applications too. The writes come in the order the application,
- * the sign-in experience, the webhook.
+ * its secret, the sign-in experience, the webhook.
  */
 export async function provisionShared(
   api: ManagementApi,
@@ -571,6 +623,7 @@ export async function provisionShared(
     platformKey: APPLICATION_KEY,
     [APPLICATION_ORIGIN_KEY]: wanted.origin,
   });
+  const applicationSecret = await reconcileApplicationSecret(context, application.application);
   const signInExperience = await reconcileSharedSignInExperience(
     context,
     wanted.signInExperience,
@@ -581,10 +634,11 @@ export async function provisionShared(
   return {
     reports: [
       { ...application.report, scope: 'owned' },
+      { ...applicationSecret.report, scope: 'owned' },
       signInExperience,
       { ...webhook.report, scope: 'owned' },
     ],
-    credentials: { application: application.credentials, webhook: webhook.credentials },
+    credentials: { application: applicationSecret.credentials, webhook: webhook.credentials },
     refusal: null,
   };
 }

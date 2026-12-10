@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -718,7 +718,7 @@ describe('acceptance 8: own mode', () => {
       const outcome = await provisionWith(ownSettings(overrides));
 
       expect(outcome.code).toBe(EXIT_DONE);
-      expect(outcome.resources).toHaveLength(7);
+      expect(outcome.resources).toHaveLength(8);
       for (const line of outcome.resources) expect(line['scope']).toBe('owned');
       expect(fake.state.signInExperience['signUp']).toEqual({
         identifiers: ['email'],
@@ -986,5 +986,72 @@ describe('ruling 17: an instance that signs up by email, unverified', () => {
       { signUp: { ...EMAIL_SIGN_UP, verify: true } },
     ]);
     expect(fake.state.signInExperience['signUp']).toEqual({ ...EMAIL_SIGN_UP, verify: true });
+  });
+});
+
+// From 1.46.0 the provider keeps an application's own secret internal. Shared mode takes the secret named
+// `platform-app` of its own application, and makes it when absent; the owner's applications keep theirs.
+describe('shared mode on a provider that withholds the application’s own secret (1.46.0)', () => {
+  const OWNERS_SECRET = 'owners-named-secret-3J';
+
+  beforeEach(async () => {
+    await recorder.close();
+    await fake.close();
+    fake = await startFakeManagementApi({ withholdApplicationSecret: true });
+    recorder = await startRecorder(fake.endpoint);
+    seedSharedInstance(fake);
+    fake.state.applicationSecrets.push({
+      applicationId: OTHER_APPLICATION.id,
+      name: 'platform-app',
+      value: OWNERS_SECRET,
+      createdAt: 0,
+      expiresAt: null,
+    });
+  });
+
+  test('a first run makes the named secret of its own application, and a second run writes nothing', async () => {
+    const file = join(directory, 'credentials.json');
+
+    const first = await provisionWith(sharedSettings({ IDP_CREDENTIALS_FILE: file }));
+
+    expect(first.code).toBe(EXIT_DONE);
+    const made = fake.state.applications[1];
+    if (made === undefined) throw new Error('the first run made no application');
+    expect(writes()).toEqual([
+      'POST /api/applications',
+      `POST /api/applications/${made.id}/secrets`,
+      'POST /api/hooks',
+    ]);
+    expect(sentWrites()[1]?.body).toEqual({ name: 'platform-app' });
+    expect(first.resources.find((line) => line['resource'] === 'application-secret')).toMatchObject(
+      { scope: 'owned', action: 'created', fields: 'platform-app' },
+    );
+    const own = fake.state.applicationSecrets.find((secret) => secret.applicationId === made.id);
+    const credentials = JSON.parse(readFileSync(file, 'utf8')) as {
+      application: { clientId: string; clientSecret: string };
+    };
+    expect(credentials.application).toEqual({ clientId: made.id, clientSecret: own?.value });
+    expect(credentials.application.clientSecret).not.toBe(OWNERS_SECRET);
+    expect(first.text.join('\n')).not.toContain(OWNERS_SECRET);
+
+    const writesBefore = writes().length;
+    const second = await provisionWith(sharedSettings({ IDP_CREDENTIALS_FILE: file }));
+
+    expect(second.code).toBe(EXIT_DONE);
+    expect(writes()).toHaveLength(writesBefore);
+    expect(second.actions).toMatchObject({
+      application: 'unchanged',
+      'application-secret': 'unchanged',
+      webhook: 'unchanged',
+    });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(credentials);
+  });
+
+  test('a dry run reports the secret it would make and writes nothing', async () => {
+    const dry = await provisionWith(sharedSettings(), ['--dry-run']);
+
+    expect(dry.code).toBe(EXIT_DONE);
+    expect(sentWrites()).toEqual([]);
+    expect(dry.actions).toMatchObject({ application: 'created', 'application-secret': 'created' });
   });
 });

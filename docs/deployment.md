@@ -326,9 +326,13 @@ packages public or turns the deployer on is such a step. Each check is read befo
     provider's audit log or the script's count).
 18. **Identity provider, real run. Waits for the owner's word.** Show the run to be made, with exactly the
     fields he approved in `--instance-wide <names>` and the owned resources it writes. After his yes, run.
-    _Check:_ exit 0; a second run reports every resource unchanged; the credentials file holds three values,
-    which go into the environment (`IDP_APP_ID`, `IDP_APP_SECRET`, `IDP_WEBHOOK_SIGNING_KEY`) and the secret
-    store, and the file is then deleted.
+    _Check:_ exit 0; a second run reports every resource unchanged; the credentials file holds the three
+    values, none of them `null`: the application's id, its secret and the webhook's signing key. On the
+    provider's version 1.46.0 and later the secret is the application's secret named `platform-app`, which
+    the first run makes (the report's `application-secret` line, `created`) and later runs take again;
+    a secret made by hand under another name stays valid until it is removed in the console. The values go
+    into the environment (`IDP_APP_ID`, `IDP_APP_SECRET`, `IDP_WEBHOOK_SIGNING_KEY`) and the secret store,
+    and the file is then deleted.
 19. **Sign-in opens** when the session of P0-02c part 2 is built and deployed, and not before: with the
     invented test accounts and `APP_SIGNIN_ALLOWED_SUBS` set to their ids and the owner's own account's id.
     Until this step the deployment is the public site, the worker and the application's health answer.

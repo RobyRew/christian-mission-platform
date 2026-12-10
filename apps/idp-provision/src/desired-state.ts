@@ -16,6 +16,16 @@ export const APPLICATION_KEY = 'app';
  */
 export const APPLICATION_ORIGIN_KEY = 'platformOrigin';
 
+/**
+ * The name of the application's secret the script takes, and makes when the application has none by it.
+ *
+ * From 1.46.0 the provider keeps an application's own secret internal and answers it to no request; a
+ * secret the `app` service can use is one of the application's named secrets. The name is fixed: a
+ * secret belongs to one application, which shared mode already ties to one deployment's origin, and a
+ * name built from the origin would make a new secret each time own mode's origin changes.
+ */
+export const APPLICATION_SECRET_NAME = 'platform-app';
+
 /** The webhook is found again by this name. */
 export const WEBHOOK_NAME = 'platform-user-events';
 
