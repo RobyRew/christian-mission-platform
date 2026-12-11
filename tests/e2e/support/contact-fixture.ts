@@ -10,7 +10,7 @@
 import type { APIRequestContext, APIResponse, TestInfo } from '@playwright/test';
 
 import { type Block, type BlockOf, parseStoredBlock } from '@platform/content/blocks';
-import { resolvedRichText, resolvedText } from '@platform/content/values';
+import { resolvedText } from '@platform/content/values';
 import { withContext } from '@platform/db/context';
 import { SEED_PAGE_REVISIONS, SEED_PAGES } from '@platform/db/seed/data';
 
@@ -28,7 +28,9 @@ type Translated = BlockOf<'people'>['people'][number]['role'];
 
 /** What `/contact` shows of the seed's page `contact`, in one language. */
 export interface SeededContactPage {
-  /** The first line of the page's first rich text, as the page draws it (inline marks removed). */
+  /** The headline of the page's hero, which the page draws as its `h1`. */
+  headline: string;
+  /** The sentence of the page's hero, which the page draws as its lead under the `h1`. */
   introduction: string;
   /** The people of the page's people block, each with the monogram its card draws without a picture. */
   people: { name: string; role: string; monogram: string }[];
@@ -74,24 +76,18 @@ export function monogramOf(name: string, locale: PageLocale): string {
   return `${initial(words.at(0))}${initial(last)}`.toLocaleUpperCase(locale);
 }
 
-/** What `/contact` in `locale` shows of the seeded page: its introduction and its people cards. */
+/**
+ * What `/contact` in `locale` shows of the seeded page: its headline and introduction (the hero's, in the
+ * page's language or in English) and its people cards.
+ */
 export function seededContactPage(locale: PageLocale): SeededContactPage {
   const blocks = seededContactBlocks();
-  const text = blocks.find((block): block is BlockOf<'rich_text'> => block.type === 'rich_text');
-  if (text === undefined) throw new Error('The seeded page `contact` has no introduction');
-  const parsed = resolvedRichText(text.body, locale, undefined);
-  const first = parsed?.at(0);
-  if (first === undefined) throw new Error('The seeded introduction of `contact` does not parse');
-  const inlines =
-    first.type === 'paragraph'
-      ? (first.lines.at(0) ?? [])
-      : first.type === 'heading'
-        ? first.content
-        : (first.items.at(0) ?? []);
-  const introduction = inlines
-    .map((inline) => inline.text)
-    .join('')
-    .trim();
+  const hero = blocks.find((block): block is BlockOf<'hero'> => block.type === 'hero');
+  if (hero?.sentence === undefined) {
+    throw new Error('The seeded page `contact` has no hero with a sentence');
+  }
+  const headline = textOf(hero.headline, locale);
+  const introduction = textOf(hero.sentence, locale);
 
   const grid = blocks.find((block): block is BlockOf<'people'> => block.type === 'people');
   if (grid === undefined) throw new Error('The seeded page `contact` has no people grid');
@@ -100,7 +96,7 @@ export function seededContactPage(locale: PageLocale): SeededContactPage {
     role: textOf(person.role, locale),
     monogram: monogramOf(person.name, locale),
   }));
-  return { introduction, people };
+  return { headline, introduction, people };
 }
 
 // ---------------------------------------------------------------------------------------------------------

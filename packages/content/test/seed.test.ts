@@ -135,9 +135,13 @@ describe('the pages of the seed', () => {
     },
   );
 
-  test('contact has an introduction and a people grid of two people named Example, without pictures', () => {
+  test('contact has a hero without a picture, a people grid of two people named Example, without pictures, and a rich text', () => {
     const parsed = pageBlocks('contact');
-    expect(parsed.map((block) => block.type)).toEqual(['rich_text', 'people']);
+    expect(parsed.map((block) => block.type)).toEqual(['hero', 'people', 'rich_text']);
+    // The hero's sentence is the introduction, drawn as the page's lead under its headline.
+    const [hero] = parsed;
+    expect(hero?.type === 'hero' ? hero.picture : 'not a hero').toBeUndefined();
+    expect(hero?.type === 'hero' ? hero.sentence?.en : undefined).toBeTruthy();
     const people = parsed.flatMap((block) => (block.type === 'people' ? block.people : []));
     expect(people).toHaveLength(2);
     for (const person of people) {

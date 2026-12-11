@@ -441,21 +441,20 @@ const TERMS_BLOCKS: readonly unknown[] = [
 ];
 
 /**
- * Contact (P1-09 decision 20): a short introduction and a people grid of two invented names without
- * pictures, so that each card shows a monogram. The form and the location proposal's button are drawn by
- * the page, not from blocks.
+ * Contact (P1-09 decision 20): a hero without a picture, whose headline is the page's name and whose
+ * sentence is the introduction, drawn as the page's lead under its `h1` as /contact/location draws its own;
+ * a people grid of two invented names without pictures, so that each card shows a monogram; then a rich
+ * text with its own heading on how a message is answered. The form and the location proposal's button are
+ * drawn by the page, not from blocks.
  */
 const CONTACT_BLOCKS: readonly unknown[] = [
   {
-    key: 'bseedctext1',
-    type: 'rich_text',
-    body: {
-      en:
-        'Write to us with a question about the camps, or propose a village where a camp could be held. ' +
-        'We read every message and answer by email.',
-      ro:
-        'Scrie-ne cu o întrebare despre tabere sau propune un sat unde ar putea avea loc o tabără. ' +
-        'Citim fiecare mesaj și răspundem prin email.',
+    key: 'bseedchero1',
+    type: 'hero',
+    headline: { en: 'Contact', ro: 'Contact', es: 'Contacto' },
+    sentence: {
+      en: 'Write to us with a question about the camps, or propose a village where a camp could be held.',
+      ro: 'Scrie-ne cu o întrebare despre tabere sau propune un sat unde ar putea avea loc o tabără.',
     },
   },
   {
@@ -470,6 +469,16 @@ const CONTACT_BLOCKS: readonly unknown[] = [
         region: { en: 'East', ro: 'Est', es: 'Este' },
       },
     ],
+  },
+  {
+    key: 'bseedctext1',
+    type: 'rich_text',
+    body: {
+      en: '## How we answer\n\nWe read every message and answer by email, most often within a week.',
+      ro:
+        '## Cum răspundem\n\n' +
+        'Citim fiecare mesaj și răspundem prin email, de cele mai multe ori într-o săptămână.',
+    },
   },
 ];
 

@@ -2,13 +2,15 @@
 /**
  * The summary at the top of a form refused for its fields (docs/slices/P1-09.md, decision 8 step 6): a
  * heading and one link per field at fault, in the order of the form, each to the field and saying the
- * field's label and its message, with the height of a touch target (ruling 20 after the review). Focus
- * goes to the first field at fault (its `autofocus`), not here; the summary is where a visitor finds every
- * fault at once. Nothing is drawn without a fault.
+ * field's label and its message, with the height of a touch target (ruling 20 after the review). The markup
+ * gives focus to the first field at fault (its `autofocus`); the summary is where a visitor finds every fault
+ * at once. Nothing is drawn without a fault.
  *
- * Its heading stands one level below the heading the form sits under (`level`). Where the page lands is the
- * form script's (`landOnSummary` of land.ts, which finds the summary by `data-error-summary`). A link's
- * target stops below the bar by the page's scroll padding (src/styles/site.css).
+ * Its heading stands one level below the heading the form sits under (`level`), and takes focus from a
+ * script only (`tabindex="-1"`). Where the page lands is the form script's (`landOnSummary` of land.ts,
+ * which finds the summary by `data-error-summary` and its heading by `data-error-summary-heading`): on the
+ * heading when the summary and the first field at fault do not both fit on the screen below the bar. A
+ * link's target stops below the bar by the page's scroll padding (src/styles/site.css).
  */
 import type { FieldError } from '@platform/contact/fields';
 import { translator } from '@platform/i18n';
@@ -38,7 +40,12 @@ const headingId = `${form}-summary`;
     class="flex flex-col gap-3 rounded-card border border-danger bg-panel p-5"
     data-error-summary
   >
-    <Heading id={headingId} class="text-body font-semibold text-pretty text-ink">
+    <Heading
+      id={headingId}
+      tabindex="-1"
+      class="text-body font-semibold text-pretty text-ink"
+      data-error-summary-heading
+    >
       {t('contact.summary')}
     </Heading>
     <ul class="flex list-disc flex-col gap-1 ps-5 text-danger">

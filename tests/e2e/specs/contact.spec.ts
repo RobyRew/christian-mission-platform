@@ -69,6 +69,8 @@ const CLIENT = {
   locationViews: 10,
   contactWidths: 11,
   locationWidths: 12,
+  manyFaults: 13,
+  manyFaultsNoScript: 14,
 } as const;
 
 /** `text` with each `{name}` hole filled from `holes`. */
@@ -317,6 +319,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     const drawnAt = await open(page, `${CONTACT}?lang=ro`, clientOf(testInfo, CLIENT.keyboard));
     const main = page.getByRole('main');
 
+    await expect(page.locator('h1')).toHaveText(seeded.headline);
     await expect(main).toContainText(seeded.introduction);
     for (const person of seeded.people) {
       const card = main.locator('li').filter({ hasText: person.name });
@@ -374,6 +377,96 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
       assignee: null,
       spam: false,
       proposal: null,
+    });
+  });
+
+  // The design pass of 2026-12-09: the introduction is the page's lead, 16 px under its title, as the
+  // sentence of /contact/location is under its own, not a section below it.
+  test("the contact page's introduction stands 16 px under its title, as the location page's lead does, at every review width", async ({
+    page,
+  }) => {
+    /** The distance from the bottom of the `h1` to the top of the paragraph after it, and its text. */
+    const lead = (): Promise<{ gap: number; text: string }> =>
+      page.evaluate(() => {
+        const heading = document.querySelector('main h1');
+        const sentence = heading?.nextElementSibling;
+        if (!heading || !(sentence instanceof HTMLParagraphElement)) {
+          return { gap: Number.NaN, text: '' };
+        }
+        return {
+          gap: sentence.getBoundingClientRect().top - heading.getBoundingClientRect().bottom,
+          text: sentence.textContent.trim(),
+        };
+      });
+    for (const locale of ['en', 'ro'] as const) {
+      const seeded = seededContactPage(locale);
+      for (const size of REVIEW_SIZES) {
+        const at = `${locale} ${String(size.width)}×${String(size.height)}`;
+        await page.setViewportSize(size);
+        await page.goto(`${CONTACT}?lang=${locale}`);
+        const contact = await lead();
+        expect(contact.text, at).toBe(seeded.introduction);
+        await page.goto(`${LOCATION}?lang=${locale}`);
+        const location = await lead();
+        expect(location.text, at).toBe(WORDS[locale]['proposal.intro']);
+        expect(contact.gap, at).toBeCloseTo(16, 1);
+        expect(location.gap, at).toBeCloseTo(16, 1);
+      }
+    }
+  });
+
+  // The design pass of 2026-12-09: a refused post whose summary and first field at fault do not both fit
+  // below the bar lands on the summary's heading; with few faults the field keeps focus (the test of a
+  // field at fault below).
+  test('a refused post with many faults lands on the summary heading, focused, just below the bar', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    const drawnAt = await open(page, LOCATION, clientOf(testInfo, CLIENT.manyFaults));
+    const fields = proposalFields(page, en);
+    await waitForFillTime(drawnAt);
+
+    const answer = await answerTo(page, LOCATION, () => fields.send.click());
+
+    expect(answer.status()).toBe(422);
+    const heading = page.getByRole('heading', { name: en['contact.summary'] });
+    await expect(heading).toBeFocused();
+    await expect(fields.name).toHaveAttribute('autofocus', '');
+    const bar = await page.locator('[data-site-bar]').boundingBox();
+    const summary = await page.locator('[data-error-summary]').boundingBox();
+    const top = await heading.boundingBox();
+    if (bar === null || summary === null || top === null) throw new Error('Nothing drawn');
+    const barBottom = bar.y + bar.height;
+    expect(summary.y).toBeGreaterThanOrEqual(barBottom);
+    expect(top.y).toBeGreaterThanOrEqual(barBottom);
+    // Just below the bar: the scroll padding's 16 px and the summary's inner space.
+    expect(top.y - barBottom).toBeLessThanOrEqual(48);
+    // The summary and the first field do not both fit on this screen, which is why focus is not on it.
+    const field = await fields.name.boundingBox();
+    if (field === null) throw new Error('No name field');
+    expect(field.y + field.height).toBeGreaterThan(667);
+  });
+
+  test.describe('without script', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('a refused post with many faults draws the summary first in the form and focus on the first field', async ({
+      page,
+    }, testInfo) => {
+      const drawnAt = await open(page, LOCATION, clientOf(testInfo, CLIENT.manyFaultsNoScript));
+      const fields = proposalFields(page, en);
+      await waitForFillTime(drawnAt);
+
+      const answer = await answerTo(page, LOCATION, () => fields.send.click());
+
+      expect(answer.status()).toBe(422);
+      await expect(page.getByText(en['contact.summary'])).toBeVisible();
+      const first = await formOf(page).evaluate(
+        (form) => form.firstElementChild?.hasAttribute('data-error-summary') ?? false,
+      );
+      expect(first).toBe(true);
+      await expect(fields.name).toHaveAttribute('autofocus', '');
+      await expect(page.getByRole('heading', { name: en['contact.summary'] })).not.toBeFocused();
     });
   });
 

@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { a11yViolations } from '../support/a11y.ts';
 import { expect, test } from '../support/fixtures.ts';
+import { giveBandLook } from '../support/give-band.ts';
 import {
   HOME_SEASON,
   resetHome,
@@ -515,6 +516,23 @@ test.describe('the six pages with the seeded database', { tag: HOME_TAG }, () =>
       'href',
       `/get-involved#${OTHER_WAYS.key}`,
     );
+  });
+
+  // The design pass of 2026-12-09: the band's sentence is body text, one step below the heading size, and
+  // the band stands out by its panel, on Get involved as on the home page (home.spec.ts).
+  test("Get involved draws the donate band's sentence at the body size on a panel of its own", async ({
+    page,
+  }) => {
+    await page.goto(`${WEB_HOME_ORIGIN}/get-involved`);
+    const band = page.locator(`#${DONATE_BAND.key}`);
+    await expect(band).toContainText(DONATE_BAND.sentence);
+
+    const look = await giveBandLook(band);
+    expect(look.tag).toBe('p');
+    expect(look.sentenceSize).toBe(look.bodySize);
+    expect(look.sentenceSize).toBeLessThan(look.headingSize);
+    expect(look.panelGround).not.toBe(look.pageGround);
+    await expect(band.getByRole('heading')).toHaveCount(0);
   });
 
   test('Get involved moves to "other ways to give" when the band\'s link is followed', async ({

@@ -2,6 +2,7 @@ import { devices, type Locator, type Page } from '@playwright/test';
 
 import { a11yViolations } from '../support/a11y.ts';
 import { expect, test } from '../support/fixtures.ts';
+import { giveBandLook } from '../support/give-band.ts';
 import {
   DONATE_SENTENCE,
   everySectionBlocks,
@@ -442,6 +443,43 @@ test.describe('the page in each state of the featured season', { tag: HOME_TAG }
       }
       if (view.first !== undefined) {
         expect(after[0] ?? '').toContain(view.first);
+      }
+    });
+  }
+
+  // The design pass of 2026-12-09: the give band's sentence is body text, one step below the heading
+  // size, so that it does not read as a heading; the band stands out by its panel, here as on Get involved
+  // (pages.spec.ts). On a wide screen the sentence and the actions share one row.
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`draws the donate band's sentence at the body size on a panel of its own, at ${String(size.width)}`, async ({
+      page,
+    }) => {
+      await setState('registration_open');
+      await page.setViewportSize(size);
+      await page.goto(HOME);
+      const band = page.locator('main section', { has: page.locator('[data-donate-panel]') });
+      await expect(band).toHaveCount(1);
+      await expect(band).toContainText(DONATE_SENTENCE);
+
+      const look = await giveBandLook(band);
+      expect(look.tag).toBe('p');
+      expect(look.sentenceSize).toBe(look.bodySize);
+      expect(look.sentenceSize).toBeLessThan(look.headingSize);
+      expect(look.panelGround).not.toBe(look.pageGround);
+      await expect(band.getByRole('heading')).toHaveCount(0);
+
+      const sentence = await band.getByText(DONATE_SENTENCE, { exact: true }).boundingBox();
+      const donate = await band.getByRole('button', { name: 'Donate' }).boundingBox();
+      if (sentence === null || donate === null) throw new Error('The band is not drawn');
+      if (size.width >= 1024) {
+        // One row: the button beside the sentence, not under it.
+        expect(donate.y).toBeLessThan(sentence.y + sentence.height);
+        expect(donate.x).toBeGreaterThan(sentence.x + sentence.width);
+      } else {
+        expect(donate.y).toBeGreaterThanOrEqual(sentence.y + sentence.height);
       }
     });
   }

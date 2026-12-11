@@ -6,6 +6,11 @@
  * in the secondary style (05 §2: donate uses the secondary style, apply the primary). Without a button id
  * the band shows the link alone, which leads to the other ways (05 §5, "When content is missing").
  *
+ * The sentence is body text, one step below the heading size it had, so that it does not read as a heading
+ * of the section; the band stands out by its panel instead: the second ground, the card's corners and an
+ * inner space, inside the column of the site. From the large width the sentence and the actions stand in
+ * one row, the actions at the panel's end, so a short sentence does not leave the panel's width empty.
+ *
  * A band with neither the donate action nor a link shows its sentence alone; a band with a blank sentence
  * is not drawn. A text with a variable that has no value in `values` is missing (docs/slices/P1-01.md,
  * decision 13): the band is not drawn without its sentence, and the link is left out without its label.
@@ -43,32 +48,37 @@ const donate =
 ---
 
 {sentence !== '' && (
-  <section id={block.key} class:list={[classes, 'flex flex-col gap-6']}>
-    <p lang={fallbackLang(block.sentence, locale)} class="max-w-measure text-heading text-ink">
-      {sentence}
-    </p>
-    {(donate !== undefined || link !== undefined) && (
-      <div class="flex flex-wrap items-center gap-4">
-        {donate !== undefined && (
-          <form method="post" action={donate.action} target="_top" class="contents">
-            {donate.fields.map(({ name, value }) => (
-              <input type="hidden" name={name} value={value} />
-            ))}
-            <Button variant="secondary" type="submit" class="cursor-pointer">
-              {t('shell.donate')}
-            </Button>
-          </form>
-        )}
-        {link !== undefined && (
-          <a
-            href={link.href}
-            lang={fallbackLang(block.link?.label, locale)}
-            class="rw-btn rw-btn--plain rounded-full"
-          >
-            {link.label}
-          </a>
-        )}
-      </div>
-    )}
+  <section id={block.key} class:list={[classes, 'flex flex-col']}>
+    <div
+      class="flex flex-col gap-6 rounded-card bg-ground-2 p-6 sm:p-10 lg:flex-row lg:items-center lg:justify-between lg:gap-10"
+      data-donate-panel
+    >
+      <p lang={fallbackLang(block.sentence, locale)} class="max-w-measure text-body text-ink">
+        {sentence}
+      </p>
+      {(donate !== undefined || link !== undefined) && (
+        <div class="flex flex-wrap items-center gap-4">
+          {donate !== undefined && (
+            <form method="post" action={donate.action} target="_top" class="contents">
+              {donate.fields.map(({ name, value }) => (
+                <input type="hidden" name={name} value={value} />
+              ))}
+              <Button variant="secondary" type="submit" class="cursor-pointer">
+                {t('shell.donate')}
+              </Button>
+            </form>
+          )}
+          {link !== undefined && (
+            <a
+              href={link.href}
+              lang={fallbackLang(block.link?.label, locale)}
+              class="rw-btn rw-btn--plain rounded-full"
+            >
+              {link.label}
+            </a>
+          )}
+        </div>
+      )}
+    </div>
   </section>
 )}

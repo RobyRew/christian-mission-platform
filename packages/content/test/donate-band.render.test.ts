@@ -69,3 +69,28 @@ describe('the give band without a button id', () => {
     expect(markup).toContain(translator('en')('shell.donate'));
   });
 });
+
+/**
+ * The design pass of 2026-12-09: the band's sentence is body text, one step below the heading size it had,
+ * so that it does not read as a heading; the band stands out by its panel. The browser tests measure it on
+ * the home page and on Get involved (tests/e2e/specs/home.spec.ts, pages.spec.ts).
+ */
+describe('the give band sentence', () => {
+  it('is a paragraph at the body size inside the band panel, with no heading', async () => {
+    const markup = await drawn({ donateButtonId: BUTTON });
+
+    const panel = /<div\b[^>]*\bdata-donate-panel\b[^>]*>/.exec(markup)?.[0] ?? '';
+    expect(panel).toMatch(/\bclass="[^"]*\bbg-ground-2\b/);
+    expect(panel).toMatch(/\bclass="[^"]*\brounded-card\b/);
+    const sentence = /<p\b[^>]*>\s*Every gift buys paint for a schoolyard\.\s*<\/p>/.exec(
+      markup,
+    )?.[0];
+    expect(sentence).toBeDefined();
+    const classes = /\bclass="([^"]*)"/.exec(sentence ?? '')?.[1]?.split(/\s+/) ?? [];
+    expect(classes).toContain('text-body');
+    expect(classes).not.toContain('text-heading');
+    expect(classes).not.toContain('text-title');
+    expect(markup.indexOf('data-donate-panel')).toBeLessThan(markup.indexOf(sentence ?? '<none>'));
+    expect(markup).not.toMatch(/<h[1-6]\b/);
+  });
+});

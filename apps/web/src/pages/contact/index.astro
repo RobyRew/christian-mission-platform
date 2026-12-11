@@ -4,6 +4,11 @@
  * introduction and the people grid of P1-04, with portraits and monograms), then the contact form, then a
  * section with a secondary button to the form that proposes a location.
  *
+ * The introduction is a hero without a picture as the first block: its headline is the page's `h1` and its
+ * sentence the lead 16 px under it, as /contact/location draws its heading and sentence (`pageHeading` then
+ * gives no heading of the page's own). A page whose first block is not a hero has the page's name as its
+ * `h1`, and its first block a section below it.
+ *
  * The page answers `GET` and `POST`. A post runs the guards of decision 8 (`handleContactPost`) before
  * anything else is read, and its answer is this page drawn again, with the faults or with the thanks view,
  * never a redirect: the status is the form state's, and a refusal of the limit sends `Retry-After`. Every
