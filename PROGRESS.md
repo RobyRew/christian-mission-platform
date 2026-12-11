@@ -1003,6 +1003,12 @@ Gates 3 and 9 of `08-phases.md` do not apply to part 1 (no route and no list vie
   digests. From outside, `/auth/sign-in?returnTo=/%09/evil.example` set the return cookie to
   `/%09/evil.example` before the move and to `/` after it, as did a backslash and a newline; `/admin/seasons`
   was kept; `app`'s `/healthz` and the home page 200
+- 2026-12-11 · all five images moved by digest to `c547006` (P1-02 part 2): `migrate` 0 applied (25
+  before), `ops verify` six `ok`, the running `app`, `web` and `worker` on the commit's digests. From
+  outside: `/admin/roles` and `/account/second-factor` 303 to the sign-in, `/auth/failed` 200, every answer
+  with `Cache-Control: no-store`; `/auth/step-up` with a `returnTo` of another host 303 to itself without
+  it, and with `/admin/roles` 302 to the provider asking `prompt=login consent`, `max_age=0` and
+  `acr_values=urn:logto:acr:mfa`
 - Waiting: the switch of the public host; the identity provider's dry run; the deploy as an application of
   the platform-as-a-service
 

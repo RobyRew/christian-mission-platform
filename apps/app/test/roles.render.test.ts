@@ -74,7 +74,7 @@ const standIn = vi.hoisted(() => {
     people: { id: string; given_name: string; family_name: string; account_sub: string | null }[];
   } = { person: null, scope: undefined, people: [] };
   const client = {
-    query: (text: unknown): Promise<{ rows: unknown[]; rowCount: number }> => {
+    query: (text: unknown, values?: unknown[]): Promise<{ rows: unknown[]; rowCount: number }> => {
       const statement = typeof text === 'string' ? text : '';
       if (statement.includes('person_of_account')) {
         return Promise.resolve({ rows: [{ id: state.person }], rowCount: 1 });
@@ -83,7 +83,10 @@ const standIn = vi.hoisted(() => {
         return Promise.resolve({ rows: [state.scope], rowCount: 1 });
       }
       if (/\bfrom person p where p\.id = any\b/.test(statement)) {
-        return Promise.resolve({ rows: state.people, rowCount: state.people.length });
+        // As the database does: only the people whose ids the read names.
+        const asked = Array.isArray(values?.[0]) ? (values[0] as unknown[]) : [];
+        const rows = state.people.filter((row) => asked.includes(row.id));
+        return Promise.resolve({ rows, rowCount: rows.length });
       }
       return Promise.resolve({ rows: [], rowCount: 0 });
     },
@@ -1363,5 +1366,39 @@ describe('test 39: the lookup by email', () => {
       }
     }
     expect(carriesEmail(lines.join(''))).toBe(false);
+  });
+});
+
+// The mutation check of part 2 found these rules held by no test: a season's screen takes no assignment of
+// another season (ruling 25), and the grant form names the zone its last day is read in (ruling 19).
+describe('the rules the mutation check of part 2 found untested', () => {
+  test("a post on a season's screen naming an assignment of another season is 404 and changes nothing (ruling 25)", async () => {
+    const actor = granter(35);
+    const seasonB = '5ca1e001-0000-4000-8000-0000000000b2';
+    standIn.state.scope = { scope_type: 'season', season_id: seasonB, region_id: null };
+    for (const body of [endBody(), revokeBody()]) {
+      expect((await draw({ actor, season: SEASON_A.id, body })).status).toBe(404);
+    }
+    expect(vi.mocked(changeAssignmentEnd)).not.toHaveBeenCalled();
+    expect(vi.mocked(revokeAssignment)).not.toHaveBeenCalled();
+    // The same post naming an assignment of season A passes the screen's check of the scope.
+    standIn.state.scope = { scope_type: 'season', season_id: SEASON_A.id, region_id: null };
+    const revoked = await draw({ actor, season: SEASON_A.id, body: revokeBody() });
+    expect(revoked.seeOther).toBe(
+      `/admin/seasons/${SEASON_A.id}/roles?done=revoke&id=${ASSIGNMENT}`,
+    );
+    expect(vi.mocked(revokeAssignment)).toHaveBeenCalledTimes(1);
+  });
+
+  test("the grant form names beside its last day the season's zone, and on the organisation's screen UTC (ruling 19)", async () => {
+    const actor = granter(36);
+    const hint = (markup: string): string =>
+      textOf(/<p\b[^>]*id="grant-end-hint"[^>]*>([\s\S]*?)<\/p>/.exec(markup)?.[1] ?? '');
+    const season = await draw({ actor, season: SEASON_A.id });
+    expect(season.status).toBe(200);
+    expect(hint(season.body)).toBe(t('roles.field.endHint', { zone: 'Europe/Madrid' }));
+    const organisation = await draw({ actor });
+    expect(organisation.status).toBe(200);
+    expect(hint(organisation.body)).toBe(t('roles.field.endHint', { zone: 'UTC' }));
   });
 });
