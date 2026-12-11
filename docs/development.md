@@ -911,7 +911,7 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   the sign-out form; `/admin` (`GET`, `system.manage` on the organisation) is the start of the
   administration, with the handle. Both are drawn in `app`'s frame (see
   [The frame of app](#the-frame-of-app)), which names the account by its handle and holds the sign-out.
-- **The session is the session helper's** (`@robyrew/astro-logto` at its tag v0.3.1, decision 18), made
+- **The session is the session helper's** (`@robyrew/astro-logto` at its tag v0.4.1, decision 18), made
   once per process in `src/session.ts` (`createAuth`). Its cookie is `__Host-sid` on an https origin
   (host-only, `Secure`, `Path=/`) and `sid` on http, `HttpOnly` and `SameSite=Lax` both, for 14 days; a new
   id is given at the sign-in and again after the callback, and a session is revalidated with the provider

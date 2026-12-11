@@ -164,6 +164,14 @@ Both:
 - 2026-12-05 · design system: its contrast check · exit 0; `6f6754b` tagged `v0.5.0` (the version and the
   changelog date, the source of the second release candidate); its configuration package `57d0247` tagged
   `v0.5.0`, tracking it
+- 2026-12-08 · session helper `3495d6e`, tagged `v0.4.0` with the owner's word: a fresh sign-in
+  (`prompt=login`, `max_age=0`), `acr_values`, and `authenticatedAt`, `acr` and `amr` on the session, for
+  the step-up of P1-02 part 2 · its CI on the tag · success
+- 2026-12-11 · session helper `1f22f17`, tagged `v0.4.1` with the owner's word: `sanitizeReturnTo` also
+  replaces with `/` a `returnTo` holding a backslash or a control character (U+0000–U+001F, U+007F). P1-02's
+  access review found `/auth/sign-in?returnTo=/%09/evil.example` leading to `evil.example` after a sign-in.
+  Its two new tests failed on `v0.4.0` · typecheck, 81 tests and the build · exit 0 each; its CI on `main`
+  and on the tag · success. `apps/app` and `tests/e2e` take `v0.4.1` from the commit that adds this line
 
 ### P0-05 Identity
 

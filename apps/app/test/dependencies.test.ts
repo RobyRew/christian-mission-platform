@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 
 // docs/slices/P0-02c.md, part 2, acceptance test 45 (decision 30): the session helper is pinned by its git
-// tag v0.3.1 for `apps/app` and `tests/e2e`, in their manifests and in the root lockfile, and no local
+// tag v0.4.1 for `apps/app` and `tests/e2e`, in their manifests and in the root lockfile, and no local
 // package file is ever named for it.
 
 const HELPER = '@robyrew/astro-logto';
-const PINNED = 'github:RobyRew/astro-logto#v0.3.1';
+const PINNED = 'github:RobyRew/astro-logto#v0.4.1';
 /** How npm writes a package installed from the helper's repository: the commit the tag named. */
 const RESOLVED = /^git\+ssh:\/\/git@github\.com\/RobyRew\/astro-logto\.git#[0-9a-f]{40}$/;
 
@@ -43,7 +43,7 @@ function rangesOfHelper(entry: LockedPackage): string[] {
 }
 
 describe('45. the session helper in the root lockfile', () => {
-  test('45. is asked for by apps/app and tests/e2e at the git tag v0.3.1, in their manifests and in the lockfile', () => {
+  test('45. is asked for by apps/app and tests/e2e at the git tag v0.4.1, in their manifests and in the lockfile', () => {
     const app = JSON.parse(readText('../package.json')) as LockedPackage;
     const e2e = JSON.parse(readText('../../../tests/e2e/package.json')) as LockedPackage;
     expect(app.dependencies?.[HELPER]).toBe(PINNED);
@@ -53,14 +53,14 @@ describe('45. the session helper in the root lockfile', () => {
     expect(LOCKFILE.packages['tests/e2e']?.devDependencies?.[HELPER]).toBe(PINNED);
   });
 
-  test('45. is installed, wherever npm placed it, as version 0.3.1 from the helper repository', () => {
+  test('45. is installed, wherever npm placed it, as version 0.4.1 from the helper repository', () => {
     const installed = Object.entries(LOCKFILE.packages).filter(([path]) =>
       path.endsWith(`node_modules/${HELPER}`),
     );
     expect(installed.length).toBeGreaterThan(0);
     for (const [path, entry] of installed) {
       expect(entry.link, path).toBeUndefined();
-      expect(entry.version, path).toBe('0.3.1');
+      expect(entry.version, path).toBe('0.4.1');
       expect(entry.resolved ?? '', path).toMatch(RESOLVED);
     }
     // Each workspace that asks for it finds an installed copy: its own, or the one at the root.

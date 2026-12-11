@@ -98,7 +98,7 @@ docs/           this plan, later the living documentation
   setting of the sign-in experience), applied by the provisioning script. *(D-05; note in 09-decisions.md)*
 - Passkeys are bound to the provider's domain. Real users are created only on the final domain; staging runs
   with invented accounts.
-- Sessions use the owner's Logto helper package with its PostgreSQL session store (released at v0.3.1, D-50).
+- Sessions use the owner's Logto helper package with its PostgreSQL session store (released at v0.3.1, D-50; the platform takes v0.4.1 since 2026-12-11).
 - A person record exists for every human; an account is linked to it by the provider's user id. An imported
   person without an account is linked when someone signs in with the same verified email.
 
