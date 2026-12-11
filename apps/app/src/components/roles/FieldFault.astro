@@ -1,0 +1,24 @@
+---
+/**
+ * The fault beside a field of the roles screen (docs/slices/P1-02.md, part 2, ruling 20), tied to its
+ * control by `aria-describedby` through its id.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { type FaultCode, faultText } from './words.ts';
+
+interface Props {
+  id: string;
+  code: FaultCode | undefined;
+  locale: Locale;
+}
+
+const { id, code, locale } = Astro.props;
+const t = translator(locale);
+---
+
+{code !== undefined && (
+  <p id={id} class="se-fault">
+    {faultText(t, code)}
+  </p>
+)}

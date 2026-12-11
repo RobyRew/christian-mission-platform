@@ -471,7 +471,16 @@ describe('what a session holds (acceptance 30)', () => {
     expect(session.verifiedEmail).toBe('ana@example.org');
     expect(session.signedInAt).toBeGreaterThanOrEqual(before);
     expect(session.signedInAt).toBeLessThanOrEqual(after);
-    const allowed = new Set(['sub', 'signedInAt', 'handle', 'verifiedEmail']);
+    // docs/slices/P1-02.md, part 2, ruling 14: the time, the class and the methods of the authentication.
+    const allowed = new Set([
+      'sub',
+      'signedInAt',
+      'handle',
+      'verifiedEmail',
+      'authenticatedAt',
+      'acr',
+      'amr',
+    ]);
     expect(Object.keys(session).filter((key) => !allowed.has(key))).toEqual([]);
     const text = JSON.stringify(session);
     expect(text).not.toContain('Ana Invented Name');
@@ -584,7 +593,7 @@ describe('the logger app gives the helper (acceptance 31)', () => {
     );
 
     expect(outcome.status).toBe(302);
-    expect(outcome.headers.get('location')).toBe('/?auth_error=1');
+    expect(outcome.headers.get('location')).toBe('/auth/failed?auth_error=1');
     expect(rows.size).toBe(0);
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) {
@@ -628,7 +637,7 @@ describe('the logger app gives the helper (acceptance 31)', () => {
       jar.context(`${HTTP_ORIGIN}${IDENTITY_PATHS.callback}?code=not-issued&state=not-issued`),
     );
 
-    expect(outcome.headers.get('location')).toBe('/?auth_error=1');
+    expect(outcome.headers.get('location')).toBe('/auth/failed?auth_error=1');
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) {
       expect(line).not.toContain('State mismatched');

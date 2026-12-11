@@ -1163,6 +1163,144 @@ export const en = {
   'content.history.currentNumber': 'Revision {number} (current)',
   'content.history.preview': 'Preview',
   'content.button.restore': 'Restore',
+
+  // P1-02 part 2: activation (docs/slices/P1-02.md, rulings 13, 16 and 26): the second-factor page, and
+  // `/auth/failed`, the page a sign-in or a step-up that did not complete lands on. A role is named by
+  // `roles.role.<key>`. `account.secondFactor.failed.signIn` is drawn as a button.
+  'account.secondFactor.title': 'Second sign-in step',
+  'account.secondFactor.back': 'Back to your account',
+  'account.secondFactor.why.title': 'Why it is asked',
+  'account.secondFactor.why.text':
+    'A staff role opens personal details of applicants and missionaries. To use one, you sign in with a second step besides your password: a code from an authenticator app, or a passkey.',
+  'account.secondFactor.why.how':
+    'Signing in again asks you for that step. If your account has none yet, the sign-in page lets you add one first, and then brings you back here.',
+  'account.secondFactor.action': 'Sign in again',
+  'account.secondFactor.actionHint':
+    'Your roles that wait for it become active when you come back.',
+  'account.secondFactor.done': 'You signed in with a second step.',
+  'account.secondFactor.enrolled': 'Your account has a second sign-in step.',
+  'account.secondFactor.activated.title': 'Roles now active',
+  'account.secondFactor.activated.text':
+    'These roles were waiting for a second sign-in step. They are active now:',
+  'account.secondFactor.waiting.title': 'Roles waiting',
+  'account.secondFactor.waiting.text': 'These roles wait until you sign in with a second step:',
+  'account.secondFactor.none': 'No role of yours is waiting for a second sign-in step.',
+  'account.secondFactor.unknown':
+    'The sign-in service could not be asked whether your account has a second step. Try again in a few minutes.',
+  'account.secondFactor.item': '{role}, {scope}',
+  'account.secondFactor.scope.org': 'for the organisation',
+  'account.secondFactor.scope.season': 'for the season {name}',
+  'account.secondFactor.scope.region': 'for the region {name}',
+  'account.secondFactor.failed.title': 'The sign-in did not finish',
+  'account.secondFactor.failed.text': 'The sign-in ended before you were signed in.',
+  'account.secondFactor.failed.staff':
+    'Staff roles need a second sign-in step besides your password. If the sign-in asked you for one, sign in again and complete that step.',
+  'account.secondFactor.failed.signIn': 'Sign in again',
+  'account.secondFactor.failed.link': 'About the second sign-in step',
+
+  // P1-02 part 2: the roles screen (docs/slices/P1-02.md, rulings 15 and 17 to 22): the organisation's
+  // screen and a season's, the grant form, the list of assignments, the step-up's sentence, and one
+  // sentence for each refusal and each fault. No text names the email a granter typed. A key under
+  // `roles.button.` is drawn as a button and keeps to 18 characters (ruling 22).
+  'roles.title': 'Roles',
+  'roles.intro':
+    'Who holds which role in the organisation, its regions and its seasons. Roles of a season are changed on that season’s roles screen.',
+  'roles.seasonTitle': 'Roles: {season}',
+  'roles.seasonIntro': 'Who holds which role in this season.',
+  'roles.seasonMissing': 'Season not found',
+  'roles.seasonMissingText': 'There is no season at this address.',
+  'roles.back.season': 'Back to the season',
+  'roles.grant.title': 'Grant a role',
+  'roles.grant.intro':
+    'The person must have signed in here once. A staff role waits until their account has a second sign-in step; they are told by email.',
+  'roles.grant.none': 'There is no role you can grant here.',
+  'roles.stepUp.text':
+    'To grant, change or revoke a role, confirm it is you with your second sign-in step. The confirmation lasts 15 minutes.',
+  'roles.stepUp.link': 'Confirm it is you',
+  'roles.field.email': 'Email',
+  'roles.field.emailHint': 'The address the person signs in with. It is not kept by this screen.',
+  'roles.field.role': 'Role',
+  'roles.field.chooseRole': 'Choose a role',
+  'roles.field.scope': 'Where',
+  'roles.field.scopeHint': 'The place the role is held in.',
+  'roles.field.end': 'Last day (optional)',
+  'roles.field.endHint': 'The role ends when this day is over ({zone}). Leave it empty for no end.',
+  'roles.field.endChangeHint':
+    'The role ends when this day is over ({zone}). Empty it to take the end away.',
+  'roles.field.reason': 'Reason (optional)',
+  'roles.field.reasonHint': 'One line, kept with the role and shown in its history.',
+  'roles.button.grant': 'Grant role',
+  'roles.button.end': 'Save last day',
+  'roles.button.revoke': 'Revoke role',
+  'roles.revoke.hint': 'Revoking ends the role now. It stays in the history.',
+  'roles.list.title': 'Current roles',
+  'roles.list.allTitle': 'All roles, with history',
+  'roles.list.showAll': 'Show the history',
+  'roles.list.showStanding': 'Show current roles only',
+  'roles.list.empty': 'Nobody holds a role here.',
+  'roles.list.since': 'Since',
+  'roles.list.end': 'End',
+  'roles.list.noEnd': 'No end',
+  'roles.list.lastDay': 'After {day} ({zone})',
+  'roles.list.endsAt': '{time} ({zone})',
+  'roles.list.grantedBy': 'Granted by',
+  'roles.list.reason': 'Reason',
+  'roles.list.revoked': 'Revoked',
+  'roles.list.revokedBy': 'By {name}, {time} ({zone})',
+  'roles.list.toSeason': 'Change it on the roles screen of {season}',
+  'roles.list.toSeasonUnnamed': 'Change it on the roles screen of its season',
+  'roles.state.active': 'Active',
+  'roles.state.waiting': 'Waiting for a second sign-in step',
+  'roles.state.revoked': 'Revoked',
+  'roles.state.ended': 'Ended',
+  'roles.person.unknown': 'Someone you cannot see',
+  'roles.person.system': 'The platform',
+  'roles.scope.org': 'Whole organisation',
+  'roles.scope.season': 'Season: {name}',
+  'roles.scope.region': 'Region: {name}',
+  'roles.scope.unknown': 'A place you cannot see',
+  'roles.role.system_admin': 'System Admin',
+  'roles.role.director': 'Director',
+  'roles.role.coordinator': 'Coordinator',
+  'roles.role.treasurer': 'Treasurer',
+  'roles.role.regional_coordinator': 'Regional Coordinator',
+  'roles.role.editor': 'Editor',
+  'roles.role.team_leader': 'Team Leader',
+  'roles.role.assistant_leader': 'Assistant Leader',
+  'roles.role.missionary': 'Missionary',
+  'roles.role.alumni': 'Alumni',
+  'roles.role.applicant': 'Applicant',
+  'roles.done.grant': 'The role was granted and is active.',
+  'roles.done.grantWaiting':
+    'The role was granted. It waits until the person adds a second sign-in step, and they have been sent an email about it.',
+  'roles.done.grantUnsent':
+    'The role was granted. It waits until the person adds a second sign-in step, but the email about it could not be sent: tell them yourself.',
+  'roles.done.end': 'The end of the role was saved.',
+  'roles.done.revoke': 'The role was revoked. It stays in the history.',
+  'roles.refused.invalid': 'Nothing was changed. Check the fields below.',
+  'roles.refused.form': 'The form could not be read. Nothing was changed. Please try again.',
+  'roles.refused.notFound': 'This role is not on this screen. Nothing was changed.',
+  'roles.refused.alreadyHeld':
+    'This person already holds this role here, or it waits for them. To make it last longer, change its end.',
+  'roles.refused.lastSystemAdmin':
+    'At least one System Admin without an end must remain. Nothing was changed.',
+  'roles.refused.ended':
+    'This role has ended or was revoked, and does not change. To give it again, grant it as a new role.',
+  'roles.refused.self': 'Nobody grants, changes or revokes a role of their own.',
+  'roles.refused.automatic': 'This role follows from something else and is never granted by hand.',
+  'roles.refused.notInTable': 'Your roles do not let you grant, change or revoke this role here.',
+  'roles.refused.scopeNotStored': 'Roles cannot be granted in this kind of place yet.',
+  'roles.refused.secondFactor':
+    'This needs a session with a second sign-in step. Sign in again with it, then try again.',
+  'roles.fault.email': 'Type an email address.',
+  'roles.fault.notFound': 'No single account uses this email. Check the address with the person.',
+  'roles.fault.personUnknown':
+    'This account has never signed in here. Ask the person to sign in once, then grant the role.',
+  'roles.fault.role': 'Choose one of the roles listed.',
+  'roles.fault.scope': 'Choose a place this role can be held in.',
+  'roles.fault.day': 'Write the day as a date.',
+  'roles.fault.end': 'Choose a day that is not over yet.',
+  'roles.fault.reason': 'Keep the reason to one line of at most 500 characters.',
 } as const;
 
 export type MessageKey = keyof typeof en;

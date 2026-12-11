@@ -9,8 +9,10 @@
  * body before it compares its size when no length is declared.
  *
  * `User.Deleted` and a suspension drop every session of the account; those two and `User.Data.Updated`
- * forget the account's second-factor answer. The receiver opens no context: it touches `app_session` (C1)
- * and the process's answers only.
+ * forget the account's second-factor answer. The receiver itself opens no context: it touches
+ * `app_session` (C1) and the process's answers. On `User.Data.Updated` it then calls `activate`, when it is
+ * given, with the account and the email the event carries, which opens the context `idp-webhook`
+ * (docs/slices/P1-02.md, part 2, rulings 16 and 26).
  *
  * When the deployment lists its accounts (decision 32; the lead's ruling 9 after the review), an event
  * about an account it does not list is dropped before any of the helper's checks, a stale or badly signed
@@ -22,6 +24,7 @@
 import type { Logger } from '@platform/core/log';
 import {
   createLogtoWebhookHandler,
+  type LogtoUserEntity,
   type LogtoWebhookEvent,
   webhookUserId,
 } from '@robyrew/astro-logto/webhook';
@@ -39,6 +42,14 @@ export interface ReceiverOptions {
   /** The second-factor answers of the process. */
   factors: { forget(sub: string): void };
   logger: Logger;
+  /**
+   * On `User.Data.Updated`, after the account's kept answer is forgotten: activates the staff roles its
+   * person waits for, when the provider's factor list holds a factor, and queues `role.active` to `email`,
+   * the event's primary email, undefined when it carries none (docs/slices/P1-02.md, part 2, rulings 16
+   * and 26; `eventActivation` of src/activation.ts). A rejection makes the helper answer 500, and the
+   * provider sends the event again.
+   */
+  activate?: (sub: string, email: string | undefined) => Promise<void>;
   /** Whether the deployment admits an account (decision 32). */
   admits?: (sub: string) => boolean;
   /**
@@ -106,6 +117,12 @@ function accountOf(body: Uint8Array): string | null {
   return webhookUserId(parsed as LogtoWebhookEvent);
 }
 
+/** The event's primary email, or undefined when it carries none as a text. */
+function emailOf(user: LogtoUserEntity): string | undefined {
+  const email = user.primaryEmail;
+  return typeof email === 'string' && email.trim() !== '' ? email.trim() : undefined;
+}
+
 /** The declared length of a body, or undefined when none is declared in form. */
 function declaredLength(request: Request): number | undefined {
   const value = request.headers.get('content-length');
@@ -121,8 +138,9 @@ export function idpReceiver(options: ReceiverOptions): (request: Request) => Pro
   const handler = createLogtoWebhookHandler({
     signingKey,
     revokeUser: (id) => auth.revokeUser(id),
-    onUserDataUpdated: (user) => {
+    onUserDataUpdated: async (user) => {
       factors.forget(user.id);
+      await options.activate?.(user.id, emailOf(user));
     },
     onUserDeleted: (id) => {
       factors.forget(id);

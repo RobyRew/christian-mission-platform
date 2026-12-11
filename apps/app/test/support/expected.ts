@@ -66,9 +66,12 @@ export function expectedOutcome(
   const held = guard.holds ?? [];
   const access = expectedAccess(who, guard.permission, aimed);
   if (access.allowed) {
-    return access.conditions.every((condition) => held.includes(condition))
-      ? { pass: true }
-      : { status: 403, error: 'forbidden' };
+    if (!access.conditions.every((condition) => held.includes(condition))) {
+      return { status: 403, error: 'forbidden' };
+    }
+    // The matrix's sessions come from no step-up: a route that asks for a recent sign-in with a second
+    // factor (docs/slices/P1-02.md, part 2, ruling 15) refuses every persona the permission lets through.
+    return guard.recent === true ? { status: 403, error: 'recent-sign-in' } : { pass: true };
   }
   // A staff persona without a second factor is told so exactly where the same persona with one would
   // pass. A way that stays closed with the factor, because the route does not hold its conditions, is a

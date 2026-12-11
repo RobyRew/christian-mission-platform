@@ -1,0 +1,150 @@
+---
+/**
+ * The grant form of the roles screen (docs/slices/P1-02.md, "The pieces", apps/app; part 2, rulings 17 to
+ * 19): the email the person signs in with, a role among those the actor may grant on this screen, the
+ * place among those the roles allow (the organisation and its regions, or the screen's season), an
+ * optional last day with its time zone named beside it, and an optional reason. Its button is the screen's
+ * one primary. A refused post draws the form again with its values and each fault beside its field.
+ */
+import type { Scope } from '@platform/core/access/scopes';
+import { type Locale, translator } from '@platform/i18n';
+
+import type { Values } from '../staff/form.ts';
+
+import { REASON_MAX } from './actions.ts';
+import FieldFault from './FieldFault.astro';
+import { type GrantChoice, scopeValue } from './load.ts';
+import type { Faults } from './refusal.ts';
+import { placeName, type Places, roleName } from './words.ts';
+
+interface Props {
+  action: string;
+  choices: readonly GrantChoice[];
+  places: Places;
+  /** The time zone a last day is read in on this screen. */
+  zone: string;
+  values: Values;
+  faults: Faults;
+  locale: Locale;
+}
+
+const { action, choices, places, zone, values, faults, locale } = Astro.props;
+const t = translator(locale);
+
+// The places of every role, once each, in the order the first role that has them gives.
+const scopes = new Map<string, Scope>();
+for (const choice of choices) {
+  for (const scope of choice.scopes) {
+    const value = scopeValue(scope);
+    if (!scopes.has(value)) scopes.set(value, scope);
+  }
+}
+const chosenScope = values['scope'] ?? scopes.keys().next().value ?? '';
+
+/** The attributes of a field: its fault's id in `aria-describedby`, and `aria-invalid`. */
+function described(name: string, hint?: string): Record<string, string | undefined> {
+  const fault = faults.has(name) ? `grant-${name}-fault` : undefined;
+  const ids = [hint, fault].filter((part) => part !== undefined).join(' ');
+  return {
+    'aria-describedby': ids === '' ? undefined : ids,
+    'aria-invalid': fault === undefined ? undefined : 'true',
+  };
+}
+---
+
+<form method="post" action={action} class="se-form" aria-labelledby="grant">
+  <input type="hidden" name="action" value="grant" />
+  <div class="se-field">
+    <label class="se-label" for="grant-email">
+      {t('roles.field.email')}
+    </label>
+    <input
+      id="grant-email"
+      name="email"
+      type="email"
+      value={values['email'] ?? ''}
+      required
+      maxlength={254}
+      autocomplete="off"
+      inputmode="email"
+      {...described('email', 'grant-email-hint')}
+    />
+    <p id="grant-email-hint" class="se-hint">
+      {t('roles.field.emailHint')}
+    </p>
+    <FieldFault id="grant-email-fault" code={faults.get('email')} locale={locale} />
+  </div>
+  <div class="se-grid">
+    <div class="se-field">
+      <label class="se-label" for="grant-role">
+        {t('roles.field.role')}
+      </label>
+      <select id="grant-role" name="role" required {...described('role')}>
+        <option value="" selected={(values['role'] ?? '') === ''}>
+          {t('roles.field.chooseRole')}
+        </option>
+        {choices.map((choice) => (
+          <option value={choice.role} selected={values['role'] === choice.role}>
+            {roleName(t, choice.role)}
+          </option>
+        ))}
+      </select>
+      <FieldFault id="grant-role-fault" code={faults.get('role')} locale={locale} />
+    </div>
+    <div class="se-field">
+      <label class="se-label" for="grant-scope">
+        {t('roles.field.scope')}
+      </label>
+      <select id="grant-scope" name="scope" required {...described('scope', 'grant-scope-hint')}>
+        {[...scopes].map(([value, scope]) => (
+          <option value={value} selected={value === chosenScope}>
+            {placeName(t, locale, places, scope)}
+          </option>
+        ))}
+      </select>
+      <p id="grant-scope-hint" class="se-hint">
+        {t('roles.field.scopeHint')}
+      </p>
+      <FieldFault id="grant-scope-fault" code={faults.get('scope')} locale={locale} />
+    </div>
+    <div class="se-field">
+      <label class="se-label" for="grant-end">
+        {t('roles.field.end')}
+      </label>
+      <input
+        id="grant-end"
+        name="end"
+        type="date"
+        value={values['end'] ?? ''}
+        {...described('end', 'grant-end-hint')}
+      />
+      <p id="grant-end-hint" class="se-hint">
+        {t('roles.field.endHint', { zone })}
+      </p>
+      <FieldFault id="grant-end-fault" code={faults.get('end')} locale={locale} />
+    </div>
+  </div>
+  <div class="se-field">
+    <label class="se-label" for="grant-reason">
+      {t('roles.field.reason')}
+    </label>
+    <input
+      id="grant-reason"
+      name="reason"
+      type="text"
+      value={values['reason'] ?? ''}
+      maxlength={REASON_MAX}
+      autocomplete="off"
+      {...described('reason', 'grant-reason-hint')}
+    />
+    <p id="grant-reason-hint" class="se-hint">
+      {t('roles.field.reasonHint')}
+    </p>
+    <FieldFault id="grant-reason-fault" code={faults.get('reason')} locale={locale} />
+  </div>
+  <div class="se-actions">
+    <button type="submit" class="se-button rw-btn--primary">
+      {t('roles.button.grant')}
+    </button>
+  </div>
+</form>

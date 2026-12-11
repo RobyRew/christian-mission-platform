@@ -3,7 +3,7 @@ import type { Request } from '@playwright/test';
 import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
 
 import { expect, test } from '../support/fixtures.ts';
-import { APP_ORIGIN, FAKE_IDP, IDP_ORIGIN, WEB_HOME_ORIGIN } from '../support/servers.ts';
+import { APP_ORIGIN, FAKE_IDP, IDP_ORIGIN } from '../support/servers.ts';
 
 test.describe('the stand-in identity provider', () => {
   test('serves its discovery document at the local address', async ({ page, blockedRequests }) => {
@@ -37,16 +37,19 @@ test.describe('the stand-in identity provider', () => {
     await expect(page.getByRole('link')).toHaveCount(FAKE_IDP.users.length);
 
     // `app`'s session helper did not issue this state and holds no sign-in for this browser: its callback
-    // sends the browser to `afterError` with `auth_error=1`, and `/` sends it on to the public site that
-    // `app` is started with, the fifth instance (docs/slices/P0-02c.md, part 2, decision 22). No page is
-    // committed at the callback, so the redirects are read from the request that reaches the public site.
-    const reachedPublicSite = page.waitForRequest(
-      (sent) => sent.isNavigationRequest() && new URL(sent.url()).origin === WEB_HOME_ORIGIN,
+    // sends the browser to `afterError` with `auth_error=1`, the page of a sign-in that did not complete
+    // (docs/slices/P1-02.md, part 2, ruling 13), where it stays. No page is committed at the callback, so
+    // the redirects are read from the request that reaches that page.
+    const reachedFailedPage = page.waitForRequest(
+      (sent) =>
+        sent.isNavigationRequest() &&
+        new URL(sent.url()).origin === APP_ORIGIN &&
+        new URL(sent.url()).pathname === '/auth/failed',
     );
     await page.getByRole('link', { name: /Ana Example/ }).click();
     const hops: URL[] = [];
     for (
-      let hop: Request | null = await reachedPublicSite;
+      let hop: Request | null = await reachedFailedPage;
       hop !== null;
       hop = hop.redirectedFrom()
     ) {
@@ -64,13 +67,13 @@ test.describe('the stand-in identity provider', () => {
     expect(landed?.href.startsWith(callback)).toBe(true);
     expect(landed?.searchParams.get('state')).toBe('state-under-test');
     expect(landed?.searchParams.get('code')).toBeTruthy();
-    // From the callback to `/` with the error mark, then to the public site's root.
+    // From the callback to the page of a sign-in that did not complete, with the error mark
+    // (docs/slices/P1-02.md, part 2, ruling 13), where the browser stays.
     expect(hops.slice(at + 1).map((hop) => hop.href)).toEqual([
-      `${APP_ORIGIN}/?auth_error=1`,
-      `${WEB_HOME_ORIGIN}/`,
+      `${APP_ORIGIN}/auth/failed?auth_error=1`,
     ]);
 
-    await page.waitForURL(`${WEB_HOME_ORIGIN}/`);
+    await page.waitForURL(`${APP_ORIGIN}/auth/failed?auth_error=1`);
     expect(blockedRequests).toEqual([]);
   });
 });

@@ -1,0 +1,287 @@
+/**
+ * The three posts of the roles screen (docs/slices/P1-02.md, part 2, rulings 17 to 20 and 25), each a form
+ * with an `action` field: `grant`, `end` with the assignment's `id`, and `revoke` with the assignment's
+ * `id`. Each acts through the functions of `packages/db/src/roles.ts` under the actor's context for
+ * `roles.assign`; whatever else it reads is read in a transaction under that context too (`asStaff`).
+ *
+ * A grant reads its fields first, then whether the actor may grant that role in that place on this
+ * screen, and only then takes a token of the lookup's limit and asks the provider for the account of the
+ * email typed. The email is kept to the lookup and the message of a waiting role: no address, log line or
+ * refusal carries it.
+ *
+ * `grantRole`, `changeAssignmentEnd` and `revokeAssignment` open their own transactions (a connection in a
+ * transaction is refused by them), so `role.waiting` is queued in a transaction of its own right after the
+ * grant's commit. A message that could not be queued is logged by its name and code and said on the
+ * screen; the grant stands.
+ */
+import { type Actor } from '@platform/core/access/authorize';
+import { normalId, type Scope } from '@platform/core/access/scopes';
+import type { Logger } from '@platform/core/log';
+import type { Queryable } from '@platform/db/context';
+import { changeAssignmentEnd, grantRole, revokeAssignment, RoleError } from '@platform/db/roles';
+import { isMailAddress } from '@platform/email/message';
+import type pg from 'pg';
+
+import { failureFields } from '../../database.ts';
+import type { FoundAccount } from '../../factors.ts';
+import type { AppSettings } from '../../settings.ts';
+import { asStaff } from '../../staff.ts';
+import { UnknownAction } from '../staff/form.ts';
+
+import { endMoment, parseDay } from './dates.ts';
+import {
+  type GrantChoice,
+  grantChoices,
+  mayChoose,
+  onScreen,
+  PERMISSION,
+  readPlaces,
+  zoneOf,
+} from './load.ts';
+import { LookupLimited, takeLookup } from './lookup.ts';
+import { queueWaiting } from './notice.ts';
+import type { Screen } from './paths.ts';
+import { NotOnScreen, type Posted, RoleFaults } from './refusal.ts';
+import type { DoneAction, FaultCode } from './words.ts';
+
+/** The most characters of a reason, as `role_assignment` checks it. */
+export const REASON_MAX = 500;
+
+/** What an action needs beside its form. */
+export interface ActionInput {
+  screen: Screen;
+  actor: Actor;
+  pool: pg.Pool;
+  settings: AppSettings;
+  log: Logger;
+  /** Finds the account of an email: `findAccountByEmail` with the reader's settings. */
+  findAccount: (email: string) => Promise<FoundAccount | null>;
+  /** The moment the fields are read at; the clock's when absent. The store decides at its own moment. */
+  now?: Date;
+  /** Takes a token of the lookup's limit for the actor; the process's bucket when absent. */
+  takeToken?: (person: string) => { allowed: boolean; retryAfterSeconds: number };
+}
+
+/** What a post that succeeded did, for its redirect: `?done=<action>` and the assignment's id. */
+export interface ActionDone {
+  done: DoneAction;
+  id: string;
+}
+
+function rowsOf<R>(result: unknown): R[] {
+  return (result as { rows: R[] }).rows;
+}
+
+/** The form a post came from, or `UnknownAction` (400) for a post that names none of the three. */
+export function postedOf(form: URLSearchParams): Posted {
+  const action = form.get('action');
+  if (action === 'grant') return { action };
+  if (action === 'end' || action === 'revoke') {
+    // An id is compared in the one spelling ids are written in; a text that is no id names nothing.
+    const text = form.get('id') ?? '';
+    return { action, id: normalId(text) ?? text };
+  }
+  throw new UnknownAction();
+}
+
+/** Whether a text holds a character of U+0000 to U+001F or U+007F. */
+function hasControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+/** The place a `scope` field names, as the grant form writes it (`scopeValue`), or `undefined`. */
+function scopeOfValue(text: string): Scope | undefined {
+  if (text === 'org') return { type: 'org' };
+  const colon = text.indexOf(':');
+  const kind = text.slice(0, colon);
+  const id = normalId(text.slice(colon + 1));
+  if (colon < 0 || id === undefined) return undefined;
+  if (kind === 'season' || kind === 'region') return { type: kind, id };
+  return undefined;
+}
+
+/**
+ * The end a field gives (ruling 19): `null` for an empty field, else the first moment of the day after the
+ * day typed, in `timeZone`. A text that is no day is the fault `day`; a day whose end is not after `now`
+ * the fault `end`.
+ */
+function endOf(
+  text: string,
+  timeZone: string,
+  now: Date,
+  faults: Map<string, FaultCode>,
+): Date | null {
+  const value = text.trim();
+  if (value === '') return null;
+  const day = parseDay(value);
+  if (day === undefined) {
+    faults.set('end', 'day');
+    return null;
+  }
+  const end = endMoment(day, timeZone);
+  if (!(end.getTime() > now.getTime())) faults.set('end', 'end');
+  return end;
+}
+
+/** The fields of a grant, read and checked against the actor's choices on this screen. */
+interface GrantFields {
+  email: string;
+  role: string;
+  scope: Scope;
+  endsAt: Date | null;
+  reason: string | null;
+}
+
+function readGrant(
+  form: URLSearchParams,
+  choices: readonly GrantChoice[],
+  zones: ReadonlyMap<string, string>,
+  now: Date,
+): GrantFields {
+  const faults = new Map<string, FaultCode>();
+  const typed = (form.get('email') ?? '').trim();
+  // Lower-cased as the outbox keeps an address; one with a letter outside ASCII is refused as it is.
+  const email = /^[\x20-\x7e]*$/.test(typed) ? typed.toLowerCase() : typed;
+  if (!isMailAddress(email)) faults.set('email', 'email');
+
+  const role = form.get('role') ?? '';
+  if (!choices.some((choice) => choice.role === role)) faults.set('role', 'role');
+  const scope = scopeOfValue(form.get('scope') ?? '');
+  const scopeTaken =
+    scope !== undefined &&
+    (faults.has('role')
+      ? choices.some((choice) => mayChoose([choice], choice.role, scope))
+      : mayChoose(choices, role, scope));
+  if (!scopeTaken) faults.set('scope', 'scope');
+
+  const endsAt = endOf(form.get('end') ?? '', zoneOf(scope ?? { type: 'org' }, zones), now, faults);
+
+  const given = (form.get('reason') ?? '').trim();
+  if (hasControlCharacter(given) || Array.from(given).length > REASON_MAX) {
+    faults.set('reason', 'reason');
+  }
+  if (faults.size > 0 || scope === undefined) throw new RoleFaults(faults);
+  return { email, role, scope, endsAt, reason: given === '' ? null : given };
+}
+
+/** The person an account is linked to, or `undefined` for an account that never signed in here. */
+async function personOfAccount(client: Queryable, sub: string): Promise<string | undefined> {
+  const [row] = rowsOf<{ id: string | null }>(
+    await client.query('select person_of_account($1)::text as id', [sub]),
+  );
+  return row?.id ?? undefined;
+}
+
+async function grant(form: URLSearchParams, input: ActionInput): Promise<ActionDone> {
+  const { pool, actor, screen } = input;
+  const now = input.now ?? new Date();
+  const places = await asStaff(pool, actor, PERMISSION, (client) => readPlaces(client, screen));
+  const choices = grantChoices(actor, screen, places.regions);
+  const fields = readGrant(form, choices, places.zones, now);
+
+  const taken = (input.takeToken ?? takeLookup)(actor.person);
+  if (!taken.allowed) throw new LookupLimited(taken.retryAfterSeconds);
+  const account = await input.findAccount(fields.email);
+  if (account === null) throw new RoleFaults(new Map([['email', 'notFound']]));
+  const person = await asStaff(pool, actor, PERMISSION, (client) =>
+    personOfAccount(client, account.sub),
+  );
+  if (person === undefined) throw new RoleError('person-unknown');
+
+  const granted = await grantRole(pool, actor, {
+    role: fields.role,
+    scope: fields.scope,
+    to: person,
+    endsAt: fields.endsAt,
+    reason: fields.reason,
+    secondFactor: account.secondFactor,
+  });
+  if (granted.active) return { done: 'grant', id: granted.id };
+  try {
+    await asStaff(pool, actor, PERMISSION, (client) =>
+      queueWaiting(client, {
+        person,
+        recipient: fields.email,
+        role: fields.role,
+        scope: fields.scope,
+        settings: input.settings,
+      }),
+    );
+    return { done: 'grantWaiting', id: granted.id };
+  } catch (error) {
+    // By the failure's name and code only (ruling 26, held by the lead's ruling 33): the assignment's id
+    // stays out of the line, as every failure of the activation and of its messages leaves its ids out.
+    input.log.error('role.waiting not queued', failureFields(error));
+    return { done: 'grantUnsent', id: granted.id };
+  }
+}
+
+/** The assignment a post names, when it lies on this screen; else `NotOnScreen` (404). */
+async function assignmentOnScreen(
+  input: ActionInput,
+  text: string,
+): Promise<{ id: string; zone: string }> {
+  const id = normalId(text);
+  if (id === undefined) throw new NotOnScreen();
+  const { pool, actor, screen } = input;
+  return asStaff(pool, actor, PERMISSION, async (client) => {
+    const [row] = rowsOf<{
+      scope_type: string;
+      season_id: string | null;
+      region_id: string | null;
+    }>(
+      await client.query(
+        `select a.scope_type, a.season_id::text as season_id, a.region_id::text as region_id
+           from role_assignment a where a.id = $1::uuid`,
+        [id],
+      ),
+    );
+    if (row === undefined) throw new NotOnScreen();
+    const scope: Scope | undefined =
+      row.scope_type === 'org'
+        ? { type: 'org' }
+        : row.scope_type === 'season' && row.season_id !== null
+          ? { type: 'season', id: row.season_id }
+          : row.scope_type === 'region' && row.region_id !== null
+            ? { type: 'region', id: row.region_id }
+            : undefined;
+    if (scope === undefined || !onScreen(scope, screen)) throw new NotOnScreen();
+    const places = await readPlaces(client, screen);
+    return { id, zone: zoneOf(scope, places.zones) };
+  });
+}
+
+async function end(form: URLSearchParams, id: string, input: ActionInput): Promise<ActionDone> {
+  const found = await assignmentOnScreen(input, id);
+  const faults = new Map<string, FaultCode>();
+  const endsAt = endOf(form.get('end') ?? '', found.zone, input.now ?? new Date(), faults);
+  if (faults.size > 0) throw new RoleFaults(faults);
+  await changeAssignmentEnd(input.pool, input.actor, { id: found.id, endsAt });
+  return { done: 'end', id: found.id };
+}
+
+async function revoke(id: string, input: ActionInput): Promise<ActionDone> {
+  const found = await assignmentOnScreen(input, id);
+  await revokeAssignment(input.pool, input.actor, { id: found.id });
+  return { done: 'revoke', id: found.id };
+}
+
+/** Runs the action of a post. Its refusals are thrown, for `refusalOf` to draw. */
+export async function act(
+  form: URLSearchParams,
+  posted: Posted,
+  input: ActionInput,
+): Promise<ActionDone> {
+  switch (posted.action) {
+    case 'grant':
+      return grant(form, input);
+    case 'end':
+      return end(form, posted.id, input);
+    case 'revoke':
+      return revoke(posted.id, input);
+  }
+}

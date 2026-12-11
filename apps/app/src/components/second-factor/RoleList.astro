@@ -1,0 +1,27 @@
+---
+/**
+ * A list of the person's staff roles on the second-factor page (docs/slices/P1-02.md, part 2, ruling 16):
+ * the ones that became active, or the ones that wait. Each is one line, the role and where it is held.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import type { OwnRole } from '../../activation.ts';
+
+import { roleLine } from './words.ts';
+
+interface Props {
+  roles: readonly OwnRole[];
+  locale: Locale;
+  /** The id of the heading the list belongs to. */
+  labelledBy: string;
+}
+
+const { roles, locale, labelledBy } = Astro.props;
+const t = translator(locale);
+---
+
+<ul class="sf-roles" aria-labelledby={labelledBy}>
+  {roles.map((role) => (
+    <li>{roleLine(t, role, locale)}</li>
+  ))}
+</ul>

@@ -1,0 +1,170 @@
+---
+/**
+ * The second-factor page (docs/slices/P1-02.md, decision 20; part 2, ruling 16), behind the session guard:
+ * a signed-in account, whether or not a person is linked to it. A person with a waiting staff role, or
+ * whose staff role a guard refused with `second-factor`, is sent here.
+ *
+ * It says why a second factor is asked and links to the step-up (ruling 13) with this page as the address
+ * to come back to. When the person holds staff roles that wait and the session has a second factor, it
+ * activates them under the person's own context (src/activation.ts) and lists the roles that became
+ * active; when the session has none, it lists the roles that wait. The session has one as the guard reads
+ * it (rulings 14 and 31): made by the step-up with the class `mfa` within the last fifteen minutes
+ * (`isRecentSignIn`), else by the provider's factor list, which then is asked whatever the class says
+ * (the lead's ruling 34 after the review of part 2).
+ *
+ * It says what it knows (ruling 35): `account.secondFactor.done` ("you signed in with a second step") only
+ * for a session the step-up's class counts for; `account.secondFactor.enrolled` ("your account has a
+ * second sign-in step") when the factor list answered that the account has a factor, which says nothing
+ * of how this session signed in. The factor list is asked only for a person whose roles wait. After the activation commits it queues
+ * `role.active` to the session's verified email, under the person's own context (ruling 26); without a
+ * verified email nothing is queued and that is logged. A message that cannot be queued is logged and
+ * leaves the page as it is: the roles are active. The factor list is asked only for a
+ * person whose roles wait, so a reader with nothing waiting costs no call to the provider.
+ *
+ * A provider that cannot be asked is answered 503 with a sentence to try again; any other failure is
+ * logged by its name and code and answered 500. No script.
+ */
+import { createLogger } from '@platform/core/log';
+import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+
+import { activateOwn, announceActive, type OwnRole, waitingRoles } from '../../activation.ts';
+import RoleList from '../../components/second-factor/RoleList.astro';
+import { ACCOUNT_PATH, stepUpAddress } from '../../components/second-factor/words.ts';
+import Failed from '../../components/staff/Failed.astro';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure } from '../../components/staff/refusal.ts';
+import App from '../../layouts/App.astro';
+import { isRecentSignIn } from '../../step-up.ts';
+import '../../components/staff/editor.css';
+import '../../components/second-factor/second-factor.css';
+
+export const prerender = false;
+
+const { session, person } = Astro.locals.access;
+// The guard passed with a session; a request without one never reaches this page.
+if (session === undefined) throw new Error('The second-factor page was reached without a session');
+const locale = resolveLocale({
+  parameter: Astro.url.searchParams.get('lang'),
+  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
+  acceptLanguage: Astro.request.headers.get('accept-language'),
+});
+const t = translator(locale);
+// What the page says of a person's roles is theirs alone: stored by no cache.
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+/**
+ * What the page found: roles activated now, roles that wait for a session with a second factor, nothing
+ * waiting, a provider that could not be asked, or a failure.
+ */
+type Found =
+  | { kind: 'activated'; roles: OwnRole[] }
+  | { kind: 'waiting'; roles: OwnRole[] }
+  | { kind: 'none' }
+  | { kind: 'unknown'; roles: OwnRole[] }
+  | { kind: 'failed' };
+
+let found: Found = { kind: 'none' };
+// Whether the step-up's class counts for this session now: the class `mfa`, authenticated within fifteen
+// minutes (ruling 31). An older step-up is read as any session, through the factor list.
+const stepped = isRecentSignIn(session, Date.now());
+// Whether the factor list, when it was asked, answered that the account has a second factor.
+let enrolled = false;
+if (person !== undefined) {
+  try {
+    const { pool, factors } = Astro.locals.services();
+    const waiting = await waitingRoles(pool, person);
+    if (waiting.length > 0) {
+      const answer = stepped ? true : await factors.hasSecondFactor(session);
+      if (answer === true) {
+        enrolled = !stepped;
+        const activated = await activateOwn(pool, person);
+        found = activated.length > 0 ? { kind: 'activated', roles: activated } : { kind: 'none' };
+        await announceActive({
+          pool,
+          person,
+          roles: activated,
+          recipient: session.verifiedEmail,
+          queuedBy: 'person',
+          settings: Astro.locals.settings,
+          logger: createLogger({ service: 'app' }).child({
+            requestId: Astro.locals.requestId,
+            page: 'account.secondFactor',
+          }),
+        });
+      } else if (answer === 'unknown') {
+        found = { kind: 'unknown', roles: waiting };
+      } else {
+        found = { kind: 'waiting', roles: waiting };
+      }
+    }
+  } catch (error) {
+    failure(error, 'second factor page failed', {
+      requestId: Astro.locals.requestId,
+      page: 'account.secondFactor',
+    });
+    found = { kind: 'failed' };
+  }
+}
+if (found.kind === 'failed') Astro.response.status = 500;
+if (found.kind === 'unknown') Astro.response.status = 503;
+
+const title = t('account.secondFactor.title');
+const stepUp = stepUpAddress(Astro.url);
+---
+
+<App title={title} locale={locale} handle={session.handle}>
+  {found.kind === 'failed' ? (
+    <Failed locale={locale} />
+  ) : (
+    <div class="se-page">
+      <ul class="se-links">
+        <li>
+          <a href={withQuery(ACCOUNT_PATH, Astro.url)}>{t('account.secondFactor.back')}</a>
+        </li>
+      </ul>
+      <h1>{title}</h1>
+
+      {found.kind === 'activated' && (
+        <div class="se-status" role="status">
+          <h2 id="activated">{t('account.secondFactor.activated.title')}</h2>
+          <p>{t('account.secondFactor.activated.text')}</p>
+          <RoleList roles={found.roles} locale={locale} labelledBy="activated" />
+        </div>
+      )}
+      {found.kind === 'unknown' && (
+        <div class="se-alert" role="status">
+          <p>{t('account.secondFactor.unknown')}</p>
+        </div>
+      )}
+
+      <section class="se-card" aria-labelledby="why">
+        <h2 id="why">{t('account.secondFactor.why.title')}</h2>
+        <p class="se-lead">{t('account.secondFactor.why.text')}</p>
+        <p class="se-lead">{t('account.secondFactor.why.how')}</p>
+        {stepped ? (
+          <p>{t('account.secondFactor.done')}</p>
+        ) : enrolled ? (
+          <p>{t('account.secondFactor.enrolled')}</p>
+        ) : (
+          <div class="sf-action">
+            <a class="se-button rw-btn--primary" href={stepUp}>
+              {t('account.secondFactor.action')}
+            </a>
+            {(found.kind === 'waiting' || found.kind === 'unknown') && (
+              <p class="se-hint">{t('account.secondFactor.actionHint')}</p>
+            )}
+          </div>
+        )}
+      </section>
+
+      {(found.kind === 'waiting' || found.kind === 'unknown') && (
+        <section class="se-card" aria-labelledby="waiting">
+          <h2 id="waiting">{t('account.secondFactor.waiting.title')}</h2>
+          <p>{t('account.secondFactor.waiting.text')}</p>
+          <RoleList roles={found.roles} locale={locale} labelledBy="waiting" />
+        </section>
+      )}
+      {found.kind === 'none' && <p>{t('account.secondFactor.none')}</p>}
+    </div>
+  )}
+</App>

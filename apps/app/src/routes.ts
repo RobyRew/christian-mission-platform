@@ -9,6 +9,8 @@ import { normalId, ORGANISATION, type Target } from '@platform/core/access/scope
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import type { Method } from '@platform/core/routes';
 
+import { SIGN_IN_FAILED_PATH, STEP_UP_PATH } from './step-up.ts';
+
 /** The parameters the router read from an address, by their names in the route's pattern. */
 export type Params = Readonly<Record<string, string | undefined>>;
 
@@ -32,6 +34,8 @@ export type Guard =
       /** The target the parameters name, or nothing when they name none: the route then answers 404. */
       target: (params: Params) => Target | undefined;
       holds?: readonly Condition[];
+      /** A recent sign-in with a second factor is required (docs/slices/P1-02.md, part 2, ruling 15). */
+      recent?: true;
     };
 
 export interface RouteEntry {
@@ -78,6 +82,20 @@ const SEASONS_OF_SEASON: Guard = {
 
 /** `content.manage` for the organisation: every route of the page editor (docs/slices/P1-04.md, decision 22). */
 const CONTENT: Guard = { kind: 'permission', permission: 'content.manage', target: organisation };
+
+/** `roles.assign` for the organisation: the roles screen (docs/slices/P1-02.md, part 2, ruling 25). */
+const ROLES_ORGANISATION: Guard = {
+  kind: 'permission',
+  permission: 'roles.assign',
+  target: organisation,
+};
+
+/** `roles.assign` for the season the address names: the roles screen of one season. */
+const ROLES_OF_SEASON: Guard = {
+  kind: 'permission',
+  permission: 'roles.assign',
+  target: seasonTarget('season'),
+};
 
 /** The routes, each under the pattern the router matches it by. */
 export const ROUTES: Readonly<Record<string, RouteEntry>> = {
@@ -127,6 +145,19 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/pages/[key]/preview': { methods: { GET: CONTENT }, page: true },
   '/admin/pages/[key]/history': { methods: { GET: CONTENT }, page: true },
   '/admin/pages/files/[asset]/[width].[format]': { methods: { GET: CONTENT } },
+  // docs/slices/P1-02.md, part 2 (rulings 13, 15 and 25): the roles screen, whose posts (grant, end, revoke)
+  // ask for a recent sign-in with a second factor; the second-factor page; the step-up.
+  '/admin/roles': {
+    methods: { GET: ROLES_ORGANISATION, POST: { ...ROLES_ORGANISATION, recent: true } },
+    page: true,
+  },
+  '/admin/seasons/[season]/roles': {
+    methods: { GET: ROLES_OF_SEASON, POST: { ...ROLES_OF_SEASON, recent: true } },
+    page: true,
+  },
+  '/account/second-factor': { methods: { GET: SESSION }, page: true },
+  [STEP_UP_PATH]: { methods: { GET: PUBLIC } },
+  [SIGN_IN_FAILED_PATH]: { methods: { GET: PUBLIC }, page: true },
 };
 
 /**

@@ -7,9 +7,10 @@
  * through its Management API, and it sends its events about accounts (deleted, suspended, data updated)
  * to `app`'s receiver, signed with the webhook's key (docs/slices/P0-02c.md, part 2, decision 29).
  *
- * The helper's stand-in answers nothing of second factors, so the stand-in of the factor list
- * (fake-factors.ts) is started here first: the runner waits for this provider's discovery document, which
- * is served only once both listen. Both exist for tests only.
+ * The helper's stand-in answers nothing of second factors, nor the search of accounts by email that the
+ * roles screen asks (docs/slices/P1-02.md, part 2, ruling 17), so the stand-in of the factor list
+ * (fake-factors.ts) is started here first, with the same accounts to search: the runner waits for this
+ * provider's discovery document, which is served only once both listen. Both exist for tests only.
  */
 import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
 import { startFakeLogto } from '@robyrew/astro-logto/testing';
@@ -24,6 +25,7 @@ const factors = await startFakeFactors({
   port: Number(new URL(FACTORS_ORIGIN).port),
   reader: FAKE_IDP.reader,
   resource: FAKE_IDP.managementResource,
+  accounts: FAKE_IDP.users,
 });
 
 const provider = await startFakeLogto({

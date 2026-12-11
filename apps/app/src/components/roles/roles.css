@@ -1,0 +1,67 @@
+/*
+ * The roles screen (docs/slices/P1-02.md, part 2, ruling 21), imported after the staff editors' sheet
+ * (components/staff/editor.css), whose `se-` classes it draws with. `ro-` names a class of this screen.
+ * Tokens of packages/ui only (docs/plan/05-design.md §2). The list is one column of parts at every width,
+ * so a phone reads each assignment whole; no rule here needs a script.
+ */
+.ro-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ro-item h3 {
+  overflow-wrap: anywhere;
+}
+
+/* The facts of an assignment, each a name and its value, side by side where the column is wide enough. */
+.ro-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+  font-size: var(--mp-text-small);
+}
+
+.ro-facts dt {
+  color: var(--ink-2);
+  font-weight: var(--mp-weight-heading);
+}
+
+.ro-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * A role waiting for its person's second factor: the word says it, and the border marks it beside. The
+ * word is long in Romanian and Spanish, so this mark, unlike the staff editors' `se-tag`, wraps within the
+ * card on a phone (ruling 36 after the review of part 2), with the corners of a control, which a pill of
+ * two lines would cut into. Both classes are named, so the rule holds whichever sheet comes first.
+ */
+.se-tag.ro-waiting {
+  max-width: 100%;
+  border-color: var(--rw-warn);
+  border-width: 0.125rem;
+  border-radius: var(--rw-r-ctl);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ro-forms {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* The end form's field takes the room its label and hint need; its button stays beside it on a wide line. */
+.ro-end {
+  align-items: flex-end;
+}
+
+.ro-end .se-field {
+  flex: 1 1 14rem;
+}

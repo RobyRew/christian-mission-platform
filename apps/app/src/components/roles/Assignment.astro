@@ -1,0 +1,206 @@
+---
+/**
+ * One assignment of the roles screen (docs/slices/P1-02.md, part 2, rulings 19 and 21, and rulings 29, 37
+ * and 38 after the review of part 2): the person by the name `person` holds, with no handle; the role and
+ * its place; its state, a waiting one marked in words; its start and end, an end drawn as its last day in
+ * the zone of its place when it is the first moment of the next day there; who granted it and why; and,
+ * for a revoked one, who revoked it and when.
+ *
+ * An assignment the actor may change or revoke (decision 4) carries its end form and its revoke form, both
+ * secondary, when the session has a recent sign-in and the assignment lies on this screen. The end form
+ * holds the day the end falls in: for an end that is no first moment of a day in the zone the screen uses
+ * now (a season whose zone changed after the end was set), the day that holds the moment just before the
+ * end, so that saving the form moves the end to the next midnight of that day and never takes it away. One
+ * that lies in a season, on the organisation's screen, links to that season's screen instead, naming the
+ * season by its name.
+ */
+import { type Actor } from '@platform/core/access/authorize';
+import { mayChange } from '@platform/core/access/assignments';
+import { type AssignmentView } from '@platform/db/roles';
+import { type Locale, translator } from '@platform/i18n';
+
+import { textIn } from '../season-editor/words.ts';
+import type { Values } from '../staff/form.ts';
+
+import { dayText, dayValue, endDayOf, lastDayOf, momentText } from './dates.ts';
+import FieldFault from './FieldFault.astro';
+import { onScreen, zoneOf } from './load.ts';
+import type { Screen } from './paths.ts';
+import type { Faults } from './refusal.ts';
+import {
+  personLine,
+  personName,
+  placeName,
+  type PersonName,
+  type Places,
+  roleName,
+} from './words.ts';
+
+interface Props {
+  view: AssignmentView;
+  people: ReadonlyMap<string, PersonName>;
+  places: Places;
+  zones: ReadonlyMap<string, string>;
+  screen: Screen;
+  actor: Actor;
+  now: Date;
+  /** Whether the forms are drawn: a recent sign-in. */
+  recent: boolean;
+  /** The address the forms post to. */
+  action: string;
+  /** The address of a season's screen, with the page's language. */
+  seasonAddress: (season: string) => string;
+  /** The values and faults of this assignment's end form, when its post was refused. */
+  values: Values | undefined;
+  faults: Faults;
+  locale: Locale;
+}
+
+const {
+  view,
+  people,
+  places,
+  zones,
+  screen,
+  actor,
+  now,
+  recent,
+  action,
+  seasonAddress,
+  values,
+  faults,
+  locale,
+} = Astro.props;
+const t = translator(locale);
+const zone = zoneOf(view.scope, zones);
+const ended = view.endsAt !== null && view.endsAt.getTime() <= now.getTime();
+const state =
+  view.revokedAt !== null
+    ? t('roles.state.revoked')
+    : ended
+      ? t('roles.state.ended')
+      : view.waiting
+        ? t('roles.state.waiting')
+        : t('roles.state.active');
+const name = personLine(t, personName({ givenName: view.givenName, familyName: view.familyName }));
+const lastDay = view.endsAt === null ? undefined : lastDayOf(view.endsAt, zone);
+const endLine =
+  view.endsAt === null
+    ? t('roles.list.noEnd')
+    : lastDay !== undefined
+      ? t('roles.list.lastDay', { day: dayText(locale, lastDay), zone })
+      : t('roles.list.endsAt', { time: momentText(locale, view.endsAt, zone), zone });
+const here = onScreen(view.scope, screen);
+const changeable = view.revokedAt === null && !ended && here && mayChange(actor, view).allowed;
+const prefix = `assignment-${view.id}`;
+const endDay = view.endsAt === null ? undefined : endDayOf(view.endsAt, zone);
+const endValue = values?.['end'] ?? (endDay === undefined ? '' : dayValue(endDay));
+const endFault = faults.get('end');
+// The season of an assignment that lies in a season, by its name in the page's language: the sentence of
+// the link already says it is a season (ruling 37).
+const seasonName = view.scope.type === 'season' ? places.seasons.get(view.scope.id) : undefined;
+const toSeason =
+  seasonName === undefined
+    ? t('roles.list.toSeasonUnnamed')
+    : t('roles.list.toSeason', { season: textIn(seasonName, locale) });
+const endDescribed = [
+  `${prefix}-end-hint`,
+  endFault === undefined ? undefined : `${prefix}-end-fault`,
+]
+  .filter((part) => part !== undefined)
+  .join(' ');
+---
+
+<li class="se-part ro-item">
+  <h3 id={prefix}>{name}</h3>
+  <p>
+    {roleName(t, view.role)} · {placeName(t, locale, places, view.scope)}
+  </p>
+  <p>
+    <span class={view.waiting ? 'se-tag ro-waiting' : 'se-tag'}>{state}</span>
+  </p>
+  <dl class="ro-facts">
+    <div>
+      <dt>{t('roles.list.since')}</dt>
+      <dd>
+        {momentText(locale, view.startsAt, zone)} ({zone})
+      </dd>
+    </div>
+    <div>
+      <dt>{t('roles.list.end')}</dt>
+      <dd>{endLine}</dd>
+    </div>
+    <div>
+      <dt>{t('roles.list.grantedBy')}</dt>
+      <dd>
+        {view.grantedBy === null
+          ? t('roles.person.system')
+          : personLine(t, people.get(view.grantedBy))}
+      </dd>
+    </div>
+    {view.reason !== null && (
+      <div>
+        <dt>{t('roles.list.reason')}</dt>
+        <dd>{view.reason}</dd>
+      </div>
+    )}
+    {view.revokedAt !== null && (
+      <div>
+        <dt>{t('roles.list.revoked')}</dt>
+        <dd>
+          {t('roles.list.revokedBy', {
+            name:
+              view.revokedBy === null
+                ? t('roles.person.system')
+                : personLine(t, people.get(view.revokedBy)),
+            time: momentText(locale, view.revokedAt, zone),
+            zone,
+          })}
+        </dd>
+      </div>
+    )}
+  </dl>
+  {view.scope.type === 'season' && !here && screen.kind === 'org' && (
+    <p>
+      <a class="se-link" href={seasonAddress(view.scope.id)}>
+        {toSeason}
+      </a>
+    </p>
+  )}
+  {recent && changeable && (
+    <div class="ro-forms">
+      <form method="post" action={action} class="se-inline ro-end" aria-labelledby={prefix}>
+        <input type="hidden" name="action" value="end" />
+        <input type="hidden" name="id" value={view.id} />
+        <div class="se-field">
+          <label class="se-label" for={`${prefix}-end`}>
+            {t('roles.field.end')}
+          </label>
+          <input
+            id={`${prefix}-end`}
+            name="end"
+            type="date"
+            value={endValue}
+            aria-describedby={endDescribed}
+            aria-invalid={endFault === undefined ? undefined : 'true'}
+          />
+          <p id={`${prefix}-end-hint`} class="se-hint">
+            {t('roles.field.endChangeHint', { zone })}
+          </p>
+          <FieldFault id={`${prefix}-end-fault`} code={endFault} locale={locale} />
+        </div>
+        <button type="submit" class="se-button">
+          {t('roles.button.end')}
+        </button>
+      </form>
+      <form method="post" action={action} class="se-inline" aria-labelledby={prefix}>
+        <input type="hidden" name="action" value="revoke" />
+        <input type="hidden" name="id" value={view.id} />
+        <p class="se-hint">{t('roles.revoke.hint')}</p>
+        <button type="submit" class="se-button">
+          {t('roles.button.revoke')}
+        </button>
+      </form>
+    </div>
+  )}
+</li>

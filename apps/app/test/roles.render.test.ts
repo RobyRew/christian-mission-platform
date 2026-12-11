@@ -1,0 +1,1367 @@
+// docs/slices/P1-02.md, part 2: acceptance tests 23, 24 and 39 and the statuses of ruling 20, as far as they are
+// read without a database.
+//
+// - Test 23 (the route matrix of the roles screen): the guard of every route of part 2 (rulings 13, 16 and
+//   25), every method, every persona of the access harness and both targets, with the outcome taken from
+//   `expectedAccess` of `roles.assign` and not from `authorize`; for a session of an ordinary sign-in and for
+//   one made by the step-up. A staff persona without a second factor is refused on the roles screen and
+//   reaches `/account/second-factor`.
+// - Test 24 (no recent sign-in): the guard refuses a grant, a change and a revocation with `recent-sign-in`
+//   before the page runs, after every other check (ruling 25), and lets the reads through.
+// - Ruling 20: the roles screen drawn with the container API, with stand-ins of the store
+//   (packages/db/src/roles.ts), of the transaction under a context and of the lookup by email: what each
+//   refusal answers, that a success leaves the path with `?done=` and the assignment's id for the
+//   middleware's 303, and that no sentence, address or log line carries the email.
+// - Test 39 (the lookup by email): `findAccountByEmail` of src/factors.ts against a stand-in of `fetch`, and
+//   the limit of a granter's lookups on the screen (ruling 17).
+// - The rulings after the review of part 2 that the screen draws: people named without a handle (29), the
+//   link to a season's screen by the season's name (37), the end form of an end that is no midnight of its
+//   zone (38), and a refused grant drawn again with what was posted (39).
+//
+// The integration test (roles.integration.test.ts) asks the same of the built service over HTTP.
+import { experimental_AstroContainer as AstroContainer } from 'astro/container';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+import type { Actor } from '@platform/core/access/authorize';
+import type { PermissionKey } from '@platform/core/access/catalogue';
+import { ROLES } from '@platform/core/access/catalogue';
+import {
+  actorOf,
+  expectedAccess,
+  PERSONAS,
+  type Persona,
+  TARGET_A,
+  TARGET_B,
+} from '@platform/core/access/harness';
+import { ORGANISATION, type Target } from '@platform/core/access/scopes';
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { METHODS } from '@platform/core/routes';
+import { withContext } from '@platform/db/context';
+import {
+  type AssignmentView,
+  changeAssignmentEnd,
+  grantRole,
+  listAssignments,
+  revokeAssignment,
+  RoleError,
+} from '@platform/db/roles';
+import { type MessageKey, translator } from '@platform/i18n';
+import { getSeason, listSeasons, type Season } from '@platform/season/store';
+import { LOGTO_ACR } from '@robyrew/astro-logto';
+
+import { findAccountByEmail } from '../src/factors.ts';
+import type * as Factors from '../src/factors.ts';
+import { guard, type Loaders, type Outcome, type Session } from '../src/guard.ts';
+import type { AppServices } from '../src/middleware.ts';
+import RolesPage from '../src/pages/admin/roles/index.astro';
+import SeasonRolesPage from '../src/pages/admin/seasons/[season]/roles.astro';
+import { type Guard, type RouteEntry, ROUTES } from '../src/routes.ts';
+import { loadSettings } from '../src/settings.ts';
+import { RECENT_SIGN_IN_MS, SIGN_IN_FAILED_PATH, STEP_UP_PATH } from '../src/step-up.ts';
+
+/**
+ * The stand-ins of the database: a connection whose answers are set per test. It answers the person of an
+ * account (`person_of_account`), the scope of an assignment a change names and the rows of `person` the
+ * screen reads for the names it draws; every other statement gets no row.
+ */
+const standIn = vi.hoisted(() => {
+  const state: {
+    /** The person `person_of_account` gives, or null for an account linked to no person. */
+    person: string | null;
+    /** The scope of the assignment a change or a revocation names, or nothing for none. */
+    scope: { scope_type: string; season_id: string | null; region_id: string | null } | undefined;
+    /** The rows of `person` a read of the people's names gives, each with the account it is linked to. */
+    people: { id: string; given_name: string; family_name: string; account_sub: string | null }[];
+  } = { person: null, scope: undefined, people: [] };
+  const client = {
+    query: (text: unknown): Promise<{ rows: unknown[]; rowCount: number }> => {
+      const statement = typeof text === 'string' ? text : '';
+      if (statement.includes('person_of_account')) {
+        return Promise.resolve({ rows: [{ id: state.person }], rowCount: 1 });
+      }
+      if (statement.includes('from role_assignment a where a.id') && state.scope !== undefined) {
+        return Promise.resolve({ rows: [state.scope], rowCount: 1 });
+      }
+      if (/\bfrom person p where p\.id = any\b/.test(statement)) {
+        return Promise.resolve({ rows: state.people, rowCount: state.people.length });
+      }
+      return Promise.resolve({ rows: [], rowCount: 0 });
+    },
+    release: (): void => undefined,
+  };
+  const pool = {
+    totalCount: 0,
+    connect: (): Promise<typeof client> => Promise.resolve(client),
+    query: client.query,
+    on: (): unknown => pool,
+    end: (): Promise<void> => Promise.resolve(),
+  };
+  return { state, client, pool };
+});
+
+vi.mock('@platform/db/context', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, withContext: vi.fn() };
+});
+
+vi.mock('@platform/db/roles', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return {
+    ...actual,
+    listAssignments: vi.fn(),
+    grantRole: vi.fn(),
+    changeAssignmentEnd: vi.fn(),
+    revokeAssignment: vi.fn(),
+    activateWaiting: vi.fn(),
+  };
+});
+
+vi.mock('@platform/season/store', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, getSeason: vi.fn(), listSeasons: vi.fn() };
+});
+
+vi.mock('../src/factors.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, findAccountByEmail: vi.fn() };
+});
+
+vi.mock('../src/database.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, appPool: () => standIn.pool };
+});
+
+const APP_ORIGIN = 'https://app.example.org';
+const ORG_PATH = '/admin/roles';
+const SEASON_PATTERN = '/admin/seasons/[season]/roles';
+const SECOND_FACTOR_PATH = '/account/second-factor';
+
+/** Every setting of `app` with invented values. */
+const FULL: Readonly<Record<string, string>> = {
+  APP_ORIGIN,
+  APP_SESSION_SECRET: 'session-secret-of-an-example-0001',
+  IDP_ENDPOINT: 'https://id.example.org',
+  IDP_APP_ID: 'example-app-id',
+  IDP_APP_SECRET: 'example-app-secret-0001',
+  IDP_WEBHOOK_SIGNING_KEY: 'example-signing-key-0001',
+  IDP_READER_APP_ID: 'example-reader-id',
+  IDP_READER_APP_SECRET: 'example-reader-secret-0001',
+  WEB_ORIGIN: 'https://example.org',
+  DATABASE_APP_URL: 'postgresql://app_rw:database-password-0001@db.example.org:5432/platform',
+  ORG_NAME: 'Example Mission',
+};
+
+const t = translator('en');
+
+/** The module of the lookup as it is, for the tests of `findAccountByEmail` itself. */
+type FactorsModule = typeof Factors;
+
+/** The account the grants of this file look up, and the person it is linked to. */
+const EMAIL = 'eve.example@example.org';
+const EVE_ACCOUNT = 'user-eve-example';
+const EVE = '5ca1e001-0000-4000-8000-0000000000e1';
+/** An assignment of the organisation's screen, and the id a grant answers with. */
+const ASSIGNMENT = '5eed0003-0000-4000-8000-0000000000f1';
+const GRANTED = '5eed0003-0000-4000-8000-0000000000f2';
+
+function persona(name: string): Persona {
+  const found = PERSONAS.find((each) => each.name === name);
+  if (found === undefined) throw new Error(`The harness has no persona named ${name}`);
+  return found;
+}
+
+/**
+ * A Director with a second factor, as a person of their own: the screen's limit of lookups is a granter's
+ * (ruling 17), so each group of tests acts as a granter no other group uses.
+ */
+function granter(index: number): Actor {
+  const actor = actorOf(persona('director'));
+  if (actor === undefined) throw new Error('The harness has no Director');
+  return {
+    ...actor,
+    person: `5ca1e001-0000-4000-8000-${String(900 + index).padStart(12, '0')}`,
+    secondFactor: true,
+  };
+}
+
+/** A session of a sign-in at `now`: with a second factor at that sign-in when `stepUp`, else of a first factor only. */
+function sessionOf(actor: Actor, now: number, stepUp: boolean): Session {
+  return {
+    sub: `user-${actor.person}`,
+    signedInAt: now,
+    handle: 'example_granter',
+    verifiedEmail: undefined,
+    authenticatedAt: now,
+    acr: stepUp ? LOGTO_ACR.mfa : LOGTO_ACR.firstFactor,
+    amr: stepUp ? ['otp', 'mfa'] : ['otp'],
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Test 23 and test 24 at the guard
+// ---------------------------------------------------------------------------------------------------------
+
+/** The outcome reduced to what a caller sees. */
+type Seen = { pass: true } | { redirect: string } | { status: number; error: string };
+
+function seen(outcome: Outcome): Seen {
+  if (outcome.pass) return { pass: true };
+  if ('redirect' in outcome) return { redirect: outcome.redirect };
+  return { status: outcome.status, error: outcome.error };
+}
+
+/** The routes of part 2 (rulings 13, 16 and 25), each with the target its address names. */
+const PART_TWO: readonly string[] = [
+  ORG_PATH,
+  SEASON_PATTERN,
+  SECOND_FACTOR_PATH,
+  STEP_UP_PATH,
+  SIGN_IN_FAILED_PATH,
+];
+
+function entryOf(pattern: string): RouteEntry {
+  const entry = Object.hasOwn(ROUTES, pattern) ? ROUTES[pattern] : undefined;
+  if (entry === undefined) throw new Error(`The manifest has no route ${pattern}`);
+  return entry;
+}
+
+function urlOf(pattern: string, target: Target): URL {
+  return new URL(`${APP_ORIGIN}${pattern.replace('[season]', target.season ?? 'none')}?from=roles`);
+}
+
+/** The target the plan gives a route of the roles screen: the organisation, or the season of its address. */
+function aimOf(pattern: string, target: Target): Target {
+  return pattern === SEASON_PATTERN && target.season !== undefined
+    ? { season: target.season }
+    : ORGANISATION;
+}
+
+/**
+ * What the plan gives (decision 2, rulings 15 and 25), written from `expectedAccess` and the kinds of the
+ * routes of part 2, not from the guard's entries: the roles screen is `roles.assign` at its target, its
+ * posts ask for a recent sign-in after every other check, `/account/second-factor` takes a session and the
+ * step-up and the failed sign-in are public.
+ */
+function planned(
+  pattern: string,
+  method: string,
+  who: Persona,
+  target: Target,
+  recent: boolean,
+): Seen {
+  const screen = pattern === ORG_PATH || pattern === SEASON_PATTERN;
+  const reads = method === 'GET' || method === 'HEAD';
+  const answers = screen ? reads || method === 'POST' : reads;
+  if (!answers) return { status: 405, error: 'method-not-allowed' };
+  if (pattern === STEP_UP_PATH || pattern === SIGN_IN_FAILED_PATH) return { pass: true };
+  if (who.person === undefined) {
+    if (reads) {
+      return {
+        redirect: `${IDENTITY_PATHS.signIn}?returnTo=${encodeURIComponent(`${urlOf(pattern, target).pathname}?from=roles`)}`,
+      };
+    }
+    return { status: 401, error: 'unauthenticated' };
+  }
+  if (pattern === SECOND_FACTOR_PATH) return { pass: true };
+  const permission: PermissionKey = 'roles.assign';
+  const access = expectedAccess(who, permission, aimOf(pattern, target));
+  if (access.allowed && access.conditions.length === 0) {
+    return method === 'POST' && !recent ? { status: 403, error: 'recent-sign-in' } : { pass: true };
+  }
+  const staff = who.role !== undefined && ROLES[who.role].staff;
+  if (staff && !who.secondFactor) {
+    const withFactor = expectedAccess(
+      { ...who, secondFactor: true },
+      permission,
+      aimOf(pattern, target),
+    );
+    if (withFactor.allowed && withFactor.conditions.length === 0) {
+      return { status: 403, error: 'second-factor' };
+    }
+  }
+  return { status: 403, error: 'forbidden' };
+}
+
+/**
+ * Loaders that answer as the persona. A session of the step-up has a second factor at its sign-in, which
+ * the guard takes as its answer (ruling 14): the middleware's loader gives true for it without asking.
+ */
+function loadersOf(who: Persona, stepUp: boolean, now: number): Loaders {
+  const actor = actorOf(who);
+  return {
+    session: () =>
+      Promise.resolve(
+        actor === undefined ? undefined : sessionOf({ ...actor, secondFactor: false }, now, stepUp),
+      ),
+    person: () => Promise.resolve(who.person),
+    actor: () =>
+      Promise.resolve(actor === undefined ? undefined : { ...actor, secondFactor: false }),
+    secondFactor: () => Promise.resolve(stepUp || who.secondFactor),
+  };
+}
+
+async function judge(
+  pattern: string,
+  method: string,
+  who: Persona,
+  target: Target,
+  options: { stepUp: boolean; now?: number; loaders?: Partial<Loaders> },
+): Promise<Outcome> {
+  const now = options.now ?? 1_900_000_000_000;
+  return guard({
+    entry: entryOf(pattern),
+    method,
+    params: { season: target.season },
+    url: urlOf(pattern, target),
+    origin: 'pass',
+    loaders: { ...loadersOf(who, options.stepUp, now), ...options.loaders },
+    now,
+  });
+}
+
+describe('test 23: the route matrix of the roles screen', () => {
+  test('the manifest holds the routes of part 2 with the guards of rulings 13, 16 and 25', () => {
+    const permission = (guardOf: Guard | undefined): unknown =>
+      guardOf?.kind === 'permission'
+        ? {
+            permission: guardOf.permission,
+            recent: guardOf.recent === true,
+            organisation: guardOf.target({ season: TARGET_A.season }),
+          }
+        : guardOf?.kind;
+    expect(permission(entryOf(ORG_PATH).methods.GET)).toEqual({
+      permission: 'roles.assign',
+      recent: false,
+      organisation: ORGANISATION,
+    });
+    expect(permission(entryOf(ORG_PATH).methods.POST)).toEqual({
+      permission: 'roles.assign',
+      recent: true,
+      organisation: ORGANISATION,
+    });
+    expect(permission(entryOf(SEASON_PATTERN).methods.GET)).toEqual({
+      permission: 'roles.assign',
+      recent: false,
+      organisation: { season: TARGET_A.season },
+    });
+    expect(permission(entryOf(SEASON_PATTERN).methods.POST)).toEqual({
+      permission: 'roles.assign',
+      recent: true,
+      organisation: { season: TARGET_A.season },
+    });
+    expect(permission(entryOf(SECOND_FACTOR_PATH).methods.GET)).toBe('session');
+    expect(permission(entryOf(STEP_UP_PATH).methods.GET)).toBe('public');
+    expect(permission(entryOf(SIGN_IN_FAILED_PATH).methods.GET)).toBe('public');
+    expect(entryOf(ORG_PATH).page).toBe(true);
+    expect(entryOf(SEASON_PATTERN).page).toBe(true);
+    expect(entryOf(SECOND_FACTOR_PATH).page).toBe(true);
+  });
+
+  for (const stepUp of [false, true]) {
+    test(`gives every route, method, persona and target the outcome expectedAccess gives (${stepUp ? 'a session of the step-up' : 'a session of an ordinary sign-in'})`, async () => {
+      let compared = 0;
+      for (const pattern of PART_TWO) {
+        for (const method of METHODS) {
+          for (const who of PERSONAS) {
+            // A step-up gives the session a second factor, whatever the persona had before it.
+            const as: Persona =
+              stepUp && who.person !== undefined ? { ...who, secondFactor: true } : who;
+            for (const target of [TARGET_A, TARGET_B]) {
+              const outcome = seen(await judge(pattern, method, as, target, { stepUp }));
+              expect(
+                outcome,
+                `${method} ${pattern} as ${who.name} in ${String(target.season)}`,
+              ).toEqual(planned(pattern, method, as, target, stepUp));
+              compared += 1;
+            }
+          }
+        }
+      }
+      expect(compared).toBe(PART_TWO.length * METHODS.length * PERSONAS.length * 2);
+    });
+  }
+
+  test('a staff persona without a second factor is refused on the roles screen and reaches /account/second-factor', async () => {
+    const without = PERSONAS.filter(
+      (who) => who.role !== undefined && ROLES[who.role].staff && !who.secondFactor,
+    );
+    expect(without.map((who) => who.name)).toEqual(
+      expect.arrayContaining([
+        'coordinator without a second factor',
+        'team leader without a second factor',
+      ]),
+    );
+    for (const who of without) {
+      for (const target of [TARGET_A, TARGET_B]) {
+        for (const pattern of [ORG_PATH, SEASON_PATTERN]) {
+          for (const method of ['GET', 'HEAD', 'POST']) {
+            const outcome = seen(await judge(pattern, method, who, target, { stepUp: false }));
+            expect(outcome, `${method} ${pattern} as ${who.name}`).not.toEqual({ pass: true });
+            expect(outcome).toHaveProperty('status', 403);
+          }
+        }
+        expect(
+          seen(await judge(SECOND_FACTOR_PATH, 'GET', who, target, { stepUp: false })),
+        ).toEqual({
+          pass: true,
+        });
+      }
+    }
+    // The Coordinator of the organisation is told that a second factor is what is missing.
+    const coordinator = persona('coordinator without a second factor');
+    for (const pattern of [ORG_PATH, SEASON_PATTERN]) {
+      for (const method of ['GET', 'POST']) {
+        expect(
+          seen(await judge(pattern, method, coordinator, TARGET_A, { stepUp: false })),
+        ).toEqual({
+          status: 403,
+          error: 'second-factor',
+        });
+      }
+    }
+  });
+
+  test('a Coordinator of season A reads and acts on season A only, never on the organisation', async () => {
+    const who = persona('coordinator of season A');
+    expect(seen(await judge(SEASON_PATTERN, 'GET', who, TARGET_A, { stepUp: false }))).toEqual({
+      pass: true,
+    });
+    expect(seen(await judge(SEASON_PATTERN, 'POST', who, TARGET_A, { stepUp: true }))).toEqual({
+      pass: true,
+    });
+    for (const method of ['GET', 'POST']) {
+      expect(seen(await judge(SEASON_PATTERN, method, who, TARGET_B, { stepUp: true }))).toEqual({
+        status: 403,
+        error: 'forbidden',
+      });
+      expect(seen(await judge(ORG_PATH, method, who, TARGET_A, { stepUp: true }))).toEqual({
+        status: 403,
+        error: 'forbidden',
+      });
+    }
+  });
+
+  test('a season named by a text that is no id is 404 before anything is read of the person', async () => {
+    const outcome = await guard({
+      entry: entryOf(SEASON_PATTERN),
+      method: 'GET',
+      params: { season: 'not-an-id' },
+      url: new URL(`${APP_ORIGIN}/admin/seasons/not-an-id/roles`),
+      origin: 'pass',
+      loaders: {
+        ...loadersOf(persona('system admin'), false, 1_900_000_000_000),
+        person: () => Promise.reject(new Error('The person was read')),
+      },
+    });
+    expect(seen(outcome)).toEqual({ status: 404, error: 'not-found' });
+  });
+});
+
+describe('test 24: a grant, a change and a revocation without a recent sign-in', () => {
+  const now = 1_900_000_000_000;
+
+  test('are refused with recent-sign-in for every persona the permission lets through, and the reads pass', async () => {
+    for (const name of ['system admin', 'director', 'coordinator of the organisation']) {
+      const who = persona(name);
+      for (const pattern of [ORG_PATH, SEASON_PATTERN]) {
+        expect(seen(await judge(pattern, 'POST', who, TARGET_A, { stepUp: false }))).toEqual({
+          status: 403,
+          error: 'recent-sign-in',
+        });
+        expect(seen(await judge(pattern, 'GET', who, TARGET_A, { stepUp: false }))).toEqual({
+          pass: true,
+        });
+        expect(seen(await judge(pattern, 'POST', who, TARGET_A, { stepUp: true }))).toEqual({
+          pass: true,
+        });
+      }
+    }
+  });
+
+  test('a step-up older than the recent window is refused, one at its edge passes', async () => {
+    const who = persona('system admin');
+    const actor = actorOf(who);
+    if (actor === undefined) throw new Error('The harness has no System Admin');
+    for (const [age, expected] of [
+      [RECENT_SIGN_IN_MS, { pass: true }],
+      [RECENT_SIGN_IN_MS + 1, { status: 403, error: 'recent-sign-in' }],
+    ] as const) {
+      const session = sessionOf(actor, now - age, true);
+      const outcome = await judge(ORG_PATH, 'POST', who, TARGET_A, {
+        stepUp: true,
+        now,
+        loaders: { session: () => Promise.resolve(session) },
+      });
+      expect(seen(outcome), `a step-up ${String(age)} ms old`).toEqual(expected);
+    }
+  });
+
+  test('come after every other check: whoever may not act is told so, not told to step up', async () => {
+    for (const name of [
+      'editor',
+      'missionary of season A',
+      'treasurer of the organisation',
+      'account without a role',
+    ]) {
+      expect(
+        seen(await judge(ORG_PATH, 'POST', persona(name), TARGET_A, { stepUp: false })),
+      ).toEqual({
+        status: 403,
+        error: 'forbidden',
+      });
+    }
+    expect(
+      seen(
+        await judge(ORG_PATH, 'POST', persona('coordinator without a second factor'), TARGET_A, {
+          stepUp: false,
+        }),
+      ),
+    ).toEqual({ status: 403, error: 'second-factor' });
+    // The origin check comes before the session is read.
+    const outcome = await guard({
+      entry: entryOf(ORG_PATH),
+      method: 'POST',
+      params: {},
+      url: urlOf(ORG_PATH, TARGET_A),
+      origin: 'origin',
+      loaders: loadersOf(persona('system admin'), true, now),
+      now,
+    });
+    expect(seen(outcome)).toEqual({ status: 403, error: 'origin' });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// The screen, drawn
+// ---------------------------------------------------------------------------------------------------------
+
+/** The seasons the stand-in store gives: season A of the harness. */
+const SEASON_A: Season = {
+  id: TARGET_A.season ?? '',
+  slug: 'example-season-a',
+  name: { en: 'Example Season A' },
+  kind: 'summer',
+  timeZone: 'Europe/Madrid',
+  featured: true,
+  state: 'registration_open',
+  autoAdvance: false,
+  version: 1,
+  registrationOpensOn: null,
+  registrationClosesOn: null,
+  trainingDay: null,
+  startsOn: null,
+  endsOn: null,
+  evaluationDay: null,
+  startHour: null,
+  trainingVenue: null,
+  trainingAddress: null,
+  trainingHour: null,
+  startsAt: null,
+  hero: null,
+  createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+} as unknown as Season;
+
+/** One assignment the list shows: an Editor of the organisation, changed by the Director. */
+function assignmentOf(scope: AssignmentView['scope']): AssignmentView {
+  return {
+    id: ASSIGNMENT,
+    person: EVE,
+    role: 'editor',
+    scope,
+    startsAt: new Date('2026-12-01T00:00:00.000Z'),
+    endsAt: null,
+    revokedAt: null,
+    active: true,
+    givenName: 'Eve',
+    familyName: 'Example',
+    grantedBy: null,
+    revokedBy: null,
+    reason: null,
+    waiting: false,
+  };
+}
+
+/** The log lines written while a test runs (packages/core/src/log.ts writes to the standard output). */
+let lines: string[] = [];
+
+beforeEach(() => {
+  lines = [];
+  standIn.state.person = EVE;
+  standIn.state.scope = { scope_type: 'org', season_id: null, region_id: null };
+  standIn.state.people = [];
+  vi.mocked(withContext).mockImplementation(((
+    _pool: unknown,
+    _context: unknown,
+    work: (client: unknown) => Promise<unknown>,
+  ) => work(standIn.client)) as unknown as typeof withContext);
+  vi.mocked(listAssignments).mockResolvedValue([assignmentOf({ type: 'org' })]);
+  vi.mocked(listSeasons).mockResolvedValue([SEASON_A]);
+  vi.mocked(getSeason).mockImplementation((_client, id) =>
+    Promise.resolve(id === SEASON_A.id ? SEASON_A : null),
+  );
+  vi.mocked(findAccountByEmail).mockResolvedValue({ sub: EVE_ACCOUNT, secondFactor: true });
+  vi.mocked(grantRole).mockResolvedValue({ id: GRANTED, active: true });
+  vi.mocked(changeAssignmentEnd).mockResolvedValue(undefined);
+  vi.mocked(revokeAssignment).mockResolvedValue(undefined);
+  const write = process.stdout.write.bind(process.stdout);
+  vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown, ...rest: unknown[]) => {
+    const text =
+      typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString('utf8');
+    lines.push(text);
+    return (write as (...args: unknown[]) => boolean)(chunk, ...rest);
+  });
+});
+
+afterEach(() => {
+  vi.mocked(findAccountByEmail).mockReset();
+  vi.mocked(grantRole).mockReset();
+  vi.mocked(changeAssignmentEnd).mockReset();
+  vi.mocked(revokeAssignment).mockReset();
+});
+
+interface Drawn {
+  status: number;
+  headers: Headers;
+  body: string;
+  /** The path the page left for the middleware's 303, if any. */
+  seeOther: string | undefined;
+}
+
+/** The answer of the organisation's screen, or of season A's, to a read or to a post of `body`. */
+async function draw(options: {
+  actor: Actor;
+  season?: string;
+  body?: URLSearchParams | string;
+  stepUp?: boolean;
+  query?: string;
+}): Promise<Drawn> {
+  const path = options.season === undefined ? ORG_PATH : `/admin/seasons/${options.season}/roles`;
+  const url = new URL(`${path}${options.query ?? ''}`, APP_ORIGIN);
+  const headers = new Headers({ 'accept-language': 'en' });
+  let init: RequestInit = { method: 'GET', headers };
+  if (options.body !== undefined) {
+    const text = options.body.toString();
+    headers.set('content-type', 'application/x-www-form-urlencoded');
+    headers.set('content-length', String(Buffer.byteLength(text, 'utf8')));
+    headers.set('origin', APP_ORIGIN);
+    init = { method: 'POST', headers, body: text };
+  }
+  const session = sessionOf(options.actor, Date.now(), options.stepUp ?? true);
+  const locals: App.Locals = {
+    settings: loadSettings(FULL),
+    requestId: 'example-request-id',
+    access: { session, person: options.actor.person, actor: options.actor, decision: undefined },
+    services: () => ({ pool: standIn.pool }) as unknown as AppServices,
+  };
+  const container = await AstroContainer.create();
+  const response = await container.renderToResponse(
+    options.season === undefined ? RolesPage : SeasonRolesPage,
+    {
+      request: new Request(url, init),
+      locals,
+      partial: false,
+      ...(options.season === undefined ? {} : { params: { season: options.season } }),
+    },
+  );
+  return {
+    status: response.status,
+    headers: response.headers,
+    body: await response.text(),
+    seeOther: locals.seeOther,
+  };
+}
+
+function decoded(markup: string): string {
+  return markup
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+function textOf(markup: string): string {
+  return decoded(
+    markup
+      .replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, ' ')
+      .replace(/\s+/g, ' '),
+  ).trim();
+}
+
+/** The text of the page's alert (`role="alert"`); empty when there is none. */
+function alertOf(markup: string): string {
+  const found = /<(\w+)\b[^>]*role="alert"[^>]*>([\s\S]*?)<\/\1>/i.exec(markup);
+  return found === null ? '' : textOf(found[2] ?? '');
+}
+
+/** The fault drawn beside a field: the element `<id>-fault`, which the field names in `aria-describedby`. */
+function faultOf(markup: string, id: string): string | undefined {
+  const field = new RegExp(`<(?:input|select|textarea)\\b[^>]*\\bid="${id}"[^>]*>`, 'i').exec(
+    markup,
+  )?.[0];
+  if (!field?.includes('aria-invalid="true"')) return undefined;
+  const described = /aria-describedby="([^"]*)"/.exec(field)?.[1] ?? '';
+  if (!described.split(' ').includes(`${id}-fault`)) return undefined;
+  const fault = new RegExp(`<(\\w+)\\b[^>]*\\bid="${id}-fault"[^>]*>([\\s\\S]*?)</\\1>`, 'i').exec(
+    markup,
+  );
+  return fault === null ? undefined : textOf(fault[2] ?? '');
+}
+
+function grantBody(changes: Record<string, string> = {}): URLSearchParams {
+  return new URLSearchParams({
+    action: 'grant',
+    email: EMAIL,
+    role: 'editor',
+    scope: 'org',
+    end: '',
+    reason: '',
+    ...changes,
+  });
+}
+
+const endBody = (): URLSearchParams =>
+  new URLSearchParams({ action: 'end', id: ASSIGNMENT, end: '2030-01-01' });
+const revokeBody = (): URLSearchParams => new URLSearchParams({ action: 'revoke', id: ASSIGNMENT });
+
+/** Whether a text carries the email, as typed or as an address would encode it. */
+function carriesEmail(text: string): boolean {
+  const lower = text.toLowerCase();
+  return lower.includes(EMAIL) || lower.includes(encodeURIComponent(EMAIL).toLowerCase());
+}
+
+describe('ruling 20: post, redirect, get, and the statuses', () => {
+  test('the screen draws its forms for a recent sign-in, and a link to the step-up in their place otherwise', async () => {
+    const actor = granter(1);
+    const recent = await draw({ actor, stepUp: true });
+    expect(recent.status).toBe(200);
+    expect(recent.body).toMatch(
+      /<form\b[^>]*action="\/admin\/roles"[^>]*>[\s\S]*name="action" value="grant"/,
+    );
+    const plain = await draw({ actor, stepUp: false });
+    expect(plain.status).toBe(200);
+    expect(plain.body).not.toMatch(/<form\b[^>]*action="\/admin\/roles"/);
+    expect(plain.body).toContain(`href="${STEP_UP_PATH}?returnTo=${encodeURIComponent(ORG_PATH)}"`);
+    expect(textOf(plain.body)).toContain(t('roles.stepUp.link'));
+  });
+
+  test('a grant, a change of the end and a revocation that succeed leave the path with ?done= and the id, and no email', async () => {
+    const actor = granter(2);
+    const grant = await draw({ actor, body: grantBody() });
+    expect(grant.status).toBe(200);
+    const granted = new URL(grant.seeOther ?? '/nowhere', APP_ORIGIN);
+    expect(granted.pathname).toBe(ORG_PATH);
+    // `grantUnsent` when `role.waiting` could not be queued (ruling 26); the stand-in database queues nothing.
+    expect(['grant', 'grantWaiting', 'grantUnsent']).toContain(granted.searchParams.get('done'));
+    expect(granted.searchParams.get('id')).toBe(GRANTED);
+    expect(carriesEmail(grant.seeOther ?? '')).toBe(false);
+    expect(vi.mocked(findAccountByEmail)).toHaveBeenCalledTimes(1);
+    const [, , request] = vi.mocked(grantRole).mock.calls[0] ?? [];
+    expect(request).toMatchObject({
+      role: 'editor',
+      scope: { type: 'org' },
+      to: EVE,
+      secondFactor: true,
+    });
+
+    const end = await draw({ actor, body: endBody() });
+    expect(end.seeOther).toBe(`${ORG_PATH}?done=end&id=${ASSIGNMENT}`);
+    const revoke = await draw({ actor, body: revokeBody() });
+    expect(revoke.seeOther).toBe(`${ORG_PATH}?done=revoke&id=${ASSIGNMENT}`);
+  });
+
+  test('a grant on the season screen leaves that screen with ?done=', async () => {
+    const actor = granter(3);
+    standIn.state.scope = { scope_type: 'season', season_id: SEASON_A.id, region_id: null };
+    vi.mocked(listAssignments).mockResolvedValue([
+      assignmentOf({ type: 'season', id: SEASON_A.id }),
+    ]);
+    const page = `/admin/seasons/${SEASON_A.id}/roles`;
+    const drawn = await draw({ actor, season: SEASON_A.id });
+    expect(drawn.status).toBe(200);
+    expect(drawn.body).toContain(`action="${page}"`);
+    const grant = await draw({
+      actor,
+      season: SEASON_A.id,
+      body: grantBody({ role: 'treasurer', scope: `season:${SEASON_A.id}` }),
+    });
+    const granted = new URL(grant.seeOther ?? '/nowhere', APP_ORIGIN);
+    expect(granted.pathname).toBe(page);
+    expect(['grant', 'grantWaiting', 'grantUnsent']).toContain(granted.searchParams.get('done'));
+    expect(granted.searchParams.get('id')).toBe(GRANTED);
+    const [, , request] = vi.mocked(grantRole).mock.calls[0] ?? [];
+    expect(request).toMatchObject({
+      role: 'treasurer',
+      scope: { type: 'season', id: SEASON_A.id },
+    });
+    const revoke = await draw({ actor, season: SEASON_A.id, body: revokeBody() });
+    expect(revoke.seeOther).toBe(`${page}?done=revoke&id=${ASSIGNMENT}`);
+    // A season's screen grants in its own season only: the organisation is out of its form.
+    const elsewhere = await draw({
+      actor,
+      season: SEASON_A.id,
+      body: grantBody({ role: 'treasurer' }),
+    });
+    expect(elsewhere.status).toBe(422);
+    expect(faultOf(elsewhere.body, 'grant-scope')).toBe(t('roles.fault.scope'));
+  });
+
+  const STATUS: readonly (readonly [string, number])[] = [
+    ['already-held', 409],
+    ['last-system-admin', 409],
+    ['ended', 409],
+    ['self', 403],
+    ['automatic', 403],
+    ['not-in-table', 403],
+    ['scope-not-stored', 403],
+    ['second-factor', 403],
+  ];
+
+  const SENTENCE: Readonly<Record<string, MessageKey>> = {
+    'already-held': 'roles.refused.alreadyHeld',
+    'last-system-admin': 'roles.refused.lastSystemAdmin',
+    ended: 'roles.refused.ended',
+    self: 'roles.refused.self',
+    automatic: 'roles.refused.automatic',
+    'not-in-table': 'roles.refused.notInTable',
+    'scope-not-stored': 'roles.refused.scopeNotStored',
+    'second-factor': 'roles.refused.secondFactor',
+  };
+
+  for (const [reason, status] of STATUS) {
+    test(`${reason} is ${String(status)} with its sentence, for a grant, a change and a revocation, and names no email`, async () => {
+      const actor = granter(10 + STATUS.findIndex(([each]) => each === reason));
+      const refuse = (): Promise<never> => Promise.reject(new RoleError(reason as never));
+      vi.mocked(grantRole).mockImplementation(refuse);
+      vi.mocked(changeAssignmentEnd).mockImplementation(refuse);
+      vi.mocked(revokeAssignment).mockImplementation(refuse);
+      for (const [action, body] of [
+        ['grant', grantBody()],
+        ['end', endBody()],
+        ['revoke', revokeBody()],
+      ] as const) {
+        const drawn = await draw({ actor, body });
+        expect(drawn.status, `${action} refused with ${reason}`).toBe(status);
+        expect(drawn.seeOther, `${action} refused with ${reason}`).toBeUndefined();
+        const alert = alertOf(drawn.body);
+        const key = SENTENCE[reason];
+        if (key === undefined) throw new Error(`No sentence for ${reason}`);
+        expect(alert, `${action} refused with ${reason}`).toContain(t(key));
+        expect(carriesEmail(alert)).toBe(false);
+      }
+    });
+  }
+
+  test('an assignment that does not exist is 404, whether the screen or the store finds none', async () => {
+    const actor = granter(20);
+    standIn.state.scope = undefined;
+    for (const body of [endBody(), revokeBody()]) {
+      const drawn = await draw({ actor, body });
+      expect(drawn.status).toBe(404);
+      expect(alertOf(drawn.body)).toContain(t('roles.refused.notFound'));
+    }
+    expect(vi.mocked(changeAssignmentEnd)).not.toHaveBeenCalled();
+    expect(vi.mocked(revokeAssignment)).not.toHaveBeenCalled();
+    standIn.state.scope = { scope_type: 'org', season_id: null, region_id: null };
+    vi.mocked(revokeAssignment).mockRejectedValue(new RoleError('not-found'));
+    expect((await draw({ actor, body: revokeBody() })).status).toBe(404);
+    const noId = await draw({
+      actor,
+      body: new URLSearchParams({ action: 'revoke', id: 'not-an-id' }),
+    });
+    expect(noId.status).toBe(404);
+  });
+
+  test('a post naming an assignment of another scope than its screen is 404 and changes nothing (ruling 25)', async () => {
+    const actor = granter(21);
+    standIn.state.scope = { scope_type: 'season', season_id: SEASON_A.id, region_id: null };
+    for (const body of [endBody(), revokeBody()]) {
+      expect((await draw({ actor, body })).status).toBe(404);
+    }
+    standIn.state.scope = { scope_type: 'org', season_id: null, region_id: null };
+    for (const body of [endBody(), revokeBody()]) {
+      expect((await draw({ actor, season: SEASON_A.id, body })).status).toBe(404);
+    }
+    expect(vi.mocked(changeAssignmentEnd)).not.toHaveBeenCalled();
+    expect(vi.mocked(revokeAssignment)).not.toHaveBeenCalled();
+  });
+
+  test('person-unknown is 422 with its sentence beside the email field, from the lookup and from the store', async () => {
+    const actor = granter(22);
+    const sentence = t('roles.fault.personUnknown');
+    // The account has no person row.
+    standIn.state.person = null;
+    const unlinked = await draw({ actor, body: grantBody() });
+    expect(unlinked.status).toBe(422);
+    expect(faultOf(unlinked.body, 'grant-email')).toBe(sentence);
+    expect(vi.mocked(grantRole)).not.toHaveBeenCalled();
+    // The store found no such person.
+    standIn.state.person = EVE;
+    vi.mocked(grantRole).mockRejectedValue(new RoleError('person-unknown'));
+    const stored = await draw({ actor, body: grantBody() });
+    expect(stored.status).toBe(422);
+    expect(faultOf(stored.body, 'grant-email')).toBe(sentence);
+    expect(stored.seeOther).toBeUndefined();
+    for (const drawn of [unlinked, stored]) expect(carriesEmail(alertOf(drawn.body))).toBe(false);
+  });
+
+  test('a field out of its form is 422 with its fault beside the field, and nothing is looked up or granted', async () => {
+    const actor = granter(23);
+    const cases: readonly (readonly [Record<string, string>, string, MessageKey])[] = [
+      [{ email: '' }, 'grant-email', 'roles.fault.email'],
+      [{ email: 'not an address' }, 'grant-email', 'roles.fault.email'],
+      [{ role: 'missionary' }, 'grant-role', 'roles.fault.role'],
+      [{ role: 'no_such_role' }, 'grant-role', 'roles.fault.role'],
+      [{ scope: 'team' }, 'grant-scope', 'roles.fault.scope'],
+      [{ end: 'tomorrow' }, 'grant-end', 'roles.fault.day'],
+      [{ end: '2020-01-01' }, 'grant-end', 'roles.fault.end'],
+      [{ reason: 'x'.repeat(501) }, 'grant-reason', 'roles.fault.reason'],
+    ];
+    for (const [changes, field, key] of cases) {
+      const drawn = await draw({ actor, body: grantBody(changes) });
+      expect(drawn.status, JSON.stringify(changes)).toBe(422);
+      expect(faultOf(drawn.body, field), JSON.stringify(changes)).toBe(t(key));
+      expect(alertOf(drawn.body)).toContain(t('roles.refused.invalid'));
+    }
+    expect(vi.mocked(grantRole)).not.toHaveBeenCalled();
+    const end = await draw({
+      actor,
+      body: new URLSearchParams({ action: 'end', id: ASSIGNMENT, end: '2020-01-01' }),
+    });
+    expect(end.status).toBe(422);
+    expect(vi.mocked(changeAssignmentEnd)).not.toHaveBeenCalled();
+  });
+
+  test('an end the store refuses with end is 422 beside the end field', async () => {
+    const actor = granter(24);
+    vi.mocked(grantRole).mockRejectedValue(new RoleError('end'));
+    const drawn = await draw({ actor, body: grantBody({ end: '2099-01-01' }) });
+    expect(drawn.status).toBe(422);
+    expect(faultOf(drawn.body, 'grant-end')).toBe(t('roles.fault.end'));
+  });
+
+  test('any other failure is 500, logged by its name and code and never by its message', async () => {
+    const actor = granter(25);
+    const failure = Object.assign(new Error(`connection lost while granting to ${EMAIL}`), {
+      code: '57P01',
+    });
+    vi.mocked(grantRole).mockRejectedValue(failure);
+    vi.mocked(revokeAssignment).mockRejectedValue(failure);
+    for (const body of [grantBody(), revokeBody()]) {
+      const drawn = await draw({ actor, body });
+      expect(drawn.status).toBe(500);
+      expect(drawn.body).not.toContain('connection lost');
+    }
+    const logged = lines.join('');
+    expect(logged).toContain('57P01');
+    expect(logged).not.toContain('connection lost');
+    expect(carriesEmail(logged)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// The rulings after the review of part 2 that the screen draws: 29, 37, 38 and 39
+// ---------------------------------------------------------------------------------------------------------
+
+/** The value a field of the markup holds: an input's `value`, or a select's chosen option. */
+function valueOf(markup: string, id: string): string | undefined {
+  const input = new RegExp(`<input\\b[^>]*\\bid="${id}"[^>]*>`, 'i').exec(markup)?.[0];
+  if (input !== undefined) {
+    const value = /\bvalue="([^"]*)"/.exec(input)?.[1];
+    return value === undefined ? '' : decoded(value);
+  }
+  const select = new RegExp(`<select\\b[^>]*\\bid="${id}"[^>]*>([\\s\\S]*?)</select>`, 'i').exec(
+    markup,
+  )?.[1];
+  if (select === undefined) return undefined;
+  const chosen = /<option\b(?=[^>]*\bselected\b)[^>]*\bvalue="([^"]*)"/i.exec(select)?.[1];
+  return chosen === undefined ? undefined : decoded(chosen);
+}
+
+/** The addresses the markup draws: every `href` and every form's `action`. */
+function addressesOf(markup: string): string[] {
+  return [...markup.matchAll(/\b(?:href|action)="([^"]*)"/gi)].map((found) =>
+    decoded(found[1] ?? ''),
+  );
+}
+
+/** The links of the markup to `path`, with any query, by their text. */
+function linksTo(markup: string, path: string): string[] {
+  const links: string[] = [];
+  for (const link of markup.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const href = /\bhref="([^"]*)"/.exec(link[1] ?? '')?.[1];
+    if (href === undefined) continue;
+    if (new URL(decoded(href), APP_ORIGIN).pathname !== path) continue;
+    links.push(textOf(link[2] ?? ''));
+  }
+  return links;
+}
+
+describe('the rulings after the review of part 2, drawn', () => {
+  test('ruling 29: the holder, the granter and the revoker are named by their names, and no part of an account id is drawn', async () => {
+    const actor = granter(30);
+    const gil = '5ca1e001-0000-4000-8000-0000000000e2';
+    const ron = '5ca1e001-0000-4000-8000-0000000000e3';
+    const accounts = ['zq8xw4vk7jp2', 'mb3tr9ycx6hd', 'kf7gn2wqz5ub'];
+    standIn.state.people = [
+      { id: EVE, given_name: 'Eve', family_name: 'Example', account_sub: accounts[0] ?? null },
+      { id: gil, given_name: 'Gil', family_name: 'Granter', account_sub: accounts[1] ?? null },
+      { id: ron, given_name: 'Ron', family_name: 'Revoker', account_sub: accounts[2] ?? null },
+    ];
+    vi.mocked(listAssignments).mockResolvedValue([
+      {
+        ...assignmentOf({ type: 'org' }),
+        grantedBy: gil,
+        revokedBy: ron,
+        revokedAt: new Date('2026-12-05T10:00:00.000Z'),
+        active: false,
+      },
+      { ...assignmentOf({ type: 'org' }), id: GRANTED, role: 'treasurer', grantedBy: gil },
+    ]);
+    const drawn = await draw({ actor, query: '?all=1' });
+    expect(drawn.status).toBe(200);
+    const text = textOf(drawn.body);
+    const list = /<section\b[^>]*aria-labelledby="assignments"[^>]*>([\s\S]*?)<\/section>/.exec(
+      drawn.body,
+    )?.[1];
+    expect(text).toContain('Eve Example');
+    expect(text).toContain('Gil Granter');
+    expect(text).toContain('Ron Revoker');
+    const heading = new RegExp(
+      `<h3\\b[^>]*id="assignment-${ASSIGNMENT}"[^>]*>([\\s\\S]*?)</h3>`,
+    ).exec(drawn.body)?.[1];
+    expect(textOf(heading ?? '')).toBe('Eve Example');
+    // No handle is drawn, and no five characters running of any account's id, in the text or the markup.
+    expect(textOf(list ?? '')).toContain('Ron Revoker');
+    expect(textOf(list ?? '')).not.toMatch(/@\S/);
+    for (const account of accounts) {
+      for (let start = 0; start + 5 <= account.length; start += 1) {
+        const part = account.slice(start, start + 5);
+        expect(drawn.body.toLowerCase(), `a part of ${account}`).not.toContain(part);
+      }
+    }
+  });
+
+  test('ruling 37: an assignment of a season, on the organisation’s screen, links to its screen by the season’s name', async () => {
+    const actor = granter(31);
+    const unseen = '5eed0001-0000-4000-8000-00000000ffff';
+    vi.mocked(listSeasons).mockResolvedValue([
+      { ...SEASON_A, name: { en: 'Example Season A', ro: 'Sezonul exemplu A' } },
+    ]);
+    vi.mocked(listAssignments).mockResolvedValue([
+      assignmentOf({ type: 'season', id: SEASON_A.id }),
+      { ...assignmentOf({ type: 'season', id: unseen }), id: GRANTED },
+    ]);
+    for (const [locale, name] of [
+      ['en', 'Example Season A'],
+      ['ro', 'Sezonul exemplu A'],
+      ['es', 'Example Season A'],
+    ] as const) {
+      const said = translator(locale);
+      const drawn = await draw({ actor, query: `?lang=${locale}` });
+      expect(drawn.status).toBe(200);
+      const named = linksTo(drawn.body, `/admin/seasons/${SEASON_A.id}/roles`);
+      expect(named, locale).toEqual([said('roles.list.toSeason', { season: name })]);
+      expect(named[0], locale).not.toContain(said('roles.scope.season', { name }));
+      expect(linksTo(drawn.body, `/admin/seasons/${unseen}/roles`), locale).toEqual([
+        said('roles.list.toSeasonUnnamed'),
+      ]);
+    }
+  });
+
+  test('ruling 38: an end that is no midnight of the season’s zone is drawn in the end form as the day it falls in', async () => {
+    const actor = granter(32);
+    // The first moment of 2031-07-01 in Europe/Bucharest: 23:00 of 2031-06-30 in Europe/Madrid, the zone of
+    // season A now, as if the season's zone had changed after the end was set.
+    const end = new Date('2031-06-30T21:00:00.000Z');
+    vi.mocked(listAssignments).mockResolvedValue([
+      { ...assignmentOf({ type: 'season', id: SEASON_A.id }), role: 'treasurer', endsAt: end },
+    ]);
+    const drawn = await draw({ actor, season: SEASON_A.id });
+    expect(drawn.status).toBe(200);
+    expect(valueOf(drawn.body, `assignment-${ASSIGNMENT}-end`)).toBe('2031-06-30');
+    // The list still says the moment the end is, in the zone of the season.
+    expect(textOf(drawn.body)).toContain('Europe/Madrid');
+
+    // An end at a midnight of the zone is drawn as its last day, as before.
+    vi.mocked(listAssignments).mockResolvedValue([
+      {
+        ...assignmentOf({ type: 'season', id: SEASON_A.id }),
+        role: 'treasurer',
+        endsAt: new Date('2031-06-30T22:00:00.000Z'),
+      },
+    ]);
+    const boundary = await draw({ actor, season: SEASON_A.id });
+    expect(valueOf(boundary.body, `assignment-${ASSIGNMENT}-end`)).toBe('2031-06-30');
+
+    // Saving the day the form holds sets the end to the first moment of the next day in Madrid.
+    standIn.state.scope = { scope_type: 'season', season_id: SEASON_A.id, region_id: null };
+    const saved = await draw({
+      actor,
+      season: SEASON_A.id,
+      body: new URLSearchParams({ action: 'end', id: ASSIGNMENT, end: '2031-06-30' }),
+    });
+    expect(saved.seeOther).toBe(`/admin/seasons/${SEASON_A.id}/roles?done=end&id=${ASSIGNMENT}`);
+    const [, , request] = vi.mocked(changeAssignmentEnd).mock.calls[0] ?? [];
+    expect(request?.endsAt?.toISOString()).toBe('2031-06-30T22:00:00.000Z');
+  });
+
+  const REFUSED: readonly (readonly [string, number])[] = [
+    ['already-held', 409],
+    ['not-in-table', 403],
+    ['second-factor', 403],
+  ];
+
+  test('ruling 39: a grant refused with 403, 409 or 422 is drawn again with what was posted, the email in its field only', async () => {
+    const actor = granter(33);
+    const posted = grantBody({ role: 'treasurer', end: '2031-03-31', reason: 'Example reason' });
+    const expectKept = (drawn: Drawn, label: string): void => {
+      expect(valueOf(drawn.body, 'grant-email'), label).toBe(EMAIL);
+      expect(valueOf(drawn.body, 'grant-role'), label).toBe('treasurer');
+      expect(valueOf(drawn.body, 'grant-scope'), label).toBe('org');
+      expect(valueOf(drawn.body, 'grant-end'), label).toBe('2031-03-31');
+      expect(valueOf(drawn.body, 'grant-reason'), label).toBe('Example reason');
+      for (const address of addressesOf(drawn.body)) {
+        expect(carriesEmail(address), `${label}: ${address}`).toBe(false);
+      }
+    };
+    for (const [reason, status] of REFUSED) {
+      vi.mocked(grantRole).mockRejectedValue(new RoleError(reason as never));
+      const drawn = await draw({ actor, body: posted });
+      expect(drawn.status, reason).toBe(status);
+      expectKept(drawn, reason);
+    }
+    vi.mocked(grantRole).mockRejectedValue(new RoleError('person-unknown'));
+    const unknown = await draw({ actor, body: posted });
+    expect(unknown.status).toBe(422);
+    expectKept(unknown, 'person-unknown');
+  });
+
+  test('ruling 39: a grant that fails on the server (500) draws no value it was posted with', async () => {
+    const actor = granter(34);
+    vi.mocked(grantRole).mockRejectedValue(
+      Object.assign(new Error('connection lost'), { code: '57P01' }),
+    );
+    const drawn = await draw({
+      actor,
+      body: grantBody({ role: 'treasurer', end: '2031-03-31', reason: 'Example reason' }),
+    });
+    expect(drawn.status).toBe(500);
+    expect(carriesEmail(drawn.body)).toBe(false);
+    expect(drawn.body).not.toContain('Example reason');
+    expect(drawn.body).not.toContain('2031-03-31');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Test 39: the lookup by email
+// ---------------------------------------------------------------------------------------------------------
+
+describe('test 39: the lookup by email', () => {
+  const real = async (): Promise<typeof findAccountByEmail> =>
+    (await vi.importActual<FactorsModule>('../src/factors.ts')).findAccountByEmail;
+
+  const OPTIONS = {
+    endpoint: 'https://id.example.org',
+    appId: 'example-reader-id',
+    appSecret: 'example-reader-secret-0001',
+    resource: 'https://id.example.org/api',
+  };
+
+  interface Account {
+    id: string;
+    primaryEmail: string | null;
+    factors: { type: string; createdAt: string }[];
+  }
+
+  /**
+   * A stand-in of the provider's token endpoint and Management API. Its search finds every account whose
+   * primary email holds the searched text without case, whatever the mode: a provider that matched a part
+   * of an address is one the code has to hold to the exact address itself.
+   */
+  function provider(accounts: readonly Account[]): { urls: URL[] } {
+    const urls: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: URL | string) => {
+        const url = new URL(input.toString());
+        urls.push(url);
+        const reply = (status: number, body: unknown): Response =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { 'content-type': 'application/json' },
+          });
+        if (url.pathname === '/oidc/token') {
+          return Promise.resolve(reply(200, { access_token: 'example-token', expires_in: 3600 }));
+        }
+        if (url.pathname === '/api/users') {
+          const wanted = (url.searchParams.get('search.primaryEmail') ?? '').toLowerCase();
+          return Promise.resolve(
+            reply(
+              200,
+              accounts
+                .filter((account) => (account.primaryEmail ?? '').toLowerCase().includes(wanted))
+                .map(({ id, primaryEmail }) => ({ id, primaryEmail })),
+            ),
+          );
+        }
+        const factors = /^\/api\/users\/([^/]+)\/mfa-verifications$/.exec(url.pathname);
+        const account = accounts.find((each) => each.id === decodeURIComponent(factors?.[1] ?? ''));
+        if (account !== undefined) return Promise.resolve(reply(200, account.factors));
+        return Promise.resolve(reply(404, { code: 'entity.not_exists_with_id' }));
+      }),
+    );
+    return { urls };
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const TOTP = [{ type: 'Totp', createdAt: '2020-01-01T00:00:00.000Z' }];
+
+  test('asks for the exact address, finds it without case, and reads its factors', async () => {
+    const find = await real();
+    const { urls } = provider([
+      { id: 'user-eve', primaryEmail: 'Eve.Example@Example.org', factors: TOTP },
+      { id: 'user-ada', primaryEmail: 'ada@example.org', factors: [] },
+    ]);
+    const log = vi.fn();
+    const logger = { debug: log, info: log, warn: log, error: log, child: () => logger };
+    expect(await find({ ...OPTIONS, logger }, 'EVE.EXAMPLE@example.ORG')).toEqual({
+      sub: 'user-eve',
+      secondFactor: true,
+    });
+    expect(await find({ ...OPTIONS, logger }, 'ada@example.org')).toEqual({
+      sub: 'user-ada',
+      secondFactor: false,
+    });
+    const searches = urls.filter((url) => url.pathname === '/api/users');
+    expect(searches).toHaveLength(2);
+    for (const search of searches)
+      expect(search.searchParams.get('mode.primaryEmail')).toBe('exact');
+  });
+
+  test('a part of an address, more than one account, and none are not found, and the log line holds a count, never the email', async () => {
+    const find = await real();
+    provider([
+      { id: 'user-eve', primaryEmail: EMAIL, factors: TOTP },
+      { id: 'user-twin-1', primaryEmail: 'twin@example.org', factors: TOTP },
+      { id: 'user-twin-2', primaryEmail: 'TWIN@example.org', factors: [] },
+    ]);
+    const written: unknown[][] = [];
+    const record = (...args: unknown[]): void => {
+      written.push(args);
+    };
+    const logger = {
+      debug: record,
+      info: record,
+      warn: record,
+      error: record,
+      child: () => logger,
+    };
+    expect(await find({ ...OPTIONS, logger }, 've.example@example.org')).toBeNull();
+    expect(await find({ ...OPTIONS, logger }, 'twin@example.org')).toBeNull();
+    expect(await find({ ...OPTIONS, logger }, 'nobody@example.org')).toBeNull();
+    expect(written.length).toBeGreaterThanOrEqual(3);
+    const text = JSON.stringify(written);
+    expect(text).not.toContain('@');
+    expect(written.map(([, fields]) => fields)).toEqual(
+      expect.arrayContaining([{ count: 0 }, { count: 2 }]),
+    );
+  });
+
+  test('a provider that does not answer is an error that names no email', async () => {
+    const find = await real();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('{}', { status: 503 }))),
+    );
+    const failure: unknown = await find(OPTIONS, EMAIL).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(carriesEmail((failure as Error).message)).toBe(false);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: URL | string) =>
+        Promise.resolve(
+          new URL(input.toString()).pathname === '/oidc/token'
+            ? new Response(JSON.stringify({ access_token: 'example-token', expires_in: 60 }), {
+                status: 200,
+              })
+            : new Response('not json', { status: 500 }),
+        ),
+      ),
+    );
+    const second: unknown = await find(OPTIONS, EMAIL).catch((error: unknown) => error);
+    expect(second).toBeInstanceOf(Error);
+    expect(carriesEmail((second as Error).message)).toBe(false);
+  });
+
+  test('the screen says a lookup that finds no single account is not found, as 422 beside the email field', async () => {
+    const actor = granter(30);
+    vi.mocked(findAccountByEmail).mockResolvedValue(null);
+    const drawn = await draw({ actor, body: grantBody() });
+    expect(drawn.status).toBe(422);
+    expect(faultOf(drawn.body, 'grant-email')).toBe(t('roles.fault.notFound'));
+    expect(carriesEmail(alertOf(drawn.body))).toBe(false);
+    expect(vi.mocked(grantRole)).not.toHaveBeenCalled();
+  });
+
+  test('the screen hands the lookup the address without case and without blanks around it', async () => {
+    const actor = granter(31);
+    await draw({ actor, body: grantBody({ email: `  ${EMAIL.toUpperCase()} ` }) });
+    const [, asked] = vi.mocked(findAccountByEmail).mock.calls[0] ?? [];
+    expect(asked?.toLowerCase()).toBe(EMAIL);
+    expect(asked?.trim()).toBe(asked);
+  });
+
+  test('a granter is limited to 30 lookups: the next is 429 with Retry-After, and nothing is looked up or granted', async () => {
+    const actor = granter(32);
+    vi.mocked(findAccountByEmail).mockResolvedValue(null);
+    for (let lookup = 1; lookup <= 30; lookup += 1) {
+      const drawn = await draw({ actor, body: grantBody() });
+      expect(drawn.status, `lookup ${String(lookup)}`).toBe(422);
+    }
+    expect(vi.mocked(findAccountByEmail)).toHaveBeenCalledTimes(30);
+    const refused = await draw({ actor, body: grantBody() });
+    expect(refused.status).toBe(429);
+    const retry = Number(refused.headers.get('retry-after'));
+    expect(
+      Number.isInteger(retry) && retry > 0 && retry <= 600,
+      `Retry-After ${String(retry)}`,
+    ).toBe(true);
+    expect(vi.mocked(findAccountByEmail)).toHaveBeenCalledTimes(30);
+    expect(vi.mocked(grantRole)).not.toHaveBeenCalled();
+    expect(carriesEmail(refused.body)).toBe(false);
+    // Another granter is not held by this one's limit.
+    const other = await draw({ actor: granter(33), body: grantBody() });
+    expect(other.status).toBe(422);
+    // A change and a revocation look nothing up and are not held by the limit.
+    expect((await draw({ actor, body: revokeBody() })).seeOther).toBe(
+      `${ORG_PATH}?done=revoke&id=${ASSIGNMENT}`,
+    );
+  });
+
+  test('no log line and no address of the screen carries the email', async () => {
+    const actor = granter(34);
+    const answers: Drawn[] = [];
+    answers.push(await draw({ actor, body: grantBody() }));
+    vi.mocked(findAccountByEmail).mockResolvedValue(null);
+    answers.push(await draw({ actor, body: grantBody() }));
+    vi.mocked(findAccountByEmail).mockResolvedValue({ sub: EVE_ACCOUNT, secondFactor: false });
+    vi.mocked(grantRole).mockResolvedValue({ id: GRANTED, active: false });
+    answers.push(await draw({ actor, body: grantBody() }));
+    for (const answer of answers) {
+      expect(carriesEmail(answer.seeOther ?? '')).toBe(false);
+      expect(carriesEmail(answer.headers.get('location') ?? '')).toBe(false);
+      for (const match of answer.body.matchAll(/\b(?:href|action)="([^"]*)"/g)) {
+        expect(carriesEmail(decoded(match[1] ?? ''))).toBe(false);
+      }
+    }
+    expect(carriesEmail(lines.join(''))).toBe(false);
+  });
+});

@@ -216,6 +216,16 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { GET: 'permission' },
       page: false,
     },
+    // docs/slices/P1-02.md, part 2: the roles screen, the second-factor page, the step-up (ruling 25).
+    { path: '/admin/roles', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    {
+      path: '/admin/seasons/[season]/roles',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/account/second-factor', methods: { GET: 'session' }, page: true },
+    { path: '/auth/step-up', methods: { GET: 'public' }, page: false },
+    { path: '/auth/failed', methods: { GET: 'public' }, page: true },
   ] as const;
 
   test('28: holds the seven entries of decision 22 beside the health route and the routes of later slices, and nothing else', () => {
@@ -316,6 +326,29 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
         expect([path, method, taken.target(params)]).toEqual([path, method, ORGANISATION]);
       }
     }
+  });
+
+  test('P1-02 ruling 25: the roles screen holds roles.assign, its posts a recent sign-in, its reads none', () => {
+    const SEASON = '5ca1e000-0000-4000-8000-00000000000a';
+    const cases = [
+      ['/admin/roles', 'GET', ORGANISATION, false],
+      ['/admin/roles', 'POST', ORGANISATION, true],
+      ['/admin/seasons/[season]/roles', 'GET', { season: SEASON }, false],
+      ['/admin/seasons/[season]/roles', 'POST', { season: SEASON }, true],
+    ] as const;
+    for (const [path, method, wanted, recent] of cases) {
+      const taken = (routeOf(path)?.methods as Record<string, Guard | undefined> | undefined)?.[
+        method
+      ];
+      if (taken?.kind !== 'permission')
+        throw new Error(`${path} ${method} holds no permission guard.`);
+      expect([path, method, taken.permission]).toEqual([path, method, 'roles.assign']);
+      expect([path, method, taken.holds ?? []]).toEqual([path, method, []]);
+      expect([path, method, taken.target({ season: SEASON })]).toEqual([path, method, wanted]);
+      expect([path, method, taken.recent === true]).toEqual([path, method, recent]);
+    }
+    expect(routeOf('/account/second-factor')?.methods.GET).toEqual(SESSION);
+    expect(routeOf('/auth/step-up')?.methods.GET).toEqual(PUBLIC);
   });
 
   test('28: the three identity routes and the receiver are at the paths of IDENTITY_PATHS', () => {

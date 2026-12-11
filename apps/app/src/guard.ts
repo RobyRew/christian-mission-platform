@@ -15,6 +15,7 @@ import { IDENTITY_PATHS } from '@platform/core/identity';
 import { allowedMethods, isMethod, type Method, METHODS } from '@platform/core/routes';
 
 import type { Guard, Params, RouteEntry } from './routes.ts';
+import { isRecentSignIn } from './step-up.ts';
 
 /**
  * A signed-in account (docs/slices/P0-02c.md, decision 19). Access is decided by `sub` alone; the handle
@@ -29,6 +30,13 @@ export interface Session {
   handle: string;
   /** The account's email, only when the provider says it is verified. */
   verifiedEmail: string | undefined;
+  /**
+   * When the person last authenticated at the provider (the ID token's `auth_time`), its class and its
+   * methods (docs/slices/P1-02.md, part 2, ruling 14); absent or null when the provider gave none.
+   */
+  authenticatedAt?: number | null | undefined;
+  acr?: string | null | undefined;
+  amr?: readonly string[] | null | undefined;
 }
 
 /**
@@ -63,6 +71,8 @@ export type Refusal =
   | 'unauthenticated'
   | 'forbidden'
   | 'second-factor'
+  /** A route that requires a recent sign-in with a second factor (docs/slices/P1-02.md, ruling 15). */
+  | 'recent-sign-in'
   | 'identity-provider-unavailable';
 
 export type Outcome =
@@ -159,6 +169,8 @@ export async function guard(input: {
   /** What the origin check says of the request: `checkOrigin` of `@platform/core/http/origin-check`. */
   origin: OriginAnswer;
   loaders: Loaders;
+  /** The moment the request is judged at, in milliseconds; the clock's when absent. */
+  now?: number;
 }): Promise<Outcome> {
   const { entry, method, params, url, origin, loaders } = input;
   if (entry === undefined) return refuse(404, 'not-found');
@@ -199,6 +211,11 @@ export async function guard(input: {
   const actor: Actor = { ...loaded, secondFactor: factor === true };
   const ways = heldWays(actor, taken, target);
   if (ways.length > 0) {
+    // A route that changes roles asks for a recent sign-in with a second factor after every other check
+    // (docs/slices/P1-02.md, part 2, ruling 15): a session that may act, but not now, is told to step up.
+    if (taken.recent === true && !isRecentSignIn(session, input.now ?? Date.now())) {
+      return refuse(403, 'recent-sign-in');
+    }
     return {
       pass: true,
       access: { session, person, actor, decision: { allowed: true, alternatives: ways } },

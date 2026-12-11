@@ -1,0 +1,52 @@
+---
+/**
+ * The roles screen of the organisation and its regions (docs/slices/P1-02.md, part 2, rulings 15 and 17 to
+ * 25), behind `roles.assign` for the organisation: the assignments the actor can see, of every scope, the
+ * waiting ones marked; `?all=1` adds the ended and the revoked, with who revoked them. An assignment of a
+ * season is changed on its season's screen, to which it links.
+ *
+ * `POST` takes `action=grant` (a grant in the organisation or one of its regions), `action=end` with the
+ * assignment's `id`, and `action=revoke` with the assignment's `id`; the guard asks a recent sign-in of each
+ * (`recent: true`). A post naming an assignment of a season is 404. After a change the browser comes back
+ * here with `?done=<action>` and the assignment's id; a refused post draws the screen again with its
+ * status (ruling 20). No script.
+ */
+import Failed from '../../../components/staff/Failed.astro';
+import { rolesPage } from '../../../components/roles/page.ts';
+import Screen from '../../../components/roles/Screen.astro';
+import App from '../../../layouts/App.astro';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
+import '../../../components/roles/roles.css';
+
+export const prerender = false;
+
+const staff = staffRequest(Astro);
+const { session, actor, locale, t } = staff;
+const page = await rolesPage(Astro, staff, { kind: 'org' }, 'roles');
+if (page.kind === 'answer') return page.response;
+const title = t('roles.title');
+---
+
+{page.kind === 'draw' && (
+  <App title={title} locale={locale} handle={session.handle}>
+    {page.data === undefined ? (
+      <Failed locale={locale} />
+    ) : (
+      <Screen
+        screen={{ kind: 'org' }}
+        data={page.data}
+        actor={actor}
+        url={Astro.url}
+        locale={locale}
+        title={title}
+        intro={t('roles.intro')}
+        recent={page.recent}
+        now={page.now}
+        refusal={page.refusal}
+        posted={page.posted}
+        values={page.values}
+      />
+    )}
+  </App>
+)}

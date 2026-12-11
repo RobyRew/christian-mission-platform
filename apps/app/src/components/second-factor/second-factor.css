@@ -1,0 +1,28 @@
+/*
+ * The second-factor page (docs/slices/P1-02.md, part 2, ruling 16), imported after the sheet of the staff
+ * pages (../staff/editor.css), whose classes it draws with. `sf-` names a class of this page. Tokens of
+ * packages/ui only (docs/plan/05-design.md §2). No rule here needs a script.
+ */
+
+/* The roles that became active, or that wait: one line each, at the measure of the page's text. */
+.sf-roles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: var(--mp-measure);
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+/* The way to the step-up: the page's one primary action, a link drawn as a button. */
+.sf-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+}
+
+.sf-action .se-button {
+  min-height: var(--mp-target);
+}

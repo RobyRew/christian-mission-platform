@@ -2,15 +2,17 @@
  * What a browser test of a staff page of `app` does with the keyboard alone, with script turned off in the
  * browser (docs/slices/P1-01.md, part 2, ruling 29; docs/slices/P1-04.md, ruling 37): reach a control by
  * the key that moves the focus, type into a field, press a link or a button and wait for the page it leads
- * to, and sign in through the stand-in provider's pick list. The page editor's spec reads it; the season
- * editor's spec holds the same steps of its own, written before this file.
+ * to, and sign in through the stand-in provider's pick list. The page editor's and the roles screen's
+ * specs read it; the season editor's spec holds the same steps of its own, written before this file.
  */
-import type { Locator, Page, Response } from '@playwright/test';
+import { createHmac, randomUUID } from 'node:crypto';
+
+import type { APIRequestContext, Locator, Page, Response } from '@playwright/test';
 
 import { IDENTITY_PATHS } from '@platform/core/identity';
 
 import { expect } from './fixtures.ts';
-import { APP_ORIGIN, type FakeAccount, IDP_ORIGIN } from './servers.ts';
+import { APP_ORIGIN, type FakeAccount, FAKE_IDP, IDP_ORIGIN } from './servers.ts';
 
 /**
  * The key that moves the focus to the next control. WebKit on a Mac, as Safari, gives the plain Tab to
@@ -83,6 +85,85 @@ export async function signIn(page: Page, who: FakeAccount, returnTo: string): Pr
   await keyTo(page, page.getByRole('link', { name: who.username }));
   await page.keyboard.press('Enter');
   await page.waitForURL(`${APP_ORIGIN}${returnTo}`);
+}
+
+/**
+ * Reaches a select with the keyboard and chooses the option whose label is `label` by typing it, as a
+ * person does on a focused menu; the value it then holds is checked.
+ */
+export async function choose(
+  page: Page,
+  select: Locator,
+  label: string,
+  value: string,
+): Promise<void> {
+  await keyTo(page, select);
+  await page.keyboard.type(label);
+  await expect(select).toHaveValue(value);
+}
+
+/**
+ * Reaches a date field with the keyboard and gives it the day `iso` (`YYYY-MM-DD`). The runner's WebKit
+ * draws a date field as a control that opens the platform's picker and takes no typed digits (measured
+ * 2026-12-07 by the season editor's spec), so the value is set on the focused field by the runner, as the
+ * picker would set it.
+ */
+export async function enterDate(page: Page, field: Locator, iso: string): Promise<void> {
+  await keyTo(page, field);
+  await field.fill(iso);
+  await expect(field).toHaveValue(iso);
+}
+
+/**
+ * Follows a link to the step-up (docs/slices/P1-02.md, part 2, ruling 13) with the keyboard, picks `who`
+ * in the stand-in's pick list, and waits until the browser is back on `app` at `path`.
+ */
+export async function stepUp(
+  page: Page,
+  link: Locator,
+  who: FakeAccount,
+  path: string,
+): Promise<void> {
+  await keyTo(page, link);
+  await Promise.all([
+    page.waitForURL((url) => url.origin === IDP_ORIGIN),
+    page.keyboard.press('Enter'),
+  ]);
+  await keyTo(page, page.getByRole('link', { name: who.username }));
+  await page.keyboard.press('Enter');
+  await page.waitForURL((url) => url.origin === APP_ORIGIN && url.pathname === path);
+}
+
+/**
+ * Ends every session the stand-in provider keeps, as its end-session endpoint does at a sign-out: the next
+ * sign-in of any account authenticates again, at the class that sign-in asks for.
+ */
+export async function endProviderSessions(request: APIRequestContext): Promise<void> {
+  const answer = await request.get(`${IDP_ORIGIN}/oidc/session/end`, { maxRedirects: 0 });
+  expect(answer.ok()).toBe(true);
+}
+
+/**
+ * Sends `app`'s receiver one `User.Data.Updated` event about `who`, signed with the webhook's key, as the
+ * stand-in sends one, and waits for its answer: `app` forgets the answer it kept of the account's second
+ * factors (docs/slices/P0-02c.md, part 2, decision 29) before the next question asks the factor list.
+ */
+export async function accountChanged(request: APIRequestContext, who: FakeAccount): Promise<void> {
+  const body = JSON.stringify({
+    hookId: 'fake-hook',
+    deliveryId: randomUUID(),
+    event: 'User.Data.Updated',
+    createdAt: new Date().toISOString(),
+    params: { userId: who.id },
+    data: { id: who.id, username: who.username, name: who.name, primaryEmail: who.primaryEmail },
+  });
+  const signature = createHmac('sha256', FAKE_IDP.webhookSigningKey).update(body).digest('hex');
+  const answer = await request.post(`${APP_ORIGIN}${IDENTITY_PATHS.webhook}`, {
+    headers: { 'content-type': 'application/json', 'logto-signature-sha-256': signature },
+    data: body,
+    maxRedirects: 0,
+  });
+  expect(answer.ok()).toBe(true);
 }
 
 /** The page carries no script of its own: no element, and none of the frame's. */

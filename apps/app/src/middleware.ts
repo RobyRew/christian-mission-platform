@@ -18,6 +18,7 @@ import { defineMiddleware, sequence } from 'astro:middleware';
 import type pg from 'pg';
 
 import { appPool } from './database.ts';
+import { eventActivation } from './activation.ts';
 import { factorCache, type FactorCache, managementFactors } from './factors.ts';
 import { guard, refusal } from './guard.ts';
 import { signInBucket, takeSignIn } from './limit.ts';
@@ -28,6 +29,7 @@ import { routeOf } from './routes.ts';
 import { admits, type AppAuth, createAuth } from './session.ts';
 import { type AppSettings, loadSettings } from './settings.ts';
 import { seeOther } from './staff.ts';
+import { secondFactorOf, STEP_UP_PATH } from './step-up.ts';
 
 /** What the routes of this process share, made once at the first request that needs one of them. */
 export interface AppServices {
@@ -87,7 +89,8 @@ function servicesOf(): AppServices {
     const settings = settingsOf();
     const pool = appPool(settings);
     const auth = createAuth(settings, pool, log);
-    const factors = factorCache({ reader: managementFactors(settings.idp.reader) });
+    const reader = managementFactors(settings.idp.reader);
+    const factors = factorCache({ reader });
     const allowed = settings.allowedSubs;
     const admitted = (sub: string): boolean => admits(allowed, sub);
     servicesMade = {
@@ -99,6 +102,8 @@ function servicesOf(): AppServices {
         auth,
         factors,
         logger: log,
+        // docs/slices/P1-02.md, part 2, ruling 16: a waiting staff role is activated on the provider's event.
+        activate: eventActivation({ pool, reader, logger: log, settings }),
         ...(allowed === undefined ? {} : { admits: admitted }),
       }),
       signIns: signInBucket(),
@@ -109,7 +114,11 @@ function servicesOf(): AppServices {
 }
 
 /** The routes whose every request takes a token of the sign-in bucket before its handler runs. */
-const LIMITED: ReadonlySet<string> = new Set([IDENTITY_PATHS.signIn, IDENTITY_PATHS.callback]);
+const LIMITED: ReadonlySet<string> = new Set([
+  IDENTITY_PATHS.signIn,
+  STEP_UP_PATH,
+  IDENTITY_PATHS.callback,
+]);
 
 /** The proxy's id of the request when it is in form, a new one otherwise; sent back with the answer. */
 const requestIds = defineMiddleware(async (context, next) => {
@@ -121,8 +130,8 @@ const requestIds = defineMiddleware(async (context, next) => {
 });
 
 /**
- * The policy of each answer (docs/slices/P0-10.md, decision 4), and `X-Robots-Tag: noindex` on every
- * answer, whatever wrote it (docs/slices/P1-01.md, part 2): nothing of this service is for a search engine,
+ * The policy of each answer (docs/slices/P0-10.md, decision 4), `X-Robots-Tag: noindex` on every
+ * answer, and `Cache-Control: no-store` on every answer that sets no caching of its own, whatever wrote it (docs/slices/P1-01.md, part 2): nothing of this service is for a search engine,
  * and a redirect, a refusal or a 429 of the guard carries no header of a page. A page comes back with the policy the
  * framework wrote for it, its scripts and styles by their hashes, and leaves with that policy completed.
  * An answer without a policy leaves with the directives that need no page. An answer that is not a page and
@@ -143,6 +152,10 @@ const policy = defineMiddleware(async (_context, next) => {
   });
   if (decided !== null) response.headers.set('Content-Security-Policy', decided);
   response.headers.set('X-Robots-Tag', 'noindex');
+  // Nothing of this service is for a shared cache (docs/slices/P1-02.md, part 2, ruling 42): an answer that
+  // says nothing of caching, such as a redirect, a 429 or the session helper's 302 to the provider with
+  // the pending session's cookies, leaves marked not to be stored. An answer that set its own keeps it.
+  if (!response.headers.has('Cache-Control')) response.headers.set('Cache-Control', 'no-store');
   return response;
 });
 
@@ -198,7 +211,11 @@ function lazyLoaders(request: Request): ReturnType<typeof requestLoaders> {
     session: () => made().session(),
     person: (sub) => made().person(sub),
     actor: (person) => made().actor(person),
-    secondFactor: (session) => made().secondFactor(session),
+    // A session made by the step-up was authenticated with a second factor, which counts while that
+    // authentication is recent (docs/slices/P1-02.md, part 2, rulings 14 and 31); after it, and for any
+    // other session, the factor list is asked.
+    secondFactor: (session) =>
+      secondFactorOf(session, Date.now(), () => made().secondFactor(session)),
   };
 }
 

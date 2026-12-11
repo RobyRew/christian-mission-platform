@@ -10,6 +10,7 @@
  * Nothing here writes an account's id, a token, a secret or a body of the provider into an error or a log
  * line (decision 28).
  */
+import { createLogger, type Logger } from '@platform/core/log';
 import { z } from 'zod';
 
 /** Reads when the account's second factor was first enrolled. */
@@ -340,5 +341,141 @@ export function factorCache(options: FactorCacheOptions): FactorCache {
       answers.delete(sub);
       asking.delete(sub);
     },
+  };
+}
+
+/** An account found by its email (docs/slices/P1-02.md, decision 9 and part 2, ruling 17). */
+export interface FoundAccount {
+  /** The identity provider's id of the account. */
+  sub: string;
+  /** Whether the account has a TOTP or passkey entry now; backup codes alone are none. */
+  secondFactor: boolean;
+}
+
+export interface AccountLookupOptions extends ManagementFactorsOptions {
+  /** Where the count of a lookup that found other than one account is written; never the email. */
+  logger?: Logger;
+}
+
+/** The path of the search as an error names it: the email stays out of every message. */
+const USERS_PATTERN = '/api/users?search.primaryEmail={email}';
+
+const usersAnswer = z.array(
+  z.looseObject({
+    id: z.string().min(1),
+    primaryEmail: z.string().nullable().optional(),
+  }),
+);
+
+/**
+ * The account whose primary email is exactly `email`, compared without case, and whether it has a second
+ * factor: through the reader's machine-to-machine application, a `client_credentials` token, the provider's
+ * search by exact email, then the account's factor list. More than one account, or none, is `null`, and
+ * the count is logged, never the email. One deadline of `timeoutMs` bounds the three requests together.
+ * Throws `ProviderUnavailable` when the token's request or the search is refused, does not answer in time,
+ * or answers another shape.
+ *
+ * Once the account is found, its factor list decides only whether a role granted to it waits (decision 6:
+ * anything but a clear yes is `false`). A list that is refused, does not answer within what is left of the
+ * deadline, or cannot be read is `secondFactor: false`, and that is logged by the status alone: the grant
+ * is then stored waiting, not refused (the lead's ruling 30 after the review of part 2).
+ *
+ * It asks for its own token rather than the one `managementFactors` keeps: that one is held inside the
+ * reader's closure. A granter's lookups are limited (30 in ten minutes), so the token request is rare.
+ */
+export async function findAccountByEmail(
+  options: AccountLookupOptions,
+  email: string,
+): Promise<FoundAccount | null> {
+  const logger = options.logger ?? createLogger({ service: 'app' });
+  const address = email.trim();
+  if (address === '') return null;
+  const signal = AbortSignal.timeout(options.timeoutMs ?? 5_000);
+
+  async function send(
+    method: string,
+    pattern: string,
+    url: URL,
+    init: { headers: Record<string, string>; body?: string },
+  ): Promise<{ status: number; body: unknown }> {
+    try {
+      const response = await fetch(url, { method, ...init, redirect: 'error', signal });
+      const raw = await response.text();
+      if (raw === '') return { status: response.status, body: null };
+      try {
+        return { status: response.status, body: JSON.parse(raw) as unknown };
+      } catch {
+        return { status: response.status, body: undefined };
+      }
+    } catch {
+      throw new ProviderUnavailable(method, pattern);
+    }
+  }
+
+  const basic = Buffer.from(
+    `${encodeURIComponent(options.appId)}:${encodeURIComponent(options.appSecret)}`,
+  ).toString('base64');
+  const granted = await send('POST', TOKEN_PATH, new URL(TOKEN_PATH, options.endpoint), {
+    headers: {
+      authorization: `Basic ${basic}`,
+      'content-type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({
+      grant_type: 'client_credentials',
+      resource: options.resource,
+      scope: 'all',
+    }).toString(),
+  });
+  const token = tokenAnswer.safeParse(granted.body);
+  if (granted.status !== 200 || !token.success) {
+    throw new ProviderUnavailable('POST', TOKEN_PATH, granted.status);
+  }
+  const headers = { authorization: `Bearer ${token.data.access_token}` };
+
+  const search = new URL('/api/users', options.endpoint);
+  search.searchParams.set('search.primaryEmail', address);
+  search.searchParams.set('mode.primaryEmail', 'exact');
+  const users = await send('GET', USERS_PATTERN, search, { headers });
+  const listed = usersAnswer.safeParse(users.body);
+  if (users.status !== 200 || !listed.success) {
+    throw new ProviderUnavailable('GET', USERS_PATTERN, users.status);
+  }
+  // The search is asked to be exact; an answer is held to it again, without case, so that a provider that
+  // matched a part of an address finds nobody here.
+  const wanted = address.toLowerCase();
+  const found = listed.data.filter((user) => user.primaryEmail?.toLowerCase() === wanted);
+  const [account] = found;
+  if (found.length !== 1 || account === undefined) {
+    logger.info('account lookup found other than one account', { count: found.length });
+    return null;
+  }
+
+  let entries: { status: number; body: unknown };
+  try {
+    entries = await send(
+      'GET',
+      ENTRIES_PATTERN,
+      new URL(`/api/users/${encodeURIComponent(account.id)}/mfa-verifications`, options.endpoint),
+      { headers },
+    );
+  } catch {
+    // No answer within the deadline, or none at all: no clear yes, so no second factor (decision 6).
+    logger.warn('account lookup read no factor list', { status: null });
+    return { sub: account.id, secondFactor: false };
+  }
+  // The account went between the two requests: it is not found.
+  if (entries.status === 404) {
+    logger.info('account lookup found other than one account', { count: 0 });
+    return null;
+  }
+  const factors = entriesAnswer.safeParse(entries.body);
+  if (entries.status !== 200 || !factors.success) {
+    // A refusal or an answer of another shape: no clear yes either.
+    logger.warn('account lookup read no factor list', { status: entries.status });
+    return { sub: account.id, secondFactor: false };
+  }
+  return {
+    sub: account.id,
+    secondFactor: factors.data.some((entry) => FACTOR_TYPES.has(entry.type.toLowerCase())),
   };
 }

@@ -1,0 +1,164 @@
+---
+/**
+ * The roles screen (docs/slices/P1-02.md, part 2, rulings 15 and 18 to 21), for the organisation and its
+ * regions or for one season: the line of `?done=`, the line of a refused post, the grant form, and the
+ * assignments the actor can see, the waiting ones marked; `?all=1` adds the ended and the revoked, with
+ * who revoked them.
+ *
+ * The forms are drawn only for a recent sign-in with a second factor. Otherwise a sentence and a link to
+ * the step-up, which comes back to this screen, stand where the grant form would be; the list is drawn
+ * the same. No script; one primary button, the grant's.
+ */
+import { type Actor } from '@platform/core/access/authorize';
+import { type Locale, translator } from '@platform/i18n';
+
+import type { Values } from '../staff/form.ts';
+import { seasonPath } from '../season-editor/paths.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import Assignment from './Assignment.astro';
+import { UTC } from './dates.ts';
+import GrantForm from './GrantForm.astro';
+import type { ScreenData } from './load.ts';
+import {
+  ALL_PARAMETER,
+  type Screen,
+  screenAddress,
+  screenPath,
+  seasonRolesPath,
+  showsAll,
+  stepUpAddress,
+} from './paths.ts';
+import RefusalLine from './RefusalLine.astro';
+import type { Faults, Posted, Refusal } from './refusal.ts';
+import { doneLine } from './words.ts';
+
+interface Props {
+  screen: Screen;
+  data: ScreenData;
+  actor: Actor;
+  url: URL;
+  locale: Locale;
+  title: string;
+  intro: string;
+  recent: boolean;
+  now: Date;
+  refusal: Refusal | undefined;
+  posted: Posted | undefined;
+  values: Values;
+}
+
+const { screen, data, actor, url, locale, title, intro, recent, now, refusal, posted, values } =
+  Astro.props;
+const t = translator(locale);
+const all = showsAll(url);
+const action = screenAddress(screen, url);
+const done = doneLine(t, url.searchParams.get('done'));
+const faults: Faults = refusal?.kind === 'invalid' ? refusal.faults : new Map();
+const zone = data.season?.timeZone ?? UTC;
+
+/** The id of the control of a field at fault, in the form that was posted. */
+function fieldId(name: string): string | undefined {
+  if (posted === undefined) return undefined;
+  return posted.action === 'grant' ? `grant-${name}` : `assignment-${posted.id}-${name}`;
+}
+
+/** The label of a field, for the summary of faults. */
+function fieldLabel(name: string): string {
+  switch (name) {
+    case 'email':
+      return t('roles.field.email');
+    case 'role':
+      return t('roles.field.role');
+    case 'scope':
+      return t('roles.field.scope');
+    case 'reason':
+      return t('roles.field.reason');
+    default:
+      return t('roles.field.end');
+  }
+}
+
+const grantFaults: Faults = posted?.action === 'grant' ? faults : new Map();
+const grantValues: Values = posted?.action === 'grant' ? values : {};
+const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAMETER]: '1' });
+---
+
+<div class="se-page ro-page">
+  {screen.kind === 'season' && (
+    <ul class="se-links">
+      <li>
+        <a href={withQuery(seasonPath(screen.season), url)}>{t('roles.back.season')}</a>
+      </li>
+    </ul>
+  )}
+  <h1>{title}</h1>
+  <p class="se-lead">{intro}</p>
+  {done !== undefined && (
+    <div class="se-status" role="status">
+      <p>{done}</p>
+    </div>
+  )}
+  <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} fieldLabel={fieldLabel} />
+
+  <section class="se-card" aria-labelledby="grant">
+    <h2 id="grant">{t('roles.grant.title')}</h2>
+    {!recent ? (
+      <>
+        <p>{t('roles.stepUp.text')}</p>
+        <p>
+          <a class="se-link" href={stepUpAddress(screenAddress(screen, url))}>
+            {t('roles.stepUp.link')}
+          </a>
+        </p>
+      </>
+    ) : data.choices.length === 0 ? (
+      <p>{t('roles.grant.none')}</p>
+    ) : (
+      <>
+        <p class="se-hint">{t('roles.grant.intro')}</p>
+        <GrantForm
+          action={action}
+          choices={data.choices}
+          places={data.places}
+          zone={zone}
+          values={grantValues}
+          faults={grantFaults}
+          locale={locale}
+        />
+      </>
+    )}
+  </section>
+
+  <section class="se-card" aria-labelledby="assignments">
+    <h2 id="assignments">{all ? t('roles.list.allTitle') : t('roles.list.title')}</h2>
+    <p>
+      <a class="se-link" href={switchAddress}>
+        {all ? t('roles.list.showStanding') : t('roles.list.showAll')}
+      </a>
+    </p>
+    {data.assignments.length === 0 ? (
+      <p>{t('roles.list.empty')}</p>
+    ) : (
+      <ul class="ro-list">
+        {data.assignments.map((view) => (
+          <Assignment
+            view={view}
+            people={data.people}
+            places={data.places}
+            zones={data.zones}
+            screen={screen}
+            actor={actor}
+            now={now}
+            recent={recent}
+            action={action}
+            seasonAddress={(season: string) => withQuery(seasonRolesPath(season), url)}
+            values={posted?.action === 'end' && posted.id === view.id ? values : undefined}
+            faults={posted?.action === 'end' && posted.id === view.id ? faults : new Map()}
+            locale={locale}
+          />
+        ))}
+      </ul>
+    )}
+  </section>
+</div>

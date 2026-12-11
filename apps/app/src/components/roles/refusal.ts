@@ -1,0 +1,106 @@
+/**
+ * What the roles screen answers when an action is refused (docs/slices/P1-02.md, part 2, ruling 20): the
+ * screen is drawn again, without a redirect, with the status of the refusal.
+ *
+ * - A field out of its form, and `person-unknown`, are 422 with the fault beside the field of the form
+ *   that was posted, its values kept.
+ * - `already-held`, `last-system-admin`, `ended` (and `revoked`, which is ended by hand) are 409;
+ *   `self`, `automatic`, `not-in-table`, `scope-not-stored` and `second-factor` are 403. Each is one
+ *   sentence above the screen, and the form that was posted keeps its values (ruling 39 after the review
+ *   of part 2).
+ * - An assignment that does not exist, or that lies in another scope than the screen's, is 404.
+ * - A form the page does not read keeps the status `readForm` gave it (400, 413 or 415), and a post that
+ *   names no action of the screen is 400.
+ * - Anything else is logged by its name and code, never its message, and answered 500.
+ *
+ * No refusal names the email a granter typed.
+ */
+import { RoleError } from '@platform/db/roles';
+
+import { failure, formRefusalOf } from '../staff/refusal.ts';
+
+import type { FaultCode, SentenceReason } from './words.ts';
+
+/** The form a post came from: the grant, or the end or the revocation of one assignment. */
+export type Posted =
+  { action: 'grant' } | { action: 'end'; id: string } | { action: 'revoke'; id: string };
+
+/** The faults of a post, by the name of the field. */
+export type Faults = ReadonlyMap<string, FaultCode>;
+
+/** Faults the screen found in a post before it called the store. */
+export class RoleFaults extends Error {
+  readonly faults: Faults;
+
+  constructor(faults: Faults) {
+    super('The post has faults in its fields');
+    this.name = 'RoleFaults';
+    this.faults = faults;
+  }
+}
+
+/** A post naming an assignment the screen does not show: none within reach, or one of another scope. */
+export class NotOnScreen extends Error {
+  constructor() {
+    super('The post names no assignment of this screen');
+    this.name = 'NotOnScreen';
+  }
+}
+
+/** How a refused action is drawn. */
+export type Refusal =
+  | { kind: 'invalid'; status: 422; faults: Faults }
+  | { kind: 'conflict'; status: 409; reason: SentenceReason }
+  | { kind: 'forbidden'; status: 403; reason: SentenceReason }
+  | { kind: 'not_found'; status: 404 }
+  | { kind: 'form'; status: 400 | 413 | 415 }
+  | { kind: 'failed'; status: 500 };
+
+function invalid(name: string, code: FaultCode): Refusal {
+  return { kind: 'invalid', status: 422, faults: new Map([[name, code]]) };
+}
+
+/**
+ * How `error`, thrown by an action of the form `posted`, is drawn. A failure that is no refusal is logged
+ * here, with the id of the request and the page it happened on.
+ */
+export function refusalOf(
+  error: unknown,
+  posted: Posted | undefined,
+  where: { requestId: string; page: string },
+): Refusal {
+  const form = formRefusalOf(error);
+  if (form !== undefined) return form;
+  if (error instanceof RoleFaults) return { kind: 'invalid', status: 422, faults: error.faults };
+  if (error instanceof NotOnScreen) return { kind: 'not_found', status: 404 };
+  if (error instanceof RoleError) {
+    switch (error.reason) {
+      case 'already-held':
+      case 'last-system-admin':
+      case 'ended':
+      case 'revoked':
+        return { kind: 'conflict', status: 409, reason: error.reason };
+      case 'self':
+      case 'automatic':
+      case 'not-in-table':
+      case 'scope-not-stored':
+      case 'second-factor':
+        return { kind: 'forbidden', status: 403, reason: error.reason };
+      case 'not-found':
+        return { kind: 'not_found', status: 404 };
+      case 'person-unknown':
+        return invalid('email', 'personUnknown');
+      case 'person':
+        return invalid('email', 'email');
+      case 'unknown-role':
+        return invalid('role', 'role');
+      case 'scope':
+        return invalid('scope', 'scope');
+      case 'end':
+        // Of the grant's form or of an assignment's end form: both name the field `end`.
+        if (posted !== undefined && posted.action !== 'revoke') return invalid('end', 'end');
+        break;
+    }
+  }
+  return failure(error, 'roles screen failure', where);
+}

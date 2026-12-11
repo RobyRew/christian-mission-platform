@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 
 import { identityAnswer } from '../../session.ts';
+import { withoutForeignReturnTo } from '../../step-up.ts';
 
 export const prerender = false;
 
@@ -11,7 +12,9 @@ export const prerender = false;
  * bucket before this runs (decision 26). A failure of the helper's call, such as a session store that
  * cannot be written, is logged by name and code and answered 503 (the lead's ruling 8).
  */
-export const GET = ((context) =>
-  identityAnswer('sign-in', () =>
-    context.locals.services().auth.signIn(context),
-  )) satisfies APIRoute;
+export const GET = ((context) => {
+  // A `returnTo` that is not a path of this service is dropped before the helper reads it.
+  const elsewhere = withoutForeignReturnTo(context.url);
+  if (elsewhere !== undefined) return context.redirect(elsewhere, 303);
+  return identityAnswer('sign-in', () => context.locals.services().auth.signIn(context));
+}) satisfies APIRoute;

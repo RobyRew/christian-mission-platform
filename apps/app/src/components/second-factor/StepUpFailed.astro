@@ -1,0 +1,51 @@
+---
+/**
+ * What `/auth/failed` says (docs/slices/P1-02.md, part 2, rulings 13 and 26), the page a sign-in or a
+ * step-up that did not complete lands on: the sign-in did not finish, staff roles need a second sign-in
+ * step, a link to sign in again (the page's one primary action) and a link to the second-factor page. It
+ * reads no session: the reader may have none. It draws inside the frame of the page that places it
+ * (src/layouts/App.astro), with its own heading.
+ *
+ * Both links keep the language the page was opened with (`?lang=`): `app` sets no language cookie, so the
+ * address is what carries it. The sign-in comes back to `/` in that language (ruling 40 after the review
+ * of part 2); without one it comes back where the sign-in sends a reader by default.
+ */
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { type Locale, translator } from '@platform/i18n';
+
+import { withQuery } from '../staff/paths.ts';
+import '../staff/editor.css';
+import './second-factor.css';
+
+import { SECOND_FACTOR_PATH } from './words.ts';
+
+interface Props {
+  locale: Locale;
+  /** The address of the page, whose language both links keep. */
+  url: URL;
+}
+
+const { locale, url } = Astro.props;
+const t = translator(locale);
+const home = withQuery('/', url);
+const signIn =
+  home === '/'
+    ? IDENTITY_PATHS.signIn
+    : `${IDENTITY_PATHS.signIn}?returnTo=${encodeURIComponent(home)}`;
+---
+
+<div class="se-page">
+  <h1>{t('account.secondFactor.failed.title')}</h1>
+  <div class="se-card">
+    <p class="se-lead">{t('account.secondFactor.failed.text')}</p>
+    <p class="se-lead">{t('account.secondFactor.failed.staff')}</p>
+    <div class="sf-action">
+      <a class="se-button rw-btn--primary" href={signIn}>
+        {t('account.secondFactor.failed.signIn')}
+      </a>
+      <a class="se-link" href={withQuery(SECOND_FACTOR_PATH, url)}>
+        {t('account.secondFactor.failed.link')}
+      </a>
+    </div>
+  </div>
+</div>

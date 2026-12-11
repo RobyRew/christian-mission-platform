@@ -163,6 +163,11 @@ export const LOCAL_ORIGINS: readonly string[] = [
  * Each account has a user name that passes the shared handle rule, which `app` shows as its handle. Ana
  * and Sam are linked to people of the seed (packages/db/src/seed/data.ts); Kit has no email and no person;
  * Lee is an account of the provider that `app`'s list of admitted accounts leaves out (decision 32).
+ *
+ * Ana's account has a second factor at the stand-in and skips it at an ordinary sign-in (the provider's
+ * `skipMfaOnSignIn`): an ordinary sign-in reaches the class `1fa` as it did before she had one, so the guard
+ * still asks the factor list for her, and only a step-up, which asks for `urn:logto:acr:mfa`, verifies the
+ * factor and reaches `mfa` (docs/slices/P1-02.md, part 2, rulings 13 to 15; specs/roles.spec.ts).
  */
 export const FAKE_IDP = {
   appId: 'app-under-test',
@@ -173,6 +178,8 @@ export const FAKE_IDP = {
       username: 'ana_example',
       name: 'Ana Example',
       primaryEmail: 'ana@example.org',
+      secondFactor: true,
+      skipMfaOnSignIn: true,
     },
     {
       id: 'user-sam',

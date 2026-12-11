@@ -1,0 +1,53 @@
+---
+/**
+ * The line of a refused action of the roles screen, drawn above the screen drawn again (docs/slices/
+ * P1-02.md, part 2, ruling 20): for a field out of its form, a summary that links to each field at fault;
+ * for a refusal of the rules, its one sentence; for an assignment not on the screen and a form the page
+ * could not read, one sentence. No sentence names the email a granter typed.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import type { Refusal } from './refusal.ts';
+import { faultText, refusalSentence } from './words.ts';
+
+interface Props {
+  refusal: Refusal | undefined;
+  locale: Locale;
+  /** The id of the control of a field at fault, by the field's name. */
+  fieldId: (name: string) => string | undefined;
+  /** The label of a field, by its name. */
+  fieldLabel: (name: string) => string;
+}
+
+const { refusal, locale, fieldId, fieldLabel } = Astro.props;
+const t = translator(locale);
+
+const faults = refusal?.kind === 'invalid' ? [...refusal.faults] : [];
+const sentence =
+  refusal === undefined
+    ? undefined
+    : refusal.kind === 'invalid'
+      ? t('roles.refused.invalid')
+      : refusal.kind === 'conflict' || refusal.kind === 'forbidden'
+        ? refusalSentence(t, refusal.reason)
+        : refusal.kind === 'not_found'
+          ? t('roles.refused.notFound')
+          : refusal.kind === 'form'
+            ? t('roles.refused.form')
+            : undefined;
+---
+
+{sentence !== undefined && (
+  <div class="se-alert" role="alert">
+    <p>{sentence}</p>
+    {faults.length > 0 && (
+      <ul>
+        {faults.map(([name, code]) => {
+          const id = fieldId(name);
+          const text = `${fieldLabel(name)}: ${faultText(t, code)}`;
+          return <li>{id === undefined ? text : <a href={`#${id}`}>{text}</a>}</li>;
+        })}
+      </ul>
+    )}
+  </div>
+)}

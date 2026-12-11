@@ -959,3 +959,92 @@ describe('every refusal the guard can give', () => {
     expect(new URL(location, 'https://app.example.org').pathname).toBe(IDENTITY_PATHS.signIn);
   });
 });
+
+// docs/slices/P1-02.md, part 2, ruling 15: a route may ask for a recent sign-in with a second factor.
+describe('a recent sign-in with a second factor (P1-02 ruling 15)', () => {
+  const NOW = Date.UTC(2026, 11, 11, 12, 0, 0);
+  const MINUTE = 60_000;
+  const RECENT: Guard = {
+    kind: 'permission',
+    permission: 'roles.assign',
+    target: organisation,
+    recent: true,
+  };
+  const READ: Guard = { kind: 'permission', permission: 'roles.assign', target: organisation };
+  const entry = entryOf({ GET: READ, POST: RECENT });
+  const admin = personaNamed('system admin');
+
+  function judged(session: Session, method = 'POST', now = NOW): Promise<Outcome> {
+    const { loaders } = counting({
+      session,
+      person: admin.person,
+      actor: actorNamed('system admin'),
+      secondFactor: true,
+    });
+    return guard({
+      entry,
+      method,
+      params: {},
+      url: URL_OF,
+      origin: 'pass',
+      loaders,
+      now,
+    });
+  }
+  const stepped = (at: number): Session => ({
+    ...SESSION,
+    authenticatedAt: at,
+    acr: 'urn:logto:acr:mfa',
+    amr: ['otp', 'mfa'],
+  });
+
+  test('a session the step-up made a minute ago passes the post', async () => {
+    expect((await judged(stepped(NOW - MINUTE))).pass).toBe(true);
+  });
+
+  test('one made fifteen minutes ago passes, sixteen minutes ago is refused with recent-sign-in', async () => {
+    expect((await judged(stepped(NOW - 15 * MINUTE))).pass).toBe(true);
+    expect(await judged(stepped(NOW - 16 * MINUTE))).toEqual({
+      pass: false,
+      status: 403,
+      error: 'recent-sign-in',
+    });
+  });
+
+  test('an authentication without a second factor, or without its time, is refused', async () => {
+    const firstFactor: Session = {
+      ...stepped(NOW - MINUTE),
+      acr: 'urn:logto:acr:1fa',
+      amr: ['otp'],
+    };
+    expect(await judged(firstFactor)).toMatchObject({ pass: false, error: 'recent-sign-in' });
+    const noMethod: Session = { ...stepped(NOW - MINUTE), amr: ['otp'] };
+    expect(await judged(noMethod)).toMatchObject({ pass: false, error: 'recent-sign-in' });
+    expect(await judged(SESSION)).toMatchObject({ pass: false, error: 'recent-sign-in' });
+    const future: Session = stepped(NOW + MINUTE);
+    expect(await judged(future)).toMatchObject({ pass: false, error: 'recent-sign-in' });
+  });
+
+  test('a method of the route that asks for none passes with an old sign-in', async () => {
+    expect((await judged(SESSION, 'GET')).pass).toBe(true);
+  });
+
+  test('a refusal of the permission stands before the question of the sign-in', async () => {
+    const { loaders } = counting({
+      session: stepped(NOW - 16 * MINUTE),
+      person: personaNamed('editor').person,
+      actor: actorNamed('editor'),
+      secondFactor: true,
+    });
+    const outcome = await guard({
+      entry,
+      method: 'POST',
+      params: {},
+      url: URL_OF,
+      origin: 'pass',
+      loaders,
+      now: NOW,
+    });
+    expect(outcome).toMatchObject({ pass: false, status: 403, error: 'forbidden' });
+  });
+});

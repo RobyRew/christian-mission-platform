@@ -1,0 +1,30 @@
+---
+/**
+ * `/auth/failed` (docs/slices/P1-02.md, part 2, rulings 13 and 26): the page the session helper sends the
+ * browser to when a sign-in or a step-up did not complete, such as a step-up whose token does not carry
+ * the class it asked for. A public page in the frame of `app`: it says the sign-in did not finish and that
+ * staff roles need a second sign-in step, and links to the sign-in and to `/account/second-factor`.
+ *
+ * It reads no session and nothing of its query but the language (`?lang`, then the cookie, then the
+ * browser's), so a failed callback's parameters change nothing it draws. No script.
+ */
+import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+
+import StepUpFailed from '../../components/second-factor/StepUpFailed.astro';
+import App from '../../layouts/App.astro';
+
+export const prerender = false;
+
+const locale = resolveLocale({
+  parameter: Astro.url.searchParams.get('lang'),
+  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
+  acceptLanguage: Astro.request.headers.get('accept-language'),
+});
+const t = translator(locale);
+// The page follows a sign-in that did not finish; no cache keeps it.
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+
+<App title={t('account.secondFactor.failed.title')} locale={locale}>
+  <StepUpFailed locale={locale} url={Astro.url} />
+</App>

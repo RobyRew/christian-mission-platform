@@ -4,17 +4,21 @@
  * of second factors, so `app` is started with `FACTORS_ORIGIN` as `IDP_MANAGEMENT_ENDPOINT` and asks here.
  * fake-idp.ts starts it beside the helper's stand-in; it exists for tests only.
  *
- * It answers two paths of the provider's, as `app`'s reader asks them (apps/app/src/factors.ts):
+ * It answers three paths of the provider's, as `app`'s reader asks them (apps/app/src/factors.ts):
  *
  * - `POST /oidc/token`: a `client_credentials` grant for the reader's id and secret only, for the resource
  *   `app` is started with; it answers a token of its own, valid for an hour.
  * - `GET /api/users/{id}/mfa-verifications`: with a token it issued only, the entries a test set for the
  *   account, `[]` when it set none.
+ * - `GET /api/users?search.primaryEmail=…&mode.primaryEmail=exact`: with a token it issued only, the
+ *   accounts it was started with whose primary email is the one asked, compared without case, as the
+ *   provider compares an exact search (docs/slices/P1-02.md, part 2, ruling 11); without `exact`, those
+ *   whose email holds the text asked, so that a reader that forgot the mode would find more than one.
  *
  * And three of its own under `/test/`, which a test calls through the functions at the end of this file:
  *
  * - `PUT /test/entries/{id}`: sets an account's entries (a JSON array of `{ type, createdAt }`).
- * - `GET /test/requests`: the requests received on the provider's two paths, in order.
+ * - `GET /test/requests`: the requests received on the provider's three paths, in order.
  * - `POST /test/reset`: forgets every entry and every request.
  *
  * A request it refuses is answered as the provider answers one, with a code and no detail.
@@ -37,8 +41,16 @@ export interface FactorRequest {
   method: string;
   /** The path as it arrived, the account's id encoded as one segment. */
   path: string;
-  /** The account the request asked about; undefined for the token's. */
+  /** The account the request asked about; undefined for the token's and the search's. */
   account: string | undefined;
+}
+
+/** An account the search by email can find, in the fields the provider answers of it. */
+export interface SearchAccount {
+  id: string;
+  username: string | null;
+  name: string | null;
+  primaryEmail: string | null;
 }
 
 export interface FakeFactorsOptions {
@@ -47,6 +59,8 @@ export interface FakeFactorsOptions {
   reader: { appId: string; appSecret: string };
   /** The resource indicator the reader has to ask for. */
   resource: string;
+  /** The accounts the search by email reads; none when absent. */
+  accounts?: readonly SearchAccount[];
 }
 
 /** The largest body read: a form with a grant, a resource and a scope, or a test's list of entries. */
@@ -56,6 +70,7 @@ const BODY_MAX = 16_384;
 const TOKEN_TTL_SEC = 3_600;
 
 const ENTRIES_PATH = /^\/api\/users\/([^/]+)\/mfa-verifications$/;
+const USERS_PATH = '/api/users';
 const TEST_ENTRIES_PATH = /^\/test\/entries\/([^/]+)$/;
 
 /** The body of a request, or null when it is longer than `BODY_MAX`. */
@@ -175,6 +190,31 @@ export async function startFakeFactors(
     send(response, 200, entries.get(account) ?? []);
   }
 
+  /** The search of accounts by primary email; a request without a search answers no account. */
+  function search(request: IncomingMessage, response: ServerResponse, url: URL): void {
+    requests.push({ method: 'GET', path: USERS_PATH, account: undefined });
+    const bearer = request.headers.authorization ?? '';
+    if (!bearer.startsWith('Bearer ') || !tokens.has(bearer.slice('Bearer '.length))) {
+      send(response, 401, { code: 'auth.unauthorized', message: 'Unauthorized.' });
+      return;
+    }
+    const asked = (url.searchParams.get('search.primaryEmail') ?? '').toLowerCase();
+    const exact = url.searchParams.get('mode.primaryEmail') === 'exact';
+    const found =
+      asked === ''
+        ? []
+        : (options.accounts ?? []).filter((account) => {
+            const email = account.primaryEmail?.toLowerCase();
+            if (email === undefined) return false;
+            return exact ? email === asked : email.includes(asked);
+          });
+    send(
+      response,
+      200,
+      found.map(({ id, username, name, primaryEmail }) => ({ id, username, name, primaryEmail })),
+    );
+  }
+
   async function setEntries(
     request: IncomingMessage,
     response: ServerResponse,
@@ -197,10 +237,15 @@ export async function startFakeFactors(
   }
 
   const server = createServer((request, response) => {
-    const path = new URL(request.url ?? '/', 'http://stand-in.invalid').pathname;
+    const url = new URL(request.url ?? '/', 'http://stand-in.invalid');
+    const path = url.pathname;
     const method = request.method ?? 'GET';
     const answered = (async () => {
       if (method === 'POST' && path === '/oidc/token') return token(request, response);
+      if (method === 'GET' && path === USERS_PATH) {
+        search(request, response, url);
+        return;
+      }
       const asked = ENTRIES_PATH.exec(path);
       if (method === 'GET' && asked?.[1] !== undefined) {
         list(request, response, path, asked[1]);

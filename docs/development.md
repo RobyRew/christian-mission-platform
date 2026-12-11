@@ -873,6 +873,33 @@ addressed_to = ctx_person()`. Asked without, the functions answer a limited cont
 - **A test of who may reach a route** is written with `harness.ts`: `PERSONAS` (a visitor, an account
   without a role, each role in its scope, roles held elsewhere, staff without a second factor) and
   `expectedAccess`, which reads the matrix and knows nothing of `authorize`.
+- **The roles screen** (`apps/app/src/pages/admin/roles/index.astro` for the organisation and its regions,
+  `apps/app/src/pages/admin/seasons/[season]/roles.astro` for one season, `apps/app/src/components/roles/`;
+  [slices/P1-02.md](slices/P1-02.md), part 2, rulings 15 and 17 to 25, and rulings 29 and 36 to 41 after its
+  review) lists what `listAssignments` gives the actor, `?all=1` adding the ended and the revoked. A person
+  (the holder, the granter, the revoker) is named by the given and family name `person` holds and by no
+  handle: the store keeps no handle of the account, and the shared rule's fallback for one is made of the
+  provider's account id, which the screen does not draw. An assignment of a season, on the organisation's
+  screen, links to that season's screen by the season's name. Its three posts go to the screen they are drawn on,
+  each with an `action` field: `grant`, `end` with the assignment's `id`, `revoke` with the assignment's
+  `id`; a post naming an assignment of another scope than the screen's is 404. Each acts through
+  `grantRole`, `changeAssignmentEnd` or `revokeAssignment` under the actor's context for `roles.assign`,
+  and reads whatever else it needs in a transaction under that context (`asStaff`). A grant reads its
+  fields and whether the actor may grant that role in that place on this screen before it takes a token of
+  the lookup's limit (30 a granter in ten minutes, 429 with `Retry-After`) and asks the provider for the
+  account of the email typed (`findAccountByEmail` of `apps/app/src/factors.ts`: exact, without case; none
+  or more than one is not found, and only the count is logged). An account with no person row is
+  `person-unknown`: the person has to sign in once. A grant whose role waits queues `role.waiting` to the
+  address typed, in a transaction of its own right after the grant's (the functions of `roles.ts` begin
+  their own transactions). An end date is a calendar day that stands for the first moment of the next day
+  in the season's time zone, or in UTC for the organisation and a region, and the zone is named beside the
+  field. The end form holds the day the end falls in, in the zone the screen uses now: for an end that is
+  no first moment of a day there (a season whose zone changed after the end was set), the day of the moment
+  just before it, so that saving the form moves the end to the next midnight of that day. The statuses are
+  ruling 20's: 303 with `?done=` and the id, 422 beside a field, then 409, 403, 404 and 500; a post refused
+  with 403, 409 or 422 draws its form again with the values posted, a 500 does not. The forms are drawn only for a session whose sign-in with a second factor is at most 15
+  minutes old; otherwise the screen links to `/auth/step-up` with `returnTo` back to itself. No email is
+  put in an address, a log line or a refusal.
 
 ## Routes
 

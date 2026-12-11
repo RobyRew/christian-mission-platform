@@ -89,6 +89,12 @@ const BUTTON_LABELS: MessageKey[] = [
   'content.button.publish',
   'content.button.upload',
   'content.button.restore',
+  // docs/slices/P1-02.md, part 2 (ruling 22): the roles screen's and the second-factor page's buttons.
+  'roles.button.grant',
+  'roles.button.end',
+  'roles.button.revoke',
+  'account.secondFactor.action',
+  'account.secondFactor.failed.signIn',
   // Not listed, on purpose (P-243): a card's file capsule, `resources.public.pdf`. It names the kind of
   // file and two values, a language and a size, and runs to about 23 characters at its widest
   // ("PDF in Romanian, 999 kB"); it wraps inside the card rather than being cut.
@@ -131,6 +137,9 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
       'The body of a rich text is named "Text" in Romanian, the word English uses.',
     'content.field.link': 'Romanian names a link "Link", as resources.public.link does.',
     'content.left.block': 'The text holds only its holes, the type and the key of a block.',
+    'account.secondFactor.item': 'The text holds only its holes, a role and its place.',
+    'roles.list.endsAt': 'The text holds only its holes, a time and its zone.',
+    'roles.role.director': 'The Romanian name of the role is "Director", as in English.',
   },
   es: {
     'season.itemPart.variable': 'The Spanish word for a variable is "Variable", as in English.',
@@ -138,6 +147,12 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
       "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
     'forms.no': 'The Spanish answer "No" is written as the English one.',
     'content.left.block': 'The text holds only its holes, the type and the key of a block.',
+    'account.secondFactor.item': 'The text holds only its holes, a role and its place.',
+    'roles.list.endsAt': 'The text holds only its holes, a time and its zone.',
+    'roles.role.director': 'The Spanish name of the role is "Director", as in English.',
+    'roles.title': 'The Spanish word for roles is "Roles", as in English.',
+    'roles.seasonTitle':
+      'The Spanish word for roles is "Roles", as in English; the rest is a hole.',
     'footer.instagram':
       "The footer's link is named by the network's own name (P1-15, decision 16).",
     'footer.facebook': "The footer's link is named by the network's own name (P1-15, decision 16).",

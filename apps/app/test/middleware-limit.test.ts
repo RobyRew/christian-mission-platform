@@ -304,3 +304,88 @@ describe('every answer says noindex', () => {
     expect(response.headers.get('x-robots-tag')).toBe('noindex');
   });
 });
+
+/**
+ * docs/slices/P1-02.md, part 2, ruling 42: nothing this service answers is for a shared cache, so every
+ * answer that says nothing of caching leaves with `Cache-Control: no-store`, whatever wrote it; an answer
+ * that set its own keeps it.
+ */
+describe('every answer is marked not to be stored', () => {
+  test.each([
+    ['an answer of a route', '/healthz', 'GET', '198.51.100.51'],
+    ['the redirect of `/`', '/', 'GET', '198.51.100.52'],
+    ['the refusal of a route not in the manifest', '/nowhere', 'GET', '198.51.100.53'],
+    [
+      'the refusal of a method the route does not answer',
+      IDENTITY_PATHS.signOut,
+      'PUT',
+      '198.51.100.54',
+    ],
+  ])('%s', async (_name, path, method, peer) => {
+    const { next } = route();
+
+    const response = await answer(contextOf(path, method, peer), next);
+
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  test("the bucket's 429", async () => {
+    const { next } = route();
+    const peer = '198.51.100.55';
+    for (let index = 0; index < CAPACITY; index += 1) {
+      await answer(contextOf(IDENTITY_PATHS.signIn, 'GET', peer), next);
+    }
+
+    const refused = await answer(contextOf(IDENTITY_PATHS.signIn, 'GET', peer), next);
+
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('cache-control')).toBe('no-store');
+  });
+
+  test("a sign-in's redirect to the provider, which sets the pending session's cookies", async () => {
+    const context = contextOf(IDENTITY_PATHS.signIn, 'GET', '198.51.100.56');
+    const next: MiddlewareNext = () =>
+      Promise.resolve(
+        new Response(null, {
+          status: 302,
+          headers: {
+            location: 'https://id.example.org/oidc/auth?client_id=app',
+            'set-cookie': '__Host-sid_rt=%2F; Path=/; HttpOnly; Secure; SameSite=Lax',
+          },
+        }),
+      );
+
+    const response = await answer(context, next);
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  test('the 303 after a post that changed something', async () => {
+    const context = contextOf('/healthz', 'GET', '198.51.100.57');
+    const next: MiddlewareNext = () => {
+      context.locals.seeOther = '/admin/seasons?done=save';
+      return Promise.resolve(new Response('the page', { status: 200 }));
+    };
+
+    const response = await answer(context, next);
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  test('an answer that sets its own caching keeps it', async () => {
+    const context = contextOf('/healthz', 'GET', '198.51.100.58');
+    const next: MiddlewareNext = () =>
+      Promise.resolve(
+        new Response('a published file', {
+          status: 200,
+          headers: { 'cache-control': 'public, max-age=60' },
+        }),
+      );
+
+    const response = await answer(context, next);
+
+    expect(response.headers.get('cache-control')).toBe('public, max-age=60');
+  });
+});

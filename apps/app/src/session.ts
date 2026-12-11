@@ -34,6 +34,7 @@ import frameSheet from './layouts/frame.css?raw';
 import { escapeHtml, frameDocument, frameOf } from './layouts/frame.ts';
 import refusalSheet from './refusal.css?raw';
 import type { AppSettings, IdentitySettings } from './settings.ts';
+import { SIGN_IN_FAILED_PATH } from './step-up.ts';
 
 /** What the helper's `resolveUser` makes of the claims: read from them alone, no database. */
 export interface AccountFacts {
@@ -240,7 +241,9 @@ export function createAuth(
     paths: {
       callback: IDENTITY_PATHS.callback,
       afterSignOut: IDENTITY_PATHS.afterSignOut,
-      afterError: '/',
+      // A sign-in or a step-up that did not complete lands on a page that says so (docs/slices/P1-02.md,
+      // part 2, ruling 13).
+      afterError: SIGN_IN_FAILED_PATH,
     },
     logger: helperLogger(logger),
   });
@@ -262,7 +265,7 @@ export function createAuth(
 export const SESSION_UNAVAILABLE = 'session-unavailable';
 
 /** The identity routes that hand the helper a request. */
-export type IdentityRoute = 'sign-in' | 'callback' | 'sign-out';
+export type IdentityRoute = 'sign-in' | 'step-up' | 'callback' | 'sign-out';
 
 let routeLog: Logger | undefined;
 
@@ -304,5 +307,8 @@ export async function readSession(
     signedInAt: found.signedInAt,
     handle: found.user.handle,
     verifiedEmail: found.user.verifiedEmail,
+    authenticatedAt: found.authenticatedAt,
+    acr: found.acr,
+    amr: found.amr,
   };
 }
