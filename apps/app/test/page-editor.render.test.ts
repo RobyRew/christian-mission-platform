@@ -20,7 +20,7 @@ import { actorOf, expectedAccess, PERSONAS, TARGET_A } from '@platform/core/acce
 import { ORGANISATION } from '@platform/core/access/scopes';
 import { withContext } from '@platform/db/context';
 import { translator } from '@platform/i18n';
-import { textsOf, type Block } from '@platform/content/blocks';
+import { PAGE_KEYS, textsOf, type Block } from '@platform/content/blocks';
 import { BLOCKS_MAX_BYTES, RICH_TEXT_MAX } from '@platform/content/limits';
 import { ContentError, NotWithdrawnError } from '@platform/content/errors';
 import { publishPage } from '@platform/content/publish';
@@ -43,6 +43,7 @@ import type { AppServices } from '../src/middleware.ts';
 import { routeOf } from '../src/routes.ts';
 import EditorPage from '../src/pages/admin/pages/[key]/index.astro';
 import HistoryPage from '../src/pages/admin/pages/[key]/history.astro';
+import PreviewPage from '../src/pages/admin/pages/[key]/preview.astro';
 import ListPage from '../src/pages/admin/pages/index.astro';
 import { loadSettings } from '../src/settings.ts';
 import { FORM_MAX_BYTES } from '../src/staff.ts';
@@ -1238,5 +1239,353 @@ describe("51. one word for a picture not ready yet, the season editor's", () => 
         locale === 'en' ? 'being prepared' : word.toLowerCase(),
       );
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Rules the mutation check of part 2 found no test to hold
+// ---------------------------------------------------------------------------------------------------------
+
+/** Every form of `markup` that posts `action`, the ones `where` picks; none is an empty list. */
+function formsFor(markup: string, action: string, where?: (form: Form) => boolean): Form[] {
+  return formsOf(markup).filter(
+    (form) => valueOf(form, 'action') === action && (where?.(form) ?? true),
+  );
+}
+
+/** The one restore form of the history of the page. */
+async function historyRestoreForm(): Promise<Form> {
+  const page = await draw({ page: HistoryPage, path: `${PATH}/history` });
+  expect(page.status, 'the read of the history').toBe(200);
+  const [form, ...others] = formsFor(page.body, 'restore');
+  if (form === undefined || others.length > 0) throw new Error('Not one form restores');
+  return form;
+}
+
+/** The hero of the fixture with a stored picture, and the asset it names. */
+const PICTURE_ASSET = '5eed0099-0000-4000-8000-0000000000a1';
+
+function heroWithPicture(): Block {
+  return {
+    key: HERO,
+    type: 'hero',
+    headline: { en: 'Example headline', ro: 'Titlu exemplu', es: 'Titular ejemplo' },
+    picture: { asset: PICTURE_ASSET, alt: { en: 'Example picture of the camp' } },
+  };
+}
+
+describe('32. a field of another form and a restore number out of form are refused before the store', () => {
+  test('32. a value out of its form is 422, and the store is not asked: a field of another form posted to an action other than save', async () => {
+    const cases: [string, Record<string, string | null>, ((form: Form) => boolean) | undefined][] =
+      [
+        ['add', { type: 'steps', 'body.en': 'Example stray words.' }, having(TEXT)],
+        ['move', { type: 'steps' }, (form) => having(QUESTIONS)(form) && having('up')(form)],
+        ['remove', { direction: 'up' }, having(TEXT)],
+        ['discard', { block: TEXT }, undefined],
+        ['publish', { confirm: 'yes' }, undefined],
+      ];
+    for (const [action, changes, where] of cases) {
+      const { drawn } = await submit(action, changes, where);
+      expect(drawn.status, action).toBe(422);
+      expect(drawn.seeOther, action).toBeUndefined();
+      expect(roleText(drawn.body, 'alert'), action).toContain(t('content.fault.format'));
+    }
+    const restore = await draw({ body: bodyOf(await historyRestoreForm(), { block: TEXT }) });
+    expect(restore.status, 'restore').toBe(422);
+    expect(restore.seeOther, 'restore').toBeUndefined();
+    expect(saveDraft).not.toHaveBeenCalled();
+    expect(discardDraft).not.toHaveBeenCalled();
+    expect(restoreRevision).not.toHaveBeenCalled();
+    expect(publishPage).not.toHaveBeenCalled();
+  });
+
+  test('31. restore without a draft asks nothing of a number out of its form: 422 format, and no revision is read', async () => {
+    vi.mocked(getDraft).mockResolvedValue(null);
+    const form = await historyRestoreForm();
+    vi.mocked(getRevision).mockClear();
+    for (const number of ['one', '0', '-1', '1.5', '']) {
+      const drawn = await draw({ body: bodyOf(form, { number }) });
+      expect(drawn.status, `number=${number}`).toBe(422);
+      expect(drawn.seeOther, `number=${number}`).toBeUndefined();
+      expect(roleText(drawn.body, 'alert'), `number=${number}`).toContain(
+        t('content.fault.format'),
+      );
+    }
+    expect(getRevision).not.toHaveBeenCalled();
+    expect(restoreRevision).not.toHaveBeenCalled();
+  });
+});
+
+describe('31. discard and restore over a draft compare the version before they ask', () => {
+  test('31. discard: a version other than the draft one is 409 stale, and no question is asked', async () => {
+    const { drawn } = await submit('discard', { confirm: null, expected: String(VERSION - 1) });
+    expect(drawn.status).toBe(409);
+    expect(drawn.seeOther).toBeUndefined();
+    expect(textOf(drawn.body)).toContain(t('content.refused.stale'));
+    expect(formsFor(drawn.body, 'discard', having('yes'))).toEqual([]);
+    expect(discardDraft).not.toHaveBeenCalled();
+  });
+
+  test('31. restore over a draft: a version other than the draft one is 409 stale, and no question is asked', async () => {
+    const form = await historyRestoreForm();
+    const drawn = await draw({
+      body: bodyOf(form, { confirm: null, expected: String(VERSION - 1) }),
+    });
+    expect(drawn.status).toBe(409);
+    expect(drawn.seeOther).toBeUndefined();
+    expect(textOf(drawn.body)).toContain(t('content.refused.stale'));
+    expect(formsFor(drawn.body, 'restore', having('yes'))).toEqual([]);
+    expect(restoreRevision).not.toHaveBeenCalled();
+  });
+});
+
+describe("32. a page's picture marked decorative with an alternative text is the fault both", () => {
+  test('32. a picture both decorative and described is 422 both on its box, the store not asked; with the text cleared it is saved decorative', async () => {
+    const [, text, questions] = blocks();
+    if (text === undefined || questions === undefined) throw new Error('The fixture lacks a block');
+    vi.mocked(getDraft).mockResolvedValue(draft({ blocks: [heroWithPicture(), text, questions] }));
+    const { drawn } = await submit('save', { 'picture.decorative': 'yes' }, having(HERO));
+    expect(drawn.status).toBe(422);
+    expect(drawn.seeOther).toBeUndefined();
+    expect(saveDraft).not.toHaveBeenCalled();
+    const box = formFor(drawn.body, 'save', having(HERO)).controls.find(
+      (control) => control.attributes.get('name') === 'picture.decorative',
+    );
+    expect(box?.attributes.get('type')).toBe('checkbox');
+    expect(box?.attributes.get('aria-invalid')).toBe('true');
+    expect(describedBy(drawn.body, box).join(' | ')).toContain(t('content.fault.both'));
+
+    // Positive control: the box ticked with the text cleared is a decorative picture.
+    const cleared = await submit(
+      'save',
+      { 'picture.decorative': 'yes', 'picture.alt.en': '' },
+      having(HERO),
+    );
+    expect(redirectOf(cleared.drawn).searchParams.get('done')).toBe('save');
+    const saved = savedBlocks().find((block) => block.key === HERO) as
+      { picture?: unknown } | undefined;
+    expect(saved?.picture).toEqual({
+      asset: PICTURE_ASSET,
+      alt: { en: '', ro: '', es: '' },
+      decorative: true,
+    });
+  });
+});
+
+describe('31. an item of a list is removed by its box', () => {
+  test('31. save: each stored item has a box items.N.remove; an item whose box is ticked is removed, the others kept', async () => {
+    const [hero, text] = blocks();
+    if (hero === undefined || text === undefined) throw new Error('The fixture lacks a block');
+    const first = {
+      question: { en: 'Example question?', ro: 'Întrebare exemplu?', es: '¿Pregunta ejemplo?' },
+      answer: { en: 'Example answer.', ro: 'Răspuns exemplu.', es: 'Respuesta de ejemplo.' },
+    };
+    const second = {
+      question: {
+        en: 'Another example question?',
+        ro: 'O altă întrebare exemplu?',
+        es: '¿Otra pregunta de ejemplo?',
+      },
+      answer: { en: 'Another answer.', ro: 'Alt răspuns.', es: 'Otra respuesta.' },
+    };
+    const questions: Block = {
+      key: QUESTIONS,
+      type: 'questions',
+      heading: { en: 'Example questions', ro: 'Întrebări exemplu', es: 'Preguntas de ejemplo' },
+      items: [first, second],
+    };
+    vi.mocked(getDraft).mockResolvedValue(draft({ blocks: [hero, text, questions] }));
+    const page = await draw();
+    const form = formFor(page.body, 'save', having(QUESTIONS));
+    const boxes = form.controls
+      .filter(
+        (control) =>
+          control.attributes.get('type') === 'checkbox' &&
+          /^items\.[0-9]+\.remove$/.test(control.attributes.get('name') ?? ''),
+      )
+      .map((control) => control.attributes.get('name'));
+    // The empty item drawn after the stored ones has no box.
+    expect(boxes).toEqual(['items.0.remove', 'items.1.remove']);
+    const drawn = await draw({ body: bodyOf(form, { 'items.0.remove': 'yes' }) });
+    expect(redirectOf(drawn).searchParams.get('done')).toBe('save');
+    const saved = savedBlocks();
+    expect(saved.slice(0, 2)).toEqual([hero, text]);
+    expect(saved[2]).toEqual({ ...questions, items: [second] });
+  });
+});
+
+describe('37. a rich-text field names its syntax under it', () => {
+  test('37. the rich text names the syntax of decision 7; a text that is no rich text does not', async () => {
+    const page = await draw();
+    const hint = t('content.hint.richText');
+    expect(textOf(formFor(page.body, 'save', having(TEXT)).markup)).toContain(hint);
+    expect(textOf(formFor(page.body, 'save', having(HERO)).markup)).not.toContain(hint);
+    expect(textOf(formFor(page.body, 'save', having(QUESTIONS)).markup)).not.toContain(hint);
+  });
+});
+
+describe('30. the current revision by its number, and a time in UTC with the zone named', () => {
+  test('30. the editor names the current revision by its number, and its time in UTC with the zone named, whatever the zone of the server', async () => {
+    vi.mocked(currentRevision).mockResolvedValue({
+      ...published(),
+      number: 41,
+      publishedAt: new Date('2026-11-01T21:05:00.000Z'),
+    });
+    // The server's own zone is set far from UTC, so that a time written in it differs.
+    const zone = process.env['TZ'];
+    process.env['TZ'] = 'Pacific/Auckland';
+    let drawn: Drawn;
+    try {
+      drawn = await draw();
+    } finally {
+      if (zone === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = zone;
+    }
+    expect(drawn.status).toBe(200);
+    const [before = '', after = ''] = t('content.editor.current', {
+      number: '41',
+      time: '\u0001',
+    }).split('\u0001');
+    const words = textOf(drawn.body);
+    const start = words.indexOf(before);
+    expect(start, words).toBeGreaterThanOrEqual(0);
+    const end = words.indexOf(after, start + before.length);
+    const time = words.slice(start + before.length, end);
+    expect(time).toContain('UTC');
+    expect(time).toMatch(/\b09:05\b/);
+    expect(time).toContain('Nov 1,');
+  });
+});
+
+describe('30. the list keeps the language of its address in its links', () => {
+  test("30. list: the link to each page's editor carries the lang the list was opened with", async () => {
+    const drawn = await draw({ page: ListPage, path: '/admin/pages?lang=ro' });
+    expect(drawn.status).toBe(200);
+    const editors = PAGE_KEYS.map((key) => `/admin/pages/${key}`);
+    const links = [...drawn.body.matchAll(new RegExp(`<a\\b${ATTRIBUTES}>`, 'gi'))]
+      .map((match) => attributesOf(match[1] ?? '').get('href') ?? '')
+      .map((href) => new URL(href, APP_ORIGIN))
+      .filter((url) => editors.includes(url.pathname));
+    expect(links.map((url) => url.pathname)).toEqual(editors);
+    for (const url of links) expect(url.searchParams.get('lang'), url.pathname).toBe('ro');
+  });
+});
+
+describe('37. a hero stays first', () => {
+  test('37. hero first: no move of the hero, no move up past it, no add before it, and no add offers a hero', async () => {
+    const page = await draw();
+    expect(formsFor(page.body, 'move', having(HERO))).toEqual([]);
+    expect(formsFor(page.body, 'move', (form) => having(TEXT)(form) && having('up')(form))).toEqual(
+      [],
+    );
+    // Positive control: the block after the hero moves down, and the next one up.
+    expect(
+      formsFor(page.body, 'move', (form) => having(TEXT)(form) && having('down')(form)),
+    ).toHaveLength(1);
+    expect(
+      formsFor(page.body, 'move', (form) => having(QUESTIONS)(form) && having('up')(form)),
+    ).toHaveLength(1);
+    expect(formsFor(page.body, 'add', (form) => valueOf(form, 'after') === '')).toEqual([]);
+    const adds = formsFor(page.body, 'add');
+    expect(adds.map((form) => valueOf(form, 'after'))).toEqual([HERO, TEXT, QUESTIONS]);
+    for (const form of adds) {
+      expect(form.markup, valueOf(form, 'after')).toMatch(/<option\b[^>]*value="rich_text"/);
+      expect(form.markup, valueOf(form, 'after')).not.toMatch(/<option\b[^>]*value="hero"/);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// The history and the preview: rules the mutation check of the page files found no test to hold
+// (private/work/mut/page-files-mutations.py)
+// ---------------------------------------------------------------------------------------------------------
+
+/** The error of a statement the database refused for want of a privilege. */
+function insufficientPrivilege(): Error {
+  return Object.assign(new Error('permission denied for table page_revision'), { code: '42501' });
+}
+
+describe('the history and the preview: the rules the mutation check found no test to hold', () => {
+  test('30. the history of a key that is no page key is 404, and nothing is read', async () => {
+    for (const key of ['nothing', 'files', 'HOME']) {
+      const drawn = await draw({ page: HistoryPage, key, path: `/admin/pages/${key}/history` });
+      expect(drawn.status, key).toBe(404);
+      expect(textOf(drawn.body), key).toContain(t('content.refused.not_found'));
+    }
+    expect(history).not.toHaveBeenCalled();
+    expect(getDraft).not.toHaveBeenCalled();
+  });
+
+  test('31. the history without a draft: each restore form carries an empty expected', async () => {
+    vi.mocked(history).mockResolvedValue([
+      { number: 2, publishedAt: new Date('2026-11-02T09:00:00.000Z') },
+      { number: 1, publishedAt: new Date('2026-11-01T09:00:00.000Z') },
+    ]);
+    // The control: with a draft, each carries the draft's version.
+    const withDraft = await draw({ page: HistoryPage, path: `${PATH}/history` });
+    expect(withDraft.status).toBe(200);
+    const drafted = formsFor(withDraft.body, 'restore');
+    expect(drafted).toHaveLength(2);
+    for (const form of drafted) expect(valueOf(form, 'expected')).toBe(String(VERSION));
+
+    vi.mocked(getDraft).mockResolvedValue(null);
+    const without = await draw({ page: HistoryPage, path: `${PATH}/history` });
+    expect(without.status).toBe(200);
+    const forms = formsFor(without.body, 'restore');
+    expect(forms.map((form) => valueOf(form, 'number'))).toEqual(['2', '1']);
+    for (const form of forms) expect(valueOf(form, 'expected')).toBe('');
+  });
+
+  test('30. the history writes each time in UTC with the zone named, whatever the zone of the server', async () => {
+    vi.mocked(history).mockResolvedValue([
+      { number: 3, publishedAt: new Date('2026-11-01T21:05:00.000Z') },
+    ]);
+    // The server's own zone is set far from UTC, so that a time written in it differs.
+    const zone = process.env['TZ'];
+    process.env['TZ'] = 'Pacific/Auckland';
+    let drawn: Drawn;
+    try {
+      drawn = await draw({ page: HistoryPage, path: `${PATH}/history` });
+    } finally {
+      if (zone === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = zone;
+    }
+    expect(drawn.status).toBe(200);
+    const cells = [
+      ...drawn.body.matchAll(new RegExp(`<td\\b${ATTRIBUTES}>([\\s\\S]*?)</td>`, 'gi')),
+    ]
+      .filter(
+        (match) =>
+          attributesOf(match[1] ?? '').get('data-label') === t('content.history.published'),
+      )
+      .map((match) => textOf(match[2] ?? ''));
+    expect(cells).toHaveLength(1);
+    const [time = ''] = cells;
+    expect(time).toContain('UTC');
+    expect(time).toMatch(/\b09:05\b/);
+    expect(time).toContain('Nov 1,');
+  });
+
+  test('49. the history answers a context that may not act with 403 and its own sentence', async () => {
+    vi.mocked(withContext).mockRejectedValue(insufficientPrivilege());
+    const drawn = await draw({ page: HistoryPage, path: `${PATH}/history` });
+    expect(drawn.status).toBe(403);
+    const words = textOf(drawn.body);
+    expect(words).toContain(t('content.refused.not_allowed'));
+    expect(words).not.toContain(t('content.refused.not_found'));
+    expect(words).not.toContain(t('error.server.text'));
+  });
+
+  test('49. the preview answers a context that may not act with 403 and its own sentence', async () => {
+    vi.mocked(withContext).mockRejectedValue(insufficientPrivilege());
+    const drawn = await draw({
+      page: PreviewPage,
+      path: `${PATH}/preview?revision=draft&lang=en`,
+    });
+    expect(drawn.status).toBe(403);
+    const words = textOf(drawn.body);
+    expect(words).toContain(t('content.refused.not_allowed'));
+    expect(words).not.toContain(t('content.refused.not_found'));
+    expect(words).not.toContain(t('error.server.text'));
   });
 });

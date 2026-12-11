@@ -1798,3 +1798,77 @@ describe('30. a key that is no page key is 404 on every route of the editor', ()
     expect((await view(ana, '/admin/pages/files')).status).toBe(404);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------
+// 30. The list's counts of missing texts, which the mutation check of part 2 found no test to hold
+// ---------------------------------------------------------------------------------------------------------
+
+/** The text of the last cell of the list's row that links to the editor of `key`: its missing texts. */
+function missingOf(markup: string, key: string): string {
+  const row = [...markup.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)]
+    .map((match) => match[1] ?? '')
+    .find((inner) => linksOf(inner).some((url) => url.pathname === editor(key)));
+  if (row === undefined) throw new Error(`The list has no row of ${key}`);
+  const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((match) =>
+    textOf(match[1] ?? ''),
+  );
+  return cells.at(-1) ?? '';
+}
+
+describe('30. the list counts the Romanian and Spanish texts missing, of the draft or else of the current revision', () => {
+  test('32. a System Admin with a second factor reads the list with the Romanian and Spanish texts missing from the draft, or from the current revision without one', async () => {
+    // privacy: a draft of two blocks, one in English alone and one in English and Romanian.
+    const privacy = await opened('privacy');
+    await withClient(database.urls.admin, async (client) => {
+      await client.query(
+        'update page_revision set blocks = $1::jsonb, version = version + 1 where id = $2',
+        [
+          JSON.stringify([
+            { key: 'bmissing001', type: 'rich_text', body: { en: 'Example words.' } },
+            {
+              key: 'bmissing002',
+              type: 'rich_text',
+              body: { en: 'More example words.', ro: 'Mai multe cuvinte exemplu.' },
+            },
+          ]),
+          privacy.id,
+        ],
+      );
+    });
+    // mission: no draft, and a current revision in English and Spanish alone, written as the seed writes it.
+    if ((await draftOf('mission')) !== null) {
+      const { answer } = await submit('mission', 'discard', { confirm: 'yes' });
+      expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
+    }
+    await withClient(database.urls.admin, async (client) => {
+      await client.query(
+        `insert into page_revision (page_id, number, status, blocks, created_by, published_at, published_by)
+         select p.id, coalesce(max(r.number), 0) + 1, 'published', $2::jsonb, $3, now(), $3
+           from page p left join page_revision r on r.page_id = p.id
+          where p.key = $1
+          group by p.id`,
+        [
+          'mission',
+          JSON.stringify([
+            {
+              key: 'bmissing003',
+              type: 'rich_text',
+              body: { en: 'Example mission words.', es: 'Palabras de la misión.' },
+            },
+          ]),
+          ANA_PERSON,
+        ],
+      );
+    });
+    expect(await draftOf('mission')).toBeNull();
+
+    const answer = await view(ana, '/admin/pages');
+    expect(answer.status).toBe(200);
+    expect(missingOf(answer.body, 'privacy')).toBe(
+      t('content.list.missingCounts', { ro: '1', es: '2' }),
+    );
+    expect(missingOf(answer.body, 'mission')).toBe(
+      t('content.list.missingCounts', { ro: '1', es: '0' }),
+    );
+  });
+});

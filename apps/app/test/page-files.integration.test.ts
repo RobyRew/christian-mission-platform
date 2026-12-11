@@ -46,10 +46,10 @@ import {
   type Picture,
 } from '../../../packages/content/src/blocks.ts';
 import { discardDraft, openDraft, saveDraft } from '../../../packages/content/src/store.ts';
-import { IDENTITY_PATHS } from '../../../packages/core/src/identity.ts';
+import { applyPath, IDENTITY_PATHS } from '../../../packages/core/src/identity.ts';
 import { createPool, withClient } from '../../../packages/db/src/client.ts';
 import { type ActorContext, withContext } from '../../../packages/db/src/context.ts';
-import { SEED_PEOPLE } from '../../../packages/db/src/seed/data.ts';
+import { SEED_PEOPLE, SEED_SEASONS } from '../../../packages/db/src/seed/data.ts';
 import { seed } from '../../../packages/db/src/seed/seed.ts';
 import {
   type MigratedDatabase,
@@ -63,6 +63,7 @@ import { privateFileHeaders } from '../../../packages/media/src/serve.ts';
 import { directoryStore, type MediaStores } from '../../../packages/media/src/store.ts';
 import { acceptUpload } from '../../../packages/media/src/upload.ts';
 import { brokenPng, orientedJpeg, plainPng } from '../../../packages/media/test/support/images.ts';
+import { utcText } from '../src/components/page-editor/words.ts';
 import { createAuth } from '../src/session.ts';
 import { loadSettings } from '../src/settings.ts';
 import { UPLOAD_MAX_BYTES } from '../src/upload.ts';
@@ -1939,4 +1940,360 @@ async function loggedSince(
       setTimeout(resolve, 50);
     });
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Rules the mutation check of part 2 found no test to hold (private/work/mut/page-files-mutations.py)
+// ---------------------------------------------------------------------------------------------------------
+
+describe('the upload: the rules the mutation check found no test to hold', () => {
+  test('44. 31 bodies of another media type are each 415 without taking a token; then an upload is taken (303)', async () => {
+    // The route refuses another media type before the limit; readUploadForm refuses it too, but after the
+    // limit took a token. Were the route's check gone, the 31st post would find the bucket empty (429).
+    const before = await stateOf(UPLOAD_PAGE);
+    for (let count = 1; count <= 31; count += 1) {
+      const answer = await send({
+        method: 'POST',
+        path: uploadPath(UPLOAD_PAGE),
+        headers: {
+          cookie: ana,
+          origin: app.origin,
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: Buffer.from(`block=${UPLOAD_HERO}&expected=1`, 'utf8'),
+      });
+      expect(answer.status, `post ${String(count)} of another media type`).toBe(415);
+      expect(headerOf(answer, 'retry-after'), `post ${String(count)}`).toBe('');
+    }
+    expect(await stateOf(UPLOAD_PAGE)).toEqual(before);
+
+    const within = await upload(ana, UPLOAD_PAGE, UPLOAD_HERO, {
+      bytes: await orientedJpeg(),
+      name: 'example-after-415.jpg',
+      type: 'image/jpeg',
+    });
+    expect(within.status, `the upload after them: ${within.text.slice(0, 200)}`).toBe(303);
+    expect(outcomeOf(within).done).toBe('upload');
+  });
+
+  test('46. an expected that is no version is stale: ?error=upload.stale; nothing kept', async () => {
+    const before = await stateOf(UPLOAD_PAGE);
+    const answer = await upload(
+      ana,
+      UPLOAD_PAGE,
+      UPLOAD_HERO,
+      { bytes: await orientedJpeg(), name: 'example-no-version.jpg', type: 'image/jpeg' },
+      {
+        change: (_form, fields) =>
+          fields.map(([name, value]): [string, string] =>
+            name === 'expected' ? [name, 'version-one'] : [name, value],
+          ),
+      },
+    );
+    await expectRefusedUpload(answer, UPLOAD_PAGE, 'stale');
+    expect(await stateOf(UPLOAD_PAGE)).toEqual(before);
+  });
+
+  test('47. a block posted twice is read by its first value: the picture goes into the first block named', async () => {
+    const { form, path } = await uploadFormOf(ana, UPLOAD_PAGE, UPLOAD_HERO);
+    const blockField = form.controls
+      .find((control) => control.value === UPLOAD_HERO)
+      ?.attributes.get('name');
+    if (blockField === undefined) throw new Error('The upload form names no block');
+    const assetsBefore = await assetIds();
+    const draftBefore = await draftOf(UPLOAD_PAGE);
+    // The story has no field `picture` of its own: read by its last value, the post would be not_found.
+    const answer = await postUpload(
+      ana,
+      path,
+      multipart([...fieldsOf(form), [blockField, UPLOAD_STORY]], {
+        field: fileFieldOf(form),
+        name: 'example-twice.jpg',
+        type: 'image/jpeg',
+        bytes: await orientedJpeg(),
+      }),
+    );
+    expect(answer.status, answer.text.slice(0, 300)).toBe(303);
+    expect(outcomeOf(answer).done).toBe('upload');
+    const added = (await assetIds()).filter((id) => !assetsBefore.includes(id));
+    expect(added, 'the rows the upload added').toHaveLength(1);
+    const draft = await draftOf(UPLOAD_PAGE);
+    expect((blockIn(draft, UPLOAD_HERO)['picture'] as { asset?: string } | undefined)?.asset).toBe(
+      added[0],
+    );
+    expect(blockIn(draft, UPLOAD_STORY)).toEqual(blockIn(draftBefore, UPLOAD_STORY));
+  });
+
+  test('33. a field that is no picture field is refused before the image is stored: with media_asset out of reach, still not_found; nothing kept', async () => {
+    // The route checks the field against the draft before it stores anything; the save's own check comes
+    // after the store, and a store that cannot be reached would then fail first (upload.failed).
+    const { form, path } = await uploadFormOf(ana, UPLOAD_PAGE, UPLOAD_HERO);
+    const body = multipart(replaced(form, pathControlOf(form).value, 'headline'), {
+      field: fileFieldOf(form),
+      name: 'example-before-store.jpg',
+      type: 'image/jpeg',
+      bytes: await orientedJpeg(),
+    });
+    const before = await stateOf(UPLOAD_PAGE);
+    await withClient(database.urls.admin, (client) =>
+      client.query('alter table media_asset rename to media_asset_hidden'),
+    );
+    let answer: Answer;
+    try {
+      answer = await postUpload(ana, path, body);
+    } finally {
+      await withClient(database.urls.admin, (client) =>
+        client.query('alter table media_asset_hidden rename to media_asset'),
+      );
+    }
+    await expectRefusedUpload(answer, UPLOAD_PAGE, 'not_found');
+    expect(await stateOf(UPLOAD_PAGE)).toEqual(before);
+  });
+});
+
+/** The page whose draft the band and the left-out block are read from. */
+const BAND_PAGE: PageKey = 'mission';
+const BAND_TEXT = 'bmissiontx1';
+const BAND_LEFT_OUT = 'bmissionlo1';
+/** The words of the block the band names as left out: a rich text whose body is no text in three languages. */
+const LEFT_OUT_WORDS = 'Example words of a block left out';
+
+/** The page whose draft holds the season's variables and the apply action. */
+const SEASON_PAGE: PageKey = 'privacy';
+const SEASON_TEXT = 'bprivacytx1';
+const SEASON_CALL = 'bprivacyca1';
+const SEASON_SENTENCE = {
+  en: 'Example words about {season.name}.',
+  ro: 'Cuvinte exemplu despre {season.name}.',
+  es: 'Palabras de ejemplo sobre {season.name}.',
+} as const satisfies Record<Language, string>;
+const CALL_LINE = {
+  en: 'Example line to apply',
+  ro: 'Rând exemplu de înscriere',
+  es: 'Línea de ejemplo',
+} as const satisfies Record<Language, string>;
+
+const FEATURED = SEED_SEASONS.find((season) => season.featured);
+
+/** The featured season's name in `lang`, or in English where the seed gives none in `lang`. */
+function featuredName(lang: Language): string {
+  const names: Partial<Record<string, string>> = FEATURED?.name ?? {};
+  const name = names[lang] ?? names['en'];
+  if (name === undefined) throw new Error('The featured season of the seed has no name');
+  return name;
+}
+
+/** The band of a preview: what it says, in order. */
+function bandOf(markup: string): string {
+  const band = /<section\b[^>]*class="pv-band"[^>]*>([\s\S]*?)<\/section>/i.exec(markup);
+  if (band === null) throw new Error('The preview draws no band');
+  return textOf(band[1] ?? '');
+}
+
+/** The blocks a preview draws, as text. */
+function pageOf(markup: string): string {
+  const start = markup.search(/<div\b[^>]*class="pv-page"/i);
+  if (start === -1) throw new Error('The preview draws no blocks');
+  return markup.slice(start);
+}
+
+/** When a revision of `key` was saved and published, as stored. */
+async function timesOf(
+  key: PageKey,
+  where: 'draft' | number,
+): Promise<{ updatedAt: Date; publishedAt: Date | null }> {
+  return withClient(database.urls.admin, async (client) => {
+    const result = await client.query<{ updated_at: Date; published_at: Date | null }>(
+      `select r.updated_at, r.published_at from page_revision r join page p on p.id = r.page_id
+        where p.key = $1 and ${where === 'draft' ? `r.status = 'draft'` : 'r.number = $2'}`,
+      where === 'draft' ? [key] : [key, where],
+    );
+    const [row] = result.rows;
+    if (row === undefined) throw new Error(`No revision ${String(where)} of ${key}`);
+    return { updatedAt: row.updated_at, publishedAt: row.published_at };
+  });
+}
+
+/** The links of the markup that name `hreflang`, as addresses against the service. */
+function languageLinks(markup: string): Map<string, URL> {
+  const links = new Map<string, URL>();
+  for (const match of markup.matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
+    const attributes = attributesOf(match[1] ?? '');
+    const language = attributes.get('hreflang');
+    const href = attributes.get('href');
+    if (language !== undefined && href !== undefined)
+      links.set(language, new URL(href, app.origin));
+  }
+  return links;
+}
+
+describe('the preview: the rules the mutation check found no test to hold', () => {
+  beforeAll(async () => {
+    await writeDraft(BAND_PAGE, [
+      {
+        key: BAND_TEXT,
+        type: 'rich_text',
+        body: { en: 'Example words of the mission page.' },
+      },
+    ]);
+    // A block stored before the library changed: its body is no text in three languages, so the draft is
+    // read with it in `leftOut`. Written by the superuser, the version raised as every write raises it.
+    await withClient(database.urls.admin, async (client) => {
+      const changed = await client.query(
+        `update page_revision r set blocks = r.blocks || $2::jsonb, version = r.version + 1,
+                updated_at = now()
+           from page p
+          where p.id = r.page_id and p.key = $1 and r.status = 'draft'`,
+        [
+          BAND_PAGE,
+          JSON.stringify([{ key: BAND_LEFT_OUT, type: 'rich_text', body: LEFT_OUT_WORDS }]),
+        ],
+      );
+      expect(changed.rowCount, 'the left-out block written').toBe(1);
+    });
+    await writeDraft(SEASON_PAGE, [
+      { key: SEASON_TEXT, type: 'rich_text', body: { ...SEASON_SENTENCE } },
+      {
+        key: SEASON_CALL,
+        type: 'call_to_action',
+        line: { ...CALL_LINE },
+        action: { kind: 'apply' },
+      },
+    ]);
+  }, LONG_TIMEOUT);
+
+  test('34. the band says Preview, then the page, the revision and the language: a draft and a published revision', async () => {
+    const language = t('content.preview.language', { language: t('content.language.en') });
+
+    const draft = await view(ana, previewPath(BAND_PAGE, 'draft', 'en'));
+    expect(draft.status, draft.text.slice(0, 300)).toBe(200);
+    const { updatedAt } = await timesOf(BAND_PAGE, 'draft');
+    const draftTitle = t('content.preview.title', { page: t(`content.page.${BAND_PAGE}`) });
+    const draftLine = t('content.preview.draft', { time: utcText('en', updatedAt) });
+    expect(bandOf(draft.text)).toMatch(
+      new RegExp(`^${escaped(t('content.preview.tag'))} ${escaped(draftTitle)} `),
+    );
+    expect(bandOf(draft.text)).toContain(`${draftTitle} ${draftLine} ${language}`);
+
+    const published = await view(ana, previewPath('home', '1', 'en'));
+    expect(published.status).toBe(200);
+    const { publishedAt } = await timesOf('home', 1);
+    if (publishedAt === null) throw new Error('Revision 1 of home is not published');
+    const title = t('content.preview.title', { page: t('content.page.home') });
+    const line = t('content.preview.revision', {
+      number: '1',
+      time: utcText('en', publishedAt),
+    });
+    expect(bandOf(published.text)).toMatch(
+      new RegExp(`^${escaped(t('content.preview.tag'))} ${escaped(title)} `),
+    );
+    expect(bandOf(published.text)).toContain(`${title} ${line} ${language}`);
+  });
+
+  test("41. a draft's preview carries the note on what a draft does not show; a published revision's does not", async () => {
+    const draft = await view(ana, previewPath(BAND_PAGE, 'draft', 'en'));
+    expect(draft.status).toBe(200);
+    expect(bandOf(draft.text)).toContain(t('content.preview.draftNote'));
+    const published = await view(ana, previewPath('home', '1', 'en'));
+    expect(published.status).toBe(200);
+    expect(textOf(published.text)).not.toContain(t('content.preview.draftNote'));
+  });
+
+  test('34. a block the draft holds out of form is named in the band by its type and key, and not drawn', async () => {
+    const answer = await view(ana, previewPath(BAND_PAGE, 'draft', 'en'));
+    expect(answer.status).toBe(200);
+    const band = bandOf(answer.text);
+    expect(band).toContain(
+      `${t('content.preview.leftOut')} ${t('content.left.block', {
+        type: t('content.type.rich_text'),
+        key: BAND_LEFT_OUT,
+      })}`,
+    );
+    expect(textOf(pageOf(answer.text))).toContain('Example words of the mission page.');
+    expect(textOf(answer.text)).not.toContain(LEFT_OUT_WORDS);
+    // The control: a revision that leaves nothing out names nothing.
+    const published = await view(ana, previewPath('home', '1', 'en'));
+    expect(textOf(published.text)).not.toContain(t('content.preview.leftOut'));
+  });
+
+  test("34. the band's links to the other languages lead to the same revision", async () => {
+    for (const [key, revision] of [
+      ['home', '1'],
+      [BAND_PAGE, 'draft'],
+    ] as const) {
+      const answer = await view(ana, previewPath(key, revision, 'ro'));
+      expect(answer.status).toBe(200);
+      const links = languageLinks(answer.text);
+      expect([...links.keys()].sort(), `the languages of ${key}`).toEqual([...LANGUAGES].sort());
+      for (const [language, url] of links) {
+        expect(url.pathname, `${key} in ${language}`).toBe(`/admin/pages/${key}/preview`);
+        expect(url.searchParams.get('revision'), `${key} in ${language}`).toBe(revision);
+        expect(url.searchParams.get('lang'), `${key} in ${language}`).toBe(language);
+      }
+    }
+  });
+
+  test("42. the featured season's variables are resolved in the preview's language", async () => {
+    if (FEATURED === undefined) throw new Error('The seed features no season');
+    for (const lang of LANGUAGES) {
+      const answer = await view(ana, previewPath(SEASON_PAGE, 'draft', lang));
+      expect(answer.status, answer.text.slice(0, 300)).toBe(200);
+      expect(textOf(pageOf(answer.text)), `the season's name in ${lang}`).toContain(
+        SEASON_SENTENCE[lang].replace('{season.name}', featuredName(lang)),
+      );
+    }
+  });
+
+  /**
+   * The last test of the file: it moves the featured season on from registration_open, which a season
+   * never moves back to.
+   */
+  test('41. the apply action is drawn while the featured season takes applications, and not once it has moved on', async () => {
+    if (FEATURED === undefined) throw new Error('The seed features no season');
+    expect(FEATURED.state).toBe('registration_open');
+    const apply = applyPath(FEATURED.slug);
+    const applyLinks = (markup: string): string[] =>
+      [...pageOf(markup).matchAll(/<a\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/a>/gi)]
+        .filter((match) => attributesOf(match[1] ?? '').get('href') === apply)
+        .map((match) => textOf(match[2] ?? ''));
+
+    const open = await view(ana, previewPath(SEASON_PAGE, 'draft', 'en'));
+    expect(open.status).toBe(200);
+    expect(applyLinks(open.text), 'the apply action while registration is open').toEqual([
+      translator('en')('shell.apply'),
+    ]);
+    expect(textOf(pageOf(open.text))).toContain(CALL_LINE.en);
+
+    await withContext(
+      adminPool,
+      {
+        actor: {
+          ...ANA_CONTEXT,
+          purpose: 'seasons.manage',
+          permissions: ['seasons.manage'],
+        },
+      },
+      async (client) => {
+        const moved = await client.query(
+          `update season set state = 'preparation', version = version + 1
+            where id = $1 and state = 'registration_open'`,
+          [FEATURED.id],
+        );
+        expect(moved.rowCount, 'the featured season moved to preparation').toBe(1);
+      },
+    );
+    const closed = await view(ana, previewPath(SEASON_PAGE, 'draft', 'en'));
+    expect(closed.status).toBe(200);
+    expect(applyLinks(closed.text), 'the apply action in preparation').toEqual([]);
+    expect(textOf(pageOf(closed.text))).not.toContain(CALL_LINE.en);
+    // The draft is still drawn: its text with the season's name.
+    expect(textOf(pageOf(closed.text))).toContain(
+      SEASON_SENTENCE.en.replace('{season.name}', featuredName('en')),
+    );
+  });
+});
+
+/** `text` with the characters a regular expression reads as syntax escaped. */
+function escaped(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

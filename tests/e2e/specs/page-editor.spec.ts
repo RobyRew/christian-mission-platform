@@ -17,7 +17,7 @@ import { SEED_ASSIGNMENTS, SEED_PEOPLE } from '@platform/db/seed/data';
 import { en } from '../../../packages/i18n/src/messages/en.ts';
 import { setFactorEntries } from '../support/fake-factors.ts';
 import { expect, test } from '../support/fixtures.ts';
-import { withHomeAdmin } from '../support/home-fixture.ts';
+import { homeRecord, withHomeAdmin } from '../support/home-fixture.ts';
 import { PAGE_BLOCKS, publishContent, withdrawContent } from '../support/pages-fixture.ts';
 import {
   APP_ORIGIN,
@@ -100,7 +100,7 @@ const SHOTS_DIR = fileURLToPath(new URL('../test-results/page-editor-shots/', im
  * The test clients of the sign-in's limit (docs/slices/P0-02c.md, decision 26), one per test and attempt,
  * so that a retried test spends no tokens of the first attempt (support/servers.ts, `clientHeaders`).
  */
-const CLIENT = { flow: 151, screens: 153 } as const;
+const CLIENT = { flow: 151, screens: 153, sheet: 155 } as const;
 
 function clientOf(testInfo: TestInfo, base: number): Record<string, string> {
   return clientHeaders(base + testInfo.retry);
@@ -649,6 +649,123 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
       await expect(page.getByRole('alert')).toContainText(en['content.refused.invalid']);
       await review('refused', width, 1);
     }
+    expect(blockedRequests).toEqual([]);
+  });
+
+  /**
+   * The rules of the preview's sheet (ruling 41 and 50) and of the history's cards (ruling 37) that only a
+   * drawn page shows, at 375 points: a picture held to the column, the markers of a rich text's list, the
+   * monogram of a person without a picture on a tile of 80 points, a call to action of 44 points; and the
+   * history's revisions as cards, its row of column names hidden, which at 1280 points is a table.
+   */
+  test('the preview holds its pictures to the column, marks a list, draws the monogram on a tile, and the history is cards below 600 pixels', async ({
+    page,
+    blockedRequests,
+  }, testInfo) => {
+    const { hero } = await homeRecord();
+    await writeDraft(SHOTS_PAGE, [
+      {
+        key: 'bsheethero1',
+        type: 'hero',
+        headline: { en: 'Example rules with a picture' },
+        picture: { asset: hero.id, alt: { en: 'Example shapes on an orange ground' } },
+      },
+      {
+        key: 'bsheettext1',
+        type: 'rich_text',
+        body: { en: 'What to bring:\n\n- A sleeping bag\n- A water bottle' },
+      },
+      {
+        key: 'bsheetpeop1',
+        type: 'people',
+        heading: { en: 'Who to ask' },
+        people: [{ name: 'Example Person', role: { en: 'Team leader' } }],
+      },
+      {
+        key: 'bsheetcall1',
+        type: 'call_to_action',
+        line: { en: 'Other ways to help' },
+        action: { kind: 'link', label: { en: 'Give' }, href: '/give' },
+      },
+    ]);
+    const editorPath = `${PAGES_PATH}/${SHOTS_PAGE}`;
+
+    await page.context().setExtraHTTPHeaders(clientOf(testInfo, CLIENT.sheet));
+    await enrolSam(page);
+    await signIn(page, SAM, PAGES_PATH);
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    const preview = await page.goto(`${APP_ORIGIN}${editorPath}/preview?revision=draft&lang=en`);
+    expect(preview?.status()).toBe(200);
+    await expectNoScript(page);
+
+    // The hero's picture is 2560 pixels wide: within the column, it is drawn no wider than the blocks.
+    const column = await page.locator('.pv-page').evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return { left: box.left, right: box.right };
+    });
+    const pictures = await page.locator('.pv-page img').evaluateAll((elements) =>
+      elements.map((element) => {
+        const box = element.getBoundingClientRect();
+        return { left: box.left, right: box.right };
+      }),
+    );
+    expect(pictures.length, 'the pictures the preview draws').toBeGreaterThan(0);
+    for (const picture of pictures) {
+      expect(picture.left, 'the left edge of a picture').toBeGreaterThanOrEqual(column.left - 0.5);
+      expect(picture.right, 'the right edge of a picture').toBeLessThanOrEqual(column.right + 0.5);
+    }
+
+    // The list of the rich text is marked.
+    const markers = await page
+      .locator('.pv-page ul.list-disc')
+      .evaluateAll((elements) =>
+        elements.map((element) => getComputedStyle(element).listStyleType),
+      );
+    expect(markers).toEqual(['disc']);
+
+    // The person without a picture: the monogram on a tile of 80 points.
+    const tiles = await page
+      .locator(".pv-page li > span[aria-hidden='true']:not([data-icon])")
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const box = element.getBoundingClientRect();
+          return { width: box.width, height: box.height };
+        }),
+      );
+    expect(tiles).toHaveLength(1);
+    for (const tile of tiles) {
+      expect(tile.width, 'the width of the monogram').toBeCloseTo(80, 0);
+      expect(tile.height, 'the height of the monogram').toBeCloseTo(80, 0);
+    }
+
+    // The call to action: a button of 44 points.
+    const calls = await page
+      .locator('.pv-page a.rw-btn')
+      .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height));
+    expect(calls.length, 'the calls to action of the preview').toBeGreaterThan(0);
+    for (const height of calls) {
+      expect(height, 'the height of a call to action').toBeGreaterThanOrEqual(44);
+    }
+
+    // The history below 600 pixels: each revision a card, the row of column names hidden.
+    const history = await page.goto(`${APP_ORIGIN}${editorPath}/history`);
+    expect(history?.status()).toBe(200);
+    const table = page.getByRole('main').locator('table');
+    await expect(table.locator('thead')).toBeHidden();
+    const cells = await table
+      .locator('tbody td')
+      .evaluateAll((elements) => elements.map((element) => getComputedStyle(element).display));
+    expect(cells.length, 'the cells of the history').toBeGreaterThan(0);
+    for (const display of cells) expect(display, 'a cell of a card').toBe('block');
+
+    // The control: at 1280 pixels the history is a table with its row of column names.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(table.locator('thead')).toBeVisible();
+    const wide = await table
+      .locator('tbody td')
+      .evaluateAll((elements) => elements.map((element) => getComputedStyle(element).display));
+    for (const display of wide) expect(display, 'a cell of the table').toBe('table-cell');
     expect(blockedRequests).toEqual([]);
   });
 });
