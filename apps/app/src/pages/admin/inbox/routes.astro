@@ -1,0 +1,198 @@
+---
+/**
+ * The routes of the contact form (docs/slices/P1-09.md, decisions 3, 4 and 18, rulings 24 and 28), behind
+ * `inbox.manage` held plainly for the organisation: a card for each route in the form's order, and a form
+ * that adds one, whose button is the page's one primary. A change moves no message already sent, since each
+ * message keeps the addressee its route had.
+ *
+ * Each form posts `action` here (src/components/inbox/route-actions.ts). After a change the browser is sent
+ * back with `?done=<action>`; a refused one draws the page again with its status, the form with a field at
+ * fault holding what was posted. `remove` changes nothing at its first post: the page is drawn with the
+ * question and a form that posts it again with `confirm=yes`. No script.
+ */
+import type { Route } from '@platform/contact/routes';
+
+import { routeFieldId } from '../../../components/inbox/fields.ts';
+import { asKeeper, loadRoutes, type RoutesPage } from '../../../components/inbox/load.ts';
+import { INBOX_PATH, ROUTES_PATH } from '../../../components/inbox/paths.ts';
+import { faultsOfRefusal, type Refusal, refusalOf } from '../../../components/inbox/refusal.ts';
+import RefusalLine from '../../../components/inbox/RefusalLine.astro';
+import { addresseeValue, performRouteAction } from '../../../components/inbox/route-actions.ts';
+import RouteCard from '../../../components/inbox/RouteCard.astro';
+import RouteForm from '../../../components/inbox/RouteForm.astro';
+import { routeText } from '../../../components/inbox/words.ts';
+import Failed from '../../../components/staff/Failed.astro';
+import { type Faults, postedValues, type Values } from '../../../components/staff/form.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import StatusLine from '../../../components/staff/StatusLine.astro';
+import { languageLabel, LANGUAGES } from '../../../components/staff/words.ts';
+import App from '../../../layouts/App.astro';
+import { readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
+import '../../../components/inbox/inbox.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'inbox.routes' };
+
+let refusal: Refusal | undefined;
+/** The form whose fields were refused: its route's key, `undefined` for the form that adds, and its values. */
+let posted: { key: string | undefined; values: Values } | undefined;
+/** The route a removal is asked about. */
+let confirm: Route | undefined;
+
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const { pool } = Astro.locals.services();
+    const outcome = await asKeeper(pool, actor, (client) => performRouteAction(client, body));
+    if ('confirm' in outcome) confirm = outcome.confirm;
+    else Astro.locals.seeOther = withQuery(ROUTES_PATH, Astro.url, { done: outcome.done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (refusal.kind === 'invalid' && form !== undefined) {
+      const key = form.get('action') === 'add' ? undefined : (form.get('key') ?? '');
+      posted = { key, values: postedValues(form) };
+    }
+  }
+}
+
+let page: RoutesPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    const { pool } = Astro.locals.services();
+    page = await asKeeper(pool, actor, loadRoutes);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const self = withQuery(ROUTES_PATH, Astro.url);
+const NO_FAULTS: Faults = new Map();
+const NO_SOURCES: ReadonlySet<string> = new Set();
+
+/** The values and faults a form is drawn with: what was posted, for the form that was refused. */
+function formOf(key: string | undefined, stored: Values): { values: Values; faults: Faults } {
+  return posted !== undefined && posted.key === key
+    ? { values: posted.values, faults: faultsOfRefusal(refusal) }
+    : { values: stored, faults: NO_FAULTS };
+}
+
+/** The values of a route as it is stored, by the names of its form's fields. */
+function storedValues(route: Route): Values {
+  return {
+    expected: String(route.version),
+    ...Object.fromEntries(
+      LANGUAGES.map((language) => [`label.${language}`, route.label?.[language] ?? '']),
+    ),
+    addressee: addresseeValue(route),
+    position: String(route.position),
+    ...(route.listed ? { listed: 'yes' } : {}),
+  };
+}
+
+const cards = (page?.routes ?? []).map((route) => ({
+  route,
+  ...formOf(route.key, storedValues(route)),
+}));
+// A new route starts after the last one, and offered.
+const last = Math.max(0, ...(page?.routes ?? []).map((route) => route.position));
+const added = formOf(undefined, { position: String(Math.min(99, last + 1)), listed: 'yes' });
+
+/** The id of the control of a field at fault, when the form that was posted is drawn. */
+function fieldId(name: string): string | undefined {
+  const form = posted;
+  if (form === undefined) return undefined;
+  const drawn = form.key === undefined || cards.some((card) => card.route.key === form.key);
+  return drawn ? routeFieldId(form.key, name) : undefined;
+}
+
+/** The label of a field, for the summary of faults: a label's language is named beside it. */
+function fieldLabel(name: string): string {
+  switch (name) {
+    case 'addressee':
+      return t('inbox.routes.addressee');
+    case 'listed':
+      return t('inbox.routes.listed');
+    case 'position':
+      return t('inbox.routes.position');
+    case 'key':
+      return t('inbox.routes.key');
+    default: {
+      const language = LANGUAGES.find((each) => name === `label.${each}`);
+      const label = t('inbox.routes.label');
+      return language === undefined ? label : `${label} (${languageLabel(t, 'inbox', language)})`;
+    }
+  }
+}
+---
+
+{Astro.locals.seeOther === undefined && (
+  <App title={t('inbox.routes.title')} locale={locale} handle={session.handle}>
+    {page === undefined ? (
+      <Failed locale={locale} />
+    ) : (
+      <div class="se-page">
+        <ul class="se-links">
+          <li>
+            <a href={withQuery(INBOX_PATH, Astro.url)}>{t('inbox.back')}</a>
+          </li>
+          {/* The form that adds a route stands after every route's card. */}
+          <li>
+            <a href="#add">{t('inbox.routes.add')}</a>
+          </li>
+        </ul>
+        <h1>{t('inbox.routes.title')}</h1>
+        <p class="se-lead">{t('inbox.routes.intro')}</p>
+        <p class="se-lead">{t('inbox.routes.later')}</p>
+        <StatusLine url={Astro.url} locale={locale} prefix="inbox" sources={NO_SOURCES} />
+        <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} fieldLabel={fieldLabel} />
+        {confirm !== undefined && (
+          <section class="se-alert in-confirm" role="alert" aria-labelledby="confirm-heading">
+            <h2 id="confirm-heading">
+              {t('inbox.routes.confirm', {
+                name: routeText(t, locale, confirm.key, confirm.label),
+              })}
+            </h2>
+            <form method="post" action={self} class="se-inline">
+              <input type="hidden" name="action" value="remove" />
+              <input type="hidden" name="key" value={confirm.key} />
+              <input type="hidden" name="expected" value={String(confirm.version)} />
+              <input type="hidden" name="confirm" value="yes" />
+              <button type="submit" class="se-button">
+                {t('inbox.button.removeRoute')}
+              </button>
+              <a class="se-link" href={self}>
+                {t('inbox.routes.keep')}
+              </a>
+            </form>
+          </section>
+        )}
+        {cards.map(({ route, values, faults }) => (
+          <RouteCard
+            route={route}
+            page={page}
+            action={self}
+            values={values}
+            faults={faults}
+            locale={locale}
+          />
+        ))}
+        <section class="se-card" aria-labelledby="add">
+          <h2 id="add">{t('inbox.routes.add')}</h2>
+          <RouteForm
+            page={page}
+            action={self}
+            values={added.values}
+            faults={added.faults}
+            locale={locale}
+          />
+        </section>
+      </div>
+    )}
+  </App>
+)}

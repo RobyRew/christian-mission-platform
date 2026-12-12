@@ -1306,4 +1306,326 @@ export const es: Record<MessageKey, string> = {
   'roles.fault.day': 'Escribe el día como una fecha.',
   'roles.fault.end': 'Elige un día que aún no haya terminado.',
   'roles.fault.reason': 'Deja el motivo en una sola línea de 500 caracteres como máximo.',
+  // docs/slices/P1-08.md, part 2: the administration of the resources.
+  'resources.admin.language.en': 'Inglés',
+  'resources.admin.language.ro': 'Rumano',
+  'resources.admin.language.es': 'Español',
+  'resources.admin.marker.missing': 'Falta: {language}',
+  'resources.admin.fault.invalid': 'Revisa este campo.',
+
+  'resources.admin.list.title': 'Recursos',
+  'resources.admin.list.intro':
+    'Las lecciones, las canciones, los documentos de planificación y los juegos del sitio público. Abre un recurso para cambiarlo y publicarlo.',
+  'resources.admin.list.empty': 'Todavía no hay recursos. Crea el primero.',
+  'resources.admin.list.nothing': 'Ningún recurso coincide con estos filtros.',
+  'resources.admin.list.noMoves':
+    'Para cambiar el orden, muestra todas las temporadas y los recursos publicados o no: un recurso se mueve entre todos los de su tipo.',
+  'resources.admin.list.resource': 'Recurso',
+  'resources.admin.list.languages': 'Idiomas',
+  'resources.admin.list.noItem': 'Ninguno todavía',
+  'resources.admin.list.order': 'Orden',
+  'resources.admin.filter.name': 'Filtrar los recursos',
+  'resources.admin.filter.season': 'Temporada',
+  'resources.admin.filter.published': 'Estado',
+  'resources.admin.filter.either': 'Publicados o no',
+  'resources.admin.filter.clear': 'Mostrar todos los recursos',
+  'resources.admin.season.none': 'Sin temporada',
+  'resources.admin.season.draft': 'no se muestra hasta que se anuncie',
+  'resources.admin.state.published': 'Publicado',
+  'resources.admin.state.unpublished': 'Sin publicar',
+
+  'resources.admin.new.title': 'Nuevo recurso',
+  'resources.admin.new.intro':
+    'Un recurso nuevo no está publicado. Sus archivos, enlaces y temporadas se añaden en su propia página.',
+  'resources.admin.page.title': 'Recurso: {name}',
+  'resources.admin.page.back': 'Todos los recursos',
+  'resources.admin.page.missing': 'No existe ese recurso.',
+
+  'resources.admin.kind.choose': 'Elige un tipo',
+  'resources.admin.kind.lesson': 'Lección',
+  'resources.admin.kind.song': 'Canción',
+  'resources.admin.kind.planning': 'Documento de planificación',
+  'resources.admin.kind.game': 'Juego',
+
+  'resources.admin.section.publication': 'Publicación',
+  'resources.admin.section.texts': 'Tipo, título y descripción',
+  'resources.admin.section.delete': 'Eliminar este recurso',
+  'resources.admin.publication.published': 'Publicado el {time}.',
+  'resources.admin.publication.unpublished': 'Sin publicar: solo lo ve el equipo.',
+  'resources.admin.publication.needsItem': 'Añade abajo un PDF o un enlace y luego publícalo.',
+  'resources.admin.publication.needsSeason':
+    'Todas sus temporadas son borradores. Se puede publicar cuando se anuncie una de ellas, con otra temporada ya anunciada o sin ninguna temporada.',
+
+  'resources.admin.field.kind': 'Tipo',
+  'resources.admin.field.title': 'Título',
+  'resources.admin.field.description': 'Descripción',
+  'resources.admin.field.seasons': 'Temporadas',
+  'resources.admin.field.items': 'Archivos PDF y enlaces',
+  'resources.admin.field.url': 'Dirección del enlace',
+  'resources.admin.field.file': 'Archivo PDF',
+  'resources.admin.field.locale': 'Idioma',
+  'resources.admin.field.form': 'Formulario',
+
+  'resources.admin.hint.kind': 'Un recurso que pasa a otro tipo queda el último en él.',
+  'resources.admin.hint.title':
+    'Como máximo {max} caracteres en cada idioma. El título en inglés es necesario.',
+  'resources.admin.hint.description':
+    'Opcional, como máximo {max} caracteres en cada idioma. Si escribes una descripción, es necesaria en inglés.',
+  'resources.admin.seasons.legend': 'Las temporadas a las que pertenece este recurso',
+  'resources.admin.seasons.empty': 'Todavía no hay temporadas.',
+  'resources.admin.hint.seasons':
+    'La página pública muestra el recurso en cada una de ellas. Sin ninguna temporada, aparece solo en la lista de todas las temporadas.',
+  'resources.admin.hint.items':
+    'Un elemento por idioma: un PDF o un enlace. Un recurso necesita al menos uno para publicarse.',
+  'resources.admin.hint.url':
+    'Una dirección que empiece por https://, o una ruta del sitio público que empiece por /.',
+  'resources.admin.hint.file': 'Un PDF de 20 MB como máximo.',
+  'resources.admin.hint.replacePdf':
+    'Un PDF de 20 MB como máximo. Sustituye al PDF de arriba, que se elimina.',
+  'resources.admin.hint.replaceLink': 'Un PDF de 20 MB como máximo. Sustituye al enlace de arriba.',
+  'resources.admin.hint.unpublish':
+    'Al retirarlo, el recurso y sus PDF dejan de estar en el sitio público. Se puede volver a publicar.',
+  'resources.admin.hint.delete':
+    'El recurso, sus textos y sus PDF se eliminan para siempre. Antes se te pregunta una vez más.',
+  'resources.admin.item.none': 'Todavía no hay PDF ni enlace.',
+  'resources.admin.item.last':
+    'El único elemento de un recurso publicado se queda. Para quitarlo, primero retira el recurso o añade otro idioma.',
+
+  'resources.admin.confirm.removePdf':
+    '¿Quitar este PDF ({language})? El archivo se elimina para siempre.',
+  'resources.admin.confirm.delete':
+    '¿Eliminar «{name}»? Sus textos, enlaces y PDF se eliminan para siempre.',
+  'resources.admin.confirm.keepPdf': 'Mantener el PDF',
+  'resources.admin.confirm.keepResource': 'Mantener el recurso',
+
+  'resources.admin.button.new': 'Nuevo recurso',
+  'resources.admin.button.create': 'Crear recurso',
+  'resources.admin.button.filter': 'Aplicar filtros',
+  'resources.admin.button.up': 'Mover arriba',
+  'resources.admin.button.down': 'Mover abajo',
+  'resources.admin.button.save': 'Guardar textos',
+  'resources.admin.button.seasons': 'Guardar temporadas',
+  'resources.admin.button.link': 'Guardar enlace',
+  'resources.admin.button.upload': 'Subir PDF',
+  'resources.admin.button.removePdf': 'Quitar PDF',
+  'resources.admin.button.removeLink': 'Quitar enlace',
+  'resources.admin.button.publish': 'Publicar',
+  'resources.admin.button.unpublish': 'Retirar',
+  'resources.admin.button.delete': 'Eliminar recurso',
+
+  'resources.admin.done.create': 'Se ha creado el recurso.',
+  'resources.admin.done.move': 'Se ha movido el recurso.',
+  'resources.admin.done.save': 'Se han guardado el tipo, el título y la descripción.',
+  'resources.admin.done.seasons': 'Se han guardado las temporadas.',
+  'resources.admin.done.link.set': 'Se ha guardado el enlace.',
+  'resources.admin.done.upload': 'Se ha subido el PDF.',
+  'resources.admin.done.item.remove': 'Se ha quitado el elemento.',
+  'resources.admin.done.publish': 'Se ha publicado el recurso.',
+  'resources.admin.done.unpublish': 'Se ha retirado el recurso del sitio público.',
+  'resources.admin.done.delete': 'Se ha eliminado el recurso.',
+
+  'resources.admin.error.type': 'Ese archivo no es un PDF. Elige otro archivo.',
+  'resources.admin.error.stale':
+    'Otra persona ha cambiado este recurso desde que lo abriste, así que no se ha guardado el PDF. Vuelve a subirlo en el recurso tal como está ahora.',
+  'resources.admin.error.not_found':
+    'No existe ese recurso o ese idioma, así que no se ha guardado el PDF.',
+  'resources.admin.error.failed': 'No se ha podido almacenar el PDF. Vuelve a intentarlo.',
+
+  'resources.admin.refused.invalid': 'No se ha cambiado nada. Campos que revisar:',
+  'resources.admin.refused.stale':
+    'Otra persona ha cambiado este recurso mientras tanto. Aquí lo tienes tal como está ahora: vuelve a hacer tu cambio.',
+  'resources.admin.refused.not_ready':
+    'Un PDF de este recurso no está listo, así que no se ha cambiado nada. Vuelve a intentarlo dentro de un momento o vuelve a subir el PDF.',
+  'resources.admin.refused.not_visible':
+    'No se ha cambiado nada: un recurso publicado necesita una temporada ya anunciada, o no tener ninguna. Cambia sus temporadas o espera a que se anuncie una.',
+  'resources.admin.refused.published':
+    'Un recurso publicado no se elimina. Retíralo primero y elimínalo después.',
+  'resources.admin.refused.not_found':
+    'No existe ese recurso o ese elemento. No se ha cambiado nada.',
+  'resources.admin.refused.not_allowed': 'No puedes hacer este cambio.',
+  'resources.admin.refused.form':
+    'No se ha podido leer el formulario. No se ha cambiado nada. Vuelve a intentarlo.',
+
+  'resources.admin.fault.blank': 'Rellena este campo.',
+  'resources.admin.fault.too_long': 'Es demasiado largo.',
+  'resources.admin.fault.format': 'No tiene la forma esperada.',
+  'resources.admin.fault.unknown': 'Elige uno de los tipos de la lista.',
+  'resources.admin.fault.too_many': 'Un recurso pertenece a 20 temporadas como máximo.',
+  'resources.admin.fault.repeated': 'Hay una temporada repetida.',
+  'resources.admin.fault.markup':
+    'Quita los signos < y >: no se acepta un texto que parezca código de marcado.',
+  'resources.admin.fault.control_character': 'Quita el carácter que no se puede guardar aquí.',
+  'resources.admin.fault.link':
+    'Usa una dirección que empiece por https://, o una ruta del sitio público que empiece por /.',
+  'resources.admin.fault.pdf': 'Quita el PDF de este idioma antes de guardar un enlace en él.',
+  'resources.admin.fault.items':
+    'Un recurso necesita al menos un PDF o un enlace para publicarse. Añade uno primero.',
+  // docs/slices/P1-09.md, part 2: the inbox.
+  'inbox.language.en': 'Inglés',
+  'inbox.language.ro': 'Rumano',
+  'inbox.language.es': 'Español',
+  'inbox.marker.missing': 'Falta: {language}',
+  'inbox.fault.invalid': 'Revisa este campo.',
+  'inbox.title': 'Bandeja de entrada',
+  'inbox.intro':
+    'Mensajes del formulario de contacto y propuestas de lugares para una misión, los más recientes primero.',
+  'inbox.toRoutes': 'Quién recibe los mensajes',
+  'inbox.back': 'Volver a la bandeja de entrada',
+  'inbox.person.former': 'Antiguo miembro del equipo',
+  'inbox.person.nobody': 'Nadie',
+  'inbox.kind.message': 'Mensaje',
+  'inbox.kind.location': 'Propuesta de lugar',
+  'inbox.status.new': 'Nuevo',
+  'inbox.status.open': 'Abierto',
+  'inbox.status.closed': 'Cerrado',
+  'inbox.status.spam': 'Spam',
+  'inbox.filter.title': 'Filtros',
+  'inbox.filter.status': 'Estado',
+  'inbox.filter.kind': 'Tipo',
+  'inbox.filter.assignee': 'Asignado a',
+  'inbox.filter.any': 'Cualquiera',
+  'inbox.filter.anyone': 'Cualquiera o nadie',
+  'inbox.filter.me': 'Mí',
+  'inbox.filter.spam': 'Mostrar solo los mensajes marcados como spam',
+  'inbox.filter.clear': 'Mostrar todos los mensajes',
+  'inbox.button.filter': 'Aplicar filtros',
+  'inbox.list.caption': 'Mensajes del {from} al {to} de {total}',
+  'inbox.list.sender': 'De',
+  'inbox.list.message': 'Extracto',
+  'inbox.list.addressed': 'Destinatario',
+  'inbox.list.status': 'Estado',
+  'inbox.list.assignee': 'Asignado a',
+  'inbox.list.replies': 'Respuestas',
+  'inbox.list.received': 'Recibido',
+  'inbox.list.pages': 'Páginas de la bandeja de entrada',
+  'inbox.list.next': 'Mensajes más antiguos',
+  'inbox.list.previous': 'Mensajes más recientes',
+  'inbox.empty.title': 'La bandeja de entrada aún está vacía',
+  'inbox.empty.text':
+    'Aquí llega lo que envía quien visita el sitio con el formulario de contacto o con el formulario para proponer un lugar.',
+  'inbox.empty.filteredTitle': 'Sin resultados',
+  'inbox.empty.filteredText':
+    'Ningún mensaje coincide con estos filtros, o esta página de la lista está vacía.',
+  // The page of one message.
+  'inbox.message.title': 'Mensaje de {name}',
+  'inbox.message.titleLocation': 'Propuesta de {name}',
+  'inbox.message.assigned': 'Asignado a {name}.',
+  'inbox.message.assignedFormer': 'Asignado a un antiguo miembro del equipo.',
+  'inbox.message.unassigned': 'Sin asignar.',
+  'inbox.message.sent': 'Lo que se envió',
+  'inbox.message.name': 'Nombre',
+  'inbox.message.email': 'Correo electrónico',
+  'inbox.message.phone': 'Número de teléfono',
+  'inbox.message.kind': 'Tipo',
+  'inbox.message.route': 'Enviado a',
+  'inbox.message.language': 'Idioma',
+  'inbox.message.received': 'Recibido',
+  'inbox.message.updated': 'Último cambio',
+  'inbox.message.spam': 'Marcado como spam',
+  'inbox.message.spamBy': '{name}, {time}',
+  'inbox.message.text': 'Texto',
+  'inbox.thread.title': 'Respuestas',
+  'inbox.thread.empty': 'Nadie ha respondido todavía.',
+  'inbox.reply.title': 'Responder',
+  'inbox.reply.to': 'La respuesta se envía por correo electrónico a {email}. Idioma: {language}.',
+  'inbox.reply.body': 'Tu respuesta',
+  'inbox.reply.hint':
+    'Deja una línea en blanco entre párrafos: 8 párrafos como máximo, de 1000 caracteres como máximo cada uno.',
+  'inbox.reply.closed': 'Este mensaje está cerrado. Reábrelo para responder.',
+  'inbox.reply.spam':
+    'Este mensaje está marcado como spam. Quita la marca y reabre el mensaje para responder.',
+  'inbox.reply.unsent': 'Tu respuesta, sin enviar',
+  'inbox.reply.unsentHint': 'Copia el texto si aún lo necesitas: esta página no lo guarda.',
+  'inbox.handle.title': 'Gestionar el mensaje',
+  'inbox.handle.status': 'Estado',
+  'inbox.handle.assignee': 'Asignado a',
+  'inbox.handle.assigneeHint': 'En la lista solo están quienes ya pueden leer este mensaje.',
+  'inbox.handle.spam': 'Spam',
+  'inbox.handle.spamHint': 'Marcar un mensaje como spam lo cierra y lo saca de la lista.',
+  'inbox.handle.notSpamHint': 'Sin la marca, el mensaje vuelve a la lista, todavía cerrado.',
+  'inbox.handle.spamFirst': 'Quita la marca de spam antes de reabrir el mensaje.',
+  'inbox.button.open': 'Pasar a abierto',
+  'inbox.button.close': 'Cerrar mensaje',
+  'inbox.button.reopen': 'Reabrir mensaje',
+  'inbox.button.assign': 'Asignar mensaje',
+  'inbox.button.spam': 'Marcar como spam',
+  'inbox.button.notSpam': 'No es spam',
+  'inbox.button.reply': 'Enviar respuesta',
+  'inbox.notFound.title': 'No existe ese mensaje',
+  'inbox.notFound.text': 'En esta dirección no hay ningún mensaje que puedas leer.',
+  'inbox.done.status': 'Se ha cambiado el estado.',
+  'inbox.done.assign': 'Se ha guardado la asignación.',
+  'inbox.done.spam': 'Se ha cambiado la marca de spam.',
+  'inbox.done.reply': 'La respuesta va de camino por correo electrónico.',
+  // The routes of the contact form.
+  'inbox.routes.title': 'Quién recibe los mensajes',
+  'inbox.routes.intro':
+    'Las opciones del formulario de contacto, cada una con la persona o el rol al que se dirigen sus mensajes.',
+  'inbox.routes.later':
+    'Un cambio cuenta para los mensajes que llegan después. No mueve ningún mensaje ya enviado.',
+  'inbox.routes.builtIn': 'De la plataforma',
+  'inbox.routes.builtInHint':
+    'Este destino forma parte de la plataforma y se queda. Con la etiqueta vacía, el sitio muestra sus propias palabras.',
+  'inbox.routes.key': 'Clave',
+  'inbox.routes.keyHint':
+    'Letras minúsculas, cifras y guiones bajos, empezando por una letra. Queda fija una vez guardada.',
+  'inbox.routes.label': 'Etiqueta',
+  'inbox.routes.addressee': 'Destinatario',
+  'inbox.routes.choose': 'Elige una persona o un rol',
+  'inbox.routes.people': 'Personas',
+  'inbox.routes.roles': 'Roles',
+  'inbox.routes.lapsed': '{name} ya no puede recibir mensajes. Elige otro destinatario.',
+  'inbox.routes.lapsedFormer':
+    'Un antiguo miembro del equipo ya no puede recibir mensajes. Elige otro destinatario.',
+  'inbox.routes.listed': 'Aparece en el formulario de contacto',
+  'inbox.routes.alwaysListed': 'Aparece siempre: un formulario con una sola opción envía aquí.',
+  'inbox.routes.neverListed':
+    'No aparece nunca en el formulario de contacto: aquí llega cada propuesta de lugar.',
+  'inbox.routes.position': 'Posición',
+  'inbox.routes.positionHint': 'Un número entero de 0 a 99. El menor va primero.',
+  'inbox.routes.add': 'Añadir un destino',
+  'inbox.routes.confirm': '¿Quitar el destino {name}?',
+  'inbox.routes.keep': 'Mantener el destino',
+  'inbox.button.addRoute': 'Añadir destino',
+  'inbox.button.saveRoute': 'Guardar destino',
+  'inbox.button.removeRoute': 'Quitar destino',
+  'inbox.done.add': 'Se ha añadido el destino.',
+  'inbox.done.save': 'Se ha guardado el destino.',
+  'inbox.done.remove': 'Se ha quitado el destino.',
+  // A refused action, and the fault beside a field.
+  'inbox.refused.invalid': 'Hay campos que revisar.',
+  'inbox.refused.form': 'No se ha podido leer el formulario. Vuelve a intentarlo.',
+  'inbox.refused.transition': 'El mensaje no puede pasar a ese estado desde el que tiene.',
+  'inbox.refused.spam':
+    'Este mensaje está marcado como spam. Primero quita la marca y reabre el mensaje.',
+  'inbox.refused.closed': 'Este mensaje está cerrado. Reábrelo primero.',
+  'inbox.refused.stale':
+    'El mensaje ha cambiado desde que lo abriste, así que no se ha guardado nada. Aquí lo tienes tal como está ahora.',
+  'inbox.refused.replyStale':
+    'Las respuestas o el estado han cambiado desde que abriste este mensaje, así que no se ha enviado tu respuesta. Tu texto sigue aquí: lee lo nuevo y luego decide.',
+  'inbox.refused.unsent':
+    'No se ha podido enviar la respuesta y no se ha guardado nada. Tu texto sigue aquí. Vuelve a intentarlo más tarde.',
+  'inbox.refused.unsure':
+    'Algo ha fallado al enviar la respuesta y, mientras tanto, el mensaje ha cambiado. Si tu respuesta aparece entre las respuestas de abajo, ya se ha enviado: no la envíes otra vez.',
+  'inbox.refused.routeStale':
+    'El destino ha cambiado desde que lo abriste, así que no se ha guardado nada. Aquí lo tienes tal como está ahora.',
+  'inbox.refused.routeInUse':
+    'Se han enviado mensajes a este destino, así que se queda. Puedes hacer que deje de aparecer en el formulario de contacto.',
+  'inbox.refused.routeBuiltIn': 'Un destino de la plataforma no se quita.',
+  'inbox.refused.routeNotFound': 'No existe ese destino.',
+  'inbox.refused.notAllowed': 'No puedes cambiar los destinos.',
+  'inbox.fault.body':
+    'Escribe de 1 a 8 párrafos de 1000 caracteres como máximo cada uno, con una línea en blanco entre ellos y sin caracteres especiales ni invisibles.',
+  'inbox.fault.assignee': 'Elige a alguien que pueda leer este mensaje, o a nadie.',
+  'inbox.fault.key':
+    'Usa como máximo 40 letras minúsculas, cifras y guiones bajos, empezando por una letra.',
+  'inbox.fault.exists': 'Otro destino ya tiene esta clave.',
+  'inbox.fault.label':
+    'Escribe la etiqueta en inglés: una sola línea de 60 caracteres como máximo, sin los signos < y >.',
+  'inbox.fault.translation':
+    'Deja la etiqueta en una sola línea de 60 caracteres como máximo, sin los signos < y >.',
+  'inbox.fault.addressee': 'Elige una persona o un rol que pueda leer la bandeja de entrada.',
+  'inbox.fault.listed': 'Este destino no aparece nunca en el formulario de contacto.',
+  'inbox.fault.unlisted': 'Este destino aparece siempre en el formulario de contacto.',
+  'inbox.fault.position': 'Escribe un número entero de 0 a 99.',
 };

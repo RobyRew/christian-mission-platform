@@ -678,8 +678,8 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
 
 The organisation's lessons, songs, planning documents and games, tagged with seasons and listed on the public
 page `/resources`, are kept by `packages/resources` (`@platform/resources`, [slices/P1-08.md](slices/P1-08.md)).
-Part 1 is the tables, the store, publishing, the public read and the page; the admin in `app` is part 2 and
-waits for the session.
+Part 1 is the tables, the store, publishing, the public read and the page; part 2 is their administration in
+`app`.
 
 - **What the package holds.** `src/input.ts` the kinds, the languages and the Zod schemas of a form;
   `src/limits.ts` the limits; `src/store.ts` the resources, their tags and their order in raw SQL, on a
@@ -746,13 +746,33 @@ waits for the session.
 - **The seed** writes five resources (`packages/db/src/seed/data.ts`): a published lesson and song and an
   unpublished planning document tagged with the featured season, a published game tagged with the archived
   one, and a published game without a tag; their items are links on `example.org`, and no file.
+- **The administration** (`apps/app/src/pages/admin/resources/**`, with
+  `apps/app/src/components/resource-editor/`), behind `content.manage` for the organisation, without a
+  script. `index.astro` lists the resources by kind and position under filters kept in the address
+  (`?season=<id>` or `none`, `?kind=`, `?published=yes|no`, read by `filter.ts`; a value that names nothing
+  counts as absent) and posts `move`, whose buttons are drawn only while neither the season nor the
+  published filter is on, since the neighbour might not be on the page. `new.astro` creates a resource.
+  `[resource]/index.astro` draws a form per action, each with `action` and `expected`: `save`, `seasons`,
+  `link.set`, `item.remove`, `publish`, `unpublish` and `delete`. An action done answers 303 with
+  `?done=<action>`; a refused one draws the page again with its status and the sentence of its code
+  (`refusal.ts`). The removal of a PDF and the deletion ask first: their first post changes nothing, and
+  the same action with `confirm=yes` acts. `form.ts` reads the fields and finds their faults with the
+  schemas of `@platform/resources/input`; `actions.ts` parses a post, then runs it: the texts, the seasons
+  and a move in one transaction (`asStaff`), everything that moves a file through `change.ts` on a connection
+  outside one, which logs the ids of the PDFs a change left public.
+- **The upload** (`[resource]/upload.ts`) takes a PDF for one language (`file`, `locale`, `expected`), capped
+  at `PDF_UPLOAD_MAX_BYTES` before a byte is read and counted against the person's 30 uploads in ten
+  minutes; it stores the file, sets the item, and comes back with `?done=upload` or `?error=upload.<code>`.
+  A PDF stored for an item it could not be written to is deleted again. `[resource]/files/[asset].ts`
+  answers the PDF of an item of that resource from the private store, published or not, as an attachment
+  named as the public page names it.
 
 ## Contact and the inbox
 
 The contact form, the form to propose a location and the inbox they write into are `packages/contact`
 (`@platform/contact`) and the pages `/contact` and `/contact/location` of `web`
 ([slices/P1-09.md](slices/P1-09.md)). Part 1 is the tables, the forms, the insert function and the inbox's
-functions; the inbox's screens in `app` are part 2 and wait for the session.
+functions; part 2 is the inbox's screens in `app`.
 
 - **What the package holds.** `src/fields.ts` the fields of both forms and their checks (`checkMessage`,
   `checkLocation`); `src/submit.ts` what `web` writes and reads (`submitContact`, `readRoutes`);
@@ -804,8 +824,10 @@ functions; the inbox's screens in `app` are part 2 and wait for the session.
 - **Who reads what.** `contact_message`, `location_proposal` and `contact_reply` are C2 with row security
   forced. A context holding `inbox.manage` plainly reads every message; one holding it under
   `addressed_to_actor` reads the messages addressed to its person, or to a role its person holds by a live
-  assignment (`contact_addressed_to_actor`). Only an assignment that reaches the organisation opens the
-  inbox: a Coordinator of one season holds the permission for that season and reads no message.
+  assignment that itself reaches the organisation (`contact_addressed_to_actor`, as
+  `0026_contact_role_reach.sql` writes it). Only such an assignment opens the inbox: a Coordinator of one
+  season holds the permission for that season and reads no message, and a Treasurer who also coordinates one
+  season reads none addressed to `coordinator`.
   `contact_inbox_people()` names everyone who holds the permission for the organisation, the list an
   addressee and an assignee are chosen from; `contact_message_readers(person, role)` names those who can
   read a message with that addressee.
@@ -819,6 +841,28 @@ functions; the inbox's screens in `app` are part 2 and wait for the session.
   Each change carries the version read and writes one `recordChange`; each list and detail writes one
   `recordAccess`. A refusal is an `InboxError` with its reason (`not_found`, `stale`, `transition`, `spam`,
   `closed`, `assignee`, `body`).
+- **The inbox** in `app` ([slices/P1-09.md](slices/P1-09.md), rulings 24 to 34) is three pages of
+  `apps/app/src/pages/admin/inbox/` with their parts in `src/components/inbox/`, behind `inbox.manage` for the
+  organisation. None loads a script, and each is reached by its address or by the link of an alert.
+  - `/admin/inbox` lists 50 messages a page, with the filters in the address (`status`, `kind`, `assignee`,
+    `spam=yes`, `page`; `filter.ts`). A value that names nothing is read as absent.
+  - `/admin/inbox/<id>` shows what was sent, the thread, the reply form and the forms `status`, `assign` and
+    `spam` (`actions.ts`). The list and this page act through `asInbox` of `load.ts`: `asStaffHolding` with
+    `addressed_to_actor`. An address that names no id, no message, or one not addressed to the reader is the
+    same 404.
+  - `/admin/inbox/routes` keeps the routes (`route-actions.ts`: `add`, `save`, `remove`, the last after a
+    question) through `asStaff`, for those who hold the permission plainly; the list links to it for them only.
+
+  Each form posts `action` and the version read (`expected`) to its own page and comes back with
+  `?done=<action>`. A refusal draws the page again with its status (`refusal.ts`): 422 beside a field, 409 for
+  what the message or the route no longer allows, 403, 404. The text of a refused reply is kept on the page, a
+  stale one and a failure of the outbox (500) included. It is not kept with the 404 of a message that has left
+  the reader's reach (ruling 40), nor for a body above `MESSAGE_FORM_MAX_BYTES` or out of form, which is
+  refused unread. A failure whose message is newer than the one answered says that the reply may be in the
+  thread. Each drawing reads the message once, since every read is recorded. A person `inboxPeople` does not
+  name is drawn as a former member of staff. A reply carries the address of `MAIL_REPLY_TO` when it is set
+  (`src/mail.ts`).
+
 - **Posting a form on a development machine.** With the local database running and seeded, build the site
   (`npm run build -w @platform/web`), start the stand-in of the bot check from `tests/e2e`
   (`node support/bot-check.ts`, on `127.0.0.1:4409`), then start the site from `apps/web` with the address

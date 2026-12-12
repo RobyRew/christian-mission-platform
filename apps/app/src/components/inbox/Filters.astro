@@ -1,0 +1,100 @@
+---
+/**
+ * The filters of the inbox's list (docs/slices/P1-09.md, ruling 25): a form that reads, so that the view it
+ * opens is in the address, in a `<details>` that is open when a filter is on. The language the page was
+ * opened in goes with it. No script.
+ */
+import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
+
+import { languageOf, withQuery } from '../staff/paths.ts';
+
+import { isNarrowed, KINDS, ME, NOBODY, STATUSES } from './filter.ts';
+import type { InboxList } from './load.ts';
+import { INBOX_PATH } from './paths.ts';
+
+interface Props {
+  list: Pick<InboxList, 'filter' | 'people'>;
+  url: URL;
+  locale: Locale;
+}
+
+const { list, url, locale } = Astro.props;
+const { filter, people } = list;
+const t = translator(locale);
+const narrowed = isNarrowed(filter);
+const language = languageOf(url);
+---
+
+<details class="se-card in-filters" open={narrowed}>
+  <summary>{t('inbox.filter.title')}</summary>
+  <form method="get" action={INBOX_PATH} class="se-form">
+    {language !== undefined && <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />}
+    <div class="se-grid">
+      <div class="se-field">
+        <label class="se-label" for="filter-status">
+          {t('inbox.filter.status')}
+        </label>
+        <select id="filter-status" name="status">
+          <option value="" selected={filter.status === undefined}>
+            {t('inbox.filter.any')}
+          </option>
+          {STATUSES.map((status) => (
+            <option value={status} selected={filter.status === status}>
+              {t(`inbox.status.${status}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div class="se-field">
+        <label class="se-label" for="filter-kind">
+          {t('inbox.filter.kind')}
+        </label>
+        <select id="filter-kind" name="kind">
+          <option value="" selected={filter.kind === undefined}>
+            {t('inbox.filter.any')}
+          </option>
+          {KINDS.map((kind) => (
+            <option value={kind} selected={filter.kind === kind}>
+              {t(`inbox.kind.${kind}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div class="se-field">
+        <label class="se-label" for="filter-assignee">
+          {t('inbox.filter.assignee')}
+        </label>
+        <select id="filter-assignee" name="assignee">
+          <option value="" selected={filter.assignee === undefined}>
+            {t('inbox.filter.anyone')}
+          </option>
+          <option value={ME} selected={filter.assignee === ME}>
+            {t('inbox.filter.me')}
+          </option>
+          <option value={NOBODY} selected={filter.assignee === NOBODY}>
+            {t('inbox.person.nobody')}
+          </option>
+          {people.map((each) => (
+            <option value={each.person} selected={filter.assignee === each.person}>
+              {each.name}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+    <label class="se-check">
+      <input type="checkbox" name="spam" value="yes" checked={filter.spam === true} />
+      {t('inbox.filter.spam')}
+    </label>
+    <div class="se-actions">
+      <button type="submit" class="se-button">
+        {t('inbox.button.filter')}
+      </button>
+      {narrowed && (
+        <a class="se-link" href={withQuery(INBOX_PATH, url)}>
+          {t('inbox.filter.clear')}
+        </a>
+      )}
+    </div>
+  </form>
+</details>

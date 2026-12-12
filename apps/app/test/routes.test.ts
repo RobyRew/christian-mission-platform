@@ -216,6 +216,28 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { GET: 'permission' },
       page: false,
     },
+    // docs/slices/P1-08.md, part 2: the resources.
+    { path: '/admin/resources', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    {
+      path: '/admin/resources/new',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/resources/[resource]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/resources/[resource]/upload', methods: { POST: 'permission' }, page: false },
+    {
+      path: '/admin/resources/[resource]/files/[asset]',
+      methods: { GET: 'permission' },
+      page: false,
+    },
+    // docs/slices/P1-09.md, part 2: the inbox and the routes a visitor chooses among.
+    { path: '/admin/inbox', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/inbox/[id]', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    { path: '/admin/inbox/routes', methods: { GET: 'permission', POST: 'permission' }, page: true },
     // docs/slices/P1-02.md, part 2: the roles screen, the second-factor page, the step-up (ruling 25).
     { path: '/admin/roles', methods: { GET: 'permission', POST: 'permission' }, page: true },
     {
@@ -323,6 +345,37 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       expect([path, method, taken.permission]).toEqual([path, method, 'content.manage']);
       expect([path, method, taken.holds ?? []]).toEqual([path, method, []]);
       for (const params of [{}, { key: 'home' }, { key: 'not-a-page' }, { season: 'x' }]) {
+        expect([path, method, taken.target(params)]).toEqual([path, method, ORGANISATION]);
+      }
+    }
+  });
+
+  test('P1-08 and P1-09: the resources hold content.manage, the inbox inbox.manage under its condition, the routes plainly', () => {
+    const cases = [
+      ['/admin/resources', 'GET', 'content.manage', []],
+      ['/admin/resources', 'POST', 'content.manage', []],
+      ['/admin/resources/new', 'GET', 'content.manage', []],
+      ['/admin/resources/new', 'POST', 'content.manage', []],
+      ['/admin/resources/[resource]', 'GET', 'content.manage', []],
+      ['/admin/resources/[resource]', 'POST', 'content.manage', []],
+      ['/admin/resources/[resource]/upload', 'POST', 'content.manage', []],
+      ['/admin/resources/[resource]/files/[asset]', 'GET', 'content.manage', []],
+      ['/admin/inbox', 'GET', 'inbox.manage', ['addressed_to_actor']],
+      ['/admin/inbox/[id]', 'GET', 'inbox.manage', ['addressed_to_actor']],
+      ['/admin/inbox/[id]', 'POST', 'inbox.manage', ['addressed_to_actor']],
+      ['/admin/inbox/routes', 'GET', 'inbox.manage', []],
+      ['/admin/inbox/routes', 'POST', 'inbox.manage', []],
+    ] as const;
+    for (const [path, method, permission, holds] of cases) {
+      const taken = (routeOf(path)?.methods as Record<string, Guard | undefined> | undefined)?.[
+        method
+      ];
+      if (taken?.kind !== 'permission')
+        throw new Error(`${path} ${method} holds no permission guard.`);
+      expect([path, method, taken.permission]).toEqual([path, method, permission]);
+      expect([path, method, taken.holds ?? []]).toEqual([path, method, holds]);
+      expect([path, method, taken.recent === true]).toEqual([path, method, false]);
+      for (const params of [{}, { resource: 'x' }, { id: 'x' }, { season: 'x' }]) {
         expect([path, method, taken.target(params)]).toEqual([path, method, ORGANISATION]);
       }
     }

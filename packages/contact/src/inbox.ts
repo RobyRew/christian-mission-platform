@@ -31,10 +31,10 @@ export type Status = 'new' | 'open' | 'closed';
 export const INBOX_PAGE_SIZE = 50;
 
 /** The code points of a message's body the list shows. */
-const EXCERPT_LENGTH = 120;
+export const EXCERPT_LENGTH = 120;
 
 /** The most code points a reply holds, as `contact_reply`'s check allows. */
-const REPLY_LONGEST = 8000;
+export const REPLY_LONGEST = 8000;
 
 export interface InboxFilter {
   status?: Status;
@@ -557,6 +557,38 @@ async function mayBeAssigned(client: Queryable, message: string, person: string)
     ),
   );
   return row?.found === true;
+}
+
+/**
+ * The people a message may be given to: those it is already open to (decision 5), by family name, as
+ * `assign` checks one. The message is read under the caller's own policies, so one the caller cannot read
+ * names nobody. A read that gave somebody is recorded.
+ */
+export async function assignablePeople(
+  client: Queryable,
+  id: string,
+): Promise<{ person: string; givenName: string; familyName: string }[]> {
+  const messageId = idOf(id);
+  if (messageId === null) return [];
+  const people = rowsOf<{ person: string; given_name: string; family_name: string }>(
+    await client.query(
+      `select reader.person, reader.given_name, reader.family_name
+         from contact_message m,
+              contact_message_readers(m.addressed_person, m.addressed_role) reader
+        where m.id = $1::uuid
+        order by reader.family_name, reader.given_name, reader.person`,
+      [messageId],
+    ),
+  ).map((row) => ({ person: row.person, givenName: row.given_name, familyName: row.family_name }));
+  if (people.length > 0) {
+    await recordAccess(client, {
+      kind: 'read',
+      subject: 'contact_message_readers',
+      filter: { id: messageId },
+      rowCount: people.length,
+    });
+  }
+  return people;
 }
 
 /**

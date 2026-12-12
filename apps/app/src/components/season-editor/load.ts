@@ -38,7 +38,8 @@ import {
 } from '@platform/season/store';
 
 import { type Due, dueOf } from './due.ts';
-import { blockId, type ItemNames, regionsOnly, textIn } from './words.ts';
+import { blockId, type ItemNames, regionsOnly } from './words.ts';
+import { textIn } from '../staff/words.ts';
 
 export interface RegionRow {
   region: Region;

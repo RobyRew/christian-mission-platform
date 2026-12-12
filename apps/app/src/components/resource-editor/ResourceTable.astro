@@ -1,0 +1,135 @@
+---
+/**
+ * The resources of one kind in their order (docs/slices/P1-08.md, decision 11 and ruling 18): each with its
+ * seasons, a draft marked "not shown until announced", the languages it has an item in, whether it is
+ * published, and the buttons that move it. A button posts the list's own address, so that the redirect keeps
+ * the filters; the first has no "up" and the last no "down", and none has either where `movable` says that
+ * a neighbour may be missing from the page. Below 600 pixels each resource is a card (../staff/editor.css).
+ */
+import { fallbackLang } from '@platform/content/values';
+import { type Locale, translator } from '@platform/i18n';
+import type { ResourceKind } from '@platform/resources/input';
+import type { Resource } from '@platform/resources/store';
+
+import { withQuery } from '../staff/paths.ts';
+import { languageLabel, textIn } from '../staff/words.ts';
+
+import { resourcePath } from './paths.ts';
+
+interface Props {
+  kind: ResourceKind;
+  resources: readonly Resource[];
+  movable: boolean;
+  locale: Locale;
+  /** Where a move posts: the list with its filters. */
+  action: string;
+}
+
+const { kind, resources, movable, locale, action } = Astro.props;
+const t = translator(locale);
+const heading = `kind-${kind}`;
+
+/** The moves a resource at `index` has a neighbour for. */
+function movesAt(index: number): ('up' | 'down')[] {
+  if (!movable) return [];
+  return [
+    ...(index > 0 ? (['up'] as const) : []),
+    ...(index < resources.length - 1 ? (['down'] as const) : []),
+  ];
+}
+// A kind of one resource has no neighbour to swap with, and no column of moves.
+const ordered = movable && resources.length > 1;
+---
+
+<section class="se-card" aria-labelledby={heading}>
+  <h2 id={heading}>{t(`resources.public.kind.${kind}`)}</h2>
+  <div class="se-table-wrap">
+    <table class="se-table se-table--cards re-table" role="table" aria-labelledby={heading}>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">
+            {t('resources.admin.list.resource')}
+          </th>
+          <th scope="col" role="columnheader">
+            {t('resources.admin.field.seasons')}
+          </th>
+          <th scope="col" role="columnheader">
+            {t('resources.admin.list.languages')}
+          </th>
+          <th scope="col" role="columnheader">
+            {t('resources.admin.filter.published')}
+          </th>
+          {ordered && (
+            <th scope="col" role="columnheader">
+              {t('resources.admin.list.order')}
+            </th>
+          )}
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {resources.map((resource, index) => {
+          const title = `resource-${resource.id}`;
+          return (
+            <tr role="row">
+              <th scope="row" role="rowheader" id={title}>
+                <a
+                  class="se-link"
+                  href={withQuery(resourcePath(resource.id), Astro.url)}
+                  lang={fallbackLang(resource.title, locale)}
+                >
+                  {textIn(resource.title, locale)}
+                </a>
+              </th>
+              <td role="cell" data-label={t('resources.admin.field.seasons')}>
+                {resource.seasons.length === 0 && <p>{t('resources.admin.season.none')}</p>}
+                {resource.seasons.map((season) => (
+                  <p>
+                    <span lang={fallbackLang(season.name, locale)}>
+                      {textIn(season.name, locale)}
+                    </span>
+                    {/* Written out: the space between the two elements is not kept. */}
+                    {season.state === 'draft' && ' '}
+                    {season.state === 'draft' && (
+                      <span class="se-hint">({t('resources.admin.season.draft')})</span>
+                    )}
+                  </p>
+                ))}
+              </td>
+              <td role="cell" data-label={t('resources.admin.list.languages')}>
+                {resource.items.length === 0
+                  ? t('resources.admin.list.noItem')
+                  : resource.items
+                      .map((item) => languageLabel(t, 'resources.admin', item.locale))
+                      .join(', ')}
+              </td>
+              <td role="cell" data-label={t('resources.admin.filter.published')}>
+                <span class="se-tag">
+                  {resource.publishedAt === null
+                    ? t('resources.admin.state.unpublished')
+                    : t('resources.admin.state.published')}
+                </span>
+              </td>
+              {ordered && (
+                <td role="cell" data-label={t('resources.admin.list.order')}>
+                  <div class="re-moves">
+                    {movesAt(index).map((direction) => (
+                      <form method="post" action={action} class="se-inline">
+                        <input type="hidden" name="action" value="move" />
+                        <input type="hidden" name="id" value={resource.id} />
+                        <input type="hidden" name="direction" value={direction} />
+                        <input type="hidden" name="expected" value={String(resource.version)} />
+                        <button type="submit" class="se-button" aria-describedby={title}>
+                          {t(`resources.admin.button.${direction}`)}
+                        </button>
+                      </form>
+                    ))}
+                  </div>
+                </td>
+              )}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+</section>

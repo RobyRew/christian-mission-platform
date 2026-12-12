@@ -1,0 +1,50 @@
+---
+/**
+ * The question asked before a PDF or a resource is removed for good (docs/slices/P1-08.md, ruling 20,
+ * P-97): what would be removed, a form that posts the same action with `confirm=yes`, and the way back to the
+ * page unchanged.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { Resource } from '@platform/resources/store';
+
+import { languageLabel, textIn } from '../staff/words.ts';
+
+import type { Outcome } from './actions.ts';
+
+interface Props {
+  asked: Extract<Outcome, { confirm: string }>;
+  resource: Resource;
+  locale: Locale;
+  /** The page of the resource, where the form posts and the link leads. */
+  action: string;
+}
+
+const { asked, resource, locale, action } = Astro.props;
+const t = translator(locale);
+---
+
+<section class="se-alert re-question" role="alert" aria-labelledby="question-heading">
+  <h2 id="question-heading">
+    {asked.confirm === 'delete'
+      ? t('resources.admin.confirm.delete', { name: textIn(resource.title, locale) })
+      : t('resources.admin.confirm.removePdf', {
+          language: languageLabel(t, 'resources.admin', asked.locale),
+        })}
+  </h2>
+  <form method="post" action={action} class="se-inline">
+    <input type="hidden" name="action" value={asked.confirm} />
+    <input type="hidden" name="expected" value={String(resource.version)} />
+    {asked.confirm === 'item.remove' && <input type="hidden" name="locale" value={asked.locale} />}
+    <input type="hidden" name="confirm" value="yes" />
+    <button type="submit" class="se-button">
+      {asked.confirm === 'delete'
+        ? t('resources.admin.button.delete')
+        : t('resources.admin.button.removePdf')}
+    </button>
+    <a class="se-link" href={action}>
+      {asked.confirm === 'delete'
+        ? t('resources.admin.confirm.keepResource')
+        : t('resources.admin.confirm.keepPdf')}
+    </a>
+  </form>
+</section>

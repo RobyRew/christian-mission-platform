@@ -1,0 +1,121 @@
+---
+/**
+ * The resources of the public site (docs/slices/P1-08.md, part 2, rulings 17, 18, 21 and 24), behind
+ * `content.manage` for the organisation: each kind's resources in their order, with their seasons, the
+ * languages they have an item in and whether they are published, under the filters the address names. A
+ * resource's title leads to its page.
+ *
+ * Its one post is `move`, which swaps a resource with its neighbour in its kind and comes back to the same
+ * filters with `?done=move`; a refused move draws the list again with its status. The buttons are drawn only
+ * while neither the season nor the published filter is on, since the neighbour might not be on the page; a
+ * sentence says so. A deletion on a resource's page ends here with `?done=delete`. No script.
+ */
+import { moveResource } from '@platform/resources/store';
+
+import { parseMove } from '../../../components/resource-editor/actions.ts';
+import { PERMISSION } from '../../../components/resource-editor/change.ts';
+import {
+  filterOf,
+  filterParameters,
+  showsNeighbours,
+} from '../../../components/resource-editor/filter.ts';
+import ListFilters from '../../../components/resource-editor/ListFilters.astro';
+import { type ListPage, loadList } from '../../../components/resource-editor/load.ts';
+import { NEW_RESOURCE_PATH, RESOURCES_PATH } from '../../../components/resource-editor/paths.ts';
+import RefusalLine from '../../../components/resource-editor/RefusalLine.astro';
+import { type Refusal, refusalOf } from '../../../components/resource-editor/refusal.ts';
+import ResourceTable from '../../../components/resource-editor/ResourceTable.astro';
+import Failed from '../../../components/staff/Failed.astro';
+import { withQuery } from '../../../components/staff/paths.ts';
+import StatusLine from '../../../components/staff/StatusLine.astro';
+import App from '../../../layouts/App.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
+import '../../../components/resource-editor/editor.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'resource.list' };
+const asked = filterOf(Astro.url.searchParams);
+/** No route comes back to the list with `?error=`: a move is refused on the list itself. */
+const ERROR_SOURCES: ReadonlySet<string> = new Set();
+
+let refusal: Refusal | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const move = parseMove(await readForm(Astro.request));
+    const { pool } = Astro.locals.services();
+    await asStaff(pool, actor, PERMISSION, (client) => moveResource(client, move));
+    Astro.locals.seeOther = withQuery(RESOURCES_PATH, Astro.url, {
+      ...filterParameters(asked),
+      done: 'move',
+    });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: ListPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    const { pool } = Astro.locals.services();
+    page = await asStaff(pool, actor, PERMISSION, (client) => loadList(client, asked));
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const filter = page?.filter ?? {};
+const filtered = Object.keys(filterParameters(filter)).length > 0;
+const movable = showsNeighbours(filter);
+const self = withQuery(RESOURCES_PATH, Astro.url, filterParameters(filter));
+---
+
+{Astro.locals.seeOther === undefined && (
+  <App title={t('resources.admin.list.title')} locale={locale} handle={session.handle}>
+    {refusal?.kind === 'failed' ? (
+      <Failed locale={locale} />
+    ) : (
+      <div class="se-page">
+        <h1>{t('resources.admin.list.title')}</h1>
+        <p class="se-lead">{t('resources.admin.list.intro')}</p>
+        <StatusLine
+          url={Astro.url}
+          locale={locale}
+          prefix="resources.admin"
+          sources={ERROR_SOURCES}
+        />
+        <RefusalLine refusal={refusal} locale={locale} />
+        {page !== undefined && (
+          <>
+            <div class="se-actions">
+              <a class="se-button rw-btn--primary" href={withQuery(NEW_RESOURCE_PATH, Astro.url)}>
+                {t('resources.admin.button.new')}
+              </a>
+            </div>
+            {page.groups.length === 0 && !filtered ? (
+              <p>{t('resources.admin.list.empty')}</p>
+            ) : (
+              <ListFilters filter={filter} seasons={page.seasons} locale={locale} />
+            )}
+            {page.groups.length === 0 && filtered && <p>{t('resources.admin.list.nothing')}</p>}
+            {page.groups.length > 0 && !movable && (
+              <p class="se-hint">{t('resources.admin.list.noMoves')}</p>
+            )}
+            {page.groups.map((group) => (
+              <ResourceTable
+                kind={group.kind}
+                resources={group.resources}
+                movable={movable}
+                locale={locale}
+                action={self}
+              />
+            ))}
+          </>
+        )}
+      </div>
+    )}
+  </App>
+)}

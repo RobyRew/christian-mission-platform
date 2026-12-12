@@ -702,7 +702,7 @@ export const en = {
 
   'season.field.slug': 'Address name',
   'season.field.name': 'Name',
-  'season.field.kind': 'Kind',
+  'season.field.kind': 'Type',
   'season.field.time_zone': 'Time zone',
   'season.field.registration_opens_on': 'Registration opens',
   'season.field.registration_closes_on': 'Registration closes',
@@ -1301,6 +1301,326 @@ export const en = {
   'roles.fault.day': 'Write the day as a date.',
   'roles.fault.end': 'Choose a day that is not over yet.',
   'roles.fault.reason': 'Keep the reason to one line of at most 500 characters.',
+  // docs/slices/P1-08.md, part 2: the administration of the resources.
+  'resources.admin.language.en': 'English',
+  'resources.admin.language.ro': 'Romanian',
+  'resources.admin.language.es': 'Spanish',
+  'resources.admin.marker.missing': '{language} missing',
+  'resources.admin.fault.invalid': 'Check this field.',
+
+  'resources.admin.list.title': 'Resources',
+  'resources.admin.list.intro':
+    'The lessons, songs, planning documents and games of the public site. Open a resource to change it and publish it.',
+  'resources.admin.list.empty': 'There are no resources yet. Create the first one.',
+  'resources.admin.list.nothing': 'No resource matches these filters.',
+  'resources.admin.list.noMoves':
+    'To change the order, show all seasons, published or not: a resource moves among all those of its type.',
+  'resources.admin.list.resource': 'Resource',
+  'resources.admin.list.languages': 'Languages',
+  'resources.admin.list.noItem': 'None yet',
+  'resources.admin.list.order': 'Order',
+  'resources.admin.filter.name': 'Filter the resources',
+  'resources.admin.filter.season': 'Season',
+  'resources.admin.filter.published': 'State',
+  'resources.admin.filter.either': 'Published or not',
+  'resources.admin.filter.clear': 'Show every resource',
+  'resources.admin.season.none': 'No season',
+  'resources.admin.season.draft': 'not shown until announced',
+  'resources.admin.state.published': 'Published',
+  'resources.admin.state.unpublished': 'Not published',
+
+  'resources.admin.new.title': 'New resource',
+  'resources.admin.new.intro':
+    'A new resource is not published. Its files, links and seasons are added on its own page.',
+  'resources.admin.page.title': 'Resource: {name}',
+  'resources.admin.page.back': 'All resources',
+  'resources.admin.page.missing': 'There is no such resource.',
+
+  'resources.admin.kind.choose': 'Choose a type',
+  'resources.admin.kind.lesson': 'Lesson',
+  'resources.admin.kind.song': 'Song',
+  'resources.admin.kind.planning': 'Planning document',
+  'resources.admin.kind.game': 'Game',
+
+  'resources.admin.section.publication': 'Publication',
+  'resources.admin.section.texts': 'Type, title and description',
+  'resources.admin.section.delete': 'Delete this resource',
+  'resources.admin.publication.published': 'Published {time}.',
+  'resources.admin.publication.unpublished': 'Not published: only the staff see it.',
+  'resources.admin.publication.needsItem': 'Add a PDF or a link below, then publish it.',
+  'resources.admin.publication.needsSeason':
+    'All its seasons are drafts. It can be published once one of them is announced, with another season that is, or with no season.',
+
+  'resources.admin.field.kind': 'Type',
+  'resources.admin.field.title': 'Title',
+  'resources.admin.field.description': 'Description',
+  'resources.admin.field.seasons': 'Seasons',
+  'resources.admin.field.items': 'PDFs and links',
+  'resources.admin.field.url': 'Link address',
+  'resources.admin.field.file': 'PDF file',
+  'resources.admin.field.locale': 'Language',
+  'resources.admin.field.form': 'Form',
+
+  'resources.admin.hint.kind': 'A resource moved to another type goes last in it.',
+  'resources.admin.hint.title': 'At most {max} characters in each language. English is needed.',
+  'resources.admin.hint.description':
+    'Optional, at most {max} characters in each language. With a description, English is needed.',
+  'resources.admin.seasons.legend': 'The seasons this resource belongs to',
+  'resources.admin.seasons.empty': 'There are no seasons yet.',
+  'resources.admin.hint.seasons':
+    'The public page lists the resource under each of them. With no season, it is listed under all seasons only.',
+  'resources.admin.hint.items':
+    'One item for each language: a PDF or a link. A resource needs at least one to be published.',
+  'resources.admin.hint.url':
+    'An address starting with https://, or a path of the public site starting with /.',
+  'resources.admin.hint.file': 'A PDF of at most 20 MB.',
+  'resources.admin.hint.replacePdf':
+    'A PDF of at most 20 MB. It takes the place of the PDF above, which is deleted.',
+  'resources.admin.hint.replaceLink':
+    'A PDF of at most 20 MB. It takes the place of the link above.',
+  'resources.admin.hint.unpublish':
+    'Withdrawing takes the resource and its PDFs off the public site. It can be published again.',
+  'resources.admin.hint.delete':
+    'The resource, its texts and its PDFs are deleted for good. You are asked once more first.',
+  'resources.admin.item.none': 'No PDF and no link yet.',
+  'resources.admin.item.last':
+    'The only item of a published resource stays. To remove it, withdraw the resource or add another language first.',
+
+  'resources.admin.confirm.removePdf':
+    'Remove the PDF in {language}? The file is deleted for good.',
+  'resources.admin.confirm.delete':
+    'Delete “{name}”? Its texts, links and PDFs are deleted for good.',
+  'resources.admin.confirm.keepPdf': 'Keep the PDF',
+  'resources.admin.confirm.keepResource': 'Keep the resource',
+
+  'resources.admin.button.new': 'New resource',
+  'resources.admin.button.create': 'Create',
+  'resources.admin.button.filter': 'Apply filters',
+  'resources.admin.button.up': 'Move up',
+  'resources.admin.button.down': 'Move down',
+  'resources.admin.button.save': 'Save texts',
+  'resources.admin.button.seasons': 'Save seasons',
+  'resources.admin.button.link': 'Save link',
+  'resources.admin.button.upload': 'Upload PDF',
+  'resources.admin.button.removePdf': 'Remove PDF',
+  'resources.admin.button.removeLink': 'Remove link',
+  'resources.admin.button.publish': 'Publish',
+  'resources.admin.button.unpublish': 'Withdraw',
+  'resources.admin.button.delete': 'Delete resource',
+
+  'resources.admin.done.create': 'The resource was created.',
+  'resources.admin.done.move': 'The resource was moved.',
+  'resources.admin.done.save': 'The type, title and description were saved.',
+  'resources.admin.done.seasons': 'The seasons were saved.',
+  'resources.admin.done.link.set': 'The link was saved.',
+  'resources.admin.done.upload': 'The PDF was uploaded.',
+  'resources.admin.done.item.remove': 'The item was removed.',
+  'resources.admin.done.publish': 'The resource was published.',
+  'resources.admin.done.unpublish': 'The resource was withdrawn from the public site.',
+  'resources.admin.done.delete': 'The resource was deleted.',
+
+  'resources.admin.error.type': 'That file is not a PDF. Choose another file.',
+  'resources.admin.error.stale':
+    'Someone else changed this resource since you opened it, so the PDF was not kept. Upload it again on the resource as it is now.',
+  'resources.admin.error.not_found':
+    'There is no such resource or language, so the PDF was not kept.',
+  'resources.admin.error.failed': 'The PDF could not be stored. Try again.',
+
+  'resources.admin.refused.invalid': 'Nothing was changed. These need attention:',
+  'resources.admin.refused.stale':
+    'Someone else changed this resource in the meantime. Here it is as it is now: make your change again.',
+  'resources.admin.refused.not_ready':
+    'A PDF of this resource is not ready, so nothing was changed. Try again in a moment, or upload the PDF again.',
+  'resources.admin.refused.not_visible':
+    'Nothing was changed: a published resource needs a season that has been announced, or no season at all. Change its seasons, or wait until one is announced.',
+  'resources.admin.refused.published':
+    'A published resource is not deleted. Withdraw it first, then delete it.',
+  'resources.admin.refused.not_found': 'There is no such resource or item. Nothing was changed.',
+  'resources.admin.refused.not_allowed': 'You may not make this change.',
+  'resources.admin.refused.form': 'The form could not be read. Nothing was changed. Try again.',
+
+  'resources.admin.fault.blank': 'Fill this in.',
+  'resources.admin.fault.too_long': 'This is too long.',
+  'resources.admin.fault.format': 'This is not in the expected form.',
+  'resources.admin.fault.unknown': 'Choose one of the types listed.',
+  'resources.admin.fault.too_many': 'A resource belongs to at most 20 seasons.',
+  'resources.admin.fault.repeated': 'A season is given twice.',
+  'resources.admin.fault.markup':
+    'Remove the angle brackets: text that looks like markup is not taken.',
+  'resources.admin.fault.control_character': 'Remove the character that cannot be kept here.',
+  'resources.admin.fault.link':
+    'Use an address starting with https://, or a path of the public site starting with /.',
+  'resources.admin.fault.pdf': 'Remove the PDF of this language before you save a link in it.',
+  'resources.admin.fault.items':
+    'A resource needs at least one PDF or link to be published. Add one first.',
+  // docs/slices/P1-09.md, part 2: the inbox.
+  'inbox.language.en': 'English',
+  'inbox.language.ro': 'Romanian',
+  'inbox.language.es': 'Spanish',
+  'inbox.marker.missing': '{language} missing',
+  'inbox.fault.invalid': 'Check this field.',
+  'inbox.title': 'Inbox',
+  'inbox.intro':
+    'Messages from the contact form and proposals of a place for a mission, the newest first.',
+  'inbox.toRoutes': 'Who receives the messages',
+  'inbox.back': 'Back to the inbox',
+  'inbox.person.former': 'Former member of staff',
+  'inbox.person.nobody': 'Nobody',
+  'inbox.kind.message': 'Message',
+  'inbox.kind.location': 'Location proposal',
+  'inbox.status.new': 'New',
+  'inbox.status.open': 'Open',
+  'inbox.status.closed': 'Closed',
+  'inbox.status.spam': 'Spam',
+  'inbox.filter.title': 'Filters',
+  'inbox.filter.status': 'State',
+  'inbox.filter.kind': 'Type',
+  'inbox.filter.assignee': 'Assigned to',
+  'inbox.filter.any': 'Any',
+  'inbox.filter.anyone': 'Anyone or nobody',
+  'inbox.filter.me': 'Me',
+  'inbox.filter.spam': 'Show only messages marked as spam',
+  'inbox.filter.clear': 'Show all messages',
+  'inbox.button.filter': 'Apply filters',
+  'inbox.list.caption': 'Messages {from} to {to} of {total}',
+  'inbox.list.sender': 'From',
+  'inbox.list.message': 'Excerpt',
+  'inbox.list.addressed': 'Addressed to',
+  'inbox.list.status': 'State',
+  'inbox.list.assignee': 'Assigned to',
+  'inbox.list.replies': 'Replies',
+  'inbox.list.received': 'Received',
+  'inbox.list.pages': 'Pages of the inbox',
+  'inbox.list.next': 'Older messages',
+  'inbox.list.previous': 'Newer messages',
+  'inbox.empty.title': 'The inbox holds nothing yet',
+  'inbox.empty.text':
+    'What a visitor sends through the contact form or the form that proposes a location arrives here.',
+  'inbox.empty.filteredTitle': 'Nothing matches',
+  'inbox.empty.filteredText':
+    'No message matches these filters, or this page of the list is empty.',
+  // The page of one message.
+  'inbox.message.title': 'Message from {name}',
+  'inbox.message.titleLocation': 'Proposal from {name}',
+  'inbox.message.assigned': 'Assigned to {name}.',
+  'inbox.message.assignedFormer': 'Assigned to a former member of staff.',
+  'inbox.message.unassigned': 'Assigned to nobody.',
+  'inbox.message.sent': 'What was sent',
+  'inbox.message.name': 'Name',
+  'inbox.message.email': 'Email address',
+  'inbox.message.phone': 'Phone number',
+  'inbox.message.kind': 'Type',
+  'inbox.message.route': 'Sent to',
+  'inbox.message.language': 'Language',
+  'inbox.message.received': 'Received',
+  'inbox.message.updated': 'Last change',
+  'inbox.message.spam': 'Marked as spam',
+  'inbox.message.spamBy': '{name}, {time}',
+  'inbox.message.text': 'Text',
+  'inbox.thread.title': 'Replies',
+  'inbox.thread.empty': 'Nobody has replied yet.',
+  'inbox.reply.title': 'Reply',
+  'inbox.reply.to': 'The reply goes by email to {email}, in {language}.',
+  'inbox.reply.body': 'Your reply',
+  'inbox.reply.hint':
+    'Leave an empty line between paragraphs: at most 8 paragraphs of 1,000 characters each.',
+  'inbox.reply.closed': 'This message is closed. Reopen it to reply.',
+  'inbox.reply.spam':
+    'This message is marked as spam. Remove the mark and reopen the message to reply.',
+  'inbox.reply.unsent': 'Your reply, not sent',
+  'inbox.reply.unsentHint': 'Copy the text if you still need it: this page does not keep it.',
+  'inbox.handle.title': 'Handle the message',
+  'inbox.handle.status': 'State',
+  'inbox.handle.assignee': 'Assigned to',
+  'inbox.handle.assigneeHint': 'Only those who can already read this message are listed.',
+  'inbox.handle.spam': 'Spam',
+  'inbox.handle.spamHint': 'Marking a message as spam closes it and takes it off the list.',
+  'inbox.handle.notSpamHint': 'Without the mark the message is back on the list, still closed.',
+  'inbox.handle.spamFirst': 'Remove the spam mark before you reopen the message.',
+  'inbox.button.open': 'Mark as open',
+  'inbox.button.close': 'Close message',
+  'inbox.button.reopen': 'Reopen message',
+  'inbox.button.assign': 'Assign',
+  'inbox.button.spam': 'Mark as spam',
+  'inbox.button.notSpam': 'Not spam',
+  'inbox.button.reply': 'Send reply',
+  'inbox.notFound.title': 'There is no such message',
+  'inbox.notFound.text': 'The address names no message you can read.',
+  'inbox.done.status': 'The state was changed.',
+  'inbox.done.assign': 'The assignment was saved.',
+  'inbox.done.spam': 'The spam mark was changed.',
+  'inbox.done.reply': 'The reply is on its way by email.',
+  // The routes of the contact form.
+  'inbox.routes.title': 'Who receives the messages',
+  'inbox.routes.intro':
+    'The choices of the contact form, each with the person or the role its messages are addressed to.',
+  'inbox.routes.later':
+    'A change counts for the messages that arrive after it. It moves no message already sent.',
+  'inbox.routes.builtIn': 'Built in',
+  'inbox.routes.builtInHint':
+    'This route is part of the platform and stays. With an empty label the site shows its own words.',
+  'inbox.routes.key': 'Key',
+  'inbox.routes.keyHint':
+    'Lower-case letters, digits and underscores, starting with a letter. It does not change later.',
+  'inbox.routes.label': 'Label',
+  'inbox.routes.addressee': 'Addressed to',
+  'inbox.routes.choose': 'Choose a person or a role',
+  'inbox.routes.people': 'People',
+  'inbox.routes.roles': 'Roles',
+  'inbox.routes.lapsed': '{name} can no longer receive messages. Choose someone else.',
+  'inbox.routes.lapsedFormer':
+    'A former member of staff can no longer receive messages. Choose someone else.',
+  'inbox.routes.listed': 'Offered in the contact form',
+  'inbox.routes.alwaysListed': 'Always offered: a form with a single choice sends here.',
+  'inbox.routes.neverListed':
+    'Never offered in the contact form: every location proposal comes here.',
+  'inbox.routes.position': 'Position',
+  'inbox.routes.positionHint': 'A whole number from 0 to 99. The lowest comes first.',
+  'inbox.routes.add': 'Add a route',
+  'inbox.routes.confirm': 'Remove the route {name}?',
+  'inbox.routes.keep': 'Keep the route',
+  'inbox.button.addRoute': 'Add route',
+  'inbox.button.saveRoute': 'Save route',
+  'inbox.button.removeRoute': 'Remove route',
+  'inbox.done.add': 'The route was added.',
+  'inbox.done.save': 'The route was saved.',
+  'inbox.done.remove': 'The route was removed.',
+  // A refused action, and the fault beside a field.
+  'inbox.refused.invalid': 'Some fields need attention.',
+  'inbox.refused.form': 'The form could not be read. Try again.',
+  'inbox.refused.transition': 'The message cannot move to that state from where it is.',
+  'inbox.refused.spam':
+    'This message is marked as spam. Remove the mark and reopen the message first.',
+  'inbox.refused.closed': 'This message is closed. Reopen it first.',
+  'inbox.refused.stale':
+    'The message has changed since you opened it, so nothing was saved. It is shown here as it is now.',
+  'inbox.refused.replyStale':
+    'The replies or the state have changed since you opened this message, so your reply was not sent. Your text is still here: read what is new, then decide.',
+  'inbox.refused.unsent':
+    'The reply could not be sent and nothing was saved. Your text is still here. Try again later.',
+  'inbox.refused.unsure':
+    'Something failed while the reply was being sent, and the message has changed since. If your reply is among the replies below, it was sent: do not send it again.',
+  'inbox.refused.routeStale':
+    'The route has changed since you opened it, so nothing was saved. It is shown here as it is now.',
+  'inbox.refused.routeInUse':
+    'Messages were sent through this route, so it stays. You can stop offering it in the contact form.',
+  'inbox.refused.routeBuiltIn': 'A built-in route is not removed.',
+  'inbox.refused.routeNotFound': 'There is no such route.',
+  'inbox.refused.notAllowed': 'You may not change the routes.',
+  'inbox.fault.body':
+    'Write 1 to 8 paragraphs of at most 1,000 characters each, with an empty line between them and no special or invisible characters.',
+  'inbox.fault.assignee': 'Choose someone who can read this message, or nobody.',
+  'inbox.fault.key':
+    'Use at most 40 lower-case letters, digits and underscores, starting with a letter.',
+  'inbox.fault.exists': 'Another route has this key.',
+  'inbox.fault.label':
+    'Write the English label: one line of at most 60 characters, without angle brackets.',
+  'inbox.fault.translation':
+    'Keep the label to one line of at most 60 characters, without angle brackets.',
+  'inbox.fault.addressee': 'Choose a person or a role that can read the inbox.',
+  'inbox.fault.listed': 'This route is never offered in the contact form.',
+  'inbox.fault.unlisted': 'This route is always offered in the contact form.',
+  'inbox.fault.position': 'Write a whole number from 0 to 99.',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -28,11 +28,12 @@ import StatusLine from '../../components/staff/StatusLine.astro';
 import Translated from '../../components/staff/Translated.astro';
 import { regionValues, type Values } from '../../components/season-editor/values.ts';
 import { postedValues } from '../../components/staff/form.ts';
-import { textIn, ERROR_SOURCES } from '../../components/season-editor/words.ts';
+import { ERROR_SOURCES } from '../../components/season-editor/words.ts';
 import App from '../../layouts/App.astro';
 import { asStaff, readForm, staffRequest } from '../../staff.ts';
 import '../../components/staff/editor.css';
 import '../../components/season-editor/editor.css';
+import { textIn } from '../../components/staff/words.ts';
 
 export const prerender = false;
 

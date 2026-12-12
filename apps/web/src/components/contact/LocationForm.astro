@@ -83,13 +83,6 @@ const fieldClass = 'flex flex-col gap-2';
 const labelClass = 'text-body font-semibold text-ink';
 const optionalClass = 'text-small font-normal text-ink-2';
 const hintClass = 'text-small text-ink-2';
-/*
- * A radio button drawn by the theme rather than the browser, whose outline is pale grey on the canvas: a
- * ring in the control line (3:1, as a field's outline), filled with ink when chosen, in the danger colour
- * while the choice is at fault. Focus takes the theme's ring (theme.css).
- */
-const RADIO =
-  'size-5 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-control-line bg-panel transition-[border-color,border-width] duration-feedback ease-interface checked:border-6 checked:border-ink aria-[invalid=true]:border-danger aria-[invalid=true]:checked:border-ink';
 ---
 
 <div class="flex max-w-measure flex-col gap-8">
@@ -253,7 +246,6 @@ const RADIO =
                 checked={kind === chosenSite}
                 aria-invalid={siteFault === undefined ? undefined : 'true'}
                 autofocus={index === 0 && faults.first === 'site' ? true : undefined}
-                class={RADIO}
               />
               <span>{siteNames[kind]}</span>
             </label>

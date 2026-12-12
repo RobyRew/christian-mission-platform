@@ -1,0 +1,192 @@
+---
+/**
+ * The form of a route, or of a new one (docs/slices/P1-09.md, decision 3, ruling 28): its key, which is
+ * read only once the route exists; its label in three languages; its addressee, one `select` of the people
+ * who hold the inbox and the roles that give it; whether the contact form offers it; and its position. What
+ * the table refuses is not offered: `general` is always listed and `location` never, each said in a sentence
+ * in place of the box, and a built-in route may leave its label empty.
+ *
+ * A refused post draws the form again with its values, each fault beside its field, and the version it was
+ * posted with: a route changed by someone else meanwhile is then refused as stale, not written over.
+ */
+import type { Route } from '@platform/contact/routes';
+import { type Locale, translator } from '@platform/i18n';
+
+import Field from '../staff/Field.astro';
+import type { Faults, Values } from '../staff/form.ts';
+import Translated from '../staff/Translated.astro';
+import { faultText } from '../staff/words.ts';
+
+import { routeFieldId, routePrefix } from './fields.ts';
+import type { RoutesPage } from './load.ts';
+import { personValue, roleValue } from './route-actions.ts';
+import { addresseeText, lapsedText } from './words.ts';
+
+interface Props {
+  /** The route the form changes; absent for the form that adds one. */
+  route?: Route | undefined;
+  page: RoutesPage;
+  /** The address the form posts to. */
+  action: string;
+  values: Values;
+  faults: Faults;
+  locale: Locale;
+}
+
+/** The most characters of a key and of a label in one language, as the table's checks have them. */
+const KEY_MAX = 40;
+const LABEL_MAX = 60;
+
+const { route, page, action, values, faults, locale } = Astro.props;
+const t = translator(locale);
+const key = route?.key;
+const prefix = routePrefix(key);
+const id = (name: string): string => routeFieldId(key, name);
+
+const people = page.people.map((each) => ({ value: personValue(each.person), name: each.name }));
+const names = new Map(page.people.map((each) => [each.person, each.name]));
+const roles = page.roles.map((role) => ({
+  value: roleValue(role),
+  name: addresseeText(t, names, { addressedPerson: null, addressedRole: role }),
+}));
+const chosen = values['addressee'] ?? '';
+const offered = [...people, ...roles].some((each) => each.value === chosen);
+// The stored addressee, when it holds the inbox no more: named in a sentence, and no longer a choice.
+const lapsed =
+  route !== undefined &&
+  (route.addressedPerson !== null
+    ? !names.has(route.addressedPerson)
+    : !page.roles.includes(route.addressedRole ?? ''));
+const addresseeFault = faults.get('addressee');
+const listedFault = faults.get('listed');
+const fixed = key === 'general' ? 'always' : key === 'location' ? 'never' : undefined;
+
+/** The ids that describe a control: of those given, the ones drawn. */
+function describedBy(...ids: (string | false)[]): string | undefined {
+  const drawn = ids.filter((each) => each !== false).join(' ');
+  return drawn === '' ? undefined : drawn;
+}
+---
+
+<form method="post" action={action} class="se-form" aria-labelledby={prefix}>
+  <input type="hidden" name="action" value={route === undefined ? 'add' : 'save'} />
+  {route !== undefined && <input type="hidden" name="expected" value={values['expected'] ?? ''} />}
+  <Field
+    prefix="inbox"
+    id={id('key')}
+    name="key"
+    label={t('inbox.routes.key')}
+    value={key ?? values['key'] ?? ''}
+    locale={locale}
+    hint={route === undefined ? t('inbox.routes.keyHint') : undefined}
+    fault={faults.get('key')}
+    maxlength={KEY_MAX}
+    readonly={route !== undefined}
+    required={route === undefined}
+  />
+  <Translated
+    prefix="inbox"
+    id={id('label')}
+    name="label"
+    legend={t('inbox.routes.label')}
+    values={values}
+    faults={faults}
+    locale={locale}
+    max={LABEL_MAX}
+    required={route?.builtIn !== true}
+    hint={route?.builtIn === true ? t('inbox.routes.builtInHint') : undefined}
+  />
+  <div class="se-grid in-pair">
+    <div class="se-field">
+      <label class="se-label" for={id('addressee')}>
+        {t('inbox.routes.addressee')}
+      </label>
+      <select
+        id={id('addressee')}
+        name="addressee"
+        required
+        aria-describedby={describedBy(
+          lapsed && `${id('addressee')}-lapsed`,
+          addresseeFault !== undefined && `${id('addressee')}-fault`,
+        )}
+        aria-invalid={addresseeFault === undefined ? undefined : 'true'}
+      >
+        {!offered && (
+          <option value="" selected>
+            {t('inbox.routes.choose')}
+          </option>
+        )}
+        <optgroup label={t('inbox.routes.roles')}>
+          {roles.map((each) => (
+            <option value={each.value} selected={each.value === chosen}>
+              {each.name}
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label={t('inbox.routes.people')}>
+          {people.map((each) => (
+            <option value={each.value} selected={each.value === chosen}>
+              {each.name}
+            </option>
+          ))}
+        </optgroup>
+      </select>
+      {lapsed && (
+        <p id={`${id('addressee')}-lapsed`} class="se-hint">
+          {lapsedText(t, names, route)}
+        </p>
+      )}
+      {addresseeFault !== undefined && (
+        <p id={`${id('addressee')}-fault`} class="se-fault">
+          {faultText(t, 'inbox', addresseeFault)}
+        </p>
+      )}
+    </div>
+    <Field
+      prefix="inbox"
+      id={id('position')}
+      name="position"
+      label={t('inbox.routes.position')}
+      value={values['position'] ?? ''}
+      locale={locale}
+      hint={t('inbox.routes.positionHint')}
+      fault={faults.get('position')}
+      inputmode="numeric"
+      maxlength={2}
+      required
+    />
+  </div>
+  <div class="se-field">
+    {fixed === undefined ? (
+      <label class="se-check">
+        <input
+          id={id('listed')}
+          type="checkbox"
+          name="listed"
+          value="yes"
+          checked={values['listed'] === 'yes'}
+          aria-describedby={describedBy(listedFault !== undefined && `${id('listed')}-fault`)}
+          aria-invalid={listedFault === undefined ? undefined : 'true'}
+        />
+        {t('inbox.routes.listed')}
+      </label>
+    ) : (
+      <>
+        {fixed === 'always' && <input type="hidden" name="listed" value="yes" />}
+        <p id={id('listed')}>
+          {fixed === 'always' ? t('inbox.routes.alwaysListed') : t('inbox.routes.neverListed')}
+        </p>
+      </>
+    )}
+    {listedFault !== undefined && (
+      <p id={`${id('listed')}-fault`} class="se-fault">
+        {faultText(t, 'inbox', listedFault)}
+      </p>
+    )}
+  </div>
+  <div class="se-actions">
+    <button type="submit" class={route === undefined ? 'se-button rw-btn--primary' : 'se-button'}>
+      {route === undefined ? t('inbox.button.addRoute') : t('inbox.button.saveRoute')}
+    </button>
+  </div>
+</form>

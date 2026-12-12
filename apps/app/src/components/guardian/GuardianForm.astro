@@ -373,51 +373,6 @@ const rulesHref = inLanguage(new URL('/rules', webOrigin), locale);
     cursor: pointer;
   }
 
-  /*
-   * The theme draws no box or radio button, and the browser's own outline of one is fainter than 3:1 on
-   * the panel. Each is drawn here: a border of the control line on the panel; once chosen, filled with ink
-   * around a mark of the panel drawn by an inset shadow (a square in a box, a dot in a radio button), so
-   * that the state does not rest on colour alone.
-   */
-  .option input {
-    flex: none;
-    box-sizing: border-box;
-    width: 1.375rem;
-    height: 1.375rem;
-    margin: 0;
-    border: 0.125rem solid var(--mp-control-line);
-    background: var(--panel);
-    appearance: none;
-    cursor: pointer;
-    transition:
-      background-color var(--rw-dur-1) var(--rw-ease),
-      border-color var(--rw-dur-1) var(--rw-ease);
-  }
-
-  .option input[type='checkbox'] {
-    border-radius: 0.3125rem;
-  }
-
-  .option input[type='radio'] {
-    border-radius: 50%;
-  }
-
-  .option input:checked {
-    border-color: var(--ink);
-    background: var(--ink);
-    box-shadow: inset 0 0 0 0.25rem var(--panel);
-  }
-
-  /* Under forced colours the system draws the control itself, in its own colours. */
-  @media (forced-colors: active) {
-    .option input {
-      border: revert;
-      background: revert;
-      box-shadow: none;
-      appearance: auto;
-    }
-  }
-
   a:focus-visible,
   .option input:focus-visible,
   button:focus-visible {

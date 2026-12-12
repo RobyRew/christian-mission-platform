@@ -23,6 +23,7 @@ const INSUFFICIENT_PRIVILEGE = '42501';
 const FOREIGN_KEY_VIOLATION = '23503';
 
 const SEASON = '5eed0109-0000-4000-8000-000000000101';
+const REGION = '5eed0109-0000-4000-8000-000000000102';
 
 /** The people of this file, each by what makes them read or not. */
 const PEOPLE = {
@@ -32,10 +33,28 @@ const PEOPLE = {
   endedTreasurer: '5eed0109-0000-4000-8000-000000000204',
   seasonCoordinator: '5eed0109-0000-4000-8000-000000000205',
   notBegunTreasurer: '5eed0109-0000-4000-8000-000000000206',
+  /** A Treasurer who is also the Coordinator of one season. */
+  treasurerOfSeason: '5eed0109-0000-4000-8000-000000000207',
+  /** The Regional Coordinator of one region: the role is never held for the organisation. */
+  regional: '5eed0109-0000-4000-8000-000000000208',
+  // Regional Coordinators too, each with a Treasurer's assignment that does not count.
+  regionalOnceTreasurer: '5eed0109-0000-4000-8000-000000000209',
+  regionalEndedTreasurer: '5eed0109-0000-4000-8000-00000000020a',
+  regionalFutureTreasurer: '5eed0109-0000-4000-8000-00000000020b',
+  regionalWaitingTreasurer: '5eed0109-0000-4000-8000-00000000020c',
 } as const;
 
-/** The routes of this file: one to the role `treasurer`, one to the Treasurer in person. */
+/** The people who hold the inbox as Regional Coordinators and the role `treasurer` no more, or not yet. */
+const REGIONAL_NOT_TREASURERS = [
+  ['revoked', PEOPLE.regionalOnceTreasurer],
+  ['ended', PEOPLE.regionalEndedTreasurer],
+  ['not begun', PEOPLE.regionalFutureTreasurer],
+  ['waiting for the second factor', PEOPLE.regionalWaitingTreasurer],
+] as const;
+
+/** The routes of this file: to the roles `treasurer` and `regional_coordinator`, and to the Treasurer in person. */
 const TREASURY_ROUTE = 'treasury';
+const REGIONS_ROUTE = 'regions';
 const PERSON_ROUTE = 'treasurer_person';
 
 let database: MigratedDatabase | undefined;
@@ -47,6 +66,7 @@ const messages = {
   general: '',
   toTreasurerRole: '',
   toTreasurerPerson: '',
+  toRegionalRole: '',
   proposalToCoordinator: '',
   proposalToTreasurer: '',
 };
@@ -123,7 +143,10 @@ function actor(person: string, changes: Partial<ActorContext> = {}): ActorContex
 /** A Director's context: `inbox.manage` held plainly for the organisation. */
 const directorContext = (): ActorContext => actor(PEOPLE.director);
 
-/** A Treasurer's context: `inbox.manage` held under `addressed_to_actor` (P-110, P-111). */
+/**
+ * A Treasurer's context: `inbox.manage` held under `addressed_to_actor` (P-110, P-111). A Regional
+ * Coordinator's is the same.
+ */
 const treasurerContext = (person: string = PEOPLE.treasurer): ActorContext =>
   actor(person, { conditions: ['addressed_to_actor'] });
 
@@ -185,15 +208,41 @@ beforeAll(async () => {
     [PEOPLE.seasonCoordinator, SEASON],
   );
   await admin(
+    `insert into role_assignment (person_id, role, scope_type, season_id) values
+       ($1, 'treasurer', 'org', null), ($1, 'coordinator', 'season', $2)`,
+    [PEOPLE.treasurerOfSeason, SEASON],
+  );
+  await admin(`insert into region (id, key, name) values ($1, 'example', '{"en": "Example"}')`, [
+    REGION,
+  ]);
+  for (const person of [PEOPLE.regional, ...REGIONAL_NOT_TREASURERS.map(([, id]) => id)]) {
+    await admin(
+      `insert into role_assignment (person_id, role, scope_type, region_id)
+       values ($1, 'regional_coordinator', 'region', $2)`,
+      [person, REGION],
+    );
+  }
+  await admin(
+    `insert into role_assignment
+       (person_id, role, scope_type, starts_at, ends_at, revoked_at, active) values
+       ($1, 'treasurer', 'org', now() - interval '3 days', null, now() - interval '1 hour', true),
+       ($2, 'treasurer', 'org', now() - interval '3 days', now() - interval '1 day', null, true),
+       ($3, 'treasurer', 'org', now() + interval '1 day', null, null, true),
+       ($4, 'treasurer', 'org', now() - interval '3 days', null, null, false)`,
+    REGIONAL_NOT_TREASURERS.map(([, id]) => id),
+  );
+  await admin(
     `insert into contact_route (key, label, addressed_role, addressed_person, listed, position) values
        ($1, '{"en": "The treasury"}', 'treasurer', null, true, 1),
-       ($2, '{"en": "The treasurer"}', null, $3::uuid, true, 2)`,
-    [TREASURY_ROUTE, PERSON_ROUTE, PEOPLE.treasurer],
+       ($2, '{"en": "The treasurer"}', null, $3::uuid, true, 2),
+       ($4, '{"en": "The regions"}', 'regional_coordinator', null, true, 3)`,
+    [TREASURY_ROUTE, PERSON_ROUTE, PEOPLE.treasurer, REGIONS_ROUTE],
   );
 
   messages.general = await submit('message', 'general');
   messages.toTreasurerRole = await submit('message', TREASURY_ROUTE);
   messages.toTreasurerPerson = await submit('message', PERSON_ROUTE);
+  messages.toRegionalRole = await submit('message', REGIONS_ROUTE);
   messages.proposalToCoordinator = await submit('location', 'location');
   // The route `location` pointed at the role `treasurer` for one proposal, as part 2's screen may do.
   await admin(
@@ -251,6 +300,17 @@ async function seenBy(context: ActorContext): Promise<Seen> {
   });
 }
 
+/** The people a message addressed to `role` may be given to, as a Director asks. */
+async function readersOf(role: string): Promise<string[]> {
+  return withContext(app(), { actor: directorContext() }, async (client) => {
+    const found = await client.query<{ person: string }>(
+      `select person from contact_message_readers(null, $1)`,
+      [role],
+    );
+    return found.rows.map((row) => row.person);
+  });
+}
+
 const sorted = (ids: readonly string[]): string[] => [...ids].sort();
 
 const NOTHING: Seen = { messages: [], proposals: [], replies: [] };
@@ -280,6 +340,48 @@ describe('test 11: who reads the contact tables as app_rw', () => {
         proposals: [messages.proposalToTreasurer],
         replies: [replies.onTreasurerRole],
       });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a Treasurer who coordinates one season reads none of the messages addressed to the role coordinator',
+    async () => {
+      // Ruling 35: the role a message is addressed to counts where its assignment reaches the organisation.
+      expect(await seenBy(treasurerContext(PEOPLE.treasurerOfSeason))).toEqual({
+        messages: sorted([messages.toTreasurerRole, messages.proposalToTreasurer]),
+        proposals: [messages.proposalToTreasurer],
+        replies: [replies.onTreasurerRole],
+      });
+      // Nor are they among those such a message may be given to.
+      expect(await readersOf('coordinator')).not.toContain(PEOPLE.treasurerOfSeason);
+      expect(await readersOf('treasurer')).toContain(PEOPLE.treasurerOfSeason);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'the Regional Coordinator of one region reads the messages addressed to the role, and may be given one',
+    async () => {
+      // Ruling 35, its other half: the assignment is for a region, and the role's grant of `inbox.manage`
+      // reaches the organisation.
+      expect(await seenBy(treasurerContext(PEOPLE.regional))).toEqual({
+        ...NOTHING,
+        messages: [messages.toRegionalRole],
+      });
+      expect(await readersOf('regional_coordinator')).toContain(PEOPLE.regional);
+      expect(await readersOf('treasurer')).not.toContain(PEOPLE.regional);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test.each(REGIONAL_NOT_TREASURERS)(
+    'a Regional Coordinator whose assignment as Treasurer is %s neither reads nor is given a message to the role treasurer',
+    async (_state, person) => {
+      // The person is of the inbox by another role, so the assignment of the addressed role alone decides.
+      expect(await readersOf('regional_coordinator')).toContain(person);
+      expect(await readersOf('treasurer')).not.toContain(person);
+      expect((await seenBy(treasurerContext(person))).messages).toEqual([messages.toRegionalRole]);
     },
     LONG_TIMEOUT,
   );

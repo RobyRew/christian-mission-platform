@@ -1,0 +1,193 @@
+---
+/**
+ * A message or a location proposal (docs/slices/P1-09.md, decisions 5, 16 and 17, rulings 24, 26 and 27),
+ * behind `inbox.manage` for the organisation, held plainly or for the messages addressed to the reader: what
+ * was sent, the thread of replies, the reply, and the forms of the status, the assignee and the spam mark.
+ * An address that names no id, no message, or a message not addressed to the reader is one and the same 404.
+ * Opening a message changes nothing of it.
+ *
+ * Each form posts `action` here with the message's version (`expected`). After an action the browser is sent
+ * back here with `?done=<action>`; a refused one draws the page again with its status and the message as it
+ * is now. The text of a refused reply is kept in the page, a failure of the outbox (500) included: the reply
+ * and its email are written in one transaction, so neither is left without the other. It is not kept where
+ * the message is no longer the reader's to read, the plain 404 (ruling 40), nor for a body that is no form.
+ * No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import {
+  MESSAGE_FORM_MAX_BYTES,
+  parseMessageAction,
+  performMessageAction,
+} from '../../../components/inbox/actions.ts';
+import { ASSIGNEE_ID, REPLY_ID } from '../../../components/inbox/fields.ts';
+import Handling from '../../../components/inbox/Handling.astro';
+import { asInbox, loadMessage, type MessagePage } from '../../../components/inbox/load.ts';
+import { INBOX_PATH, messagePath } from '../../../components/inbox/paths.ts';
+import { faultsOfRefusal, type Refusal, refusalOf } from '../../../components/inbox/refusal.ts';
+import RefusalLine from '../../../components/inbox/RefusalLine.astro';
+import ReplyForm from '../../../components/inbox/ReplyForm.astro';
+import Sent from '../../../components/inbox/Sent.astro';
+import Thread from '../../../components/inbox/Thread.astro';
+import Unsent from '../../../components/inbox/Unsent.astro';
+import { assignedText } from '../../../components/inbox/words.ts';
+import Failed from '../../../components/staff/Failed.astro';
+import { versionOf } from '../../../components/staff/form.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import StatusLine from '../../../components/staff/StatusLine.astro';
+import App from '../../../layouts/App.astro';
+import { readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
+import '../../../components/inbox/inbox.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['id'] ?? '');
+const where = { requestId: Astro.locals.requestId, page: 'inbox.message' };
+
+let refusal: Refusal | undefined;
+/** The text of a refused reply, and the assignee of an assignment at fault: a stale one shows the one now. */
+let typed: string | undefined;
+let assignee: string | undefined;
+/** The version a reply was posted with, when the reply failed. */
+let posted: number | undefined;
+
+if (Astro.request.method === 'POST' && id !== undefined) {
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request, MESSAGE_FORM_MAX_BYTES);
+    const action = parseMessageAction(form);
+    const { settings } = Astro.locals;
+    const { pool } = Astro.locals.services();
+    await asInbox(pool, actor, (client) => performMessageAction(client, { id, action, settings }));
+    Astro.locals.seeOther = withQuery(messagePath(id), Astro.url, { done: action.action });
+  } catch (error) {
+    const action = form?.get('action');
+    refusal = refusalOf(error, where, action === 'reply');
+    if (action === 'reply') typed = form?.get('body') ?? '';
+    if (form !== undefined && typed !== undefined && refusal.kind === 'failed') {
+      posted = versionOf(form) ?? undefined;
+    }
+    if (action === 'assign' && refusal.kind === 'invalid') {
+      assignee = form?.get('assignee') ?? undefined;
+    }
+  }
+}
+
+// The message is read once for a drawing, since a read is recorded: not after an action that was done, nor
+// where there is no message. After a failure it is read only for a reply, whose text the page keeps.
+let page: MessagePage | undefined;
+if (
+  id !== undefined &&
+  Astro.locals.seeOther === undefined &&
+  refusal?.kind !== 'not_found' &&
+  (refusal?.kind !== 'failed' || typed !== undefined)
+) {
+  try {
+    const { pool } = Astro.locals.services();
+    const found = await asInbox(pool, actor, (client) => loadMessage(client, id));
+    if (found === null) refusal = { kind: 'not_found', status: 404 };
+    else page = found;
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (id === undefined) refusal = { kind: 'not_found', status: 404 };
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const message = page?.message;
+/** A failed reply under a message that has moved on since: it may be the reply itself that moved it. */
+const unsure = posted !== undefined && message !== undefined && message.version !== posted;
+const self = id === undefined ? INBOX_PATH : withQuery(messagePath(id), Astro.url);
+const faults = faultsOfRefusal(refusal);
+/**
+ * The title of the document names the kind alone: a browser keeps titles in its history and its list of
+ * tabs, where a visitor's name has no place. The heading of the page names the visitor.
+ */
+const title =
+  message === undefined
+    ? refusal?.kind === 'failed'
+      ? t('error.server.title')
+      : t('inbox.notFound.title')
+    : t(`inbox.kind.${message.kind}`);
+const heading =
+  message === undefined
+    ? title
+    : message.kind === 'location'
+      ? t('inbox.message.titleLocation', { name: message.name })
+      : t('inbox.message.title', { name: message.name });
+/** No route of the service sends a refusal here in the address. */
+const NO_SOURCES: ReadonlySet<string> = new Set();
+---
+
+{Astro.locals.seeOther === undefined && (
+  <App title={title} locale={locale} handle={session.handle}>
+    {page === undefined || message === undefined ? (
+      refusal?.kind === 'failed' ? (
+        <>
+          <Failed locale={locale} />
+          {typed !== undefined && typed !== '' && (
+            <div class="se-page">
+              <Unsent text={typed} locale={locale} />
+            </div>
+          )}
+        </>
+      ) : (
+        <div class="se-page">
+          <h1>{t('inbox.notFound.title')}</h1>
+          <p>{t('inbox.notFound.text')}</p>
+          <p>
+            <a class="se-link" href={withQuery(INBOX_PATH, Astro.url)}>
+              {t('inbox.back')}
+            </a>
+          </p>
+        </div>
+      )
+    ) : (
+      <div class="se-page">
+        <ul class="se-links">
+          <li>
+            <a href={withQuery(INBOX_PATH, Astro.url)}>{t('inbox.back')}</a>
+          </li>
+        </ul>
+        <h1 class="in-title">{heading}</h1>
+        <div class="in-state">
+          <p class="in-tags">
+            <span class={message.status === 'new' ? 'se-tag in-new' : 'se-tag'}>
+              {t(`inbox.status.${message.status}`)}
+            </span>
+            {message.spam && <span class="se-tag in-spam">{t('inbox.status.spam')}</span>}
+          </p>
+          <p class="in-break">{assignedText(t, page.names, message.assignee)}</p>
+        </div>
+        <StatusLine url={Astro.url} locale={locale} prefix="inbox" sources={NO_SOURCES} />
+        <RefusalLine
+          refusal={refusal}
+          unsure={unsure}
+          locale={locale}
+          fieldId={(name: string) => (name === 'body' ? REPLY_ID : ASSIGNEE_ID)}
+          fieldLabel={(name: string) =>
+            name === 'body' ? t('inbox.reply.body') : t('inbox.handle.assignee')
+          }
+        />
+        <Sent page={page} locale={locale} />
+        <Thread
+          replies={message.replies}
+          names={page.names}
+          language={message.locale}
+          locale={locale}
+        />
+        <ReplyForm
+          message={message}
+          action={self}
+          typed={typed}
+          posted={posted}
+          faults={faults}
+          locale={locale}
+        />
+        <Handling page={page} action={self} faults={faults} posted={assignee} locale={locale} />
+      </div>
+    )}
+  </App>
+)}

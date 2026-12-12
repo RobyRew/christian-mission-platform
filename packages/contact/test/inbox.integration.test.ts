@@ -20,6 +20,7 @@ import { type TemplateSettings } from '../../email/src/templates/render.ts';
 import { type Catcher, startCatcher } from '../../email/src/testing/catcher.ts';
 import {
   assign,
+  assignablePeople,
   type InboxFilter,
   InboxError,
   listMessages,
@@ -525,6 +526,44 @@ describe('test 13: setStatus, assign, markSpam and reply under a Director’s co
           ),
         ),
         'assignee',
+      );
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'assignablePeople names those a message is open to, under the caller’s own reading, and records it',
+    async () => {
+      const everyPlain = [PEOPLE.director, PEOPLE.coordinator];
+      const toCoordinators = await newMessage();
+      const toTreasurer = await newMessage({ route: TREASURER_ROUTE });
+      const ids = (people: readonly { person: string }[]): string[] =>
+        people.map((entry) => entry.person).sort();
+
+      const mark = await marks();
+      const first = await asDirector((client) => assignablePeople(client, toCoordinators));
+      expect(ids(first)).toEqual([...everyPlain].sort());
+      expect(first.every((entry) => entry.givenName !== '' && entry.familyName !== '')).toBe(true);
+      expect(
+        ids(await asDirector((client) => assignablePeople(client, toTreasurer.toUpperCase()))),
+      ).toEqual([...everyPlain, PEOPLE.treasurer].sort());
+      expect(
+        (await accessSince(mark.access)).map((entry) => [entry.subject, entry.filter]),
+      ).toEqual([
+        ['contact_message_readers', { id: toCoordinators }],
+        ['contact_message_readers', { id: toTreasurer }],
+      ]);
+
+      // A message the caller cannot read, an id of none and a text that is no id name nobody.
+      const after = await marks();
+      const asTreasurer = <T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> =>
+        withContext(app(), { actor: treasurerContext() }, work);
+      expect(await asTreasurer((client) => assignablePeople(client, toCoordinators))).toEqual([]);
+      expect(await asDirector((client) => assignablePeople(client, randomUUID()))).toEqual([]);
+      expect(await asDirector((client) => assignablePeople(client, 'not-an-id'))).toEqual([]);
+      expect(await accessSince(after.access)).toEqual([]);
+      expect(ids(await asTreasurer((client) => assignablePeople(client, toTreasurer)))).toEqual(
+        [...everyPlain, PEOPLE.treasurer].sort(),
       );
     },
     LONG_TIMEOUT,

@@ -22,10 +22,13 @@ import {
   type application,
   type applicationEvent,
   type consent,
+  type contactMessage,
+  type contactReply,
   type contactRoute,
   type countryRegion,
   type emailOutbox,
   type formDefinition,
+  type locationProposal,
   type notificationPref,
   type person,
   type personContact,
@@ -59,6 +62,9 @@ export type SeedResourceSeason = typeof resourceSeason.$inferInsert;
 export type SeedResourceItem = typeof resourceItem.$inferInsert;
 export type SeedContactRoute = typeof contactRoute.$inferInsert;
 export type SeedRedirect = typeof redirect.$inferInsert;
+export type SeedContactMessage = typeof contactMessage.$inferInsert & { id: string };
+export type SeedLocationProposal = typeof locationProposal.$inferInsert;
+export type SeedContactReply = typeof contactReply.$inferInsert & { id: string };
 export type SeedFormDefinition = typeof formDefinition.$inferInsert & { id: string };
 export type SeedApplication = typeof application.$inferInsert & { id: string };
 export type SeedConsent = typeof consent.$inferInsert & { id: string };
@@ -84,6 +90,10 @@ export interface SeedData {
   contactRoutes: readonly SeedContactRoute[];
   /** Old addresses and the paths they lead to (docs/slices/P1-15.md, decision 21). */
   redirects: readonly SeedRedirect[];
+  /** What invented visitors sent, a proposal's fields and the reply to one (docs/slices/P1-09.md, decision 20). */
+  contactMessages: readonly SeedContactMessage[];
+  locationProposals: readonly SeedLocationProposal[];
+  contactReplies: readonly SeedContactReply[];
   /** The automatic role of an applicant, one per application, written before the applications. */
   applicantRoles: readonly SeedAssignment[];
   formDefinitions: readonly SeedFormDefinition[];
@@ -764,9 +774,9 @@ export const SEED_APPLICATION_EVENTS: readonly SeedApplicationEvent[] = [
 ];
 
 /**
- * The message `application.received` that sending queued for Elena, already delivered: a row at a final
- * state holds no subject and no body (0010_email.sql), and the address is hers, of class C2. The provider's
- * id is invented.
+ * The message `application.received` that sending queued for Elena, and the reply Dan sent to a visitor,
+ * both delivered: a row at a final state holds no subject and no body (0010_email.sql), and an address is
+ * of class C2. The provider's ids are invented.
  */
 export const SEED_EMAILS: readonly SeedEmail[] = [
   {
@@ -782,6 +792,120 @@ export const SEED_EMAILS: readonly SeedEmail[] = [
     providerId: 'seed-application-received-0001',
     createdAt: SENT_AT,
     sentAt: MAILED_AT,
+  },
+  {
+    id: '5eed000d-0000-4000-8000-000000000002',
+    priority: 0,
+    kind: 'contact.reply',
+    state: 'sent',
+    recipient: 'radu.example@example.org',
+    locale: 'ro',
+    queuedByPerson: DAN,
+    attempts: 1,
+    nextAttemptAt: new Date('2026-11-19T08:05:00.000Z'),
+    providerId: 'seed-contact-reply-0001',
+    createdAt: new Date('2026-11-19T08:05:00.000Z'),
+    sentAt: new Date('2026-11-19T08:06:00.000Z'),
+  },
+];
+
+const CONTACT_ANSWERED = '5eed000e-0000-4000-8000-000000000002';
+const CONTACT_PROPOSAL = '5eed000e-0000-4000-8000-000000000004';
+/** The email of `SEED_EMAILS` that carried the reply. */
+const CONTACT_REPLY_MAIL = '5eed000d-0000-4000-8000-000000000002';
+
+/**
+ * Four messages of invented visitors, one in each state the inbox draws (docs/slices/P1-09.md, decision
+ * 20): a new one to `general`, an open one with a reply, one marked spam (closed as it was marked), and a
+ * proposal of a place. Each carries the addressee its route has.
+ */
+export const SEED_CONTACT_MESSAGES: readonly SeedContactMessage[] = [
+  {
+    id: '5eed000e-0000-4000-8000-000000000001',
+    submissionId: '5eed000f-0000-4000-8000-000000000001',
+    kind: 'message',
+    route: 'general',
+    addressedRole: 'coordinator',
+    locale: 'en',
+    name: 'Nora Example',
+    email: 'nora.example@example.org',
+    body: 'Hello,\n\nI would like to help at a camp next summer. I have worked with children at my church for six years. How do I begin?',
+    status: 'new',
+    createdAt: new Date('2026-11-20T09:12:00.000Z'),
+    updatedAt: new Date('2026-11-20T09:12:00.000Z'),
+  },
+  {
+    id: CONTACT_ANSWERED,
+    submissionId: '5eed000f-0000-4000-8000-000000000002',
+    kind: 'message',
+    route: 'director',
+    addressedRole: 'director',
+    locale: 'ro',
+    name: 'Radu Example',
+    email: 'radu.example@example.org',
+    body: 'Bună ziua, biserica noastră vrea să susțină misiunea din vara viitoare. Cu cine putem vorbi?',
+    status: 'open',
+    assignee: DAN,
+    version: 3,
+    createdAt: new Date('2026-11-18T16:40:00.000Z'),
+    updatedAt: new Date('2026-11-19T08:05:00.000Z'),
+  },
+  {
+    id: '5eed000e-0000-4000-8000-000000000003',
+    submissionId: '5eed000f-0000-4000-8000-000000000003',
+    kind: 'message',
+    route: 'general',
+    addressedRole: 'coordinator',
+    locale: 'en',
+    name: 'Best Offers Example',
+    email: 'offers.example@example.org',
+    body: 'We can put your page first in every search engine this week. Write back today for a price nobody else will give you.',
+    status: 'closed',
+    spamAt: new Date('2026-11-17T07:31:00.000Z'),
+    spamBy: MARA,
+    version: 2,
+    createdAt: new Date('2026-11-16T22:03:00.000Z'),
+    updatedAt: new Date('2026-11-17T07:31:00.000Z'),
+  },
+  {
+    id: CONTACT_PROPOSAL,
+    submissionId: '5eed000f-0000-4000-8000-000000000004',
+    kind: 'location',
+    route: 'location',
+    addressedRole: 'coordinator',
+    locale: 'es',
+    name: 'Pilar Example',
+    email: 'pilar.example@example.org',
+    status: 'new',
+    createdAt: new Date('2026-11-21T18:25:00.000Z'),
+    updatedAt: new Date('2026-11-21T18:25:00.000Z'),
+  },
+];
+
+/** The fields of the seeded proposal. */
+export const SEED_LOCATION_PROPOSALS: readonly SeedLocationProposal[] = [
+  {
+    messageId: CONTACT_PROPOSAL,
+    phone: '+34 600 000 000',
+    country: 'ES',
+    region: 'Example Region',
+    place: 'Example Village',
+    site: 'school',
+    siteDetail: 'Un patio cubierto y cuatro aulas',
+    aim: 'Una semana de juegos, canciones e historias para los niños del pueblo durante las vacaciones.',
+    reason: 'En el pueblo no hay actividades en verano y varias familias han preguntado por ellas.',
+  },
+];
+
+/** The reply to the open message, by the person it is assigned to, carried by the email of `SEED_EMAILS`. */
+export const SEED_CONTACT_REPLIES: readonly SeedContactReply[] = [
+  {
+    id: '5eed0010-0000-4000-8000-000000000001',
+    messageId: CONTACT_ANSWERED,
+    author: DAN,
+    body: 'Bună, Radu!\n\nMulțumim pentru mesaj. Spune-ne în ce zi putem vorbi la telefon și îți povestim cum poate ajuta biserica voastră.',
+    outboxId: CONTACT_REPLY_MAIL,
+    createdAt: new Date('2026-11-19T08:05:00.000Z'),
   },
 ];
 
@@ -803,6 +927,9 @@ export const SEED_DATA: SeedData = {
   resourceItems: SEED_RESOURCE_ITEMS,
   contactRoutes: SEED_CONTACT_ROUTES,
   redirects: SEED_REDIRECTS,
+  contactMessages: SEED_CONTACT_MESSAGES,
+  locationProposals: SEED_LOCATION_PROPOSALS,
+  contactReplies: SEED_CONTACT_REPLIES,
   applicantRoles: SEED_APPLICANT_ROLES,
   formDefinitions: SEED_FORM_DEFINITIONS,
   applications: SEED_APPLICATIONS,

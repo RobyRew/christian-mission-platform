@@ -19,7 +19,6 @@ import { mayChange } from '@platform/core/access/assignments';
 import { type AssignmentView } from '@platform/db/roles';
 import { type Locale, translator } from '@platform/i18n';
 
-import { textIn } from '../season-editor/words.ts';
 import type { Values } from '../staff/form.ts';
 
 import { dayText, dayValue, endDayOf, lastDayOf, momentText } from './dates.ts';
@@ -35,6 +34,7 @@ import {
   type Places,
   roleName,
 } from './words.ts';
+import { textIn } from '../staff/words.ts';
 
 interface Props {
   view: AssignmentView;

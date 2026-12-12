@@ -43,11 +43,14 @@ const COUNTS = {
   resource_item: 6,
   contact_route: 1,
   redirect: 5,
+  contact_message: 4,
+  location_proposal: 1,
+  contact_reply: 1,
   form_definition: 1,
   application: 2,
   consent: 4,
   application_event: 3,
-  email_outbox: 1,
+  email_outbox: 2,
 };
 const NONE = {
   person: 0,
@@ -67,6 +70,9 @@ const NONE = {
   resource_item: 0,
   contact_route: 0,
   redirect: 0,
+  contact_message: 0,
+  location_proposal: 0,
+  contact_reply: 0,
   form_definition: 0,
   application: 0,
   consent: 0,
@@ -118,6 +124,9 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               -- The two built-in routes are the migration's, in every database.
               (select count(*) from contact_route where not built_in) as contact_route,
               (select count(*) from redirect) as redirect,
+              (select count(*) from contact_message) as contact_message,
+              (select count(*) from location_proposal) as location_proposal,
+              (select count(*) from contact_reply) as contact_reply,
               (select count(*) from form_definition) as form_definition,
               (select count(*) from application) as application,
               (select count(*) from consent) as consent,
@@ -143,6 +152,9 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       resource_item: Number(row?.resource_item),
       contact_route: Number(row?.contact_route),
       redirect: Number(row?.redirect),
+      contact_message: Number(row?.contact_message),
+      location_proposal: Number(row?.location_proposal),
+      contact_reply: Number(row?.contact_reply),
       form_definition: Number(row?.form_definition),
       application: Number(row?.application),
       consent: Number(row?.consent),
@@ -214,6 +226,9 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'resource_item',
       'contact_route',
       'redirect',
+      'contact_message',
+      'location_proposal',
+      'contact_reply',
       'form_definition',
       'application',
       'consent',
@@ -846,6 +861,34 @@ describe('rows the seed did not write', () => {
   );
 });
 
+describe('a message of the contact form the seed did not write', () => {
+  test(
+    'stops it, before anything is written, without its sender or its text in the message',
+    async () => {
+      // docs/slices/P1-09.md, ruling 31: a message holds what a visitor wrote, as the public site stores it.
+      await marked('development', async (database) => {
+        await on(database.urls.web, (client) =>
+          client.query(
+            `select submit_contact_message($1::uuid, 'message', 'general', 'en', 'Vera Example',
+                                           'vera@example.org', 'An example question.', null)`,
+            [randomUUID()],
+          ),
+        );
+
+        const error = await failureOf(seed({ adminUrl: database.urls.admin }));
+
+        expect(error).toBeInstanceOf(SeedError);
+        expect(error).toMatchObject({ code: 'foreign-rows', table: 'contact_message' });
+        for (const words of ['Vera', 'vera@example.org', 'An example question']) {
+          expect((error as SeedError).message).not.toContain(words);
+        }
+        expect(await counts(database)).toEqual({ ...NONE, contact_message: 1 });
+      });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
 describe('rows of the tables of resources and routes the seed did not write', () => {
   test(
     'stop it on a resource, before anything is written, without its title in the message',
@@ -1054,6 +1097,9 @@ describe('a seed that fails', () => {
           resourceItems: [],
           contactRoutes: [],
           redirects: [],
+          contactMessages: [],
+          locationProposals: [],
+          contactReplies: [],
           applicantRoles: [],
           formDefinitions: [],
           applications: [],
@@ -1109,6 +1155,9 @@ describe('a seed that fails', () => {
           resourceItems: [],
           contactRoutes: [],
           redirects: [],
+          contactMessages: [],
+          locationProposals: [],
+          contactReplies: [],
           applicantRoles: [],
           formDefinitions: [],
           applications: [],
@@ -1253,7 +1302,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
             await client.query<Record<string, unknown>>(
               `select kind, state, recipient, recipient_class, subject, body_text, body_html,
                       sent_at is not null as sent
-                 from email_outbox`,
+                 from email_outbox where kind = 'application.received'`,
             )
           ).rows,
           form: (

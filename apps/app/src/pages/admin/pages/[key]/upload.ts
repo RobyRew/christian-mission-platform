@@ -50,6 +50,7 @@ import {
   readUploadForm,
   takeUpload,
   UploadRefusal,
+  uploadVersion,
 } from '../../../../upload.ts';
 
 export const prerender = false;
@@ -74,13 +75,6 @@ class PictureRefusal extends Error {
     this.name = 'PictureRefusal';
     this.code = code;
   }
-}
-
-/** The version a form carries in `expected`, or `undefined` when it is no whole number from 1. */
-function versionOf(value: FormDataEntryValue | null): number | undefined {
-  if (typeof value !== 'string' || !/^[1-9][0-9]{0,9}$/.test(value)) return undefined;
-  const version = Number(value);
-  return version <= 2_147_483_647 ? version : undefined;
 }
 
 /** A text field of the form, or an empty text for a field missing or sent as a file. */
@@ -138,7 +132,7 @@ async function store(
   key: PageKey,
   form: FormData,
 ): Promise<void> {
-  const expected = versionOf(form.get('expected'));
+  const expected = uploadVersion(form);
   const block = textOf(form.get('block'));
   const field = textOf(form.get('field'));
   const file = form.get('file');

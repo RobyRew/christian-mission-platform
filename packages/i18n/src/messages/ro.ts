@@ -1301,4 +1301,328 @@ export const ro: Record<MessageKey, string> = {
   'roles.fault.day': 'Scrie ziua ca dată.',
   'roles.fault.end': 'Alege o zi care nu s-a terminat încă.',
   'roles.fault.reason': 'Păstrează motivul pe un singur rând, de cel mult 500 de caractere.',
+  // docs/slices/P1-08.md, part 2: the administration of the resources.
+  'resources.admin.language.en': 'Engleză',
+  'resources.admin.language.ro': 'Română',
+  'resources.admin.language.es': 'Spaniolă',
+  'resources.admin.marker.missing': 'Lipsește: {language}',
+  'resources.admin.fault.invalid': 'Verifică acest câmp.',
+
+  'resources.admin.list.title': 'Resurse',
+  'resources.admin.list.intro':
+    'Lecțiile, cântecele, documentele de planificare și jocurile site-ului public. Deschide o resursă ca s-o modifici și s-o publici.',
+  'resources.admin.list.empty': 'Nu există încă nicio resursă. Creeaz-o pe prima.',
+  'resources.admin.list.nothing': 'Nicio resursă nu corespunde acestor filtre.',
+  'resources.admin.list.noMoves':
+    'Ca să schimbi ordinea, arată toate sezoanele și resursele publicate sau nu: o resursă se mută printre toate cele de tipul ei.',
+  'resources.admin.list.resource': 'Resursă',
+  'resources.admin.list.languages': 'Limbi',
+  'resources.admin.list.noItem': 'Niciuna încă',
+  'resources.admin.list.order': 'Ordine',
+  'resources.admin.filter.name': 'Filtrează resursele',
+  'resources.admin.filter.season': 'Sezon',
+  'resources.admin.filter.published': 'Stare',
+  'resources.admin.filter.either': 'Publicate sau nu',
+  'resources.admin.filter.clear': 'Arată toate resursele',
+  'resources.admin.season.none': 'Niciun sezon',
+  'resources.admin.season.draft': 'nu apare până când nu este anunțat',
+  'resources.admin.state.published': 'Publicată',
+  'resources.admin.state.unpublished': 'Nepublicată',
+
+  'resources.admin.new.title': 'Resursă nouă',
+  'resources.admin.new.intro':
+    'O resursă nouă nu este publicată. Fișierele, linkurile și sezoanele ei se adaugă pe pagina ei.',
+  'resources.admin.page.title': 'Resursă: {name}',
+  'resources.admin.page.back': 'Toate resursele',
+  'resources.admin.page.missing': 'Nu există o astfel de resursă.',
+
+  'resources.admin.kind.choose': 'Alege un tip',
+  'resources.admin.kind.lesson': 'Lecție',
+  'resources.admin.kind.song': 'Cântec',
+  'resources.admin.kind.planning': 'Document de planificare',
+  'resources.admin.kind.game': 'Joc',
+
+  'resources.admin.section.publication': 'Publicare',
+  'resources.admin.section.texts': 'Tip, titlu și descriere',
+  'resources.admin.section.delete': 'Șterge această resursă',
+  'resources.admin.publication.published': 'Publicată pe {time}.',
+  'resources.admin.publication.unpublished': 'Nepublicată: o vede doar echipa.',
+  'resources.admin.publication.needsItem': 'Adaugă mai jos un PDF sau un link, apoi public-o.',
+  'resources.admin.publication.needsSeason':
+    'Toate sezoanele ei sunt ciorne. Poate fi publicată după ce unul dintre ele este anunțat, cu un alt sezon deja anunțat sau fără niciun sezon.',
+
+  'resources.admin.field.kind': 'Tip',
+  'resources.admin.field.title': 'Titlu',
+  'resources.admin.field.description': 'Descriere',
+  'resources.admin.field.seasons': 'Sezoane',
+  'resources.admin.field.items': 'PDF-uri și linkuri',
+  'resources.admin.field.url': 'Adresa linkului',
+  'resources.admin.field.file': 'Fișier PDF',
+  'resources.admin.field.locale': 'Limbă',
+  'resources.admin.field.form': 'Formular',
+
+  'resources.admin.hint.kind': 'O resursă mutată la alt tip ajunge ultima dintre cele de acel tip.',
+  'resources.admin.hint.title':
+    'Numărul de caractere: cel mult {max} în fiecare limbă. Titlul în engleză este necesar.',
+  'resources.admin.hint.description':
+    'Opțional. Numărul de caractere: cel mult {max} în fiecare limbă. Dacă scrii o descriere, cea în engleză este necesară.',
+  'resources.admin.seasons.legend': 'Sezoanele din care face parte această resursă',
+  'resources.admin.seasons.empty': 'Nu există încă niciun sezon.',
+  'resources.admin.hint.seasons':
+    'Pagina publică afișează resursa la fiecare dintre ele. Fără niciun sezon, resursa apare doar la „Toate sezoanele”.',
+  'resources.admin.hint.items':
+    'Câte un element pentru fiecare limbă: un PDF sau un link. O resursă are nevoie de cel puțin unul ca să fie publicată.',
+  'resources.admin.hint.url':
+    'O adresă care începe cu https:// sau o cale a site-ului public care începe cu /.',
+  'resources.admin.hint.file': 'Un PDF de cel mult 20 MB.',
+  'resources.admin.hint.replacePdf':
+    'Un PDF de cel mult 20 MB. Ia locul PDF-ului de mai sus, care se șterge.',
+  'resources.admin.hint.replaceLink': 'Un PDF de cel mult 20 MB. Ia locul linkului de mai sus.',
+  'resources.admin.hint.unpublish':
+    'Retragerea scoate resursa și PDF-urile ei de pe site-ul public. Resursa poate fi publicată din nou.',
+  'resources.admin.hint.delete':
+    'Resursa, textele și PDF-urile ei se șterg definitiv. Înainte, ți se cere încă o confirmare.',
+  'resources.admin.item.none': 'Niciun PDF și niciun link încă.',
+  'resources.admin.item.last':
+    'Singurul element al unei resurse publicate rămâne. Ca să-l elimini, retrage mai întâi resursa sau adaugă altă limbă.',
+
+  'resources.admin.confirm.removePdf':
+    'Elimini acest PDF ({language})? Fișierul se șterge definitiv.',
+  'resources.admin.confirm.delete':
+    'Ștergi „{name}”? Textele, linkurile și PDF-urile ei se șterg definitiv.',
+  'resources.admin.confirm.keepPdf': 'Păstrează PDF-ul',
+  'resources.admin.confirm.keepResource': 'Păstrează resursa',
+
+  'resources.admin.button.new': 'Resursă nouă',
+  'resources.admin.button.create': 'Creează resursa',
+  'resources.admin.button.filter': 'Aplică filtrele',
+  'resources.admin.button.up': 'Mută în sus',
+  'resources.admin.button.down': 'Mută în jos',
+  'resources.admin.button.save': 'Salvează textele',
+  'resources.admin.button.seasons': 'Salvează sezoanele',
+  'resources.admin.button.link': 'Salvează linkul',
+  'resources.admin.button.upload': 'Încarcă PDF-ul',
+  'resources.admin.button.removePdf': 'Elimină PDF-ul',
+  'resources.admin.button.removeLink': 'Elimină linkul',
+  'resources.admin.button.publish': 'Publică',
+  'resources.admin.button.unpublish': 'Retrage',
+  'resources.admin.button.delete': 'Șterge resursa',
+
+  'resources.admin.done.create': 'Resursa a fost creată.',
+  'resources.admin.done.move': 'Resursa a fost mutată.',
+  'resources.admin.done.save': 'Tipul, titlul și descrierea au fost salvate.',
+  'resources.admin.done.seasons': 'Sezoanele au fost salvate.',
+  'resources.admin.done.link.set': 'Linkul a fost salvat.',
+  'resources.admin.done.upload': 'PDF-ul a fost încărcat.',
+  'resources.admin.done.item.remove': 'Elementul a fost eliminat.',
+  'resources.admin.done.publish': 'Resursa a fost publicată.',
+  'resources.admin.done.unpublish': 'Resursa a fost retrasă de pe site-ul public.',
+  'resources.admin.done.delete': 'Resursa a fost ștearsă.',
+
+  'resources.admin.error.type': 'Acest fișier nu este un PDF. Alege alt fișier.',
+  'resources.admin.error.stale':
+    'Altcineva a schimbat această resursă după ce ai deschis-o, așa că PDF-ul nu a fost păstrat. Încarcă-l din nou în resursa de acum.',
+  'resources.admin.error.not_found':
+    'Nu există o astfel de resursă sau limbă, așa că PDF-ul nu a fost păstrat.',
+  'resources.admin.error.failed': 'PDF-ul nu a putut fi stocat. Încearcă din nou.',
+
+  'resources.admin.refused.invalid': 'Nu s-a schimbat nimic. Câmpurile de verificat:',
+  'resources.admin.refused.stale':
+    'Altcineva a schimbat între timp această resursă. Iat-o așa cum este acum: fă din nou schimbarea.',
+  'resources.admin.refused.not_ready':
+    'Un PDF al acestei resurse nu este gata, așa că nu s-a schimbat nimic. Încearcă din nou peste puțin timp sau încarcă din nou PDF-ul.',
+  'resources.admin.refused.not_visible':
+    'Nu s-a schimbat nimic: o resursă publicată trebuie să aibă un sezon anunțat sau să nu aibă niciun sezon. Schimbă-i sezoanele sau așteaptă până când unul este anunțat.',
+  'resources.admin.refused.published':
+    'O resursă publicată nu se șterge. Retrage-o mai întâi, apoi șterge-o.',
+  'resources.admin.refused.not_found':
+    'Nu există o astfel de resursă sau un astfel de element. Nu s-a schimbat nimic.',
+  'resources.admin.refused.not_allowed': 'Nu ai voie să faci această schimbare.',
+  'resources.admin.refused.form':
+    'Formularul nu a putut fi citit. Nu s-a schimbat nimic. Încearcă din nou.',
+
+  'resources.admin.fault.blank': 'Completează acest câmp.',
+  'resources.admin.fault.too_long': 'Textul este prea lung.',
+  'resources.admin.fault.format': 'Nu are forma așteptată.',
+  'resources.admin.fault.unknown': 'Alege unul dintre tipurile din listă.',
+  'resources.admin.fault.too_many': 'O resursă face parte din cel mult 20 de sezoane.',
+  'resources.admin.fault.repeated': 'Un sezon apare de două ori.',
+  'resources.admin.fault.markup':
+    'Șterge parantezele unghiulare: un text care arată ca un marcaj nu este acceptat.',
+  'resources.admin.fault.control_character': 'Șterge caracterul care nu poate fi păstrat aici.',
+  'resources.admin.fault.link':
+    'Folosește o adresă care începe cu https:// sau o cale a site-ului public care începe cu /.',
+  'resources.admin.fault.pdf':
+    'Elimină PDF-ul pentru această limbă înainte să salvezi un link pentru ea.',
+  'resources.admin.fault.items':
+    'O resursă are nevoie de cel puțin un PDF sau un link ca să fie publicată. Adaugă mai întâi unul.',
+  // docs/slices/P1-09.md, part 2: the inbox.
+  'inbox.language.en': 'Engleză',
+  'inbox.language.ro': 'Română',
+  'inbox.language.es': 'Spaniolă',
+  'inbox.marker.missing': 'Lipsește: {language}',
+  'inbox.fault.invalid': 'Verifică acest câmp.',
+  'inbox.title': 'Căsuța de mesaje',
+  'inbox.intro':
+    'Mesaje din formularul de contact și propuneri de locații pentru o misiune, cele mai noi primele.',
+  'inbox.toRoutes': 'Cine primește mesajele',
+  'inbox.back': 'Înapoi la căsuța de mesaje',
+  'inbox.person.former': 'Fost membru al echipei',
+  'inbox.person.nobody': 'Nimeni',
+  'inbox.kind.message': 'Mesaj',
+  'inbox.kind.location': 'Propunere de locație',
+  'inbox.status.new': 'Nou',
+  'inbox.status.open': 'Deschis',
+  'inbox.status.closed': 'Închis',
+  'inbox.status.spam': 'Spam',
+  'inbox.filter.title': 'Filtre',
+  'inbox.filter.status': 'Stare',
+  'inbox.filter.kind': 'Tip',
+  'inbox.filter.assignee': 'Responsabil',
+  'inbox.filter.any': 'Oricare',
+  'inbox.filter.anyone': 'Oricine sau nimeni',
+  'inbox.filter.me': 'Eu',
+  'inbox.filter.spam': 'Arată doar mesajele marcate ca spam',
+  'inbox.filter.clear': 'Arată toate mesajele',
+  'inbox.button.filter': 'Aplică filtrele',
+  'inbox.list.caption': 'Mesajele de la {from} la {to} din {total}',
+  'inbox.list.sender': 'De la',
+  'inbox.list.message': 'Fragment',
+  'inbox.list.addressed': 'Destinatar',
+  'inbox.list.status': 'Stare',
+  'inbox.list.assignee': 'Responsabil',
+  'inbox.list.replies': 'Răspunsuri',
+  'inbox.list.received': 'Primit',
+  'inbox.list.pages': 'Paginile căsuței de mesaje',
+  'inbox.list.next': 'Mesaje mai vechi',
+  'inbox.list.previous': 'Mesaje mai noi',
+  'inbox.empty.title': 'Căsuța de mesaje este încă goală',
+  'inbox.empty.text':
+    'Aici ajunge ce trimite un vizitator prin formularul de contact sau prin formularul care propune o locație.',
+  'inbox.empty.filteredTitle': 'Niciun rezultat',
+  'inbox.empty.filteredText':
+    'Niciun mesaj nu corespunde acestor filtre sau această pagină a listei este goală.',
+  // The page of one message.
+  'inbox.message.title': 'Mesaj de la {name}',
+  'inbox.message.titleLocation': 'Propunere de la {name}',
+  'inbox.message.assigned': 'Responsabil: {name}.',
+  'inbox.message.assignedFormer': 'Responsabil: un fost membru al echipei.',
+  'inbox.message.unassigned': 'Fără responsabil.',
+  'inbox.message.sent': 'Ce s-a trimis',
+  'inbox.message.name': 'Nume',
+  'inbox.message.email': 'Adresa de email',
+  'inbox.message.phone': 'Număr de telefon',
+  'inbox.message.kind': 'Tip',
+  'inbox.message.route': 'Trimis către',
+  'inbox.message.language': 'Limbă',
+  'inbox.message.received': 'Primit',
+  'inbox.message.updated': 'Ultima schimbare',
+  'inbox.message.spam': 'Marcat ca spam',
+  'inbox.message.spamBy': '{name}, {time}',
+  'inbox.message.text': 'Text',
+  'inbox.thread.title': 'Răspunsuri',
+  'inbox.thread.empty': 'Nimeni nu a răspuns încă.',
+  'inbox.reply.title': 'Răspunde',
+  'inbox.reply.to': 'Răspunsul pleacă prin email la {email}. Limba: {language}.',
+  'inbox.reply.body': 'Răspunsul tău',
+  'inbox.reply.hint':
+    'Lasă un rând gol între paragrafe: cel mult 8 paragrafe, fiecare de cel mult 1.000 de caractere.',
+  'inbox.reply.closed': 'Acest mesaj este închis. Redeschide-l ca să răspunzi.',
+  'inbox.reply.spam':
+    'Acest mesaj este marcat ca spam. Elimină marcajul și redeschide mesajul ca să răspunzi.',
+  'inbox.reply.unsent': 'Răspunsul tău, netrimis',
+  'inbox.reply.unsentHint':
+    'Copiază textul dacă mai ai nevoie de el: această pagină nu îl păstrează.',
+  'inbox.handle.title': 'Ocupă-te de mesaj',
+  'inbox.handle.status': 'Stare',
+  'inbox.handle.assignee': 'Responsabil',
+  'inbox.handle.assigneeHint': 'În listă apar doar cei care pot citi deja acest mesaj.',
+  'inbox.handle.spam': 'Spam',
+  'inbox.handle.spamHint': 'Marcarea ca spam închide mesajul și îl scoate din listă.',
+  'inbox.handle.notSpamHint': 'Fără marcaj, mesajul revine în listă, tot închis.',
+  'inbox.handle.spamFirst': 'Elimină marcajul de spam înainte să redeschizi mesajul.',
+  'inbox.button.open': 'Marchează deschis',
+  'inbox.button.close': 'Închide mesajul',
+  'inbox.button.reopen': 'Redeschide mesajul',
+  'inbox.button.assign': 'Atribuie mesajul',
+  'inbox.button.spam': 'Marchează ca spam',
+  'inbox.button.notSpam': 'Nu este spam',
+  'inbox.button.reply': 'Trimite răspunsul',
+  'inbox.notFound.title': 'Nu există un astfel de mesaj',
+  'inbox.notFound.text': 'La această adresă nu este niciun mesaj pe care să-l poți citi.',
+  'inbox.done.status': 'Starea a fost schimbată.',
+  'inbox.done.assign': 'Atribuirea a fost salvată.',
+  'inbox.done.spam': 'Marcajul de spam a fost schimbat.',
+  'inbox.done.reply': 'Răspunsul este pe drum, prin email.',
+  // The routes of the contact form.
+  'inbox.routes.title': 'Cine primește mesajele',
+  'inbox.routes.intro':
+    'Opțiunile formularului de contact, fiecare cu persoana sau rolul căruia îi sunt adresate mesajele ei.',
+  'inbox.routes.later':
+    'O schimbare contează pentru mesajele care sosesc după ea. Nu mută niciun mesaj deja trimis.',
+  'inbox.routes.builtIn': 'A platformei',
+  'inbox.routes.builtInHint':
+    'Această rută face parte din platformă și rămâne. Cu eticheta goală, site-ul arată propriile cuvinte.',
+  'inbox.routes.key': 'Cheie',
+  'inbox.routes.keyHint':
+    'Litere mici, cifre și liniuțe de subliniere, începând cu o literă. Nu se mai poate schimba după salvare.',
+  'inbox.routes.label': 'Etichetă',
+  'inbox.routes.addressee': 'Destinatar',
+  'inbox.routes.choose': 'Alege o persoană sau un rol',
+  'inbox.routes.people': 'Persoane',
+  'inbox.routes.roles': 'Roluri',
+  'inbox.routes.lapsed': '{name} nu mai poate primi mesaje. Alege alt destinatar.',
+  'inbox.routes.lapsedFormer':
+    'Un fost membru al echipei nu mai poate primi mesaje. Alege alt destinatar.',
+  'inbox.routes.listed': 'Apare în formularul de contact',
+  'inbox.routes.alwaysListed': 'Apare mereu: un formular cu o singură opțiune trimite aici.',
+  'inbox.routes.neverListed':
+    'Nu apare niciodată în formularul de contact: aici ajunge fiecare propunere de locație.',
+  'inbox.routes.position': 'Poziție',
+  'inbox.routes.positionHint': 'Un număr întreg de la 0 la 99. Cel mai mic apare primul.',
+  'inbox.routes.add': 'Adaugă o rută',
+  'inbox.routes.confirm': 'Elimini ruta {name}?',
+  'inbox.routes.keep': 'Păstrează ruta',
+  'inbox.button.addRoute': 'Adaugă ruta',
+  'inbox.button.saveRoute': 'Salvează ruta',
+  'inbox.button.removeRoute': 'Elimină ruta',
+  'inbox.done.add': 'Ruta a fost adăugată.',
+  'inbox.done.save': 'Ruta a fost salvată.',
+  'inbox.done.remove': 'Ruta a fost eliminată.',
+  // A refused action, and the fault beside a field.
+  'inbox.refused.invalid': 'Unele câmpuri trebuie verificate.',
+  'inbox.refused.form': 'Formularul nu a putut fi citit. Încearcă din nou.',
+  'inbox.refused.transition': 'Mesajul nu poate trece în acea stare din starea în care este.',
+  'inbox.refused.spam':
+    'Acest mesaj este marcat ca spam. Elimină mai întâi marcajul și redeschide mesajul.',
+  'inbox.refused.closed': 'Acest mesaj este închis. Redeschide-l mai întâi.',
+  'inbox.refused.stale':
+    'Mesajul s-a schimbat după ce l-ai deschis, așa că nu s-a salvat nimic. Apare aici așa cum este acum.',
+  'inbox.refused.replyStale':
+    'Răspunsurile sau starea s-au schimbat după ce ai deschis acest mesaj, așa că răspunsul tău nu a fost trimis. Textul tău a rămas aici: citește ce este nou, apoi hotărăște.',
+  'inbox.refused.unsent':
+    'Răspunsul nu a putut fi trimis și nu s-a salvat nimic. Textul tău a rămas aici. Încearcă din nou mai târziu.',
+  'inbox.refused.unsure':
+    'Ceva nu a mers la trimiterea răspunsului, iar mesajul s-a schimbat între timp. Dacă răspunsul tău apare printre răspunsurile de mai jos, a fost trimis: nu îl trimite din nou.',
+  'inbox.refused.routeStale':
+    'Ruta s-a schimbat după ce ai deschis-o, așa că nu s-a salvat nimic. Apare aici așa cum este acum.',
+  'inbox.refused.routeInUse':
+    'Prin această rută s-au trimis mesaje, așa că rămâne. O poți scoate din formularul de contact.',
+  'inbox.refused.routeBuiltIn': 'O rută a platformei nu se elimină.',
+  'inbox.refused.routeNotFound': 'Nu există o astfel de rută.',
+  'inbox.refused.notAllowed': 'Nu ai voie să schimbi rutele.',
+  'inbox.fault.body':
+    'Scrie între 1 și 8 paragrafe, fiecare de cel mult 1.000 de caractere, cu un rând gol între ele și fără caractere speciale sau invizibile.',
+  'inbox.fault.assignee': 'Alege pe cineva care poate citi acest mesaj sau opțiunea „Nimeni”.',
+  'inbox.fault.key':
+    'Folosește cel mult 40 de litere mici, cifre și liniuțe de subliniere, începând cu o literă.',
+  'inbox.fault.exists': 'O altă rută are deja această cheie.',
+  'inbox.fault.label':
+    'Scrie eticheta în engleză: un singur rând de cel mult 60 de caractere, fără paranteze unghiulare.',
+  'inbox.fault.translation':
+    'Păstrează eticheta pe un singur rând de cel mult 60 de caractere, fără paranteze unghiulare.',
+  'inbox.fault.addressee': 'Alege o persoană sau un rol care poate citi căsuța de mesaje.',
+  'inbox.fault.listed': 'Această rută nu apare niciodată în formularul de contact.',
+  'inbox.fault.unlisted': 'Această rută apare mereu în formularul de contact.',
+  'inbox.fault.position': 'Scrie un număr întreg de la 0 la 99.',
 };

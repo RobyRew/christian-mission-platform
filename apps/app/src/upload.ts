@@ -1,21 +1,24 @@
 /**
  * The limits of an upload to `app` (docs/slices/P1-01.md, part 2, ruling 28; docs/slices/P1-04.md, decision
- * 23), shared by the hero of a season and, with P1-04 part 2, the pictures of a page.
+ * 23; docs/slices/P1-08.md, decision 20), shared by the hero of a season, the pictures of a page and the PDFs
+ * of a resource.
  *
- * - The cap: a body without `Content-Length`, or with one above `MAX_IMAGE_BYTES` and 64 KiB for the form's
- *   other parts, is refused with 413 before a byte of it is read. The framework's form parser holds a whole
+ * - The cap: a body without `Content-Length`, or with one above the limit of the kind of file
+ *   (`MAX_IMAGE_BYTES`, `MAX_PDF_BYTES`) and 64 KiB for the form's other parts, is refused with 413 before a
+ *   byte of it is read. The framework's form parser holds a whole
  *   body in memory, on a server every service shares (02 §12), so nothing reaches it unbounded.
  * - The counting reader: the body is read through a counter that stops at the cap, whatever the header
  *   said, so a body that runs past the cap is refused with 413 too.
  * - The limit: 30 uploads per person in ten minutes, from P0-10's `TokenBucket`; beyond it 429 with
  *   `Retry-After`. It is counted in memory only and empties at a restart.
- * - The file goes to `acceptUpload` with `kinds: ['image']`, which decides its type from its bytes.
+ * - The file goes to `acceptUpload` with the one kind the route takes, which decides its type from its
+ *   bytes.
  *
  * A refusal here is answered as plain text, stored by no one.
  */
 import { TokenBucket } from '@platform/core/http/rate-limit';
 import type { MediaClient } from '@platform/media/assets';
-import { MAX_IMAGE_BYTES } from '@platform/media/kinds';
+import { MAX_IMAGE_BYTES, MAX_PDF_BYTES } from '@platform/media/kinds';
 import type { MediaStores } from '@platform/media/store';
 import { acceptUpload } from '@platform/media/upload';
 
@@ -24,6 +27,9 @@ export const FORM_OVERHEAD_BYTES = 65_536;
 
 /** The largest body of an image upload, in bytes (P1-04 decision 23). */
 export const UPLOAD_MAX_BYTES = MAX_IMAGE_BYTES + FORM_OVERHEAD_BYTES;
+
+/** The largest body of a PDF upload, in bytes (P1-08 decision 20). */
+export const PDF_UPLOAD_MAX_BYTES = MAX_PDF_BYTES + FORM_OVERHEAD_BYTES;
 
 /** The figures of ruling 28: 30 uploads at once and 30 more each ten minutes, per person. */
 export const UPLOAD_LIMIT = {
@@ -176,22 +182,52 @@ export async function readUploadForm(
  * download name and `uploadedBy` the person. `client` is a connection outside any transaction:
  * `acceptUpload` adds the row on its own, so that no rollback can leave a stored file without one.
  */
-export async function acceptImage(options: {
+export async function acceptImage(
+  options: StoredUpload,
+): Promise<{ id: string; state: 'pending' | 'ready' }> {
+  return acceptOne(options, 'image');
+}
+
+/** Stores a PDF a person uploaded, as `acceptImage` stores an image: `acceptUpload` with `kinds: ['pdf']`. */
+export async function acceptPdf(
+  options: StoredUpload,
+): Promise<{ id: string; state: 'pending' | 'ready' }> {
+  return acceptOne(options, 'pdf');
+}
+
+/** A file to store: `client` is a connection outside any transaction. */
+export interface StoredUpload {
   client: MediaClient;
   stores: MediaStores;
   file: Blob;
   name: string | null;
   uploadedBy: string;
-}): Promise<{ id: string; state: 'pending' | 'ready' }> {
+}
+
+async function acceptOne(
+  options: StoredUpload,
+  kind: 'image' | 'pdf',
+): Promise<{ id: string; state: 'pending' | 'ready' }> {
   const accepted = await acceptUpload({
     client: options.client,
     store: options.stores.private,
     body: options.file.stream(),
-    kinds: ['image'],
+    kinds: [kind],
     name: options.name,
     uploadedBy: options.uploadedBy,
   });
   return { id: accepted.id, state: accepted.state };
+}
+
+/**
+ * The version a form of an endpoint carries in `expected`, multipart or not, or `undefined` when it is no
+ * whole number from 1 the column holds.
+ */
+export function uploadVersion(form: FormData | URLSearchParams): number | undefined {
+  const value = form.get('expected');
+  if (typeof value !== 'string' || !/^[1-9][0-9]{0,9}$/.test(value)) return undefined;
+  const version = Number(value);
+  return version <= 2_147_483_647 ? version : undefined;
 }
 
 /** A pool that hands out one connection at a time, as `pg.Pool` does. */

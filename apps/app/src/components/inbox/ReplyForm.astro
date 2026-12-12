@@ -1,0 +1,78 @@
+---
+/**
+ * The reply to a message (docs/slices/P1-09.md, decision 17, rulings 26, 27 and 30): the address and the
+ * language it goes out in, the text, and the page's one primary button. For a message that is closed or
+ * marked spam, a sentence says what to do first.
+ *
+ * After a failure the form carries the version the post carried, not the one read since: a failure can come
+ * after the reply was stored (an answer lost on the way), and the same text sent again is then refused as
+ * stale instead of going out twice.
+ *
+ * The text of a refused reply is kept. Where the message as it is now takes no reply (it was closed or
+ * marked spam meanwhile), it stands in a field that belongs to no form (./Unsent.astro).
+ */
+import type { MessageDetail } from '@platform/contact/inbox';
+import { type Locale, translator } from '@platform/i18n';
+
+import Field from '../staff/Field.astro';
+import type { Faults } from '../staff/form.ts';
+import { languageLabel } from '../staff/words.ts';
+
+import { REPLY_ID } from './fields.ts';
+import Unsent from './Unsent.astro';
+
+interface Props {
+  message: MessageDetail;
+  /** The address the form posts to. */
+  action: string;
+  /** The text of a refused reply. */
+  typed: string | undefined;
+  /** The version a reply that failed was posted with. */
+  posted: number | undefined;
+  faults: Faults;
+  locale: Locale;
+}
+
+const { message, action, typed, posted, faults, locale } = Astro.props;
+const t = translator(locale);
+const open = !message.spam && message.status !== 'closed';
+---
+
+<section class="se-card" aria-labelledby="reply">
+  <h2 id="reply">{t('inbox.reply.title')}</h2>
+  {open ? (
+    <form method="post" action={action} class="se-form in-reply" aria-labelledby="reply">
+      <input type="hidden" name="action" value="reply" />
+      <input type="hidden" name="expected" value={String(posted ?? message.version)} />
+      <p class="in-break">
+        {t('inbox.reply.to', {
+          email: message.email,
+          language: languageLabel(t, 'inbox', message.locale),
+        })}
+      </p>
+      <Field
+        prefix="inbox"
+        id={REPLY_ID}
+        name="body"
+        type="textarea"
+        label={t('inbox.reply.body')}
+        value={typed ?? ''}
+        lang={message.locale}
+        locale={locale}
+        hint={t('inbox.reply.hint')}
+        fault={faults.get('body')}
+        required
+      />
+      <div class="se-actions">
+        <button type="submit" class="se-button rw-btn--primary">
+          {t('inbox.button.reply')}
+        </button>
+      </div>
+    </form>
+  ) : (
+    <>
+      <p>{message.spam ? t('inbox.reply.spam') : t('inbox.reply.closed')}</p>
+      {typed !== undefined && typed !== '' && <Unsent text={typed} locale={locale} />}
+    </>
+  )}
+</section>

@@ -1,0 +1,109 @@
+---
+/**
+ * What a visitor sent, field by field (docs/slices/P1-09.md, ruling 26): the text of a message, or the
+ * place, the site, the aim and the reason of a proposal under the labels of the public form; then who wrote,
+ * how to reach them, whom the message is addressed to and when it came. The visitor's words come first: on a
+ * phone the other facts fill a screen, and the sender's name is in the page's heading. Everything a visitor
+ * typed is drawn as text, with its line breaks and in its language: no address and no phone is a link, so
+ * that an answer goes out from the panel and stays in the thread.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { languageLabel, utcText } from '../staff/words.ts';
+
+import type { MessagePage } from './load.ts';
+import { addresseeText, countryText, personText, routeText } from './words.ts';
+
+interface Props {
+  page: MessagePage;
+  locale: Locale;
+}
+
+const { page, locale } = Astro.props;
+const { message, names, route } = page;
+const { proposal } = message;
+const t = translator(locale);
+
+/** A fact: its name, its value, and whether the visitor wrote it, in the language of the message. */
+interface Fact {
+  name: string;
+  value: string;
+  theirs?: boolean;
+}
+
+const facts: Fact[] = [
+  { name: t('inbox.message.name'), value: message.name, theirs: true },
+  { name: t('inbox.message.email'), value: message.email },
+  ...(proposal === null || proposal.phone === null
+    ? []
+    : [{ name: t('inbox.message.phone'), value: proposal.phone }]),
+  { name: t('inbox.message.kind'), value: t(`inbox.kind.${message.kind}`) },
+  { name: t('inbox.message.route'), value: routeText(t, locale, message.route, route?.label) },
+  { name: t('inbox.list.addressed'), value: addresseeText(t, names, message) },
+  { name: t('inbox.message.language'), value: languageLabel(t, 'inbox', message.locale) },
+  { name: t('inbox.message.received'), value: utcText(locale, message.createdAt) },
+  { name: t('inbox.message.updated'), value: utcText(locale, message.updatedAt) },
+];
+if (message.spamAt !== null) {
+  const time = utcText(locale, message.spamAt);
+  facts.push({
+    name: t('inbox.message.spam'),
+    value:
+      message.spamBy === null
+        ? time
+        : t('inbox.message.spamBy', { name: personText(t, names, message.spamBy), time }),
+  });
+}
+
+const place: Fact[] =
+  proposal === null
+    ? []
+    : [
+        { name: t('proposal.label.country'), value: countryText(locale, proposal.country) },
+        ...(proposal.region === null
+          ? []
+          : [{ name: t('proposal.label.region'), value: proposal.region, theirs: true }]),
+        { name: t('proposal.label.place'), value: proposal.place, theirs: true },
+        { name: t('proposal.label.site'), value: t(`proposal.site.${proposal.site}`) },
+        ...(proposal.siteDetail === null
+          ? []
+          : [{ name: t('proposal.label.siteDetail'), value: proposal.siteDetail, theirs: true }]),
+      ];
+
+/** The long texts, each under its own heading. */
+const texts: Fact[] =
+  proposal === null
+    ? [{ name: t('inbox.message.text'), value: message.body ?? '' }]
+    : [
+        { name: t('proposal.label.aim'), value: proposal.aim },
+        { name: t('proposal.label.reason'), value: proposal.reason },
+      ];
+---
+
+<section class="se-card" aria-labelledby="sent">
+  <h2 id="sent">{t('inbox.message.sent')}</h2>
+  {place.length > 0 && (
+    <dl class="in-facts">
+      {place.map((fact) => (
+        <div>
+          <dt>{fact.name}</dt>
+          <dd lang={fact.theirs === true ? message.locale : undefined}>{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )}
+  {texts.map((text) => (
+    <div class="se-part">
+      <h3>{text.name}</h3>
+      <p class="in-text" lang={message.locale} set:text={text.value} />
+    </div>
+  ))}
+  <dl class="in-facts">
+    {facts.map((fact) => (
+      <div>
+        <dt>{fact.name}</dt>
+        <dd lang={fact.theirs === true ? message.locale : undefined}>{fact.value}</dd>
+      </div>
+    ))}
+  </dl>
+</section>

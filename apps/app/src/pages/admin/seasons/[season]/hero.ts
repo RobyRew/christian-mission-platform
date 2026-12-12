@@ -60,6 +60,7 @@ import {
   readUploadForm,
   takeUpload,
   UploadRefusal,
+  uploadVersion,
 } from '../../../../upload.ts';
 
 export const prerender = false;
@@ -110,15 +111,6 @@ function inSeasons<T>(
 /** Whether a season in this state is shown on the public site. */
 function isPublic(season: Season): boolean {
   return PUBLIC_STATES.includes(season.state);
-}
-
-/** The version a form carries in `expected`, or `undefined` when it is no whole number from 1. */
-function versionOf(value: FormDataEntryValue | null): number | undefined {
-  if (typeof value !== 'string' || !/^[0-9]{1,10}$/.test(value)) return undefined;
-  const version = Number(value);
-  return Number.isSafeInteger(version) && version >= 1 && version <= 2_147_483_647
-    ? version
-    : undefined;
 }
 
 /** The editor's path with the outcome in its query, and the language of the request when it named one. */
@@ -242,7 +234,7 @@ async function upload(context: APIContext, actor: Actor, season: string): Promis
     if (error instanceof UploadRefusal) return plainRefusal(error.status);
     throw error;
   }
-  const expected = versionOf(form.get('expected'));
+  const expected = uploadVersion(form);
   const file = form.get('file');
   const { pool } = context.locals.services();
 
@@ -302,7 +294,7 @@ async function use(context: APIContext, actor: Actor, season: string): Promise<R
     throw error;
   }
   if (form.get('action') !== 'use') return plainRefusal(400);
-  const expected = versionOf(form.get('expected'));
+  const expected = uploadVersion(form);
   const given = form.get('asset') ?? '';
   const { pool } = context.locals.services();
 

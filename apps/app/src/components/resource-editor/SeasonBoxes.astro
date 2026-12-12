@@ -1,0 +1,74 @@
+---
+/**
+ * The season tags of a resource (docs/slices/P1-08.md, decision 6 and ruling 20): a form with a box for each
+ * season of `taggableSeasons`, the newest first, a draft marked "not shown until announced". A refused post
+ * is drawn with the boxes it ticked.
+ */
+import { fallbackLang } from '@platform/content/values';
+import { type Locale, translator } from '@platform/i18n';
+
+import { faultText, textIn } from '../staff/words.ts';
+
+import type { TaggableSeason } from './load.ts';
+
+interface Props {
+  seasons: readonly TaggableSeason[];
+  /** The ids of the seasons whose boxes are ticked. */
+  ticked: readonly string[];
+  fault: string | undefined;
+  locale: Locale;
+  /** Where the form posts, and the version it is drawn with. */
+  action: string;
+  expected: string;
+}
+
+const { seasons, ticked, fault, locale, action, expected } = Astro.props;
+const t = translator(locale);
+---
+
+<form method="post" action={action} class="se-form">
+  <input type="hidden" name="action" value="seasons" />
+  <input type="hidden" name="expected" value={expected} />
+  <fieldset
+    id="resource-seasons"
+    class="se-fieldset re-seasons"
+    aria-describedby={
+      fault === undefined ? 'resource-seasons-hint' : 'resource-seasons-hint resource-seasons-fault'
+    }
+  >
+    <legend>{t('resources.admin.seasons.legend')}</legend>
+    <p id="resource-seasons-hint" class="se-hint">
+      {t('resources.admin.hint.seasons')}
+    </p>
+    {fault !== undefined && (
+      <p id="resource-seasons-fault" class="se-fault">
+        {faultText(t, 'resources.admin', fault)}
+      </p>
+    )}
+    <ul class="re-boxes">
+      {seasons.map((season) => (
+        <li>
+          <label class="se-check">
+            <input
+              type="checkbox"
+              name="seasons"
+              value={season.id}
+              checked={ticked.includes(season.id)}
+            />
+            <span class="re-season">
+              <span lang={fallbackLang(season.name, locale)}>{textIn(season.name, locale)}</span>
+              {season.state === 'draft' && (
+                <span class="se-marker">{t('resources.admin.season.draft')}</span>
+              )}
+            </span>
+          </label>
+        </li>
+      ))}
+    </ul>
+  </fieldset>
+  <div class="se-actions">
+    <button type="submit" class="se-button">
+      {t('resources.admin.button.seasons')}
+    </button>
+  </div>
+</form>

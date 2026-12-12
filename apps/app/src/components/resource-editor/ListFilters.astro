@@ -1,0 +1,100 @@
+---
+/**
+ * The filters of the list (docs/slices/P1-08.md, ruling 18): a `GET` form, so that the view in use is an
+ * address; a select each for the season (or none), the kind and whether the resource is published. With a
+ * filter on, a link leads back to every resource. The page's `?lang=` is carried along.
+ */
+import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
+import { RESOURCE_KINDS } from '@platform/resources/input';
+
+import { languageOf, withQuery } from '../staff/paths.ts';
+
+import { filterParameters, type ListFilter, UNTAGGED } from './filter.ts';
+import type { TaggableSeason } from './load.ts';
+import { RESOURCES_PATH } from './paths.ts';
+import { seasonOption } from './words.ts';
+
+interface Props {
+  filter: ListFilter;
+  seasons: readonly TaggableSeason[];
+  locale: Locale;
+}
+
+const { filter, seasons, locale } = Astro.props;
+const t = translator(locale);
+const language = languageOf(Astro.url);
+const inUse = filterParameters(filter);
+
+/** A filter as drawn: the options after the one that filters nothing, each a value and its words. */
+interface Choice {
+  name: 'season' | 'kind' | 'published';
+  label: string;
+  all: string;
+  options: { value: string; text: string }[];
+}
+const choices: Choice[] = [
+  {
+    name: 'season',
+    label: t('resources.admin.filter.season'),
+    all: t('resources.public.allSeasons'),
+    options: [
+      { value: UNTAGGED, text: t('resources.admin.season.none') },
+      ...seasons.map((season) => ({ value: season.id, text: seasonOption(t, locale, season) })),
+    ],
+  },
+  {
+    name: 'kind',
+    label: t('resources.admin.field.kind'),
+    all: t('resources.public.allKinds'),
+    options: RESOURCE_KINDS.map((kind) => ({
+      value: kind,
+      text: t(`resources.public.kind.${kind}`),
+    })),
+  },
+  {
+    name: 'published',
+    label: t('resources.admin.filter.published'),
+    all: t('resources.admin.filter.either'),
+    options: [
+      { value: 'yes', text: t('resources.admin.state.published') },
+      { value: 'no', text: t('resources.admin.state.unpublished') },
+    ],
+  },
+];
+---
+
+<form
+  method="get"
+  action={RESOURCES_PATH}
+  class="se-card"
+  aria-label={t('resources.admin.filter.name')}
+>
+  {language !== undefined && <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />}
+  <div class="se-grid re-filters">
+    {choices.map((choice) => (
+      <div class="se-field">
+        <label class="se-label" for={`filter-${choice.name}`}>
+          {choice.label}
+        </label>
+        <select id={`filter-${choice.name}`} name={choice.name}>
+          <option value="">{choice.all}</option>
+          {choice.options.map((option) => (
+            <option value={option.value} selected={inUse[choice.name] === option.value}>
+              {option.text}
+            </option>
+          ))}
+        </select>
+      </div>
+    ))}
+  </div>
+  <div class="se-actions">
+    <button type="submit" class="se-button">
+      {t('resources.admin.button.filter')}
+    </button>
+    {Object.keys(inUse).length > 0 && (
+      <a class="se-link" href={withQuery(RESOURCES_PATH, Astro.url)}>
+        {t('resources.admin.filter.clear')}
+      </a>
+    )}
+  </div>
+</form>

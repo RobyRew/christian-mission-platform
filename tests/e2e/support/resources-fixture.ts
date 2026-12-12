@@ -10,6 +10,9 @@
  * megabyte, one over), and the lesson a description with a line break, a blank line and a `{…}` written as
  * typed. Every text and address is invented; the links lead to example.org.
  *
+ * The rows of the resource editor's browser test (acceptance test 32) are at the end of the file, written and
+ * taken away by that spec alone.
+ *
  * The resource tables have no guard that asks for a context (migrations/0017_resources.sql, decision 16),
  * so they are written through the superuser's address, as the seed writes them. A season's insert passes
  * its guard without a context; only a change of a season's row needs one.
@@ -188,7 +191,7 @@ export function linkOf(resource: FixtureResource, locale: Locale): string {
  * A generated PDF of exactly `bytes` bytes: a header the media library recognises, a comment of filler and
  * the end marker. Its text names the size, so that two sizes are two files with two hashes.
  */
-function generatedPdf(bytes: number): Uint8Array {
+export function generatedPdf(bytes: number): Uint8Array {
   const head = `%PDF-1.4\n% Generated for the resources test, ${String(bytes)} bytes\n%`;
   const tail = '\n%%EOF\n';
   const filler = bytes - head.length - tail.length;
@@ -267,77 +270,91 @@ export interface RestoredResources {
   songPdf: { en: string; ro: string };
 }
 
+/** The public PDFs of `resources`, made or found, by their size. Outside a transaction. */
+async function pdfsOf(
+  client: Client,
+  resources: readonly FixtureResource[],
+): Promise<Map<number, { id: string; publicName: string }>> {
+  const assets = new Map<number, { id: string; publicName: string }>();
+  for (const resource of resources) {
+    for (const item of resource.items) {
+      if ('pdfBytes' in item.target && !assets.has(item.target.pdfBytes)) {
+        assets.set(item.target.pdfBytes, await publicPdf(client, item.target.pdfBytes));
+      }
+    }
+  }
+  return assets;
+}
+
+/**
+ * Writes `resources` with their tags and their items again in one transaction, whose deferred rule of
+ * visibility is checked at the commit: the ids of the seasons by slug, the PDFs by size.
+ */
+async function writeResources(
+  client: Client,
+  resources: readonly FixtureResource[],
+  seasonIds: ReadonlyMap<string, string>,
+  assets: ReadonlyMap<number, { id: string }>,
+): Promise<void> {
+  await client.query('begin');
+  try {
+    for (const resource of resources) {
+      await client.query(
+        `insert into resource (id, kind, title, description, position, published_at)
+         values ($1, $2, $3::jsonb, $4::jsonb, $5, case when $6 then now() end)
+         on conflict (id) do update
+           set kind = excluded.kind, title = excluded.title, description = excluded.description,
+               position = excluded.position, published_at = excluded.published_at,
+               version = resource.version + 1, updated_at = now()`,
+        [
+          resource.id,
+          resource.kind,
+          JSON.stringify(resource.title),
+          resource.description === null ? null : JSON.stringify(resource.description),
+          resource.position,
+          resource.published,
+        ],
+      );
+      await client.query('delete from resource_season where resource_id = $1', [resource.id]);
+      for (const slug of resource.seasons) {
+        const season = seasonIds.get(slug);
+        if (season === undefined) throw new Error(`No season ${slug} for ${resource.title.en}`);
+        await client.query('insert into resource_season (resource_id, season_id) values ($1, $2)', [
+          resource.id,
+          season,
+        ]);
+      }
+      await client.query('delete from resource_item where resource_id = $1', [resource.id]);
+      for (const item of resource.items) {
+        const asset = 'pdfBytes' in item.target ? assets.get(item.target.pdfBytes)?.id : undefined;
+        await client.query(
+          'insert into resource_item (resource_id, locale, asset_id, url) values ($1, $2, $3, $4)',
+          [resource.id, item.locale, asset ?? null, 'url' in item.target ? item.target.url : null],
+        );
+      }
+    }
+    await client.query('commit');
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  }
+}
+
 /**
  * Puts the fixture's resources back as described above, and the seeded season featured in
- * `registration_open`: the PDFs are made public first, outside a transaction, then each resource, its tags
- * and its items are written again in one transaction, whose deferred rule of visibility is checked at the
- * commit.
+ * `registration_open`: the PDFs are made public first, outside a transaction, then the resources are
+ * written (`writeResources`).
  */
 export async function restoreResources(): Promise<RestoredResources> {
   await setFeaturedState(HOME_SEASON.state);
   return withClient(homeDatabaseUrls().admin, async (client) => {
-    const assets = new Map<number, { id: string; publicName: string }>();
-    for (const resource of FIXTURE_RESOURCES) {
-      for (const item of resource.items) {
-        if ('pdfBytes' in item.target && !assets.has(item.target.pdfBytes)) {
-          assets.set(item.target.pdfBytes, await publicPdf(client, item.target.pdfBytes));
-        }
-      }
-    }
+    const assets = await pdfsOf(client, FIXTURE_RESOURCES);
     const past = await pastSeason(client);
     const seasonIds = new Map<string, string>([
       [CURRENT_SEASON.slug, HOME_SEASON.id],
       [PAST_SEASON_SLUG, past.id],
     ]);
-
-    await client.query('begin');
-    try {
-      for (const resource of FIXTURE_RESOURCES) {
-        await client.query(
-          `insert into resource (id, kind, title, description, position, published_at)
-           values ($1, $2, $3::jsonb, $4::jsonb, $5, case when $6 then now() end)
-           on conflict (id) do update
-             set kind = excluded.kind, title = excluded.title, description = excluded.description,
-                 position = excluded.position, published_at = excluded.published_at,
-                 version = resource.version + 1, updated_at = now()`,
-          [
-            resource.id,
-            resource.kind,
-            JSON.stringify(resource.title),
-            resource.description === null ? null : JSON.stringify(resource.description),
-            resource.position,
-            resource.published,
-          ],
-        );
-        await client.query('delete from resource_season where resource_id = $1', [resource.id]);
-        for (const slug of resource.seasons) {
-          const season = seasonIds.get(slug);
-          if (season === undefined) throw new Error(`No season ${slug} for ${resource.title.en}`);
-          await client.query(
-            'insert into resource_season (resource_id, season_id) values ($1, $2)',
-            [resource.id, season],
-          );
-        }
-        await client.query('delete from resource_item where resource_id = $1', [resource.id]);
-        for (const item of resource.items) {
-          const asset =
-            'pdfBytes' in item.target ? assets.get(item.target.pdfBytes)?.id : undefined;
-          await client.query(
-            'insert into resource_item (resource_id, locale, asset_id, url) values ($1, $2, $3, $4)',
-            [
-              resource.id,
-              item.locale,
-              asset ?? null,
-              'url' in item.target ? item.target.url : null,
-            ],
-          );
-        }
-      }
-      await client.query('commit');
-    } catch (error) {
-      await client.query('rollback').catch(() => undefined);
-      throw error;
-    }
+    await writeResources(client, FIXTURE_RESOURCES, seasonIds, assets);
 
     const nameOf = (bytes: number): string => {
       const asset = assets.get(bytes);
@@ -375,6 +392,189 @@ export async function withNothingPublished(work: () => Promise<void>): Promise<v
           where id = any($1::uuid[])`,
         [ids],
       );
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The rows of the resource editor's browser test (docs/slices/P1-08.md, acceptance test 32)
+// ---------------------------------------------------------------------------------------------------------
+
+/** A season in draft, whose tag a resource carries with the mark "not shown until announced". */
+const DRAFT_SEASON_ROW = {
+  id: 'e2e08002-0000-4000-8000-000000000001',
+  slug: 'example-draft-season',
+  name: { en: 'Example Winter Gathering', ro: 'Întâlnirea de iarnă exemplu' },
+  timeZone: 'Europe/Bucharest',
+} as const;
+
+/**
+ * A published resource with everything its page draws: long texts, two seasons of which one is a draft, a
+ * PDF, a link with a long address, and a language without an item.
+ */
+export const FULL_RESOURCE: FixtureResource = {
+  id: 'e2e08001-0000-4000-8000-000000000001',
+  kind: 'lesson',
+  title: {
+    en: 'Example lesson: the long walk to the harvest, told in four evenings',
+    ro: 'Lecție exemplu: drumul lung spre recoltă, povestit în patru seri',
+  },
+  description: {
+    en: 'Four short evenings with a story, a question and something to make.\n\nLeaders find the list of what to bring on the last page.',
+    ro: 'Patru seri scurte cu o poveste, o întrebare și ceva de făcut.',
+  },
+  position: 911,
+  published: true,
+  seasons: [CURRENT_SEASON.slug, DRAFT_SEASON_ROW.slug],
+  items: [
+    { locale: 'en', target: { pdfBytes: PDF_BYTES.large } },
+    {
+      locale: 'ro',
+      target: {
+        url: 'https://example.org/resources/lessons/2027/example-lesson-the-long-walk-to-the-harvest-ro',
+      },
+    },
+  ],
+};
+
+/** A resource with a link, whose only season is a draft: a publication of it is refused. */
+export const DRAFT_RESOURCE: FixtureResource = {
+  id: 'e2e08001-0000-4000-8000-000000000002',
+  kind: 'planning',
+  title: { en: 'Example packing list', es: 'Lista de equipaje de ejemplo' },
+  description: null,
+  position: 912,
+  published: false,
+  seasons: [DRAFT_SEASON_ROW.slug],
+  items: [{ locale: 'en', target: { url: 'https://example.org/resources/packing-list' } }],
+};
+
+/** A resource as it is after its creation: no item, no season, no description. */
+export const BARE_RESOURCE: FixtureResource = {
+  id: 'e2e08001-0000-4000-8000-000000000003',
+  kind: 'song',
+  title: { en: 'Example evening song' },
+  description: null,
+  position: 913,
+  published: false,
+  seasons: [],
+  items: [],
+};
+
+const EDITOR_RESOURCES = [FULL_RESOURCE, DRAFT_RESOURCE, BARE_RESOURCE] as const;
+
+/** Writes the draft season and the three resources above. */
+export async function writeEditorResources(): Promise<void> {
+  await withClient(homeDatabaseUrls().admin, async (client) => {
+    const draft = DRAFT_SEASON_ROW;
+    await client.query(
+      `insert into season (id, slug, name, kind, time_zone, featured, state)
+       values ($1, $2, $3::jsonb, 'mission', $4, false, 'draft')
+       on conflict (id) do nothing`,
+      [draft.id, draft.slug, JSON.stringify(draft.name), draft.timeZone],
+    );
+    const seasonIds = new Map<string, string>([
+      [CURRENT_SEASON.slug, HOME_SEASON.id],
+      [draft.slug, draft.id],
+    ]);
+    await writeResources(
+      client,
+      EDITOR_RESOURCES,
+      seasonIds,
+      await pdfsOf(client, EDITOR_RESOURCES),
+    );
+  });
+}
+
+/**
+ * Takes away the rows of `writeEditorResources`. The generated PDFs stay: the fixture above finds them by
+ * their hash.
+ */
+export async function removeEditorResources(): Promise<void> {
+  await removeResources(EDITOR_RESOURCES.map(({ id }) => id));
+  await withClient(homeDatabaseUrls().admin, async (client) => {
+    await client.query('delete from season where id = $1', [DRAFT_SEASON_ROW.id]);
+  });
+}
+
+/** Raises the version of a resource, as a write of another person does. */
+export async function touchResource(id: string): Promise<void> {
+  await withClient(homeDatabaseUrls().admin, async (client) => {
+    await client.query(
+      'update resource set version = version + 1, updated_at = now() where id = $1',
+      [id],
+    );
+  });
+}
+
+/**
+ * Tags a resource with the seeded season, or takes that tag away, without raising the resource's version: a
+ * page drawn while the tag stood then offers a publication that the store refuses.
+ */
+export async function tagWithSeason(id: string, tagged: boolean): Promise<void> {
+  await withClient(homeDatabaseUrls().admin, async (client) => {
+    await client.query(
+      tagged
+        ? 'insert into resource_season (resource_id, season_id) values ($1, $2) on conflict do nothing'
+        : 'delete from resource_season where resource_id = $1 and season_id = $2',
+      [id, HOME_SEASON.id],
+    );
+  });
+}
+
+/** Withdraws and deletes the rows of the resources `ids`, with their tags and their items. */
+export async function removeResources(ids: readonly string[]): Promise<void> {
+  await withClient(homeDatabaseUrls().admin, async (client) => {
+    await client.query('begin');
+    try {
+      await client.query('update resource set published_at = null where id = any($1::uuid[])', [
+        ids,
+      ]);
+      await client.query('delete from resource where id = any($1::uuid[])', [ids]);
+      await client.query('commit');
+    } catch (error) {
+      await client.query('rollback').catch(() => undefined);
+      throw error;
+    }
+  });
+}
+
+/**
+ * Takes every resource out of the tables, runs `work`, and writes the same rows back, whether `work`
+ * passed or not: for the list when there is no resource at all.
+ */
+export async function withNoResources(work: () => Promise<void>): Promise<void> {
+  const { admin } = homeDatabaseUrls();
+  const tables = ['resource', 'resource_season', 'resource_item'] as const;
+  const kept = await withClient(admin, async (client) => {
+    const rows: string[] = [];
+    for (const table of tables) {
+      const found = await client.query<{ rows: string }>(
+        `select coalesce(jsonb_agg(to_jsonb(r)), '[]')::text as rows from ${table} r`,
+      );
+      rows.push(found.rows[0]?.rows ?? '[]');
+    }
+    const ids = await client.query<{ id: string }>('select id from resource');
+    return { rows, ids: ids.rows.map(({ id }) => id) };
+  });
+  await removeResources(kept.ids);
+  try {
+    await work();
+  } finally {
+    await withClient(admin, async (client) => {
+      await client.query('begin');
+      try {
+        for (const [index, table] of tables.entries()) {
+          await client.query(
+            `insert into ${table} select * from jsonb_populate_recordset(null::${table}, $1::jsonb)`,
+            [kept.rows[index]],
+          );
+        }
+        await client.query('commit');
+      } catch (error) {
+        await client.query('rollback').catch(() => undefined);
+        throw error;
+      }
     });
   }
 }

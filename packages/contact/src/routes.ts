@@ -145,6 +145,18 @@ export async function listRoutes(client: Queryable): Promise<Route[]> {
   return rowsOf<RouteRow>(result).map(routeOf);
 }
 
+/**
+ * The roles a route may be addressed to: those `role_permission` gives `inbox.manage` in any way (decision
+ * 4), which is what `saveRoute` checks, by key.
+ */
+export async function routeRoles(client: Queryable): Promise<string[]> {
+  return rowsOf<{ role: string }>(
+    await client.query(
+      `select distinct role from role_permission where permission = 'inbox.manage' order by role`,
+    ),
+  ).map((row) => row.role);
+}
+
 /** `not_allowed` unless the context holds `inbox.manage` plainly (decision 18). */
 async function refuseUnlessKeeper(client: Queryable): Promise<void> {
   const [row] = rowsOf<{ allowed: boolean }>(

@@ -86,7 +86,7 @@ jobs:
   browser:
     name: Browser tests (WebKit, Chromium)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       # The mark the bootstrap writes on the database, which the seed reads (docs/slices/P0-03b.md).
       PLATFORM_DB_ENVIRONMENT: ci

@@ -1,0 +1,125 @@
+---
+/**
+ * How a message is handled (docs/slices/P1-09.md, decision 16, rulings 26 and 27): its status, with one
+ * button for each status it may move to; its assignee, among those it is already open to or nobody; and its
+ * spam mark. Each is a form of its own that carries the message's version, and every button is secondary: the
+ * page's one primary sends the reply. A message marked spam is not reopened, so its status offers no button.
+ */
+import type { Status } from '@platform/contact/inbox';
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
+
+import { ASSIGNEE_ID } from './fields.ts';
+import { NOBODY } from './filter.ts';
+import type { MessagePage } from './load.ts';
+import type { Faults } from '../staff/form.ts';
+import { faultText } from '../staff/words.ts';
+
+interface Props {
+  page: MessagePage;
+  /** The address the forms post to. */
+  action: string;
+  faults: Faults;
+  /** The assignee of a refused post. */
+  posted: string | undefined;
+  locale: Locale;
+}
+
+const { page, action, faults, posted, locale } = Astro.props;
+const { message, assignable } = page;
+const t = translator(locale);
+const expected = String(message.version);
+
+/** The moves decision 16 allows, each with the words of its button. */
+const MOVES: Readonly<Record<Status, readonly { to: Status; words: MessageKey }[]>> = {
+  new: [
+    { to: 'open', words: 'inbox.button.open' },
+    { to: 'closed', words: 'inbox.button.close' },
+  ],
+  open: [{ to: 'closed', words: 'inbox.button.close' }],
+  closed: [{ to: 'open', words: 'inbox.button.reopen' }],
+};
+
+// The person posted, or the assignee; whoever can no longer read the message is offered no more, and the
+// choice then starts at nobody.
+const wanted = posted ?? message.assignee ?? NOBODY;
+const chosen = assignable.some((each) => each.person === wanted) ? wanted : NOBODY;
+const fault = faults.get('assignee');
+const described = [`${ASSIGNEE_ID}-hint`, fault === undefined ? undefined : `${ASSIGNEE_ID}-fault`]
+  .filter((part) => part !== undefined)
+  .join(' ');
+---
+
+<section class="se-card" aria-labelledby="handle">
+  <h2 id="handle">{t('inbox.handle.title')}</h2>
+  <div class="se-part">
+    <h3 id="handle-status">{t('inbox.handle.status')}</h3>
+    {message.spam ? (
+      <p>{t('inbox.handle.spamFirst')}</p>
+    ) : (
+      <form method="post" action={action} class="se-inline" aria-labelledby="handle-status">
+        <input type="hidden" name="action" value="status" />
+        <input type="hidden" name="expected" value={expected} />
+        {MOVES[message.status].map((move) => (
+          <button type="submit" name="status" value={move.to} class="se-button">
+            {t(move.words)}
+          </button>
+        ))}
+      </form>
+    )}
+  </div>
+  <div class="se-part">
+    <form method="post" action={action} class="se-form">
+      <input type="hidden" name="action" value="assign" />
+      <input type="hidden" name="expected" value={expected} />
+      <div class="se-field">
+        <label class="se-label" for={ASSIGNEE_ID}>
+          {t('inbox.handle.assignee')}
+        </label>
+        <select
+          id={ASSIGNEE_ID}
+          name="assignee"
+          aria-describedby={described}
+          aria-invalid={fault === undefined ? undefined : 'true'}
+        >
+          <option value={NOBODY} selected={chosen === NOBODY}>
+            {t('inbox.person.nobody')}
+          </option>
+          {assignable.map((each) => (
+            <option value={each.person} selected={chosen === each.person}>
+              {each.name}
+            </option>
+          ))}
+        </select>
+        <p id={`${ASSIGNEE_ID}-hint`} class="se-hint">
+          {t('inbox.handle.assigneeHint')}
+        </p>
+        {fault !== undefined && (
+          <p id={`${ASSIGNEE_ID}-fault`} class="se-fault">
+            {faultText(t, 'inbox', fault)}
+          </p>
+        )}
+      </div>
+      <div class="se-actions">
+        <button type="submit" class="se-button">
+          {t('inbox.button.assign')}
+        </button>
+      </div>
+    </form>
+  </div>
+  <div class="se-part">
+    <h3 id="handle-spam">{t('inbox.handle.spam')}</h3>
+    <form method="post" action={action} class="se-form" aria-labelledby="handle-spam">
+      <input type="hidden" name="action" value="spam" />
+      <input type="hidden" name="expected" value={expected} />
+      <input type="hidden" name="spam" value={message.spam ? 'no' : 'yes'} />
+      <p class="se-hint">
+        {message.spam ? t('inbox.handle.notSpamHint') : t('inbox.handle.spamHint')}
+      </p>
+      <div class="se-actions">
+        <button type="submit" class="se-button">
+          {message.spam ? t('inbox.button.notSpam') : t('inbox.button.spam')}
+        </button>
+      </div>
+    </form>
+  </div>
+</section>

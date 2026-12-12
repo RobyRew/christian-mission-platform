@@ -1,0 +1,85 @@
+---
+/**
+ * A new resource (docs/slices/P1-08.md, part 2, rulings 19 and 21), behind `content.manage` for the
+ * organisation: its kind, its title and its description. `POST` checks the fields with the store's schema,
+ * creates the resource unpublished and last in its kind (`createResource`), and sends the browser to its
+ * page with `?done=create`; a post the schema or the store refuses draws the form again with each field's
+ * fault and the values posted. No script.
+ */
+import { createResource } from '@platform/resources/store';
+
+import { PERMISSION } from '../../../components/resource-editor/change.ts';
+import { inputFaults, inputOf } from '../../../components/resource-editor/form.ts';
+import { resourcePath, RESOURCES_PATH } from '../../../components/resource-editor/paths.ts';
+import RefusalLine from '../../../components/resource-editor/RefusalLine.astro';
+import {
+  faultsOfRefusal,
+  type Refusal,
+  refusalOf,
+} from '../../../components/resource-editor/refusal.ts';
+import TextFields from '../../../components/resource-editor/TextFields.astro';
+import { textFieldId } from '../../../components/resource-editor/words.ts';
+import Failed from '../../../components/staff/Failed.astro';
+import { FieldFaults, postedValues, type Values } from '../../../components/staff/form.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import App from '../../../layouts/App.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
+import '../../../components/resource-editor/editor.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+
+let refusal: Refusal | undefined;
+let values: Values = {};
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request);
+    const input = inputOf(form);
+    const faults = inputFaults(input);
+    if (faults.size > 0) throw new FieldFaults(faults);
+    const { pool } = Astro.locals.services();
+    const resource = await asStaff(pool, actor, PERMISSION, (client) =>
+      createResource(client, input),
+    );
+    Astro.locals.seeOther = withQuery(resourcePath(resource.id), Astro.url, { done: 'create' });
+  } catch (error) {
+    refusal = refusalOf(error, { requestId: Astro.locals.requestId, page: 'resource.new' });
+    Astro.response.status = refusal.status;
+    if (refusal.kind === 'invalid' && form !== undefined) values = postedValues(form);
+  }
+}
+---
+
+{Astro.locals.seeOther === undefined && (
+  <App title={t('resources.admin.new.title')} locale={locale} handle={session.handle}>
+    {refusal?.kind === 'failed' ? (
+      <Failed locale={locale} />
+    ) : (
+      <div class="se-page">
+        <ul class="se-links">
+          <li>
+            <a href={withQuery(RESOURCES_PATH, Astro.url)}>{t('resources.admin.page.back')}</a>
+          </li>
+        </ul>
+        <h1>{t('resources.admin.new.title')}</h1>
+        <p class="se-lead">{t('resources.admin.new.intro')}</p>
+        <RefusalLine refusal={refusal} locale={locale} fieldId={textFieldId} />
+        <form
+          method="post"
+          action={withQuery(Astro.url.pathname, Astro.url)}
+          class="se-form se-card"
+        >
+          <TextFields values={values} faults={faultsOfRefusal(refusal)} locale={locale} />
+          <div class="se-actions">
+            <button type="submit" class="se-button rw-btn--primary">
+              {t('resources.admin.button.create')}
+            </button>
+          </div>
+        </form>
+      </div>
+    )}
+  </App>
+)}

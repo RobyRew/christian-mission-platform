@@ -26,8 +26,10 @@ import {
   applicationEvent,
   auditEvent,
   consent,
-  contentLoad,
+  contactMessage,
+  contactReply,
   contactRoute,
+  contentLoad,
   countryRegion,
   dataAccessEvent,
   dependent,
@@ -35,6 +37,7 @@ import {
   emailOutbox,
   formDefinition,
   guardianConsentRequest,
+  locationProposal,
   notificationPref,
   page,
   pageRevision,
@@ -77,6 +80,9 @@ export type SeedTable =
   | 'resource_item'
   | 'contact_route'
   | 'redirect'
+  | 'contact_message'
+  | 'location_proposal'
+  | 'contact_reply'
   | 'form_definition'
   | 'application'
   | 'consent'
@@ -180,6 +186,10 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     contact_route: data.contactRoutes.map((row) => row.key),
     // A redirect has no id: it is named by its old address.
     redirect: data.redirects.map((row) => row.source),
+    contact_message: data.contactMessages.map((row) => row.id),
+    // Rows of a message: named by the message they belong to.
+    location_proposal: data.locationProposals.map((row) => row.messageId),
+    contact_reply: [...new Set(data.contactReplies.map((row) => row.messageId))],
     form_definition: data.formDefinitions.map((row) => row.id),
     application: data.applications.map((row) => row.id),
     consent: data.consents.map((row) => row.id),
@@ -310,6 +320,12 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         and(notInArray(contactRoute.key, ids.contact_route), eq(contactRoute.builtIn, false)),
       ] as const,
       ['redirect', redirect, notInArray(redirect.source, ids.redirect)] as const,
+      // A message holds what a visitor wrote: one the seed did not write says the site has been used.
+      [
+        'contact_message',
+        contactMessage,
+        notInArray(contactMessage.id, ids.contact_message),
+      ] as const,
       // The seed loads nothing through the content tool: any row of its ledger is someone else's load.
       ['content_load', contentLoad, isNotNull(contentLoad.item)] as const,
     ];
@@ -371,6 +387,9 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       resource_item: 0,
       contact_route: 0,
       redirect: 0,
+      contact_message: 0,
+      location_proposal: 0,
+      contact_reply: 0,
       form_definition: 0,
       application: 0,
       consent: 0,
@@ -525,6 +544,32 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: redirect.source })
         .returning({ id: redirect.source });
       inserted.redirect = written.length;
+    }
+    // A message names its route, and a person or none; a proposal and a reply name their message. The
+    // insert function of the public site is not used: it writes new messages only.
+    if (data.contactMessages.length > 0) {
+      const written = await db
+        .insert(contactMessage)
+        .values([...data.contactMessages])
+        .onConflictDoNothing({ target: contactMessage.id })
+        .returning({ id: contactMessage.id });
+      inserted.contact_message = written.length;
+    }
+    if (data.locationProposals.length > 0) {
+      const written = await db
+        .insert(locationProposal)
+        .values([...data.locationProposals])
+        .onConflictDoNothing({ target: locationProposal.messageId })
+        .returning({ id: locationProposal.messageId });
+      inserted.location_proposal = written.length;
+    }
+    if (data.contactReplies.length > 0) {
+      const written = await db
+        .insert(contactReply)
+        .values([...data.contactReplies])
+        .onConflictDoNothing({ target: contactReply.id })
+        .returning({ id: contactReply.id });
+      inserted.contact_reply = written.length;
     }
     // A version of the questions goes in as published, as a publication leaves it; nothing changes it
     // afterwards (0006_form_definition.sql).

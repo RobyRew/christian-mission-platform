@@ -712,6 +712,41 @@ describe('the store`s refusals (39, 40)', () => {
     expect(await rowOf(database, published.id)).toEqual(before);
   });
 
+  test('part 2, ruling 33: the three calls refuse a draft saved since it was read, and take it as read', async () => {
+    const season = await seedSeason(database);
+    const draft = await asApp(database, (client) =>
+      openDraft(client, { seasonId: season, kind: 'application', personId: person }),
+    );
+    const read = draft.updatedAt;
+    const saved = await asApp(database, (client) =>
+      saveDraft(client, { id: draft.id, definition: definitionOf(shortText(1)), expected: read }),
+    );
+    expect(saved.updatedAt.getTime()).toBeGreaterThan(read.getTime());
+
+    const calls: ((client: Parameters<typeof saveDraft>[0]) => Promise<unknown>)[] = [
+      (client: Parameters<typeof saveDraft>[0]) =>
+        saveDraft(client, { id: draft.id, definition: definitionOf(), expected: read }),
+      (client: Parameters<typeof saveDraft>[0]) => discardDraft(client, draft.id, read),
+      (client: Parameters<typeof saveDraft>[0]) =>
+        publishDraft(client, { id: draft.id, personId: person, expected: read }),
+    ];
+    for (const call of calls) {
+      expectFormError(await rejectionOf(asApp(database, call)), 'stale');
+    }
+    const kept = await asApp(database, (client) => getDefinition(client, draft.id));
+    expect(kept).toEqual(saved);
+
+    const published = await asApp(database, (client) =>
+      publishDraft(client, { id: draft.id, personId: person, expected: saved.updatedAt }),
+    );
+    expect(published.status).toBe('published');
+    // A published row says so before it says that it changed.
+    expectFormError(
+      await rejectionOf(asApp(database, (client) => discardDraft(client, draft.id, read))),
+      'not-a-draft',
+    );
+  });
+
   test('39: the three calls on an unknown id give not-found', async () => {
     const id = randomUUID();
     const calls: ((client: Parameters<typeof saveDraft>[0]) => Promise<unknown>)[] = [

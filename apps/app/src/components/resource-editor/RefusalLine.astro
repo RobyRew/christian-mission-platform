@@ -1,0 +1,55 @@
+---
+/**
+ * The line of a refused action, drawn above the page drawn again (docs/slices/P1-08.md, ruling 21): one
+ * sentence for each kind of refusal, saying what to do where something can be done, and for `invalid` a
+ * list of the faults, each naming its field and leading to the field's control. The status is set by the
+ * page itself.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { faultText } from '../staff/words.ts';
+
+import { faultsOfRefusal, type Refusal } from './refusal.ts';
+import { fieldName } from './words.ts';
+
+interface Props {
+  refusal: Refusal | undefined;
+  locale: Locale;
+  /** The id of the control of a field at fault, by the field's name; `undefined` draws no link. */
+  fieldId?: ((name: string) => string | undefined) | undefined;
+}
+
+const { refusal, locale, fieldId } = Astro.props;
+const t = translator(locale);
+const sentence =
+  refusal === undefined
+    ? undefined
+    : {
+        invalid: t('resources.admin.refused.invalid'),
+        stale: t('resources.admin.refused.stale'),
+        not_ready: t('resources.admin.refused.not_ready'),
+        not_visible: t('resources.admin.refused.not_visible'),
+        published: t('resources.admin.refused.published'),
+        not_found: t('resources.admin.refused.not_found'),
+        not_allowed: t('resources.admin.refused.not_allowed'),
+        form: t('resources.admin.refused.form'),
+        failed: undefined,
+      }[refusal.kind];
+const lines = [...faultsOfRefusal(refusal)].map(([name, code]) => ({
+  id: fieldId?.(name),
+  text: `${fieldName(t, name)}: ${faultText(t, 'resources.admin', code)}`,
+}));
+---
+
+{sentence !== undefined && (
+  <div class="se-alert" role="alert">
+    <p>{sentence}</p>
+    {lines.length > 0 && (
+      <ul>
+        {lines.map((line) => (
+          <li>{line.id === undefined ? line.text : <a href={`#${line.id}`}>{line.text}</a>}</li>
+        ))}
+      </ul>
+    )}
+  </div>
+)}

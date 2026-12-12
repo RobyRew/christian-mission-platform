@@ -6,29 +6,21 @@
  */
 import type { Scope } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
-import { sendTemplate, type TemplateSettings } from '@platform/email/templates/render';
+import { sendTemplate } from '@platform/email/templates/render';
 import { isLocale, type Locale, translator } from '@platform/i18n';
 import { getSeason, listRegions } from '@platform/season/store';
 
+import { templateSettings } from '../../mail.ts';
 import type { AppSettings } from '../../settings.ts';
-import { textIn } from '../season-editor/words.ts';
 
 import { roleName } from './words.ts';
+import { textIn } from '../staff/words.ts';
 
 /** The page the button of `role.waiting` leads to. */
 export const SECOND_FACTOR_PATH = '/account/second-factor';
 
 function rowsOf<R>(result: unknown): R[] {
   return (result as { rows: R[] }).rows;
-}
-
-/** The settings of the templates, from the settings of `app`. */
-export function templateSettings(settings: AppSettings): TemplateSettings {
-  return {
-    orgName: settings.organisation,
-    allowedOrigins: [settings.origin, settings.webOrigin],
-    appOrigin: settings.origin,
-  };
 }
 
 /** The name of a place in `locale`, as the email names it: the organisation's name, a season's, a region's. */

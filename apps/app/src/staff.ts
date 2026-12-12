@@ -5,11 +5,12 @@
  * path a page leaves in `locals.seeOther` (docs/slices/P1-12.md, decision 14).
  *
  * A page never builds a database context itself: `asStaff` makes it from the actor with `plainContext`,
- * so a page acts where the actor holds the permission plainly and nowhere else.
+ * so a page acts where the actor holds the permission plainly and nowhere else. A route whose guard names a
+ * condition it holds itself acts through `asStaffHolding`, which takes the same conditions.
  */
 import type { AstroGlobal } from 'astro';
-import { type Actor, plainContext } from '@platform/core/access/authorize';
-import type { PermissionKey } from '@platform/core/access/catalogue';
+import { type Actor, contextsFor, plainContext } from '@platform/core/access/authorize';
+import type { Condition, PermissionKey } from '@platform/core/access/catalogue';
 import { type Context, withContext } from '@platform/db/context';
 import { LANGUAGE_COOKIE, type Locale, resolveLocale, translator } from '@platform/i18n';
 import type pg from 'pg';
@@ -69,6 +70,36 @@ export async function asStaff<T>(
   work: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
   return withContext<T, pg.PoolClient>(pool, staffContext(actor, permission), work);
+}
+
+/**
+ * Runs `work` in one transaction acting for `actor` with `permission` held for the whole organisation,
+ * plainly or under the conditions `holds` names (the ones the route's guard holds itself), and commits;
+ * whatever `work` throws rolls it back and is thrown on.
+ *
+ * The plain way is taken when the actor has one, since it opens all that a limited one does
+ * (docs/slices/P1-09.md, decision 5). A way that reaches a season, a region or a team only is passed over: it
+ * would come first for someone who also holds the permission for the organisation under a condition, and
+ * open nothing of the organisation's. With no such way the context opens nothing.
+ */
+export async function asStaffHolding<T>(
+  pool: pg.Pool,
+  actor: Actor,
+  permission: PermissionKey,
+  holds: readonly Condition[],
+  work: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  const held: readonly string[] = holds;
+  const context = contextsFor(actor, permission).find(
+    (candidate) =>
+      candidate.permissions.includes(permission) &&
+      candidate.conditions.every((condition) => held.includes(condition)),
+  );
+  return withContext<T, pg.PoolClient>(
+    pool,
+    { actor: context ?? plainContext({ ...actor, assignments: [] }, permission) },
+    work,
+  );
 }
 
 /** A body a staff page does not read: its status says why. */

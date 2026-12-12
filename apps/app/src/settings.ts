@@ -9,6 +9,7 @@ import { isOrigin } from '@platform/core/origin';
 import { type Environment, readSettings, SettingsError } from '@platform/core/settings';
 import { addressProblem } from '@platform/db/address';
 import type { MasterKey } from '@platform/db/c3/core';
+import { isMailAddress } from '@platform/email/message';
 import { z } from 'zod';
 
 /** An origin, written without the slash a setting may end it with. */
@@ -104,6 +105,9 @@ const schema = z.object({
     .min(1)
     .max(80)
     .regex(/^[^\p{Cc}]+$/u),
+  // The address a person's answer to an email goes to (P-192), in the form the outbox takes, as
+  // `readTemplateSettings` of packages/email reads it.
+  MAIL_REPLY_TO: z.string().refine(isMailAddress).optional(),
 });
 
 /** The settings of the master key of the sensitive kinds (docs/slices/P1-12.md, decision 17). */
@@ -165,6 +169,8 @@ export interface AppSettings {
   allowedSubs: ReadonlySet<string> | undefined;
   /** The organisation's name (`ORG_NAME`), the frame's mark and footer line. */
   organisation: string;
+  /** The address a person's answer to an email goes to (`MAIL_REPLY_TO`); `undefined` without the setting. */
+  replyTo: string | undefined;
   /**
    * The master key the ring of data keys is opened with (`src/keys.ts`); `undefined` when the deployment
    * sets none, and then no page reads or writes a sensitive value.
@@ -210,6 +216,7 @@ export function loadSettings(env: Environment): AppSettings {
     trustedProxies: trusted ?? new Set<string>(),
     allowedSubs: allowed ?? undefined,
     organisation: settings.ORG_NAME,
+    replyTo: settings.MAIL_REPLY_TO,
     masterKey,
     idp: {
       endpoint: settings.IDP_ENDPOINT,

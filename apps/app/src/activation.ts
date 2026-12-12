@@ -38,12 +38,12 @@ import { sendTemplate } from '@platform/email/templates/render';
 import { isLocale, type Locale, translator } from '@platform/i18n';
 import type pg from 'pg';
 
-import { templateSettings } from './components/roles/notice.ts';
+import { templateSettings } from './mail.ts';
 import { roleName } from './components/roles/words.ts';
-import { textIn } from './components/season-editor/words.ts';
 import { failureFields } from './database.ts';
 import type { FactorReader } from './factors.ts';
 import type { AppSettings } from './settings.ts';
+import { textIn } from './components/staff/words.ts';
 
 /** A name in the languages of the platform, as `season.name` and `region.name` hold it. */
 export interface ScopeName {

@@ -24,7 +24,10 @@ import {
   SEED_APPLICATIONS,
   SEED_ASSIGNMENTS,
   SEED_CONSENTS,
+  SEED_CONTACT_MESSAGES,
+  SEED_CONTACT_REPLIES,
   SEED_CONTACT_ROUTES,
+  SEED_LOCATION_PROPOSALS,
   SEED_REDIRECTS,
   SEED_CONTACTS,
   SEED_DATA,
@@ -96,6 +99,8 @@ const allIds = (data: SeedData): string[] => [
   ...data.consents.map((row) => row.id),
   ...data.applicationEvents.map((row) => row.id),
   ...data.emails.map((row) => row.id),
+  ...data.contactMessages.flatMap((row) => [row.id, row.submissionId]),
+  ...data.contactReplies.map((row) => row.id),
 ];
 
 describe('the ids of the seed', () => {
@@ -103,8 +108,9 @@ describe('the ids of the seed', () => {
     const ids = allIds(SEED_DATA);
 
     // The rows of P1-12 (decision 31): two applicant roles, the questions, two applications, four
-    // consents, three events and one message.
-    expect(ids).toHaveLength(8 + 2 + 4 + 8 + 8 + 5 + 2 + 1 + 2 + 4 + 3 + 1);
+    // consents and three events; two emails; those of P1-09 (decision 20): four messages, each with the
+    // id of its submission, and a reply.
+    expect(ids).toHaveLength(8 + 2 + 4 + 8 + 8 + 5 + 2 + 1 + 2 + 4 + 3 + 2 + 4 * 2 + 1);
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
   });
@@ -128,6 +134,9 @@ describe('the ids of the seed', () => {
       resource_item: [...new Set(SEED_RESOURCE_ITEMS.map((row) => row.resourceId))],
       contact_route: ['director'],
       redirect: SEED_REDIRECTS.map((row) => row.source),
+      contact_message: SEED_CONTACT_MESSAGES.map((row) => row.id),
+      location_proposal: SEED_LOCATION_PROPOSALS.map((row) => row.messageId),
+      contact_reply: SEED_CONTACT_REPLIES.map((row) => row.messageId),
       form_definition: SEED_FORM_DEFINITIONS.map((row) => row.id),
       application: SEED_APPLICATIONS.map((row) => row.id),
       consent: SEED_CONSENTS.map((row) => row.id),
@@ -170,6 +179,9 @@ describe('the ids of the seed', () => {
       resourceItems: [{ ...first(SEED_RESOURCE_ITEMS) }],
       contactRoutes: [],
       redirects: [],
+      contactMessages: [],
+      locationProposals: [],
+      contactReplies: [],
       applicantRoles: [{ ...first(SEED_APPLICANT_ROLES) }],
       formDefinitions: [],
       applications: [],
@@ -196,6 +208,9 @@ describe('the ids of the seed', () => {
       resource_item: [first(SEED_RESOURCE_ITEMS).resourceId],
       contact_route: [],
       redirect: [],
+      contact_message: [],
+      location_proposal: [],
+      contact_reply: [],
       form_definition: [],
       application: [],
       consent: [],
@@ -717,8 +732,9 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
     const sent = byStatus('submitted');
     const contact = first(SEED_CONTACTS.filter((row) => row.personId === sent.personId));
 
-    expect(SEED_EMAILS).toHaveLength(1);
-    const [email] = SEED_EMAILS;
+    const ofApplicants = SEED_EMAILS.filter((row) => row.kind.startsWith('application.'));
+    expect(ofApplicants).toHaveLength(1);
+    const [email] = ofApplicants;
     expect(email).toMatchObject({
       kind: 'application.received',
       state: 'sent',
@@ -759,11 +775,14 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'applications',
       'assignments',
       'consents',
+      'contactMessages',
+      'contactReplies',
       'contactRoutes',
       'contacts',
       'countryRegions',
       'emails',
       'formDefinitions',
+      'locationProposals',
       'notificationPrefs',
       'pageRevisions',
       'pages',
@@ -778,5 +797,57 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'seasonStateTexts',
       'seasons',
     ]);
+  });
+});
+
+describe('the messages of the seed (docs/slices/P1-09.md, decision 20)', () => {
+  const routeOf = (key: string) =>
+    ({ general: 'coordinator', location: 'coordinator' })[key] ??
+    SEED_CONTACT_ROUTES.find((row) => row.key === key)?.addressedRole;
+
+  test('are one new, one open with a reply, one marked spam and one proposal', () => {
+    const states = SEED_CONTACT_MESSAGES.map((row) => [
+      row.kind,
+      row.status,
+      row.spamAt instanceof Date,
+    ]);
+    expect(states).toEqual([
+      ['message', 'new', false],
+      ['message', 'open', false],
+      ['message', 'closed', true],
+      ['location', 'new', false],
+    ]);
+    expect(SEED_LOCATION_PROPOSALS.map((row) => row.messageId)).toEqual(
+      SEED_CONTACT_MESSAGES.filter((row) => row.kind === 'location').map((row) => row.id),
+    );
+  });
+
+  test('carry the addressee of their route and invented senders', () => {
+    for (const message of SEED_CONTACT_MESSAGES) {
+      expect(message.addressedRole).toBe(routeOf(message.route));
+      expect(message.addressedPerson).toBeUndefined();
+      expect(message.name).toMatch(/ Example$/);
+      expect(message.email).toMatch(/@example\.org$/);
+      expect(message.body === undefined).toBe(message.kind === 'location');
+    }
+  });
+
+  test('name a reply, its author and the delivered email that carried it, without its text', () => {
+    const [reply, ...others] = SEED_CONTACT_REPLIES;
+    if (reply === undefined) throw new Error('The seed holds no reply.');
+    expect(others).toEqual([]);
+    const message = SEED_CONTACT_MESSAGES.find((row) => row.id === reply.messageId);
+    const email = SEED_EMAILS.find((row) => row.id === reply.outboxId);
+    expect(message).toMatchObject({ status: 'open', assignee: reply.author });
+    expect(email).toMatchObject({
+      kind: 'contact.reply',
+      state: 'sent',
+      recipient: message?.email,
+      locale: message?.locale,
+      queuedByPerson: reply.author,
+    });
+    for (const content of ['subject', 'bodyText', 'bodyHtml']) {
+      expect(email).not.toHaveProperty(content);
+    }
   });
 });

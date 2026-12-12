@@ -1,0 +1,65 @@
+---
+/**
+ * The line of a refused action of the inbox, above the page drawn again (docs/slices/P1-09.md, rulings 27
+ * and 28): one sentence, and for fields at fault a list that leads to each. The page sets the status. A
+ * failure is drawn here only for a reply, whose text the page keeps; any other is the frame's sentence
+ * (../staff/Failed.astro).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { faultText } from '../staff/words.ts';
+
+import type { Refusal } from './refusal.ts';
+import { conflictText } from './words.ts';
+
+interface Props {
+  refusal: Refusal | undefined;
+  /**
+   * That the failed reply may have been stored (ruling 38): the message is newer than the one it answered.
+   * The line then sends the reader to the thread rather than to the button.
+   */
+  unsure?: boolean;
+  locale: Locale;
+  /** The id of the control of a field at fault, by the field's name, when the page draws it. */
+  fieldId: (name: string) => string | undefined;
+  /** The label of a field, by its name. */
+  fieldLabel: (name: string) => string;
+}
+
+const { refusal, unsure = false, locale, fieldId, fieldLabel } = Astro.props;
+const t = translator(locale);
+
+function sentenceOf(refused: Refusal): string {
+  switch (refused.kind) {
+    case 'invalid':
+      return t('inbox.refused.invalid');
+    case 'conflict':
+      return conflictText(t, refused.reason);
+    case 'not_found':
+      return t('inbox.refused.routeNotFound');
+    case 'not_allowed':
+      return t('inbox.refused.notAllowed');
+    case 'form':
+      return t('inbox.refused.form');
+    case 'failed':
+      return t(unsure ? 'inbox.refused.unsure' : 'inbox.refused.unsent');
+  }
+}
+
+const faults = refusal?.kind === 'invalid' ? [...refusal.faults] : [];
+---
+
+{refusal !== undefined && (
+  <div class="se-alert" role="alert">
+    <p>{sentenceOf(refusal)}</p>
+    {faults.length > 0 && (
+      <ul>
+        {faults.map(([name, code]) => {
+          const id = fieldId(name);
+          const text = `${fieldLabel(name)}: ${faultText(t, 'inbox', code)}`;
+          return <li>{id === undefined ? text : <a href={`#${id}`}>{text}</a>}</li>;
+        })}
+      </ul>
+    )}
+  </div>
+)}

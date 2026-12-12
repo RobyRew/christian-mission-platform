@@ -394,6 +394,44 @@ describe('a message addressed to a role alerts only those who hold that role now
     });
   }, LONG_TIMEOUT);
 
+  test('a Treasurer who coordinates one season is not alerted to a message to the role coordinator', async () => {
+    // docs/slices/P1-09.md, ruling 35: such a person cannot open that message.
+    const person = '5eed0014-0000-4000-8000-000000000505';
+    await withClient(db().urls.admin, async (client) => {
+      await client.query(
+        `insert into person (id, given_name, family_name, source) values ($1, 'Holder ofBoth', 'Example', 'staff')`,
+        [person],
+      );
+      await client.query(
+        `insert into person_contact (person_id, email, verified_at) values ($1, 'both@example.org', now())`,
+        [person],
+      );
+      await client.query(
+        `insert into role_assignment (person_id, role, scope_type, season_id) values
+           ($1, 'coordinator', 'season', $2), ($1, 'treasurer', 'org', null)`,
+        [person, season],
+      );
+    });
+    try {
+      const ofCoordinators = await underAlert((client) =>
+        inboxReaders(client, { role: 'coordinator' }),
+      );
+      expect(persons(ofCoordinators)).not.toContain(person);
+      expect(persons(ofCoordinators)).toContain(ADDED.orgCoordinator);
+      const ofTreasurers = await underAlert((client) =>
+        inboxReaders(client, { role: 'treasurer' }),
+      );
+      expect(persons(ofTreasurers)).toContain(person);
+    } finally {
+      await withClient(db().urls.admin, (client) =>
+        client.query(
+          `update role_assignment set revoked_at = now() - interval '1 minute' where person_id = $1`,
+          [person],
+        ),
+      );
+    }
+  });
+
   test('a revoked, an inactive, a later and an ended assignment of the role count for nothing', async () => {
     const readers = await underAlert((client) => inboxReaders(client, { role: 'treasurer' }));
     expect(persons(readers)).toEqual([ADDED.treasurer]);

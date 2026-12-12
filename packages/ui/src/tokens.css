@@ -188,6 +188,57 @@
 }
 
 /*
+ * Boxes and radio buttons. The design system draws neither, and the browser's own outline of one is fainter
+ * than 3:1 on the panel (WCAG 1.4.11). Each is drawn here, for every form of the platform
+ * (docs/slices/P1-12.md, ruling 35): a border of the control line on the panel; once chosen, filled with ink
+ * around a mark of the panel drawn by an inset shadow (a square in a box, a dot in a radio button), so that
+ * the state does not rest on colour alone. The rules weigh nothing
+ * (`:where`), so a sheet of a page can change one; a utility class cannot, as its layer comes first.
+ */
+:where(input[type='checkbox'], input[type='radio']) {
+  flex: none;
+  box-sizing: border-box;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  border: 0.125rem solid var(--mp-control-line);
+  background: var(--panel);
+  appearance: none;
+  cursor: pointer;
+  transition:
+    background-color var(--rw-dur-1) var(--rw-ease),
+    border-color var(--rw-dur-1) var(--rw-ease);
+}
+
+:where(input[type='checkbox']) {
+  border-radius: 0.3125rem;
+}
+
+:where(input[type='radio']) {
+  border-radius: 50%;
+}
+
+:where(input[type='checkbox'], input[type='radio']):where([aria-invalid='true']) {
+  border-color: var(--rw-danger);
+}
+
+:where(input[type='checkbox'], input[type='radio']):where(:checked) {
+  border-color: var(--ink);
+  background: var(--ink);
+  box-shadow: inset 0 0 0 0.25rem var(--panel);
+}
+
+/* Under forced colours the system draws the control itself, in its own colours. */
+@media (forced-colors: active) {
+  :where(input[type='checkbox'], input[type='radio']) {
+    border: revert;
+    background: revert;
+    box-shadow: none;
+    appearance: auto;
+  }
+}
+
+/*
  * A field at fault that holds focus. The design system's rule for an invalid value follows its rule for focus
  * at the same weight, so the danger border and halo replaced the focus ring: the focused field looked like
  * every other field at fault. Here focus draws the ring it draws on any field, in ink; the fault stays in the

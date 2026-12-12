@@ -1,0 +1,39 @@
+---
+/**
+ * The replies sent from the panel, the oldest first, each with its author and its time (docs/slices/
+ * P1-09.md, ruling 26). An author who no longer holds the inbox is drawn as a former member of staff.
+ */
+import type { Reply } from '@platform/contact/inbox';
+import { type Locale, translator } from '@platform/i18n';
+
+import { type Names, personText } from './words.ts';
+import { utcText } from '../staff/words.ts';
+
+interface Props {
+  replies: readonly Reply[];
+  names: Names;
+  /** The language the replies went out in: the visitor's. */
+  language: Locale;
+  locale: Locale;
+}
+
+const { replies, names, language, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<section class="se-card" aria-labelledby="thread">
+  <h2 id="thread">{t('inbox.thread.title')}</h2>
+  {replies.length === 0 ? (
+    <p>{t('inbox.thread.empty')}</p>
+  ) : (
+    <ol class="in-thread">
+      {replies.map((reply) => (
+        <li class="se-part">
+          <h3>{personText(t, names, reply.author)}</h3>
+          <p class="se-hint">{utcText(locale, reply.createdAt)}</p>
+          <p class="in-text" lang={language} set:text={reply.body} />
+        </li>
+      ))}
+    </ol>
+  )}
+</section>

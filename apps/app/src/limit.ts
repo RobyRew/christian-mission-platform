@@ -1,7 +1,8 @@
 /**
  * The limit of the sign-in per client address (docs/slices/P0-02c.md, part 2, decision 26): one bucket in
- * the process for `/auth/sign-in` and `/auth/callback`, 20 tokens at once and 20 more an hour, at most
- * 10,000 addresses held. Each sign-in writes a row of `app_session` that only its expiry removes, so the
+ * the process for `/auth/sign-in`, `/auth/callback` and, with the second factor, `/auth/step-up`
+ * (docs/slices/P1-02.md, part 2, ruling 25), 20 tokens at once and 20 more an hour, at most 10,000 addresses
+ * held. Each sign-in writes a row of `app_session` that only its expiry removes, so the
  * number of rows one address can write is bounded here. It is counted in memory only and empties at a
  * restart.
  *

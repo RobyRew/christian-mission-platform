@@ -212,24 +212,39 @@ export async function openDraft(
   return only(inserted.rows);
 }
 
-/** The row of an id, locked for the rest of the transaction; `not-found` or `not-a-draft` otherwise. */
-async function lockedDraft(client: Queryable, id: string): Promise<void> {
+/**
+ * The row of an id, locked for the rest of the transaction; `not-found` or `not-a-draft` otherwise.
+ *
+ * `expected` is the draft's `updatedAt` as the caller read it (part 2, ruling 33): a draft has no counter, and
+ * every save moves that instant. A draft saved since is `stale`. The comparison is in whole milliseconds,
+ * which is what a `Date` keeps of the column. Left out, as by the content tool, nothing is compared.
+ */
+async function lockedDraft(
+  client: Queryable,
+  id: string,
+  expected: Date | undefined,
+): Promise<void> {
   if (!UUID.test(id)) throw new FormError('not-found');
   const { rows } = await client.query(
-    'select status from form_definition where id = $1 for update',
+    `select status, floor(extract(epoch from updated_at) * 1000)::text as updated
+       from form_definition where id = $1 for update`,
     [id],
   );
   const [row] = rows;
   if (row === undefined) throw new FormError('not-found');
-  if ((row as Pick<Row, 'status'>).status !== 'draft') throw new FormError('not-a-draft');
+  const { status, updated } = row as { status: string; updated: string };
+  if (status !== 'draft') throw new FormError('not-a-draft');
+  if (expected !== undefined && Number(updated) !== expected.getTime()) {
+    throw new FormError('stale');
+  }
 }
 
-/** Writes a draft's questions, as `definitionSchema` gives them back. */
+/** Writes a draft's questions, as `definitionSchema` gives them back; `stale` for another `expected`. */
 export async function saveDraft(
   client: Queryable,
-  input: { id: string; definition: unknown },
+  input: { id: string; definition: unknown; expected?: Date },
 ): Promise<StoredDefinition> {
-  await lockedDraft(client, input.id);
+  await lockedDraft(client, input.id, input.expected);
   const definition = parsed(input.definition);
   const { rows } = await client.query(
     `update form_definition set schema = $2::jsonb, updated_at = now()
@@ -240,17 +255,17 @@ export async function saveDraft(
   return only(rows);
 }
 
-export async function discardDraft(client: Queryable, id: string): Promise<void> {
-  await lockedDraft(client, id);
+export async function discardDraft(client: Queryable, id: string, expected?: Date): Promise<void> {
+  await lockedDraft(client, id, expected);
   await client.query('delete from form_definition where id = $1', [id]);
 }
 
 /** Turns the draft into the next published version. From then on the database keeps it as it is. */
 export async function publishDraft(
   client: Queryable,
-  input: { id: string; personId: string },
+  input: { id: string; personId: string; expected?: Date },
 ): Promise<StoredDefinition> {
-  const { id, personId } = input;
+  const { id, personId, expected } = input;
   if (!UUID.test(id)) throw new FormError('not-found');
   const found = await client.query('select season_id, kind from form_definition where id = $1', [
     id,
@@ -260,7 +275,7 @@ export async function publishDraft(
   const { season_id: seasonId, kind } = target as Pick<Row, 'season_id' | 'kind'>;
 
   await client.query(LOCK, [seasonId, kind]);
-  await lockedDraft(client, id);
+  await lockedDraft(client, id, expected);
 
   const { rows } = await client.query(`select schema from form_definition where id = $1`, [id]);
   const [row] = rows;

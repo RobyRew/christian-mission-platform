@@ -1,0 +1,98 @@
+---
+/**
+ * The kind, the title and the description of a resource (docs/slices/P1-08.md, decision 18, rulings 19 and
+ * 20): the fields `createResource` and `updateResource` take, on the form of a new resource and on the
+ * `save` form of its page. English is required for the title; the description may be left out, and needs
+ * English when it has another language. A new resource starts without a kind, so that one is chosen.
+ *
+ * The languages of both texts are one under the other at every width: side by side, a title near its 120
+ * characters showed some twenty of them in its field.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { isResourceKind, RESOURCE_KINDS } from '@platform/resources/input';
+import { DESCRIPTION_MAX, TITLE_MAX } from '@platform/resources/limits';
+
+import type { Faults, Values } from '../staff/form.ts';
+import Translated from '../staff/Translated.astro';
+import { faultText } from '../staff/words.ts';
+
+interface Props {
+  values: Values;
+  faults: Faults;
+  locale: Locale;
+  /** What the form says of the kind, when there is something to say. */
+  kindHint?: string | undefined;
+}
+
+const { values, faults, locale, kindHint } = Astro.props;
+const t = translator(locale);
+const kind = values['kind'];
+const kindFault = faults.get('kind');
+const kindDescribed =
+  [
+    kindHint === undefined ? undefined : 'resource-kind-hint',
+    kindFault === undefined ? undefined : 'resource-kind-fault',
+  ]
+    .filter((part) => part !== undefined)
+    .join(' ') || undefined;
+---
+
+<div class="se-field">
+  <label class="se-label" for="resource-kind">
+    {t('resources.admin.field.kind')}
+  </label>
+  <select
+    id="resource-kind"
+    name="kind"
+    required
+    aria-describedby={kindDescribed}
+    aria-invalid={kindFault === undefined ? undefined : 'true'}
+  >
+    {!isResourceKind(kind) && (
+      <option value="" selected>
+        {t('resources.admin.kind.choose')}
+      </option>
+    )}
+    {RESOURCE_KINDS.map((known) => (
+      <option value={known} selected={known === kind}>
+        {t(`resources.admin.kind.${known}`)}
+      </option>
+    ))}
+  </select>
+  {kindHint !== undefined && (
+    <p id="resource-kind-hint" class="se-hint">
+      {kindHint}
+    </p>
+  )}
+  {kindFault !== undefined && (
+    <p id="resource-kind-fault" class="se-fault">
+      {faultText(t, 'resources.admin', kindFault)}
+    </p>
+  )}
+</div>
+<Translated
+  id="resource-title"
+  name="title"
+  legend={t('resources.admin.field.title')}
+  values={values}
+  faults={faults}
+  locale={locale}
+  prefix="resources.admin"
+  max={TITLE_MAX}
+  hint={t('resources.admin.hint.title', { max: String(TITLE_MAX) })}
+  required
+  stacked
+/>
+<Translated
+  id="resource-description"
+  name="description"
+  legend={t('resources.admin.field.description')}
+  values={values}
+  faults={faults}
+  locale={locale}
+  prefix="resources.admin"
+  max={DESCRIPTION_MAX}
+  hint={t('resources.admin.hint.description', { max: String(DESCRIPTION_MAX) })}
+  multiline
+  stacked
+/>

@@ -735,7 +735,7 @@ interface AuditRow {
 async function auditRows(): Promise<AuditRow[]> {
   return withClient(database.urls.admin, async (client) => {
     const result = await client.query<AuditRow>(
-      `select id::text, actor_person, action, entity, entity_id, fields from audit_event order by id`,
+      `select id::text, actor_person, action, entity, entity_id, fields from audit_event order by audit_event.id`,
     );
     return result.rows;
   });

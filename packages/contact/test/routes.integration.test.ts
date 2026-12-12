@@ -12,7 +12,14 @@ import { withClient } from '../../db/src/client.ts';
 import { type ActorContext, withContext } from '../../db/src/context.ts';
 import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/database.ts';
 import { inboxPeople } from '../src/inbox.ts';
-import { listRoutes, removeRoute, type Route, RouteError, saveRoute } from '../src/routes.ts';
+import {
+  listRoutes,
+  removeRoute,
+  routeRoles,
+  type Route,
+  RouteError,
+  saveRoute,
+} from '../src/routes.ts';
 
 const LONG_TIMEOUT = 60_000;
 
@@ -486,6 +493,22 @@ describe('test 16: saveRoute and removeRoute', () => {
   );
 });
 
+describe('routeRoles (part 2)', () => {
+  test(
+    'names each role role_permission gives inbox.manage, once, whatever its conditions',
+    async () => {
+      expect(await asDirector((client) => routeRoles(client))).toEqual([
+        'coordinator',
+        'director',
+        'regional_coordinator',
+        'system_admin',
+        'treasurer',
+      ]);
+    },
+    LONG_TIMEOUT,
+  );
+});
+
 describe('test 16: contact_inbox_people()', () => {
   const READERS = [
     { person: PEOPLE.director, givenName: 'Doina', familyName: 'Examplea' },
@@ -504,6 +527,43 @@ describe('test 16: contact_inbox_people()', () => {
           (client) => inboxPeople(client),
         ),
       ).toEqual(READERS);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a read that gave somebody is one record of access, with its reader and the number of people; one that gave nobody leaves none',
+    async () => {
+      // docs/slices/P1-09.md, "As built: part 1", 10.
+      const recorded = async (work: () => Promise<unknown>): Promise<unknown[]> => {
+        const before = await admin<{ mark: string }>(
+          'select coalesce(max(id), 0)::text as mark from data_access_event',
+        );
+        await work();
+        const found = await admin(
+          `select actor_person, kind, subject, row_count from data_access_event
+            where id > $1 order by id`,
+          [before.rows[0]?.mark ?? '0'],
+        );
+        return found.rows;
+      };
+      expect(await recorded(() => asDirector((client) => inboxPeople(client)))).toEqual([
+        {
+          actor_person: PEOPLE.director,
+          kind: 'read',
+          subject: 'contact_inbox_people',
+          row_count: READERS.length,
+        },
+      ]);
+      expect(
+        await recorded(() =>
+          withContext(
+            app(),
+            { actor: actor(PEOPLE.missionary, { purpose: undefined, permissions: [] }) },
+            (client) => inboxPeople(client),
+          ),
+        ),
+      ).toEqual([]);
     },
     LONG_TIMEOUT,
   );

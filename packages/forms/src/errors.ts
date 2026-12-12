@@ -1,6 +1,7 @@
 // The refusals of the store and of the builder functions (docs/slices/P1-11.md, "src/errors.ts").
 
-export type FormErrorCode = 'not-found' | 'not-a-draft' | 'invalid' | 'type-change' | 'key-change';
+export type FormErrorCode =
+  'not-found' | 'not-a-draft' | 'stale' | 'invalid' | 'type-change' | 'key-change';
 
 /**
  * A refusal of the form engine. It carries a code and, for `invalid`, the places that failed (such as

@@ -145,6 +145,9 @@ export async function readersOf(client: Queryable, seasonId: string): Promise<Re
  * The recipients of an alert of messages addressed to a person or to a role (decision 19): the person, or
  * the holders of the role, who hold `inbox.manage` in any way, plainly or under `addressed_to_actor`. The
  * inbox lies in no season or region, so the target is the organisation, as the inbox's guard names it.
+ *
+ * A role counts where its own assignment opens the inbox (docs/slices/P1-09.md, ruling 35): a Treasurer who
+ * also coordinates one season cannot open a message to the role `coordinator`, and is not alerted to it.
  */
 export async function inboxReaders(
   client: Queryable,
@@ -159,10 +162,12 @@ export async function inboxReaders(
     narrow = { role: addressee.role };
   }
   if (!(await underNoticeContext(client))) return [];
-  const allowed = await allowedOf(
-    client,
-    await candidates(client, narrow),
-    (actor) => authorize(actor, 'inbox.manage', ORGANISATION).allowed,
-  );
+  const allowed = await allowedOf(client, await candidates(client, narrow), (actor) => {
+    const through =
+      'role' in narrow
+        ? { ...actor, assignments: actor.assignments.filter((held) => held.role === narrow.role) }
+        : actor;
+    return authorize(through, 'inbox.manage', ORGANISATION).allowed;
+  });
   return reachable(client, allowed, 'contact_alert');
 }

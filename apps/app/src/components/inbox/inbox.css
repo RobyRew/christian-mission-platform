@@ -1,0 +1,175 @@
+/*
+ * What only the inbox's pages draw (docs/slices/P1-09.md, rulings 25, 26 and 30), imported after the staff
+ * editors' sheet (components/staff/editor.css), whose `se-` classes they use. `in-` names a class of these
+ * pages. Tokens of packages/ui only (docs/plan/05-design.md §2). A visitor's long word or address breaks
+ * inside its card or its cell. No rule here needs a script.
+ */
+
+/* The filters: the name of the group opens and closes them, a target of 44 points. */
+.in-filters {
+  gap: 0;
+  padding-block: 0.25rem;
+}
+
+.in-filters > summary {
+  display: list-item;
+  align-content: center;
+  min-height: var(--mp-target);
+  font-weight: var(--mp-weight-heading);
+  cursor: pointer;
+}
+
+.in-filters > summary:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.in-filters > form {
+  padding-block: 0.75rem 1rem;
+}
+
+.in-list :is(tbody th, .in-excerpt) {
+  overflow-wrap: anywhere;
+}
+
+.in-kind {
+  display: block;
+  color: var(--ink-2);
+}
+
+/* A message nobody has opened yet is marked by its border and its weight beside the word. */
+.se-tag.in-new {
+  border-color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+}
+
+.se-tag.in-spam {
+  border-color: var(--rw-warn);
+}
+
+.in-replies {
+  display: block;
+  margin-block-start: 0.25rem;
+  color: var(--ink-2);
+}
+
+/* A time that takes two lines breaks between its day and its hour, not before its zone. */
+.in-received {
+  text-wrap: balance;
+}
+
+/*
+ * What a visitor typed breaks anywhere, so it asks no width of its own: the two columns that hold it have a
+ * least width here, and the others keep their words whole. The time takes two lines, its day and its hour,
+ * and the number of replies one.
+ */
+@media (width >= 37.5rem) {
+  .in-list tbody th {
+    min-width: 6rem;
+  }
+
+  .in-list .in-excerpt {
+    min-width: 10rem;
+  }
+
+  .in-list .in-received {
+    min-width: 6.25rem;
+  }
+
+  .in-replies {
+    white-space: nowrap;
+  }
+}
+
+/* A message's card on a phone: the sender and the excerpt across it, the short facts two to a line. */
+@media (width < 37.5rem) {
+  .in-list tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+  }
+
+  .in-list tbody :is(th, .in-excerpt) {
+    grid-column: 1 / -1;
+  }
+}
+
+.in-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.in-title {
+  overflow-wrap: anywhere;
+}
+
+/* The state of a message and whom it is assigned to, on one line under the heading where they fit. */
+.in-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+/* The facts of a message, each a name and its value, side by side where the column is wide enough. */
+.in-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+
+.se-part + .in-facts {
+  padding-block-start: 1rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.in-facts dt {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.in-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A text as it was written, with its line breaks. */
+.se-page .in-text {
+  max-width: var(--mp-measure);
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+  white-space: pre-wrap;
+}
+
+.se-page .in-break {
+  overflow-wrap: anywhere;
+}
+
+.in-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.in-reply textarea {
+  min-height: 14rem;
+}
+
+/*
+ * A route's addressee and its position: two columns at most, so that a person's name and the words of an
+ * empty choice are read whole.
+ */
+.in-pair {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+}
+
+/* The question asked before a route is removed. */
+.in-confirm h2 {
+  font-size: var(--mp-text-body);
+}

@@ -1,0 +1,33 @@
+---
+/**
+ * The text of a refused reply where no form can take it (docs/slices/P1-09.md, ruling 27): the message was
+ * closed or marked spam meanwhile, or could not be read again. It is read and copied, and belongs to no form.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Field from '../staff/Field.astro';
+
+import { REPLY_ID } from './fields.ts';
+
+interface Props {
+  text: string;
+  locale: Locale;
+}
+
+const { text, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<div class="in-reply">
+  <Field
+    prefix="inbox"
+    id={REPLY_ID}
+    name="unsent"
+    type="textarea"
+    label={t('inbox.reply.unsent')}
+    value={text}
+    locale={locale}
+    hint={t('inbox.reply.unsentHint')}
+    readonly
+  />
+</div>

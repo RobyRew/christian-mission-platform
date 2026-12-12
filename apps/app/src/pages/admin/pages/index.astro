@@ -12,13 +12,14 @@
 import { type ListedPage, loadPageList } from '../../../components/page-editor/load.ts';
 import { pagePath } from '../../../components/page-editor/paths.ts';
 import { type Refusal, refusalOf } from '../../../components/page-editor/refusal.ts';
-import { pageName, utcText } from '../../../components/page-editor/words.ts';
+import { pageName } from '../../../components/page-editor/words.ts';
 import Failed from '../../../components/staff/Failed.astro';
 import { withQuery } from '../../../components/staff/paths.ts';
 import App from '../../../layouts/App.astro';
 import { asStaff, staffRequest } from '../../../staff.ts';
 import '../../../components/staff/editor.css';
 import '../../../components/page-editor/editor.css';
+import { utcText } from '../../../components/staff/words.ts';
 
 export const prerender = false;
 

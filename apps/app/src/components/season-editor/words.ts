@@ -10,11 +10,6 @@ import type { Locale, Translate } from '@platform/i18n';
 
 import { isMessageKey, languageLabel } from '../staff/words.ts';
 
-/** A text in the three languages, in the page's language, or in English when it has none there. */
-export function textIn(text: { en: string; ro?: string; es?: string }, locale: Locale): string {
-  return text[locale] ?? text.en;
-}
-
 /** The name of a state, as the editor shows it. */
 export function stateName(t: Translate, state: SeasonState): string {
   return t(`season.state.${state}`);

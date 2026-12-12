@@ -8,8 +8,7 @@ import { isRoleKey, type RoleKey } from '@platform/core/access/catalogue';
 import type { Scope } from '@platform/core/access/scopes';
 import { type Locale, type MessageKey, type Translate } from '@platform/i18n';
 
-import { textIn } from '../season-editor/words.ts';
-import { isMessageKey } from '../staff/words.ts';
+import { isMessageKey, textIn } from '../staff/words.ts';
 
 /** The message key of a role's name. */
 function roleKey(role: RoleKey): MessageKey {

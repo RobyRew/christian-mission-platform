@@ -192,6 +192,23 @@ describe('the session settings of app (P0-02c acceptance 27)', () => {
     },
   );
 
+  test('32 of P1-09: take the address of MAIL_REPLY_TO, and none without it', () => {
+    expect(loadSettings(envWith({ MAIL_REPLY_TO: 'team@example.org' })).replyTo).toBe(
+      'team@example.org',
+    );
+    expect(loadSettings(envWith({ MAIL_REPLY_TO: undefined })).replyTo).toBeUndefined();
+    expect(loadSettings(envWith({ MAIL_REPLY_TO: '' })).replyTo).toBeUndefined();
+  });
+
+  test.each(['not an address', 'team@example.org, other@example.org', 'Team <team@example.org>'])(
+    '32 of P1-09: refuse %s, naming MAIL_REPLY_TO and not its value',
+    (value) => {
+      const error = refusalOf(envWith({ MAIL_REPLY_TO: value }));
+      expect(error.settings).toEqual(['MAIL_REPLY_TO']);
+      expect(textsOf(error)).not.toContain(value);
+    },
+  );
+
   test('27: refuse a session secret of 31 characters and take one of 32', () => {
     expect(faults(envWith({ APP_SESSION_SECRET: 's'.repeat(31) }))).toEqual(['APP_SESSION_SECRET']);
     expect(loadSettings(envWith({ APP_SESSION_SECRET: 's'.repeat(32) })).sessionSecret).toBe(

@@ -80,7 +80,10 @@ const SEASONS_OF_SEASON: Guard = {
   target: seasonTarget('season'),
 };
 
-/** `content.manage` for the organisation: every route of the page editor (docs/slices/P1-04.md, decision 22). */
+/**
+ * `content.manage` for the organisation: every route of the page editor (docs/slices/P1-04.md, decision 22)
+ * and of the resources (docs/slices/P1-08.md, decision 14).
+ */
 const CONTENT: Guard = { kind: 'permission', permission: 'content.manage', target: organisation };
 
 /** `roles.assign` for the organisation: the roles screen (docs/slices/P1-02.md, part 2, ruling 25). */
@@ -95,6 +98,25 @@ const ROLES_OF_SEASON: Guard = {
   kind: 'permission',
   permission: 'roles.assign',
   target: seasonTarget('season'),
+};
+
+/**
+ * `inbox.manage` for the organisation: the inbox (docs/slices/P1-09.md, decision 5). The route finds
+ * `addressed_to_actor` true itself, by the context it reads under (`asStaffHolding`): the database shows a
+ * person who holds the permission under that condition the messages addressed to them and no other.
+ */
+const INBOX: Guard = {
+  kind: 'permission',
+  permission: 'inbox.manage',
+  target: organisation,
+  holds: ['addressed_to_actor'],
+};
+
+/** `inbox.manage` held plainly for the organisation: the list of routes (decision 18). */
+const INBOX_KEEPERS: Guard = {
+  kind: 'permission',
+  permission: 'inbox.manage',
+  target: organisation,
 };
 
 /** The routes, each under the pattern the router matches it by. */
@@ -145,6 +167,16 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/pages/[key]/preview': { methods: { GET: CONTENT }, page: true },
   '/admin/pages/[key]/history': { methods: { GET: CONTENT }, page: true },
   '/admin/pages/files/[asset]/[width].[format]': { methods: { GET: CONTENT } },
+  // docs/slices/P1-08.md, part 2 (the route table of "Access"): the resources of the public site.
+  '/admin/resources': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
+  '/admin/resources/new': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
+  '/admin/resources/[resource]': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
+  '/admin/resources/[resource]/upload': { methods: { POST: CONTENT } },
+  '/admin/resources/[resource]/files/[asset]': { methods: { GET: CONTENT } },
+  // docs/slices/P1-09.md, part 2: the inbox, a message of it, and the routes a visitor chooses among.
+  '/admin/inbox': { methods: { GET: INBOX }, page: true },
+  '/admin/inbox/[id]': { methods: { GET: INBOX, POST: INBOX }, page: true },
+  '/admin/inbox/routes': { methods: { GET: INBOX_KEEPERS, POST: INBOX_KEEPERS }, page: true },
   // docs/slices/P1-02.md, part 2 (rulings 13, 15 and 25): the roles screen, whose posts (grant, end, revoke)
   // ask for a recent sign-in with a second factor; the second-factor page; the step-up.
   '/admin/roles': {

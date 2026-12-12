@@ -12,7 +12,6 @@
  * assignment's id; a refused post draws the screen again with its status (ruling 20). No script.
  */
 import { normalId } from '@platform/core/access/scopes';
-import { textIn } from '../../../../components/season-editor/words.ts';
 
 import Failed from '../../../../components/staff/Failed.astro';
 import type { Screen as RolesScreen } from '../../../../components/roles/paths.ts';
@@ -22,6 +21,7 @@ import App from '../../../../layouts/App.astro';
 import { staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
 import '../../../../components/roles/roles.css';
+import { textIn } from '../../../../components/staff/words.ts';
 
 export const prerender = false;
 

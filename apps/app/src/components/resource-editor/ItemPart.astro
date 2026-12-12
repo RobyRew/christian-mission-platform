@@ -1,0 +1,159 @@
+---
+/**
+ * The item of one language (docs/slices/P1-08.md, decision 4, rulings 20 and 22): what the resource holds in
+ * it, and the forms that change it.
+ *
+ * - The PDF, as its private download with its size, or the address of the link, as stored. A path of the
+ *   site leads to the public site, not to this service; an address `safeHref` refuses is drawn as text.
+ * - The form of a link, where the item is none or a link: a PDF is removed before a link takes its place.
+ * - The upload of a PDF, for every language: it sets the item or takes the place of what it holds.
+ * - The form that removes the item. A published resource keeps its last one, which the part says in place
+ *   of the button: the store would refuse it.
+ *
+ * Each button is described by the language's heading, since the three parts name theirs alike.
+ */
+import { safeHref } from '@platform/content/links';
+import { type Locale, translator } from '@platform/i18n';
+import { acceptAttribute } from '@platform/media/kinds';
+import type { ResourceLocale } from '@platform/resources/input';
+import { HREF_MAX } from '@platform/resources/limits';
+import { sizeLabel } from '@platform/resources/listing';
+import type { Resource } from '@platform/resources/store';
+
+import Field from '../staff/Field.astro';
+import { withQuery } from '../staff/paths.ts';
+import { languageLabel } from '../staff/words.ts';
+
+import { filePath, uploadPath } from './paths.ts';
+
+interface Props {
+  resource: Resource;
+  language: ResourceLocale;
+  /** The address a refused `link.set` posted, when it was this language's. */
+  posted: string | undefined;
+  /** The fault of that address. */
+  fault: string | undefined;
+  locale: Locale;
+  /** Where the forms but the upload post. */
+  action: string;
+}
+
+const { resource, language, posted, fault, locale, action } = Astro.props;
+const t = translator(locale);
+const item = resource.items.find((candidate) => candidate.locale === language);
+const file = item?.file ?? null;
+const url = item?.url ?? null;
+const expected = String(resource.version);
+const name = languageLabel(t, 'resources.admin', language);
+const id = `item-${language}`;
+const heading = `${id}-heading`;
+const last = resource.publishedAt !== null && resource.items.length === 1;
+
+/** Where the stored link leads, or nothing for an address the site would not accept as a link. */
+const href = (() => {
+  if (url === null) return undefined;
+  const safe = safeHref(url);
+  if ('error' in safe) return undefined;
+  return safe.href.startsWith('/')
+    ? new URL(safe.href, Astro.locals.settings.webOrigin).href
+    : safe.href;
+})();
+---
+
+<section class="se-part" id={id} aria-labelledby={heading}>
+  <h3 id={heading}>{name}</h3>
+  {item === undefined && <p>{t('resources.admin.item.none')}</p>}
+  {item !== undefined && (
+    <div class="se-inline">
+      {file !== null && (
+        <a class="se-link" href={filePath(resource.id, file.asset)} hreflang={language}>
+          {t('resources.public.pdf', {
+            // The language as the public page names it inside a sentence, in small letters where the page's
+            // language writes it so.
+            language: t(`resources.public.language.${language}`),
+            size: sizeLabel(file.byteSize, locale),
+          })}
+        </a>
+      )}
+      {url !== null && href !== undefined && (
+        <a class="se-link" href={href} hreflang={language}>
+          {url}
+        </a>
+      )}
+      {url !== null && href === undefined && <p>{url}</p>}
+      {!last && (
+        <form method="post" action={action} class="se-inline">
+          <input type="hidden" name="action" value="item.remove" />
+          <input type="hidden" name="expected" value={expected} />
+          <input type="hidden" name="locale" value={language} />
+          <button type="submit" class="se-button" aria-describedby={heading}>
+            {file === null
+              ? t('resources.admin.button.removeLink')
+              : t('resources.admin.button.removePdf')}
+          </button>
+        </form>
+      )}
+    </div>
+  )}
+  {item !== undefined && last && <p class="se-hint">{t('resources.admin.item.last')}</p>}
+  <div class="re-forms">
+    {file === null && (
+      <form method="post" action={action} class="se-form">
+        <input type="hidden" name="action" value="link.set" />
+        <input type="hidden" name="expected" value={expected} />
+        <input type="hidden" name="locale" value={language} />
+        <Field
+          id={`${id}-url`}
+          name="url"
+          label={t('resources.admin.field.url')}
+          value={posted ?? url ?? ''}
+          hint={t('resources.admin.hint.url')}
+          fault={fault}
+          locale={locale}
+          prefix="resources.admin"
+          maxlength={HREF_MAX}
+          required
+        />
+        <div class="se-actions">
+          <button type="submit" class="se-button" aria-describedby={heading}>
+            {t('resources.admin.button.link')}
+          </button>
+        </div>
+      </form>
+    )}
+    <form
+      method="post"
+      action={withQuery(uploadPath(resource.id), Astro.url)}
+      enctype="multipart/form-data"
+      class="se-form"
+    >
+      <input type="hidden" name="expected" value={expected} />
+      <input type="hidden" name="locale" value={language} />
+      <div class="se-field">
+        <label class="se-label" for={`${id}-file`}>
+          {t('resources.admin.field.file')}
+        </label>
+        <input
+          id={`${id}-file`}
+          type="file"
+          name="file"
+          accept={acceptAttribute(['pdf'])}
+          required
+          aria-describedby={`${id}-file-hint`}
+        />
+        <p id={`${id}-file-hint`} class="se-hint">
+          {file !== null
+            ? t('resources.admin.hint.replacePdf')
+            : url !== null
+              ? t('resources.admin.hint.replaceLink')
+              : t('resources.admin.hint.file')}
+        </p>
+      </div>
+      <div class="se-actions">
+        <button type="submit" class="se-button" aria-describedby={heading}>
+          {t('resources.admin.button.upload')}
+        </button>
+      </div>
+    </form>
+  </div>
+</section>

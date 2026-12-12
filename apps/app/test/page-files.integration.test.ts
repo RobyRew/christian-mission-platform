@@ -63,10 +63,10 @@ import { privateFileHeaders } from '../../../packages/media/src/serve.ts';
 import { directoryStore, type MediaStores } from '../../../packages/media/src/store.ts';
 import { acceptUpload } from '../../../packages/media/src/upload.ts';
 import { brokenPng, orientedJpeg, plainPng } from '../../../packages/media/test/support/images.ts';
-import { utcText } from '../src/components/page-editor/words.ts';
 import { createAuth } from '../src/session.ts';
 import { loadSettings } from '../src/settings.ts';
 import { UPLOAD_MAX_BYTES } from '../src/upload.ts';
+import { utcText } from '../src/components/staff/words.ts';
 
 const LONG_TIMEOUT = 180_000;
 

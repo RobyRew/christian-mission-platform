@@ -12,7 +12,7 @@ import {
   RETIRED_BLOCK_TYPES,
 } from '@platform/content/blocks';
 import type { LeftOut } from '@platform/content/store';
-import type { Locale, Translate } from '@platform/i18n';
+import type { Translate } from '@platform/i18n';
 
 import { isMessageKey, languageLabel } from '../staff/words.ts';
 
@@ -62,22 +62,6 @@ export function faultField(
     }
   });
   return { words: words.join(' · '), control };
-}
-
-/**
- * An instant written in the page's language, in UTC with the zone named: the organisation has none. The
- * parts are named one by one, since `Intl` takes no `timeZoneName` beside `dateStyle` and `timeStyle`.
- */
-export function utcText(locale: Locale, at: Date): string {
-  return new Intl.DateTimeFormat(locale, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
-    timeZoneName: 'short',
-  }).format(at);
 }
 
 /** The Romanian and Spanish texts missing from a list of blocks, counted per language. */

@@ -1,0 +1,71 @@
+---
+/**
+ * The inbox (docs/slices/P1-09.md, decisions 5 and 16, rulings 24 and 25), behind `inbox.manage` for the
+ * organisation, held plainly or for the messages addressed to the reader: 50 messages and location proposals
+ * a page, the newest first. The filters and the page are in the address, and a value that names nothing is
+ * read as absent; messages marked spam are listed only under their filter. Two empty states: an inbox that
+ * holds nothing yet, and a view nothing matches, a page beyond the last among them. Those who keep the
+ * routes of the contact form find the link to them here. No script, and no primary button.
+ */
+import { isNarrowed } from '../../../components/inbox/filter.ts';
+import Filters from '../../../components/inbox/Filters.astro';
+import { asInbox, type InboxList, keepsRoutes, loadInbox } from '../../../components/inbox/load.ts';
+import MessageTable from '../../../components/inbox/MessageTable.astro';
+import { INBOX_PATH, ROUTES_PATH } from '../../../components/inbox/paths.ts';
+import { refusalOf } from '../../../components/inbox/refusal.ts';
+import Failed from '../../../components/staff/Failed.astro';
+import { withQuery } from '../../../components/staff/paths.ts';
+import App from '../../../layouts/App.astro';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
+import '../../../components/inbox/inbox.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+
+let list: InboxList | undefined;
+try {
+  const { pool } = Astro.locals.services();
+  list = await asInbox(pool, actor, (client) => loadInbox(client, Astro.url));
+} catch (error) {
+  const where = { requestId: Astro.locals.requestId, page: 'inbox.list' };
+  Astro.response.status = refusalOf(error, where).status;
+}
+// A page beyond the first that is empty lies beyond the last one.
+const unmatched = list !== undefined && (isNarrowed(list.filter) || list.page > 1);
+---
+
+<App title={t('inbox.title')} locale={locale} handle={session.handle}>
+  {list === undefined ? (
+    <Failed locale={locale} />
+  ) : (
+    <div class="se-page">
+      <h1>{t('inbox.title')}</h1>
+      <p class="se-lead">{t('inbox.intro')}</p>
+      {keepsRoutes(actor) && (
+        <ul class="se-links">
+          <li>
+            <a href={withQuery(ROUTES_PATH, Astro.url)}>{t('inbox.toRoutes')}</a>
+          </li>
+        </ul>
+      )}
+      <Filters list={list} url={Astro.url} locale={locale} />
+      {list.rows.length > 0 ? (
+        <MessageTable list={list} url={Astro.url} locale={locale} />
+      ) : (
+        <section class="se-card" aria-labelledby="empty">
+          <h2 id="empty">{unmatched ? t('inbox.empty.filteredTitle') : t('inbox.empty.title')}</h2>
+          <p>{unmatched ? t('inbox.empty.filteredText') : t('inbox.empty.text')}</p>
+          {unmatched && (
+            <p>
+              <a class="se-link" href={withQuery(INBOX_PATH, Astro.url)}>
+                {t('inbox.filter.clear')}
+              </a>
+            </p>
+          )}
+        </section>
+      )}
+    </div>
+  )}
+</App>

@@ -1,0 +1,141 @@
+/*
+ * What only the pages of the resources draw (docs/slices/P1-08.md, ruling 24): the columns of the list, the
+ * buttons of a move, the filters, the boxes of the seasons, the forms of an item, the question before a
+ * removal. Imported
+ * after ../staff/editor.css, which holds what every staff editor draws alike. Tokens of packages/ui only. No
+ * rule here needs a script.
+ */
+
+/*
+ * The filters: the season has the first row to itself from 600 pixels up and the widest of three columns from
+ * 1024, since a season's name in Spanish does not fit a third of the column. The grid of a form (.se-grid)
+ * left the third filter alone in a second row at 768. A name longer than its select, such as a draft season's
+ * with its mark, is cut with an ellipsis.
+ */
+@media (width >= 37.5rem) {
+  .re-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .re-filters > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width >= 64rem) {
+  .re-filters {
+    grid-template-columns: minmax(0, 3fr) repeat(2, minmax(0, 2fr));
+  }
+
+  .re-filters > :first-child {
+    grid-column: auto;
+  }
+}
+
+.re-filters select {
+  text-overflow: ellipsis;
+}
+
+.re-seasons > legend {
+  text-wrap: balance;
+}
+
+/* The boxes of the seasons, one under the other: a name and its mark read as one line of the list. */
+.re-boxes {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A season's name and its mark, which goes under the name, at its edge, where the two do not fit a line. */
+.re-season {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding-block: 0.25rem;
+}
+
+.re-season .se-marker {
+  margin-inline-start: 0;
+}
+
+/*
+ * The columns of every kind's table at one width, so that the tables of the list share their edges. The last
+ * column takes what is left: the buttons of a move, or the state where a table draws none. The widths are set
+ * at 768, the narrowest table: the state holds "Not published" in its mark and the last column the widest
+ * button of a move, which is why that column keeps no space after it and
+ * its buttons less at their sides.
+ */
+@media (width >= 37.5rem) {
+  .re-table {
+    min-width: 40rem;
+    table-layout: fixed;
+  }
+
+  .re-table th:nth-child(1) {
+    width: 28.5%;
+  }
+
+  .re-table th:nth-child(2) {
+    width: 19.5%;
+  }
+
+  .re-table th:nth-child(3) {
+    width: 13.5%;
+  }
+
+  .re-table th:nth-child(4):not(:last-child) {
+    width: 19%;
+  }
+
+  .re-table :is(th, td):last-child {
+    padding-inline-end: 0;
+  }
+
+  .re-moves .se-button {
+    padding-inline: 1rem;
+  }
+}
+
+/* The two forms of a language, side by side where each has room for its address or its file. */
+.re-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  margin-block-start: 0.25rem;
+}
+
+/* Their buttons on one line, whichever hint is the longer. */
+.re-forms .se-actions {
+  margin-block-start: auto;
+}
+
+/* The two buttons of a move, one over the other, so that the column stays narrow beside the titles. */
+.re-moves {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+/* On a phone, where a resource is a card, they sit side by side. */
+@media (width < 37.5rem) {
+  .re-moves {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+/* The question asked before a PDF or a resource is removed, at the size and the leading of a sentence. */
+.re-question {
+  gap: 0.75rem;
+}
+
+.re-question h2 {
+  font-size: var(--mp-text-body);
+  line-height: var(--mp-leading-body);
+  letter-spacing: normal;
+}

@@ -1,0 +1,59 @@
+---
+/**
+ * One route of the contact form as a card (docs/slices/P1-09.md, ruling 28): its name as the form shows it,
+ * a word for a built-in one, the form that changes it, and the form that removes it. A built-in route has no
+ * removal. The removal is asked about first, at the top of the page (`confirm=yes`), so its button changes
+ * nothing yet.
+ */
+import type { Route } from '@platform/contact/routes';
+import { type Locale, translator } from '@platform/i18n';
+
+import type { Faults, Values } from '../staff/form.ts';
+
+import { routePrefix } from './fields.ts';
+import type { RoutesPage } from './load.ts';
+import RouteForm from './RouteForm.astro';
+import { routeText } from './words.ts';
+
+interface Props {
+  route: Route;
+  page: RoutesPage;
+  action: string;
+  values: Values;
+  faults: Faults;
+  locale: Locale;
+}
+
+const { route, page, action, values, faults, locale } = Astro.props;
+const t = translator(locale);
+const heading = routePrefix(route.key);
+---
+
+<section class="se-card" aria-labelledby={heading}>
+  <h2 id={heading}>{routeText(t, locale, route.key, route.label)}</h2>
+  {route.builtIn && (
+    <p>
+      <span class="se-tag">{t('inbox.routes.builtIn')}</span>
+    </p>
+  )}
+  <RouteForm
+    route={route}
+    page={page}
+    action={action}
+    values={values}
+    faults={faults}
+    locale={locale}
+  />
+  {!route.builtIn && (
+    <form method="post" action={action} class="se-part" aria-labelledby={heading}>
+      <input type="hidden" name="action" value="remove" />
+      <input type="hidden" name="key" value={route.key} />
+      <input type="hidden" name="expected" value={String(route.version)} />
+      <div class="se-actions">
+        <button type="submit" class="se-button" aria-describedby={heading}>
+          {t('inbox.button.removeRoute')}
+        </button>
+      </div>
+    </form>
+  )}
+</section>
