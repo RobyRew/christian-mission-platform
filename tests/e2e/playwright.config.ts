@@ -94,6 +94,9 @@ function web(origin: string, settings: Record<string, string> = {}) {
   });
 }
 
+/** An installed Chromium-based browser to run the Chromium project in; CI sets none. */
+const CHROMIUM_CHANNEL = process.env['E2E_CHROMIUM_CHANNEL'];
+
 export default defineConfig({
   testDir: './specs',
   outputDir: './test-results',
@@ -118,8 +121,15 @@ export default defineConfig({
   projects: [
     // The primary browser: Safari on a phone (docs/plan/05-design.md §10).
     { name: 'webkit-phone', use: { ...devices['iPhone 14'] } },
-    // Runs in CI only (docs/plan/02-architecture.md §13).
-    { name: 'chromium-phone', use: { ...devices['Pixel 7'] } },
+    // Runs in CI (docs/plan/02-architecture.md §13); on a machine without Playwright's own Chromium, in an
+    // installed one named by E2E_CHROMIUM_CHANNEL, such as `chrome`, with a profile of its own.
+    {
+      name: 'chromium-phone',
+      use: {
+        ...devices['Pixel 7'],
+        ...(CHROMIUM_CHANNEL === undefined ? {} : { channel: CHROMIUM_CHANNEL }),
+      },
+    },
   ],
   webServer: [
     // The public site as a deployment under test: hidden from search engines, with the preview pages and

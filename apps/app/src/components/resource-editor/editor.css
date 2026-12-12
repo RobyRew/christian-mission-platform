@@ -75,6 +75,12 @@
     table-layout: fixed;
   }
 
+  /* A share of the table, its sides included: Chromium adds the sides of a cell to a share without this, and
+     left the last column too narrow for its buttons. */
+  .re-table th {
+    box-sizing: border-box;
+  }
+
   .re-table th:nth-child(1) {
     width: 28.5%;
   }
