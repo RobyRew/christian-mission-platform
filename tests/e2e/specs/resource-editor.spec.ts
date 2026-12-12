@@ -361,8 +361,11 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
         page.waitForEvent('download'),
         page.keyboard.press('Enter'),
       ]);
-      // WebKit on a Mac gives the name with its accents decomposed, as the platform writes a file's name.
-      expect(download.suggestedFilename().normalize('NFC')).toBe(`${title.ro} (RO).pdf`);
+      // The name as each engine offers it: WebKit on a Mac decomposes its accents, as the platform writes a
+      // file's name, and WebKit on Linux writes an underscore for a space.
+      expect(download.suggestedFilename().normalize('NFC').replaceAll('_', ' ')).toBe(
+        `${title.ro} (RO).pdf`,
+      );
       expect((await readFile(await download.path())).equals(body)).toBe(true);
       const open = await request.get(`${WEB_HOME_ORIGIN}${href}`);
       expect(open.status()).toBe(200);
