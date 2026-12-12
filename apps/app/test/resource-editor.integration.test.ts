@@ -986,7 +986,11 @@ describe('31. the filters of the list are in its address', () => {
     expect(games.length, 'the games of the seed').toBeGreaterThan(1);
     for (const [query, expected] of [
       ['kind=game', games],
-      [`season=${OPEN_SEASON}&published=yes`, [...seeded('lesson'), ...seeded('song')]],
+      ['kind=support_letter', seeded('support_letter')],
+      [
+        `season=${OPEN_SEASON}&published=yes`,
+        [...seeded('lesson'), ...seeded('song'), ...seeded('support_letter')],
+      ],
       [`season=${OPEN_SEASON}&published=no`, seeded('planning')],
       ['season=none', games.slice(-1)],
       ['season=not-an-id&kind=game&published=perhaps', games],

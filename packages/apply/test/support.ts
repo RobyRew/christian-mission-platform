@@ -739,7 +739,8 @@ export function fullAbout(full: FullApplication): Record<string, unknown> {
 
 /**
  * `saveStep` with a pool of `app_rw` of its own, the tests' counter secret and settings, at the version the
- * caller gives: the counter, the save and a guardian's request each take a connection of that pool.
+ * caller gives: the counter, the save and a guardian's request each take a connection of that pool. `shown`
+ * is the language the consents' texts were drawn in, when the caller says one.
  */
 export function saveWith(
   world: World,
@@ -747,6 +748,7 @@ export function saveWith(
   application: { id: string; version: number },
   step: StepKey,
   input: unknown,
+  shown?: 'en' | 'ro' | 'es',
 ): Promise<{ application: OwnApplication; moved: boolean }> {
   return withAppPool(world, (pool) =>
     saveStep(pool, world.ring, {
@@ -755,6 +757,7 @@ export function saveWith(
       version: application.version,
       step,
       input,
+      shown,
       secret: world.secret,
       settings: sendSettings(),
     }),
@@ -827,6 +830,16 @@ export async function saveCounter(world: World, person: string): Promise<number>
     `select coalesce(sum(hits), 0) as n from rate_counter where name = 'application.save' and subject = $1`,
     [createHmac('sha256', world.secret).update(person).digest()],
   );
+}
+
+/** Sets the person's hits of the present window of the limit of saves, whose row is there after one save. */
+export async function setSaveCounter(world: World, person: string, hits: number): Promise<void> {
+  const changed = await adminRows(
+    world,
+    `update rate_counter set hits = $2 where name = 'application.save' and subject = $1 returning hits`,
+    [createHmac('sha256', world.secret).update(person).digest(), hits],
+  );
+  if (changed.length !== 1) throw new Error('The person has no one window of saves');
 }
 
 /** The application's version as the database holds it. */

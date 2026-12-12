@@ -25,7 +25,7 @@ export const CONTENT_POOL_SIZE = POOL_SIZE;
 
 /**
  * The most left-out blocks the reader remembers having named in the log: more than the pages of the site
- * hold at once (nine pages of thirty blocks), so the pages as they stand are each named once. Reached, as
+ * hold at once (ten pages of thirty blocks), so the pages as they stand are each named once. Reached, as
  * revisions follow each other, the memory is emptied and a block still left out is named once more: the
  * memory stays small, and the log does not grow with the visits to a page.
  */

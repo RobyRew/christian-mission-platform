@@ -1,0 +1,141 @@
+---
+/**
+ * One question of the draft as a card (docs/slices/P1-11.md, part 2, rulings 34 and 40): its place and type
+ * in its heading, the form that saves it, and the buttons that move it and remove it. Each is a form of its
+ * own with the draft's id and the time it was saved; every button names the question by its heading
+ * (`aria-describedby`). The type is shown and not changed (decision 8). No script.
+ */
+import type { Question } from '@platform/forms/definition';
+import { HINT_MAX, LABEL_MAX } from '@platform/forms/limits';
+import { type Locale, translator } from '@platform/i18n';
+
+import type { Faults, Values } from '../staff/form.ts';
+import Translated from '../staff/Translated.astro';
+
+import Check from './Check.astro';
+import { controlId, rowsOf, SENSITIVE, TICKED } from './form.ts';
+import Options from './Options.astro';
+import Settings from './Settings.astro';
+import { fieldLabel, questionHeading } from './words.ts';
+
+interface Props {
+  question: Question;
+  /** Its place among the questions, counted from one, and whether none comes after it. */
+  place: number;
+  last: boolean;
+  draft: string;
+  expected: string;
+  values: Values;
+  faults: Faults;
+  locale: Locale;
+  /** Where the builder's forms post. */
+  self: string;
+}
+
+const { question, place, last, draft, expected, values, faults, locale, self } = Astro.props;
+const t = translator(locale);
+const { key, type } = question;
+const heading = `${key}-heading`;
+const stored =
+  question.type === 'single_choice' || question.type === 'multiple_choice'
+    ? question.options.length
+    : undefined;
+const moves = [
+  { direction: 'up', label: t('questions.button.up'), drawn: place > 1 },
+  { direction: 'down', label: t('questions.button.down'), drawn: !last },
+].filter((move) => move.drawn);
+---
+
+<section class="se-card fb-question" id={key} aria-labelledby={heading}>
+  <h3 id={heading}>{questionHeading(t, type, place)}</h3>
+  <form method="post" action={self} class="se-form" aria-labelledby={heading}>
+    <input type="hidden" name="action" value="update" />
+    <input type="hidden" name="draft" value={draft} />
+    <input type="hidden" name="expected" value={expected} />
+    <input type="hidden" name="key" value={key} />
+    <Translated
+      prefix="questions"
+      id={`${key}-label`}
+      name="label"
+      legend={fieldLabel(t, 'label', type)}
+      values={values}
+      faults={faults}
+      locale={locale}
+      max={LABEL_MAX}
+      required
+      stacked
+    />
+    <Translated
+      prefix="questions"
+      id={`${key}-hint`}
+      name="hint"
+      legend={fieldLabel(t, 'hint', type)}
+      hint={t('questions.hint.hint')}
+      values={values}
+      faults={faults}
+      locale={locale}
+      max={HINT_MAX}
+      multiline
+    />
+    {stored !== undefined && (
+      <Options
+        question={key}
+        stored={stored}
+        rows={rowsOf(stored)}
+        values={values}
+        faults={faults}
+        locale={locale}
+      />
+    )}
+    <div class="fb-settings">
+      <Settings question={key} type={type} values={values} faults={faults} locale={locale} />
+      <Check
+        id={controlId(key, 'required')}
+        name="required"
+        value={TICKED}
+        checked={values['required'] === TICKED}
+        label={fieldLabel(t, 'required', type)}
+        locale={locale}
+        fault={faults.get('required')}
+      />
+      <Check
+        id={controlId(key, 'class')}
+        name="class"
+        value={SENSITIVE}
+        checked={values['class'] === SENSITIVE}
+        label={fieldLabel(t, 'class', type)}
+        hint={t('questions.hint.class')}
+        locale={locale}
+        fault={faults.get('class')}
+      />
+    </div>
+    <div class="se-actions">
+      <button type="submit" class="se-button" aria-describedby={heading}>
+        {t('questions.button.save')}
+      </button>
+    </div>
+  </form>
+  <div class="se-actions fb-tools">
+    {moves.map((move) => (
+      <form method="post" action={self} class="se-inline">
+        <input type="hidden" name="action" value="move" />
+        <input type="hidden" name="draft" value={draft} />
+        <input type="hidden" name="expected" value={expected} />
+        <input type="hidden" name="key" value={key} />
+        <input type="hidden" name="direction" value={move.direction} />
+        <button type="submit" class="se-button" aria-describedby={heading}>
+          {move.label}
+        </button>
+      </form>
+    ))}
+    <form method="post" action={self} class="se-inline">
+      <input type="hidden" name="action" value="remove" />
+      <input type="hidden" name="draft" value={draft} />
+      <input type="hidden" name="expected" value={expected} />
+      <input type="hidden" name="key" value={key} />
+      <button type="submit" class="se-button" aria-describedby={heading}>
+        {t('questions.button.remove')}
+      </button>
+    </form>
+  </div>
+</section>

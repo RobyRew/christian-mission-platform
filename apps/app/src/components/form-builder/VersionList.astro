@@ -1,0 +1,59 @@
+---
+/**
+ * The versions of a season's questions, highest first (docs/slices/P1-11.md, part 2, rulings 32 and 40): the
+ * draft, the version applicants see now, and the ones before it, each with its page and its preview. Beside
+ * the editor on a wide screen, after it on a phone.
+ */
+import type { VersionSummary } from '@platform/forms/store';
+import { type Locale, translator } from '@platform/i18n';
+
+import { withQuery } from '../staff/paths.ts';
+import { utcText } from '../staff/words.ts';
+
+import { previewPath, versionPath } from './paths.ts';
+
+interface Props {
+  season: string;
+  versions: readonly VersionSummary[];
+  locale: Locale;
+  url: URL;
+}
+
+const { season, versions, locale, url } = Astro.props;
+const t = translator(locale);
+const current = versions.find((version) => version.status === 'published')?.version;
+---
+
+<section class="se-card fb-versions" id="versions" aria-labelledby="versions-heading">
+  <h2 id="versions-heading">{t('questions.versions.title')}</h2>
+  {versions.length === 0 ? (
+    <p>{t('questions.versions.none')}</p>
+  ) : (
+    <ul class="fb-list">
+      {versions.map(({ version, publishedAt }) => {
+        const number = String(version);
+        return (
+          <li>
+            <p>
+              <a class="se-link" href={withQuery(versionPath(season, version), url)}>
+                {t('questions.versions.number', { number })}
+              </a>{' '}
+              {publishedAt === null && <span class="se-tag">{t('questions.versions.draft')}</span>}
+              {version === current && <span class="se-tag">{t('questions.versions.current')}</span>}
+            </p>
+            {publishedAt !== null && (
+              <p class="se-hint">
+                {t('questions.versions.published', { time: utcText(locale, publishedAt) })}
+              </p>
+            )}
+            <p>
+              <a class="se-link" href={previewPath(season, version, locale, locale)}>
+                {t('questions.versions.preview', { number })}
+              </a>
+            </p>
+          </li>
+        );
+      })}
+    </ul>
+  )}
+</section>

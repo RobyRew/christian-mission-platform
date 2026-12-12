@@ -741,6 +741,8 @@ export const document = pgTable('document', {
     .notNull()
     .references(() => person.id),
   createdAt: instant('created_at').notNull().defaultNow(),
+  /** The name the file was uploaded under, cleaned: it is kept here and not with the asset. */
+  name: text('name'),
 });
 
 /** The medical answers of an application, sealed (class C3). */
@@ -821,6 +823,8 @@ export const guardianConsentRequest = pgTable('guardian_consent_request', {
   usedAt: instant('used_at'),
   supersededAt: instant('superseded_at'),
   outcome: text('outcome'),
+  // The message that carried the link; no key, since the outbox's rows are emptied and later removed.
+  outboxId: uuid('outbox_id'),
 });
 
 /**
@@ -855,6 +859,30 @@ export const contentLoad = pgTable('content_load', {
   entityId: text('entity_id').notNull(),
   digest: text('digest').notNull(),
   loadedAt: instant('loaded_at').notNull().defaultNow(),
+});
+
+/**
+ * How often an action of the public site was used (docs/slices/P1-10.md, part 2), by day, country and the
+ * host a visitor came from; written by `count_stat` alone.
+ */
+export const statCounter = pgTable(
+  'stat_counter',
+  {
+    day: date('day').notNull(),
+    kind: text('kind').notNull(),
+    country: text('country').notNull(),
+    referrer: text('referrer').notNull(),
+    count: bigint('count', { mode: 'number' }).notNull().default(1),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.kind, table.country, table.referrer] })],
+);
+
+/** The daily digests that ran (docs/slices/P1-14.md, decision 18): a slot of the schedule and its window. */
+export const digestRun = pgTable('digest_run', {
+  slot: instant('slot').primaryKey(),
+  windowStart: instant('window_start').notNull(),
+  windowEnd: instant('window_end').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
 });
 
 /** Every table, by the name it has in the database. */
@@ -909,4 +937,6 @@ export const TABLES = {
   app_session: appSession,
   redirect,
   content_load: contentLoad,
+  stat_counter: statCounter,
+  digest_run: digestRun,
 } as const;

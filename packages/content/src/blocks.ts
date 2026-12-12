@@ -65,6 +65,7 @@ export const PAGE_KEYS = [
   'mission',
   'resources',
   'rules',
+  'calendar',
   'get-involved',
   'contact',
   'privacy',

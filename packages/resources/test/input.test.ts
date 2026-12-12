@@ -47,8 +47,8 @@ describe('acceptance 1: resourceInput', () => {
     expect(SEASONS_MAX).toBe(20);
   });
 
-  test('1: the kinds are the four of decision 2, in their order, and the locales the three', () => {
-    expect([...RESOURCE_KINDS]).toEqual(['lesson', 'song', 'planning', 'game']);
+  test('1: the kinds are the four of decision 2, in their order, then the support letter (P1-07, ruling 19), and the locales the three', () => {
+    expect([...RESOURCE_KINDS]).toEqual(['lesson', 'song', 'planning', 'game', 'support_letter']);
     expect([...RESOURCE_LOCALES]).toEqual(['en', 'ro', 'es']);
     for (const kind of RESOURCE_KINDS) expect(isResourceKind(kind)).toBe(true);
     for (const other of ['video', 'Lesson', '', null, 1, undefined]) {
@@ -67,13 +67,13 @@ describe('acceptance 1: resourceInput', () => {
     });
   });
 
-  test('1: takes each of the four kinds and no description', () => {
+  test('1: takes each of the five kinds and no description', () => {
     for (const kind of RESOURCE_KINDS) expect(takes({ ...base(), kind })).toBe(true);
     expect(takes({ ...base(), description: null })).toBe(true);
   });
 
-  test('1: refuses a kind outside the four', () => {
-    for (const kind of ['video', 'Lesson', 'songs', '']) {
+  test('1: refuses a kind outside the five', () => {
+    for (const kind of ['video', 'Lesson', 'songs', 'support-letter', 'letter', '']) {
       expect(takes({ ...base(), kind }), kind).toBe(false);
     }
   });

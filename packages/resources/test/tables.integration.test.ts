@@ -4,7 +4,8 @@
  * refusal to delete a published resource for every role and `deleteResource`, the classes of the tables
  * and the Drizzle description against the migrated database. Ruling 11 after the review (migration
  * 0020_resources_review.sql): a row moved between resources and a truncate of the items or the tags, as the
- * owner and as the superuser, and the fixed search path of the functions. Starting rows are written by the
+ * owner and as the superuser, and the fixed search path of the functions. The kinds are those of migration
+ * 0027_support_letter.sql (docs/slices/P1-07.md, ruling 19). Starting rows are written by the
  * superuser; the statements a test expects refused are sent by the role it names.
  */
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -25,6 +26,7 @@ import { directoryStore, type MediaStores } from '../../media/src/store.ts';
 import { acceptUpload } from '../../media/src/upload.ts';
 import { plainPdf } from '../../media/test/support/images.ts';
 import { ResourceError } from '../src/errors.ts';
+import { RESOURCE_KINDS } from '../src/input.ts';
 import { deleteResource } from '../src/publish.ts';
 
 const LONG_TIMEOUT = 60_000;
@@ -331,21 +333,41 @@ describe('test 9: the tables refuse what decisions 2, 4 and 5 rule out', () => {
       [resource, locale, asset, url],
     );
 
-  test('app_rw writes a resource of each of the four kinds with an English title', async () => {
-    for (const kind of ['lesson', 'song', 'planning', 'game']) {
+  test('app_rw writes a resource of each of the five kinds with an English title', async () => {
+    for (const kind of ['lesson', 'song', 'planning', 'game', 'support_letter']) {
       await insertResource9(kind, { en: 'An example', ro: 'Un exemplu' });
     }
     const found = await rows<{ kind: string }>(
       `select distinct kind from resource where title ->> 'ro' = 'Un exemplu' order by kind`,
     );
-    expect(found.map((row) => row.kind)).toEqual(['game', 'lesson', 'planning', 'song']);
+    expect(found.map((row) => row.kind)).toEqual([
+      'game',
+      'lesson',
+      'planning',
+      'song',
+      'support_letter',
+    ]);
   });
 
   test('a kind outside the list is refused', async () => {
-    expect(await refusalOf(insertResource9('sermon', { en: 'An example' }))).toEqual({
-      code: CHECK_VIOLATION,
-      constraint: 'resource_kind_check',
-    });
+    for (const kind of ['sermon', 'support-letter', 'Support_letter', 'letter', '']) {
+      expect([kind, await refusalOf(insertResource9(kind, { en: 'An example' }))]).toEqual([
+        kind,
+        { code: CHECK_VIOLATION, constraint: 'resource_kind_check' },
+      ]);
+    }
+  });
+
+  test('one check of the table names the kinds, and it names the kinds of the input', async () => {
+    // Migration 0027 replaces the check of 0017: a second check left beside it would keep the old list.
+    const found = await rows<{ name: string; definition: string }>(
+      `select conname as name, pg_get_constraintdef(oid) as definition from pg_constraint
+        where conrelid = 'resource'::regclass and contype = 'c'
+          and pg_get_constraintdef(oid) like '%kind%'`,
+    );
+    expect(found.map((row) => row.name)).toEqual(['resource_kind_check']);
+    const named = [...rowOf(found).definition.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+    expect(named.sort()).toEqual([...RESOURCE_KINDS].sort());
   });
 
   test('a title without English, or over 120 characters in any language, is refused', async () => {

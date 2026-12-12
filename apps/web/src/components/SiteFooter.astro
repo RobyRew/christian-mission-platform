@@ -20,9 +20,11 @@ interface Props {
   organisation: string;
   /** The id of the organisation's hosted donate button, when the site has a donate action. */
   donateButtonId?: string | undefined;
+  /** The host of the other site the visitor came from, counted with a click of the donate action. */
+  from?: string | undefined;
 }
 
-const { navigation, organisation, donateButtonId } = Astro.props;
+const { navigation, organisation, donateButtonId, from } = Astro.props;
 const { social } = Astro.locals.settings;
 const t = translator(Astro.locals.locale);
 const year = new Date().getFullYear();
@@ -59,7 +61,7 @@ const groups = [
               ))}
               {group.donate && (
                 <li>
-                  <Donate buttonId={group.donate} look="footer" />
+                  <Donate buttonId={group.donate} look="footer" from={from} />
                 </li>
               )}
             </ul>

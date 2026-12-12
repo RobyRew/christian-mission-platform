@@ -10,6 +10,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { DONATE_PATH } from '../../packages/core/src/donate.ts';
 import { IDENTITY_PATHS } from '../../packages/core/src/identity.ts';
 
 import {
@@ -510,6 +511,62 @@ describe('checkConfig, acceptance 1', () => {
     expect(codes(checkConfig(config, FACTS))).toEqual(['label_path']);
   });
 
+  // Ruling 8 of docs/slices/P1-10.md: the forms router of web leaves the donate action's path out of its
+  // limit. That one rule, whole, on that one router, is the only place a path outside identity.ts may stand.
+  const FORMS_KEY = `traefik.http.routers.${DEPLOYMENT}-web-forms.rule`;
+  const FORMS_RULE = `Host(\`example.org\`) && Method(\`POST\`) && !Path(\`${DONATE_PATH}\`)`;
+
+  function withRule(name: 'web' | 'app' | 'worker', key: string, rule: string): Config {
+    const config = soundConfig();
+    const found = service(config, name);
+    found.labels = { ...(found.labels as Record<string, string> | undefined), [key]: rule };
+    return config;
+  }
+
+  test('P1-10 ruling 8: the forms router of web that leaves the donate path out gives no fault', () => {
+    expect(Object.values(IDENTITY_PATHS)).not.toContain(DONATE_PATH);
+    expect(checkConfig(withRule('web', FORMS_KEY, FORMS_RULE), FACTS)).toEqual([]);
+  });
+
+  test.each([
+    ['another path left out', 'Host(`example.org`) && Method(`POST`) && !Path(`/contact`)'],
+    ['a longer path left out', 'Host(`example.org`) && Method(`POST`) && !Path(`/donate/else`)'],
+    ['a second path left out in the same matcher', FORMS_RULE.replace(/\)$/, ', `/contact`)')],
+    ['a second path left out after it', `${FORMS_RULE} && !Path(\`/contact\`)`],
+    ['the prefix in place of the path', FORMS_RULE.replace('!Path', '!PathPrefix')],
+    ['a pattern in place of the path', FORMS_RULE.replace('!Path', '!PathRegexp')],
+    ['the path named and not left out', FORMS_RULE.replace('!Path', 'Path')],
+    ['the path let in from any other method', FORMS_RULE.replace('&& !Path', '|| Path')],
+    ['a rule put before it', `Path(\`/elsewhere\`) || ${FORMS_RULE}`],
+  ])('P1-10 ruling 8: the forms router of web with %s is a label_path fault', (_what, rule) => {
+    expect(rule).not.toBe(FORMS_RULE);
+    expect(checkConfig(withRule('web', FORMS_KEY, rule), FACTS)).toEqual([
+      { code: 'label_path', where: `web ${FORMS_KEY}` },
+    ]);
+  });
+
+  test.each([
+    ['another router of web', 'web', `traefik.http.routers.${DEPLOYMENT}-web-limited.rule`],
+    ['a router of app', 'app', `traefik.http.routers.${DEPLOYMENT}-app-signin.rule`],
+    ['a router of that name on app', 'app', FORMS_KEY],
+  ] as const)('P1-10 ruling 8: that rule on %s is a label_path fault', (_what, name, key) => {
+    expect(checkConfig(withRule(name, key, FORMS_RULE), FACTS)).toEqual([
+      { code: 'label_path', where: `${name} ${key}` },
+    ]);
+  });
+
+  test('P1-10 ruling 8: the forms router of infra/compose/server.yml leaves the donate path out, and the check takes its rule', () => {
+    const text = readFileSync(
+      join(import.meta.dirname, '..', '..', 'infra', 'compose', 'server.yml'),
+      'utf8',
+    );
+    const rules = [...text.matchAll(/-web-forms\.rule=([^'\n]+)'/g)].map((match) =>
+      (match[1] ?? '').replace('${WEB_HOST}', 'example.org'),
+    );
+    expect(rules).toEqual([FORMS_RULE]);
+    expect(checkConfig(withRule('web', FORMS_KEY, rules[0] ?? ''), FACTS)).toEqual([]);
+  });
+
   // Ruling 13: db has no way out by the network's own flag as well as by its name.
   test('ruling 13: db on a network the config does not flag internal is a db_network fault', () => {
     const config = soundConfig();
@@ -898,6 +955,41 @@ function workflow(firstImage: string | null, secondImage: string | null): string
     '',
   ].join('\n');
 }
+
+/**
+ * The environment of a service of infra/compose/server.yml, each name with its value as written. The file is
+ * read by its own layout: a service at two spaces, its `environment:` at four, a name at six.
+ */
+function environmentOf(service: string): Map<string, string> {
+  const text = readFileSync(
+    join(import.meta.dirname, '..', '..', 'infra', 'compose', 'server.yml'),
+    'utf8',
+  );
+  const written = new Map<string, string>();
+  let within = '';
+  let block = '';
+  for (const line of text.split('\n')) {
+    within = /^ {2}([a-z-]+):\s*$/.exec(line)?.[1] ?? within;
+    block = /^ {4}([a-z_]+):/.exec(line)?.[1] ?? block;
+    const entry = /^ {6}([A-Z][A-Z0-9_]*): (.*)$/.exec(line);
+    if (within !== service || block !== 'environment' || entry === null) continue;
+    written.set(entry[1] ?? '', entry[2] ?? '');
+  }
+  return written;
+}
+
+// docs/slices/P1-14.md, decision 24: without one of the two origins the notices stay off, and the line the worker
+// logs does not say which one is missing. `checkWebSettings` reads the settings of web alone.
+describe('the settings of the staff notices in infra/compose/server.yml', () => {
+  test.each([
+    ['ORG_NAME', '${ORG_NAME:?}'],
+    ['APP_ORIGIN', '${APP_ORIGIN:?}'],
+    ['WEB_ORIGIN', '${WEB_ORIGIN:?}'],
+    ['MAIL_REPLY_TO', '${MAIL_REPLY_TO:-}'],
+  ])('the worker is passed %s', (name, value) => {
+    expect(environmentOf('worker').get(name)).toBe(value);
+  });
+});
 
 describe('postgresImageOf, acceptance 1', () => {
   test('acceptance 1: two jobs naming one PostgreSQL image give that image', () => {

@@ -73,14 +73,30 @@ function zoneName(at: Date, timeZone: string, locale: Locale): string {
 }
 
 /**
+ * The hour of `startsAt` in `timeZone`, in `locale`, and that zone's offset at the instant (`GMT+3`): what
+ * the start line below and the list of key dates of the public site (docs/slices/P1-S2.md, decision 7)
+ * both write.
+ */
+export function startTime(
+  startsAt: Date,
+  timeZone: string,
+  locale: Locale,
+): { time: string; zone: string } {
+  return {
+    time: dateAndTime(startsAt, locale, timeZone).time,
+    zone: zoneName(startsAt, timeZone, locale),
+  };
+}
+
+/**
  * The start line the server draws: the start in the season's zone, with that zone named
  * (`home.countdown.startsZone`). The start instant already holds the hour, 10:00 when the season names none
  * (A-16).
  */
 export function startLine(startsAt: Date, timeZone: string, locale: Locale): string {
   return translate(locale, 'home.countdown.startsZone', {
-    ...dateAndTime(startsAt, locale, timeZone),
-    zone: zoneName(startsAt, timeZone, locale),
+    date: dateAndTime(startsAt, locale, timeZone).date,
+    ...startTime(startsAt, timeZone, locale),
   });
 }
 

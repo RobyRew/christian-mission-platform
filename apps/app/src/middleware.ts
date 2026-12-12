@@ -20,7 +20,7 @@ import type pg from 'pg';
 import { appPool } from './database.ts';
 import { eventActivation } from './activation.ts';
 import { factorCache, type FactorCache, managementFactors } from './factors.ts';
-import { guard, refusal } from './guard.ts';
+import { guard, type Outcome, refusal, type Refusal } from './guard.ts';
 import { signInBucket, takeSignIn } from './limit.ts';
 import { requestLoaders } from './loaders.ts';
 import { toPublicSite } from './pages/index.ts';
@@ -159,6 +159,41 @@ const policy = defineMiddleware(async (_context, next) => {
   return response;
 });
 
+/** A refusal a browser's read is shown a page for (docs/slices/P1-12.md, ruling 51). */
+export interface Refused {
+  status: 403 | 404 | 503;
+  error: Extract<
+    Refusal,
+    'not-found' | 'forbidden' | 'second-factor' | 'recent-sign-in' | 'identity-provider-unavailable'
+  >;
+}
+
+/** The page that draws a refusal (src/pages/refused.astro). */
+const REFUSED_PATH = '/refused';
+
+/**
+ * The refusal a page is drawn for: of a read by a browser, which asks for HTML, and of a kind that has words
+ * of its own. Every other answer stays the one word.
+ */
+function refusedPage(request: Request, outcome: Outcome): Refused | undefined {
+  if (outcome.pass || 'redirect' in outcome) return undefined;
+  if (request.method !== 'GET' && request.method !== 'HEAD') return undefined;
+  if (!(request.headers.get('accept') ?? '').toLowerCase().includes('text/html')) return undefined;
+  const { status, error } = outcome;
+  switch (error) {
+    case 'not-found':
+      return status === 404 ? { status, error } : undefined;
+    case 'forbidden':
+    case 'second-factor':
+    case 'recent-sign-in':
+      return status === 403 ? { status, error } : undefined;
+    case 'identity-provider-unavailable':
+      return status === 503 ? { status, error } : undefined;
+    default:
+      return undefined;
+  }
+}
+
 const guarded = defineMiddleware(async (context, next) => {
   const settings = settingsOf();
   context.locals.settings = settings;
@@ -167,15 +202,31 @@ const guarded = defineMiddleware(async (context, next) => {
   // decodes an address before it matches it.
   const pattern = context.routePattern;
   const entry = routeOf(pattern);
+  // Made only for a route that reads a session: a `public` or `webhook` route, and the probe, read none.
+  const loaders = lazyLoaders(context.request);
   const outcome = await guard({
     entry,
     method: context.request.method,
     params: context.params,
     url: context.url,
     origin: checkOrigin(context.request, settings.origin),
-    // Made only for a route that reads a session: a `public` or `webhook` route, and the probe, read none.
-    loaders: lazyLoaders(context.request),
+    loaders,
   });
+  const refused = refusedPage(context.request, outcome);
+  if (refused !== undefined) {
+    context.locals.refused = refused;
+    // Who is refused is named in the frame, with the sign-out. An address that names nothing is answered
+    // without reading a session, as before.
+    const session = refused.error === 'not-found' ? undefined : await loaders.session();
+    context.locals.access = {
+      session,
+      person: undefined,
+      actor: undefined,
+      decision: undefined,
+    };
+    // With the query of the address asked for, whose `?lang=` the page is drawn in.
+    return next(`${REFUSED_PATH}${context.url.search}`);
+  }
   if (!outcome.pass) return refusal(outcome);
   context.locals.access = outcome.access;
 

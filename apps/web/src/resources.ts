@@ -6,7 +6,8 @@
  * there is no resource, and the page says so.
  *
  * Beside the reader: the address of a view of the filter, the paragraphs of a description and the page's
- * `h1`, pure functions the page and its components call.
+ * `h1`, pure functions the page and its components call; and the support letter Get involved draws from the
+ * same reading (docs/slices/P1-07.md, ruling 20).
  */
 import type { Block } from '@platform/content/blocks';
 import { resolvedText, type Values } from '@platform/content/values';
@@ -90,6 +91,25 @@ export function isCurrent(
   kind: ResourceKind | 'all' = filter.kind,
 ): boolean {
   return filter.season === season && filter.kind === kind;
+}
+
+/**
+ * The support letter of the season `season` (docs/slices/P1-07.md, rulings 19, 20 and 23): the first
+ * resource, by position, of kind `support_letter` tagged with that season, whatever else it is tagged with,
+ * that has an item to open; null without a season or without such a resource.
+ */
+export function supportLetter(
+  resources: readonly PublicResource[],
+  season: string | null,
+): PublicResource | null {
+  if (season === null) return null;
+  const letters = resources.filter(
+    (resource) =>
+      resource.kind === 'support_letter' &&
+      resource.items.length > 0 &&
+      resource.seasons.some((tag) => tag.slug === season),
+  );
+  return letters.sort((a, b) => a.position - b.position)[0] ?? null;
 }
 
 /**

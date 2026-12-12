@@ -25,6 +25,6 @@ const t = translator(locale);
 Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 
-<App title={t('account.secondFactor.failed.title')} locale={locale}>
+<App title={t('account.secondFactor.failed.title')} locale={locale} keepQuery={false}>
   <StepUpFailed locale={locale} url={Astro.url} />
 </App>

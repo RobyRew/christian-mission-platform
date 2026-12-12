@@ -1,4 +1,5 @@
 import node from '@astrojs/node';
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, passthroughImageService } from 'astro/config';
 
 export default defineConfig({
@@ -35,4 +36,7 @@ export default defineConfig({
     },
   ],
   server: { port: 4322 },
+  // Tailwind reads the style sheets that ask for it: src/styles/site.css, for the pages that draw components
+  // of the other packages (docs/slices/P1-11.md, part 2, ruling 38). The staff sheets ask for nothing.
+  vite: { plugins: [tailwindcss()] },
 });

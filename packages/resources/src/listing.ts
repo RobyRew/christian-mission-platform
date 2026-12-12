@@ -97,7 +97,7 @@ function carried(resources: readonly PublicResource[], slug: string): boolean {
   return resources.some((resource) => resource.seasons.some((tag) => tag.slug === slug));
 }
 
-/** The kinds, in the order of decision 2, that the season filter leaves something in. */
+/** The kinds, in the order of `RESOURCE_KINDS`, that the season filter leaves something in. */
 export function kindsOffered(resources: readonly PublicResource[], season: string): ResourceKind[] {
   const kinds = new Set<ResourceKind>();
   for (const resource of resources) {
@@ -109,8 +109,8 @@ export function kindsOffered(resources: readonly PublicResource[], season: strin
 /**
  * The filter a query asks for. `season`: `all`, or the slug of a season a resource carries; without it, or
  * with a slug out of form or that no resource carries, the featured season when a resource carries it and
- * `all` otherwise. `kind`: one of the four that the season leaves something in; anything else is `all`. The
- * page never answers 404 for a filter.
+ * `all` otherwise. `kind`: one of `RESOURCE_KINDS` that the season leaves something in; anything else is
+ * `all`. The page never answers 404 for a filter.
  */
 export function readFilter(
   query: URLSearchParams,
@@ -145,9 +145,9 @@ function comparePositions(a: PublicResource, b: PublicResource): number {
 }
 
 /**
- * What the page lists under `filter`: one group per kind, in the order of decision 2, each by position; a
- * kind with nothing is left out. Under a season, the resources tagged with it (a resource with two tags under
- * each); under `all`, every resource, those without a tag included.
+ * What the page lists under `filter`: one group per kind, in the order of `RESOURCE_KINDS`, each by
+ * position; a kind with nothing is left out. Under a season, the resources tagged with it (a resource with two
+ * tags under each); under `all`, every resource, those without a tag included.
  */
 export function listed(
   resources: readonly PublicResource[],

@@ -1,0 +1,93 @@
+---
+/**
+ * The missionary support letter on Get involved (docs/slices/P1-07.md, decision 12 and rulings 19 to 21;
+ * PUB-16): a sentence and one link per language the letter of the featured season has, the page's language
+ * first, then English, Romanian, Spanish. Nothing is drawn without a letter, or with one that has no item
+ * to open.
+ *
+ * - A PDF is a link to `/files/<public_name>`, labelled with the language's own name and the file's size, and
+ *   its `download` names the file as `/resources` does.
+ * - A web address is drawn as `/resources` draws one; an address `safeHref` refuses is left out.
+ */
+import { safeHref } from '@platform/content/links';
+import { SECTION_CLASS } from '@platform/content/section';
+import { type Locale, LOCALE_NAMES, translator } from '@platform/i18n';
+import type { ResourceLocale } from '@platform/resources/input';
+import {
+  downloadName,
+  itemsInOrder,
+  type PublicResource,
+  sizeLabel,
+} from '@platform/resources/listing';
+
+interface Props {
+  /** The letter as `supportLetter` finds it; null without one. */
+  letter: PublicResource | null;
+  locale: Locale;
+}
+
+const { letter, locale } = Astro.props;
+const t = translator(locale);
+
+/** An item as drawn: a PDF carries the name it is downloaded under, a web address none. */
+interface LetterLink {
+  locale: ResourceLocale;
+  href: string;
+  download: string | undefined;
+  label: string;
+}
+
+function linksOf(resource: PublicResource): LetterLink[] {
+  return itemsInOrder(resource.items, locale).flatMap((item): LetterLink[] => {
+    if (item.type === 'pdf') {
+      const words = t('getInvolved.letter.download', { language: LOCALE_NAMES[item.locale] });
+      return [
+        {
+          locale: item.locale,
+          href: item.href,
+          download: downloadName(resource.title, item.locale),
+          label: `${words}, ${sizeLabel(item.bytes, locale)}`,
+        },
+      ];
+    }
+    // Written as stored; only an address the site would accept as a link is drawn.
+    if ('error' in safeHref(item.href)) return [];
+    return [
+      {
+        locale: item.locale,
+        href: item.href,
+        download: undefined,
+        label: t('resources.public.link', {
+          language: t(`resources.public.language.${item.locale}`),
+        }),
+      },
+    ];
+  });
+}
+
+const links = letter === null ? [] : linksOf(letter);
+---
+
+{links.length > 0 && (
+  <section aria-labelledby="support-letter" class:list={[SECTION_CLASS, 'flex flex-col gap-6']}>
+    <h2 id="support-letter" class="text-title text-ink">
+      {t('getInvolved.letter.title')}
+    </h2>
+    <p class="max-w-measure text-body text-ink-2">{t('getInvolved.letter.text')}</p>
+    <ul class="flex flex-wrap gap-2">
+      {links.map((link) => (
+        <li class="max-w-full">
+          <a
+            href={link.href}
+            hreflang={link.locale}
+            download={link.download}
+            type={link.download === undefined ? undefined : 'application/pdf'}
+            class="inline-flex min-h-target max-w-full items-center rounded-full border border-ink px-4 py-2 text-small font-semibold text-ink no-underline wrap-break-word hover:bg-fill"
+          >
+            {link.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}

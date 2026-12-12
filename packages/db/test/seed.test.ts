@@ -109,8 +109,8 @@ describe('the ids of the seed', () => {
 
     // The rows of P1-12 (decision 31): two applicant roles, the questions, two applications, four
     // consents and three events; two emails; those of P1-09 (decision 20): four messages, each with the
-    // id of its submission, and a reply.
-    expect(ids).toHaveLength(8 + 2 + 4 + 8 + 8 + 5 + 2 + 1 + 2 + 4 + 3 + 2 + 4 * 2 + 1);
+    // id of its submission, and a reply. The six resources are the five of P1-08 and the support letter.
+    expect(ids).toHaveLength(8 + 2 + 4 + 8 + 8 + 6 + 2 + 1 + 2 + 4 + 3 + 2 + 4 * 2 + 1);
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
   });
@@ -416,18 +416,19 @@ describe('the seasons of the seed', () => {
   });
 });
 
-describe('the resources of the seed (docs/slices/P1-08.md, "The seed")', () => {
-  const KIND_ORDER = ['lesson', 'song', 'planning', 'game'];
+describe('the resources of the seed (docs/slices/P1-08.md, "The seed"; docs/slices/P1-07.md, part 3)', () => {
+  const KIND_ORDER = ['lesson', 'song', 'planning', 'game', 'support_letter'];
   const seasonIds = new Set(SEED_SEASONS.map((row) => row.id));
   const resourceIds = new Set(SEED_RESOURCES.map((row) => row.id));
 
-  test('are five, with the kinds and the places the migration allows, one place each in its kind', () => {
+  test('are six, with the kinds and the places the migration allows, one place each in its kind', () => {
     expect(SEED_RESOURCES.map((row) => row.kind)).toEqual([
       'lesson',
       'song',
       'planning',
       'game',
       'game',
+      'support_letter',
     ]);
     for (const row of SEED_RESOURCES) {
       expect(KIND_ORDER).toContain(row.kind);
@@ -458,6 +459,24 @@ describe('the resources of the seed (docs/slices/P1-08.md, "The seed")', () => {
       expect(row.assetId ?? null).toBeNull();
       expect(row.url).toMatch(/^https:\/\/example\.org\/[a-z0-9/-]+$/);
     }
+  });
+
+  // docs/slices/P1-07.md, ruling 20: Get involved draws the letter tagged with the featured season.
+  test('hold one support letter, published, of the featured season, with an address in English and Romanian', () => {
+    const letters = SEED_RESOURCES.filter((row) => row.kind === 'support_letter');
+    expect(letters).toHaveLength(1);
+    const letter = first(letters);
+    expect(present(letter.publishedAt)).toBe(true);
+    const featured = SEED_SEASONS.filter((row) => row.featured === true).map((row) => row.id);
+    expect(featured).toHaveLength(1);
+    expect(
+      SEED_RESOURCE_SEASONS.filter((row) => row.resourceId === letter.id).map(
+        (row) => row.seasonId,
+      ),
+    ).toEqual(featured);
+    expect(
+      SEED_RESOURCE_ITEMS.filter((row) => row.resourceId === letter.id).map((row) => row.locale),
+    ).toEqual(['en', 'ro']);
   });
 
   test('when published, each have an item, as the visibility rule of 0017_resources.sql asks', () => {

@@ -54,12 +54,14 @@ interface Props {
   values: Values | undefined;
   organisation: string;
   action: MainAction | null;
+  /** The host of the other site the visitor came from, counted with a click of the donate action. */
+  from?: string | undefined;
   images: Map<string, PublicImage>;
   src: (name: string) => string;
   now: Date;
 }
 
-const { block, season, state, locale, values, organisation, action, images, src, now } =
+const { block, season, state, locale, values, organisation, action, from, images, src, now } =
   Astro.props;
 const t = translator(locale);
 
@@ -113,7 +115,7 @@ const link =
   linkTarget !== undefined && 'href' in linkTarget && linkLabel !== ''
     ? { href: linkTarget.href, label: linkLabel }
     : undefined;
-const donate = action?.kind === 'donate' ? donateForm(action.buttonId) : undefined;
+const donate = action?.kind === 'donate' ? donateForm(action.buttonId, from) : undefined;
 const hasActions = action !== null || link !== undefined;
 
 /** The picture: the season's hero, else the hero block's, with its alternative text resolved. */

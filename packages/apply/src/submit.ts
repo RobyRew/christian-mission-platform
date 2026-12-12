@@ -28,7 +28,6 @@ import {
   copyToPerson,
   definitionOf,
   dependentsOf,
-  messageRef,
   partsOf,
   personLocale,
   publishedRevision,
@@ -40,7 +39,7 @@ import {
   stepsOfRow,
   storedConsents,
 } from './application.ts';
-import { pageRef } from './consents.ts';
+import { APPLICANT_CONSENTS } from './consents.ts';
 import { CORE_KEYS_OF, checkStep, type StepFacts } from './core.ts';
 import { ApplyError } from './errors.ts';
 import { requestGuardianConsent } from './guardian.ts';
@@ -56,7 +55,7 @@ function storedInput(step: StepKey, core: Record<string, unknown>): Record<strin
   if (step === 'consents') {
     const stored = storedConsents(core['consents']);
     const answers: Record<string, boolean> = {};
-    for (const kind of ['privacy', 'conduct', 'photo', 'newsletter'] as const) {
+    for (const kind of APPLICANT_CONSENTS) {
       const answer = stored[kind];
       if (answer !== undefined) answers[kind] = answer;
     }
@@ -73,7 +72,8 @@ function storedInput(step: StepKey, core: Record<string, unknown>): Record<strin
  * The steps that do not pass `submit` mode (decision 19, step 4): each step's core answers checked again;
  * the medical, the pastor's and, for a minor, the guardian's group by the complete mark of their rows,
  * read through `application_part_state` without opening anything; the dependents; the answers to the
- * season's questions, and for a question marked sensitive and required, that an answer is stored. Read
+ * season's questions, and for a question marked sensitive and required, that an answer is stored. An answer
+ * to a consent kept without the reference of its text was given to none, and is missing (ruling 67). Read
  * from the row as it stands, so that a sent application made a minor's by a save names `guardian` while
  * its guardian's part is not complete (ruling 18).
  */
@@ -117,6 +117,14 @@ export async function incompleteSteps(
       // The medical answers are judged by their row's mark, not opened to be checked again.
       faults = faults.filter((fault) => !fault.field.startsWith('medical'));
       if (parts.medical?.complete !== true) faults.push({ field: 'medical', code: 'required' });
+    }
+    if (step === 'consents') {
+      const { refs, ...answers } = storedConsents(row.core['consents']);
+      for (const kind of APPLICANT_CONSENTS) {
+        if (answers[kind] !== undefined && refs?.[kind] === undefined) {
+          faults.push({ field: `consents.${kind}`, code: 'required' });
+        }
+      }
     }
     if (faults.length > 0) missing.push(step);
   }
@@ -245,20 +253,18 @@ async function send(
   const [updated] = rows as { minor: boolean }[];
   if (updated === undefined) throw new ApplyError('stale');
 
-  // 6. The consents as given, each with the text it was given to; the copy to the person.
+  // 6. The consents as given, each with the text it was given to; the copy to the person. No reference is
+  // filled in here: an answer without one was refused above, and a question never answered under any text
+  // (the newsletter's alone may be) leaves no row.
   const consents = storedConsents(row.core['consents']);
   const locale = consents.locale ?? (await personLocale(client, a.person));
-  const refs = {
-    privacy: consents.refs?.privacy ?? pageRef('privacy', privacy),
-    conduct: consents.refs?.conduct ?? pageRef('rules', rules),
-    photo: consents.refs?.photo ?? messageRef('photo', locale),
-    newsletter: consents.refs?.newsletter ?? messageRef('newsletter', locale),
-  };
-  for (const kind of ['privacy', 'conduct', 'photo', 'newsletter'] as const) {
+  for (const kind of APPLICANT_CONSENTS) {
+    const ref = consents.refs?.[kind];
+    if (ref === undefined) continue;
     await client.query(
       `insert into consent (person_id, application_id, kind, text_ref, locale, given, given_by)
        values ($1, $2, $3, $4, $5, $6, 'self')`,
-      [a.person, row.id, kind, refs[kind], locale, consents[kind] ?? false],
+      [a.person, row.id, kind, ref, locale, consents[kind] ?? false],
     );
   }
   await copyToPerson(client, row);

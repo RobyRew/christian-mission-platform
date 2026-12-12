@@ -1,8 +1,8 @@
 /**
  * The refusals of the application's functions (docs/slices/P1-12.md, "The pieces"). A refusal carries a
- * code and, for `invalid`, the fields at fault with their codes, for `incomplete` the steps still to do. Its
- * message names the code, the fields and the steps, never a value: this error can reach a log, and an
- * answer may be sensitive (04 §7, point 3).
+ * code and, for `invalid`, the fields at fault with their codes, for `incomplete` the steps still to do, for
+ * `limit` the seconds to wait when they are known. Its message names the code, the fields and the steps,
+ * never a value: this error can reach a log, and an answer may be sensitive (04 §7, point 3).
  */
 import type { FieldError } from './core.ts';
 import type { StepKey } from './steps.ts';
@@ -13,7 +13,8 @@ import type { StepKey } from './steps.ts';
  * - `exists`: the person already has an application for this season.
  * - `stale`: the save carries a version older than the row's (another device saved since).
  * - `invalid`: the input was refused; `fields` names each field and why.
- * - `form-changed`: a later version of the season's questions was published since the review was drawn.
+ * - `form-changed`: a later version of the season's questions was published since the form was drawn.
+ * - `texts-changed`: a consent was posted under another text than the one that stands, or under none.
  * - `incomplete`: a step does not pass `submit` mode; `steps` names them.
  * - `already`: the application was already sent with another submission.
  * - `not-editable`: the status no longer takes changes from the applicant.
@@ -28,6 +29,7 @@ export type ApplyErrorCode =
   | 'stale'
   | 'invalid'
   | 'form-changed'
+  | 'texts-changed'
   | 'incomplete'
   | 'already'
   | 'not-editable'
@@ -42,6 +44,7 @@ export const APPLY_ERROR_CODES: readonly ApplyErrorCode[] = [
   'stale',
   'invalid',
   'form-changed',
+  'texts-changed',
   'incomplete',
   'already',
   'not-editable',
@@ -56,10 +59,16 @@ export class ApplyError extends Error {
   readonly fields: FieldError[];
   /** For `incomplete`: the steps that do not pass `submit` mode; empty otherwise. */
   readonly steps: StepKey[];
+  /** For `limit`: the seconds until the limit takes another attempt, when its counter says; else undefined. */
+  readonly retryAfterSeconds: number | undefined;
 
   constructor(
     code: ApplyErrorCode,
-    detail: { fields?: readonly FieldError[]; steps?: readonly StepKey[] } = {},
+    detail: {
+      fields?: readonly FieldError[];
+      steps?: readonly StepKey[];
+      retryAfterSeconds?: number;
+    } = {},
   ) {
     const fields = detail.fields ?? [];
     const steps = detail.steps ?? [];
@@ -72,6 +81,7 @@ export class ApplyError extends Error {
     this.code = code;
     this.fields = fields.map((error) => ({ field: error.field, code: error.code }));
     this.steps = [...steps];
+    this.retryAfterSeconds = detail.retryAfterSeconds;
   }
 }
 

@@ -104,7 +104,7 @@ describe('23: publicResources()', () => {
         );
         return result.rows.map((row) => row.id).sort();
       });
-      expect(published).toHaveLength(4);
+      expect(published).toHaveLength(5);
 
       stubSettings(database.urls.web);
       vi.resetModules();
@@ -131,6 +131,12 @@ describe('23: publicResources()', () => {
           expect(item).toMatchObject({ type: 'link' });
           expect(item.href).toMatch(/^https:\/\/example\.org\//);
         }
+        // The support letter (docs/slices/P1-07.md, ruling 19) is read as any other kind is.
+        const letter = resources.find((resource) => resource.kind === 'support_letter');
+        expect(letter?.items.map((item) => [item.locale, item.type]).sort()).toEqual([
+          ['en', 'link'],
+          ['ro', 'link'],
+        ]);
         const past = resources.find((resource) =>
           resource.seasons.some((season) => season.slug === 'summer-camps-2025'),
         );

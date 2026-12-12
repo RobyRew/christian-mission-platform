@@ -1,0 +1,258 @@
+/*
+ * The builder of a season's questions (docs/slices/P1-11.md, part 2, ruling 40): what its pages draw beside
+ * the staff sheet (../staff/editor.css), which is imported before this one. `fb-` names a class of the
+ * builder. Tokens of packages/ui only (docs/plan/05-design.md §2). No rule here needs a script.
+ */
+
+/*
+ * The editor keeps the staff pages' column, and has the versions beside it where there is room for both
+ * (05 §7); under that width they follow it, in one column.
+ */
+.se-page.fb-page {
+  max-width: 72rem;
+}
+
+.fb-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+  min-width: 0;
+}
+
+.fb-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+@media (width >= 64rem) {
+  .fb-columns {
+    grid-template-columns: minmax(0, 52rem) minmax(14rem, 18rem);
+    gap: 2rem;
+  }
+
+  /* The link that leads a phone past the questions to the versions, which are in sight here. */
+  .fb-to-versions {
+    display: none;
+  }
+}
+
+/*
+ * The preview is drawn with src/styles/site.css, whose reset takes the line from under a link: these links
+ * keep it, as on the other staff pages.
+ */
+.se-page a,
+.fb-band a {
+  text-decoration: underline;
+}
+
+/* The questions in their own words, each a link to its card; a long one runs onto a second line. */
+.fb-index {
+  gap: 0;
+  padding-block: 0.5rem;
+}
+
+.fb-index ol {
+  margin: 0;
+  padding-inline-start: 1.75rem;
+}
+
+.fb-index li::marker {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The buttons of a question asked stand off the list of what is missing above them. */
+.fb-page .se-alert > .se-inline {
+  margin-block-start: 0.5rem;
+}
+
+/* The question a change came back to: the address names it in its fragment. */
+.fb-question:target {
+  border-color: var(--rw-ok);
+  border-width: 0.125rem;
+}
+
+.fb-question > h3,
+.se-page #add > h3 {
+  font-size: var(--mp-text-heading);
+  line-height: var(--mp-leading-heading);
+  letter-spacing: var(--mp-tracking-heading);
+}
+
+/* The parts of a question's form, each set off from the one before by a line. */
+.fb-group,
+.fb-settings,
+.fb-tools {
+  padding-block-start: 1rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.fb-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* One option, its texts and its tools, set off by a line at its start so that its fields read as one. */
+.fb-option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding-inline-start: 1rem;
+  border-inline-start: 0.1875rem solid var(--hair);
+}
+
+.fb-option-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1.5rem;
+}
+
+.fb-option-tools > .se-field:first-of-type {
+  flex: 0 1 9rem;
+}
+
+/*
+ * Where the box stands beside the place, it is level with the place's field: down by the height of a label
+ * and its gap (.se-label, .se-field), whatever a fault adds under the field.
+ */
+@media (width >= 37.5rem) {
+  .fb-option-tools > .se-field:last-of-type {
+    padding-block-start: calc(var(--mp-text-small) * var(--mp-leading-body) + 0.375rem);
+  }
+}
+
+.fb-choose {
+  align-items: flex-end;
+}
+
+.fb-choose .se-field {
+  flex: 1 1 14rem;
+}
+
+/* The versions, one under the other, a line between them. */
+.fb-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fb-list > li {
+  display: flex;
+  flex-direction: column;
+  padding-block: 0.5rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.fb-list > li:first-child {
+  border-block-start: 0;
+}
+
+.fb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* A version's question as facts: each name over its texts. */
+.fb-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+}
+
+.fb-facts dt {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.fb-facts dd {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.fb-text {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: baseline;
+  padding-block: 0.125rem;
+}
+
+.fb-language {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.fb-words {
+  max-width: var(--mp-measure);
+  overflow-wrap: break-word;
+  white-space: pre-line;
+}
+
+.fb-text .se-marker {
+  justify-self: start;
+  margin-inline-start: 0;
+}
+
+/* The band of the preview: that it is one, of which version, in which language. */
+.fb-band {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  max-width: 52rem;
+  padding: 1.25rem;
+  border: 0.125rem dashed var(--ink-3);
+  border-radius: var(--rw-r-card);
+  background: var(--ground-2);
+}
+
+.fb-band h1 {
+  margin: 0;
+}
+
+.fb-band p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.fb-tag {
+  align-self: flex-start;
+  padding: 0 0.625rem;
+  border: 0.0625rem solid var(--ink);
+  border-radius: 9999rem;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.fb-band a:focus-visible,
+.fb-form button:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.fb-band a[aria-current='true'] {
+  font-weight: var(--mp-weight-heading);
+  text-decoration: none;
+}
+
+/* The questions as an applicant has them, in the column their text is read in. */
+.fb-form {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  min-width: 0;
+  max-width: 40rem;
+  margin-block-start: 2rem;
+}

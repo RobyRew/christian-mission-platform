@@ -614,7 +614,7 @@ describe('test 16: submitApplication', () => {
   );
 
   test(
-    'is refused with closed while rules has no published revision, and sends once it has one',
+    'is refused with closed while rules has no published revision, and asks for the consent once it has one',
     async () => {
       // A database of its own: a published revision is never removed, and this file's has both pages.
       const bare = await makeWorld();
@@ -629,9 +629,37 @@ describe('test 16: submitApplication', () => {
         expect((await applicationRow(application.id)).status).toBe('draft');
         expect(await consentsOf(application.id)).toEqual([]);
 
-        // The positive control: the same application is sent once `rules` has a published revision.
-        await publishPage(world, 'rules');
-        expect(await submitOwn(world, person, application, randomUUID())).toBe('submitted');
+        // Ruling 67: the box ticked while `rules` had no text named none. Published since, the text is not
+        // written beside the tick: the step is missing until it is answered under that text.
+        const rules = await publishPage(world, 'rules');
+        const again = await applyErrorOf(submitOwn(world, person, application, randomUUID()));
+        expect({ code: again.code, steps: again.steps }).toEqual({
+          code: 'incomplete',
+          steps: ['consents'],
+        });
+        expect(await consentsOf(application.id)).toEqual([]);
+
+        // A tick stored without its reference is missing as well, whoever wrote the row.
+        const { version } = await adminRow<{ version: number }>(
+          world,
+          `update application
+              set core = jsonb_set(core, '{consents,conduct}', 'true'), version = version + 1
+            where id = $1 returning version`,
+          [application.id],
+        );
+        const ticked = { id: application.id, version };
+        const unnamed = await applyErrorOf(submitOwn(world, person, ticked, randomUUID()));
+        expect({ code: unnamed.code, steps: unnamed.steps }).toEqual({
+          code: 'incomplete',
+          steps: ['consents'],
+        });
+
+        const answered = await saveOwnStep(world, person, ticked, 'consents', {
+          consents: { privacy: true, conduct: true, photo: false },
+        });
+        expect(await submitOwn(world, person, answered, randomUUID())).toBe('submitted');
+        const conduct = (await consentsOf(application.id)).find((each) => each.kind === 'conduct');
+        expect(conduct).toMatchObject({ given: true, text_ref: `page:rules@${rules}` });
       } finally {
         world = saved;
         await bare.database.drop();

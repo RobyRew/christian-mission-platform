@@ -53,9 +53,18 @@ describe('navigation', () => {
       'nav.resources',
       'nav.getInvolved',
       'nav.rules',
+      'nav.calendar',
       'nav.contact',
     ]);
     expect(names(found.legal)).toEqual(['nav.privacy', 'nav.terms']);
+  });
+
+  // docs/slices/P1-S2.md, acceptance test 9.
+  test('gives the same bar with the calendar as without it', () => {
+    const paths = LAUNCH_PAGES.map(({ path }) => path);
+    expect(paths).toContain('/calendar');
+    const without = navigation(new Set(paths.filter((path) => path !== '/calendar')));
+    expect(navigation(new Set(paths)).bar).toEqual(without.bar);
   });
 
   test('never puts a legal page in the bar', () => {

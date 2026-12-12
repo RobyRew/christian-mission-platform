@@ -1,0 +1,124 @@
+---
+/**
+ * Adding a question, in two steps since what it asks depends on the type (docs/slices/P1-11.md, part 2,
+ * ruling 34): a `GET` form with the type, which draws this page again with `?add=<type>`, then the form of
+ * that type, which posts the question's text and, for a choice, its options. The rest of a question is set
+ * on its card once it is added. No script.
+ */
+import { QUESTION_TYPES, type QuestionType } from '@platform/forms/definition';
+import { LABEL_MAX, MAX_QUESTIONS } from '@platform/forms/limits';
+import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
+
+import type { Faults, Values } from '../staff/form.ts';
+import { languageOf } from '../staff/paths.ts';
+import Translated from '../staff/Translated.astro';
+import { faultText } from '../staff/words.ts';
+
+import { controlId, FIRST_ROWS, isChoice } from './form.ts';
+import Options from './Options.astro';
+import { ADD_ID, ADD_PARAMETER } from './paths.ts';
+import { fieldLabel, typeName } from './words.ts';
+
+interface Props {
+  /** The type chosen in the first step, when one was. */
+  type: QuestionType | undefined;
+  /** Whether the form has room for another question. */
+  room: boolean;
+  draft: string;
+  expected: string;
+  values: Values;
+  faults: Faults;
+  locale: Locale;
+  url: URL;
+  self: string;
+}
+
+const { type, room, draft, expected, values, faults, locale, url, self } = Astro.props;
+const t = translator(locale);
+const heading = `${ADD_ID}-heading`;
+const select = controlId(ADD_ID, 'type');
+const fault = faults.get('type');
+const language = languageOf(url);
+/** The four rows, or more when a refused post held more. */
+const posted = Object.keys(values).flatMap((name) => {
+  const row = /^options\.([0-9]{1,2})\.label\./.exec(name)?.[1];
+  return row === undefined ? [] : [Number(row) + 1];
+});
+const rows = Math.max(FIRST_ROWS, ...posted);
+/** A post refused because the form is full keeps its words; without one a full form offers no field. */
+const refused = Object.keys(values).length > 0;
+---
+
+<section class="se-card" id={ADD_ID} aria-labelledby={heading}>
+  <h3 id={heading}>{t('questions.add.title')}</h3>
+  {!room && <p>{t('questions.add.full', { max: String(MAX_QUESTIONS) })}</p>}
+  {!room && !refused ? null : type === undefined ? (
+    <form method="get" action={`${url.pathname}#${ADD_ID}`} class="se-inline fb-choose">
+      {language !== undefined && <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />}
+      <div class="se-field">
+        <label class="se-label" for={select}>
+          {fieldLabel(t, 'type', undefined)}
+        </label>
+        <select
+          id={select}
+          name={ADD_PARAMETER}
+          aria-invalid={fault === undefined ? undefined : 'true'}
+          aria-describedby={fault === undefined ? undefined : `${select}-fault`}
+        >
+          {QUESTION_TYPES.map((each) => (
+            <option value={each}>{typeName(t, each)}</option>
+          ))}
+        </select>
+        {fault !== undefined && (
+          <p id={`${select}-fault`} class="se-fault">
+            {faultText(t, 'questions', fault)}
+          </p>
+        )}
+      </div>
+      <button type="submit" class="se-button">
+        {t('questions.button.choose')}
+      </button>
+    </form>
+  ) : (
+    <form method="post" action={self} class="se-form" aria-labelledby={heading}>
+      <input type="hidden" name="action" value="add" />
+      <input type="hidden" name="draft" value={draft} />
+      <input type="hidden" name="expected" value={expected} />
+      <input type="hidden" name="type" value={type} />
+      <p>
+        {t('questions.add.type', { type: typeName(t, type) })}{' '}
+        <a class="se-link" href={`${self}#${ADD_ID}`}>
+          {t('questions.add.other')}
+        </a>
+      </p>
+      <Translated
+        prefix="questions"
+        id={`${ADD_ID}-label`}
+        name="label"
+        legend={fieldLabel(t, 'label', type)}
+        values={values}
+        faults={faults}
+        locale={locale}
+        max={LABEL_MAX}
+        required
+        stacked
+      />
+      {isChoice(type) && (
+        <Options
+          question={ADD_ID}
+          stored={0}
+          rows={rows}
+          values={values}
+          faults={faults}
+          locale={locale}
+        />
+      )}
+      <p class="se-hint">{t('questions.add.next')}</p>
+      <div class="se-actions">
+        <button type="submit" class="se-button">
+          {t('questions.button.add')}
+        </button>
+      </div>
+    </form>
+  )}
+</section>

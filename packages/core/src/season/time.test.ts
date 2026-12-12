@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 
-import { remaining } from './time.ts';
+import { dayIn, remaining } from './time.ts';
 
 // docs/slices/P1-01.md, acceptance test 5 (part 1), with decision 15.
 //
@@ -47,5 +47,61 @@ describe('acceptance 5: remaining time to the start instant', () => {
     const startsAt = new Date(Date.UTC(2027, 6, 18, 7, 0, 0));
     expect(remaining(startsAt, new Date(startsAt.getTime() + SECOND))).toBeNull();
     expect(remaining(startsAt, new Date(startsAt.getTime() + 3 * DAY))).toBeNull();
+  });
+});
+
+// docs/slices/P1-S2.md, acceptance test 1, with decision 8.
+describe('P1-S2, acceptance 1: the calendar day of an instant in a zone', () => {
+  /** 00:30 on 15 July in Bucharest (UTC+3), still 14 July in UTC and in Los Angeles. */
+  const LATE = new Date('2027-07-14T21:30:00Z');
+  const ZONE = process.env['TZ'];
+
+  afterEach(() => {
+    if (ZONE === undefined) delete process.env['TZ'];
+    else process.env['TZ'] = ZONE;
+  });
+
+  function expectTheDays(): void {
+    expect(dayIn(LATE, 'Europe/Bucharest')).toBe('2027-07-15');
+    expect(dayIn(LATE, 'UTC')).toBe('2027-07-14');
+    expect(dayIn(LATE, 'America/Los_Angeles')).toBe('2027-07-14');
+  }
+
+  test('1: the day is the zone’s, not the day in UTC', () => {
+    expectTheDays();
+  });
+
+  test.each([
+    // The day and the hour of LATE as the process reads them in each zone, so the change of zone took.
+    ['America/Los_Angeles', 14, 14],
+    ['Pacific/Kiritimati', 15, 11],
+  ])('1: the same with the process in %s', (zone, day, hour) => {
+    process.env['TZ'] = zone;
+    expect([LATE.getDate(), LATE.getHours()]).toEqual([day, hour]);
+    expectTheDays();
+  });
+
+  test('1: the day changes at midnight in the zone, on both sides of a clock change', () => {
+    expect(dayIn(new Date('2027-07-15T20:59:59.999Z'), 'Europe/Bucharest')).toBe('2027-07-15');
+    expect(dayIn(new Date('2027-07-15T21:00:00Z'), 'Europe/Bucharest')).toBe('2027-07-16');
+    // In winter the zone is two hours ahead of UTC, not three.
+    expect(dayIn(new Date('2027-01-15T21:59:59.999Z'), 'Europe/Bucharest')).toBe('2027-01-15');
+    expect(dayIn(new Date('2027-01-15T22:00:00Z'), 'Europe/Bucharest')).toBe('2027-01-16');
+  });
+
+  test('1: the month and the day have two digits and the year four', () => {
+    expect(dayIn(new Date('2027-01-02T12:00:00Z'), 'UTC')).toBe('2027-01-02');
+    expect(dayIn(new Date('0950-06-05T12:00:00Z'), 'UTC')).toBe('0950-06-05');
+  });
+
+  test('1: the year turns with the day', () => {
+    expect(dayIn(new Date('2026-12-31T22:30:00Z'), 'Europe/Bucharest')).toBe('2027-01-01');
+    expect(dayIn(new Date('2027-01-01T03:00:00Z'), 'America/Los_Angeles')).toBe('2026-12-31');
+  });
+
+  test('1: null for an invalid date and for an unknown zone', () => {
+    expect(dayIn(new Date(Number.NaN), 'Europe/Bucharest')).toBeNull();
+    expect(dayIn(LATE, 'Example/Nowhere')).toBeNull();
+    expect(dayIn(LATE, '')).toBeNull();
   });
 });

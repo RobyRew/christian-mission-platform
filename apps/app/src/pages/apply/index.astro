@@ -1,0 +1,153 @@
+---
+/**
+ * `/apply` (docs/slices/P1-12.md, part 3, ruling 41), behind the session guard: the seasons that take
+ * applications, each with its dates and its link. With one season the middleware answers 303 to it; with
+ * none the page says when the next one opens, when a date is set, and links to the public site.
+ *
+ * An account without a verified address gets a sentence, and neither the list nor the redirect (ruling 40).
+ * A deployment without the settings of applying, and a database that does not answer, are 503 with the
+ * sentence of the guardian's page (rulings 43 and 53); another failure is the same sentence with 500.
+ */
+import { seasonText } from '@platform/apply/application';
+import { createLogger } from '@platform/core/log';
+import { formatDate } from '@platform/forms/format';
+import { inLanguage } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import { applicantRequest, applyServices } from '../../applicant.ts';
+import { daysText } from '../../components/application/days.ts';
+import { failureStatus } from '../../components/application/failure.ts';
+import Message from '../../components/application/Message.astro';
+import { APPLICATIONS_PATH, seasonPath } from '../../components/application/paths.ts';
+import { type ApplySeason, nextOpening, openSeasons } from '../../components/apply/season.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failureFields } from '../../database.ts';
+import App from '../../layouts/App.astro';
+import '../../styles/site.css';
+
+export const prerender = false;
+
+const { session, email, locale, t } = await applicantRequest(Astro);
+const { settings, requestId } = Astro.locals;
+
+/** What the page found: the open seasons, the next to open when there are none, or that it cannot say. */
+type Found =
+  | { kind: 'unverified' }
+  | { kind: 'unavailable'; status: 500 | 503 }
+  | { kind: 'open'; seasons: ApplySeason[] }
+  | { kind: 'none'; next: ApplySeason | null };
+
+async function find(): Promise<Found> {
+  if (applyServices(settings, session.sub) === undefined)
+    return { kind: 'unavailable', status: 503 };
+  if (email === undefined) return { kind: 'unverified' };
+  try {
+    const { pool } = Astro.locals.services();
+    const seasons = await openSeasons(pool);
+    return seasons.length > 0
+      ? { kind: 'open', seasons }
+      : { kind: 'none', next: await nextOpening(pool) };
+  } catch (error) {
+    createLogger({ service: 'app' }).error('apply page failed', {
+      ...failureFields(error),
+      requestId,
+      route: '/apply',
+    });
+    return { kind: 'unavailable', status: failureStatus(error) };
+  }
+}
+
+const found = await find();
+if (found.kind === 'unavailable') Astro.response.status = found.status;
+// One season: its page is where the person goes next, and the middleware writes the redirect.
+const only = found.kind === 'open' && found.seasons.length === 1 ? found.seasons[0] : undefined;
+if (only !== undefined) Astro.locals.seeOther = withQuery(seasonPath(only.slug), Astro.url);
+
+const TITLES = {
+  unverified: 'applicationPage.unverified.title',
+  unavailable: 'guardian.unavailable.title',
+  open: 'applicationPage.seasons.title',
+  none: 'applicationPage.none.title',
+} as const;
+const title = t(TITLES[found.kind]);
+const site = inLanguage(new URL('/', settings.webOrigin), locale);
+
+/** When the next season opens, or that no date is set. */
+function nextText(next: ApplySeason | null): string {
+  return next === null || next.registrationOpensOn === null
+    ? t('applicationPage.none.unknown')
+    : t('applicationPage.none.next', {
+        season: seasonText(next.name, locale),
+        date: formatDate(next.registrationOpensOn, locale),
+      });
+}
+---
+
+<App title={title} locale={locale} handle={session.handle}>
+  {found.kind === 'unverified' && (
+    <Message title={title} lines={[t('applicationPage.unverified.text')]} />
+  )}
+  {found.kind === 'unavailable' && (
+    <Message title={title} lines={[t('guardian.unavailable.text')]} />
+  )}
+  {found.kind === 'none' && (
+    <Message title={title} lines={[nextText(found.next)]}>
+      <Button href={site}>{t('applicationPage.site')}</Button>
+      <Button variant="quiet" href={withQuery(APPLICATIONS_PATH, Astro.url)}>
+        {t('applicationPage.own')}
+      </Button>
+    </Message>
+  )}
+  {found.kind === 'open' && (
+    <div class="flex max-w-measure flex-col gap-8">
+      <div class="flex flex-col gap-4">
+        <h1 class="m-0! text-title! text-ink">{title}</h1>
+        <p class="text-body text-ink-2">{t('applicationPage.seasons.intro')}</p>
+      </div>
+      <ul class="flex flex-col gap-4">
+        {found.seasons.map((season) => (
+          <li class="flex flex-col items-start gap-4 rounded-card border border-hair-soft bg-panel p-5">
+            <h2 class="text-heading max-w-full wrap-break-word text-ink">
+              {seasonText(season.name, locale)}
+            </h2>
+            <dl class="flex flex-col gap-3">
+              {season.startsOn !== null && (
+                <div class="flex flex-col gap-1">
+                  <dt class="text-small font-semibold text-ink-2">
+                    {t('applicationPage.dates.mission')}
+                  </dt>
+                  <dd class="text-body text-ink">
+                    {daysText(
+                      { from: season.startsOn, to: season.endsOn ?? season.startsOn },
+                      locale,
+                    )}
+                  </dd>
+                </div>
+              )}
+              {season.registrationClosesOn !== null && (
+                <div class="flex flex-col gap-1">
+                  <dt class="text-small font-semibold text-ink-2">
+                    {t('applicationPage.dates.close')}
+                  </dt>
+                  <dd class="text-body text-ink">
+                    {formatDate(season.registrationClosesOn, locale)}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {/* Several seasons are alternatives of one weight, so none of them takes the main action's fill. */}
+            <Button
+              variant="secondary"
+              href={withQuery(seasonPath(season.slug), Astro.url)}
+              aria-label={t('applicationPage.seasons.applyTo', {
+                season: seasonText(season.name, locale),
+              })}
+            >
+              {t('applicationPage.seasons.apply')}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )}
+</App>

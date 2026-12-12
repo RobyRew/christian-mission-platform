@@ -36,6 +36,7 @@ import {
 import { webDatabase } from '../src/database.ts';
 import NotFoundPage from '../src/pages/404.astro';
 import AboutPage from '../src/pages/about.astro';
+import CalendarPage from '../src/pages/calendar.astro';
 import ContactPage from '../src/pages/contact/index.astro';
 import LocationPage from '../src/pages/contact/location.astro';
 import GetInvolvedPage from '../src/pages/get-involved.astro';
@@ -53,12 +54,13 @@ const LONG_TIMEOUT = 120_000;
 const ORIGIN = 'https://www.example.org';
 const ORGANISATION = 'Lantern Hollow Fellowship';
 
-/** The pages of decision 18, by the path the site answers them at. */
+/** The pages of decision 18 and the calendar (docs/slices/P1-S2.md), by the path the site answers them at. */
 const PAGES = [
   ['/', HomePage],
   ['/about', AboutPage],
   ['/mission', MissionPage],
   ['/rules', RulesPage],
+  ['/calendar', CalendarPage],
   ['/get-involved', GetInvolvedPage],
   ['/resources', ResourcesPage],
   ['/contact', ContactPage],

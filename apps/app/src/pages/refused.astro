@@ -1,0 +1,83 @@
+---
+/**
+ * What a browser is shown when the guard refuses its read (docs/slices/P1-12.md, ruling 51): the middleware
+ * draws this page in place of the refused one, with the refusal's status, and the address stays the one asked
+ * for. Opened by its own address it is the page of an address that names nothing.
+ *
+ * Each refusal has its heading, what it means, and the one way on: the public site for an address that names
+ * nothing, in the same words for what does not exist and what is not the reader's; the account's page for
+ * an account that may not open the page, named by its handle, with the sign-out in the frame's bar; the
+ * second-factor page; the step-up, which comes back to the address asked for; and the sentence of a
+ * provider that does not answer. Nothing of the address asked for is written on the page but in the
+ * step-up's `returnTo`.
+ */
+import { inLanguage, LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import Message from '../components/application/Message.astro';
+import { stepUpAddress } from '../components/roles/paths.ts';
+import { ACCOUNT_PATH, SECOND_FACTOR_PATH } from '../components/second-factor/words.ts';
+import { withQuery } from '../components/staff/paths.ts';
+import App from '../layouts/App.astro';
+import '../styles/site.css';
+
+export const prerender = false;
+
+const refused = Astro.locals.refused ?? { status: 404, error: 'not-found' };
+const locale = resolveLocale({
+  parameter: Astro.url.searchParams.get('lang'),
+  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
+  acceptLanguage: Astro.request.headers.get('accept-language'),
+});
+const t = translator(locale);
+const handle = Astro.locals.access?.session?.handle;
+Astro.response.status = refused.status;
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+// The path is the one asked for, which the framework keeps beside the rewritten one and ends with a slash;
+// the parameters are those the middleware hands over with the rewrite.
+const asked = `${Astro.originPathname.replace(/(?<=.)\/$/, '')}${Astro.url.search}`;
+const home = inLanguage(new URL('/', Astro.locals.settings.webOrigin), locale);
+
+const words = {
+  'not-found': {
+    title: t('refusedPage.notFound.title'),
+    lines: [t('refusedPage.notFound.text')],
+    link: { href: home, text: t('refusedPage.home') },
+  },
+  forbidden: {
+    title: t('refusedPage.forbidden.title'),
+    lines: [
+      handle === undefined
+        ? t('refusedPage.forbidden.text')
+        : t('refusedPage.forbidden.account', { handle }),
+      t('refusedPage.forbidden.other'),
+    ],
+    link: { href: withQuery(ACCOUNT_PATH, Astro.url), text: t('refusedPage.account') },
+  },
+  'second-factor': {
+    title: t('refusedPage.secondFactor.title'),
+    lines: [t('refusedPage.secondFactor.text')],
+    link: {
+      href: withQuery(SECOND_FACTOR_PATH, Astro.url),
+      text: t('refusedPage.secondFactor.link'),
+    },
+  },
+  'recent-sign-in': {
+    title: t('refusedPage.recent.title'),
+    lines: [t('refusedPage.recent.text')],
+    link: { href: stepUpAddress(asked), text: t('refusedPage.recent.link') },
+  },
+  'identity-provider-unavailable': {
+    title: t('refusedPage.provider.title'),
+    lines: [t('refusedPage.provider.text')],
+    link: undefined,
+  },
+}[refused.error];
+---
+
+<App title={words.title} locale={locale} handle={handle}>
+  <Message title={words.title} lines={words.lines}>
+    {words.link !== undefined && <Button href={words.link.href}>{words.link.text}</Button>}
+  </Message>
+</App>

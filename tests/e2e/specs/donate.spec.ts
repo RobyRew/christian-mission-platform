@@ -9,6 +9,12 @@ const NOWHERE = `${WEB_ORIGIN}/an-address-without-a-page`;
 /** The same address on the instance that has the donate setting. */
 const NOWHERE_CONFIGURED = `${WEB_LIVE_ORIGIN}/an-address-without-a-page`;
 
+/**
+ * Where the form posts: the site's own address, which counts the click and answers 307 to the provider
+ * (docs/slices/P1-10.md, part 2). The first instance has no donate setting, so the post of its preview page
+ * ends there with 404; the second has it and passes the post on.
+ */
+const SITE_ADDRESS = '/donate';
 const PROVIDER = 'https://www.paypal.com/cgi-bin/webscr';
 const PREVIEW_ID = 'PREVIEWBUTTON1';
 const CONFIGURED_ID = 'TESTBUTTON0001';
@@ -47,10 +53,14 @@ function fieldsOf(form: Locator): Promise<string[][]> {
   );
 }
 
-async function expectFormFor(button: Locator, id: string): Promise<void> {
+async function expectFormFor(
+  button: Locator,
+  id: string,
+  action: string = SITE_ADDRESS,
+): Promise<void> {
   const form = formOf(button);
   await expect(form).toHaveAttribute('method', /^post$/i);
-  await expect(form).toHaveAttribute('action', PROVIDER);
+  await expect(form).toHaveAttribute('action', action);
   await expect(form).toHaveAttribute('target', '_top');
   expect(await fieldsOf(form)).toEqual(fieldsFor(id));
 }
@@ -61,35 +71,42 @@ interface Post {
   body: string | null;
 }
 
-/** Every request to the payment provider the page makes from now on. The fixture stops each before it leaves. */
-function recordProviderRequests(page: Page): Post[] {
+/** Every post the page sends from now on, to the site or past it, in order. */
+function recordPosts(page: Page): Post[] {
   const seen: Post[] = [];
   page.on('request', (request) => {
-    if (request.url().startsWith('https://www.paypal.com/')) {
-      seen.push({ method: request.method(), url: request.url(), body: request.postData() });
-    }
+    if (request.method() === 'GET' && !request.url().startsWith('https://www.paypal.com/')) return;
+    seen.push({ method: request.method(), url: request.url(), body: request.postData() });
   });
   return seen;
 }
 
-async function expectOnePostWithTheTwoFields(
+/** That the page sent one post to each of `addresses`, in order, each with exactly the two fields, and no more. */
+async function expectPostsWithTheTwoFields(
   seen: Post[],
-  blockedRequests: string[],
+  addresses: readonly string[],
   id: string,
 ): Promise<void> {
-  await expect.poll(() => seen.length).toBe(1);
-  // One, and no second one a moment later: a form sent twice would post again.
+  await expect.poll(() => seen.length).toBe(addresses.length);
+  // No further one a moment later: a form sent twice would post again.
   await new Promise((resolve) => setTimeout(resolve, 400));
-  expect(seen).toHaveLength(1);
-  const [post] = seen;
-  expect(post?.method).toBe('POST');
-  expect(post?.url).toBe(PROVIDER);
-  expect([...new URLSearchParams(post?.body ?? '').entries()]).toEqual([
-    ['cmd', '_s-xclick'],
-    ['hosted_button_id', id],
-  ]);
-  expect(blockedRequests).toEqual([PROVIDER]);
+  expect(seen.map(({ method, url }) => [method, url])).toEqual(
+    addresses.map((address) => ['POST', address]),
+  );
+  for (const { body } of seen) {
+    expect([...new URLSearchParams(body ?? '').entries()]).toEqual([
+      ['cmd', '_s-xclick'],
+      ['hosted_button_id', id],
+    ]);
+  }
 }
+
+/**
+ * A proxy no one answers at, for every host but the local servers. The fixture stops a request to another
+ * host as the page makes it, but a browser may follow a redirect without asking the fixture again; that
+ * request then ends at this proxy's closed port, and does not leave the machine either.
+ */
+const NO_WAY_OUT = { proxy: { server: 'http://127.0.0.1:1', bypass: '127.0.0.1' } } as const;
 
 /** The font, the colour, the height and the padding of an element. */
 function look(element: Locator): Promise<Record<string, string | number>> {
@@ -145,44 +162,83 @@ for (const [screen, places, options] of [
     test.use(options);
 
     for (const place of places) {
-      test(`${place}: a form posting the two fields to the provider`, async ({ page }) => {
+      test(`${place}: a form posting the two fields to the site`, async ({ page }) => {
         await page.goto(PREVIEW);
 
         await expectFormFor(await donateIn(page, place), PREVIEW_ID);
       });
 
-      test(`${place}: sends one POST with exactly those fields`, async ({
-        page,
-        blockedRequests,
-      }) => {
-        await page.goto(PREVIEW);
-        const seen = recordProviderRequests(page);
-        const button = await donateIn(page, place);
+      for (const javaScriptEnabled of [true, false]) {
+        test.describe(javaScriptEnabled ? 'with scripts' : 'with scripts switched off', () => {
+          test.use({ javaScriptEnabled });
 
-        await button.click();
+          test(`${place}: sends the site one POST with exactly those fields`, async ({
+            page,
+            blockedRequests,
+          }) => {
+            await page.goto(PREVIEW);
+            const seen = recordPosts(page);
+            const button = await donateIn(page, place);
 
-        await expectOnePostWithTheTwoFields(seen, blockedRequests, PREVIEW_ID);
-      });
+            await button.click();
 
-      test.describe('with scripts switched off', () => {
-        test.use({ javaScriptEnabled: false });
-
-        test(`${place}: sends one POST with exactly those fields`, async ({
-          page,
-          blockedRequests,
-        }) => {
-          await page.goto(PREVIEW);
-          const seen = recordProviderRequests(page);
-          const button = await donateIn(page, place);
-
-          await button.click();
-
-          await expectOnePostWithTheTwoFields(seen, blockedRequests, PREVIEW_ID);
+            await expectPostsWithTheTwoFields(seen, [`${WEB_ORIGIN}${SITE_ADDRESS}`], PREVIEW_ID);
+            expect(blockedRequests).toEqual([]);
+          });
         });
-      });
+      }
+    }
+  });
+
+  test.describe(`the donate action of a site that has the setting, on a ${screen}`, () => {
+    test.use({ ...options, ...NO_WAY_OUT });
+
+    // The page for an unknown address has the frame alone, so no action on its first screen.
+    for (const place of places.filter((each) => each !== 'first screen')) {
+      for (const javaScriptEnabled of [true, false]) {
+        test.describe(javaScriptEnabled ? 'with scripts' : 'with scripts switched off', () => {
+          test.use({ javaScriptEnabled });
+
+          test(`${place}: posts to the site, which passes the same post on to the provider`, async ({
+            page,
+            blockedRequests,
+          }) => {
+            await page.goto(NOWHERE_CONFIGURED);
+            const seen = recordPosts(page);
+            const button = await donateIn(page, place);
+
+            await button.click();
+
+            await expectPostsWithTheTwoFields(
+              seen,
+              [`${WEB_LIVE_ORIGIN}${SITE_ADDRESS}`, PROVIDER],
+              CONFIGURED_ID,
+            );
+            expect(blockedRequests.filter((url) => url !== PROVIDER)).toEqual([]);
+          });
+        });
+      }
     }
   });
 }
+
+test.describe('a visitor who came from another site', () => {
+  test.use(NO_WAY_OUT);
+
+  test("carries that site's host in the address of the form, and the provider receives the two fields alone", async ({
+    page,
+  }) => {
+    const from = `${SITE_ADDRESS}?from=news.example.org`;
+    await page.goto(NOWHERE_CONFIGURED, { referer: 'https://news.example.org/today' });
+    const seen = recordPosts(page);
+    const button = await donateIn(page, 'footer');
+    await expectFormFor(button, CONFIGURED_ID, from);
+
+    await button.click();
+
+    await expectPostsWithTheTwoFields(seen, [`${WEB_LIVE_ORIGIN}${from}`, PROVIDER], CONFIGURED_ID);
+  });
+});
 
 test.describe('requests of a page that has the action', () => {
   test('go to no other host before the action is used', async ({ page, blockedRequests }) => {

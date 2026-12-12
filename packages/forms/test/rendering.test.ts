@@ -595,6 +595,35 @@ function expectOnlyText(html: string, root: MarkupElement, allowedScripts = 0): 
   }
 }
 
+describe('QuestionField takes the focus of a refused page (docs/slices/P1-12.md, ruling 79)', () => {
+  const focused = (root: MarkupElement): MarkupElement[] =>
+    elementsOf(root).filter((element) => hasAttribute(element, 'autofocus'));
+
+  it.each(Object.keys(SETTINGS) as QuestionType[])(
+    'on one control of a question of type %s, the first of a group',
+    async (type) => {
+      const root = await drawField(question(type), { focus: true });
+      const [control, ...others] = focused(root);
+      expect(others).toEqual([]);
+      const shown = elementsOf(root).filter(
+        (element) =>
+          ['input', 'textarea', 'select'].includes(element.tag) &&
+          attribute(element, 'type') !== 'hidden',
+      );
+      expect(control).toBe(shown[0]);
+    },
+  );
+
+  it.each(Object.keys(SETTINGS) as QuestionType[])(
+    'and nowhere in a question of type %s without it',
+    async (type) => {
+      for (const extra of [{}, { focus: false }]) {
+        expect(focused(await drawField(question(type), extra))).toEqual([]);
+      }
+    },
+  );
+});
+
 describe('Text that holds markup is drawn as text', () => {
   const hostileLabel = (text: string) => ({ en: text });
 
@@ -944,6 +973,34 @@ describe('FormFields', () => {
       expect(formErrors(root)).toHaveLength(0);
       expect(findAll(root, (element) => attribute(element, 'role') === 'alert')).toHaveLength(0);
     }
+  });
+});
+
+describe('FormFields gives the focus to one place (docs/slices/P1-12.md, ruling 79)', () => {
+  const other = 'qzyxwvutsrq';
+  const definition: Definition = {
+    questions: [question('short_text'), question('yes_no', { key: other })],
+  };
+  const draw = async (props: Record<string, unknown>): Promise<MarkupElement[]> =>
+    elementsOf(
+      parseMarkup(await render(FormFields, { definition, locale: 'en', ...props })),
+    ).filter((element) => hasAttribute(element, 'autofocus'));
+
+  it('the question named, and no other', async () => {
+    const found = await draw({ focus: other });
+    expect(found.map((element) => attribute(element, 'id'))).toEqual([`q-${other}-yes`]);
+  });
+
+  it("the form's own fault for the empty name, when there is one", async () => {
+    const errors = [{ key: '', code: 'wrong_type' }];
+    const found = await draw({ focus: '', errors });
+    expect(found.map((element) => hasAttribute(element, 'data-form-error'))).toEqual([true]);
+    expect(await draw({ focus: '' })).toEqual([]);
+  });
+
+  it('nothing without it, faults or none', async () => {
+    expect(await draw({})).toEqual([]);
+    expect(await draw({ errors: [{ key: KEY, code: 'required' }] })).toEqual([]);
   });
 });
 

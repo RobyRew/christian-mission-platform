@@ -4,8 +4,9 @@
  *
  * It follows the featured season (docs/slices/P1-06.md, decision 7): while that season is in
  * `registration_open` the action leads to `app`'s apply path for it, and in every other state, or with no
- * featured season, there is none. The donate action is not an address but a form posted to the payment
- * provider; the frame takes it from the settings (`WebSettings.donate`, docs/slices/P1-10.md).
+ * featured season, there is none. The donate action is not an address but a form posted to the site's own
+ * `/donate`, which counts the click and passes the visitor on to the payment provider (`pages/donate.ts`,
+ * docs/slices/P1-10.md, part 2); the frame takes the button's id from the settings (`WebSettings.donate`).
  */
 import { applyPath, urlAt } from '@platform/core/identity';
 import type { PublicSeason } from '@platform/season/public';

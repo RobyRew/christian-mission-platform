@@ -1,0 +1,205 @@
+---
+/**
+ * The fields of one step but the season's questions (docs/slices/P1-12.md, decision 8), grouped as a person
+ * thinks of them: the phone beside its country, the pastor, the health answers, the emergency contact, the
+ * guardian, the children. A part that applies only to one answer waits for it (`Opens.astro`).
+ *
+ * The pastor's and the guardian's groups are drawn empty once given, under the sentence that says when and
+ * that typing them again replaces them (decision 8). A group saved in part says that all of it is typed
+ * again, since what was saved is never read back.
+ */
+import type { ConsentRefs, PartState } from '@platform/apply/application';
+import type { ApplicantConsent } from '@platform/apply/consents';
+import type { StepKey } from '@platform/apply/steps';
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
+
+import { dayOfMoment } from '../application/days.ts';
+
+import Children from './Children.astro';
+import { FAULT, FIELD, GROUP, LABEL, LEGEND, QUIET } from './classes.ts';
+import Consents from './Consents.astro';
+import type { OwnPage } from './contract.ts';
+import CoreField from './CoreField.astro';
+import Opens from './Opens.astro';
+import type { Values } from './posted.ts';
+import { type Faults, faultText, fieldIds } from './words.ts';
+
+interface Props {
+  step: StepKey;
+  values: Values;
+  faults: Faults;
+  locale: Locale;
+  page: OwnPage | undefined;
+  texts: ConsentRefs | undefined;
+  /** The consents whose boxes are empty because their text is another one than was answered. */
+  renewed: ReadonlySet<ApplicantConsent>;
+  /** The account's verified email, drawn locked on the step `contact` (decision 7). */
+  email: string | undefined;
+  timeZone: string;
+  webOrigin: string;
+}
+
+const { step, values, faults, locale, page, texts, renewed, email, timeZone, webOrigin } =
+  Astro.props;
+const t = translator(locale);
+const shared = { values, faults, locale };
+const pickCode = t('applyPage.choose.code');
+
+/** The sentence above a group whose values are never read back. */
+function kept(part: PartState | null | undefined, whole: MessageKey): string | undefined {
+  if (part === null || part === undefined) return undefined;
+  const date = dayOfMoment(part.at, locale, timeZone);
+  return t(part.complete ? whole : 'applyPage.part', { date });
+}
+const pastor = kept(page?.own.parts.pastor, 'apply.given.pastor');
+const guardian = kept(page?.own.parts.guardian, 'apply.given.guardian');
+
+/**
+ * What becomes of the guardian's details once they are saved. A draft asks at sending; a sent application asks
+ * at the save that completes them for the first time (ruling 18), and after it only by the button of its page.
+ * Nothing is said where no request follows: the consent stands, or no other may be sent.
+ */
+function guardianNext(): string | undefined {
+  const own = page?.own;
+  if (own === undefined || own.status === 'draft') return t('applyPage.guardian.next');
+  if (own.parts.guardian?.complete !== true) return t('applyPage.guardian.sent');
+  if (!own.guardian.canAsk) return undefined;
+  return t('applyPage.guardian.again', { button: t('applicationPage.guardian.ask') });
+}
+const next = step === 'guardian' ? guardianNext() : undefined;
+
+const faulty = (...names: readonly string[]): boolean =>
+  names.some((name) => faults.byName.has(name));
+const childrenFault = faults.byName.get('dependents');
+const childrenFaulty = [...faults.byName.keys()].some((name) => name.startsWith('dependents'));
+---
+
+{step === 'about' && (
+  <>
+    <CoreField name="givenName" {...shared} />
+    <CoreField name="familyName" {...shared} />
+    <CoreField name="birthDate" {...shared} />
+    <Opens held={faulty('otherLanguage')}>
+      <CoreField slot="ask" name="languages" {...shared} opens="other" />
+      <CoreField name="otherLanguage" {...shared} />
+    </Opens>
+    <CoreField name="tshirtSize" {...shared} beside />
+    <CoreField name="tshirtFit" {...shared} beside />
+  </>
+)}
+
+{step === 'contact' && (
+  <>
+    {email !== undefined && (
+      <div class={FIELD}>
+        <p class={LABEL}>{t('apply.field.email.label')}</p>
+        <p class={QUIET}>{t('apply.field.email.purpose')}</p>
+        <p class="text-body text-ink wrap-anywhere">{email}</p>
+      </div>
+    )}
+    <CoreField name="phoneCountry" {...shared} empty={pickCode} />
+    <CoreField name="phone" {...shared} />
+    <CoreField name="country" {...shared} empty={t('applyPage.choose.residence')} />
+    <CoreField name="city" {...shared} />
+    <CoreField name="postalAddress" {...shared} />
+  </>
+)}
+
+{step === 'church' && (
+  <>
+    <CoreField name="church" {...shared} />
+    <CoreField name="service" {...shared} />
+    <fieldset class={GROUP}>
+      <legend class={LEGEND}>{t('applyPage.group.pastor')}</legend>
+      {pastor !== undefined && <p class="text-body text-ink">{pastor}</p>}
+      <CoreField name="pastor.name" {...shared} />
+      <CoreField name="pastor.phoneCountry" {...shared} empty={pickCode} />
+      <CoreField name="pastor.phone" {...shared} />
+      <CoreField name="pastor.email" {...shared} />
+    </fieldset>
+  </>
+)}
+
+{step === 'help' && (
+  <>
+    <CoreField name="experienceChildren" {...shared} />
+    <CoreField name="earlierTrips" {...shared} />
+    <Opens held={faulty('helpDuringOther')}>
+      <CoreField slot="ask" name="helpDuring" {...shared} opens="other" />
+      <CoreField name="helpDuringOther" {...shared} />
+    </Opens>
+    <Opens held={faulty('helpBeforeOther')}>
+      <CoreField slot="ask" name="helpBefore" {...shared} opens="other" />
+      <CoreField name="helpBeforeOther" {...shared} />
+    </Opens>
+    <CoreField name="serveWith" {...shared} />
+    <CoreField name="preferredLocation" {...shared} />
+  </>
+)}
+
+{step === 'health' && (
+  <>
+    <Opens held={faulty('medical.needs', 'medical.allergies', 'medical.diet')}>
+      <CoreField slot="ask" name="medical.hasNeeds" {...shared} opens="yes" beside />
+      <CoreField name="medical.needs" {...shared} />
+      <CoreField name="medical.allergies" {...shared} />
+      <CoreField name="medical.diet" {...shared} />
+    </Opens>
+    <fieldset class={GROUP}>
+      <legend class={LEGEND}>{t('applyPage.group.emergency')}</legend>
+      <CoreField name="emergency.name" {...shared} />
+      <CoreField name="emergency.relationship" {...shared} />
+      <CoreField name="emergency.phoneCountry" {...shared} empty={pickCode} />
+      <CoreField name="emergency.phone" {...shared} />
+    </fieldset>
+  </>
+)}
+
+{step === 'guardian' && (
+  <>
+    {guardian !== undefined && <p class="text-body text-ink">{guardian}</p>}
+    {next !== undefined && <p class="text-body text-ink">{next}</p>}
+    <CoreField name="guardian.name" {...shared} />
+    <CoreField name="guardian.relationship" {...shared} />
+    <CoreField name="guardian.phoneCountry" {...shared} empty={pickCode} />
+    <CoreField name="guardian.phone" {...shared} />
+    <CoreField name="guardian.email" {...shared} />
+    <CoreField
+      name="guardian.locale"
+      {...shared}
+      values={
+        values.has('guardian.locale') ? values : new Map([...values, ['guardian.locale', [locale]]])
+      }
+    />
+  </>
+)}
+
+{step === 'dependents' && (
+  <Opens held={childrenFaulty}>
+    <CoreField
+      slot="ask"
+      name="hasDependents"
+      {...shared}
+      opens="yes"
+      beside
+      also={childrenFault === undefined ? undefined : fieldIds('dependents').id}
+    />
+    <>
+      {childrenFault !== undefined && (
+        <p
+          id={fieldIds('dependents').id}
+          tabindex="-1"
+          autofocus={faults.first === 'dependents' ? true : undefined}
+          class={FAULT}
+        >
+          {faultText(childrenFault, t)}
+        </p>
+      )}
+      <Children {...shared} />
+    </>
+  </Opens>
+)}
+
+{step === 'consents' && texts !== undefined && (
+  <Consents {...shared} texts={texts} renewed={renewed} webOrigin={webOrigin} />
+)}

@@ -242,17 +242,33 @@ import Site from '../layouts/Site.astro';
   is all it takes. The apply and donate actions are the site's, and the frame shows them on every page. The
   address of apply is in `apps/web/src/site-actions.ts`. (Not `src/actions.ts`: the framework reads a file
   of that name as its own.)
-- **The donate action.** `apps/web/src/components/Donate.astro` is a form that posts the organisation's
-  hosted button to PayPal (`apps/web/src/donate.ts` gives the address and the two hidden fields) from one
-  button in the platform's style, with no script ([slices/P1-10.md](slices/P1-10.md)). The layout takes the
-  button id from the setting `DONATE_PAYPAL_BUTTON_ID`; without it the site has no donate action. The form
+- **The donate action.** `apps/web/src/components/Donate.astro` is a form that posts the two fields of the
+  organisation's hosted button to the site's own `/donate`, from one button in the platform's style, with no
+  script ([slices/P1-10.md](slices/P1-10.md)). The route (`apps/web/src/pages/donate.ts`) answers 307 to
+  PayPal, so the browser sends the same post there, and counts the click beside its answer, which waits for
+  nothing of it; a failed count is the log line `donate count failed`. `GET /donate` leads to
+  `/get-involved`, and without the setting both are 404. `packages/core/src/donate.ts` gives the form's
+  address, its fields and the provider's address. The layout takes the button id from the setting
+  `DONATE_PAYPAL_BUTTON_ID`; without it the site has no donate action. The form
   takes no room in a layout, so the button stands where a link would: its `look` is `quiet` in the bar,
   `row` in the menu sheet, `footer` in the footer, each with the classes of the links beside it
   (`apps/web/src/components/looks.ts`), or `secondary`, the platform's secondary button, in a page:
 
   ```astro
-  {settings.donate && <Donate buttonId={settings.donate.paypalButtonId} look="secondary" />}
+  {settings.donate && (
+    <Donate
+      buttonId={settings.donate.paypalButtonId}
+      look="secondary"
+      from={visitFrom(Astro.request, settings.origin)}
+    />
+  )}
   ```
+
+  What is counted (`apps/web/src/donate.ts`) is one more in `stat_counter` for the day in UTC, the country
+  and the host of the other site the visitor came from: `visitFrom` reads that host from the `Referer` of the
+  page, every place that draws the action takes it as `from` beside the button id, and the form carries it
+  in its address. A click on a later page of the visit counts without one. One address counts at most 20
+  clicks at once and 20 more over an hour, held in memory; past it the visitor is passed on and not counted.
 
 - **A page's own address.** `Astro.locals.path` is the path of the route that answers, `/about` also when
   the request was for `/about/`. The head builds the canonical address and the alternates on it, and the
@@ -261,8 +277,9 @@ import Site from '../layouts/Site.astro';
   `data-apply-anchor`; the bar hides its pill while the element is on screen. The `pill-hidden:` variant in
   `apps/web/src/styles/site.css` styles the bar in that state.
 - **Methods.** The site answers `GET` and `HEAD`, and `POST` on the two form pages, `/contact` and
-  `/contact/location` (see [Contact and the inbox](#contact-and-the-inbox)). The middleware reads each
-  route's methods from `apps/web/src/routes.ts`; a slice that adds a form names `POST` there.
+  `/contact/location` (see [Contact and the inbox](#contact-and-the-inbox)), and on `/donate`. The
+  middleware reads each route's methods from `apps/web/src/routes.ts`; a slice that adds a form names `POST`
+  there.
 - **The preview pages.** `/preview/shell` shows the frame with every entry of the navigation and both
   actions (`?long` gives it a long name), and `/preview/not-found` the page for an unknown address in that
   frame. Their donate action carries the invented button id `PREVIEWBUTTON1`, whatever the settings say.
@@ -452,6 +469,31 @@ from that data.
   `markup` when it holds `<` followed by a letter, `/`, `!` or `?`. `a < b` and `<3` pass. Lengths count
   code points. No component draws a text as markup: none uses `set:html`, and the script writes through
   `textContent`.
+- **The builder** of a season's questions (`apps/app`, docs/slices/P1-11.md part 2, rulings 31 to 51) is
+  linked from the season's page, behind `seasons.manage` for that season, and edits the season's
+  `application` form. `/admin/seasons/<id>/questions` lists the versions beside the draft's editor, or
+  beside "Edit questions" without a draft; `…/questions/<version>` is a version read only, by its number;
+  `…/questions/<version>/preview?lang=` draws it through `FormFields`. Every action is a form of its own
+  that posts `action` to the first address, and for all but `open-draft` the draft's id (`draft`) and its
+  `updated_at` in milliseconds (`expected`): `add` (after a `GET` step that chooses the type, `?add=<type>`),
+  `update` (one question), `move`, `remove`, `discard` and `publish`. The last two draw a question first and
+  act on `confirm=yes`. A field is named by its path in the question (`label.ro`, `options.2.label.es`); an
+  option has a hidden key, a place and a box that removes it, and a new row left blank is none. A success
+  answers 303 back with `?done=<action>` and the fragment of the question; a refusal draws the page again:
+  422 with each fault beside its field and the values posted, 409 for `stale`, `not-a-draft` and an archived
+  season (whose questions are read only), 404, 403, and 500 logged by name and code. `form_definition` has
+  no row security, so an action compares the draft's season with the one in the address. Publishing
+  writes `form_definition.publish` through `recordChange` in the transaction of `publishDraft`. The preview
+  is the one staff page with a script; its fields sit in a form of the method `dialog`, which submits
+  nowhere. It alone imports `src/styles/site.css`; the other staff pages do not. The
+  words are `questions.*`. The files of `src/components/form-builder/`:
+  - `form.ts` names, draws and reads the fields of a question; `actions.ts` acts on a post
+    (`performPost`); `refusal.ts` turns what an action threw into a status and its faults; `load.ts` reads
+    the pages, `paths.ts` holds the addresses, `words.ts` the words for what the engine names by code;
+  - `QuestionEditor.astro` is a question's card, with `Settings.astro`, `Options.astro` and `Check.astro`
+    in it; `AddQuestion.astro` the two steps of adding one; `VersionList.astro` the versions;
+    `QuestionFacts.astro` and `Texts.astro` a question read only; `RefusalLine.astro` the line of a refusal;
+    `builder.css` what the staff sheet does not draw.
 - **A component in a test** is drawn with Astro's container API: `render(component, props)` of
   `packages/forms/test/support/render.ts` gives the markup as text, and `test/support/markup.ts` reads it
   back into elements, so an assertion does not depend on the order of attributes.
@@ -469,9 +511,9 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
 
 - **What the package holds.** `src/blocks.ts` the eleven block types (the ten of P1-04, `hero`, `facts`,
   `story`, `numbers`, `steps`, `donate`, `questions`, `call_to_action`, `rich_text`, `people`, and
-  `rule_cards` of P1-07), the nine page keys (`home`, `about`, `mission`, `resources`, `rules`,
-  `get-involved`, `contact`, `privacy`, `terms`; `apply` is `app`'s) and `parseBlocks(value, mode)`, with
-  the limits in `src/limits.ts`; `src/links.ts` the one rule for the
+  `rule_cards` of P1-07), the ten page keys (`home`, `about`, `mission`, `resources`, `rules`,
+  `calendar`, `get-involved`, `contact`, `privacy`, `terms`; `apply` is `app`'s) and
+  `parseBlocks(value, mode)`, with the limits in `src/limits.ts`; `src/links.ts` the one rule for the
   address of a link (`safeHref`); `src/rich-text.ts` the rich text; `src/store.ts` drafts and revisions in
   raw SQL; `src/publish.ts` `publishPage`; `src/public.ts` `readPublishedPage`, what `web` reads;
   `src/components/` the Astro components, `Blocks.astro` and one for each type. The package has no `.`
@@ -568,7 +610,8 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   from `actions`; the donate form is the one description of `@platform/core/donate`.
 - **The preview page** `/preview/blocks`, answered with `WEB_PREVIEW=on`, shows every block type with
   invented words; `?long` fills every field to its limit with Romanian text. It shows no picture.
-- **The seed** writes one published revision of each page but `resources` (`packages/db/src/seed/pages.ts`):
+- **The seed** writes one published revision of each page but `resources` and `calendar`
+  (`packages/db/src/seed/pages.ts`):
   `home` and `about` (P1-04); `mission` with `steps` and `questions` naming `{season.start}` and
   `{season.registration_closes}`, `rules` with a `rich_text` naming `{season.training_day}` and one
   `rule_cards` block holding a card of each tone, `get-involved` with `steps`, a `donate` band, the
@@ -616,7 +659,13 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
 - **The packing list** is read from Rules: Get involved reads the published `rules` beside its own page and
   draws, under `getInvolved.packing` (`PackingList.astro`), every `rule_cards` card of tone `bring`, in the
   page's order (`packingCards`); nothing when Rules has none. A failed reading of Rules answers the error
-  page. One list is kept, in one page.
+  page. One list is kept, in one page. Beneath it stands the featured season's support letter
+  (`SupportLetter.astro`, see [Resources](#resources)).
+- **The key dates** (`/calendar`, page key `calendar`, [slices/P1-S2.md](slices/P1-S2.md)) are read by
+  `loadCalendarPage` of `apps/web/src/calendar.ts` on the loader of the content pages: the page's blocks, then
+  `KeyDates.astro` with the days of every public season, the featured one first, in day order, the start
+  hour in the season's zone with the zone named, and a word beside each day earlier than today in that zone
+  (`dayIn`). A public season counts as content, as it does on the Mission page.
 - **The variables** of every content page are `seasonValues(factsOf(featured), locale)`, with no region: a
   text resolves `{cost.<region>}` and not `{cost}`, and no contact's name. Without a featured season the
   map is empty and a text holding a variable is left out. The ones an author is expected to use: Rules,
@@ -687,7 +736,10 @@ Part 1 is the tables, the store, publishing, the public read and the page; part 
   on a connection outside a transaction, since the media library begins its own; `src/public.ts`
   `readPublicResources`, what `web` reads; `src/listing.ts` the page's filter and lists as pure functions;
   `src/errors.ts` `ResourceError` and `NotWithdrawnError`. The package has no `.` export.
-- **The kinds** are `lesson`, `song`, `planning` and `game` (`RESOURCE_KINDS`), in that order everywhere. A
+- **The kinds** are `lesson`, `song`, `planning`, `game` and `support_letter` (`RESOURCE_KINDS`), in that
+  order everywhere. A support letter is listed as any other kind, and Get involved draws the first one by
+  position tagged with the featured season (`supportLetter` of `apps/web/src/resources.ts`), one link per
+  language, the page's first ([slices/P1-07.md](slices/P1-07.md), rulings 19 and 20). A
   title is a text per language of at most 120 code points with English required, a description at most 600
   and optional: absent, or blank in every language, it is stored as null, and otherwise needs English.
   Texts pass `normaliseText` as a form's do.
@@ -743,9 +795,10 @@ Part 1 is the tables, the store, publishing, the public read and the page; part 
 - **The readiness item.** The check `resources` (`packages/season/src/readiness.ts`), a warning before every
   change into a public state, lists `resource_untagged` for each resource, published or not, that carries
   no tag, named by its id. It never blocks.
-- **The seed** writes five resources (`packages/db/src/seed/data.ts`): a published lesson and song and an
+- **The seed** writes six resources (`packages/db/src/seed/data.ts`): a published lesson and song and an
   unpublished planning document tagged with the featured season, a published game tagged with the archived
-  one, and a published game without a tag; their items are links on `example.org`, and no file.
+  one, a published game without a tag, and the published support letter of the featured season, in English
+  and Romanian; their items are links on `example.org`, and no file.
 - **The administration** (`apps/app/src/pages/admin/resources/**`, with
   `apps/app/src/components/resource-editor/`), behind `content.manage` for the organisation, without a
   script. `index.astro` lists the resources by kind and position under filters kept in the address
@@ -1097,9 +1150,46 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
     id and the answer drawn (`form`, `given`, `declined`, `gone`, `fields`, `unreadable`, `limit`,
     `unavailable`); a failure is logged by its name and code. No line, error or answer holds the token,
     its hash, the guardian's details or answers, or the applicant's sealed answers.
-  - **Its words** are the keys `guardian.*` of `packages/i18n/src/messages/*`. Until the pages of part 3
-    send an application, a link is made only by code: `apps/app/test/guardian.integration.test.ts` makes
-    one through the functions of `@platform/apply`.
+  - **Its words** are the keys `guardian.*` of `packages/i18n/src/messages/*`. A link is made when an
+    application is sent from `/apply/[season]`, or by the button that asks again; the tests of the page
+    (`apps/app/test/guardian.integration.test.ts`) make one through the functions of `@platform/apply`.
+- **Applying** ([slices/P1-12.md](slices/P1-12.md), part 3). `/apply/[season]` (`GET` and `POST`, `session`) is
+  one page with the views of ruling 42, named by the season's slug. `handleApply`
+  (`src/components/apply/handle.ts`) reads the request (`applicantRequest`), what applying needs of the
+  deployment (`applyServices` and a ring that loads, else 503), the season and the person's application, and
+  gives the page what to draw; which view an address opens is the pure `placeOf` of `where.ts`.
+  - **A post.** The body is read up to 1 MiB (`application/x-www-form-urlencoded`, else 415 or 413). An action
+    named in `OWN_ACTIONS` goes to `performOwn` of `src/components/application/`; any other is a step and goes
+    to `performStep` (`save.ts`): the guards of `guards.ts` in their order (the token, the honeypot, the time,
+    the limit per address), then the save. The first save checks the step, makes the person of the account
+    (`claimPerson`) and starts the draft (`startApplication`); the later ones are `saveStep` with the version
+    the step was drawn from, each after `claimPerson` has brought the person's address to the one the session
+    says is verified (ruling 70). A save answers 303 through `locals.seeOther`; a refusal draws the step again
+    with its status, what was typed and the version it was posted with, so that the next press is refused as
+    stale when another device saved in between. The form token is signed under a key made from
+    `APP_FORM_SECRET` and the account (`applyServices`): a token that fails its signature, one of another
+    form, a post without its version or without the references of the consents' texts draws the step as it is
+    now with nothing of what was posted. A failure the database or the driver's time limit names as not
+    answered is 503 (`failureStatus`).
+  - **A step** (`StepView.astro`) is drawn from `FIELDS` of `@platform/apply/fields` by `CoreField.astro`, the
+    same way from saved values (`stored.ts`) and from posted ones (`posted.ts`). It asks for no script: a part
+    that applies to one answer waits for it by a rule of the style sheet (`Opens.astro`), the rows of the
+    children open in `details`, and a row is taken off by a box the save reads (`dependents.<n>.remove`). Where
+    script runs, the season's questions are checked as they are left and a second press is held (`hold.ts`).
+    The first field at fault takes the focus (`autofocus`), and the summary names the faults in the order of
+    `FIELDS`, which is the order the step draws them; on the step of the season's questions, whose fields the
+    form engine draws, the focus is on the first link of the summary.
+  - **What is not shown.** The pastor's and the guardian's groups are drawn empty with the day they were given.
+    The consents' texts are drawn in the language of the page, the one `saveStep` takes their references in;
+    the references go with the form, and `saveStep` refuses a post whose texts are no longer the ones that
+    stand (409, asked again). An answer saved or typed under another text than the one drawn is drawn
+    empty with a sentence (`underTexts` of `texts.ts`). A page not published yet has no box: an answer to it is
+    not kept, and sending names the step while any answer lacks the reference of its text.
+  - **A later version of the questions** is drawn to a draft at once, since its next save moves to it; the step
+    says that some questions changed.
+  - **In development** the page needs `C3_MASTER_KEY` with its id, `APP_FORM_SECRET`, `RATE_COUNTER_SECRET` and
+    `MAIL_ADDRESS_SECRET` (each `openssl rand -base64 32`) and the key step run (`c3-keys`), besides a sign-in
+    with an account whose email is verified. The seed's open season is `/apply/summer-camps-2027`.
 - **The public site** has a list of its own (`apps/web/src/routes.ts`): each route with its methods and no
   guard, since `web` holds no session. Its middleware reads the methods from it (`methodsFor`), and the same test
   compares it with the files. What both lists share is in `packages/core/src/routes.ts`.
@@ -1146,7 +1236,8 @@ What a route, a form or a sensitive field leans on ([slices/P0-10.md](slices/P0-
   reached, a redirect, a refusal of an encoding) still carries a policy. The policy step leaves a 404 or a
   500 without a body as it is: the framework answers a page's such answer with the site's error page and
   keeps the first answer's headers over the error page's. The payment provider's host is
-  in `form-action` of the public site when the deployment has a donate action, or shows the preview pages;
+  in `form-action` of the public site when the deployment has a donate action, or shows the preview pages,
+  since a browser asks that directive again of the redirect from `/donate`;
   no host is written in the code but that one. A page that needs another origin (a picture, a frame, a
   script, a connection) gets it as an option of `pagePolicy`, read from a setting: nothing else widens the
   policy of a page, and a route that renders markup does not write one of its own. Under `astro dev` the
@@ -1362,8 +1453,8 @@ own SMTP account (`IDP_SMTP_*`).
 
 Every email the platform sends but campaigns and newsletters is an entry of one catalogue
 (`packages/email`, [slices/P1-14.md](slices/P1-14.md)). Part 1 is the catalogue, its words, sending, the
-overrides and the choice of recipients; the digest's job (after P1-12), the alerts' job (after P1-09) and the
-settings page and the editor (after part 2 of P0-02c) come later.
+overrides and the choice of recipients; parts 2a and 2b are the jobs of the two staff notices in the worker;
+the settings page and the editor come with part 2c.
 
 - **The catalogue** (`src/templates/catalogue.ts`): one entry per key, with its priority in the outbox, its
   holes, its default paragraphs, whether it takes an action, whether it carries the reply-to, whether staff
@@ -1392,7 +1483,27 @@ settings page and the editor (after part 2 of P0-02c) come later.
   inbox, at most one every 15 minutes and ten a day for each person. A person switches each off
   (`notification_pref`, no row means on). Their recipients are chosen under the system contexts `digest`
   and `contact-alert`, whose policies read the assignments, the people who hold one, the verified
-  addresses (`person_contact`) and the choices, and nothing else.
+  addresses (`person_contact`) and the choices, and, of an application, its season, status and time of
+  sending (`digest`), of a contact message, its addressee, its time and whether it is spam
+  (`contact-alert`).
+- **The digest's job** (`apps/worker/src/notices/digest.ts`): the kind `application-digest`, every day at
+  06:00 UTC. Its window runs from the end of the last window to the slot, not to the moment the job runs;
+  the first begins 24 hours before its slot. The messages, the slot's row of `digest_run` and the job's
+  `done` commit together, so a failed attempt has sent nothing, and a slot that has its row sends nothing
+  again. A day without a submission writes the row and sends nothing.
+- **The alerts' job** (`apps/worker/src/notices/alerts.ts`): the kind `contact-alerts`, every 60 seconds. It
+  counts, for each person, the messages of the last 24 hours addressed to them or to a role through which
+  they open the inbox, and writes `notification_state` with the message it queues. The 24 hours bound every
+  alert, the first and the later ones: an older message is told to no one by email and waits in the inbox. Two
+  workers take turns by a lock of the database. A recipient whose message
+  is refused is undone to a savepoint and logged as `contact alert refused`, and the others go on.
+- **When they run**: the worker has the two handlers and their schedules when its queue is on, `ORG_NAME`,
+  `APP_ORIGIN` and `WEB_ORIGIN` are set, and the mail lane runs (`MAIL_SMTP_HOST`): without the lane the
+  notices would wait in the outbox and all go out, out of date, the day it starts. Without `APP_ORIGIN`,
+  `WEB_ORIGIN` or the lane it logs `notices off` once and runs without them. `ORG_NAME` is the lane's too: with
+  `MAIL_SMTP_HOST` set and `ORG_NAME` missing the worker stops at start-up and names it, and without the lane
+  its absence only leaves the notices off. One out of form stops it, lane or not. Their lines,
+  `application digest` and `contact alerts`, hold counts alone.
 - **Settings**: `readTemplateSettings` reads `ORG_NAME`, `APP_ORIGIN`, `WEB_ORIGIN` (the origins a link may
   point to) and `MAIL_REPLY_TO`, the organisation's mailbox for replies; an error names a setting, never its
   value.
@@ -1776,6 +1887,12 @@ environment and never enter the repository.
 The public site's donate action needs `DONATE_PAYPAL_BUTTON_ID`: the id of the organisation's hosted donate
 button at PayPal, 8 to 20 capital letters and digits. Anything else stops the service with the setting's
 name and never its value; absent or empty, the site shows no donate action.
+
+`WEB_COUNTRY_HEADER`, optional, names the request header in which a trusted proxy writes the visitor's
+country, for the count of the donate action: a letter, then letters, digits and hyphens, 64 at most, for
+example `CF-IPCountry`. The header is read only when the connection comes from a proxy of
+`WEB_TRUSTED_PROXIES`, and only a code of ISO 3166-1 alpha-2 in capitals is taken; every other click counts
+under `ZZ`. The proxy has to replace a header of that name the visitor sends.
 
 The footer's social links are `SOCIAL_INSTAGRAM_URL` and `SOCIAL_FACEBOOK_URL` of `web`
 ([slices/P1-15.md](slices/P1-15.md), decision 16; `apps/web/src/settings.ts`): the addresses of the

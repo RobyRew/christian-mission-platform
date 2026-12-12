@@ -39,9 +39,14 @@ interface Props {
    * page drawn in a language it does not take from the reader may leave it out.
    */
   languages?: boolean;
+  /**
+   * Whether the language switch keeps the parameters of the page's address (docs/slices/P1-12.md, ruling 60).
+   * True unless given; a page whose address another service wrote leaves them out.
+   */
+  keepQuery?: boolean;
 }
 
-const { title, locale, handle, languages = true } = Astro.props;
+const { title, locale, handle, languages = true, keepQuery = true } = Astro.props;
 const { settings } = Astro.locals;
 const t = translator(locale);
 const frame = frameOf({
@@ -49,6 +54,7 @@ const frame = frameOf({
   webOrigin: settings.webOrigin,
   organisation: settings.organisation,
   languages,
+  url: keepQuery ? Astro.url : undefined,
 });
 ---
 

@@ -1,0 +1,57 @@
+---
+/**
+ * The steps of the form beside the one being filled, on wide screens (ruling 52), and under the sentence of
+ * a saved draft: each step reached is a link, the one being filled is marked as the current step, and a step
+ * saved says so.
+ */
+import type { StepKey } from '@platform/apply/steps';
+import { STEP_KEYS } from '@platform/apply/steps';
+import type { Translate } from '@platform/i18n';
+
+import { stepAddress } from '../application/paths.ts';
+
+import { isReached } from './where.ts';
+
+interface Props {
+  slug: string;
+  url: URL;
+  steps: readonly StepKey[];
+  /** The furthest step saved. */
+  saved: StepKey | null;
+  current?: StepKey | undefined;
+  t: Translate;
+}
+
+const { slug, url, steps, saved, current, t } = Astro.props;
+const savedTo = saved === null ? -1 : STEP_KEYS.indexOf(saved);
+const row = 'flex min-h-target items-center gap-x-3 text-small';
+---
+
+<nav aria-label={t('applyPage.steps')}>
+  <ol class="flex flex-col">
+    {steps.map((step) => {
+      const here = step === current;
+      const name = t(`apply.step.${step}`);
+      const kept = STEP_KEYS.indexOf(step) <= savedTo;
+      return (
+        <li class={row}>
+          {here ? (
+            <span class="min-w-0 font-semibold text-ink" aria-current="step">
+              {name}
+            </span>
+          ) : isReached(steps, saved, step) ? (
+            <a
+              class="inline-flex min-h-target min-w-0 items-center text-ink underline"
+              href={stepAddress(slug, step, url)}
+            >
+              {name}
+            </a>
+          ) : (
+            <span class="min-w-0 text-ink-2">{name}</span>
+          )}
+          {kept && !here && <span class="ms-auto text-ink-2">{t('applyPage.stepSaved')}</span>}
+        </li>
+      );
+    })}
+  </ol>
+</nav>

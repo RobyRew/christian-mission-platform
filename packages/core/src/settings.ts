@@ -37,3 +37,13 @@ export function readSettings<Schema extends z.ZodType>(
   const names = new Set(parsed.error.issues.map((issue) => issue.path.join('.') || '(settings)'));
   throw new SettingsError([...names].sort());
 }
+
+/**
+ * Whether a value is 32 bytes in base64, in its one canonical spelling with its padding, as
+ * `openssl rand -base64 32` writes it: the form of every secret the platform signs or counts with.
+ */
+export function isSecret32(value: string): boolean {
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) return false;
+  const bytes = Buffer.from(value, 'base64');
+  return bytes.length === 32 && bytes.toString('base64') === value;
+}

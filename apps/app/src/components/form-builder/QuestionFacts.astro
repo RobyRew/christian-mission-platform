@@ -1,0 +1,66 @@
+---
+/**
+ * One question of a version read only (docs/slices/P1-11.md, part 2, ruling 32): its place and type, whether
+ * an answer is required and sensitive, its texts in the three languages with a marker where one is missing,
+ * its options in their order and its settings in words. Nothing here posts.
+ */
+import type { Question } from '@platform/forms/definition';
+import { type Locale, translator } from '@platform/i18n';
+
+import Texts from './Texts.astro';
+import { fieldLabel, questionHeading, settingLines } from './words.ts';
+
+interface Props {
+  question: Question;
+  place: number;
+  locale: Locale;
+}
+
+const { question, place, locale } = Astro.props;
+const t = translator(locale);
+const heading = `${question.key}-heading`;
+const settings = settingLines(t, question, locale);
+---
+
+<section class="se-card" id={question.key} aria-labelledby={heading}>
+  <h2 id={heading}>{questionHeading(t, question.type, place)}</h2>
+  <p class="fb-tags">
+    <span class="se-tag">
+      {question.required ? t('questions.fact.required') : t('questions.fact.optional')}
+    </span>
+    {question.class === 'C3' && <span class="se-tag">{fieldLabel(t, 'class', question.type)}</span>}
+  </p>
+  <dl class="fb-facts">
+    <div>
+      <dt>{fieldLabel(t, 'label', question.type)}</dt>
+      <dd>
+        <Texts text={question.label} locale={locale} />
+      </dd>
+    </div>
+    {question.hint !== undefined && (
+      <div>
+        <dt>{fieldLabel(t, 'hint', question.type)}</dt>
+        <dd>
+          <Texts text={question.hint} locale={locale} />
+        </dd>
+      </div>
+    )}
+    {(question.type === 'single_choice' || question.type === 'multiple_choice') &&
+      question.options.map((option, index) => (
+        <div>
+          <dt>{t('questions.option.heading', { number: String(index + 1) })}</dt>
+          <dd>
+            <Texts text={option.label} locale={locale} />
+          </dd>
+        </div>
+      ))}
+    {settings.length > 0 && (
+      <div>
+        <dt>{t('questions.fact.settings')}</dt>
+        {settings.map((line) => (
+          <dd>{line}</dd>
+        ))}
+      </div>
+    )}
+  </dl>
+</section>

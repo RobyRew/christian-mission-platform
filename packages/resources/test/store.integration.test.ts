@@ -1,7 +1,8 @@
 /**
  * Acceptance tests 8, 10 and 17 of docs/slices/P1-08.md, part 1 (decisions 11, 17 and 19): creating,
  * updating and moving a resource through the store, as `app_rw` inside a context made for
- * `content.manage` for the organisation. The truth of each row and audit entry is read by the superuser.
+ * `content.manage` for the organisation; and the support letter of docs/slices/P1-07.md (ruling 19), which the
+ * store treats as the other kinds. The truth of each row and audit entry is read by the superuser.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
@@ -9,7 +10,7 @@ import { type Client, withClient } from '../../db/src/client.ts';
 import { type Context, withContext } from '../../db/src/context.ts';
 import { type MigratedDatabase, migratedDatabase } from '../../db/test/support/database.ts';
 import { ResourceError } from '../src/errors.ts';
-import { createResource, moveResource, updateResource } from '../src/store.ts';
+import { createResource, listResources, moveResource, updateResource } from '../src/store.ts';
 
 type Input = Parameters<typeof createResource>[1];
 
@@ -151,6 +152,19 @@ async function sharedPlaces(): Promise<{ kind: string; position: number }[]> {
   return withClient(database.urls.admin, async (client) => {
     const result = await client.query<{ kind: string; position: number }>(
       `select kind, position from resource group by kind, position having count(*) > 1`,
+    );
+    return result.rows;
+  });
+}
+
+/** The place and version of every resource of a kind other than `kind`. */
+async function placesBeside(
+  kind: string,
+): Promise<{ id: string; position: number; version: number }[]> {
+  return withClient(database.urls.admin, async (client) => {
+    const result = await client.query<{ id: string; position: number; version: number }>(
+      `select id, position, version from resource where kind <> $1 order by id`,
+      [kind],
     );
     return result.rows;
   });
@@ -483,6 +497,90 @@ describe('test 17: moveResource', () => {
       expect(code).toBe('stale');
       expect(await rowOfResource(h.id)).toMatchObject({ position: h.position, version: h.version });
       expect(await rowOfResource(g.id)).toMatchObject({ position: g.position, version: g.version });
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// The support letter (docs/slices/P1-07.md, ruling 19)
+// ---------------------------------------------------------------------------------------------------------
+
+describe('P1-07, ruling 19: a support letter in the store', () => {
+  const letter = (en: string): Input => ({
+    kind: 'support_letter',
+    title: { en },
+    description: null,
+  });
+
+  test(
+    'is created last in its own kind, unpublished, and listed after the other kinds',
+    async () => {
+      expect(await lastPlace('support_letter')).toBe(0);
+      const first = await asManager((client) => createResource(client, letter('Letter A')));
+      const second = await asManager((client) => createResource(client, letter('Letter B')));
+      const game = await asManager((client) =>
+        createResource(client, { kind: 'game', title: { en: 'Game after' }, description: null }),
+      );
+
+      expect([first.kind, first.position, first.publishedAt]).toEqual(['support_letter', 1, null]);
+      expect(second.position).toBe(2);
+      expect((await rowOfResource(first.id)).kind).toBe('support_letter');
+
+      const all = await asManager((client) => listResources(client));
+      expect(all.slice(-2).map((resource) => resource.id)).toEqual([first.id, second.id]);
+      expect(all.map((resource) => resource.id)).toContain(game.id);
+      const letters = await asManager((client) =>
+        listResources(client, { kind: 'support_letter' }),
+      );
+      expect(letters.map((resource) => resource.id)).toEqual([first.id, second.id]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'moves among the letters only',
+    async () => {
+      const above = await asManager((client) => createResource(client, letter('Letter C')));
+      const below = await asManager((client) => createResource(client, letter('Letter D')));
+      const others = await placesBeside('support_letter');
+
+      const moved = await asManager((client) =>
+        moveResource(client, { id: below.id, direction: 'up', expected: below.version }),
+      );
+
+      expect(moved.position).toBe(above.position);
+      expect((await rowOfResource(above.id)).position).toBe(below.position);
+      expect(await placesBeside('support_letter')).toEqual(others);
+      expect(others.length).toBeGreaterThan(0);
+      expect(await sharedPlaces()).toEqual([]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a planning document made a support letter goes last among the letters',
+    async () => {
+      const plan = await asManager((client) =>
+        createResource(client, inputOf('planning', 'A letter filed as a plan')),
+      );
+      const last = await lastPlace('support_letter');
+
+      const changed = await asManager((client) =>
+        updateResource(client, {
+          id: plan.id,
+          input: letter('A letter filed as a letter'),
+          expected: plan.version,
+        }),
+      );
+
+      expect(changed.kind).toBe('support_letter');
+      expect(changed.position).toBe(last + 1);
+      expect(await rowOfResource(plan.id)).toMatchObject({
+        kind: 'support_letter',
+        position: last + 1,
+      });
+      expect(await sharedPlaces()).toEqual([]);
     },
     LONG_TIMEOUT,
   );

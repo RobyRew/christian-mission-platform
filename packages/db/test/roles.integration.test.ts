@@ -290,6 +290,13 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO content_load (item, entity, entity_id, digest)
        VALUES ('redirects:old', 'redirect', '/old', repeat('a', 64))`,
     );
+    await client.query(
+      `INSERT INTO stat_counter (day, kind, country, referrer) VALUES ('2026-12-01', 'donate', 'ZZ', '')`,
+    );
+    await client.query(
+      `INSERT INTO digest_run (slot, window_start, window_end)
+       VALUES ('2026-12-01T06:00Z', '2026-11-30T06:00Z', '2026-12-01T06:00Z')`,
+    );
   });
 }
 

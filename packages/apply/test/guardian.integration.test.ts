@@ -6,7 +6,8 @@
  * Every application here is a minor's, sent, with the guardian's details sealed and written past the
  * services through the superuser (support.ts): what is read is what the functions and the database do with
  * them. The definer functions are called with raw statements under `app_rw`; the module's functions are
- * called on the connection `withContext` gives, as the specification's pieces say.
+ * called on the connection `withContext` gives, as the specification's pieces say. After the build of part 3,
+ * ruling 62: a guardian whose consent stands is not asked again.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
@@ -254,24 +255,27 @@ function gate(): { opened: Promise<void>; open: () => void } {
 }
 
 /**
- * Resolves once another session of the test's database waits on a lock inside a call of
- * `guardian_request_confirm`; fails after 30 seconds.
+ * Resolves once another session of the test's database waits on a lock inside a call of `called`; fails after
+ * 30 seconds.
  */
-async function confirmationWaitsOnLock(): Promise<void> {
+async function waitsOnLock(
+  called: 'guardian_request_confirm' | 'guardian_request_issue',
+): Promise<void> {
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
     const waiting = await adminCount(
       world,
       `select count(*) as n from pg_stat_activity
         where datname = current_database() and pid <> pg_backend_pid()
-          and wait_event_type = 'Lock' and query like '%guardian_request_confirm(%'`,
+          and wait_event_type = 'Lock' and query like '%' || $1 || '(%'`,
+      [called],
     );
     if (waiting > 0) return;
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 50);
     });
   }
-  throw new Error('no confirmation waited on a lock');
+  throw new Error(`no call of ${called} waited on a lock`);
 }
 
 /** The records of an opening of the guardian's details row of this id. */
@@ -1193,7 +1197,7 @@ describe('20: the guardian definer functions', () => {
       // The second starts while the first is not committed, so its reading of the request comes first.
       const second = confirmUnder(GUARDIAN_CONSENT, hash, 'declined', confirmAnswers(ALL_GIVEN));
       try {
-        await confirmationWaitsOnLock();
+        await waitsOnLock('guardian_request_confirm');
       } finally {
         door.open();
       }
@@ -1242,14 +1246,127 @@ describe('20: the guardian definer functions', () => {
       ).toHaveLength(2);
       expect(await consentStands(turned.application)).toBe(true);
 
+      // The request comes before the earlier consent: once that stands no other is issued (ruling 62).
       const retracted = await minorApplication();
+      const declined = await issued(retracted);
       await earlier(retracted, true);
       expect(await consentStands(retracted.application)).toBe(true);
-      const declined = await issued(retracted);
       expect(
         await confirmUnder(GUARDIAN_CONSENT, declined, 'declined', confirmAnswers(ALL_GIVEN)),
       ).toBe('recorded');
       expect(await consentStands(retracted.application)).toBe(false);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test.each(['by the link', 'recorded by staff'] as const)(
+    'ruling 62: once the consent stands, given %s, a request is refused and opens, writes and queues nothing; after a decline it is issued',
+    async (way) => {
+      const minor = await minorApplication();
+      if (way === 'by the link') {
+        const hash = await issued(minor);
+        expect(await confirmUnder(GUARDIAN_CONSENT, hash, 'given', confirmAnswers(ALL_GIVEN))).toBe(
+          'recorded',
+        );
+      } else {
+        const coordinator = await seedPerson(world, { givenName: 'Coordinator', source: 'staff' });
+        await asApp(
+          world,
+          madeFor(coordinator, 'applications.record_consent', [season.id]),
+          (client) =>
+            recordGuardianConsent(client, world.ring, {
+              application: minor.application,
+              answers: { processing: true, rules: true, photo: false, chat: false },
+              method: 'phone',
+              note: 'An example note',
+            }),
+        );
+      }
+      expect(await consentStands(minor.application)).toBe(true);
+      const before = {
+        requests: await requestCount(minor.application),
+        asked: await eventCount(minor.application, 'guardian_requested'),
+        openings: await openingCount(minor.details),
+      };
+
+      const { hash: later } = newGuardianToken();
+      expect(await issueUnder(GUARDIAN_CONSENT, minor.application, minor.person, later)).toBe(
+        'gone',
+      );
+      const error = await applyErrorOf(
+        asApp(world, GUARDIAN_CONSENT, (client) =>
+          requestGuardianConsent(client, world.ring, {
+            person: minor.person,
+            application: minor.application,
+            settings: sendSettings(),
+          }),
+        ),
+      );
+      expect(error.code).toBe('not-found');
+
+      expect({
+        requests: await requestCount(minor.application),
+        asked: await eventCount(minor.application, 'guardian_requested'),
+        openings: await openingCount(minor.details),
+      }).toEqual(before);
+      expect(
+        await adminCount(
+          world,
+          `select count(*) as n from email_outbox
+            where kind = 'guardian.consent_request' and recipient = $1`,
+          [minor.guardianEmail],
+        ),
+      ).toBe(0);
+      expect(await consentStands(minor.application)).toBe(true);
+
+      // The control: a guardian who declined is asked again.
+      const refused = await minorApplication();
+      const first = await issued(refused);
+      expect(
+        await confirmUnder(GUARDIAN_CONSENT, first, 'declined', confirmAnswers(ALL_GIVEN)),
+      ).toBe('recorded');
+      await issued(refused);
+      expect(await requestCount(refused.application)).toBe(2);
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+describe('ruling 62: a request made while the answer is being recorded', () => {
+  test.each([
+    { outcome: 'given', answer: 'gone', requests: 1 },
+    // The control: the same wait for a refusal, after which the guardian is asked again.
+    { outcome: 'declined', answer: 'issued', requests: 2 },
+  ])(
+    'an issue that waits for a confirmation not yet committed ($outcome) answers $answer once it is',
+    async ({ outcome, answer, requests }) => {
+      const minor = await minorApplication();
+      const hash = await issued(minor);
+
+      const confirmed = gate();
+      const door = gate();
+      const first = asApp(world, GUARDIAN_CONSENT, async (client) => {
+        const recorded = await confirmOn(client, hash, outcome, confirmAnswers(ALL_GIVEN));
+        confirmed.open();
+        await door.opened;
+        return recorded;
+      });
+      await confirmed.opened;
+
+      // The issue reads the consent before the confirmation commits, and then waits for its row.
+      const { hash: later } = newGuardianToken();
+      const second = issueUnder(GUARDIAN_CONSENT, minor.application, minor.person, later);
+      try {
+        await waitsOnLock('guardian_request_issue');
+      } finally {
+        door.open();
+      }
+      expect(await first).toBe('recorded');
+      expect(await second).toBe(answer);
+
+      expect(await requestCount(minor.application)).toBe(requests);
+      expect(await liveRequestCount(minor.application)).toBe(requests - 1);
+      expect(await consentStands(minor.application)).toBe(outcome === 'given');
     },
     LONG_TIMEOUT,
   );

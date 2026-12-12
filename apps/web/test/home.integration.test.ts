@@ -624,12 +624,13 @@ describe('the home page without DATABASE_WEB_URL', () => {
       expect(startTags(page.main, 'img')).toEqual([]);
       expect(startTags(page.main, 'picture')).toEqual([]);
       // After the hero only Prepare, which is layout and not a block: its cards follow the pages that
-      // exist (docs/slices/P1-06.md, decision 17), and P1-07 and P1-08 add /rules and /resources (each
-      // names "the home page's Prepare card" as P1-06's). No facts, no story, no final call.
+      // exist (docs/slices/P1-06.md, decision 17), and P1-07, P1-08 and P1-S2 add /rules, /resources and
+      // /calendar (each names "the home page's Prepare card" as P1-06's). No facts, no story, no final call.
       const t = translator('en');
       expect(startTags(page.main, 'a').map((tag) => tag.get('href'))).toEqual([
         '/resources',
         '/rules',
+        '/calendar',
       ]);
       expect(inners(page.main, 'h2').map(textOf)).toEqual([t('home.prepare.heading')]);
       expect(startTags(page.main, 'details')).toEqual([]);
@@ -641,6 +642,8 @@ describe('the home page without DATABASE_WEB_URL', () => {
           t('home.prepare.resources'),
           t('nav.rules'),
           t('home.prepare.rules'),
+          t('nav.calendar'),
+          t('home.prepare.calendar'),
         ].join(' '),
       );
       // No season and no picture: neither event data nor a preload.

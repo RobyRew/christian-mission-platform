@@ -157,6 +157,7 @@ test.describe('a deployment that is indexed and counts its visits', () => {
     const paths = [
       '/',
       '/about',
+      '/calendar',
       '/contact',
       '/contact/location',
       '/get-involved',

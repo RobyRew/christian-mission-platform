@@ -132,6 +132,18 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/account': { methods: { GET: SESSION }, page: true },
   // docs/slices/P1-12.md, part 2: the guardian's consent by a link; the token is the only key to the page.
   '/guardian/[token]': { methods: { GET: PUBLIC, POST: PUBLIC } },
+  // docs/slices/P1-12.md, part 3 (rulings 39 to 50): applying, and a person's own applications. Each asks for
+  // a session and finds the person's own rows by the session alone; the season is named by its slug, so it is
+  // the page that answers 404 for one that is not there.
+  '/apply': { methods: { GET: SESSION }, page: true },
+  '/apply/[season]': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/apply/[season]/file': { methods: { POST: SESSION } },
+  '/apply/[season]/file/[asset]': { methods: { GET: SESSION }, page: true },
+  '/apply/[season]/dates.ics': { methods: { GET: SESSION } },
+  '/applications': { methods: { GET: SESSION }, page: true },
+  // The page the middleware draws a browser's refused read with (ruling 51). Opened by its own address it is
+  // the page of an address that names nothing.
+  '/refused': { methods: { GET: PUBLIC } },
   '/admin': {
     methods: { GET: { kind: 'permission', permission: 'system.manage', target: organisation } },
     page: true,
@@ -155,6 +167,19 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/seasons/[season]/hero': { methods: { POST: SEASONS_OF_SEASON } },
   '/admin/seasons/[season]/files/[asset]/[width].[format]': {
     methods: { GET: SEASONS_OF_SEASON },
+  },
+  // docs/slices/P1-11.md, part 2 (ruling 32): the questions of a season's application form.
+  '/admin/seasons/[season]/questions': {
+    methods: { GET: SEASONS_OF_SEASON, POST: SEASONS_OF_SEASON },
+    page: true,
+  },
+  '/admin/seasons/[season]/questions/[version]': {
+    methods: { GET: SEASONS_OF_SEASON },
+    page: true,
+  },
+  '/admin/seasons/[season]/questions/[version]/preview': {
+    methods: { GET: SEASONS_OF_SEASON },
+    page: true,
   },
   '/admin/regions': {
     methods: { GET: SEASONS_ORGANISATION, POST: SEASONS_ORGANISATION },

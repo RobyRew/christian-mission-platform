@@ -1,0 +1,155 @@
+---
+/**
+ * The settings of a question's type (docs/slices/P1-11.md, part 2, ruling 34): the length of a text, the
+ * bounds of a number, a date or a choice, the steps of a rating, the kinds of a file. A hint says what a
+ * setting takes and what an empty one means. Yes or no and a single choice have none. A file with no kind
+ * is a fault of the group, marked on the box the summary leads to as well (ruling 47).
+ */
+import type { QuestionType } from '@platform/forms/definition';
+import {
+  LONG_TEXT_MAX,
+  RATING_SCALE_MAX,
+  RATING_SCALE_MIN,
+  SHORT_TEXT_MAX,
+} from '@platform/forms/limits';
+import { type Locale, translator } from '@platform/i18n';
+
+import Field from '../staff/Field.astro';
+import type { Faults, Values } from '../staff/form.ts';
+import { faultText } from '../staff/words.ts';
+
+import Check from './Check.astro';
+import { controlId, firstControl, TICKED } from './form.ts';
+import { fieldLabel } from './words.ts';
+
+interface Props {
+  question: string;
+  type: QuestionType;
+  values: Values;
+  faults: Faults;
+  locale: Locale;
+}
+
+const { question, type, values, faults, locale } = Astro.props;
+const t = translator(locale);
+
+/** What the fields of a pair of bounds share: the id, the name, the words, the value and the fault. */
+function fieldOf(name: string) {
+  return {
+    prefix: 'questions',
+    id: controlId(question, name),
+    name,
+    label: fieldLabel(t, name, type),
+    value: values[name] ?? '',
+    locale,
+    fault: faults.get(name),
+  } as const;
+}
+
+const kinds = faults.get('kinds');
+const kindsId = `${question}-kinds-fault`;
+const scales = Array.from({ length: RATING_SCALE_MAX - RATING_SCALE_MIN + 1 }, (_, index) =>
+  String(RATING_SCALE_MIN + index),
+);
+---
+
+{(type === 'short_text' || type === 'long_text') && (
+  <div class="se-grid">
+    <Field
+      {...fieldOf('maxLength')}
+      hint={t('questions.hint.maxLength', {
+        max: String(type === 'short_text' ? SHORT_TEXT_MAX : LONG_TEXT_MAX),
+      })}
+      inputmode="numeric"
+      maxlength={6}
+      required
+    />
+  </div>
+)}
+{type === 'multiple_choice' && (
+  <div class="se-grid">
+    <Field
+      {...fieldOf('minSelected')}
+      hint={t('questions.hint.selected')}
+      inputmode="numeric"
+      maxlength={2}
+    />
+    <Field
+      {...fieldOf('maxSelected')}
+      hint={t('questions.hint.selected')}
+      inputmode="numeric"
+      maxlength={2}
+    />
+  </div>
+)}
+{type === 'number' && (
+  <>
+    <div class="se-grid">
+      <Field {...fieldOf('min')} hint={t('questions.hint.bound')} maxlength={30} />
+      <Field {...fieldOf('max')} hint={t('questions.hint.bound')} maxlength={30} />
+    </div>
+    <Check
+      id={controlId(question, 'integer')}
+      name="integer"
+      value={TICKED}
+      checked={values['integer'] === TICKED}
+      label={fieldLabel(t, 'integer', type)}
+      locale={locale}
+      fault={faults.get('integer')}
+    />
+  </>
+)}
+{type === 'date' && (
+  <div class="se-grid">
+    <Field {...fieldOf('min')} type="date" hint={t('questions.hint.bound')} />
+    <Field {...fieldOf('max')} type="date" hint={t('questions.hint.bound')} />
+  </div>
+)}
+{type === 'rating' && (
+  <div class="se-grid">
+    <div class="se-field">
+      <label class="se-label" for={controlId(question, 'scale')}>
+        {fieldLabel(t, 'scale', type)}
+      </label>
+      <select
+        id={controlId(question, 'scale')}
+        name="scale"
+        aria-invalid={faults.has('scale') ? 'true' : undefined}
+        aria-describedby={faults.has('scale') ? `${question}-scale-fault` : undefined}
+      >
+        {scales.map((scale) => (
+          <option value={scale} selected={values['scale'] === scale}>
+            {t('questions.setting.scale', { scale })}
+          </option>
+        ))}
+      </select>
+      {faults.has('scale') && (
+        <p id={`${question}-scale-fault`} class="se-fault">
+          {faultText(t, 'questions', faults.get('scale') ?? '')}
+        </p>
+      )}
+    </div>
+  </div>
+)}
+{type === 'file' && (
+  <fieldset class="se-fieldset" aria-describedby={kinds === undefined ? undefined : kindsId}>
+    <legend>{fieldLabel(t, 'kinds', type)}</legend>
+    {(['kinds.image', 'kinds.pdf'] as const).map((name) => (
+      <Check
+        id={controlId(question, name)}
+        name={name}
+        value={TICKED}
+        checked={values[name] === TICKED}
+        label={fieldLabel(t, name, type)}
+        locale={locale}
+        fault={faults.get(name)}
+        groupFault={kinds !== undefined && name === firstControl('kinds') ? kindsId : undefined}
+      />
+    ))}
+    {kinds !== undefined && (
+      <p id={kindsId} class="se-fault">
+        {faultText(t, 'questions', kinds)}
+      </p>
+    )}
+  </fieldset>
+)}

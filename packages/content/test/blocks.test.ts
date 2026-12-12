@@ -155,13 +155,15 @@ describe('the lists of names', () => {
     ]);
   });
 
-  test('lists the nine page keys in order', () => {
+  // P1-S2 adds `calendar` (docs/slices/P1-S2.md, the piece of `packages/content`) after `rules`.
+  test('lists the ten page keys in order', () => {
     expect([...PAGE_KEYS]).toEqual([
       'home',
       'about',
       'mission',
       'resources',
       'rules',
+      'calendar',
       'get-involved',
       'contact',
       'privacy',

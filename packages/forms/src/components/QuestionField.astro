@@ -28,9 +28,16 @@ interface Props {
   name: string;
   value?: unknown;
   error?: AnswerError | undefined;
+  /**
+   * Whether this question takes the focus when the page loads, without a script: the first question at fault
+   * of a refused page (docs/slices/P1-12.md, ruling 79). Its input takes it, or the first of its group.
+   */
+  focus?: boolean | undefined;
 }
 
-const { question, locale, name, value, error } = Astro.props;
+const { question, locale, name, value, error, focus = false } = Astro.props;
+/** `autofocus` is there or not there: an attribute of the value false would still be one. */
+const autofocus = focus ? true : undefined;
 const t = translator(locale);
 
 const id = name.replaceAll('.', '-');
@@ -143,7 +150,7 @@ const fieldClass = 'rw-field min-h-target w-full';
         </p>
       )}
       <div class:list={['flex flex-wrap', question.type === 'rating' ? 'gap-4' : 'flex-col gap-1']}>
-        {choices.map((choice) => (
+        {choices.map((choice, index) => (
           <label
             for={`${id}-${choice.value}`}
             class="flex min-h-target cursor-pointer items-center gap-3 text-body text-ink"
@@ -155,6 +162,7 @@ const fieldClass = 'rw-field min-h-target w-full';
               value={choice.value}
               checked={chosen.has(choice.value)}
               aria-invalid={invalid}
+              autofocus={index === 0 ? autofocus : undefined}
             />
             <span>{choice.label}</span>
           </label>
@@ -195,6 +203,7 @@ const fieldClass = 'rw-field min-h-target w-full';
           aria-required={ariaRequired}
           aria-invalid={invalid}
           aria-describedby={describedBy}
+          autofocus={autofocus}
           class={fieldClass}
         />
       )}
@@ -206,6 +215,7 @@ const fieldClass = 'rw-field min-h-target w-full';
         aria-required={ariaRequired}
         aria-invalid={invalid}
         aria-describedby={describedBy}
+        autofocus={autofocus}
         class={fieldClass}
       >{text}</textarea>}
       {question.type === 'number' && (
@@ -219,6 +229,7 @@ const fieldClass = 'rw-field min-h-target w-full';
           aria-required={ariaRequired}
           aria-invalid={invalid}
           aria-describedby={describedBy}
+          autofocus={autofocus}
           class={fieldClass}
         />
       )}
@@ -234,6 +245,7 @@ const fieldClass = 'rw-field min-h-target w-full';
           aria-required={ariaRequired}
           aria-invalid={invalid}
           aria-describedby={describedBy}
+          autofocus={autofocus}
           class={fieldClass}
         />
       )}
@@ -247,7 +259,8 @@ const fieldClass = 'rw-field min-h-target w-full';
             aria-required={storedFile === '' ? ariaRequired : undefined}
             aria-invalid={invalid}
             aria-describedby={describedBy}
-            class="min-h-target text-small text-ink"
+            autofocus={autofocus}
+            class="min-h-target text-small text-ink file:me-3 file:min-h-target file:cursor-pointer file:rounded-full file:border file:border-solid file:border-control-line file:bg-panel file:px-5 file:text-body file:font-semibold file:text-ink"
           />
           {storedFile !== '' && (
             <>

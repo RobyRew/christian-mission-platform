@@ -87,6 +87,10 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // The map of the old site's addresses, and the content tool's ledger of what it loaded: no person's data.
   redirect: 'C1',
   content_load: 'C1',
+  // How often the donate action was used, by day, country and the host a visitor came from: no visitor in it.
+  stat_counter: 'C1',
+  // The digests that ran: a slot and its window.
+  digest_run: 'C1',
 };
 
 /**

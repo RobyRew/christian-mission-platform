@@ -34,14 +34,47 @@ export interface MissionFacts {
   }[];
 }
 
-/** The days of decision 7, in its order: each variable with the label of its line. */
-const DAYS: readonly (readonly [string, MessageKey])[] = [
-  ['season.registration_opens', 'mission.date.registrationOpens'],
-  ['season.registration_closes', 'mission.date.registrationCloses'],
-  ['season.training_day', 'mission.date.trainingDay'],
-  ['season.start', 'mission.date.start'],
-  ['season.end', 'mission.date.end'],
-  ['season.evaluation_day', 'mission.date.evaluationDay'],
+/** The fields of `PublicSeason` that hold a day of SEA-01. */
+type SeasonDayField =
+  | 'registrationOpensOn'
+  | 'registrationClosesOn'
+  | 'trainingDay'
+  | 'startsOn'
+  | 'endsOn'
+  | 'evaluationDay';
+
+/** A day of a season: its variable, its label and its field. */
+export interface SeasonDay {
+  /** The variable whose value writes the day (`season.start`); its weekday is `<variable>.weekday`. */
+  variable: string;
+  label: MessageKey;
+  /** The field of `PublicSeason` that holds the day as `YYYY-MM-DD`. */
+  field: SeasonDayField;
+}
+
+/**
+ * The six days of SEA-01 in the order of decision 7, with the labels this page gives them. The key dates of
+ * `/calendar` (docs/slices/P1-S2.md, decision 5) read the same list, so the two pages name a day alike.
+ */
+export const SEASON_DAYS: readonly SeasonDay[] = [
+  {
+    variable: 'season.registration_opens',
+    label: 'mission.date.registrationOpens',
+    field: 'registrationOpensOn',
+  },
+  {
+    variable: 'season.registration_closes',
+    label: 'mission.date.registrationCloses',
+    field: 'registrationClosesOn',
+  },
+  { variable: 'season.training_day', label: 'mission.date.trainingDay', field: 'trainingDay' },
+  { variable: 'season.start', label: 'mission.date.start', field: 'startsOn' },
+  { variable: 'season.end', label: 'mission.date.end', field: 'endsOn' },
+  {
+    variable: 'season.evaluation_day',
+    label: 'mission.date.evaluationDay',
+    field: 'evaluationDay',
+  },
 ];
 
 /** A text in each language, as the season gives its name and its regions' names. */
@@ -66,8 +99,8 @@ function englishIn<K extends string>(
 
 /** The season section of the Mission page for `season`, with the page's `values` (decision 7). */
 export function missionFacts(season: PublicSeason, locale: Locale, values: Values): MissionFacts {
-  const dates = DAYS.flatMap(([name, label]) => {
-    const value = values.get(name);
+  const dates = SEASON_DAYS.flatMap(({ variable, label }) => {
+    const value = values.get(variable);
     return value === undefined ? [] : [{ label, value }];
   });
 

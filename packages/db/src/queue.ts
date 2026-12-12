@@ -230,8 +230,38 @@ export const SEASON_ADVANCE_JOB: JobKind<Record<string, never>> = defineJob<Reco
   transaction: 'own',
 });
 
+/**
+ * The daily digest of new applications (docs/slices/P1-14.md, decision 18): the messages, the row of the run
+ * and the job's `done` commit together, so a failed attempt sends nothing and a retry sends once.
+ */
+export const APPLICATION_DIGEST_JOB: JobKind<Record<string, never>> = defineJob<
+  Record<string, never>
+>({
+  kind: 'application-digest',
+  runsAs: 'digest',
+  payload: jobPayload({}),
+  maxAttempts: 3,
+  leaseSeconds: 300,
+  transaction: 'job',
+});
+
+/** The alerts of new contact messages (decision 21): the next slot of its schedule is its retry. */
+export const CONTACT_ALERTS_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'contact-alerts',
+  runsAs: 'contact-alert',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 120,
+  transaction: 'job',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
-export const JOB_KINDS: readonly JobKind<unknown>[] = [MEDIA_PROCESSING_JOB, SEASON_ADVANCE_JOB];
+export const JOB_KINDS: readonly JobKind<unknown>[] = [
+  MEDIA_PROCESSING_JOB,
+  SEASON_ADVANCE_JOB,
+  APPLICATION_DIGEST_JOB,
+  CONTACT_ALERTS_JOB,
+];
 
 // --- queueing -----------------------------------------------------------------------------------------
 

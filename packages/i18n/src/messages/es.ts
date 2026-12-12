@@ -73,7 +73,8 @@ export const es: Record<MessageKey, string> = {
   'home.prepare.heading': 'Prepárate',
   'home.prepare.resources': 'Guías, canciones y materiales para los días de campamento.',
   'home.prepare.rules': 'Lo que pedimos a cada voluntario y cómo prepararte.',
-  'home.prepare.calendar': 'Días de formación, salidas y todas las fechas clave.',
+  'home.prepare.calendar':
+    'Todas las fechas clave de la temporada, desde la inscripción hasta la misión.',
   'home.story.label': 'Nuestra historia',
   'home.finalCall.line': '¿Quieres formar parte del equipo?',
 
@@ -226,6 +227,12 @@ export const es: Record<MessageKey, string> = {
   'pages.getInvolved.description': 'Formas de participar, de donar y de prepararse.',
   'pages.privacy.description': 'Qué hacen este sitio y sus aplicaciones con los datos personales.',
   'pages.terms.description': 'Las condiciones de uso de este sitio y de sus aplicaciones.',
+  // The key dates (docs/slices/P1-S2.md).
+  'pages.calendar.description':
+    'Las fechas clave de cada temporada, desde la inscripción hasta el día de evaluación.',
+  'calendar.none': 'Todavía no hay fechas que mostrar.',
+  'calendar.past': 'Ya pasó',
+  'calendar.startTime': 'a las {time} ({zone})',
   'mission.none': 'La próxima misión aún no se ha anunciado.',
   'mission.dates': 'Fechas',
   'mission.date.registrationOpens': 'Se abren las inscripciones',
@@ -239,6 +246,10 @@ export const es: Record<MessageKey, string> = {
   'mission.training.hour': 'Hora',
   'mission.costs': 'Aportación por región',
   'getInvolved.packing': 'Lista de equipaje',
+  'getInvolved.letter.title': 'Carta de apoyo',
+  'getInvolved.letter.text':
+    'Una carta para entregar a tu iglesia, a tu familia y a tus amigos cuando les pidas que apoyen tu misión.',
+  'getInvolved.letter.download': 'Descargar ({language})',
 
   // The public resources (docs/slices/P1-08.md, part 1).
   'resources.public.heading': 'Recursos',
@@ -251,6 +262,7 @@ export const es: Record<MessageKey, string> = {
   'resources.public.kind.song': 'Canciones',
   'resources.public.kind.planning': 'Planificación',
   'resources.public.kind.game': 'Juegos',
+  'resources.public.kind.support_letter': 'Cartas',
   'resources.public.pastSeason': 'temporada anterior',
   'resources.public.language.en': 'inglés',
   'resources.public.language.ro': 'rumano',
@@ -380,7 +392,7 @@ export const es: Record<MessageKey, string> = {
   'apply.field.tshirtFit.purpose': 'Las camisetas tienen dos cortes; elige el que prefieras.',
   'apply.field.phoneCountry.label': 'Prefijo del país',
   'apply.field.phoneCountry.purpose':
-    'El país de tu número de teléfono, que da su prefijo internacional.',
+    'El país de tu número de teléfono, que da su prefijo internacional. Elígelo antes de escribir el número.',
   'apply.field.phone.label': 'Número de teléfono',
   'apply.field.phone.purpose':
     'Para que el equipo pueda localizarte rápido antes de la misión y durante ella.',
@@ -399,7 +411,7 @@ export const es: Record<MessageKey, string> = {
     'El equipo lo guarda para saber quién dirige tu iglesia; no se usa para contactar con tu pastor. Se guarda cifrado.',
   'apply.field.pastor.phoneCountry.label': 'Prefijo del país del teléfono de tu pastor',
   'apply.field.pastor.phoneCountry.purpose':
-    'El país del número de teléfono de tu pastor, que da su prefijo internacional. Se guarda cifrado.',
+    'El país del número de teléfono de tu pastor, que da su prefijo internacional. Elígelo antes de escribir el número. Se guarda cifrado.',
   'apply.field.pastor.phone.label': 'Número de teléfono de tu pastor',
   'apply.field.pastor.phone.purpose':
     'Indica un número de teléfono, un correo electrónico o los dos. Se guardan cifrados.',
@@ -410,10 +422,10 @@ export const es: Record<MessageKey, string> = {
   'apply.field.service.purpose': 'Muestra al equipo la experiencia que aportas.',
   'apply.field.experienceChildren.label': 'Tu experiencia con niños',
   'apply.field.experienceChildren.purpose':
-    'La misión trabaja con niños, así que el equipo necesita saber qué has hecho antes.',
+    'La misión trabaja con niños, así que el equipo necesita saber qué has hecho antes. Si aún no tienes experiencia, escríbelo.',
   'apply.field.earlierTrips.label': 'Viajes misioneros anteriores',
   'apply.field.earlierTrips.purpose':
-    'Ayuda al equipo a colocarte donde tu experiencia sea más útil.',
+    'Ayuda al equipo a colocarte donde tu experiencia sea más útil. Si este es tu primer viaje, escríbelo.',
   'apply.field.helpDuring.label': 'Cómo te gustaría ayudar durante la misión',
   'apply.field.helpDuring.purpose':
     'El equipo usa lo que elijas para planificar las actividades de cada día.',
@@ -433,7 +445,7 @@ export const es: Record<MessageKey, string> = {
   'apply.field.medical.hasNeeds.label':
     '¿Tienes necesidades médicas, alergias o una dieta especial?',
   'apply.field.medical.hasNeeds.purpose':
-    'Para que el equipo pueda cuidarte durante la misión. Estas respuestas se guardan cifradas.',
+    'Para que el equipo pueda cuidarte durante la misión. Si respondes Sí, rellena al menos uno de los tres campos que aparecen. Estas respuestas se guardan cifradas.',
   'apply.field.medical.needs.label': 'Necesidades médicas',
   'apply.field.medical.needs.purpose':
     'Problemas de salud o medicamentos que el equipo debe conocer para cuidarte.',
@@ -451,7 +463,7 @@ export const es: Record<MessageKey, string> = {
     'Dice al equipo a quién llama, por ejemplo a tu padre o tu madre, tu pareja o un amigo.',
   'apply.field.emergency.phoneCountry.label': 'Prefijo del país del teléfono de emergencia',
   'apply.field.emergency.phoneCountry.purpose':
-    'El país del número de teléfono del contacto de emergencia, que da su prefijo internacional.',
+    'El país del número de teléfono del contacto de emergencia, que da su prefijo internacional. Elígelo antes de escribir el número.',
   'apply.field.emergency.phone.label': 'Teléfono del contacto de emergencia',
   'apply.field.emergency.phone.purpose':
     'Un número en el que se le pueda localizar; tiene que ser distinto del tuyo.',
@@ -464,13 +476,13 @@ export const es: Record<MessageKey, string> = {
   'apply.field.guardian.phoneCountry.label':
     'Prefijo del país del teléfono de tu padre, madre o tutor',
   'apply.field.guardian.phoneCountry.purpose':
-    'El país del número de teléfono de tu padre, madre o tutor, que da su prefijo internacional. Se guarda cifrado.',
+    'El país del número de teléfono de tu padre, madre o tutor, que da su prefijo internacional. Elígelo antes de escribir el número. Se guarda cifrado.',
   'apply.field.guardian.phone.label': 'Teléfono del padre, la madre o el tutor',
   'apply.field.guardian.phone.purpose':
     'El equipo puede registrar su consentimiento por teléfono. Indica un número de teléfono, un correo electrónico o los dos. Se guardan cifrados.',
   'apply.field.guardian.email.label': 'Correo electrónico del padre, la madre o el tutor',
   'apply.field.guardian.email.purpose':
-    'Le enviamos a esta dirección un enlace para que pueda dar su consentimiento. La dirección se guarda cifrada.',
+    'Le enviamos a esta dirección un enlace para que pueda dar su consentimiento. Indica un correo electrónico, un número de teléfono o los dos. Se guardan cifrados.',
   'apply.field.guardian.locale.label': 'Su idioma',
   'apply.field.guardian.locale.purpose': 'El idioma del correo que le enviamos. Se guarda cifrado.',
   'apply.field.hasDependents.label': '¿Viajan niños contigo?',
@@ -480,14 +492,14 @@ export const es: Record<MessageKey, string> = {
   'apply.field.dependent.name.purpose': 'Para que el equipo sepa quién viaja contigo.',
   'apply.field.dependent.age.label': 'Edad del niño o la niña',
   'apply.field.dependent.age.purpose':
-    'Su edad el primer día de la misión, para que el equipo pueda planificar lo que necesita.',
+    'Su edad el primer día de la misión, de 0 a 17 años, para que el equipo pueda planificar lo que necesita. Quien tenga 18 años o más se inscribe por su cuenta.',
   'apply.field.dependent.tshirtSize.label': 'Talla de camiseta del niño o la niña',
   'apply.field.dependent.tshirtSize.purpose':
     'Los niños que viajan contigo también cuentan en el pedido de camisetas.',
   'apply.field.consents.privacy.label': 'He leído el aviso de privacidad',
   'apply.field.consents.privacy.purpose':
     'Explica qué se hace con tus datos; tu solicitud solo se puede enviar después de leerlo.',
-  'apply.field.consents.conduct.label': 'He leído el código de conducta y lo cumpliré',
+  'apply.field.consents.conduct.label': 'He leído las normas de participación y las cumpliré',
   'apply.field.consents.conduct.purpose':
     'Todas las personas que sirven en la misión aceptan las mismas normas.',
   'apply.field.consents.photo.label': 'Fotografías y grabaciones',
@@ -923,6 +935,7 @@ export const es: Record<MessageKey, string> = {
   'content.page.mission': 'La misión',
   'content.page.resources': 'Recursos',
   'content.page.rules': 'Normas',
+  'content.page.calendar': 'Calendario',
   'content.page.get-involved': 'Participa',
   'content.page.contact': 'Contacto',
   'content.page.privacy': 'Privacidad',
@@ -1346,6 +1359,7 @@ export const es: Record<MessageKey, string> = {
   'resources.admin.kind.song': 'Canción',
   'resources.admin.kind.planning': 'Documento de planificación',
   'resources.admin.kind.game': 'Juego',
+  'resources.admin.kind.support_letter': 'Carta de apoyo',
 
   'resources.admin.section.publication': 'Publicación',
   'resources.admin.section.texts': 'Tipo, título y descripción',
@@ -1628,4 +1642,485 @@ export const es: Record<MessageKey, string> = {
   'inbox.fault.listed': 'Este destino no aparece nunca en el formulario de contacto.',
   'inbox.fault.unlisted': 'Este destino aparece siempre en el formulario de contacto.',
   'inbox.fault.position': 'Escribe un número entero de 0 a 99.',
+  // docs/slices/P1-11.md, part 2: the builder of a season's questions.
+  'questions.language.en': 'Inglés',
+  'questions.language.ro': 'Rumano',
+  'questions.language.es': 'Español',
+  'questions.marker.missing': 'Falta: {language}',
+  'questions.fault.invalid': 'Revisa este campo.',
+
+  'questions.type.short_text': 'Texto corto',
+  'questions.type.long_text': 'Texto largo',
+  'questions.type.single_choice': 'Selección única',
+  'questions.type.multiple_choice': 'Selección múltiple',
+  'questions.type.number': 'Número',
+  'questions.type.date': 'Fecha',
+  'questions.type.yes_no': 'Sí o no',
+  'questions.type.rating': 'Escala de valoración',
+  'questions.type.file': 'Archivo',
+
+  'questions.page.link': 'Preguntas del formulario',
+  'questions.page.title': 'Preguntas del formulario: {name}',
+  'questions.page.back': 'Volver a la temporada',
+
+  'questions.open.first': 'Aún no hay preguntas',
+  'questions.open.firstText':
+    'La solicitud tiene sus propias preguntas fijas. Añade aquí lo que solo pregunta esta temporada: las preguntas se guardan en un borrador hasta que lo publiques.',
+  'questions.open.title': 'La versión {number} está publicada',
+  'questions.open.text':
+    'Quienes presentan una solicitud responden a esta versión. Para cambiar las preguntas, abre un borrador: empieza con las mismas preguntas y pasa a ser una versión nueva cuando lo publicas.',
+  'questions.open.read': 'Leer la versión {number} (preguntas: {count})',
+
+  'questions.draft.title': 'Borrador de la versión {number}',
+  'questions.draft.saved':
+    'Guardado el {time}. Quienes presentan una solicitud no ven los borradores.',
+  'questions.draft.unchanged': 'Las preguntas son las mismas que en la versión {number}.',
+  'questions.draft.unchangedFirst':
+    'El borrador no tiene preguntas. Publicado así, indica que esta temporada no pregunta nada más.',
+  'questions.draft.missing': 'Traducciones que faltan: rumano {ro}, español {es}.',
+  'questions.draft.noneMissing': 'No falta ninguna traducción.',
+  'questions.draft.previews': 'Vistas previas del borrador',
+  'questions.draft.preview': 'Vista previa: {language}',
+  'questions.draft.questions': 'Preguntas',
+  'questions.draft.empty': 'No hay preguntas en el borrador. Añade la primera.',
+
+  'questions.card.heading': 'Pregunta {place}: {type}',
+
+  'questions.add.title': 'Añadir una pregunta',
+  'questions.add.full': 'El formulario tiene {max} preguntas, el máximo que admite.',
+  'questions.add.type': 'Tipo: {type}.',
+  'questions.add.other': 'Elegir otro tipo',
+  'questions.add.next':
+    'Una vez añadida la pregunta, defines en su tarjeta la indicación, si la respuesta es obligatoria y lo demás.',
+
+  'questions.field.type': 'Tipo de pregunta',
+  'questions.field.label': 'Pregunta',
+  'questions.field.hint': 'Indicación',
+  'questions.field.required': 'La respuesta es obligatoria',
+  'questions.field.class': 'Respuesta sensible',
+  'questions.field.options': 'Opciones',
+  'questions.field.maxLength': 'Longitud máxima de la respuesta, en caracteres',
+  'questions.field.minSelected': 'Número mínimo de opciones que elegir',
+  'questions.field.maxSelected': 'Número máximo de opciones que elegir',
+  'questions.field.min': 'Número mínimo',
+  'questions.field.max': 'Número máximo',
+  'questions.field.min.date': 'Fecha más temprana',
+  'questions.field.max.date': 'Fecha más tardía',
+  'questions.field.integer': 'Solo números enteros',
+  'questions.field.scale': 'Niveles de la escala de valoración',
+  'questions.field.kinds': 'Archivos que se pueden adjuntar',
+  'questions.field.kinds.image': 'Una imagen',
+  'questions.field.kinds.pdf': 'Un PDF',
+
+  'questions.option.heading': 'Opción {number}',
+  'questions.option.new': 'Opción {number} (nueva)',
+  'questions.option.place': 'Posición de la opción {number}',
+  'questions.option.remove': 'Quitar la opción {number} al guardar la pregunta',
+
+  'questions.hint.hint':
+    'Una línea debajo de la pregunta que ayuda a responderla. Se puede dejar vacía.',
+  'questions.hint.class':
+    'Para la salud, la fe, la familia y otros asuntos privados. La respuesta se guarda aparte de las demás, para las pocas personas que pueden leerla.',
+  'questions.hint.options':
+    'De {min} a {max} opciones, cada una de {length} caracteres como máximo en cada idioma. Las que dejes vacías no se añaden.',
+  'questions.hint.place': 'Para mover una opción, cambia su posición y guarda la pregunta.',
+  'questions.hint.maxLength': 'Un número entero de 1 a {max}.',
+  'questions.hint.selected': 'Deja el campo vacío si no quieres un límite.',
+  'questions.hint.bound': 'Deja el campo vacío si no quieres un límite.',
+
+  'questions.setting.maxLength': 'Longitud máxima de la respuesta, en caracteres: {max}',
+  'questions.setting.minSelected': 'Número mínimo de opciones que elegir: {min}',
+  'questions.setting.maxSelected': 'Número máximo de opciones que elegir: {max}',
+  'questions.setting.integer': 'Solo números enteros',
+  'questions.setting.decimal': 'Se admiten decimales',
+  'questions.setting.min': 'Número mínimo: {min}',
+  'questions.setting.max': 'Número máximo: {max}',
+  'questions.setting.min.date': 'Fecha más temprana: {min}',
+  'questions.setting.max.date': 'Fecha más tardía: {max}',
+  'questions.setting.scale': 'De 1 a {scale}',
+
+  'questions.fact.required': 'Respuesta obligatoria',
+  'questions.fact.optional': 'Respuesta opcional',
+  'questions.fact.settings': 'Ajustes',
+
+  'questions.versions.title': 'Versiones',
+  'questions.versions.none': 'Aún no se ha publicado ninguna versión.',
+  'questions.versions.number': 'Versión {number}',
+  'questions.versions.draft': 'Borrador',
+  'questions.versions.current': 'Actual',
+  'questions.versions.published': 'Publicada el {time}',
+  'questions.versions.preview': 'Vista previa de la versión {number}',
+
+  'questions.version.title': 'Versión {number} de las preguntas: {name}',
+  'questions.version.draftSaved': 'Versión {number}, un borrador guardado el {time}.',
+  'questions.version.publishedAt': 'Versión {number}, publicada el {time}.',
+  'questions.version.previews': 'Vistas previas de esta versión',
+  'questions.version.empty': 'Esta versión no tiene preguntas.',
+  'questions.version.back': 'Todas las preguntas y versiones',
+  'questions.version.notFound': 'No existe esa versión de las preguntas.',
+
+  'questions.preview.title': 'Vista previa de las preguntas: {name}',
+  'questions.preview.tag': 'Vista previa',
+  'questions.preview.language':
+    'Idioma: {language}. Nada de lo que escribas aquí se envía ni se guarda.',
+  'questions.preview.languages': 'Esta vista previa en cada idioma',
+  'questions.preview.missing': 'Textos sin traducción, que se muestran en inglés: {count}.',
+  'questions.preview.toVersion': 'Leer esta versión',
+  'questions.preview.complete':
+    'Estas respuestas se podrían enviar: no falta nada y cada respuesta se ajusta a su pregunta.',
+
+  'questions.confirm.publish': '¿Publicar la versión {number}?',
+  'questions.confirm.publishText':
+    'Las preguntas publicadas no se pueden cambiar. Un cambio posterior crea una versión nueva.',
+  'questions.confirm.missing':
+    'Faltan estas traducciones. Quienes leen en esos idiomas ven el texto en inglés:',
+  'questions.confirm.discard': '¿Descartar el borrador?',
+  'questions.confirm.discardText':
+    'Sus cambios se pierden. Quienes presentan una solicitud siguen respondiendo a la versión {number}.',
+  'questions.confirm.discardFirst': 'Sus preguntas se pierden.',
+  'questions.confirm.keep': 'Mantener borrador',
+
+  'questions.button.open-draft': 'Editar preguntas',
+  'questions.button.choose': 'Continuar',
+  'questions.button.add': 'Añadir pregunta',
+  'questions.button.save': 'Guardar pregunta',
+  'questions.button.up': 'Mover arriba',
+  'questions.button.down': 'Mover abajo',
+  'questions.button.remove': 'Quitar pregunta',
+  'questions.button.discard': 'Descartar borrador',
+  'questions.button.publish': 'Publicar',
+  'questions.button.check': 'Revisar respuestas',
+
+  'questions.done.open-draft': 'Se ha abierto el borrador.',
+  'questions.done.add': 'Se ha añadido la pregunta.',
+  'questions.done.update': 'Se ha guardado la pregunta.',
+  'questions.done.move': 'Se ha movido la pregunta.',
+  'questions.done.remove': 'Se ha quitado la pregunta.',
+  'questions.done.discard': 'Se ha descartado el borrador.',
+  'questions.done.publish': 'Se han publicado las preguntas.',
+
+  'questions.refused.invalid': 'Hay campos que revisar.',
+  'questions.refused.stale':
+    'Otra persona ha cambiado este borrador mientras tanto. Aquí lo tienes tal como está ahora: vuelve a hacer tu cambio.',
+  'questions.refused.not_a_draft':
+    'Esa versión está publicada, y una versión publicada no cambia. Abre un borrador para cambiar las preguntas.',
+  'questions.refused.archived':
+    'Esta temporada está archivada, así que sus preguntas se pueden leer, pero no cambiar.',
+  'questions.refused.not_found': 'Esa pregunta o ese borrador ya no está aquí.',
+  'questions.refused.not_allowed': 'No puedes hacer este cambio.',
+  'questions.refused.form': 'No se ha podido leer el formulario. Vuelve a intentarlo.',
+  'questions.refused.whole': 'El formulario en su conjunto',
+
+  'questions.fault.blank': 'Rellena este campo.',
+  'questions.fault.too_long': 'Es demasiado largo.',
+  'questions.fault.markup': 'Pon un espacio después de cada signo < o quítalo.',
+  'questions.fault.control_character':
+    'Quita el carácter que no se puede guardar aquí, como un tabulador o un carácter invisible.',
+  'questions.fault.whole': 'Escribe un número entero, con cifras.',
+  'questions.fault.place': 'Escribe un número entero, con cifras. La primera posición es la 1.',
+  'questions.fault.selected':
+    'Escribe un número entero de 1 a 30, con cifras, o deja el campo vacío si no quieres un límite.',
+  'questions.fault.number': 'Escribe un número con cifras, por ejemplo 12 o 2,5.',
+  'questions.fault.date': 'Escribe una fecha que exista.',
+  'questions.fault.out_of_range': 'El valor está fuera de los límites de este ajuste.',
+  'questions.fault.above_max': 'Este límite supera al otro: bájalo o sube el otro.',
+  'questions.fault.above_option_count': 'La pregunta no tiene tantas opciones.',
+  'questions.fault.not_integer':
+    'El número tiene decimales, y la pregunta solo admite números enteros.',
+  'questions.fault.option_count': 'Escribe al menos 2 opciones y 30 como máximo.',
+  'questions.fault.kinds': 'Elige al menos un tipo de archivo.',
+  'questions.fault.question_count': 'El formulario tiene demasiadas preguntas.',
+  'questions.fault.too_large':
+    'Las preguntas, en conjunto, son demasiado grandes. Acorta un texto o quita una pregunta.',
+  'questions.fault.format': 'No tiene la forma esperada.',
+  // docs/slices/P1-12.md, part 3: the steps
+  'applyPage.title': 'Inscríbete',
+  'applyPage.progress': 'Paso {step} de {total}: {name}',
+  'applyPage.steps': 'Pasos de la solicitud',
+  'applyPage.stepSaved': 'Guardado',
+  'applyPage.savedMark': 'Borrador guardado',
+  'applyPage.first':
+    'Tus respuestas se guardan cada vez que continúas, así que puedes parar y volver desde cualquier dispositivo. Para empezar solo hacen falta tu nombre y tus apellidos; puedes dejar el resto vacío ahora y rellenarlo más tarde.',
+  'applyPage.needed':
+    'Puedes dejar huecos ahora y rellenarlos más tarde. Para enviar tu solicitud, responde a todo lo que no esté marcado como opcional.',
+  'applyPage.editing':
+    'Estás cambiando una respuesta de la solicitud que ya has enviado. Todo lo que no esté marcado como opcional tiene que seguir relleno.',
+  'applyPage.group.pastor': 'Datos de contacto de tu pastor',
+  'applyPage.group.emergency': 'Contacto de emergencia',
+  'applyPage.guardian.next':
+    'Cuando envíes tu solicitud, le pediremos el consentimiento: por correo electrónico si indicaste su dirección; si no, el equipo se lo pedirá por teléfono o en papel.',
+  'applyPage.guardian.sent':
+    'Cuando guardes estos datos, le pediremos el consentimiento: por correo electrónico si indicaste su dirección; si no, el equipo se lo pedirá por teléfono o en papel.',
+  'applyPage.guardian.again':
+    'Guardar datos nuevos no envía ningún correo. Después de guardar, pulsa «{button}» en la página de tu solicitud y la petición irá a la nueva dirección.',
+  'applyPage.part':
+    'Algunos de estos datos se guardaron el {date}, pero no todos los necesarios. No se vuelven a mostrar: escríbelos todos de nuevo.',
+  'applyPage.choose.code': 'Elige un país',
+  'applyPage.choose.residence': 'El mismo país que el de mi número de teléfono',
+  'applyPage.child.title': 'Niño o niña {number}',
+  'applyPage.child.field': '{field} (número {number})',
+  'applyPage.child.add': 'Añadir otro niño o niña',
+  'applyPage.child.remove': 'Quitar a este niño o niña de la lista al continuar',
+  'applyPage.consent.privacy.title': 'Aviso de privacidad',
+  'applyPage.consent.privacy': 'Lee el aviso de privacidad',
+  'applyPage.consent.conduct.title': 'Normas de participación',
+  'applyPage.consent.conduct': 'Lee las normas de participación',
+  'applyPage.consent.newsletter': 'Quiero recibir novedades por correo electrónico',
+  'applyPage.consent.renewed':
+    'Este texto ha cambiado desde que respondiste o ahora está en otro idioma. Léelo y responde de nuevo.',
+  'applyPage.consent.unpublished':
+    'Este texto aún no está publicado, así que ahora no hay nada que aceptar. Vuelve a este paso cuando lo esté: tu solicitud no se puede enviar antes.',
+  'applyPage.summary': 'Hay respuestas que revisar. Todavía no se ha guardado nada.',
+  'applyPage.fault.tick': 'Marca esta casilla; la solicitud no se puede enviar sin ella.',
+  'applyPage.fault.either': 'Indica un número de teléfono, un correo electrónico o los dos.',
+  'applyPage.fault.medical': 'Rellena al menos uno de estos tres campos o responde No arriba.',
+  'applyPage.fault.children': 'Añade al menos un niño o una niña, o responde No arriba.',
+  'applyPage.fault.phoneCountry': 'Elige el país de este número de teléfono.',
+  'applyPage.fault.birthDate':
+    'Escribe una fecha de nacimiento a partir de 1900 y no posterior al primer día de la misión.',
+  'applyPage.fault.age':
+    'Escribe una edad de 0 a 17 años. Quien tenga 18 años o más se inscribe por su cuenta.',
+  'applyPage.notice.again':
+    'No se ha guardado nada, porque esta página ha estado abierta demasiado tiempo. Lo que has escrito sigue aquí: revísalo y continúa.',
+  'applyPage.notice.foreign':
+    'No se ha guardado nada, porque este formulario se abrió para otra persona o no se ha podido leer. El paso se muestra tal como está ahora: rellénalo y continúa.',
+  'applyPage.notice.fast':
+    'Lo has enviado demasiado rápido, así que no se ha guardado nada. Espera un momento y continúa.',
+  'applyPage.notice.unreadable':
+    'No se ha podido leer lo que has enviado, así que no se ha guardado nada. Rellena este paso de nuevo.',
+  'applyPage.notice.limit':
+    'Ha habido demasiados intentos en poco tiempo, así que no se ha guardado nada. Lo que has escrito sigue aquí: espera un rato y continúa.',
+  'applyPage.notice.stale':
+    'Este paso se ha guardado desde otra página u otro dispositivo después de que lo abrieras. Se muestra tal como está ahora, y lo que has escrito aquí no se ha guardado.',
+  'applyPage.notice.texts':
+    'El texto de un consentimiento ha cambiado desde que abriste este paso, así que no se ha guardado nada. Léelo y responde de nuevo.',
+  'applyPage.notice.held':
+    'La dirección de correo de tu cuenta ya nos consta como la de otra persona, así que no se ha guardado nada. Escríbenos y lo arreglaremos.',
+  'applyPage.notice.failed':
+    'Tus respuestas no se han podido guardar ahora. Siguen aquí: vuelve a intentarlo dentro de unos minutos.',
+  'applyPage.notice.changed':
+    'Algunas preguntas de esta temporada han cambiado desde la última vez que se guardó tu borrador. Revísalas antes de enviar la solicitud.',
+  'applyPage.notice.closed':
+    'Esta temporada ya no admite inscripciones. Tu borrador ya no se puede enviar y se elimina 90 días después del cierre de las inscripciones.',
+  'applyPage.typed': 'Lo que habías escrito',
+  'applyPage.contact': 'Escríbenos',
+  'applyPage.honeypot': 'Deja este campo vacío',
+  // The buttons: 18 characters at most in every language.
+  'applyPage.button.next': 'Continuar',
+  'applyPage.button.review': 'Revisar respuestas',
+  'applyPage.button.back': 'Atrás',
+  'applyPage.button.leave': 'Guardar y salir',
+  'applyPage.button.save': 'Guardar',
+  'applyPage.button.cancel': 'Dejar como está',
+  'applyPage.button.resume': 'Continuar',
+  'applyPage.saved.title': 'Tu borrador está guardado',
+  'applyPage.saved.text': 'Puedes cerrar esta página y volver desde cualquier dispositivo.',
+  'applyPage.saved.until':
+    'Puedes cerrar esta página y volver desde cualquier dispositivo. La solicitud se puede enviar hasta el {date}.',
+  'applyPage.early.title': 'Las inscripciones aún no están abiertas',
+  'applyPage.early.on': 'Las inscripciones para {season} se abren el {date}.',
+  'applyPage.early.text': 'Las inscripciones para {season} aún no están abiertas.',
+  'applyPage.closed.title': 'Las inscripciones están cerradas',
+  'applyPage.closed.text': '{season} ya no admite inscripciones.',
+  'applyPage.seasons': 'Ver temporadas',
+  // docs/slices/P1-12.md, part 3: what was sent, and the refusals
+  'applicationPage.title': 'Tu solicitud',
+  'applicationPage.own': 'Tus solicitudes',
+  'applicationPage.own.empty': 'Todavía no has solicitado participar en ninguna temporada.',
+  'applicationPage.own.apply': 'Ver temporadas',
+  'applicationPage.unverified.title': 'Confirma primero tu correo electrónico',
+  'applicationPage.unverified.text':
+    'Para inscribirte, tu cuenta necesita una dirección de correo que hayas confirmado. Cierra la sesión, vuelve a iniciarla y confirma tu dirección cuando se te pida.',
+  'applicationPage.seasons.title': 'Elige una temporada',
+  'applicationPage.seasons.intro': 'Estas temporadas admiten inscripciones ahora.',
+  'applicationPage.seasons.apply': 'Inscríbete',
+  'applicationPage.seasons.applyTo': 'Inscríbete: {season}',
+  'applicationPage.none.title': 'Ninguna temporada admite inscripciones ahora',
+  'applicationPage.none.next': 'Las inscripciones para {season} se abren el {date}.',
+  'applicationPage.none.unknown':
+    'Todavía no hay fecha para la próxima temporada. Se anunciará en el sitio web público.',
+  'applicationPage.site': 'Ir al sitio web',
+  'applicationPage.review.intro':
+    'Esto es lo que enviarás para participar en {season}. Léelo todo y cambia lo que haga falta.',
+  'applicationPage.missing.title': 'Todavía falta algo',
+  'applicationPage.missing.text':
+    'Abre cada uno de estos pasos y complétalo antes de enviar la solicitud.',
+  'applicationPage.answers': 'Tus respuestas',
+  'applicationPage.edit': 'Editar',
+  'applicationPage.editStep': 'Editar: {step}',
+  'applicationPage.given': 'Indicados el {date}. Estos datos no se vuelven a mostrar.',
+  'applicationPage.given.part':
+    'Indicados el {date}, pero falta algo. Estos datos no se vuelven a mostrar.',
+  'applicationPage.pastor': 'Datos de contacto de tu pastor',
+  'applicationPage.guardian.contact': 'Datos de contacto de tu padre, madre o tutor',
+  'applicationPage.child': 'Niño o niña {number}',
+  'applicationPage.child.answer': '{name}, edad: {age}. Camiseta: {size}.',
+  'applicationPage.send.title': 'Envía tu solicitud',
+  'applicationPage.send.text':
+    'Después de enviarla, podrás cambiar tus respuestas hasta que el equipo empiece a revisarlas.',
+  'applicationPage.send': 'Enviar solicitud',
+  'applicationPage.send.closed':
+    'Esta temporada no admite inscripciones ahora, así que este borrador no se puede enviar. Un borrador que no se envía se elimina 90 días después del cierre de las inscripciones.',
+  'applicationPage.sentOn': 'Enviada el {date}',
+  'applicationPage.closesOn': 'Puedes enviarla hasta el {date}.',
+  'applicationPage.continue': 'Continuar',
+  'applicationPage.next.draft':
+    'Tus respuestas están guardadas, pero la solicitud no se ha enviado.',
+  'applicationPage.next.submitted':
+    'El equipo leerá tu solicitud. No hay una fecha fijada para la decisión: te escribiremos un correo cuando se tome, y también la verás en esta página.',
+  'applicationPage.next.in_review':
+    'El equipo está leyendo tu solicitud, y tus respuestas ya no se pueden cambiar. No hay una fecha fijada para la decisión: te escribiremos un correo cuando se tome, y también la verás en esta página.',
+  'applicationPage.next.accepted':
+    'Tienes una plaza en esta temporada. El equipo te escribirá sobre los próximos pasos.',
+  'applicationPage.next.waitlisted':
+    'Por ahora no hay plaza para ti. Si queda una libre, el equipo te escribirá.',
+  'applicationPage.next.declined':
+    'Esta vez el equipo no puede ofrecerte una plaza. Gracias por querer servir.',
+  'applicationPage.next.withdrawn':
+    'Has retirado esta solicitud y el equipo no la tendrá en cuenta. Si no era lo que querías, o cambias de opinión, escribe al equipo.',
+  'applicationPage.done.sent': 'Tu solicitud se ha enviado. Te llegará un correo de confirmación.',
+  'applicationPage.done.saved': 'Tus cambios están guardados.',
+  'applicationPage.done.savedDraft':
+    'Tu borrador está guardado. Puedes volver a él desde cualquier dispositivo.',
+  'applicationPage.done.withdrawn': 'Tu solicitud ha sido retirada.',
+  'applicationPage.done.asked': 'Un correo nuevo va de camino a tu padre, madre o tutor.',
+  'applicationPage.done.noEmail':
+    'No se ha enviado ningún correo: los datos de tu padre, madre o tutor no incluyen un correo electrónico. El equipo le pedirá el consentimiento por teléfono o en papel.',
+  'applicationPage.guardian.title': 'Consentimiento de tu padre, madre o tutor',
+  'applicationPage.guardian.why':
+    'Tendrás menos de 18 años cuando empiece la temporada, así que tu solicitud solo puede aceptarse con este consentimiento.',
+  'applicationPage.guardian.notAsked':
+    'Todavía no hemos pedido el consentimiento a tu padre, madre o tutor. Cuando envíes tu solicitud, se lo pediremos: por correo electrónico si indicaste su dirección; si no, el equipo se lo pedirá por teléfono o en papel.',
+  'applicationPage.guardian.details':
+    'Los datos de contacto de tu padre, madre o tutor faltan o están incompletos, así que no podemos pedirle su consentimiento.',
+  'applicationPage.guardian.noEmail':
+    'No se ha enviado ningún correo a tu padre, madre o tutor. Si no indicaste su correo electrónico, el equipo le pedirá el consentimiento por teléfono o en papel.',
+  'applicationPage.guardian.waiting':
+    'Pedimos el consentimiento el {asked}. El correo a tu padre, madre o tutor está de camino, y su enlace se puede usar hasta el {until}.',
+  'applicationPage.guardian.asked':
+    'Pedimos el consentimiento por correo el {asked}. Tu padre, madre o tutor puede responder con el enlace de ese correo hasta el {until}.',
+  'applicationPage.guardian.undelivered':
+    'El correo del {asked} no se ha podido entregar a tu padre, madre o tutor. Puede que la dirección que indicaste esté mal. Si no tiene correo electrónico, el equipo le pedirá el consentimiento por teléfono o en papel.',
+  'applicationPage.guardian.unsent':
+    'El correo del {asked} a tu padre, madre o tutor no se ha podido enviar.',
+  'applicationPage.guardian.expired':
+    'Pedimos el consentimiento por correo el {asked}, y el enlace se pudo usar hasta el {until}. No llegó ninguna respuesta.',
+  'applicationPage.guardian.given': 'Tu padre, madre o tutor ha dado su consentimiento.',
+  'applicationPage.guardian.declined': 'Tu padre, madre o tutor no ha dado su consentimiento.',
+  'applicationPage.guardian.ask': 'Pedir de nuevo',
+  'applicationPage.guardian.limit':
+    'Por ahora no podemos enviar otro correo. Vuelve a intentarlo mañana o escribe al equipo.',
+  'applicationPage.guardian.limitAll':
+    'Ya no podemos enviar más correos para esta solicitud. Escribe al equipo, que pedirá el consentimiento por teléfono o en papel.',
+  'applicationPage.guardian.fill': 'Completar datos',
+  'applicationPage.guardian.change': 'Cambiar sus datos',
+  'applicationPage.dates.title': 'Fechas de la temporada',
+  'applicationPage.dates.close': 'Último día para inscribirse',
+  'applicationPage.dates.training': 'Día de formación',
+  'applicationPage.dates.mission': 'Misión',
+  'applicationPage.dates.evaluation': 'Día de evaluación',
+  'applicationPage.dates.event': '{season}: {event}',
+  'applicationPage.dates.calendar': 'Añadir a la agenda',
+  'applicationPage.sent.title': 'Lo que has enviado',
+  'applicationPage.sent.edit':
+    'Puedes cambiar tus respuestas hasta que el equipo empiece a revisarlas.',
+  'applicationPage.rules': 'Lee las normas de participación',
+  'applicationPage.withdraw': 'Retirar solicitud',
+  'applicationPage.withdraw.title': 'Retira tu solicitud',
+  'applicationPage.withdraw.text':
+    'Si ya no puedes participar, avisa al equipo retirando tu solicitud.',
+  'applicationPage.withdraw.question': '¿Quieres retirar tu solicitud?',
+  'applicationPage.withdraw.warning':
+    'No podrás deshacerlo por tu cuenta ni volver a inscribirte en esta temporada. Si cambias de opinión, solo el equipo puede arreglarlo.',
+  'applicationPage.withdraw.confirm': 'Sí, retirarla',
+  'applicationPage.withdraw.keep': 'No, mantenerla',
+  'applicationPage.refused.token':
+    'No se ha cambiado nada, porque esta página se abrió para otra persona o no se ha podido leer. Se muestra tal como está ahora: revísala y vuelve a intentarlo.',
+  'applicationPage.refused.fast':
+    'Has pulsado muy rápido, así que no se ha cambiado nada. Revisa la página y pulsa el botón de nuevo.',
+  'applicationPage.refused.old':
+    'Esta página llevaba abierta más de un día, así que no se ha cambiado nada. Revísala y vuelve a intentarlo.',
+  'applicationPage.refused.limit':
+    'Ha habido demasiadas peticiones, así que no se ha cambiado nada. Vuelve a intentarlo más tarde.',
+  'applicationPage.refused.asked':
+    'No se ha enviado un correo nuevo, porque se ha alcanzado el límite de correos a tu padre, madre o tutor.',
+  'applicationPage.refused.incomplete': 'Tu solicitud no se ha enviado porque falta algo.',
+  'applicationPage.refused.formChanged':
+    'Tu solicitud no se ha enviado porque las preguntas de esta temporada han cambiado. Abre este paso, guárdalo para ver las preguntas nuevas y luego vuelve y envía la solicitud.',
+  'applicationPage.refused.closed':
+    'Tu solicitud no se ha enviado: esta temporada no puede admitirla ahora. Un borrador que no se envía se elimina 90 días después del cierre de las inscripciones.',
+  'applicationPage.refused.stale':
+    'Tu solicitud ha cambiado desde que abriste esta página, así que no se ha hecho nada. Se muestra aquí tal como está ahora. Revísala y vuelve a intentarlo.',
+  'applicationPage.refused.notEditable':
+    'Esto ya no se puede hacer con tu solicitud tal como está ahora.',
+  'applicationPage.refused.failed':
+    'Algo ha fallado. Revisa lo que muestra ahora esta página antes de volver a intentarlo.',
+  'applicationPage.refused.held':
+    'La dirección de correo de tu cuenta ya nos consta como la de otra persona, así que no se ha cambiado nada. Escríbenos y lo arreglaremos.',
+  'refusedPage.home': 'Página principal',
+  'refusedPage.account': 'Tu cuenta',
+  'refusedPage.notFound.title': 'No hay nada en esta dirección',
+  'refusedPage.notFound.text': 'Revisa la dirección o empieza de nuevo desde la página principal.',
+  'refusedPage.forbidden.title': 'No puedes abrir esta página',
+  'refusedPage.forbidden.text': 'La cuenta con la que has iniciado sesión no tiene acceso a ella.',
+  'refusedPage.forbidden.account':
+    'Has iniciado sesión como @{handle}, y esta cuenta no tiene acceso a ella.',
+  'refusedPage.forbidden.other':
+    'Si tienes otra cuenta, cierra la sesión e iníciala con esa. Si necesitas acceso, pídelo al equipo.',
+  'refusedPage.secondFactor.title': 'Esta página necesita un segundo paso de inicio de sesión',
+  'refusedPage.secondFactor.text':
+    'Tu rol solo la abre cuando inicias sesión con un segundo paso, como un código de una aplicación.',
+  'refusedPage.secondFactor.link': 'Configurar el paso',
+  'refusedPage.recent.title': 'Vuelve a iniciar sesión para continuar',
+  'refusedPage.recent.text':
+    'Esta página pide un inicio de sesión reciente con un segundo paso. Después volverás aquí.',
+  'refusedPage.recent.link': 'Iniciar sesión',
+  'refusedPage.provider.title': 'Tu inicio de sesión no se puede comprobar ahora',
+  'refusedPage.provider.text':
+    'El servicio de inicio de sesión no responde. Vuelve a intentarlo dentro de unos minutos.',
+  // docs/slices/P1-12.md, part 3: the file of a question
+  // Which files a question takes, under its label. The sizes are the limits of packages/media.
+  'applyFile.kinds.image': 'Una imagen (JPEG, PNG, WebP o AVIF) de 25 MB como máximo.',
+  'applyFile.kinds.pdf': 'Un PDF de 20 MB como máximo.',
+  'applyFile.kinds.both':
+    'Una imagen (JPEG, PNG, WebP o AVIF) de 25 MB como máximo, o un PDF de 20 MB como máximo.',
+  'applyFile.saveFirst':
+    'El archivo se envía por separado. Pulsa «{button}» para guardar antes tus otras respuestas y vuelve después a este paso para añadir el archivo. Si no, perderás lo que has escrito desde la última vez que guardaste.',
+  // The buttons: 18 characters at most in every language.
+  'applyFile.button.add': 'Añadir archivo',
+  'applyFile.button.replace': 'Sustituir',
+  'applyFile.button.remove': 'Quitar',
+  // The link to a file whose name held nothing that could be kept.
+  'applyFile.unnamed': 'Tu archivo',
+  'applyFile.unreadable': 'No se ha podido abrir esta imagen. Añade otra en su lugar.',
+  'applyFile.unavailable': 'Tu archivo no se puede mostrar ahora. Vuelve a intentarlo más tarde.',
+  // What was done, and why nothing was.
+  'applyFile.done.added': 'El archivo se ha añadido a tu solicitud.',
+  'applyFile.done.removed': 'El archivo se ha quitado.',
+  'applyFile.refused.empty': 'Elige primero un archivo.',
+  'applyFile.refused.type':
+    'Este tipo de archivo no se acepta aquí. Elige uno de los tipos indicados arriba.',
+  'applyFile.refused.size': 'Este archivo es demasiado grande. Elige uno más pequeño.',
+  'applyFile.refused.required':
+    'Esta pregunta necesita un archivo y tu solicitud ya está enviada. Puedes sustituir el archivo.',
+  'applyFile.refused.stale':
+    'Tu solicitud ha cambiado desde que abriste esta página, así que el archivo se ha dejado como estaba. Revisa la solicitud tal como está ahora y vuelve a intentarlo.',
+  'applyFile.refused.token':
+    'No se ha cambiado nada, porque el formulario se abrió para otra persona o no se ha podido leer. Vuelve a intentarlo.',
+  'applyFile.refused.fast': 'Lo has enviado demasiado rápido. Vuelve a intentarlo.',
+  'applyFile.refused.old': 'Esta página ha estado abierta demasiado tiempo. Vuelve a intentarlo.',
+  'applyFile.refused.held':
+    'La dirección de correo de tu cuenta ya nos consta como la de otra persona, así que no se ha cambiado nada. Escríbenos y lo arreglaremos.',
+  // The page of a post that could not be taken back to the form.
+  'applyFile.page.size.title': 'Este archivo es demasiado grande',
+  'applyFile.page.size.text':
+    'Una imagen puede tener 25 MB como máximo y un PDF, 20 MB como máximo. Vuelve atrás y elige un archivo más pequeño.',
+  'applyFile.page.form.title': 'No se ha podido leer el archivo',
+  'applyFile.page.form.text': 'Vuelve al formulario y elige el archivo de nuevo.',
+  'applyFile.page.limit.title': 'Demasiados archivos en poco tiempo',
+  'applyFile.page.limit.text': 'Espera unos minutos, vuelve atrás e inténtalo de nuevo.',
+  'applyFile.page.unavailable.title': 'Los archivos no están disponibles ahora',
+  'applyFile.page.unavailable.text':
+    'El problema es nuestro. Vuelve a intentarlo dentro de unos minutos.',
+  'applyFile.page.back': 'Ir al formulario',
 };

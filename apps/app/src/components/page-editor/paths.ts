@@ -6,12 +6,11 @@
  * back carry it as their `lang`: a person who previews another language returns as they left.
  */
 import type { PageKey } from '@platform/content/blocks';
-import { isLocale, LANGUAGE_PARAMETER, type Locale } from '@platform/i18n';
+import type { Locale } from '@platform/i18n';
+
+import { EDITOR_LANGUAGE_PARAMETER } from '../staff/paths.ts';
 
 export const PAGES_PATH = '/admin/pages';
-
-/** The parameter of a preview's address that names the language of the page it was opened from. */
-export const EDITOR_LANGUAGE_PARAMETER = 'editor';
 
 /** The editor of a page, and where each of its forms posts. */
 export function pagePath(key: PageKey): string {
@@ -41,22 +40,6 @@ export function previewPath(
   const query = new URLSearchParams({ revision: String(revision), lang: locale });
   if (editor !== undefined) query.set(EDITOR_LANGUAGE_PARAMETER, editor);
   return `${pagePath(key)}/preview?${query.toString()}`;
-}
-
-/** The language a preview's address names for its links back, when it names one of the three. */
-export function editorLanguageOf(url: URL): Locale | undefined {
-  const value = url.searchParams.get(EDITOR_LANGUAGE_PARAMETER);
-  return isLocale(value) ? value : undefined;
-}
-
-/**
- * A link back from a preview to `path`: with the language of the page the preview was opened from as its
- * `lang`, and without one when the preview's address names none, so that the page is drawn in the language
- * the request resolves to, not in the preview's.
- */
-export function backPath(path: string, url: URL): string {
-  const language = editorLanguageOf(url);
-  return language === undefined ? path : `${path}?${LANGUAGE_PARAMETER}=${language}`;
 }
 
 /** A variant of a picture a revision of a page uses, from the private store (ruling 35). */

@@ -1572,6 +1572,20 @@ describe('the actions of a page', () => {
     expect(formsOf(markup)).toEqual([expectedForm]);
   });
 
+  // docs/slices/P1-10.md, part 2, 6: the form carries the host of the other site the visitor came from in its
+  // address, never in its fields, which go to the provider.
+  it.each([
+    ['a give band', band],
+    ['a call', donateCall],
+  ])('carries the site the visitor came from in the donate address of %s', async (_, block) => {
+    const markup = await draw({
+      blocks: [block],
+      locale: 'en',
+      actions: { donateButtonId: BUTTON, from: 'search.example' },
+    });
+    expect(formsOf(markup)).toEqual([{ ...expectedForm, action: '/donate?from=search.example' }]);
+  });
+
   it('draws a give band without a button id with no form, its sentence still shown', async () => {
     for (const actions of [{}, { donateButtonId: '' }, { apply: APPLY }]) {
       const markup = await draw({ blocks: [band], locale: 'en', actions });

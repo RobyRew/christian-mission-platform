@@ -51,6 +51,8 @@ interface Props {
   /** The addresses of the main actions (decision 6); `apply` only while registration is open. */
   links: { apply?: string | undefined; signIn: string; notify?: string | undefined };
   donateButtonId?: string | undefined;
+  /** The host of the other site the visitor came from, counted with a click of the donate action. */
+  from?: string | undefined;
   /** The paths of the pages of the site, for Prepare. */
   pagePaths: readonly string[];
   organisation: string;
@@ -69,6 +71,7 @@ const {
   acceptLanguage,
   links,
   donateButtonId,
+  from,
   pagePaths,
   organisation,
   src,
@@ -127,6 +130,7 @@ function hasRichText(block: RichTextBlock): boolean {
             values={values}
             organisation={organisation}
             action={action}
+            from={from}
             images={images}
             src={src}
             now={now}
@@ -165,6 +169,7 @@ function hasRichText(block: RichTextBlock): boolean {
             values={values}
             apply={apply}
             donateButtonId={donate}
+            from={from}
           />
         );
       case 'block': {
@@ -179,6 +184,7 @@ function hasRichText(block: RichTextBlock): boolean {
                 locale={locale}
                 values={values}
                 donateButtonId={donate}
+                from={from}
                 class={SECTION_CLASS}
               />
             );
@@ -232,6 +238,7 @@ function hasRichText(block: RichTextBlock): boolean {
                 values={values}
                 apply={apply}
                 donateButtonId={donate}
+                from={from}
               />
             );
           case 'rule_cards':

@@ -8,7 +8,7 @@
 import { type Locale, type MessageKey, MESSAGES, type Translate } from '@platform/i18n';
 
 /** The prefix of an editor's messages. */
-export type EditorPrefix = 'season' | 'content' | 'resources.admin' | 'inbox';
+export type EditorPrefix = 'season' | 'content' | 'resources.admin' | 'inbox' | 'questions';
 
 /** The three languages of a translated text, in the order the forms draw them. */
 export const LANGUAGES = ['en', 'ro', 'es'] as const;

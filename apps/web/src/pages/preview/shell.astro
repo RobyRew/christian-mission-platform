@@ -12,6 +12,7 @@ import Button from '@platform/ui/components/Button.astro';
 
 import Donate from '../../components/Donate.astro';
 import ErrorMessage from '../../components/ErrorMessage.astro';
+import { visitFrom } from '../../donate.ts';
 import Site from '../../layouts/Site.astro';
 import { PREVIEW_FRAME } from '../../preview.ts';
 
@@ -62,7 +63,11 @@ const sections = [
         <Button href="#apply" data-apply-anchor>
           Apply
         </Button>
-        <Donate buttonId={PREVIEW_FRAME.donateButtonId} look="secondary" />
+        <Donate
+          buttonId={PREVIEW_FRAME.donateButtonId}
+          look="secondary"
+          from={visitFrom(Astro.request, settings.origin)}
+        />
         <Button variant="quiet" href="#more">
           Read more
         </Button>

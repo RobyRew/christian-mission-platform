@@ -164,8 +164,8 @@ const TONE_WORDS: Record<Locale, Record<(typeof RULE_CARDS)[number]['tone'], str
 /** Where the apply action of the seeded season leads while its registration is open (P1-06, decision 6). */
 const APPLY = `${APP_ORIGIN}/apply/${HOME_SEASON.slug}`;
 
-/** Where the donate form posts (packages/core/src/donate.ts). */
-const DONATE_ADDRESS = 'https://www.paypal.com/cgi-bin/webscr';
+/** Where the donate form posts: to the site, which passes it on (packages/core/src/donate.ts). */
+const DONATE_ADDRESS = '/donate';
 
 // ---------------------------------------------------------------------------------------------------------
 // What each page shows with the fixture's revisions
@@ -766,9 +766,18 @@ test.describe('the six pages while the database cannot be reached', () => {
 /**
  * The site group in the navigation's order (src/navigation.ts), with the pages the site has: this slice's
  * four, Resources (P1-08) and Contact (P1-09). The bar holds the first four (after the review of part 1,
- * ruling 10); Rules & packing and Contact are in the menu sheet and the footer.
+ * ruling 10); Rules & packing, Calendar (docs/slices/P1-S2.md, decision 12) and Contact are in the menu sheet
+ * and the footer.
  */
-const SITE_PAGES = ['Mission', 'About', 'Resources', 'Get involved', 'Rules & packing', 'Contact'];
+const SITE_PAGES = [
+  'Mission',
+  'About',
+  'Resources',
+  'Get involved',
+  'Rules & packing',
+  'Calendar',
+  'Contact',
+];
 const BAR_PAGES = ['Mission', 'About', 'Resources', 'Get involved'];
 const LEGAL_PAGES = ['Privacy', 'Terms'];
 

@@ -205,6 +205,22 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: false,
     },
     { path: '/admin/regions', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    // docs/slices/P1-11.md, part 2: the questions of a season (ruling 32).
+    {
+      path: '/admin/seasons/[season]/questions',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/seasons/[season]/questions/[version]',
+      methods: { GET: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/seasons/[season]/questions/[version]/preview',
+      methods: { GET: 'permission' },
+      page: true,
+    },
     // docs/slices/P1-04.md, part 2: the page editor (ruling 30).
     { path: '/admin/pages', methods: { GET: 'permission' }, page: true },
     { path: '/admin/pages/[key]', methods: { GET: 'permission', POST: 'permission' }, page: true },
@@ -238,6 +254,14 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/inbox', methods: { GET: 'permission' }, page: true },
     { path: '/admin/inbox/[id]', methods: { GET: 'permission', POST: 'permission' }, page: true },
     { path: '/admin/inbox/routes', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    // docs/slices/P1-12.md, part 3: applying, a person's own applications, and the page of a refusal.
+    { path: '/apply', methods: { GET: 'session' }, page: true },
+    { path: '/apply/[season]', methods: { GET: 'session', POST: 'session' }, page: true },
+    { path: '/apply/[season]/file', methods: { POST: 'session' }, page: false },
+    { path: '/apply/[season]/file/[asset]', methods: { GET: 'session' }, page: true },
+    { path: '/apply/[season]/dates.ics', methods: { GET: 'session' }, page: false },
+    { path: '/applications', methods: { GET: 'session' }, page: true },
+    { path: '/refused', methods: { GET: 'public' }, page: false },
     // docs/slices/P1-02.md, part 2: the roles screen, the second-factor page, the step-up (ruling 25).
     { path: '/admin/roles', methods: { GET: 'permission', POST: 'permission' }, page: true },
     {
@@ -306,6 +330,11 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/seasons/[season]/state', 'POST'],
       ['/admin/seasons/[season]/hero', 'POST'],
       ['/admin/seasons/[season]/files/[asset]/[width].[format]', 'GET'],
+      // docs/slices/P1-11.md, part 2, decision 2: the questions follow the season's own permission.
+      ['/admin/seasons/[season]/questions', 'GET'],
+      ['/admin/seasons/[season]/questions', 'POST'],
+      ['/admin/seasons/[season]/questions/[version]', 'GET'],
+      ['/admin/seasons/[season]/questions/[version]/preview', 'GET'],
     ] as const;
     for (const [path, method] of [...onOrganisation, ...onSeason]) {
       const taken = (routeOf(path)?.methods as Record<string, Guard | undefined> | undefined)?.[

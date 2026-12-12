@@ -158,6 +158,38 @@ describe('the browser script (decisions 27 to 30)', () => {
     expect(describedBy(field)).toContain(`${dateId}-error`);
   });
 
+  test('a field left by a press is checked after the press, so that nothing moves under it', async () => {
+    const page = await load();
+    const field = input(page, textId);
+    const message = byId(page, `${textId}-error`);
+    field.value = 'abcdefgh';
+    page.window.fire(new FakeEvent('mousedown'));
+    leave(field);
+    expect(message.textContent).toBe('');
+    page.window.fire(new FakeEvent('mouseup'));
+    expect(message.textContent).toBe('');
+    await vi.waitFor(() => {
+      expect(message.textContent).not.toBe('');
+    });
+
+    // The next field left without a press is checked at once.
+    field.value = 'abc';
+    leave(field);
+    expect(message.textContent).toBe('');
+  });
+
+  test('a submit made by the press that left a field keeps its own messages', async () => {
+    const page = await load();
+    const field = input(page, `${choiceId}-${optionKey(1)}`);
+    const message = byId(page, `${choiceId}-error`);
+    page.window.fire(new FakeEvent('mousedown'));
+    leave(field);
+    page.window.fire(new FakeEvent('mouseup'));
+    dispatch(page.form, new FakeEvent('submit'));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(message.textContent).toBe(translate('en', 'forms.error.required'));
+  });
+
   test('on submit with an error, stops the submit, writes the message and moves focus to the field', async () => {
     const page = await load();
     const event = dispatch(page.form, new FakeEvent('submit'));

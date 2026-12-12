@@ -1,0 +1,107 @@
+---
+/**
+ * A version of a season's questions, read only (docs/slices/P1-11.md, part 2, ruling 32), behind
+ * `seasons.manage` for the season the address names: every question with its texts in the three languages
+ * and its settings, and the links to its previews. The version is named by its number, the draft's among
+ * them; a season, a number out of form or a version that does not exist is 404. No form and no script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { LOCALES } from '@platform/i18n';
+
+import { loadVersion, type VersionPage } from '../../../../../../components/form-builder/load.ts';
+import {
+  previewPath,
+  questionsPath,
+  versionNumberOf,
+} from '../../../../../../components/form-builder/paths.ts';
+import QuestionFacts from '../../../../../../components/form-builder/QuestionFacts.astro';
+import { type Refusal, refusalOf } from '../../../../../../components/form-builder/refusal.ts';
+import { versionText } from '../../../../../../components/form-builder/words.ts';
+import { SEASONS_PATH } from '../../../../../../components/season-editor/paths.ts';
+import Failed from '../../../../../../components/staff/Failed.astro';
+import { withQuery } from '../../../../../../components/staff/paths.ts';
+import { languageLabel, textIn } from '../../../../../../components/staff/words.ts';
+import App from '../../../../../../layouts/App.astro';
+import { asStaff, staffRequest } from '../../../../../../staff.ts';
+import '../../../../../../components/staff/editor.css';
+import '../../../../../../components/form-builder/builder.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['season'] ?? '');
+const number = versionNumberOf(Astro.params['version']);
+
+let page: VersionPage | null = null;
+let refusal: Refusal | undefined;
+if (id !== undefined && number !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    page = await asStaff(pool, actor, 'seasons.manage', (client) =>
+      loadVersion(client, id, number),
+    );
+  } catch (error) {
+    refusal = refusalOf(error, {
+      requestId: Astro.locals.requestId,
+      page: 'season.questions.version',
+    });
+  }
+}
+Astro.response.status = refusal?.status ?? (page === null ? 404 : 200);
+
+const questions = page?.version.definition.questions ?? [];
+const title =
+  page === null
+    ? refusal?.kind === 'not_allowed'
+      ? t('questions.refused.not_allowed')
+      : t('questions.version.notFound')
+    : t('questions.version.title', {
+        number: String(page.version.version),
+        name: textIn(page.season.name, locale),
+      });
+---
+
+<App title={title} locale={locale} handle={session.handle}>
+  {refusal?.kind === 'failed' ? (
+    <Failed locale={locale} />
+  ) : page === null ? (
+    <div class="se-page">
+      <h1>{title}</h1>
+      <p>
+        <a class="se-link" href={withQuery(SEASONS_PATH, Astro.url)}>
+          {t('season.page.back')}
+        </a>
+      </p>
+    </div>
+  ) : (
+    <div class="se-page">
+      <ul class="se-links">
+        <li>
+          <a href={withQuery(questionsPath(page.season.id), Astro.url)}>
+            {t('questions.version.back')}
+          </a>
+        </li>
+      </ul>
+      <h1>{title}</h1>
+      <p>{versionText(t, page.version, locale)}</p>
+      <ul class="se-links" aria-label={t('questions.version.previews')}>
+        {LOCALES.map((language) => (
+          <li>
+            <a href={previewPath(page.season.id, page.version.version, language, locale)}>
+              {t('questions.draft.preview', {
+                language: languageLabel(t, 'questions', language),
+              })}
+            </a>
+          </li>
+        ))}
+      </ul>
+      {questions.length === 0 ? (
+        <p>{t('questions.version.empty')}</p>
+      ) : (
+        questions.map((question, index) => (
+          <QuestionFacts question={question} place={index + 1} locale={locale} />
+        ))
+      )}
+    </div>
+  )}
+</App>

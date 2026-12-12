@@ -1,0 +1,34 @@
+---
+/**
+ * A text of a version in the three languages, one line each, named by its language, with a marker in the
+ * place of a translation that is missing. A hint keeps its line breaks, which the sheet draws
+ * (`white-space: pre-line`).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { languageLabel, LANGUAGES } from '../staff/words.ts';
+
+interface Props {
+  text: { en: string; ro?: string | undefined; es?: string | undefined };
+  locale: Locale;
+}
+
+const { text, locale } = Astro.props;
+const t = translator(locale);
+const lines = LANGUAGES.map((language) => ({
+  language,
+  name: languageLabel(t, 'questions', language),
+  text: text[language],
+}));
+---
+
+{lines.map((line) => (
+  <p class="fb-text">
+    <span class="fb-language">{line.name}</span>
+    {line.text === undefined ? (
+      <span class="se-marker">{t('questions.marker.missing', { language: line.name })}</span>
+    ) : (
+      <span lang={line.language} class="fb-words" set:text={line.text} />
+    )}
+  </p>
+))}

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 
-import { SEASON_ADVANCE_JOB } from '@platform/db/queue';
+import { APPLICATION_DIGEST_JOB, CONTACT_ALERTS_JOB, SEASON_ADVANCE_JOB } from '@platform/db/queue';
 import { describe, expect, test, vi } from 'vitest';
 
 import type { startQueue } from './queue/loop.ts';
@@ -25,11 +25,13 @@ describe('run', () => {
     const { exit, signals, messages } = harness({});
 
     // Without a database address the worker says once, after `started`, that it has no queue and so
-    // processes no image; without the mail host it says that the mail lane is off, at level warn.
+    // processes no image and writes no staff notice; without the mail host it says that the mail lane is
+    // off, at level warn.
     expect(messages()).toMatchObject([
       { level: 'info', service: 'worker', msg: 'started' },
       { level: 'info', service: 'worker', msg: 'queue off' },
       { level: 'info', service: 'worker', msg: 'media processing off' },
+      { level: 'info', service: 'worker', msg: 'notices off' },
       { level: 'warn', service: 'worker', msg: 'mail lane off' },
     ]);
 
@@ -40,6 +42,7 @@ describe('run', () => {
       { msg: 'started' },
       { msg: 'queue off' },
       { msg: 'media processing off' },
+      { msg: 'notices off' },
       { msg: 'mail lane off' },
       { level: 'info', msg: 'stopped', signal: 'SIGTERM' },
     ]);
@@ -52,6 +55,7 @@ describe('run', () => {
       'started',
       'queue off',
       'media processing off',
+      'notices off',
       'mail lane off',
     ]);
     expect(messages().at(-1)).toMatchObject({ level: 'warn', service: 'worker' });
@@ -171,6 +175,7 @@ describe('run', () => {
     expect(messages()).toMatchObject([
       { level: 'info', msg: 'started' },
       { level: 'info', msg: 'media processing off' },
+      { level: 'info', msg: 'notices off' },
       { level: 'warn', msg: 'mail lane off' },
       { level: 'error', msg: 'stopped', reason: 'job overrun' },
     ]);
@@ -197,5 +202,94 @@ describe('run', () => {
       reason: 'job overrun',
     });
     expect(queue.ended).not.toHaveBeenCalled();
+  });
+});
+
+// docs/slices/P1-14.md, decision 24 and ruling 16: the digest and the alerts run when the queue is on, the
+// settings their messages are written from are set and the mail lane that sends them runs; otherwise the
+// worker says so once and runs as before.
+describe('the staff notices', () => {
+  const DATABASE = 'postgres://worker_rw:pw-placeholder@127.0.0.1:1/none';
+  const NOTICES = {
+    ORG_NAME: 'Example Mission',
+    APP_ORIGIN: 'https://app.example.org',
+    WEB_ORIGIN: 'https://www.example.org',
+  };
+  // The lane looks for its rows on the address above, which takes no connection, so it sends nothing.
+  const MAIL = { MAIL_SMTP_HOST: '127.0.0.1', MAIL_FROM: 'missions@example.org' };
+
+  /** Runs the worker with `env` up to a stop signal; gives what the queue was started with, and the log. */
+  async function started(env: Record<string, string>): Promise<{
+    kinds: string[];
+    schedules: string[];
+    off: unknown[];
+  }> {
+    const given: Parameters<typeof startQueue>[0][] = [];
+    const start: typeof startQueue = (options) => {
+      given.push(options);
+      return {
+        stop: () => Promise.resolve(),
+        idle: () => Promise.resolve(),
+        overrun: new Promise<void>(() => undefined),
+      };
+    };
+    const { exit, signals, messages } = harness(env, start);
+    signals.emit('SIGTERM');
+    await expect(exit).resolves.toBe(0);
+    return {
+      kinds: given.flatMap((options) => options.handlers.map((handler) => handler.kind.kind)),
+      schedules: given.flatMap((options) => options.schedules.map((schedule) => schedule.name)),
+      off: messages().filter((line) => (line as { msg: string }).msg === 'notices off'),
+    };
+  }
+
+  test('both run on their schedules with the database, the three settings and the mail lane', async () => {
+    const { kinds, schedules, off } = await started({
+      DATABASE_WORKER_URL: DATABASE,
+      ...NOTICES,
+      ...MAIL,
+    });
+
+    expect(kinds).toContain(APPLICATION_DIGEST_JOB.kind);
+    expect(kinds).toContain(CONTACT_ALERTS_JOB.kind);
+    expect(schedules).toContain('application-digest');
+    expect(schedules).toContain('contact-alerts');
+    // What ran before runs beside them.
+    expect(kinds).toContain(SEASON_ADVANCE_JOB.kind);
+    expect(off).toEqual([]);
+  });
+
+  test.each([
+    ['APP_ORIGIN', { ORG_NAME: NOTICES.ORG_NAME, WEB_ORIGIN: NOTICES.WEB_ORIGIN, ...MAIL }],
+    // What they would queue without the lane would all go out, out of date, the day the lane starts.
+    ['MAIL_SMTP_HOST', { ...NOTICES, MAIL_FROM: MAIL.MAIL_FROM }],
+  ])('neither runs without %s, and the worker says notices off once', async (_name, env) => {
+    const { kinds, schedules, off } = await started({ DATABASE_WORKER_URL: DATABASE, ...env });
+
+    expect(kinds).toEqual([SEASON_ADVANCE_JOB.kind]);
+    expect(schedules).toEqual(['season-advance']);
+    expect(off).toHaveLength(1);
+    expect(off[0]).toMatchObject({ level: 'info', service: 'worker' });
+  });
+
+  test('without a database the worker says notices off once, whatever the other settings are', async () => {
+    const { kinds, off } = await started({ ...NOTICES, MAIL_FROM: MAIL.MAIL_FROM });
+
+    expect(kinds).toEqual([]);
+    expect(off).toHaveLength(1);
+  });
+
+  test('a setting of theirs out of form is named, and the worker does not start', async () => {
+    const { exit, messages } = harness({
+      DATABASE_WORKER_URL: DATABASE,
+      ...NOTICES,
+      APP_ORIGIN: 'secret-looking-value',
+    });
+
+    await expect(exit).resolves.toBe(1);
+    expect(messages()).toMatchObject([
+      { level: 'error', msg: 'invalid settings', settings: 'APP_ORIGIN' },
+    ]);
+    expect(JSON.stringify(messages())).not.toContain('secret-looking-value');
   });
 });

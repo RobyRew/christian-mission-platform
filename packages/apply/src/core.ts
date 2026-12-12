@@ -588,7 +588,8 @@ function birthDate(
  * A phone given as a country and a national number, under `prefix` (`''`, `pastor.`, `emergency.`,
  * `guardian.`). The number is kept in E.164's form, and the country is the one the selector showed: the
  * picked one, or for a number typed with a `+` the country of its code. A number that cannot be one is
- * `not_a_phone`; a country outside the list, `unknown_option`.
+ * `not_a_phone`; a country outside the list, `unknown_option`. A national number without a country says
+ * nothing yet: its country is `required`, and the fault stands there and not at the number (ruling 78).
  */
 function phone(
   faults: Faults,
@@ -609,6 +610,10 @@ function phone(
   if (faults.has(`${prefix}phoneCountry`)) return {};
   const e164 = toE164(picked ?? '', raw);
   if (e164 === undefined) {
+    if (picked === undefined && !raw.trim().startsWith('+')) {
+      faults.add(`${prefix}phoneCountry`, 'required');
+      return {};
+    }
     faults.add(`${prefix}phone`, 'not_a_phone');
     return picked === undefined ? {} : { phoneCountry: picked };
   }

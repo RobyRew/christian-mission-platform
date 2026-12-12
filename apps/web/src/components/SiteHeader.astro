@@ -30,9 +30,11 @@ interface Props {
   apply?: string | undefined;
   /** The id of the organisation's hosted donate button, when the site has a donate action. */
   donateButtonId?: string | undefined;
+  /** The host of the other site the visitor came from, counted with a click of the donate action. */
+  from?: string | undefined;
 }
 
-const { navigation, organisation, apply, donateButtonId } = Astro.props;
+const { navigation, organisation, apply, donateButtonId, from } = Astro.props;
 const t = translator(Astro.locals.locale);
 const here = Astro.locals.path;
 const MENU = 'site-menu';
@@ -86,7 +88,7 @@ const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
         ]}
         data-bar-links
       >
-        {donateButtonId && <Donate buttonId={donateButtonId} look="quiet" />}
+        {donateButtonId && <Donate buttonId={donateButtonId} look="quiet" from={from} />}
         <LanguageSwitch form="menu" />
       </div>
       {apply && (
@@ -133,7 +135,7 @@ const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
           {t(page.name)}
         </a>
       ))}
-      {donateButtonId && <Donate buttonId={donateButtonId} look="row" />}
+      {donateButtonId && <Donate buttonId={donateButtonId} look="row" from={from} />}
     </nav>
     <LanguageSwitch form="pills" class="mt-6" />
   </GlassSheet>

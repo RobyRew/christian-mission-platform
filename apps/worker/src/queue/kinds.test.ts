@@ -1,14 +1,26 @@
 import { SYSTEM_CONTEXTS } from '@platform/db/context';
 import {
+  CONTACT_ALERTS_JOB,
   defineJob,
   JOB_KINDS,
   jobPayload,
   MEDIA_PROCESSING_JOB,
   SEASON_ADVANCE_JOB,
 } from '@platform/db/queue';
+import type { TemplateSettings } from '@platform/email/settings';
 import { describe, expect, test } from 'vitest';
 
 import { type JobHandler, handlersFor, SCHEDULES, schedulesFor } from './kinds.ts';
+
+/** What the two staff notices are written from (docs/slices/P1-14.md, decision 24). */
+const NOTICES: TemplateSettings = {
+  orgName: 'Example Mission',
+  appOrigin: 'https://app.example.org',
+  allowedOrigins: ['https://app.example.org', 'https://www.example.org'],
+};
+
+/** Every setting a handler of this worker asks for. */
+const EVERYTHING = { privateDir: '/srv/files/private', notices: NOTICES };
 
 function handlerOfAnotherKind(): JobHandler<unknown> {
   const kind = defineJob({ kind: 'another-kind', runsAs: 'digest', payload: jobPayload({}) });
@@ -35,10 +47,16 @@ describe('handlersFor', () => {
     expect(handlers[1]?.kind).toBe(SEASON_ADVANCE_JOB);
   });
 
+  test('gives the handlers of the two staff notices with their settings, and without them neither', () => {
+    const kinds = (notices?: TemplateSettings): string[] =>
+      handlersFor({ privateDir: undefined, notices }).map((handler) => handler.kind.kind);
+
+    expect(kinds(NOTICES)).toEqual(['season-advance', 'application-digest', 'contact-alerts']);
+    expect(kinds()).toEqual(['season-advance']);
+  });
+
   test('has each kind once', () => {
-    const kinds = handlersFor({ privateDir: '/srv/files/private' }).map(
-      (handler) => handler.kind.kind,
-    );
+    const kinds = handlersFor(EVERYTHING).map((handler) => handler.kind.kind);
 
     expect(new Set(kinds).size).toBe(kinds.length);
   });
@@ -46,7 +64,7 @@ describe('handlersFor', () => {
   test('has a handler only for a kind of JOB_KINDS', () => {
     const known = JOB_KINDS.map((kind) => kind.kind);
 
-    for (const handler of handlersFor({ privateDir: '/srv/files/private' })) {
+    for (const handler of handlersFor(EVERYTHING)) {
       expect(known).toContain(handler.kind.kind);
     }
   });
@@ -71,6 +89,14 @@ describe('SCHEDULES', () => {
     }
   });
 
+  // docs/slices/P1-14.md, decision 21: the next minute's job is the retry.
+  test('queues an alerts job that is tried once', () => {
+    const alerts = SCHEDULES.find((schedule) => schedule.name === 'contact-alerts');
+
+    expect(alerts?.kind).toBe(CONTACT_ALERTS_JOB);
+    expect(alerts?.kind.maxAttempts).toBe(1);
+  });
+
   test('has no two schedules with one name', () => {
     const names = SCHEDULES.map((schedule) => schedule.name);
 
@@ -81,6 +107,21 @@ describe('SCHEDULES', () => {
 describe('schedulesFor', () => {
   test('keeps no schedule when there is no handler', () => {
     expect(schedulesFor([])).toEqual([]);
+  });
+
+  test('keeps the two schedules of the staff notices only with their settings', () => {
+    const names = (notices?: TemplateSettings): string[] =>
+      schedulesFor(handlersFor({ privateDir: '/srv/files/private', notices })).map(
+        (schedule) => schedule.name,
+      );
+
+    expect(names(NOTICES)).toEqual([
+      'media-processing',
+      'season-advance',
+      'application-digest',
+      'contact-alerts',
+    ]);
+    expect(names()).toEqual(['media-processing', 'season-advance']);
   });
 
   test('keeps the schedules whose kind has a handler', () => {
@@ -99,7 +140,7 @@ describe('schedulesFor', () => {
   });
 
   test('keeps a schedule while another handler is present beside its own', () => {
-    const handlers = [...handlersFor({ privateDir: '/srv/files/private' }), handlerOfAnotherKind()];
+    const handlers = [...handlersFor(EVERYTHING), handlerOfAnotherKind()];
 
     expect(schedulesFor(handlers).map((schedule) => schedule.name)).toEqual(
       SCHEDULES.map((schedule) => schedule.name),

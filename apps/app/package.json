@@ -19,16 +19,21 @@
     "@platform/core": "*",
     "@platform/db": "*",
     "@platform/email": "*",
+    "@platform/forms": "*",
     "@platform/i18n": "*",
     "@platform/media": "*",
     "@platform/resources": "*",
     "@platform/season": "*",
+    "@platform/ui": "*",
     "@robyrew/astro-logto": "github:RobyRew/astro-logto#v0.4.1",
+    "@robyrew/ics-generator": "github:RobyRew/calendar-event-generator#ics-generator-v1.0.0",
     "astro": "^7.4.13",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "tailwindcss": "^4.3.5",
     "vite": "^8.3.8"
   }
 }

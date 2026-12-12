@@ -26,6 +26,7 @@ import { factsOf, type PublicRegion, type PublicSeason } from '@platform/season/
 
 import ErrorMessage from '../components/ErrorMessage.astro';
 import { ContentReadError, pageContent } from '../content.ts';
+import { visitFrom } from '../donate.ts';
 import { featuredFor, HomeReadError, seasonEvent, seasonImages, shareImageOf } from '../home.ts';
 import Site from '../layouts/Site.astro';
 import { PAGE_PATHS } from '../routes.ts';
@@ -150,6 +151,7 @@ const apply = siteActions(season, settings).apply;
         signIn: urlAt(settings.appOrigin, IDENTITY_PATHS.signIn),
       }}
       donateButtonId={settings.donate?.paypalButtonId}
+      from={visitFrom(Astro.request, settings.origin)}
       pagePaths={PAGE_PATHS}
       organisation={settings.organisation}
       src={src}

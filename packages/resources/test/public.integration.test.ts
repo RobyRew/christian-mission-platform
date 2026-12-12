@@ -45,6 +45,10 @@ interface Fixture {
   song: string;
   /** Published, untagged, whose one item is a PDF that is not public. */
   game: string;
+  /** A published support letter of the announced season: a public PDF and a link. */
+  letter: string;
+  /** A support letter of the announced season that is not published. */
+  hiddenLetter: string;
 }
 
 let fixture: Fixture;
@@ -203,6 +207,27 @@ beforeAll(async () => {
       seasons: [],
       items: [{ locale: 'en', asset: hiddenPdf.id }],
     });
+    const letter = await resource({
+      kind: 'support_letter',
+      title: { en: 'Example support letter', ro: 'Scrisoare exemplu' },
+      description: null,
+      position: 2,
+      published: true,
+      seasons: [announced],
+      items: [
+        { locale: 'ro', asset: shown.id },
+        { locale: 'en', url: 'https://example.org/letter-en' },
+      ],
+    });
+    const hiddenLetter = await resource({
+      kind: 'support_letter',
+      title: { en: 'Example letter being written' },
+      description: null,
+      position: 1,
+      published: false,
+      seasons: [announced],
+      items: [{ locale: 'en', asset: shown.id }],
+    });
 
     return {
       announcedSlug,
@@ -214,6 +239,8 @@ beforeAll(async () => {
       hidden,
       song,
       game,
+      letter,
+      hiddenLetter,
     };
   });
 }, LONG_TIMEOUT);
@@ -272,9 +299,10 @@ describe('19: readPublicResources as web_ro', () => {
     async () => {
       const resources = await read();
       expect(resources.map((resource) => resource.id).sort()).toEqual(
-        [fixture.lesson, fixture.song, fixture.game].sort(),
+        [fixture.lesson, fixture.song, fixture.game, fixture.letter].sort(),
       );
       expect(resources.map((resource) => resource.id)).not.toContain(fixture.hidden);
+      expect(resources.map((resource) => resource.id)).not.toContain(fixture.hiddenLetter);
     },
     LONG_TIMEOUT,
   );
@@ -350,12 +378,43 @@ describe('19: readPublicResources as web_ro', () => {
   );
 
   test(
+    'P1-07, ruling 19: gives a support letter after the other kinds, with its season and its files',
+    async () => {
+      const resources = await read();
+      expect(resources.map((resource) => resource.kind)).toEqual([
+        'lesson',
+        'song',
+        'game',
+        'support_letter',
+      ]);
+      const letter = byId(resources, fixture.letter);
+      expect(letter).toMatchObject({
+        kind: 'support_letter',
+        title: { en: 'Example support letter', ro: 'Scrisoare exemplu' },
+        position: 2,
+      });
+      expect(letter.seasons.map((season) => season.slug)).toEqual([fixture.announcedSlug]);
+      expect(sortedBy(letter.items, (item) => item.locale)).toEqual([
+        { locale: 'en', type: 'link', href: 'https://example.org/letter-en' },
+        {
+          locale: 'ro',
+          type: 'pdf',
+          href: `/files/${fixture.publicPdf.publicName}`,
+          bytes: fixture.publicPdf.bytes,
+        },
+      ]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
     '19: gives the items of resource_item_public to web_ro for published resources only',
     async () => {
       // Decision 12: the view itself holds no item of an unpublished resource, whatever the code reading
       // it keeps.
       const found = await itemRows();
       expect(found.map((row) => row.resource_id)).not.toContain(fixture.hidden);
+      expect(found.map((row) => row.resource_id)).not.toContain(fixture.hiddenLetter);
       expect(found.filter((row) => row.resource_id === fixture.song)).toEqual([
         { resource_id: fixture.song, locale: 'en', url: '/rules', public_name: null },
       ]);

@@ -6,7 +6,7 @@
 import { readKeySettings } from '@platform/apply/keys';
 import { parseTrustedProxies, type TrustedProxySet } from '@platform/core/http/client-address';
 import { isOrigin } from '@platform/core/origin';
-import { type Environment, readSettings, SettingsError } from '@platform/core/settings';
+import { type Environment, isSecret32, readSettings, SettingsError } from '@platform/core/settings';
 import { addressProblem } from '@platform/db/address';
 import type { MasterKey } from '@platform/db/c3/core';
 import { isMailAddress } from '@platform/email/message';
@@ -108,6 +108,12 @@ const schema = z.object({
   // The address a person's answer to an email goes to (P-192), in the form the outbox takes, as
   // `readTemplateSettings` of packages/email reads it.
   MAIL_REPLY_TO: z.string().refine(isMailAddress).optional(),
+  // What applying needs (docs/slices/P1-12.md, ruling 53), each 32 bytes in base64: the key a step's form
+  // token is signed with, the key the counters' keys are made with, and the key a guardian's address is
+  // counted by. `app` starts without them, and the applicant's pages then answer 503.
+  APP_FORM_SECRET: z.string().refine(isSecret32).optional(),
+  RATE_COUNTER_SECRET: z.string().refine(isSecret32).optional(),
+  MAIL_ADDRESS_SECRET: z.string().refine(isSecret32).optional(),
 });
 
 /** The settings of the master key of the sensitive kinds (docs/slices/P1-12.md, decision 17). */
@@ -176,7 +182,31 @@ export interface AppSettings {
    * sets none, and then no page reads or writes a sensitive value.
    */
   masterKey: MasterKey | undefined;
+  /**
+   * The three secrets of applying (ruling 53), as bytes; `undefined` when the deployment lacks one of them,
+   * and then the applicant's pages answer 503.
+   */
+  applySecrets: ApplySecrets | undefined;
   idp: IdentitySettings;
+}
+
+/** The secrets the applicant's pages act with (docs/slices/P1-12.md, ruling 53), 32 bytes each. */
+export interface ApplySecrets {
+  /** `APP_FORM_SECRET`: signs the form token of a step. */
+  form: Uint8Array;
+  /** `RATE_COUNTER_SECRET`: keys the counter of a person's saves. */
+  counter: Uint8Array;
+  /** `MAIL_ADDRESS_SECRET`, the worker's own value: keys a guardian's address in the outbox. */
+  address: Uint8Array;
+}
+
+/** The three secrets, when the deployment sets all of them. */
+function applySecretsOf(settings: z.infer<typeof schema>): ApplySecrets | undefined {
+  const { APP_FORM_SECRET: form, RATE_COUNTER_SECRET: counter } = settings;
+  const address = settings.MAIL_ADDRESS_SECRET;
+  if (form === undefined || counter === undefined || address === undefined) return undefined;
+  const bytes = (secret: string): Uint8Array => new Uint8Array(Buffer.from(secret, 'base64'));
+  return { form: bytes(form), counter: bytes(counter), address: bytes(address) };
 }
 
 /**
@@ -218,6 +248,7 @@ export function loadSettings(env: Environment): AppSettings {
     organisation: settings.ORG_NAME,
     replyTo: settings.MAIL_REPLY_TO,
     masterKey,
+    applySecrets: applySecretsOf(settings),
     idp: {
       endpoint: settings.IDP_ENDPOINT,
       appId: settings.IDP_APP_ID,

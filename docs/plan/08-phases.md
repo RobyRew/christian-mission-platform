@@ -58,6 +58,7 @@ satisfy P0-07's first staging deploy, P1-16 or P1-17.
 | P1-13 Staff applications: table, detail, notes, status emails, exports | APL-13, 15…17, ADM-07 | P1-12, P1-02 |
 | P1-14 Transactional templates, daily digest, contact alerts | COM-01, 03, 06, 08 | P0-08 |
 | P1-15 Romanian and Spanish complete; content loaded (2027 texts, people, archived seasons 2022–2026 with their resources); redirects from old addresses | I18N-01…03, PUB-15 | P1-06, P1-07, P1-08 |
+| P1-18 The control panel's shell (side bar, tab bar on phones, trail, tabs, overview) and the one language control; brought forward from P2-02 (P-253) | 05 §7 | P1-02 |
 | P1-16 Launch readiness: security review, design pass 3, budgets, restore drill, runbook | — | P1-01…P1-15, P0-07, P0-08b, I-20 |
 | P1-17 Production: hosts, databases, identity provider, mail records, backups; cut-over from the old site without interrupting its mailboxes | — | P1-16, I-05, I-06, I-09. **Owner decides go.** |
 

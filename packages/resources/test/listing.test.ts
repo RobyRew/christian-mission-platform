@@ -277,6 +277,44 @@ describe('acceptance 5: seasonChoices', () => {
   });
 });
 
+/**
+ * The support letter (docs/slices/P1-07.md, ruling 19): a fifth kind, after `game`, that the list and its
+ * filter treat as the other four.
+ */
+describe('P1-07, ruling 19: a support letter in the public listing', () => {
+  const LETTER = resource('r9', 'support_letter', 1, [SUMMER_2026]);
+  // Given first, so its place at the end comes from the order of the kinds.
+  const WITH_LETTER: readonly PublicResource[] = [LETTER, ...RESOURCES];
+
+  test('is the last section of the list, after the games', () => {
+    expect(
+      sections({ season: 'all', kind: 'all' }, WITH_LETTER).map((section) => section.kind),
+    ).toEqual(['lesson', 'song', 'planning', 'game', 'support_letter']);
+    expect(sections({ season: 'summer-2026', kind: 'all' }, WITH_LETTER).at(-1)).toEqual({
+      kind: 'support_letter',
+      ids: ['r9'],
+    });
+  });
+
+  test('is offered by the filter under its own season, and listed alone under its kind', () => {
+    expect(kindsOffered(WITH_LETTER, 'summer-2026')).toEqual(['lesson', 'song', 'support_letter']);
+    expect(kindsOffered(WITH_LETTER, 'winter-2026')).toEqual(['planning']);
+    const filter = readFilter(
+      new URLSearchParams('season=summer-2026&kind=support_letter'),
+      WITH_LETTER,
+      null,
+    );
+    expect(filter).toEqual({ season: 'summer-2026', kind: 'support_letter' });
+    expect(sections(filter, WITH_LETTER)).toEqual([{ kind: 'support_letter', ids: ['r9'] }]);
+  });
+
+  test('is read as every kind under a season without one', () => {
+    expect(
+      readFilter(new URLSearchParams('season=winter-2026&kind=support_letter'), WITH_LETTER, null),
+    ).toEqual({ season: 'winter-2026', kind: 'all' });
+  });
+});
+
 describe('acceptance 6: itemsInOrder', () => {
   const EN: PublicResource['items'][number] = {
     locale: 'en',

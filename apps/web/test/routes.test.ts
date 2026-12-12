@@ -38,11 +38,11 @@ describe('the routes of the public site', () => {
     expect(ROUTE_FILES.filter((file) => !/^\.\/pages\/.+\.(astro|ts)$/.test(file))).toEqual([]);
   });
 
-  // The two forms of P1-09 take a post (acceptance test 8 of docs/slices/P1-09.md); every other
-  // entry is read only.
-  const POSTED = new Set(['/contact', '/contact/location']);
+  // The two forms of P1-09 take a post (acceptance test 8 of docs/slices/P1-09.md), and so does the donate
+  // action (docs/slices/P1-10.md, part 2, 1); every other entry is read only.
+  const POSTED = new Set(['/contact', '/contact/location', '/donate']);
 
-  test('are read only except the two forms: the forms name GET and POST, every other entry GET alone', () => {
+  test('are read only except the two forms and the donate action: these name GET and POST, every other entry GET alone', () => {
     for (const pattern of POSTED) expect(Object.keys(ROUTES), pattern).toContain(pattern);
     for (const [pattern, named] of Object.entries(ROUTES)) {
       expect(named, pattern).toEqual(POSTED.has(pattern) ? ['GET', 'POST'] : ['GET']);

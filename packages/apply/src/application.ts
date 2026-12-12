@@ -43,7 +43,13 @@ import {
 } from '@platform/forms/validate';
 import { isLocale, type Locale, type MessageKey, translate } from '@platform/i18n';
 
-import { pageRef, TEXT_REF, textRef } from './consents.ts';
+import {
+  APPLICANT_CONSENTS,
+  type ApplicantConsent,
+  pageRef,
+  TEXT_REF,
+  textRef,
+} from './consents.ts';
 import {
   CORE_KEYS_OF,
   checkStep,
@@ -110,6 +116,26 @@ export interface OwnApplication {
   submittedAt: string | null;
 }
 
+/**
+ * What became of the email of a guardian's request (ruling 47): `waiting` until it goes out, `sent` once a
+ * mail server took it, `undelivered` when it was refused, held back or came back, `lost` when it was never
+ * queued or nothing is known of it any more.
+ */
+export type GuardianMail = 'waiting' | 'sent' | 'undelivered' | 'lost';
+
+/** The limit of 24 hours, and the one of the whole application, after which no request is ever taken. */
+export type GuardianLimit = 'day' | 'all';
+
+/** How often a guardian is asked for one application (decision 22); `guardian_request_issue` holds both. */
+const GUARDIAN_REQUESTS = { day: 3, all: 10 } as const;
+
+/** The statuses a guardian is asked in (decision 22). */
+const GUARDIAN_ASKED_IN: ReadonlySet<ApplicationStatus> = new Set([
+  'submitted',
+  'in_review',
+  'waitlisted',
+]);
+
 /** The latest guardian's request of an application, without its token. */
 export interface GuardianRequestState {
   /** ISO 8601. */
@@ -118,6 +144,8 @@ export interface GuardianRequestState {
   usedAt: string | null;
   supersededAt: string | null;
   outcome: 'given' | 'declined' | null;
+  /** What became of its email; never the address it went to. */
+  mail: GuardianMail;
 }
 
 /**
@@ -132,8 +160,20 @@ export interface OwnView extends OwnApplication {
   guardian: {
     /** The latest request, or null when none was made. */
     request: GuardianRequestState | null;
+    /**
+     * Whether the guardian can be asked again now: a minor's application, sent and not yet decided, without
+     * the consent, within the limits of decision 22. `requestGuardianConsent` checks the same under its lock.
+     */
+    canAsk: boolean;
+    /** Which limit of decision 22 is reached, when nothing else keeps the guardian from being asked. */
+    limit: GuardianLimit | null;
     /** Whether the latest answers to the two required questions are both yes (decision 22). */
     consentGiven: boolean;
+    /**
+     * Whether the latest answers refuse the consent, whoever recorded them, by the link or by staff, and
+     * nobody has been asked since (ruling 75).
+     */
+    refused: boolean;
   };
 }
 
@@ -148,12 +188,15 @@ export interface OwnSummary {
   submittedAt: string | null;
 }
 
+/** The references of the texts the applicant's consents are given to; none for a page not published. */
+export type ConsentRefs = Partial<Record<ApplicantConsent, string>>;
+
 /** The consents' answers and the references of their texts, as `core.consents` holds them (decision 18). */
 export interface StoredConsents extends Partial<Consents> {
   /** The language the texts were shown in. */
   locale?: Locale;
   /** The text each answer was given to, as `consent.text_ref` takes it. */
-  refs?: Partial<Record<'privacy' | 'conduct' | 'photo' | 'newsletter', string>>;
+  refs?: ConsentRefs;
 }
 
 /** The kinds whose text is one of the message files, with its key (decision 18; I-09). */
@@ -379,6 +422,49 @@ export async function definitionOf(client: Client, id: string): Promise<Definiti
   return stored.definition;
 }
 
+/** The questions an application is asked at this moment, and what it holds of them. */
+export interface AskedQuestions {
+  /** The id of the version. */
+  id: string;
+  definition: Definition;
+  /** The answers of `extra` the version still takes. */
+  extra: Answers;
+  /** Whether the version is later than the one the row names: the next write moves the draft to it. */
+  moved: boolean;
+}
+
+/**
+ * The questions of `row`: the season's current published version for a draft when that one is later, with the
+ * answers carried over (decision 12), otherwise the version the row names. It writes nothing. A write that
+ * moves the draft sets the version and the answers in its update, and then calls `dropUnasked`.
+ */
+export async function questionsOf(client: Client, row: ApplicationRow): Promise<AskedQuestions> {
+  const named = await getDefinition(client, row.formDefinitionId);
+  if (named === null) throw new ApplyError('not-found');
+  if (row.status === 'draft') {
+    const current = await currentPublished(client, row.season, 'application');
+    if (current !== null && current.version > named.version) {
+      const { id, definition } = current;
+      return { id, definition, extra: carriedOver(row.extra, definition), moved: true };
+    }
+  }
+  return {
+    id: row.formDefinitionId,
+    definition: named.definition,
+    extra: row.extra as Answers,
+    moved: false,
+  };
+}
+
+/** Deletes the sensitive answers of an application that `definition` does not ask, once it moved there. */
+export async function dropUnasked(
+  client: Client,
+  application: string,
+  definition: Definition,
+): Promise<void> {
+  await deleteSensitiveAnswers(client, application, sensitiveKeysOf(definition));
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // The refusals of the season's questions as faults of fields
 // ---------------------------------------------------------------------------------------------------------
@@ -454,7 +540,10 @@ export async function readOwnApplication(
   const sensitive = await readSensitiveAnswers(client, ring, row.id);
 
   const { rows: requests } = await client.query(
-    `select created_at, expires_at, used_at, superseded_at, outcome
+    `select created_at, expires_at, used_at, superseded_at, outcome,
+            application_guardian_mail(application_id) as mail,
+            (count(*) over ())::int as total,
+            (count(*) filter (where created_at > now() - interval '24 hours') over ())::int as recent
        from guardian_consent_request
       where application_id = $1
       order by created_at desc, id desc
@@ -467,11 +556,28 @@ export async function readOwnApplication(
     used_at: unknown;
     superseded_at: unknown;
     outcome: 'given' | 'declined' | null;
+    mail: GuardianMail | null;
+    total: number;
+    recent: number;
   }[];
-  const { rows: stands } = await client.query(`select application_guardian_consent($1) as given`, [
-    row.id,
-  ]);
-  const [consent] = stands as { given: boolean }[];
+  // An answer older than the latest request is not the one the page waits for.
+  const { rows: stands } = await client.query(
+    `select application_guardian_consent($1) as given,
+            exists (
+              select from consent c
+               where c.application_id = $1
+                 and c.kind in ('guardian_processing', 'guardian_rules')
+                 and not exists (
+                   select from guardian_consent_request r
+                    where r.application_id = $1 and r.created_at > c.created_at
+                 )
+            ) as answered`,
+    [row.id],
+  );
+  const [consent] = stands as { given: boolean; answered: boolean }[];
+  const given = consent?.given === true;
+  const asked = row.minor && GUARDIAN_ASKED_IN.has(row.status) && !given;
+  const limit = asked && latest !== undefined ? limitOf(latest) : null;
 
   return {
     ...own,
@@ -487,10 +593,20 @@ export async function readOwnApplication(
               usedAt: iso(latest.used_at),
               supersededAt: iso(latest.superseded_at),
               outcome: latest.outcome,
+              mail: latest.mail ?? 'lost',
             },
-      consentGiven: consent?.given === true,
+      canAsk: asked && limit === null,
+      limit,
+      consentGiven: given,
+      refused: !given && consent?.answered === true,
     },
   };
+}
+
+/** The limit the requests of an application have reached: the one of all of them before the one of a day. */
+function limitOf(made: { total: number; recent: number }): GuardianLimit | null {
+  if (made.total >= GUARDIAN_REQUESTS.all) return 'all';
+  return made.recent >= GUARDIAN_REQUESTS.day ? 'day' : null;
 }
 
 /** The person's applications across seasons, the latest first; the reading is recorded. */
@@ -669,23 +785,49 @@ function sensitiveKeysOf(definition: Definition): string[] {
     .map((question) => question.key);
 }
 
-/** The consents of a step with the reference of each text and the language shown (decision 18). */
-async function withReferences(
-  client: Client,
-  person: string,
-  answers: Partial<Consents>,
-): Promise<StoredConsents> {
-  const locale = await personLocale(client, person);
-  const refs: NonNullable<StoredConsents['refs']> = {
+/**
+ * The references of the four texts as they stand, the two of the message files in `locale` (decision 18). A
+ * page without a published revision has none.
+ */
+export async function consentRefs(client: Client, locale: Locale): Promise<ConsentRefs> {
+  const refs: ConsentRefs = {
     photo: messageRef('photo', locale),
     newsletter: messageRef('newsletter', locale),
   };
   const privacy = await publishedRevision(client, 'privacy');
   if (privacy !== undefined) refs.privacy = pageRef('privacy', privacy);
-  // The code of conduct is the published page `rules` until the owner names its text (Open, 3).
+  // What a participant agrees to is the published page `rules` until the owner names another text (Open, 3).
   const rules = await publishedRevision(client, 'rules');
   if (rules !== undefined) refs.conduct = pageRef('rules', rules);
-  return { ...answers, locale, refs };
+  return refs;
+}
+
+/**
+ * The consents of a step with the reference of each text and the language shown (decision 18): `shown`, the
+ * language the page drew the texts in, or the person's own when the caller names none (ruling 59).
+ *
+ * `drawn` is what the page showed. Read here, in the save's own transaction, a text published since the step
+ * was drawn refuses the save (`texts-changed`): an answer is kept under the text it was given to or not at
+ * all. An answer to a text that is not there is no consent, and is left out (ruling 67).
+ */
+async function withReferences(
+  client: Client,
+  person: string,
+  answers: Partial<Consents>,
+  shown: Locale | undefined,
+  drawn: ConsentRefs | undefined,
+): Promise<StoredConsents> {
+  const locale = shown ?? (await personLocale(client, person));
+  const refs = await consentRefs(client, locale);
+  if (drawn !== undefined && APPLICANT_CONSENTS.some((kind) => drawn[kind] !== refs[kind])) {
+    throw new ApplyError('texts-changed');
+  }
+  const kept: StoredConsents = { locale, refs };
+  for (const kind of APPLICANT_CONSENTS) {
+    const answer = answers[kind];
+    if (answer !== undefined && refs[kind] !== undefined) kept[kind] = answer;
+  }
+  return kept;
 }
 
 /**
@@ -694,6 +836,11 @@ async function withReferences(
  * this (in `submit` mode a stored sensitive answer stands for a required one left out). A question the post
  * carries empty loses its answer. Gives the new `extra` and the sensitive answers to write, with the keys
  * of the sensitive rows to keep.
+ *
+ * The answer of a question of type `file` is not the step's to give (decision 28, ruling 48): the post of the
+ * file writes it beside the `document` row that names the asset. A post that carries one keeps what is stored
+ * when it is empty or the same, and is refused for any other value, which would be an asset no row of this
+ * application names; a file question marked sensitive has no answer at all.
  */
 async function seasonAnswers(
   client: Client,
@@ -708,7 +855,7 @@ async function seasonAnswers(
   const sensitiveKeys = sensitiveKeysOf(definition);
   const stored = new Set(await sensitiveAnswerKeys(client, application));
   if (isPlainObject(candidate)) {
-    posted = candidate;
+    posted = withoutFiles(definition, extra, candidate);
     const merged: Record<string, unknown> = {};
     for (const question of definition.questions) {
       if (question.class !== 'C3' && !Object.hasOwn(posted, question.key)) {
@@ -744,6 +891,30 @@ async function seasonAnswers(
   return { extra: c2, sensitive: { answers: c3, keep, named } };
 }
 
+/**
+ * The posted answers without those of the questions of type `file`. One that is neither empty nor the answer
+ * stored is refused as a value the question does not take.
+ */
+function withoutFiles(
+  definition: Definition,
+  extra: Answers,
+  posted: Record<string, unknown>,
+): Record<string, unknown> {
+  const files = new Set(
+    definition.questions.filter(({ type }) => type === 'file').map(({ key }) => key),
+  );
+  const faults = definition.questions
+    .filter(({ key, type, class: kind }) => {
+      if (type !== 'file' || !Object.hasOwn(posted, key)) return false;
+      const value = posted[key];
+      if (value === undefined || value === null || value === '') return false;
+      return kind === 'C3' || value !== extra[key];
+    })
+    .map(({ key }): FieldError => ({ field: key, code: 'unknown_option' }));
+  if (faults.length > 0) throw new ApplyError('invalid', { fields: faults });
+  return Object.fromEntries(Object.entries(posted).filter(([key]) => !files.has(key)));
+}
+
 /** What a save writes besides `core` and `extra`, as the step gave it. */
 interface Writes {
   values: StepValues;
@@ -776,11 +947,13 @@ interface Writes {
  * application, the guardian's request under `guardian-consent` as a sending makes it (ruling 18, through
  * `askGuardian` with `a.settings` and `a.log`; its refusal is logged and the save stands).
  *
- * Refused: `not-found`, `stale`, `not-editable` (review started), `limit` (300 saves an hour), `invalid`
- * with the fields. Each sealed write goes through `writeSealed` under a savepoint (ruling 21): given the
- * key holder, a refusal by `c3_key_current` (a key retired since the ring was loaded) loads the ring once
- * more and tries the write once more, and a second refusal is thrown as the database gave it; given one
- * ring as it is, its refusal is thrown after the one attempt.
+ * Refused: `not-found`, `stale`, `not-editable` (review started), `texts-changed` (a consent's text is
+ * another one than the page showed), `limit` (300 saves an hour) with the
+ * seconds until the counter's window ends, `invalid` with the fields. Each sealed write goes through
+ * `writeSealed` under a savepoint (ruling 21): given the key holder, a refusal by `c3_key_current` (a key
+ * retired since the ring was loaded) loads the ring once more and tries the write once more, and a second
+ * refusal is thrown as the database gave it; given one ring as it is, its refusal is thrown after the one
+ * attempt.
  */
 export async function saveStep<C extends Client>(
   pool: Pool<C>,
@@ -800,7 +973,9 @@ export async function saveStep<C extends Client>(
       secret: a.secret,
     }),
   );
-  if (!hit.allowed) throw new ApplyError('limit');
+  if (!hit.allowed) {
+    throw new ApplyError('limit', { retryAfterSeconds: hit.retryAfterSeconds });
+  }
 
   const saved = await withContext(pool, own, (client) => saveInTransaction(client, ring, a));
   // The guardian's link, once the save that completed the part has committed: a context holds for one
@@ -824,6 +999,16 @@ export interface SaveArgs {
   version: number;
   step: StepKey;
   input: unknown;
+  /**
+   * For the step `consents`: the language the texts were drawn in, which the references name (ruling 59); the
+   * person's own without one.
+   */
+  shown?: Locale | undefined;
+  /**
+   * For the step `consents`: the references of the texts the page showed. Given, the save is refused as
+   * `texts-changed` when they are not the ones that stand (ruling 67).
+   */
+  texts?: ConsentRefs | undefined;
   /** The counters' secret (decision 15). */
   secret: Uint8Array;
   settings: SubmitSettings;
@@ -850,20 +1035,9 @@ async function saveInTransaction(
   const mode: Mode = row.status === 'draft' ? 'draft' : 'submit';
 
   // The version of the questions: a draft moves to a later published one (decision 12).
-  let definitionId = row.formDefinitionId;
-  let definition = await definitionOf(client, definitionId);
-  let extra: Answers = row.extra as Answers;
-  let moved = false;
-  if (mode === 'draft') {
-    const current = await currentPublished(client, row.season, 'application');
-    const before = await getDefinition(client, row.formDefinitionId);
-    if (current !== null && before !== null && current.version > before.version) {
-      definitionId = current.id;
-      definition = current.definition;
-      extra = carriedOver(row.extra, definition);
-      moved = true;
-    }
-  }
+  const asked = await questionsOf(client, row);
+  const { definition, moved } = asked;
+  let { extra } = asked;
 
   const startsOn = (await seasonStart(client, row.season)) ?? '';
   const parts = await partsOf(client, row.id);
@@ -897,7 +1071,8 @@ async function saveInTransaction(
   );
   for (const [key, value] of Object.entries(writes.values.core)) core[key] = value;
   if (a.step === 'consents' && writes.values.core.consents !== undefined) {
-    core['consents'] = await withReferences(client, a.person, writes.values.core.consents);
+    const { consents } = writes.values.core;
+    core['consents'] = await withReferences(client, a.person, consents, a.shown, a.texts);
   }
 
   const { rows: updated } = await client.query(
@@ -912,7 +1087,7 @@ async function saveInTransaction(
       JSON.stringify(core),
       JSON.stringify(extra),
       furthest(row.step, a.step),
-      definitionId,
+      asked.id,
     ],
   );
   const [raw] = updated as RawRow[];
@@ -939,7 +1114,7 @@ async function saveInTransaction(
       writeGuardianDetails(client, current, row.id, guardian, values.complete.guardian === true),
     );
   }
-  if (moved) await deleteSensitiveAnswers(client, row.id, sensitiveKeysOf(definition));
+  if (moved) await dropUnasked(client, row.id, definition);
   if (writes.sensitive !== undefined) {
     await deleteSensitiveAnswers(client, row.id, writes.sensitive.keep);
     for (const [key, answer] of Object.entries(writes.sensitive.answers)) {
@@ -1064,7 +1239,7 @@ export function storedConsents(value: unknown): StoredConsents {
   if (isLocale(value['locale'])) stored.locale = value['locale'];
   const refs = value['refs'];
   if (isPlainObject(refs)) {
-    const kept: NonNullable<StoredConsents['refs']> = {};
+    const kept: ConsentRefs = {};
     for (const kind of ['privacy', 'conduct', 'photo', 'newsletter'] as const) {
       const ref = refs[kind];
       if (typeof ref === 'string' && TEXT_REF.test(ref)) kept[kind] = ref;
@@ -1099,7 +1274,7 @@ async function consentChanges(client: Client, row: ApplicationRow, before: unkno
 // ---------------------------------------------------------------------------------------------------------
 
 /** The statuses an applicant withdraws from (decision 24). */
-const WITHDRAWABLE: ReadonlySet<ApplicationStatus> = new Set([
+export const WITHDRAWABLE: ReadonlySet<ApplicationStatus> = new Set([
   'submitted',
   'in_review',
   'waitlisted',

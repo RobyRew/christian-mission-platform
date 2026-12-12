@@ -54,6 +54,7 @@ import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
 import ErrorMessage from '../../components/ErrorMessage.astro';
+import { visitFrom } from '../../donate.ts';
 import Site from '../../layouts/Site.astro';
 import { PREVIEW_FRAME } from '../../preview.ts';
 
@@ -363,7 +364,11 @@ if ('errors' in checked) {
   const faults = checked.errors.map(({ block, field, code }) => `${block}.${field}: ${code}`);
   throw new Error(`The preview's blocks fail the library: ${faults.join(', ')}`);
 }
-const actions = { apply: PREVIEW_FRAME.apply, donateButtonId: PREVIEW_FRAME.donateButtonId };
+const actions = {
+  apply: PREVIEW_FRAME.apply,
+  donateButtonId: PREVIEW_FRAME.donateButtonId,
+  from: visitFrom(Astro.request, settings.origin),
+};
 const shown = long ? 'ro' : locale;
 const words = translator(shown);
 

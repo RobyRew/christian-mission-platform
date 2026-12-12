@@ -1,0 +1,27 @@
+---
+/**
+ * A page that holds a sentence and a way on, and no form (docs/slices/P1-12.md, part 3, rulings 40, 41, 50,
+ * 51 and 53): an address not confirmed, no season open, no application yet, a service that does not answer, a
+ * refusal. A heading, plain sentences, and the links of the slot; the first is the page's one main action.
+ */
+interface Props {
+  title: string;
+  /** The sentences under the heading, each its own paragraph. */
+  lines: readonly string[];
+}
+
+const { title, lines } = Astro.props;
+---
+
+<div class="flex max-w-measure flex-col items-start gap-4">
+  {/* The frame's own rule for a heading is in no layer, so a utility needs its mark to win over it. */}
+  <h1 class="m-0! text-title! wrap-break-word text-ink">{title}</h1>
+  {lines.map((line) => (
+    <p class="text-body wrap-break-word text-ink-2">{line}</p>
+  ))}
+  {Astro.slots.has('default') && (
+    <div class="mt-4 flex flex-wrap items-center gap-3">
+      <slot />
+    </div>
+  )}
+</div>

@@ -535,6 +535,44 @@ describe("design round 1: the hero's words and its quiet link", () => {
   });
 });
 
+// docs/slices/P1-10.md, part 2, 6: the hero, the give band and the final call take `from` beside the button id.
+describe('the donate actions of a season in its mission', () => {
+  const BAND: Block = {
+    key: 'bdonate0001',
+    type: 'donate',
+    sentence: { en: 'An invented sentence on giving.' },
+  };
+  const CALL: Block = {
+    key: 'bcall000001',
+    type: 'call_to_action',
+    line: { en: 'An invented last line' },
+    action: { kind: 'donate' },
+  };
+
+  const actionsIn = (node: Node): (string | undefined)[] =>
+    byTag(node, 'form').map((form) => form.attributes.get('action'));
+
+  it('carry the site the visitor came from in their address, the hero’s included', async () => {
+    const root = await drawHome({
+      season: seasonIn('in_mission'),
+      blocks: [BAND, CALL],
+      donateButtonId: 'HOSTEDBUTTON1',
+      from: 'search.example',
+    });
+    expect(actionsIn(heroOf(root))).toEqual(['/donate?from=search.example']);
+    expect(actionsIn(root)).toEqual(Array(3).fill('/donate?from=search.example'));
+  });
+
+  it('carry none for a visitor of no other site', async () => {
+    const root = await drawHome({
+      season: seasonIn('in_mission'),
+      blocks: [BAND, CALL],
+      donateButtonId: 'HOSTEDBUTTON1',
+    });
+    expect(actionsIn(root)).toEqual(Array(3).fill('/donate'));
+  });
+});
+
 describe("design round 2: the quiet link alone, and the page's last band", () => {
   const LINKED: HeroBlock = {
     ...HERO_BLOCK,

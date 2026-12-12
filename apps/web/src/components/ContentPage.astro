@@ -15,6 +15,7 @@ import { type MessageKey, translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
 import type { ContentPageResult } from '../content-page.ts';
+import { visitFrom } from '../donate.ts';
 import Site from '../layouts/Site.astro';
 import { siteActions } from '../site-actions.ts';
 import ErrorMessage from './ErrorMessage.astro';
@@ -36,6 +37,7 @@ const actions =
     : {
         apply: siteActions(view.season, settings).apply,
         donateButtonId: settings.donate?.paypalButtonId,
+        from: visitFrom(Astro.request, settings.origin),
       };
 // The head takes no description rather than an empty one.
 const describedBy =

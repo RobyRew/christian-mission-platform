@@ -22,6 +22,7 @@ import {
   parseAction,
   performAction,
 } from '../../../../components/season-editor/actions.ts';
+import { questionsPath } from '../../../../components/form-builder/paths.ts';
 import Failed from '../../../../components/staff/Failed.astro';
 import Field from '../../../../components/staff/Field.astro';
 import { type Faults, NO_FAULTS } from '../../../../components/season-editor/form.ts';
@@ -213,6 +214,9 @@ const preview = (() => {
           </li>
           <li>
             <a href={withQuery(statePath(season.id), Astro.url)}>{t('season.page.toState')}</a>
+          </li>
+          <li>
+            <a href={withQuery(questionsPath(season.id), Astro.url)}>{t('questions.page.link')}</a>
           </li>
         </ul>
         <h1>{t('season.page.title', { name: textIn(season.name, locale) })}</h1>

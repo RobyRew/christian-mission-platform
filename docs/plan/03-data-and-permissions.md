@@ -84,7 +84,9 @@ Key columns and constraints only.
 - `announcement` (season, text per language, emailed flag) — the only home of announcements; the chat
   interface reads them from here. `notification`, `notification_pref`, `push_subscription`. `notification_pref`
   is built with the two notices of COM-06, and `notification_state` beside it holds when a person was last
-  alerted (docs/slices/P1-14.md).
+  alerted. `digest_run` holds one row for each daily digest that ran: the slot of its schedule (the key), the
+  start and the end of the window it counted, and when the row was written; `worker_rw` reads and inserts it
+  (docs/slices/P1-14.md).
 - `contact_route` (a key, a label, the person or the role a message on it is addressed to, listed or not),
   `contact_message` (kind: a message or a location proposal; route; addressed role or person; language;
   the visitor's name, address and text, kept as sent; status, assignee, spam mark), `location_proposal`
@@ -105,7 +107,10 @@ service's own database.
 - `audit_event` — actor, action, entity, the ids and names of the fields changed (never their values), time.
   Append-only.
 - `data_access_event` — actor, what was read or exported, filter, row count, time. Append-only.
-- `stat_counter` — day, kind, country, referrer host, count. No identifiers.
+- `stat_counter` — the day in UTC, the kind (`donate`), the country (two letters, `ZZ` when not known), the
+  referrer host (empty for none, `other` past 200 hosts of a kind in a day) and the count, with the first four
+  as its key. No identifiers. `web_ro` adds to it through the function `count_stat` and reads nothing of it
+  *(docs/slices/P1-10.md, part 2)*.
 
 ## 3. Database roles and row security
 

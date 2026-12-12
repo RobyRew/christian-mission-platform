@@ -1,8 +1,9 @@
 ---
 /**
- * The donate action (docs/slices/P1-10.md): a form that posts the organisation's hosted button to the
- * payment provider, from one button in the platform's own style. It needs no script. The form takes no room
- * in a layout, so the button stands where a link would.
+ * The donate action (docs/slices/P1-10.md): a form that posts the organisation's hosted button to the site,
+ * which counts the click and passes the post on to the payment provider, from one button in the platform's
+ * own style. It needs no script. The form takes no room in a layout, so the button stands where a link
+ * would.
  *
  * - `quiet`: as a quiet link of the navigation bar;
  * - `row`: as a row of the menu sheet;
@@ -22,11 +23,13 @@ interface Props {
   /** The id of the organisation's hosted button. */
   buttonId: string;
   look: 'quiet' | 'row' | 'footer' | 'secondary';
+  /** The host of the other site the visitor came from (`visitFrom`), counted with the click. */
+  from?: string | undefined;
 }
 
-const { buttonId, look } = Astro.props;
+const { buttonId, look, from } = Astro.props;
 const t = translator(Astro.locals.locale);
-const { action, fields } = donateForm(buttonId);
+const { action, fields } = donateForm(buttonId, from);
 const classes = {
   quiet: BAR_LINK,
   // A link in the sheet's grid stretches across it; a button is as wide as its words unless told.

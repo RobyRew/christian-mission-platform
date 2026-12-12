@@ -3,9 +3,9 @@
  * people, all named Example so that none can be taken for someone real, the featured season and an archived
  * one, the four role assignments the seed grants (docs/plan/09-decisions.md A-09), the pages of the public
  * site (pages.ts), an address for each person and one choice of notices (docs/slices/P1-14.md), five public
- * resources (docs/slices/P1-08.md), a route of the contact form (docs/slices/P1-09.md), and the season's
- * application questions with two applications (docs/slices/P1-12.md, decision 31). Everyone else is assigned
- * in the panel.
+ * resources (docs/slices/P1-08.md) and the season's support letter (docs/slices/P1-07.md, part 3), a route of
+ * the contact form (docs/slices/P1-09.md), and the season's application questions with two applications
+ * (docs/slices/P1-12.md, decision 31). Everyone else is assigned in the panel.
  *
  * Each row has a fixed id, so that a second run finds it and leaves it as it is. No row sets `createdAt`,
  * `updatedAt` or `startsAt`: the table's defaults give them. The rows of the applications are the exception:
@@ -388,12 +388,14 @@ const SONG = '5eed0007-0000-4000-8000-000000000002';
 const PLANNING = '5eed0007-0000-4000-8000-000000000003';
 const PAST_GAME = '5eed0007-0000-4000-8000-000000000004';
 const UNTAGGED_GAME = '5eed0007-0000-4000-8000-000000000005';
+const SUPPORT_LETTER = '5eed0007-0000-4000-8000-000000000006';
 
 /**
  * Five resources (docs/slices/P1-08.md, "The seed"): a published lesson and song and an unpublished
  * planning document tagged with the featured season, a published game tagged with the archived one, and a
  * published game without a tag, which the readiness check lists. Titles have Romanian and Spanish in some
- * and not in others.
+ * and not in others. Then the support letter Get involved draws (docs/slices/P1-07.md, ruling 20), published
+ * and tagged with the featured season.
  */
 export const SEED_RESOURCES: readonly SeedResource[] = [
   {
@@ -435,6 +437,16 @@ export const SEED_RESOURCES: readonly SeedResource[] = [
     position: 2,
     publishedAt: PUBLISHED_AT,
   },
+  {
+    id: SUPPORT_LETTER,
+    kind: 'support_letter',
+    title: {
+      en: 'Support letter for the summer camps of 2027',
+      ro: 'Scrisoare de susținere pentru taberele de vară din 2027',
+    },
+    position: 1,
+    publishedAt: PUBLISHED_AT,
+  },
 ];
 
 export const SEED_RESOURCE_SEASONS: readonly SeedResourceSeason[] = [
@@ -442,6 +454,7 @@ export const SEED_RESOURCE_SEASONS: readonly SeedResourceSeason[] = [
   { resourceId: SONG, seasonId: SUMMER_CAMPS },
   { resourceId: PLANNING, seasonId: SUMMER_CAMPS },
   { resourceId: PAST_GAME, seasonId: SUMMER_CAMPS_2025 },
+  { resourceId: SUPPORT_LETTER, seasonId: SUMMER_CAMPS },
 ];
 
 /** Links only, all on `example.org`: the seed holds no file (P-183). */
@@ -452,6 +465,16 @@ export const SEED_RESOURCE_ITEMS: readonly SeedResourceItem[] = [
   { resourceId: PLANNING, locale: 'en', url: 'https://example.org/resources/camp-day' },
   { resourceId: PAST_GAME, locale: 'en', url: 'https://example.org/resources/treasure-hunt' },
   { resourceId: UNTAGGED_GAME, locale: 'en', url: 'https://example.org/resources/relay-race' },
+  {
+    resourceId: SUPPORT_LETTER,
+    locale: 'en',
+    url: 'https://example.org/resources/support-letter-en',
+  },
+  {
+    resourceId: SUPPORT_LETTER,
+    locale: 'ro',
+    url: 'https://example.org/resources/support-letter-ro',
+  },
 ];
 
 /**

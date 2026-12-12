@@ -1,0 +1,60 @@
+---
+/**
+ * One box of a question's form (docs/slices/P1-11.md, part 2, ruling 34), with its label, and the hint and
+ * the fault tied to it by `aria-describedby`, as ../staff/Field.astro ties them to a field. The box the
+ * summary leads to for a fault of its group is marked too, and tied to the group's sentence (ruling 47).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import { faultText } from '../staff/words.ts';
+
+interface Props {
+  id: string;
+  name: string;
+  /** What the box posts when it is ticked. */
+  value: string;
+  checked: boolean;
+  label: string;
+  locale: Locale;
+  hint?: string | undefined;
+  fault?: string | undefined;
+  /** The id of the sentence of a fault of the group, on the box that stands for the group. */
+  groupFault?: string | undefined;
+}
+
+const { id, name, value, checked, label, locale, hint, fault, groupFault } = Astro.props;
+const t = translator(locale);
+const described =
+  [
+    hint === undefined ? '' : `${id}-hint`,
+    fault === undefined ? '' : `${id}-fault`,
+    groupFault ?? '',
+  ]
+    .filter((part) => part !== '')
+    .join(' ') || undefined;
+---
+
+<div class="se-field">
+  <label class="se-check" for={id}>
+    <input
+      type="checkbox"
+      id={id}
+      name={name}
+      value={value}
+      checked={checked}
+      aria-invalid={fault === undefined && groupFault === undefined ? undefined : 'true'}
+      aria-describedby={described}
+    />
+    {label}
+  </label>
+  {hint !== undefined && (
+    <p id={`${id}-hint`} class="se-hint">
+      {hint}
+    </p>
+  )}
+  {fault !== undefined && (
+    <p id={`${id}-fault`} class="se-fault">
+      {faultText(t, 'questions', fault)}
+    </p>
+  )}
+</div>

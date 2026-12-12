@@ -1,5 +1,6 @@
 import { LOG_LEVELS, type LogLevel } from '@platform/core/log';
 import { type Environment, readSettings, SettingsError } from '@platform/core/settings';
+import { readTemplateSettings, type TemplateSettings } from '@platform/email/settings';
 import { readPrivateDir } from '@platform/media/settings';
 import { z } from 'zod';
 
@@ -46,6 +47,12 @@ export interface WorkerConfig {
   queue?: QueueConfig;
   /** Present only with `queue` and the private directory. */
   media?: MediaConfig;
+  /**
+   * What the two staff notices are written from (docs/slices/P1-14.md, decision 24 and ruling 16). Present
+   * only with `queue`, `ORG_NAME`, `APP_ORIGIN` and `WEB_ORIGIN`, and with `mail`: without the lane the
+   * notices would stay in the outbox and all go out, out of date, the day it starts.
+   */
+  notices?: TemplateSettings;
   /** Absent when `MAIL_SMTP_HOST` is not set. */
   mail?: MailConfig;
 }
@@ -57,9 +64,25 @@ function isSet(env: Environment, name: string): boolean {
 }
 
 /**
+ * The settings of the staff notices, or `undefined` when one they need is not set. One that is set and out
+ * of form is a fault, named whether or not the others are there.
+ */
+function readNotices(env: Environment): TemplateSettings | undefined {
+  try {
+    return readTemplateSettings(env);
+  } catch (error) {
+    if (!(error instanceof SettingsError)) throw error;
+    const outOfForm = error.settings.filter((name) => isSet(env, name));
+    if (outOfForm.length > 0) throw new SettingsError(outOfForm);
+    return undefined;
+  }
+}
+
+/**
  * Reads the worker's settings. Throws a `SettingsError` naming every setting it cannot use: one that is
  * out of form, or `DATABASE_WORKER_URL` when `FILES_PRIVATE_DIR` is set without it. It also reads the mail
- * settings of `mail/config.ts`.
+ * settings of `mail/config.ts` and, when the queue is on, those of the staff notices, whose faults are
+ * named even when the mail lane is off and the notices with it.
  */
 export function loadConfig(env: Environment): WorkerConfig {
   const faults = new Set<string>();
@@ -94,6 +117,15 @@ export function loadConfig(env: Environment): WorkerConfig {
     collect(error);
   }
 
+  let notices: TemplateSettings | undefined;
+  if (hasDatabase) {
+    try {
+      notices = readNotices(env);
+    } catch (error) {
+      collect(error);
+    }
+  }
+
   if (faults.size > 0 || parsed === undefined) throw new SettingsError([...faults].sort());
 
   const config: WorkerConfig = { logLevel: parsed.LOG_LEVEL };
@@ -103,9 +135,10 @@ export function loadConfig(env: Environment): WorkerConfig {
       pollSeconds: parsed.QUEUE_POLL_SECONDS ?? DEFAULT_POLL_SECONDS,
     };
     if (privateDir !== undefined) config.media = { privateDir };
-  }
-  if (mail !== undefined && parsed.DATABASE_WORKER_URL !== undefined) {
-    config.mail = { ...mail, databaseUrl: parsed.DATABASE_WORKER_URL };
+    if (mail !== undefined) {
+      config.mail = { ...mail, databaseUrl: parsed.DATABASE_WORKER_URL };
+      if (notices !== undefined) config.notices = notices;
+    }
   }
   return config;
 }

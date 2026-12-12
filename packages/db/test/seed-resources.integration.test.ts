@@ -1,8 +1,8 @@
 /**
  * Acceptance test 22 of docs/slices/P1-08.md ("The seed"): the seed writes its archived season of 2025, five
- * resources with their tags and link items, writes nothing when run again, and the readiness check of the
- * seeded season lists the seeded untagged game. The rows are found by what the slice says of them, not by
- * their ids.
+ * resources and the support letter (docs/slices/P1-07.md, part 3) with their tags and link items, writes
+ * nothing when run again, and the readiness check of the seeded season lists the seeded untagged game. The
+ * rows are found by what the slice says of them, not by their ids.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
@@ -66,8 +66,9 @@ async function resources(): Promise<ResourceRow[]> {
               (select count(*)::int from resource_item i
                 where i.resource_id = r.id and i.asset_id is not null) as assets
          from resource r
-        -- The kinds in the order of decision 2 (lesson, song, planning, game), not in the order of their names.
-        order by array_position(array['lesson', 'song', 'planning', 'game'], r.kind), r.position`,
+        -- The kinds in the order of RESOURCE_KINDS, not in the order of their names.
+        order by array_position(array['lesson', 'song', 'planning', 'game', 'support_letter'], r.kind),
+                 r.position`,
     );
     return result.rows;
   });
@@ -110,12 +111,19 @@ describe('22: the seed of the resources', () => {
   );
 
   test(
-    '22: writes the five resources with their tags and items, links to example.org only and no file',
+    '22: writes the five resources and the support letter with their tags and items, links to example.org only and no file',
     async () => {
       const rows = await resources();
       const current = currentSeason().slug;
-      expect(rows).toHaveLength(5);
-      expect(rows.map((row) => row.kind)).toEqual(['lesson', 'song', 'planning', 'game', 'game']);
+      expect(rows).toHaveLength(6);
+      expect(rows.map((row) => row.kind)).toEqual([
+        'lesson',
+        'song',
+        'planning',
+        'game',
+        'game',
+        'support_letter',
+      ]);
       for (const row of rows) {
         expect(row.assets).toBe(0);
         expect(row.locales.length).toBeGreaterThan(0);
@@ -123,7 +131,9 @@ describe('22: the seed of the resources', () => {
         for (const url of row.urls) expect(url).toMatch(/^https:\/\/example\.org\//);
       }
 
-      const [lesson, song, planning, ...games] = rows;
+      const [lesson, song, planning, ...rest] = rows;
+      const games = rest.filter((row) => row.kind === 'game');
+      const letter = rest.find((row) => row.kind === 'support_letter');
       expect(lesson).toMatchObject({ published: true, seasons: [current] });
       expect(lesson?.locales).toEqual(expect.arrayContaining(['en', 'ro']));
       expect(song).toMatchObject({ published: true, seasons: [current] });
@@ -134,6 +144,11 @@ describe('22: the seed of the resources', () => {
           { published: true, seasons: [] },
         ]),
       );
+      expect(letter).toMatchObject({
+        published: true,
+        seasons: [current],
+        locales: ['en', 'ro'],
+      });
     },
     LONG_TIMEOUT,
   );
@@ -145,7 +160,7 @@ describe('22: the seed of the resources', () => {
       const again = await seed({ adminUrl: database.urls.admin });
       expect(Object.values(again.inserted).every((count) => count === 0)).toBe(true);
       expect(await everything()).toBe(before);
-      expect(await resources()).toHaveLength(5);
+      expect(await resources()).toHaveLength(6);
     },
     LONG_TIMEOUT,
   );

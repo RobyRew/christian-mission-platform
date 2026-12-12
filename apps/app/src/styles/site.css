@@ -1,0 +1,20 @@
+/**
+ * Tailwind and the theme, as the public site has them, for the pages of `app` that draw the components of
+ * another package (docs/slices/P1-11.md, part 2, ruling 38): those components are written with the theme's
+ * utility classes. A page imports this sheet itself; the staff screens, drawn with the sheets of
+ * `components/staff`, do not, and theirs are not changed by it.
+ *
+ * Only the sources named here are read for the classes they use.
+ */
+@import 'tailwindcss' source(none);
+@import '@platform/ui/theme.css';
+
+@source '../../../../packages/forms/src/components';
+@source '../../../../packages/ui/src/components';
+/* The pages a person applies on (docs/slices/P1-12.md, part 3, ruling 52), and their parts. */
+@source '../components/apply';
+@source '../components/apply-file';
+@source '../components/application';
+@source '../pages/apply';
+@source '../pages/applications.astro';
+@source '../pages/refused.astro';

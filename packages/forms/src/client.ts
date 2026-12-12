@@ -13,7 +13,9 @@
  * - when focus leaves a field, checks the field with `validateAnswer` in `draft` mode, the check the server
  *   runs, and writes or clears the message in the field's message element, which the component draws from
  *   the start with `aria-live="polite"`, so a screen reader says it (decision 28,
- *   docs/plan/05-design.md §6);
+ *   docs/plan/05-design.md §6); when the focus leaves by a press of the mouse or a tap, the message waits
+ *   for the end of the press, as a message that comes or goes moves what is under it, and a button that
+ *   moves between the press and its release gets no click;
  * - on submit, checks every field in the payload's mode; with an error it stops the submit, shows the
  *   messages and moves focus to the first field with an error; without one it disables the form's submit
  *   controls, so a second press sends nothing more while the request is in flight (04 §3), and enables
@@ -220,12 +222,37 @@ function attach(root: HTMLElement): void {
   const fieldOf = (target: EventTarget | null): Field | undefined =>
     target instanceof Node ? fields.find((field) => field.wrapper.contains(target)) : undefined;
 
+  /** Whether a press of the mouse, or the one a tap gives, has begun and not ended. */
+  let pressing = false;
+  /** The fields left during the press, checked once it has ended. */
+  const left = new Set<Field>();
+  window.addEventListener(
+    'mousedown',
+    () => {
+      pressing = true;
+    },
+    true,
+  );
+  const release = (): void => {
+    pressing = false;
+    // After the click the release gives, and the submit a click may give, which checks every field itself.
+    setTimeout(() => {
+      for (const field of left) show(field, check(field, 'draft'), payload);
+      left.clear();
+    }, 0);
+  };
+  // A drag and a context menu end a press without a release.
+  for (const type of ['mouseup', 'dragend', 'contextmenu']) {
+    window.addEventListener(type, release, true);
+  }
+
   root.addEventListener('focusout', (event) => {
     const field = fieldOf(event.target);
     if (field === undefined) return;
     // Moving between the radios of one group is not leaving the field.
     if (event.relatedTarget instanceof Node && field.wrapper.contains(event.relatedTarget)) return;
-    show(field, check(field, 'draft'), payload);
+    if (pressing) left.add(field);
+    else show(field, check(field, 'draft'), payload);
   });
 
   // A file input changes without the focus moving on most phones.
@@ -241,6 +268,7 @@ function attach(root: HTMLElement): void {
     let disabled: (HTMLButtonElement | HTMLInputElement)[] = [];
 
     form.addEventListener('submit', (event) => {
+      left.clear();
       let first: Field | undefined;
       for (const field of fields) {
         const error = check(field, payload.mode);

@@ -46,3 +46,27 @@ export function takeSignIn(
 ): TakeResult {
   return bucket.take(limitKey(context, trusted));
 }
+
+/**
+ * The limit of the posts an applicant's pages take per client address (docs/slices/P1-12.md, decision 15):
+ * one bucket in the process, 120 at once and 120 more an hour. The saves of one person are counted apart, in
+ * the database (`saveStep`).
+ */
+export const APPLY_LIMIT = { capacity: 120, refillPerSecond: 120 / 3600, maxKeys: 10_000 } as const;
+
+/** A bucket with the figures of decision 15, on the clock `now` (milliseconds; the system clock by default). */
+export function applyBucket(now?: () => number): TokenBucket {
+  return new TokenBucket({ ...APPLY_LIMIT, ...(now === undefined ? {} : { now }) });
+}
+
+/** The one bucket of this process, which every post under `/apply` takes from. */
+export const APPLY_BUCKET: TokenBucket = applyBucket();
+
+/** Takes one token for a post under `/apply` from `bucket` (the process's one by default), as `takeSignIn` does. */
+export function takeApply(
+  context: LimitContext,
+  trusted: TrustedProxies,
+  bucket: TokenBucket = APPLY_BUCKET,
+): TakeResult {
+  return bucket.take(limitKey(context, trusted));
+}

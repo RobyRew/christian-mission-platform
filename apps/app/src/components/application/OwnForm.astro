@@ -1,0 +1,29 @@
+---
+/**
+ * The form of an action on the whole application (docs/slices/P1-12.md, part 3, rulings 45 to 47): its three
+ * hidden fields, with a token made for this drawing, around the button of the slot. It holds no field a
+ * person types and needs no script.
+ */
+import type { ApplyContext, OwnAction, OwnPage } from '../apply/contract.ts';
+
+import { ACTION_FIELD, EXPECTED_FIELD, ownToken, TOKEN_FIELD } from './actions.ts';
+
+interface Props {
+  context: ApplyContext;
+  page: OwnPage;
+  action: OwnAction;
+  /** The address the form posts to: the view it is drawn on, without what that view says was done. */
+  address: string;
+  /** The version a refused post carried, drawn again in place of the application's own (ruling 69). */
+  expected?: number | undefined;
+}
+
+const { context, page, action, address, expected = page.own.version } = Astro.props;
+---
+
+<form method="post" action={address} class="flex flex-wrap items-center gap-3">
+  <input type="hidden" name={ACTION_FIELD} value={action} />
+  <input type="hidden" name={TOKEN_FIELD} value={ownToken(context, page)} />
+  <input type="hidden" name={EXPECTED_FIELD} value={String(expected)} />
+  <slot />
+</form>

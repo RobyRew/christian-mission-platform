@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { DESCRIPTION_MAX, SEASONS_MAX, TITLE_MAX } from './limits.ts';
 
 /** The kinds of PUB-04, in the order every list shows them (decision 2). */
-export const RESOURCE_KINDS = ['lesson', 'song', 'planning', 'game'] as const;
+export const RESOURCE_KINDS = ['lesson', 'song', 'planning', 'game', 'support_letter'] as const;
 export type ResourceKind = (typeof RESOURCE_KINDS)[number];
 
 /** The languages an item may be in (decision 4). */

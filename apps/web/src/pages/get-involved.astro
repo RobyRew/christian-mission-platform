@@ -1,38 +1,49 @@
 ---
 /**
- * Get involved (docs/slices/P1-07.md, decisions 10 and 11): the page `get-involved` drawn from its blocks
- * (the ways to take part, the donate band with the site's donate action, "other ways to give"), then the
- * packing list: the `bring` cards of the published Rules page, read here beside this page's own revision, so
- * the two pages show one list.
+ * Get involved (docs/slices/P1-07.md, decisions 10 to 12 and ruling 20): the page `get-involved` drawn from
+ * its blocks (the ways to take part, the donate band with the site's donate action, "other ways to give"),
+ * then the packing list: the `bring` cards of the published Rules page, read here beside this page's own
+ * revision, so the two pages show one list; then the support letter of the featured season, read from the
+ * public resources.
  *
  * Without a published revision of this page it answers 200 with its name and one sentence, and asks not to
- * be indexed; a failed reading of either page, or of the season, answers with the error page and status 500
- * (decision 5).
+ * be indexed; a failed reading of either page, of the season or of the resources answers with the error
+ * page and status 500 (decision 5).
  */
 import type { PublishedPage } from '@platform/content/public';
 import { translator } from '@platform/i18n';
+import type { PublicResource } from '@platform/resources/listing';
 
 import ContentPage from '../components/ContentPage.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
 import PackingList from '../components/PackingList.astro';
+import SupportLetter from '../components/SupportLetter.astro';
 import { ContentReadError, pageContent } from '../content.ts';
 import { loadContentPage, packingCards, readersFor } from '../content-page.ts';
 import Site from '../layouts/Site.astro';
+import { publicResources, ResourceReadError, supportLetter } from '../resources.ts';
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
 
-/** The published Rules page, or `failed` when its reading failed (the reader has logged it). */
-async function readRules(): Promise<PublishedPage | null | 'failed'> {
+/** What the page reads beside its own revision and the featured season. */
+interface Beside {
+  rules: PublishedPage | null;
+  resources: PublicResource[];
+}
+
+/** The published Rules page and the public resources, or null when a reading failed (its reader logged it). */
+async function readBeside(): Promise<Beside | null> {
   try {
-    return await pageContent('rules');
+    const [rules, resources] = await Promise.all([pageContent('rules'), publicResources()]);
+    return { rules, resources };
   } catch (failure) {
-    if (failure instanceof ContentReadError) return 'failed';
+    if (failure instanceof ContentReadError || failure instanceof ResourceReadError) return null;
     throw failure;
   }
 }
 
-const [result, rules] = await Promise.all([
+const [result, beside] = await Promise.all([
   loadContentPage({
     key: 'get-involved',
     name: 'nav.getInvolved',
@@ -41,17 +52,18 @@ const [result, rules] = await Promise.all([
     organisation: settings.organisation,
     readers: readersFor(Astro.locals),
   }),
-  readRules(),
+  readBeside(),
 ]);
 // The page as drawn, or null when a reading failed and the error page answers.
-const page = result.state === 'failed' || rules === 'failed' ? null : result;
+const page = result.state === 'failed' || beside === null ? null : result;
 if (page === null) {
   Astro.response.status = 500;
   Astro.response.statusText = 'Internal Server Error';
 }
-const cards = rules === 'failed' ? [] : packingCards(rules);
-// The values of this page's variables; the list is drawn only on a published page (ContentPage.astro).
-const values = page?.state === 'published' ? page.view.values : undefined;
+// Both sections are drawn only on a published page (ContentPage.astro), whose values and season they take.
+const view = page?.state === 'published' ? page.view : undefined;
+const cards = packingCards(beside?.rules ?? null);
+const letter = supportLetter(beside?.resources ?? [], view?.season?.slug ?? null);
 ---
 
 {page === null ? (
@@ -60,6 +72,7 @@ const values = page?.state === 'published' ? page.view.values : undefined;
   </Site>
 ) : (
   <ContentPage result={page} name="nav.getInvolved">
-    <PackingList slot="after" cards={cards} locale={locale} values={values} />
+    <PackingList slot="after" cards={cards} locale={locale} values={view?.values} />
+    <SupportLetter slot="after" letter={letter} locale={locale} />
   </ContentPage>
 )}

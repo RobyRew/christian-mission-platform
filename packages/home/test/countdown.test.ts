@@ -1,10 +1,11 @@
 // Acceptance test 6 of docs/slices/P1-06.md: the countdown's figures, its sentence in the right plural form,
-// and the start line in the season's zone (decision 8).
+// and the start line in the season's zone (decision 8). Acceptance test 5 of docs/slices/P1-S2.md, for its part
+// here: `startTime`, the hour and the zone the key dates share with the start line.
 import { describe, expect, test } from 'vitest';
 
-import { MESSAGES, type Locale, type MessageKey } from '@platform/i18n';
+import { LOCALES, MESSAGES, translate, type Locale, type MessageKey } from '@platform/i18n';
 
-import { countdownView, startLine } from '../src/countdown.ts';
+import { countdownView, startLine, startTime } from '../src/countdown.ts';
 
 /**
  * 10:00 in Bucharest on 5 July 2027 (summer time, UTC+3), a fixed instant. The hour a start day with no
@@ -169,5 +170,53 @@ describe('acceptance 6: startLine', () => {
     expect(line).toMatch(/\b5\b/);
     expect(line).not.toMatch(/\b4\b/);
     expect(line).toMatch(/\b0?1:30\b/);
+  });
+});
+
+describe('P1-S2, decision 7: startTime', () => {
+  test("gives 10:00 and GMT+3 for 07:00 UTC in July in the season's zone, in en, ro and es", () => {
+    for (const locale of LOCALES) {
+      const { time, zone } = startTime(STARTS_AT, 'Europe/Bucharest', locale);
+      expect(time, locale).toMatch(/^10:00(\s?AM)?$/);
+      expect(zone, locale).toBe('GMT+3');
+    }
+  });
+
+  test('gives the offset at the instant, not a fixed one: 10:00 in January is GMT+2', () => {
+    const winter = new Date('2027-01-11T08:00:00Z');
+    for (const locale of LOCALES) {
+      const { time, zone } = startTime(winter, 'Europe/Bucharest', locale);
+      expect(time, locale).toContain('10:00');
+      expect(zone, locale).toBe('GMT+2');
+    }
+  });
+
+  test('follows the zone it is given', () => {
+    const { time, zone } = startTime(STARTS_AT, 'America/Mexico_City', 'ro');
+    expect(time).toMatch(/^0?1:00$/);
+    expect(zone).toBe('GMT-6');
+  });
+
+  test('gives the time and the zone the start line writes, which keeps its text', () => {
+    for (const locale of LOCALES) {
+      for (const timeZone of ['Europe/Bucharest', 'America/Mexico_City']) {
+        const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(
+          STARTS_AT,
+        );
+        expect(startLine(STARTS_AT, timeZone, locale), `${locale} ${timeZone}`).toBe(
+          translate(locale, 'home.countdown.startsZone', {
+            date,
+            ...startTime(STARTS_AT, timeZone, locale),
+          }),
+        );
+      }
+    }
+    // The line as it was before `startTime`, written out.
+    expect(startLine(STARTS_AT, 'Europe/Bucharest', 'en').replace(/\s/g, ' ')).toBe(
+      'Starts July 5, 2027 at 10:00 AM (GMT+3)',
+    );
+    expect(startLine(STARTS_AT, 'Europe/Bucharest', 'ro')).toBe(
+      'Începe pe 5 iulie 2027, la ora 10:00 (GMT+3)',
+    );
   });
 });

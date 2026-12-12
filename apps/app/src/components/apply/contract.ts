@@ -1,0 +1,83 @@
+/**
+ * What the two halves of `/apply/[season]` share (docs/slices/P1-12.md, part 3, ruling 54): the steps
+ * (`components/apply/`) and what was sent (`components/application/`). The page reads the season and the
+ * person's application once, gives both halves the same context, and draws the view one of them names.
+ */
+import type { OwnView } from '@platform/apply/application';
+import type { StepKey } from '@platform/apply/steps';
+import type { Logger } from '@platform/core/log';
+import type { Definition } from '@platform/forms/definition';
+import type pg from 'pg';
+
+import type { ApplicantRequest, ApplyServices } from '../../applicant.ts';
+
+import type { ApplySeason } from './season.ts';
+
+/** One request to the pages of one season. */
+export interface ApplyContext {
+  request: ApplicantRequest;
+  services: ApplyServices;
+  pool: pg.Pool;
+  season: ApplySeason;
+  /** The address of the request, whose `?lang=` every link and redirect keeps. */
+  url: URL;
+  requestId: string;
+  log: Logger;
+}
+
+/**
+ * The person's application as one read gave it, with its questions: those of the version it answers, or for a
+ * draft the season's current published ones when they are later, since the next save moves it there (decision
+ * 12).
+ */
+export interface OwnPage {
+  own: OwnView;
+  definition: Definition;
+  /** The steps it has, in order (`stepsFor`). */
+  steps: readonly StepKey[];
+  /** The steps of a draft that sending would refuse, from the same read as the answers; none once sent. */
+  missing: readonly StepKey[];
+}
+
+/** The actions on an application as a whole, each a post of the page with its own name in `action`. */
+export const OWN_ACTIONS = ['send', 'withdraw', 'ask'] as const;
+export type OwnAction = (typeof OWN_ACTIONS)[number];
+
+export function isOwnAction(value: unknown): value is OwnAction {
+  return typeof value === 'string' && (OWN_ACTIONS as readonly string[]).includes(value);
+}
+
+/**
+ * What an action on the whole application answers: a path the browser is sent to, or a view drawn again with
+ * the status of its refusal. `retryAfter` goes with 429.
+ */
+export type OwnOutcome =
+  | { done: string }
+  | {
+      view: 'review' | 'status';
+      status: 200 | 400 | 403 | 404 | 409 | 422 | 429 | 500 | 503;
+      refusal: OwnRefusal | undefined;
+      /** The question before an action that cannot be undone. */
+      asking?: 'withdraw';
+      retryAfter?: number;
+    };
+
+/**
+ * Why an action on the whole application was refused: the token's reasons and the limit (decision 16), and
+ * those of `ApplyError` (`incomplete`, `form-changed`, `closed`, `stale`, `limit`, `not-editable`), with the
+ * steps that are not complete.
+ */
+export interface OwnRefusal {
+  code:
+    | 'token'
+    | 'fast'
+    | 'old'
+    | 'limit'
+    | 'incomplete'
+    | 'form-changed'
+    | 'closed'
+    | 'stale'
+    | 'not-editable'
+    | 'failed';
+  steps?: readonly StepKey[];
+}

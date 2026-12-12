@@ -1,0 +1,112 @@
+---
+/**
+ * What an application holds, group by group in the order of its steps (docs/slices/P1-12.md, part 3, rulings
+ * 45 and 46): the core answers, the medical ones as the read opened them, the season's questions through
+ * `AnswerList`, and for the pastor's and the guardian's groups the day each was given and never a value
+ * (decision 7). With `edit`, each group has a link to its step.
+ *
+ * The component gets its values from one read of the application and reads nothing itself. Every answer is
+ * drawn as an expression, which Astro escapes; a text of several lines keeps them.
+ */
+import type { PartName } from '@platform/apply/application';
+import type { StepKey } from '@platform/apply/steps';
+import AnswerList from '@platform/forms/components/AnswerList.astro';
+
+import type { ApplyContext, OwnPage } from '../apply/contract.ts';
+
+import { rowsOf, seasonAnswers } from './answers.ts';
+import { dayOfMoment } from './days.ts';
+import { stepAddress } from './paths.ts';
+import { stepName } from './words.ts';
+
+interface Props {
+  context: ApplyContext;
+  page: OwnPage;
+  /** Whether the answers can still be changed, so that each group has its link. */
+  edit: boolean;
+}
+
+const { context, page, edit } = Astro.props;
+const { own, definition } = page;
+const { season, url } = context;
+const { locale, t, email } = context.request;
+const steps = page.steps.filter((step) => step !== 'review');
+
+/** The group that is never drawn back on a step, and the name it has here. */
+const sealedOf = (step: StepKey): { part: PartName; label: string } | undefined => {
+  if (step === 'church') return { part: 'pastor', label: t('applicationPage.pastor') };
+  if (step === 'guardian')
+    return { part: 'guardian', label: t('applicationPage.guardian.contact') };
+  return undefined;
+};
+
+/** When a sealed group was given, and whether something of it is missing; `undefined` when it was not. */
+const givenText = (part: PartName): string | undefined => {
+  const state = own.parts[part];
+  if (state === null) return undefined;
+  const date = dayOfMoment(state.at, locale, season.timeZone);
+  return t(state.complete ? 'applicationPage.given' : 'applicationPage.given.part', { date });
+};
+---
+
+<div class="flex flex-col gap-4">
+  {steps.map((step) => {
+    const name = stepName(step, t);
+    const sealed = sealedOf(step);
+    const rows = rowsOf(step, own, email, locale);
+    const given = sealed === undefined ? undefined : givenText(sealed.part);
+    return (
+      <section
+        aria-labelledby={`group-${step}`}
+        class="flex flex-col gap-4 rounded-card border border-hair-soft bg-panel p-5"
+      >
+        <div class="-my-2 flex items-center justify-between gap-x-4">
+          <h3 id={`group-${step}`} class="min-w-0 text-body font-bold wrap-break-word text-ink">
+            {name}
+          </h3>
+          {edit && (
+            <a
+              href={stepAddress(season.slug, step, url)}
+              aria-label={t('applicationPage.editStep', { step: name })}
+              class="inline-flex min-h-target min-w-target items-center justify-end text-small font-semibold text-ink underline"
+            >
+              {t('applicationPage.edit')}
+            </a>
+          )}
+        </div>
+        {(rows.length > 0 || sealed !== undefined) && (
+          <dl class="flex flex-col gap-4">
+            {rows.map((row) => (
+              <div class="flex flex-col gap-1">
+                <dt class="text-small font-semibold text-pretty text-ink-2">{row.label}</dt>
+                {row.text === undefined ? (
+                  <dd class="text-body text-ink-2">{t('forms.notAnswered')}</dd>
+                ) : (
+                  <dd class="text-body wrap-anywhere text-ink">
+                    {row.text.split('\n').map((line, index) => (
+                      <>
+                        {index > 0 && <br />}
+                        {line}
+                      </>
+                    ))}
+                  </dd>
+                )}
+              </div>
+            ))}
+            {sealed !== undefined && (
+              <div class="flex flex-col gap-1">
+                <dt class="text-small font-semibold text-pretty text-ink-2">{sealed.label}</dt>
+                <dd class:list={['text-body', given === undefined ? 'text-ink-2' : 'text-ink']}>
+                  {given ?? t('forms.notAnswered')}
+                </dd>
+              </div>
+            )}
+          </dl>
+        )}
+        {step === 'season' && (
+          <AnswerList definition={definition} answers={seasonAnswers(own)} locale={locale} />
+        )}
+      </section>
+    );
+  })}
+</div>

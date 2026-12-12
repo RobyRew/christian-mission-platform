@@ -3,7 +3,7 @@
  * `TABLE_CLASSES` names the ten tables of the slice with their classes; row security is enabled and forced
  * on each; the four of class C3 carry `key_id` and `sealed`, neither nullable, and the six of class C2
  * carry no sealed column; `web_ro` and `worker_rw` hold no right on any of the ten, on the table or on a
- * column.
+ * column, but the three columns of `application` the daily digest counts by (0029_notices.sql).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
@@ -126,9 +126,9 @@ describe('test 24: the tables of the slice and their classes', () => {
   });
 });
 
-describe('test 24: web_ro and worker_rw hold no right on the ten', () => {
+describe('test 24: what web_ro and worker_rw hold on the ten', () => {
   test.each(['web_ro', 'worker_rw'] as const)(
-    '%s holds no right on a table or a column of the ten',
+    '%s holds no right on a table of the ten, nor on a column but those the digest counts by',
     async (role) => {
       const rights = await adminRows<{ name: string; table_right: boolean; column_right: boolean }>(
         `select t as name,
@@ -141,9 +141,31 @@ describe('test 24: web_ro and worker_rw hold no right on the ten', () => {
       );
 
       expect(rights).toHaveLength(TEN.length);
-      expect(rights.filter((row) => row.table_right || row.column_right)).toEqual([]);
+      const held = rights.filter((row) => row.table_right || row.column_right);
+      expect(held).toEqual(
+        role === 'worker_rw'
+          ? [{ name: 'application', table_right: false, column_right: true }]
+          : [],
+      );
     },
   );
+
+  test('worker_rw may read of an application its season, its status and when it was sent, and write nothing', async () => {
+    const rights = await adminRows<{ column: string; reads: boolean; writes: boolean }>(
+      `select a.attname::text as "column",
+              has_column_privilege('worker_rw', a.attrelid, a.attnum, 'SELECT') as reads,
+              has_column_privilege('worker_rw', a.attrelid, a.attnum, 'INSERT, UPDATE, REFERENCES') as writes
+         from pg_attribute a
+        where a.attrelid = 'public.application'::regclass and a.attnum > 0 and not a.attisdropped
+        order by a.attname`,
+    );
+    expect(rights.filter((row) => row.reads).map((row) => row.column)).toEqual([
+      'season_id',
+      'status',
+      'submitted_at',
+    ]);
+    expect(rights.some((row) => row.writes)).toBe(false);
+  });
 
   test('the question is able to answer yes: app_rw reads the application, worker_rw reads the outbox', async () => {
     const rights = await adminRows<{

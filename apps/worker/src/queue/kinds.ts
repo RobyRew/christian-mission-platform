@@ -14,8 +14,11 @@ import {
   type Schedule,
   SEASON_ADVANCE_JOB,
 } from '@platform/db/queue';
+import type { TemplateSettings } from '@platform/email/settings';
 
 import { mediaHandler } from '../media.ts';
+import { alertsHandler, CONTACT_ALERTS_SCHEDULE } from '../notices/alerts.ts';
+import { APPLICATION_DIGEST_SCHEDULE, digestHandler } from '../notices/digest.ts';
 import { seasonAdvanceHandler } from './season-advance.ts';
 
 export interface JobHandler<P> {
@@ -35,25 +38,35 @@ export interface JobHandler<P> {
  * The handlers of this worker. Image processing needs the private file store, so without its directory
  * the `media-processing` kind has no handler, and its jobs are neither queued by a schedule nor claimed.
  * The `season-advance` handler needs the database alone, and this is called only when the worker runs the
- * queue, which it does only with a database, so it is always given.
+ * queue, which it does only with a database, so it is always given. The two staff notices
+ * (docs/slices/P1-14.md, decision 24) need the settings their messages are written from, and have no handler
+ * without them.
  */
 export function handlersFor(options: {
   privateDir: string | undefined;
+  notices?: TemplateSettings | undefined;
 }): readonly JobHandler<unknown>[] {
   const handlers: JobHandler<unknown>[] = [];
   if (options.privateDir !== undefined) handlers.push(mediaHandler(options.privateDir));
   handlers.push(seasonAdvanceHandler());
+  if (options.notices !== undefined) {
+    handlers.push(digestHandler(options.notices), alertsHandler(options.notices));
+  }
   return handlers;
 }
 
 /**
  * Every schedule this build knows. Each falls at the instants `offset + k × everySeconds` since the Unix
  * epoch, in UTC (decision 7). The `media-processing` schedule falls every 30 seconds, the interval of the
- * timer it replaces; `season-advance` every 300 seconds (docs/slices/P1-01.md, decision 8).
+ * timer it replaces; `season-advance` every 300 seconds (docs/slices/P1-01.md, decision 8);
+ * `application-digest` once a day at its hour, and `contact-alerts` every 60 seconds (docs/slices/P1-14.md,
+ * decisions 17 and 20).
  */
 export const SCHEDULES: readonly Schedule<unknown>[] = [
   defineSchedule({ name: 'media-processing', kind: MEDIA_PROCESSING_JOB, everySeconds: 30 }),
   defineSchedule({ name: 'season-advance', kind: SEASON_ADVANCE_JOB, everySeconds: 300 }),
+  APPLICATION_DIGEST_SCHEDULE,
+  CONTACT_ALERTS_SCHEDULE,
 ];
 
 /** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */

@@ -1,0 +1,67 @@
+---
+/**
+ * The line of a refused action of the builder, drawn above the questions (docs/slices/P1-11.md, part 2,
+ * rulings 35 and 36): one sentence for each kind, and for `invalid` the list of the faults, each naming its
+ * question and its field in words and leading to the field's control. A fault that no form of the page
+ * draws is the form's as a whole. The status is set by the page.
+ */
+import type { Question, QuestionType } from '@platform/forms/definition';
+import { type Locale, translator } from '@platform/i18n';
+
+import { faultText } from '../staff/words.ts';
+
+import { controlId } from './form.ts';
+import { ADD_ID } from './paths.ts';
+import { inFormOrder, type Refusal } from './refusal.ts';
+import { fieldWords, questionHeading } from './words.ts';
+
+interface Props {
+  refusal: Refusal | undefined;
+  /** The questions of the draft as drawn, to name a question at fault by its heading. */
+  questions: readonly Question[];
+  locale: Locale;
+  /** The type of the question being added, when the page draws that form. */
+  adding: QuestionType | undefined;
+}
+
+const { refusal, questions, locale, adding } = Astro.props;
+const t = translator(locale);
+
+const sentence =
+  refusal === undefined || refusal.kind === 'failed'
+    ? undefined
+    : t(`questions.refused.${refusal.kind}`);
+
+const lines = (refusal?.kind === 'invalid' ? inFormOrder(refusal.faults) : []).map((fault) => {
+  const what = faultText(t, 'questions', fault.code);
+  const place = questions.findIndex((question) => question.key === fault.question);
+  const type = fault.question === ADD_ID ? adding : questions[place]?.type;
+  const named =
+    fault.question === ADD_ID
+      ? t('questions.add.title')
+      : type === undefined
+        ? undefined
+        : questionHeading(t, type, place + 1);
+  const words = fieldWords(t, fault.field, type);
+  if (named === undefined || words === '') {
+    return {
+      text: `${named ?? t('questions.refused.whole')}: ${what}`,
+      id: named === undefined ? undefined : fault.question,
+    };
+  }
+  return { text: `${named} · ${words}: ${what}`, id: controlId(fault.question, fault.field) };
+});
+---
+
+{sentence !== undefined && (
+  <div class="se-alert" role="alert">
+    <p>{sentence}</p>
+    {lines.length > 0 && (
+      <ul>
+        {lines.map((line) => (
+          <li>{line.id === undefined ? line.text : <a href={`#${line.id}`}>{line.text}</a>}</li>
+        ))}
+      </ul>
+    )}
+  </div>
+)}

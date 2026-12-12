@@ -1,0 +1,25 @@
+---
+/**
+ * The message under a field at fault (docs/slices/P1-12.md, decision 14), with the id the field's
+ * `aria-describedby` names. Nothing is drawn while the field has none.
+ */
+import type { FieldError } from '@platform/apply/core';
+import type { Translate } from '@platform/i18n';
+
+import { FAULT } from './classes.ts';
+import { faultText, fieldIds } from './words.ts';
+
+interface Props {
+  name: string;
+  error: FieldError | undefined;
+  t: Translate;
+}
+
+const { name, error, t } = Astro.props;
+---
+
+{error !== undefined && (
+  <p id={fieldIds(name).error} class={FAULT}>
+    {faultText(error, t)}
+  </p>
+)}

@@ -22,6 +22,11 @@ export interface FrameOptions {
    * address cannot be opened again leaves it out. True unless given.
    */
   languages?: boolean;
+  /**
+   * The address of the page, whose parameters the language switch keeps, so that a reader stays on their step
+   * or their filtered list (docs/slices/P1-12.md, ruling 60). Without one the switch names the language alone.
+   */
+  url?: URL | undefined;
   /** The year of the footer's line; the current year unless given. */
   year?: number;
 }
@@ -61,6 +66,38 @@ export function webAddress(webOrigin: string, path: string, locale: Locale): str
   return url.href;
 }
 
+/**
+ * The parameters that say what was just done on a page, which the language switch leaves out: the line has
+ * been read, and what it speaks of is not done again by changing the language.
+ */
+const JUST_DONE: ReadonlySet<string> = new Set([
+  'asked',
+  'asset',
+  'changed',
+  'done',
+  'error',
+  // The version a refused post of a file carried (components/apply-file/notice.ts).
+  'expected',
+  'file',
+  // The assignment a role screen comes back from (components/roles/page.ts); no page reads it.
+  'id',
+  'left',
+  'question',
+  'saved',
+  'sent',
+  'withdrawn',
+]);
+
+/** The address of the page `url` names, in `locale`, relative to it: its parameters but the ones above. */
+function languageAddress(url: URL | undefined, locale: Locale): string {
+  const query = new URLSearchParams();
+  for (const [name, value] of url?.searchParams ?? []) {
+    if (name !== LANGUAGE_PARAMETER && !JUST_DONE.has(name)) query.append(name, value);
+  }
+  query.set(LANGUAGE_PARAMETER, locale);
+  return `?${query.toString()}`;
+}
+
 /** What the frame shows for a page in `options.locale`. */
 export function frameOf(options: FrameOptions): Frame {
   const { locale, webOrigin, organisation: name } = options;
@@ -82,7 +119,7 @@ export function frameOf(options: FrameOptions): Frame {
             links: LOCALES.map((other) => ({
               locale: other,
               name: LOCALE_NAMES[other],
-              href: `?${LANGUAGE_PARAMETER}=${other}`,
+              href: languageAddress(options.url, other),
               current: other === locale,
             })),
           },

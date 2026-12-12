@@ -1,0 +1,49 @@
+---
+/**
+ * The key dates (docs/slices/P1-S2.md; PUB-06, the list only): the page key `calendar` drawn from its
+ * blocks, then the key dates of every public season, the featured one first.
+ *
+ * Without a public season the list's place holds one sentence; without a published revision too, the page
+ * answers 200 with its name and one sentence, and asks not to be indexed (decision 9). A failed reading
+ * answers with the error page and status 500. No script of its own: every date is written by the server.
+ */
+import { translator } from '@platform/i18n';
+
+import { calendarReadersFor, loadCalendarPage } from '../calendar.ts';
+import ContentPage from '../components/ContentPage.astro';
+import ErrorMessage from '../components/ErrorMessage.astro';
+import KeyDates from '../components/KeyDates.astro';
+import Site from '../layouts/Site.astro';
+
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const page = await loadCalendarPage({
+  locale,
+  origin: settings.origin,
+  organisation: settings.organisation,
+  readers: calendarReadersFor(Astro.locals),
+});
+if (page.state === 'failed') {
+  Astro.response.status = 500;
+  Astro.response.statusText = 'Internal Server Error';
+}
+const seasons = page.state === 'published' ? page.seasons : [];
+---
+
+{page.state === 'failed' ? (
+  <Site title={t('error.server.title')} error>
+    <ErrorMessage kind="server" />
+  </Site>
+) : (
+  <ContentPage result={page.result} name="nav.calendar">
+    {/* The frame draws this slot on a published page only. */}
+    <Fragment slot="after">
+      <KeyDates seasons={seasons} />
+      {seasons.length === 0 && (
+        <section class="frame pt-section">
+          <p class="max-w-measure text-body text-ink-2">{t('calendar.none')}</p>
+        </section>
+      )}
+    </Fragment>
+  </ContentPage>
+)}

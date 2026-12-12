@@ -1,0 +1,97 @@
+---
+/**
+ * `/applications` (docs/slices/P1-12.md, part 3, ruling 50), behind the session guard: the person's own
+ * applications across seasons, newest first, each with its season, its status in words and its link. An
+ * account without one, or without a person, gets the empty state, which leads to `/apply`.
+ *
+ * The list is read in the person's own context, taken from the session, and the reading is recorded
+ * (`listOwnApplications`). The sentence for an address that is not verified and the 503 are those of
+ * `/apply` (rulings 40, 43 and 53).
+ */
+import { listOwnApplications, type OwnSummary, seasonText } from '@platform/apply/application';
+import { createLogger } from '@platform/core/log';
+import Button from '@platform/ui/components/Button.astro';
+
+import { applicantRequest, applyServices, asOwn } from '../applicant.ts';
+import { failureStatus } from '../components/application/failure.ts';
+import Message from '../components/application/Message.astro';
+import { APPLY_PATH, seasonPath } from '../components/application/paths.ts';
+import { STATUS } from '../components/application/words.ts';
+import { withQuery } from '../components/staff/paths.ts';
+import { failureFields } from '../database.ts';
+import App from '../layouts/App.astro';
+import '../styles/site.css';
+
+export const prerender = false;
+
+const { session, person, email, locale, t } = await applicantRequest(Astro);
+const { settings, requestId } = Astro.locals;
+
+type Found =
+  | { kind: 'unverified' }
+  | { kind: 'unavailable'; status: 500 | 503 }
+  | { kind: 'list'; applications: OwnSummary[] };
+
+async function find(): Promise<Found> {
+  if (applyServices(settings, session.sub) === undefined)
+    return { kind: 'unavailable', status: 503 };
+  if (email === undefined) return { kind: 'unverified' };
+  if (person === undefined) return { kind: 'list', applications: [] };
+  try {
+    const { pool } = Astro.locals.services();
+    const applications = await asOwn(pool, person, (client) => listOwnApplications(client, person));
+    return { kind: 'list', applications };
+  } catch (error) {
+    createLogger({ service: 'app' }).error('applications page failed', {
+      ...failureFields(error),
+      requestId,
+      route: '/applications',
+    });
+    return { kind: 'unavailable', status: failureStatus(error) };
+  }
+}
+
+const found = await find();
+if (found.kind === 'unavailable') Astro.response.status = found.status;
+
+const TITLES = {
+  unverified: 'applicationPage.unverified.title',
+  unavailable: 'guardian.unavailable.title',
+  list: 'applicationPage.own',
+} as const;
+const title = t(TITLES[found.kind]);
+---
+
+<App title={title} locale={locale} handle={session.handle}>
+  {found.kind === 'unverified' && (
+    <Message title={title} lines={[t('applicationPage.unverified.text')]} />
+  )}
+  {found.kind === 'unavailable' && (
+    <Message title={title} lines={[t('guardian.unavailable.text')]} />
+  )}
+  {found.kind === 'list' && found.applications.length === 0 && (
+    <Message title={title} lines={[t('applicationPage.own.empty')]}>
+      <Button href={withQuery(APPLY_PATH, Astro.url)}>{t('applicationPage.own.apply')}</Button>
+    </Message>
+  )}
+  {found.kind === 'list' && found.applications.length > 0 && (
+    <div class="flex max-w-measure flex-col gap-8">
+      <h1 class="m-0! text-title! wrap-break-word text-ink">{title}</h1>
+      <ul class="flex flex-col gap-4">
+        {found.applications.map((application) => (
+          <li>
+            <a
+              href={withQuery(seasonPath(application.seasonSlug), Astro.url)}
+              class="flex min-h-target flex-col gap-1 rounded-card border border-hair-soft bg-panel p-5 hover:bg-ground-2"
+            >
+              <span class="text-body font-bold wrap-break-word text-ink underline">
+                {seasonText(application.seasonName, locale)}
+              </span>
+              <span class="text-small text-ink-2">{t(STATUS[application.status])}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )}
+</App>

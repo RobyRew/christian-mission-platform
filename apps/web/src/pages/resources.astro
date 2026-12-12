@@ -26,6 +26,7 @@ import ErrorMessage from '../components/ErrorMessage.astro';
 import ResourceFilter from '../components/resources/ResourceFilter.astro';
 import ResourceList from '../components/resources/ResourceList.astro';
 import { ContentReadError, pageContent } from '../content.ts';
+import { visitFrom } from '../donate.ts';
 import { featuredFor } from '../home.ts';
 import Site from '../layouts/Site.astro';
 import { publicResources, ResourceReadError, resourcesHeading } from '../resources.ts';
@@ -89,6 +90,7 @@ const filter = readFilter(Astro.url.searchParams, resources, season?.slug ?? nul
 const actions = {
   apply: siteActions(season, settings).apply,
   donateButtonId: settings.donate?.paypalButtonId,
+  from: visitFrom(Astro.request, settings.origin),
 };
 
 /** The hero's sentence in the page's language, for the head; none when the first block gives none. */

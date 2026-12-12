@@ -13,7 +13,9 @@ import { describe, expect, test } from 'vitest';
 import { LOCALES, MESSAGES } from '@platform/i18n';
 
 import { APPLICANT_CONSENTS } from '../src/consents.ts';
-import { FIELDS, type FieldSpec, fieldSpec } from '../src/fields.ts';
+import { checkStep } from '../src/core.ts';
+import { FIELDS, fieldsOf, type FieldSpec, fieldSpec } from '../src/fields.ts';
+import { type StepKey } from '../src/steps.ts';
 
 /** A field's name without case or separators. */
 function norm(name: string): string {
@@ -293,6 +295,74 @@ describe('test 2: the words of each field', () => {
       const unnamed = keys.filter((key) => !named.has(key) && !lockedAddress.includes(key));
       expect(unnamed, locale).toEqual([]);
     }
+  });
+
+  test('ruling 79: the service in the church comes before the pastor, as the step draws them', () => {
+    expect(fieldsOf('church').map((entry) => entry.name)).toEqual([
+      'church',
+      'service',
+      'pastor.name',
+      'pastor.phoneCountry',
+      'pastor.phone',
+      'pastor.email',
+    ]);
+  });
+
+  test('ruling 78: a field sending does not ask for says so, or its group says how many are needed', () => {
+    // What each step answers "yes" and "other" to, so that the fields that wait for it are asked too.
+    const opened: Partial<Record<StepKey, Record<string, unknown>>> = {
+      about: { languages: ['other'] },
+      help: { helpDuring: ['other'], helpBefore: ['other'] },
+      dependents: { hasDependents: 'yes', 'dependents.0.name': 'Ana Example' },
+    };
+    const words = (key: string): string =>
+      (MESSAGES.en as Readonly<Record<string, string>>)[key] ?? '';
+    /** The fields one of which is enough, and where the page says so. */
+    const oneOf: Record<string, [key: string, says: RegExp]> = {
+      'medical.needs': ['apply.field.medical.hasNeeds.purpose', /at least one of the three/],
+      'medical.allergies': ['apply.field.medical.hasNeeds.purpose', /at least one of the three/],
+      'medical.diet': ['apply.field.medical.hasNeeds.purpose', /at least one of the three/],
+      'pastor.phone': ['apply.field.pastor.phone.purpose', /or both/],
+      'pastor.email': ['apply.field.pastor.email.purpose', /or both/],
+      'guardian.phone': ['apply.field.guardian.phone.purpose', /or both/],
+      'guardian.email': ['apply.field.guardian.email.purpose', /or both/],
+    };
+    const optional: string[] = [];
+    for (const step of STEPS_WITH_FIELDS as StepKey[]) {
+      const checked = checkStep(step, opened[step] ?? {}, 'submit', {
+        startsOn: '2027-07-10',
+        given: { pastor: false, guardian: false },
+      });
+      const asked = checked.ok ? [] : checked.errors.map((fault) => fieldSpec(fault.field)?.name);
+      for (const entry of fieldsOf(step)) {
+        // A country goes with its number, and a list posts a value; a child's name is typed above.
+        if (entry.input === 'select' || entry.name === 'dependent.name') continue;
+        if (entry.name === 'hasDependents' || opened[step]?.[entry.name] !== undefined) continue;
+        const one = oneOf[entry.name];
+        if (one !== undefined) {
+          expect(words(one[0]), entry.name).toMatch(one[1]);
+        } else if (!asked.includes(entry.name)) {
+          optional.push(entry.name);
+          expect(words(entry.purposeKey), entry.name).toMatch(/^Optional/);
+        }
+      }
+    }
+    expect(optional).toEqual([
+      'postalAddress',
+      'serveWith',
+      'preferredLocation',
+      'consents.newsletter',
+    ]);
+  });
+
+  test('ruling 78: the country is asked before the number, an age says its range, a first trip is written', () => {
+    const en = MESSAGES.en;
+    for (const entry of FIELDS.filter((each) => each.name.endsWith('honeCountry'))) {
+      expect(en[entry.purposeKey], entry.name).toContain('before you type the number');
+    }
+    expect(en['apply.field.dependent.age.purpose']).toContain('from 0 to 17');
+    expect(en['apply.field.earlierTrips.purpose']).toContain('your first trip');
+    expect(en['apply.field.experienceChildren.purpose']).toContain('no experience yet');
   });
 
   test('the three languages are en, ro and es', () => {

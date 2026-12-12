@@ -17,12 +17,17 @@
  * After the review of part 1: ruling 17, an edit after sending names only the core keys whose value
  * changed (compared whatever the order of the stored keys), a sensitive answer only when the post holds one
  * and a sealed group posted by its kind, and the same answers saved again write no event and no entry;
- * ruling 22, refused saves are counted for the limit of decision 15.
+ * ruling 22, refused saves are counted for the limit of decision 15, and a save over it is refused with the
+ * seconds until the counter's window ends.
+ *
+ * After the build of part 3: ruling 56, the answer of a file question is not the step's to give; ruling 59,
+ * the consents name the texts in the language they were drawn in, and that language.
  *
  * The inputs of the steps are read as `support.ts` reads decision 8: the groups of a third person and the
  * medical answers as objects under their group's name, the season's answers under the questions' keys. The
  * pastor and the guardian are given by an email, so that no phone's form is assumed.
  */
+import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,13 +37,19 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { JsonValue } from '../../db/src/c3/core.ts';
 import { openSealed } from '../../db/src/c3/sealing.ts';
 import {
+  fileQuestion,
   longText,
   optionKey,
   shortText,
   singleChoice,
   questionKey,
 } from '../../forms/test/support/store.ts';
-import { type OwnApplication, readOwnApplication } from '../src/application.ts';
+import {
+  messageRef,
+  type OwnApplication,
+  readOwnApplication,
+  saveStep,
+} from '../src/application.ts';
 import type { StepKey } from '../src/steps.ts';
 import {
   CHECK_VIOLATION,
@@ -70,15 +81,19 @@ import {
   markSubmitted,
   openSeason,
   plainValuesInDatabase,
+  publishPage,
   saveCounter,
   saveWith,
   seasonInput,
   seedPerson,
   seedSeason,
+  setSaveCounter,
   startDraft,
   tableHolds,
   versionOf,
   yearsBefore,
+  sendSettings,
+  withAppPool,
 } from './support.ts';
 
 let world: World;
@@ -99,8 +114,9 @@ function save(
   application: { id: string; version: number },
   step: StepKey,
   input: unknown,
+  shown?: 'en' | 'ro' | 'es',
 ): Promise<{ application: OwnApplication; moved: boolean }> {
-  return saveWith(world, person, application, step, input);
+  return saveWith(world, person, application, step, input, shown);
 }
 
 /** Saves the steps in turn, each with the version the one before left; gives the application at the end. */
@@ -796,6 +812,294 @@ describe('ruling 22: every save attempt is counted, the refused ones included', 
     },
     LONG_TIMEOUT,
   );
+
+  test(
+    "the save over the limit is refused as limit with the seconds left of the counter's window, and writes nothing",
+    async () => {
+      const season = await openSeason(world);
+      const person = await seedPerson(world);
+      const adult = await yearsBefore(world, season.startsOn, 30);
+      const draft = await startDraft(world, person, season.id, aboutInput(adult));
+      /** The seconds left of the hour, which is the counter's window, by the database's clock. */
+      const left = async (): Promise<number> =>
+        (
+          await adminRow<{ left: number }>(
+            world,
+            `select ceil(3600 - extract(epoch from now())::numeric % 3600)::integer as left`,
+          )
+        ).left;
+
+      // The window is an hour of the clock: one that ends during the test would count from one again.
+      const ending = await left();
+      if (ending <= 20) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, (ending + 1) * 1000);
+        });
+      }
+      const saved = await save(person, draft, 'contact', { city: 'Satul Exemplu' });
+      expect(saved.application.version).toBe(draft.version + 1);
+      await setSaveCounter(world, person, 300);
+      expect(await saveCounter(world, person)).toBe(300);
+
+      const before = await left();
+      const error = await applyErrorOf(
+        save(person, saved.application, 'contact', { city: 'Orasul Exemplu' }),
+      );
+      const after = await left();
+
+      expect(error.code).toBe('limit');
+      // Between the two readings of the clock, whatever is left of the hour.
+      expect(error.retryAfterSeconds).toBeLessThanOrEqual(before);
+      expect(error.retryAfterSeconds).toBeGreaterThanOrEqual(after);
+      expect(await versionOf(world, draft.id)).toBe(saved.application.version);
+      expect(error.message).toBe('Application limit');
+
+      // The control: a refusal that is not the limit's carries no seconds.
+      const other = await seedPerson(world);
+      const stale = await applyErrorOf(save(other, saved.application, 'contact', {}));
+      expect([stale.code, stale.retryAfterSeconds]).toEqual(['not-found', undefined]);
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// After the build of part 3, ruling 59: the consents name the texts in the language they were drawn in
+// ---------------------------------------------------------------------------------------------------------
+
+describe('ruling 59: the language of the texts a consent is given to', () => {
+  const ANSWERS = { consents: { privacy: true, conduct: true, photo: true, newsletter: false } };
+
+  interface Kept {
+    locale: string;
+    refs: Record<string, string>;
+  }
+
+  async function consentsOf(application: string): Promise<Kept> {
+    const { consents } = await adminRow<{ consents: Kept }>(
+      world,
+      `select core -> 'consents' as consents from application where id = $1`,
+      [application],
+    );
+    return consents;
+  }
+
+  let privacy: string;
+  let rules: string;
+
+  beforeAll(async () => {
+    privacy = await publishPage(world, 'privacy');
+    rules = await publishPage(world, 'rules');
+  }, LONG_TIMEOUT);
+
+  test(
+    'ruling 67: a save told the texts the page showed is refused when another stands, and stores nothing',
+    async () => {
+      const season = await openSeason(world);
+      const person = await seedPerson(world, { locale: 'en' });
+      const draft = await startDraft(
+        world,
+        person,
+        season.id,
+        aboutInput(await yearsBefore(world, season.startsOn, 30)),
+      );
+      const shown = {
+        privacy: `page:privacy@${privacy}`,
+        conduct: `page:rules@${rules}`,
+        photo: messageRef('photo', 'en'),
+        newsletter: messageRef('newsletter', 'en'),
+      };
+      const saveUnder = (texts: Partial<typeof shown>): Promise<unknown> =>
+        withAppPool(world, (pool) =>
+          saveStep(pool, world.ring, {
+            person,
+            application: draft.id,
+            version: draft.version,
+            step: 'consents',
+            input: ANSWERS,
+            shown: 'en',
+            texts,
+            secret: world.secret,
+            settings: sendSettings(),
+          }),
+        );
+      const without: Partial<typeof shown> = { ...shown };
+      delete without.conduct;
+      for (const texts of [
+        { ...shown, privacy: `page:privacy@${rules}` },
+        { ...shown, photo: messageRef('photo', 'ro') },
+        without,
+        {},
+      ]) {
+        expect((await applyErrorOf(saveUnder(texts))).code).toBe('texts-changed');
+      }
+      expect(await versionOf(world, draft.id)).toBe(draft.version);
+      await saveUnder(shown);
+      expect((await consentsOf(draft.id)).refs).toEqual(shown);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    "a save told another language than the person's names the texts and the locale of that one; told none, the person's own",
+    async () => {
+      const season = await openSeason(world);
+      const person = await seedPerson(world, { locale: 'en' });
+      const draft = await startDraft(
+        world,
+        person,
+        season.id,
+        aboutInput(await yearsBefore(world, season.startsOn, 30)),
+      );
+      const inRomanian = {
+        locale: 'ro',
+        refs: {
+          privacy: `page:privacy@${privacy}`,
+          conduct: `page:rules@${rules}`,
+          photo: messageRef('photo', 'ro'),
+          newsletter: messageRef('newsletter', 'ro'),
+        },
+      };
+      // The control: the words of the two languages differ, and so do their references.
+      expect(inRomanian.refs.photo).not.toBe(messageRef('photo', 'en'));
+      expect(inRomanian.refs.newsletter).not.toBe(messageRef('newsletter', 'en'));
+
+      const shown = await save(person, draft, 'consents', ANSWERS, 'ro');
+      expect(await consentsOf(draft.id)).toEqual({ ...ANSWERS.consents, ...inRomanian });
+
+      await save(person, shown.application, 'consents', ANSWERS);
+      expect(await consentsOf(draft.id)).toEqual({
+        ...ANSWERS.consents,
+        locale: 'en',
+        refs: {
+          ...inRomanian.refs,
+          photo: messageRef('photo', 'en'),
+          newsletter: messageRef('newsletter', 'en'),
+        },
+      });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'after sending, the row of a changed answer names the text and the language it was drawn in',
+    async () => {
+      const season = await openSeason(world);
+      const person = await seedPerson(world, { locale: 'en' });
+      const birthDate = await yearsBefore(world, season.startsOn, 30);
+      const { id } = await fillApplication(world, person, season.id, { birthDate });
+      await markSubmitted(world, id);
+      const held = await adminRow<{ photo: boolean }>(
+        world,
+        `select (core -> 'consents' ->> 'photo')::boolean as photo from application where id = $1`,
+        [id],
+      );
+
+      const changed = { consents: { ...ANSWERS.consents, photo: !held.photo, newsletter: false } };
+      await save(person, { id, version: await versionOf(world, id) }, 'consents', changed, 'es');
+
+      const rows = await adminRows(
+        world,
+        `select locale, text_ref, given from consent where application_id = $1 and kind = 'photo'`,
+        [id],
+      );
+      expect(rows).toEqual([
+        { locale: 'es', text_ref: messageRef('photo', 'es'), given: !held.photo },
+      ]);
+    },
+    LONG_TIMEOUT,
+  );
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// After the build of part 3, ruling 56: the answer of a file question is written by the post of the file alone
+// ---------------------------------------------------------------------------------------------------------
+
+describe('ruling 56: a step never writes the answer of a file question', () => {
+  const Q_FILE = questionKey(8);
+  const Q_SENSITIVE_FILE = questionKey(9);
+  let person: string;
+  let draft: string;
+  let own: string;
+  let others: string;
+
+  /** A file of a person, as an upload leaves it. */
+  async function assetOf(uploader: string): Promise<string> {
+    const row = await adminRow<{ id: string }>(
+      world,
+      `insert into media_asset (kind, content_type, hash, byte_size, state, uploaded_by)
+       values ('pdf', 'application/pdf', repeat('0', 64), 10, 'ready', $1) returning id::text as id`,
+      [uploader],
+    );
+    return row.id;
+  }
+
+  function saveSeason(answers: Record<string, unknown>): ReturnType<typeof save> {
+    return versionOf(world, draft).then((version) =>
+      save(person, { id: draft, version }, 'season', answers),
+    );
+  }
+
+  beforeAll(async () => {
+    const season = await seedSeason(world);
+    await insertDefinition(world, season.id, 1, [
+      shortText(1),
+      fileQuestion(8),
+      fileQuestion(9, { class: 'C3' }),
+    ]);
+    person = await seedPerson(world);
+    const adult = await yearsBefore(world, season.startsOn, 30);
+    draft = (await startDraft(world, person, season.id, aboutInput(adult))).id;
+    own = await assetOf(person);
+    others = await assetOf(await seedPerson(world));
+  }, LONG_TIMEOUT);
+
+  test('no file yet: an asset of the person, one of another person, one of nobody and a text are refused, and nothing is written', async () => {
+    const version = await versionOf(world, draft);
+    for (const asset of [own, others, randomUUID(), 'example.pdf', [own], { id: own }]) {
+      const error = await applyErrorOf(saveSeason({ [Q_SHORT]: 'Typed', [Q_FILE]: asset }));
+      expect([error.code, error.fields]).toEqual([
+        'invalid',
+        [{ field: Q_FILE, code: 'unknown_option' }],
+      ]);
+    }
+    expect(await extraOf(draft)).toEqual({});
+    expect(await versionOf(world, draft)).toBe(version);
+  });
+
+  test('a file that stands: another asset is refused; the same one, an empty value and none keep it', async () => {
+    await asAdmin(world, (client) =>
+      client.query(
+        `update application set extra = jsonb_build_object($2::text, $3::text), version = version + 1
+          where id = $1`,
+        [draft, Q_FILE, own],
+      ),
+    );
+
+    const error = await applyErrorOf(saveSeason({ [Q_FILE]: others }));
+    expect([error.code, error.fields]).toEqual([
+      'invalid',
+      [{ field: Q_FILE, code: 'unknown_option' }],
+    ]);
+    expect(await extraOf(draft)).toEqual({ [Q_FILE]: own });
+
+    for (const answers of [{ [Q_FILE]: own }, { [Q_FILE]: '' }, { [Q_FILE]: null }, {}]) {
+      await saveSeason({ [Q_SHORT]: 'Typed', ...answers });
+      expect(await extraOf(draft)).toEqual({ [Q_SHORT]: 'Typed', [Q_FILE]: own });
+    }
+  });
+
+  test("a file question marked sensitive takes no asset, the person's own included, and holds no row", async () => {
+    for (const asset of [own, others]) {
+      const error = await applyErrorOf(saveSeason({ [Q_SENSITIVE_FILE]: asset }));
+      expect([error.code, error.fields]).toEqual([
+        'invalid',
+        [{ field: Q_SENSITIVE_FILE, code: 'unknown_option' }],
+      ]);
+    }
+    expect(await sensitiveKeys(draft)).toEqual([]);
+    expect((await extraOf(draft))[Q_SENSITIVE_FILE]).toBeUndefined();
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------

@@ -17,7 +17,7 @@ import { bootstrap, reset, seedLocal, withDatabase } from './local.ts';
 
 const LONG_TIMEOUT = 60_000;
 // The pages of P1-07 (decision 16) and P1-09 (decision 20, the page contact), the archived season and the
-// resources of P1-08 ("The seed"), the route director of P1-09 (decision 20), and the application questions,
+// resources of P1-08 ("The seed") with the support letter of P1-07 (part 3), the route director of P1-09 (decision 20), and the application questions,
 // the two applications with their Applicant roles, consents, history and message of P1-12 (decision 31) join
 // the seed's rows.
 const COUNTS = {
@@ -33,9 +33,9 @@ const COUNTS = {
   season_cost: 3,
   season_state_text: 2,
   season_region_contact: 1,
-  resource: 5,
-  resource_season: 4,
-  resource_item: 6,
+  resource: 6,
+  resource_season: 5,
+  resource_item: 8,
   contact_route: 1,
   redirect: 5,
   contact_message: 4,

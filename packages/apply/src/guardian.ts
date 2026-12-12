@@ -177,7 +177,7 @@ export async function requestGuardianConsent(
     );
     const [view] = views as { given_name: string; season_name: unknown }[];
     if (view === undefined) throw new ApplyError('not-found');
-    await sendTemplate(
+    const message = await sendTemplate(
       client,
       {
         key: 'guardian.consent_request',
@@ -193,6 +193,12 @@ export async function requestGuardianConsent(
       },
       a.settings,
     );
+    // The request names its message, so that the applicant's page can say what became of it.
+    const { rows } = await client.query(`select guardian_request_mailed($1, $2) as named`, [
+      Buffer.from(hash),
+      message,
+    ]);
+    if ((rows as { named: boolean }[])[0]?.named !== true) throw new ApplyError('not-found');
   } catch {
     await client.query('rollback to savepoint guardian_request_email');
     return 'not-sent';

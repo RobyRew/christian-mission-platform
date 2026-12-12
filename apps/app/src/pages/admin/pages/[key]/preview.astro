@@ -23,8 +23,6 @@ import { isPageKey } from '@platform/content/store';
 import { isLocale, type Locale, LOCALES, translator } from '@platform/i18n';
 
 import {
-  backPath,
-  editorLanguageOf,
   historyPath,
   pagePath,
   PAGES_PATH,
@@ -38,6 +36,7 @@ import {
 import { type Refusal, refusalOf } from '../../../../components/page-editor/refusal.ts';
 import { leftOutName, pageName } from '../../../../components/page-editor/words.ts';
 import Failed from '../../../../components/staff/Failed.astro';
+import { backPath, editorLanguageOf } from '../../../../components/staff/paths.ts';
 import { languageLabel, utcText } from '../../../../components/staff/words.ts';
 import App from '../../../../layouts/App.astro';
 import { asStaff, staffRequest } from '../../../../staff.ts';

@@ -540,15 +540,38 @@ describe('test 1: dates, phones, emails and numbers', () => {
   });
 
   test('a phone with a letter, or too few or too many digits, is not_a_phone', () => {
-    for (const phone of [
-      '0722 123 456',
-      '+40722l23456',
-      '+4072212',
-      '+4072212345678901',
-      '+0722123456',
-    ]) {
+    for (const phone of ['+40722l23456', '+4072212', '+4072212345678901', '+0722123456']) {
       const input = withValue(complete('contact'), 'phone', phone);
       expectOnly(refused(check('contact', input)), 'phone', 'not_a_phone');
+    }
+  });
+
+  test('ruling 78: a national number without a country is the fault of the country, in each group', () => {
+    const typed = [
+      ['contact', ''],
+      ['church', 'pastor.'],
+      ['health', 'emergency.'],
+      ['guardian', 'guardian.'],
+    ] as const;
+    for (const [step, prefix] of typed) {
+      for (const mode of ['draft', 'submit'] as const) {
+        const without = (phone: string): Input =>
+          withValue(
+            withValue(complete(step), `${prefix}phoneCountry`, ''),
+            `${prefix}phone`,
+            phone,
+          );
+        expect(refused(check(step, without('0722 123 999'), mode)), `${step} ${mode}`).toEqual([
+          { field: `${prefix}phoneCountry`, code: 'required' },
+        ]);
+        // A number typed with its + names its own country.
+        accepted(check(step, without('+40 722 123 999'), mode));
+        // With a country chosen, a number that cannot be one is the number's own fault.
+        const chosen = withValue(without('12'), `${prefix}phoneCountry`, 'RO');
+        expect(refused(check(step, chosen, mode)), `${step} ${mode}`).toEqual([
+          { field: `${prefix}phone`, code: 'not_a_phone' },
+        ]);
+      }
     }
   });
 

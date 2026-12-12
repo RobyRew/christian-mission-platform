@@ -34,6 +34,7 @@ import { type RouteChoice, routeChoices } from '../../components/contact/form-vi
 import { ContentReadError, pageContent } from '../../content.ts';
 import { pageDescription, pageHeading } from '../../content-page.ts';
 import { failureFields, webDatabase } from '../../database.ts';
+import { visitFrom } from '../../donate.ts';
 import { freshState, handleContactPost } from '../../forms/post.ts';
 import { featuredFor } from '../../home.ts';
 import Site from '../../layouts/Site.astro';
@@ -106,6 +107,7 @@ const description = pageDescription(found.blocks, locale, values, t('contact.des
 const actions = {
   apply: siteActions(found.season, settings).apply,
   donateButtonId: settings.donate?.paypalButtonId,
+  from: visitFrom(Astro.request, settings.origin),
 };
 ---
 

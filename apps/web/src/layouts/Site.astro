@@ -15,6 +15,7 @@ import { translator } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
 
 import { failureFields, webDatabase } from '../database.ts';
+import { visitFrom } from '../donate.ts';
 import { type EventData, featuredFor } from '../home.ts';
 import { SeasonReadError } from '../season.ts';
 import { siteActions, type SiteActions } from '../site-actions.ts';
@@ -87,6 +88,8 @@ const actions: SiteActions =
 const shown = preview?.navigation ?? navigationOf(new Set(PAGE_PATHS));
 // The donate action is the settings' hosted button, or none.
 const donateButtonId = preview?.donateButtonId ?? settings.donate?.paypalButtonId;
+// Where the visitor came from, for the counter of the donate action.
+const from = visitFrom(Astro.request, settings.origin);
 const organisation = preview?.organisation ?? settings.organisation;
 ---
 
@@ -114,11 +117,17 @@ const organisation = preview?.organisation ?? settings.organisation;
       navigation={shown}
       apply={actions.apply}
       donateButtonId={donateButtonId}
+      from={from}
       organisation={organisation}
     />
     <main id="main" tabindex="-1" class="flex-1 outline-none">
       <slot />
     </main>
-    <SiteFooter navigation={shown} donateButtonId={donateButtonId} organisation={organisation} />
+    <SiteFooter
+      navigation={shown}
+      donateButtonId={donateButtonId}
+      from={from}
+      organisation={organisation}
+    />
   </body>
 </html>

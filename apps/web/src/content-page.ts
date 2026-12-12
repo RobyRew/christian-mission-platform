@@ -1,6 +1,7 @@
 /**
  * The six content pages of the public site (docs/slices/P1-07.md, decisions 3 to 6 and 15): About, Mission,
- * Rules & preparation, Get involved, Privacy and Terms. Each page file names its page key and its name; this
+ * Rules & preparation, Get involved, Privacy and Terms; and the blocks of the key dates (`calendar.ts`,
+ * docs/slices/P1-S2.md, decision 11). Each page file names its page key and its name; this
  * module reads the page and the featured season, and decides what the frame (`ContentPage.astro`) draws: the
  * published page, the page "being written" when it has no published revision, or the error page when a
  * reading failed.
@@ -55,6 +56,7 @@ const DESCRIPTIONS: Partial<Record<PageKey, MessageKey>> = {
   about: 'pages.about.description',
   mission: 'pages.mission.description',
   rules: 'pages.rules.description',
+  calendar: 'pages.calendar.description',
   'get-involved': 'pages.getInvolved.description',
   privacy: 'pages.privacy.description',
   terms: 'pages.terms.description',
@@ -82,9 +84,14 @@ export async function loadContentPage(options: {
   organisation: string;
   /** Mission only: the featured season counts as content (decision 5). */
   withSeason?: boolean;
+  /**
+   * The page draws content of its own beside its blocks, which counts as content (decision 5): the key
+   * dates of a public season (docs/slices/P1-S2.md, decision 11).
+   */
+  ownContent?: boolean;
   readers?: ContentPageReaders;
 }): Promise<ContentPageResult> {
-  const { key, locale, origin, organisation, withSeason = false } = options;
+  const { key, locale, origin, organisation, withSeason = false, ownContent = false } = options;
   const readers = options.readers ?? DEFAULT_READERS;
   const t = translator(locale);
   const name = t(options.name);
@@ -102,7 +109,7 @@ export async function loadContentPage(options: {
     throw failure;
   }
 
-  if (page === null && !(withSeason && season !== null)) {
+  if (page === null && !(withSeason && season !== null) && !ownContent) {
     return { state: 'empty', title, heading: name };
   }
 

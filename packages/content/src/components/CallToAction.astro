@@ -9,7 +9,7 @@
  * or label is blank, or a blank line. A text with a variable that has no value in `values` is missing
  * (docs/slices/P1-01.md, decision 13), so a line or a link label that does not resolve leaves the block out.
  */
-import { donateForm } from '@platform/core/donate';
+import { type DonateForm, donateForm } from '@platform/core/donate';
 import { translator, type Locale } from '@platform/i18n';
 import type { CallToActionBlock } from '../blocks.ts';
 import { safeHref } from '../links.ts';
@@ -22,19 +22,21 @@ interface Props {
   apply?: string | undefined;
   /** The id of the organisation's hosted donate button, when the site has a donate action. */
   donateButtonId?: string | undefined;
+  /** The host of the other site the visitor came from, counted with a click of the donate action. */
+  from?: string | undefined;
   /** The values of the page's variables (Blocks.astro). */
   values?: Values | undefined;
   /** The classes of the section: its column and its distance from the block before (Blocks.astro). */
   class?: string;
 }
 
-const { block, locale, apply, donateButtonId, values, class: classes } = Astro.props;
+const { block, locale, apply, donateButtonId, from, values, class: classes } = Astro.props;
 const t = translator(locale);
 const line = resolvedText(block.line, locale, values) ?? '';
 
 type Drawn =
   | { kind: 'link'; href: string; label: string; lang?: 'en' | undefined }
-  | { kind: 'donate'; buttonId: string; label: string };
+  | { kind: 'donate'; form: DonateForm; label: string };
 
 function drawnAction(): Drawn | undefined {
   const { action } = block;
@@ -46,7 +48,7 @@ function drawnAction(): Drawn | undefined {
     case 'donate':
       return donateButtonId === undefined || donateButtonId === ''
         ? undefined
-        : { kind: 'donate', buttonId: donateButtonId, label: t('shell.donate') };
+        : { kind: 'donate', form: donateForm(donateButtonId, from), label: t('shell.donate') };
     case 'link': {
       const label = resolvedText(action.label, locale, values) ?? '';
       const target = safeHref(action.href);
@@ -75,8 +77,8 @@ const secondary =
         {drawn.label}
       </a>
     ) : (
-      <form method="post" action={donateForm(drawn.buttonId).action} target="_top" class="contents">
-        {donateForm(drawn.buttonId).fields.map(({ name, value }) => (
+      <form method="post" action={drawn.form.action} target="_top" class="contents">
+        {drawn.form.fields.map(({ name, value }) => (
           <input type="hidden" name={name} value={value} />
         ))}
         <button type="submit" class={secondary}>

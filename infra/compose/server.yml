@@ -119,6 +119,7 @@ services:
       TURNSTILE_ORIGIN: ${TURNSTILE_ORIGIN:-}
       WEB_FORM_SECRET: ${WEB_FORM_SECRET:-}
       WEB_TRUSTED_PROXIES: ${WEB_TRUSTED_PROXIES:-}
+      WEB_COUNTRY_HEADER: ${WEB_COUNTRY_HEADER:-}
       WEB_ROBOTS: ${WEB_ROBOTS:-}
       WEB_PREVIEW: ${WEB_PREVIEW:-}
       DONATE_PAYPAL_BUTTON_ID: ${DONATE_PAYPAL_BUTTON_ID:-}
@@ -159,8 +160,11 @@ services:
       - traefik.http.routers.${DEPLOYMENT}-web.tls.certresolver=${TLS_RESOLVER:?}
       - traefik.http.routers.${DEPLOYMENT}-web.middlewares=${DEPLOYMENT}-robots
       - traefik.http.routers.${DEPLOYMENT}-web.service=${DEPLOYMENT}-web
-      # The public site takes POST on its form routes only (P-40).
-      - 'traefik.http.routers.${DEPLOYMENT}-web-forms.rule=Host(`${WEB_HOST}`) && Method(`POST`)'
+      # The public site takes POST on its form routes only (P-40). The donate action's path is left out, so
+      # its posts reach the main router, which has no limit: giving never waits, and the site bounds what it
+      # counts (docs/slices/P1-10.md, rulings 4 and 8). tools/compose/check.ts takes this rule and no other
+      # path in it.
+      - 'traefik.http.routers.${DEPLOYMENT}-web-forms.rule=Host(`${WEB_HOST}`) && Method(`POST`) && !Path(`/donate`)'
       - traefik.http.routers.${DEPLOYMENT}-web-forms.entrypoints=websecure
       - traefik.http.routers.${DEPLOYMENT}-web-forms.tls.certresolver=${TLS_RESOLVER}
       - traefik.http.routers.${DEPLOYMENT}-web-forms.middlewares=${DEPLOYMENT}-robots,${DEPLOYMENT}-limit-forms
@@ -211,6 +215,7 @@ services:
       C3_MASTER_KEY_ID: ${C3_MASTER_KEY_ID:-}
       APP_FORM_SECRET: ${APP_FORM_SECRET:-}
       RATE_COUNTER_SECRET: ${RATE_COUNTER_SECRET:-}
+      MAIL_ADDRESS_SECRET: ${MAIL_ADDRESS_SECRET:-}
     volumes:
       - files-private:/var/lib/platform/files/private
       - files-public:/var/lib/platform/files/public
@@ -262,12 +267,18 @@ services:
     image: ${WORKER_IMAGE:?}
     mem_limit: 256m
     pids_limit: 128
-    # MAIL_SMTP_HOST stays absent until P0-08b, so the mail lane is off and the outbox keeps its rows queued.
+    # MAIL_SMTP_HOST stays absent until P0-08b, so the mail lane is off, the outbox keeps its rows queued and
+    # the two staff notices do not run (docs/slices/P1-14.md, ruling 16).
     environment:
       DATABASE_WORKER_URL: ${DATABASE_WORKER_URL:?}
       # The mount point below, which the image creates owned by node (decision 9).
       FILES_PRIVATE_DIR: /var/lib/platform/files/private
       ORG_NAME: ${ORG_NAME:?}
+      # With ORG_NAME, what the staff notices are written from once MAIL_SMTP_HOST is set
+      # (docs/slices/P1-14.md, decision 24).
+      APP_ORIGIN: ${APP_ORIGIN:?}
+      WEB_ORIGIN: ${WEB_ORIGIN:?}
+      MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
       QUEUE_POLL_SECONDS: ${QUEUE_POLL_SECONDS:-}
       LOG_LEVEL: ${LOG_LEVEL:-}
       NODE_OPTIONS: --max-old-space-size=128

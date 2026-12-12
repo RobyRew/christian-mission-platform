@@ -261,6 +261,7 @@ interface FrameProps {
   locale: Locale;
   handle?: string;
   languages?: boolean;
+  keepQuery?: boolean;
 }
 
 /** `App.astro` alone at `path`, with `props` and an invented heading in its main region. */
@@ -417,6 +418,54 @@ describe('test 26: the frame of app', () => {
     ).toEqual(['ro']);
     expect(frameOf({ ...options, languages: true }).languages).toEqual(frameOf(options).languages);
     expect(frameOf({ ...options, languages: false }).languages).toBeUndefined();
+  });
+
+  test('ruling 60: the language switch keeps the parameters of the address but those of what was just done', () => {
+    const options = { locale: 'en', webOrigin: WEB_ORIGIN, organisation: ORG_NAME } as const;
+    const hrefs = (url?: string): string[] =>
+      (
+        frameOf({ ...options, ...(url === undefined ? {} : { url: new URL(url, APP_ORIGIN) }) })
+          .languages?.links ?? []
+      ).map((link) => link.href);
+    expect(hrefs()).toEqual(['?lang=en', '?lang=ro', '?lang=es']);
+    expect(hrefs('/apply/example?step=church&lang=ro')).toEqual([
+      '?step=church&lang=en',
+      '?step=church&lang=ro',
+      '?step=church&lang=es',
+    ]);
+    expect(
+      hrefs('/admin/inbox?status=new&status=open&assignee=%3Cb%3E&done=status&error=x&sent=1')[0],
+    ).toBe('?status=new&status=open&assignee=%3Cb%3E&lang=en');
+    // Each name of what was just done, alone beside the step that is kept.
+    for (const name of [
+      'asked',
+      'asset',
+      'changed',
+      'done',
+      'error',
+      'expected',
+      'file',
+      'id',
+      'left',
+      'question',
+      'saved',
+      'sent',
+      'withdrawn',
+    ]) {
+      expect(hrefs(`/apply/example?${name}=1&step=church`)[0], name).toBe('?step=church&lang=en');
+    }
+  });
+
+  test('ruling 60: the page of a failed sign-in keeps nothing of the address it was sent to', async () => {
+    const drawn = await drawFrame('/auth/failed?code=abc&state=def&lang=en', {
+      title: 'Example page',
+      locale: 'en',
+      keepQuery: false,
+    });
+    const [nav] = languageSwitches(drawn.body);
+    for (const link of elements(nav?.inner ?? '', 'a')) {
+      expect(link.attributes.get('href')).toMatch(/^\?lang=(en|ro|es)$/);
+    }
   });
 
   test('draws the organisation name as text, never as markup', async () => {

@@ -1,11 +1,12 @@
 /**
  * The settings the public site reads from its environment (docs/slices/P1-05.md, docs/slices/P1-04.md
- * decisions 16 and 17, docs/slices/P1-06.md decision 6, docs/slices/P1-15.md decision 16). A missing or
+ * decisions 16 and 17, docs/slices/P1-06.md decision 6, docs/slices/P1-10.md, docs/slices/P1-15.md
+ * decision 16). A missing or
  * malformed one is an error that names the setting and never its value.
  */
 import { parseTrustedProxies, type TrustedProxySet } from '@platform/core/http/client-address';
 import { isOrigin, isScriptAddress } from '@platform/core/origin';
-import { type Environment, readSettings, SettingsError } from '@platform/core/settings';
+import { type Environment, isSecret32, readSettings, SettingsError } from '@platform/core/settings';
 import { readPublicDir } from '@platform/media/settings';
 import { z } from 'zod';
 
@@ -107,12 +108,18 @@ const schema = z
       .refine(isOrigin)
       .transform((value) => new URL(value).origin)
       .optional(),
-    WEB_FORM_SECRET: z.string().refine(isFormSecret).optional(),
+    WEB_FORM_SECRET: z.string().refine(isSecret32).optional(),
     // Addresses and CIDR ranges (docs/slices/P0-07.md, decision 12); a range of prefix 0 is refused.
     WEB_TRUSTED_PROXIES: z
       .string()
       .refine((value) => parseTrustedProxies(value) !== null)
       .transform((value): TrustedProxySet => parseTrustedProxies(value) ?? new Set<string>())
+      .optional(),
+    // The request header a trusted proxy writes the visitor's country in, for the counter of the donate
+    // action (docs/slices/P1-10.md, part 2, 3).
+    WEB_COUNTRY_HEADER: z
+      .string()
+      .regex(/^[A-Za-z][A-Za-z0-9-]{0,63}$/)
       .optional(),
     // P1-15: the organisation's pages on two networks, shown as text links in the footer
     // (docs/slices/P1-15.md, decision 16).
@@ -167,6 +174,11 @@ export interface WebSettings {
    */
   trustedProxies: TrustedProxySet | undefined;
   /**
+   * The header in which a trusted proxy names the visitor's country (`WEB_COUNTRY_HEADER`); without it, or
+   * from any other sender, the country of a click is not known.
+   */
+  countryHeader: string | undefined;
+  /**
    * The organisation's pages on the networks the footer links to (docs/slices/P1-15.md, decision 16);
    * `undefined` when neither is set, and then the footer shows no such group.
    */
@@ -189,16 +201,6 @@ export interface WebForms {
   botCheckOrigin: string;
   /** `WEB_FORM_SECRET` as it is set: the key the form token is signed with. */
   formSecret: string;
-}
-
-/**
- * Whether a value is 32 bytes in base64, in its one canonical spelling with its padding, as
- * `openssl rand -base64 32` writes it.
- */
-function isFormSecret(value: string): boolean {
-  if (!/^[A-Za-z0-9+/]{43}=$/.test(value)) return false;
-  const bytes = Buffer.from(value, 'base64');
-  return bytes.length === 32 && bytes.toString('base64') === value;
 }
 
 /**
@@ -263,6 +265,7 @@ export function loadSettings(env: Environment): WebSettings {
           }
         : undefined,
     trustedProxies: settings.WEB_TRUSTED_PROXIES,
+    countryHeader: settings.WEB_COUNTRY_HEADER,
     social:
       settings.SOCIAL_INSTAGRAM_URL === undefined && settings.SOCIAL_FACEBOOK_URL === undefined
         ? undefined

@@ -209,6 +209,32 @@ describe('the session settings of app (P0-02c acceptance 27)', () => {
     },
   );
 
+  test('53 of P1-12: each secret of applying is 32 bytes in base64, and is refused by its name otherwise', () => {
+    const secrets = ['APP_FORM_SECRET', 'RATE_COUNTER_SECRET', 'MAIL_ADDRESS_SECRET'];
+    const whole = Buffer.alloc(32, 5).toString('base64');
+    const all = Object.fromEntries(secrets.map((name) => [name, whole]));
+    const bytes = new Uint8Array(32).fill(5);
+    expect(loadSettings(envWith(all)).applySecrets).toEqual({
+      form: bytes,
+      counter: bytes,
+      address: bytes,
+    });
+    for (const name of secrets) {
+      for (const value of [
+        Buffer.alloc(31, 5).toString('base64'),
+        'this is no base64, whatever its length is!!',
+      ]) {
+        const refusal = refusalOf(envWith({ ...all, [name]: value }));
+        expect(refusal.settings, `${name} ${value}`).toEqual([name]);
+        expect(textsOf(refusal)).not.toContain(value);
+      }
+      // One left out leaves applying out, and the service starts.
+      expect(loadSettings(envWith({ ...all, [name]: undefined })).applySecrets, name).toBe(
+        undefined,
+      );
+    }
+  });
+
   test('27: refuse a session secret of 31 characters and take one of 32', () => {
     expect(faults(envWith({ APP_SESSION_SECRET: 's'.repeat(31) }))).toEqual(['APP_SESSION_SECRET']);
     expect(loadSettings(envWith({ APP_SESSION_SECRET: 's'.repeat(32) })).sessionSecret).toBe(

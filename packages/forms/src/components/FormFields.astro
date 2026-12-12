@@ -29,6 +29,11 @@ interface Props {
   errors?: AnswerError[] | undefined;
   prefix?: string | undefined;
   mode?: 'draft' | 'submit' | undefined;
+  /**
+   * The key of the question that takes the focus when the page loads, without a script; `''` for the fault
+   * that belongs to no question. Absent, none does, and the script alone moves the focus.
+   */
+  focus?: string | undefined;
 }
 
 const {
@@ -38,6 +43,7 @@ const {
   errors = [],
   prefix = 'q.',
   mode = 'submit',
+  focus,
 } = Astro.props;
 
 /** The first error of each question; an error under no question's key (`''`) belongs to no field. */
@@ -58,7 +64,13 @@ const payload = payloadJson(clientPayload(definition, locale, mode));
   data-has-errors={errors.length > 0 ? '' : undefined}
 >
   {formError !== undefined && (
-    <p data-form-error role="alert" tabindex="-1" class="text-body text-danger">
+    <p
+      data-form-error
+      role="alert"
+      tabindex="-1"
+      autofocus={focus === '' ? true : undefined}
+      class="text-body text-danger"
+    >
       {formErrorMessage(formError, locale)}
     </p>
   )}
@@ -69,6 +81,7 @@ const payload = payloadJson(clientPayload(definition, locale, mode));
       name={`${prefix}${question.key}`}
       value={values[question.key]}
       error={errorOf.get(question.key)}
+      focus={focus === question.key}
     />
   ))}
 </div>

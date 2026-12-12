@@ -1,8 +1,9 @@
 /**
- * The inputs of the core fields, one entry per input (docs/slices/P1-12.md, decision 8): the step each is
- * on, its input type and input mode, its autocomplete token, the message keys of its label and of the line
- * under it that says why it is asked (04 §4.1), its limit in code points, and whether its value is drawn
- * back to the applicant. Pure: the pages draw from it and the tests read it.
+ * The inputs of the core fields, one entry per input (docs/slices/P1-12.md, decision 8), in the order each
+ * step draws them, which the summary of its faults and the focus follow (ruling 79): the step each is on, its
+ * input type and input mode, its autocomplete token, the message keys of its label and of the line under it
+ * that says why it is asked (04 §4.1), its limit in code points, and whether its value is drawn back to the
+ * applicant. Pure: the pages draw from it and the tests read it.
  *
  * A field of a third person (the pastor, the emergency contact, the guardian, a dependent) carries `off`:
  * the browser's own data would otherwise fill the applicant's name into the pastor's. The pastor's and the
@@ -83,11 +84,11 @@ export const FIELDS: readonly FieldSpec[] = Object.freeze([
   }),
   // church
   field('church', 'church', 'text', OFF, { maxLength: LIMITS.church }),
+  field('service', 'church', 'textarea', OFF, { maxLength: LIMITS.service }),
   field('pastor.name', 'church', 'text', OFF, { ...SEALED, maxLength: LIMITS.personName }),
   field('pastor.phoneCountry', 'church', 'select', OFF, SEALED),
   field('pastor.phone', 'church', 'tel', OFF, { ...SEALED, inputMode: 'tel' }),
   field('pastor.email', 'church', 'email', OFF, SEALED),
-  field('service', 'church', 'textarea', OFF, { maxLength: LIMITS.service }),
   // help
   field('experienceChildren', 'help', 'textarea', OFF, { maxLength: LIMITS.experienceChildren }),
   field('earlierTrips', 'help', 'textarea', OFF, { maxLength: LIMITS.earlierTrips }),

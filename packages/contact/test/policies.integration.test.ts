@@ -990,7 +990,7 @@ describe('test 17: the classes of the four tables', () => {
   );
 
   test(
-    'the policies of the C2 tables are those of "As built: the migration" 5, for migrator and app_rw only',
+    'the policies of the C2 tables are those of "As built: the migration" 5, for migrator and app_rw, and the one the alerts read by (0029)',
     async () => {
       const found = await admin<{ table: string; name: string; roles: string[] }>(
         `select tablename as "table", policyname as name, roles::text[] as roles from pg_policies
@@ -1001,6 +1001,7 @@ describe('test 17: the classes of the four tables', () => {
       expect(found.rows).toEqual([
         { table: 'contact_message', name: 'contact_message_addressed', roles: ['app_rw'] },
         { table: 'contact_message', name: 'contact_message_addressed_change', roles: ['app_rw'] },
+        { table: 'contact_message', name: 'contact_message_alert', roles: ['worker_rw'] },
         { table: 'contact_message', name: 'contact_message_inbox', roles: ['app_rw'] },
         { table: 'contact_message', name: 'contact_message_inbox_change', roles: ['app_rw'] },
         { table: 'contact_message', name: 'contact_message_submit', roles: ['migrator'] },

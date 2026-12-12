@@ -29,6 +29,23 @@ import { loadSettings } from './settings.ts';
 // probe included, so a deployment with a wrong environment is not put into service.
 const settings = loadSettings(process.env);
 
+/**
+ * Whether the pages draw the donate action: it is in the frame of every page when the deployment has one,
+ * and the preview pages show a frame that has one whatever the deployment has.
+ */
+const drawsDonate = settings.donate !== undefined || settings.preview;
+
+/**
+ * The headers of a request a page is made from. With the donate action `Referer` is one: the form's address
+ * names the other site a visitor came from, so a shared cache must not give one visitor's page to another
+ * (docs/slices/P1-10.md, ruling 9).
+ */
+const PAGE_VARY: readonly string[] = [
+  'Accept-Language',
+  'Cookie',
+  ...(drawsDonate ? ['Referer'] : []),
+];
+
 /** A method passes when the list of routes names it for the route the request reached (src/routes.ts). */
 const methods = defineMiddleware((context, next) => {
   const allowed: readonly string[] = methodsFor(ROUTES, context.routePattern);
@@ -77,7 +94,7 @@ const language = defineMiddleware(async (context, next) => {
   // visitor and sets no cookie.
   if (!isPage(context.routePattern, response)) return response;
   response.headers.set('Content-Language', locale);
-  vary(response, ['Accept-Language', 'Cookie']);
+  vary(response, PAGE_VARY);
   // The language switch is a link with the parameter: answering it is what sets the cookie.
   if (requested !== undefined) {
     response.headers.append('Set-Cookie', languageCookie(requested, settings.secure));
@@ -88,9 +105,7 @@ const language = defineMiddleware(async (context, next) => {
 /** What the policy of an answer is made from: the same for every answer of this process. */
 const POLICY_OPTIONS: PolicyOptions = {
   service: 'web',
-  // The donate action is in the frame of every page when the deployment has one, and the preview pages
-  // show a frame that has one whatever the deployment has.
-  donate: settings.donate !== undefined || settings.preview,
+  donate: drawsDonate,
   // The statistics script reports to the host it was loaded from.
   ...(settings.analytics === undefined
     ? {}
@@ -146,7 +161,7 @@ const policy = defineMiddleware(async (context, next) => {
 
 /**
  * A request that changes something has to come from a page of this site (docs/slices/P0-10.md, decision
- * 5). Every read passes; no route of the site takes anything else yet.
+ * 5): the two forms and the donate action are posted. Every read passes.
  */
 const origin = defineMiddleware((context, next) => {
   if (checkOrigin(context.request, settings.origin) === 'pass') return next();

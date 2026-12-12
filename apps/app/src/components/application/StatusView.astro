@@ -1,0 +1,247 @@
+---
+/**
+ * The status page of an application (docs/slices/P1-12.md, part 3, rulings 46 and 47): the status in words
+ * with what happens next, the guardian's part of a minor's, the season's dates with their calendar file, what
+ * was sent group by group with a link to each step while the status is `submitted`, the link to the rules,
+ * and the withdrawal. The page draws it inside the frame and gives it the application as one read left it.
+ *
+ * What was just done (`done`, else read from the address) stands above, as does the sentence of a refusal:
+ * the confirmation after sending is this page with its sentence. It is said only while the application bears
+ * it out, so an address kept from an earlier day does not say again what is no longer so.
+ *
+ * The withdrawal asks first: its first post changes nothing and draws the question in place of the button,
+ * at the top of the page; the second carries `confirm=yes`. A draft, which the page draws at a step, gets
+ * here its sentence and the link to go on.
+ */
+import { seasonText } from '@platform/apply/application';
+import { formatDate } from '@platform/forms/format';
+import { inLanguage } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import type { ApplyContext, OwnPage } from '../apply/contract.ts';
+
+import { type Answered, CONFIRM_FIELD, CONFIRMED, isWithdrawable } from './actions.ts';
+import AnswerGroups from './AnswerGroups.astro';
+import Contact from './Contact.astro';
+import { dayOfMoment, daysText, seasonDates } from './days.ts';
+import GuardianPart from './GuardianPart.astro';
+import Notice from './Notice.astro';
+import OwnForm from './OwnForm.astro';
+import {
+  APPLICATIONS_PATH,
+  calendarAddress,
+  type Done,
+  doneOf,
+  isDone,
+  statusAddress,
+} from './paths.ts';
+import { withQuery } from '../staff/paths.ts';
+import { guardianState, NEXT, refusedText, STATUS } from './words.ts';
+
+interface Props {
+  context: ApplyContext;
+  page: OwnPage;
+  /** What a post on the application answered, when this drawing follows one. */
+  outcome?: Answered | undefined;
+  /** What was just done (a name of `Done`); the address says it when the page does not. */
+  done?: string | undefined;
+}
+
+const { context, page, outcome } = Astro.props;
+const { season, url } = context;
+const { locale, t } = context.request;
+const { own } = page;
+const { status } = own;
+const { webOrigin } = Astro.locals.settings;
+
+const drawn = outcome !== undefined && 'view' in outcome ? outcome : undefined;
+const refused = refusedText(drawn);
+const expected = drawn?.expected;
+const asking = drawn?.asking === 'withdraw' && isWithdrawable(status);
+const draft = status === 'draft';
+const ended = status === 'withdrawn' || status === 'declined';
+
+const guardian = draft || ended ? undefined : guardianState(own);
+const dates = seasonDates(season);
+const address = statusAddress(season.slug, url);
+
+/** Whether what the address says was done is what the application shows. */
+function stands(done: Done): boolean {
+  switch (done) {
+    case 'sent':
+      return status === 'submitted';
+    case 'saved':
+      return draft || status === 'submitted';
+    case 'withdrawn':
+      return status === 'withdrawn';
+    case 'asked':
+      // The state below says what became of the email; this sentence only of one that is on its way.
+      return guardian === 'waiting' || guardian === 'asked';
+    case 'no-email':
+      return guardian !== undefined && guardian !== 'given';
+  }
+}
+
+const WORDS = {
+  sent: 'applicationPage.done.sent',
+  saved: draft ? 'applicationPage.done.savedDraft' : 'applicationPage.done.saved',
+  withdrawn: 'applicationPage.done.withdrawn',
+  asked: 'applicationPage.done.asked',
+  'no-email': 'applicationPage.done.noEmail',
+} as const;
+
+const named = isDone(Astro.props.done) ? Astro.props.done : doneOf(url);
+// After a post that was refused or that asks, only its own sentence stands above.
+const done = drawn === undefined && named !== undefined && stands(named) ? named : undefined;
+const sentOn =
+  own.submittedAt === null ? undefined : dayOfMoment(own.submittedAt, locale, season.timeZone);
+const rules = inLanguage(new URL('/rules', webOrigin), locale);
+const link = 'inline-flex min-h-target items-center text-body font-semibold text-ink underline';
+---
+
+<div class="flex max-w-measure flex-col gap-8">
+  <div class="flex flex-col gap-4">
+    <h1 class="m-0! text-title! wrap-break-word text-ink">{t('applicationPage.title')}</h1>
+    <p class="text-body wrap-break-word text-ink-2">{seasonText(season.name, locale)}</p>
+  </div>
+
+  {refused !== undefined && (
+    <Notice kind="refused">
+      <p>{t(refused)}</p>
+      {drawn?.cause === 'held' && <Contact request={context.request} />}
+    </Notice>
+  )}
+  {done !== undefined && (
+    <Notice kind="done">
+      <p>{t(WORDS[done])}</p>
+    </Notice>
+  )}
+
+  {asking && (
+    <section
+      aria-labelledby="withdraw-question"
+      class="flex flex-col items-start gap-4 rounded-card border border-danger bg-panel p-5"
+    >
+      <h2
+        id="withdraw-question"
+        tabindex="-1"
+        autofocus={refused === undefined}
+        class="text-heading text-pretty text-ink outline-none"
+      >
+        {t('applicationPage.withdraw.question')}
+      </h2>
+      <p class="text-body text-ink-2">{t('applicationPage.withdraw.warning')}</p>
+      <OwnForm
+        context={context}
+        page={page}
+        action="withdraw"
+        address={address}
+        expected={expected}
+      >
+        <input type="hidden" name={CONFIRM_FIELD} value={CONFIRMED} />
+        <Button type="submit" variant="secondary">
+          {t('applicationPage.withdraw.confirm')}
+        </Button>
+        <Button variant="quiet" href={address}>
+          {t('applicationPage.withdraw.keep')}
+        </Button>
+      </OwnForm>
+    </section>
+  )}
+
+  <section
+    aria-labelledby="status"
+    class="flex flex-col items-start gap-3 rounded-card border border-hair-soft bg-panel p-5"
+  >
+    <h2 id="status" class="text-heading text-pretty text-ink">
+      {t(STATUS[status])}
+    </h2>
+    {sentOn !== undefined && (
+      <p class="text-small text-ink-2">{t('applicationPage.sentOn', { date: sentOn })}</p>
+    )}
+    <p class="text-body text-ink">{t(NEXT[status])}</p>
+    {/* A withdrawal is put right by the team alone, as its email says (ruling 78). */}
+    {status === 'withdrawn' && <Contact request={context.request} />}
+    {draft && (
+      <>
+        {season.accepts && season.registrationClosesOn !== null && (
+          <p class="text-body text-ink-2">
+            {t('applicationPage.closesOn', {
+              date: formatDate(season.registrationClosesOn, locale),
+            })}
+          </p>
+        )}
+        <Button href={address}>{t('applicationPage.continue')}</Button>
+      </>
+    )}
+  </section>
+
+  {guardian !== undefined && <GuardianPart context={context} page={page} state={guardian} />}
+
+  {dates.length > 0 && !ended && (
+    <section aria-labelledby="dates" class="flex flex-col items-start gap-4">
+      <h2 id="dates" class="text-heading text-ink">
+        {t('applicationPage.dates.title')}
+      </h2>
+      <dl class="flex flex-col gap-4">
+        {dates.map((date) => (
+          <div class="flex flex-col gap-1">
+            <dt class="text-small font-semibold text-ink-2">{t(date.label)}</dt>
+            <dd class="text-body text-ink">{daysText(date, locale)}</dd>
+          </div>
+        ))}
+      </dl>
+      <Button variant="secondary" href={calendarAddress(season.slug, url)}>
+        {t('applicationPage.dates.calendar')}
+      </Button>
+    </section>
+  )}
+
+  {!draft && (
+    <section aria-labelledby="answers" class="flex flex-col gap-4">
+      <h2 id="answers" class="text-heading text-ink">
+        {t('applicationPage.sent.title')}
+      </h2>
+      {status === 'submitted' && (
+        <p class="text-body text-ink-2">{t('applicationPage.sent.edit')}</p>
+      )}
+      <AnswerGroups context={context} page={page} edit={status === 'submitted'} />
+    </section>
+  )}
+
+  <ul class="flex flex-col items-start">
+    <li>
+      <a href={rules} class={link}>
+        {t('applicationPage.rules')}
+      </a>
+    </li>
+    <li>
+      <a href={withQuery(APPLICATIONS_PATH, url)} class={link}>
+        {t('applicationPage.own')}
+      </a>
+    </li>
+  </ul>
+
+  {!asking && isWithdrawable(status) && (
+    <section
+      aria-labelledby="withdraw"
+      class="flex flex-col items-start gap-4 border-t border-hair pt-8"
+    >
+      <h2 id="withdraw" class="text-heading text-ink">
+        {t('applicationPage.withdraw.title')}
+      </h2>
+      <p class="text-body text-ink-2">{t('applicationPage.withdraw.text')}</p>
+      <OwnForm
+        context={context}
+        page={page}
+        action="withdraw"
+        address={address}
+        expected={expected}
+      >
+        <Button type="submit" variant="secondary">
+          {t('applicationPage.withdraw')}
+        </Button>
+      </OwnForm>
+    </section>
+  )}
+</div>

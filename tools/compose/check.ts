@@ -15,6 +15,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { DONATE_PATH } from '../../packages/core/src/donate.ts';
 import { IDENTITY_PATHS } from '../../packages/core/src/identity.ts';
 
 export type FaultCode =
@@ -40,7 +41,10 @@ export interface Fault {
 export interface ComposeFacts {
   /** The PostgreSQL image of CI's service, by digest. */
   ciPostgresImage: string;
-  /** The paths of `packages/core/src/identity.ts` that a router rule may name. */
+  /**
+   * The paths of `packages/core/src/identity.ts` that a router rule may name. The one rule that names
+   * another path is web's forms router's (`leavesDonateOut`).
+   */
   identityPaths: readonly string[];
 }
 
@@ -213,10 +217,28 @@ function namesOtherPaths(
   return paths.some((path) => !identityPaths.includes(path));
 }
 
+/** What follows the host in the rule of web's forms router: every post but the donate action's. */
+const FORMS_RULE_REST = ` && Method(\`POST\`) && !Path(\`${DONATE_PATH}\`)`;
+
+/**
+ * Whether a label is the rule of web's forms router as ruling 8 of docs/slices/P1-10.md has it: one host,
+ * the posts, and the donate action's path left out, since the proxy's limit would hold back a visitor the
+ * site always passes on. The rule is compared whole, so one more path, another matcher or another router
+ * is read as any rule is.
+ */
+function leavesDonateOut(service: string, key: string, rule: string): boolean {
+  return (
+    service === 'web' &&
+    /^traefik\.http\.routers\.[^.]+-web-forms\.rule$/i.test(key) &&
+    /^Host\(`[^`]+`\)/.exec(rule)?.[0].concat(FORMS_RULE_REST) === rule
+  );
+}
+
 /**
  * "a label rule names a path that `packages/core/src/identity.ts` does not" (ruling 12): the rule of any
  * router, its label key read in any letter case, its paths quoted with backticks or double quotes; a
- * `PathRegexp` or a `PathPrefix` of `/` is refused whatever it holds.
+ * `PathRegexp` or a `PathPrefix` of `/` is refused whatever it holds. One rule is let through as it
+ * stands: web's forms router's, which leaves the donate action's path out.
  */
 function checkLabelPaths(
   name: string,
@@ -228,6 +250,7 @@ function checkLabelPaths(
   const faults: Fault[] = [];
   for (const [key, value] of Object.entries(labels)) {
     if (!/^traefik\.http\.routers\.[^.]+\.rule$/i.test(key) || typeof value !== 'string') continue;
+    if (leavesDonateOut(name, key, value)) continue;
     for (const match of value.matchAll(/\b(PathRegexp|PathPrefix|Path)\s*\(/gi)) {
       const matcher = (match[1] ?? '').toLowerCase();
       const paths = matcherArguments(value, match.index + match[0].length);

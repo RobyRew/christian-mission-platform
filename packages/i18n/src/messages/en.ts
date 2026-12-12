@@ -76,7 +76,7 @@ export const en = {
   'home.prepare.heading': 'Get ready',
   'home.prepare.resources': 'Guides, songs and materials for the camp days.',
   'home.prepare.rules': 'What we ask of each volunteer, and how to prepare.',
-  'home.prepare.calendar': 'Training days, departures and every key date.',
+  'home.prepare.calendar': 'Every key date of the season, from registration to the mission.',
   'home.story.label': 'Our story',
   'home.finalCall.line': 'Ready to join the team?',
 
@@ -234,6 +234,12 @@ export const en = {
   'pages.getInvolved.description': 'Ways to take part, to give and to prepare.',
   'pages.privacy.description': 'What this site and its applications do with personal data.',
   'pages.terms.description': 'The terms for using this site and its applications.',
+  // The key dates (docs/slices/P1-S2.md).
+  'pages.calendar.description':
+    'The key dates of each season, from registration to the evaluation day.',
+  'calendar.none': 'There are no dates to show yet.',
+  'calendar.past': 'Past',
+  'calendar.startTime': 'at {time} ({zone})',
   'mission.none': 'The next mission has not been announced yet.',
   'mission.dates': 'Dates',
   'mission.date.registrationOpens': 'Registration opens',
@@ -247,6 +253,10 @@ export const en = {
   'mission.training.hour': 'Time',
   'mission.costs': 'Contribution by region',
   'getInvolved.packing': 'Packing list',
+  'getInvolved.letter.title': 'Support letter',
+  'getInvolved.letter.text':
+    'A letter to give to your church, family and friends when you ask them to support your mission.',
+  'getInvolved.letter.download': 'Download ({language})',
 
   // The public resources (docs/slices/P1-08.md, part 1).
   'resources.public.heading': 'Resources',
@@ -259,6 +269,7 @@ export const en = {
   'resources.public.kind.song': 'Songs',
   'resources.public.kind.planning': 'Planning',
   'resources.public.kind.game': 'Games',
+  'resources.public.kind.support_letter': 'Letters',
   'resources.public.pastSeason': 'past season',
   'resources.public.language.en': 'English',
   'resources.public.language.ro': 'Romanian',
@@ -384,7 +395,7 @@ export const en = {
   'apply.field.tshirtFit.purpose': 'The T-shirts come in two cuts; choose the one you prefer.',
   'apply.field.phoneCountry.label': 'Country code',
   'apply.field.phoneCountry.purpose':
-    'The country of your phone number, which gives its calling code.',
+    'The country of your phone number, which gives its calling code. Choose it before you type the number.',
   'apply.field.phone.label': 'Phone number',
   'apply.field.phone.purpose': 'So the team can reach you quickly before and during the mission.',
   'apply.field.country.label': 'Country of residence',
@@ -401,7 +412,7 @@ export const en = {
     'The team keeps it so it knows who leads your church; it is not used to contact your pastor. It is stored encrypted.',
   'apply.field.pastor.phoneCountry.label': "Country code of your pastor's phone",
   'apply.field.pastor.phoneCountry.purpose':
-    "The country of your pastor's phone number, which gives its calling code. It is stored encrypted.",
+    "The country of your pastor's phone number, which gives its calling code. Choose it before you type the number. It is stored encrypted.",
   'apply.field.pastor.phone.label': "Your pastor's phone number",
   'apply.field.pastor.phone.purpose':
     'Give a phone number, an email address or both. They are stored encrypted.',
@@ -412,10 +423,10 @@ export const en = {
   'apply.field.service.purpose': 'It shows the team the experience you bring.',
   'apply.field.experienceChildren.label': 'Your experience with children',
   'apply.field.experienceChildren.purpose':
-    'The mission works with children, so the team needs to know what you have done before.',
+    'The mission works with children, so the team needs to know what you have done before. If you have no experience yet, write that.',
   'apply.field.earlierTrips.label': 'Earlier mission trips',
   'apply.field.earlierTrips.purpose':
-    'It helps the team place you where your experience is most useful.',
+    'It helps the team place you where your experience is most useful. If this is your first trip, write that.',
   'apply.field.helpDuring.label': 'How you would like to help during the mission',
   'apply.field.helpDuring.purpose':
     'The team uses your choices to plan the activities of each day.',
@@ -434,7 +445,7 @@ export const en = {
     'Optional. The team keeps your wish in mind when it places you; it binds nobody.',
   'apply.field.medical.hasNeeds.label': 'Do you have medical needs, allergies or a special diet?',
   'apply.field.medical.hasNeeds.purpose':
-    'So the team can look after you during the mission. These answers are stored encrypted.',
+    'So the team can look after you during the mission. If you answer Yes, fill in at least one of the three fields that appear. These answers are stored encrypted.',
   'apply.field.medical.needs.label': 'Medical needs',
   'apply.field.medical.needs.purpose':
     'Conditions or medicines the team should know about to look after you.',
@@ -452,7 +463,7 @@ export const en = {
     'It tells the team who they are calling, for example a parent, a spouse or a friend.',
   'apply.field.emergency.phoneCountry.label': "Country code of the emergency contact's phone",
   'apply.field.emergency.phoneCountry.purpose':
-    "The country of the emergency contact's phone number, which gives its calling code.",
+    "The country of the emergency contact's phone number, which gives its calling code. Choose it before you type the number.",
   'apply.field.emergency.phone.label': "Emergency contact's phone number",
   'apply.field.emergency.phone.purpose':
     'A number where they can be reached; it must be different from your own.',
@@ -464,13 +475,13 @@ export const en = {
     'For example mother, father or legal guardian. It tells the team who consents for you. It is stored encrypted.',
   'apply.field.guardian.phoneCountry.label': "Country code of your parent or guardian's phone",
   'apply.field.guardian.phoneCountry.purpose':
-    "The country of your parent or guardian's phone number, which gives its calling code. It is stored encrypted.",
+    "The country of your parent or guardian's phone number, which gives its calling code. Choose it before you type the number. It is stored encrypted.",
   'apply.field.guardian.phone.label': "Parent or guardian's phone number",
   'apply.field.guardian.phone.purpose':
     'The team can record their consent by phone. Give a phone number, an email address or both. They are stored encrypted.',
   'apply.field.guardian.email.label': "Parent or guardian's email address",
   'apply.field.guardian.email.purpose':
-    'We send them a link to this address so that they can give their consent. It is stored encrypted.',
+    'We send them a link to this address so that they can give their consent. Give an email address, a phone number or both. They are stored encrypted.',
   'apply.field.guardian.locale.label': 'Their language',
   'apply.field.guardian.locale.purpose':
     'The language of the email we send them. It is stored encrypted.',
@@ -481,14 +492,14 @@ export const en = {
   'apply.field.dependent.name.purpose': 'So the team knows who travels with you.',
   'apply.field.dependent.age.label': "Child's age",
   'apply.field.dependent.age.purpose':
-    'Their age on the first day of the mission, so the team can plan what they need.',
+    'Their age on the first day of the mission, from 0 to 17, so the team can plan what they need. Anyone who is 18 or older applies for themselves.',
   'apply.field.dependent.tshirtSize.label': "Child's T-shirt size",
   'apply.field.dependent.tshirtSize.purpose':
     'Children who travel with you are counted in the T-shirt order too.',
   'apply.field.consents.privacy.label': 'I have read the privacy notice',
   'apply.field.consents.privacy.purpose':
     'It says what is done with your data; your application can be sent only once you have read it.',
-  'apply.field.consents.conduct.label': 'I have read the code of conduct and will follow it',
+  'apply.field.consents.conduct.label': 'I have read the participation rules and will follow them',
   'apply.field.consents.conduct.purpose':
     'Everyone who serves on the mission agrees to the same rules.',
   'apply.field.consents.photo.label': 'Photographs and recordings',
@@ -919,6 +930,7 @@ export const en = {
   'content.page.mission': 'Mission',
   'content.page.resources': 'Resources',
   'content.page.rules': 'Rules',
+  'content.page.calendar': 'Calendar',
   'content.page.get-involved': 'Get involved',
   'content.page.contact': 'Contact',
   'content.page.privacy': 'Privacy',
@@ -1341,6 +1353,7 @@ export const en = {
   'resources.admin.kind.song': 'Song',
   'resources.admin.kind.planning': 'Planning document',
   'resources.admin.kind.game': 'Game',
+  'resources.admin.kind.support_letter': 'Support letter',
 
   'resources.admin.section.publication': 'Publication',
   'resources.admin.section.texts': 'Type, title and description',
@@ -1621,6 +1634,479 @@ export const en = {
   'inbox.fault.listed': 'This route is never offered in the contact form.',
   'inbox.fault.unlisted': 'This route is always offered in the contact form.',
   'inbox.fault.position': 'Write a whole number from 0 to 99.',
+  // docs/slices/P1-11.md, part 2: the builder of a season's questions.
+  'questions.language.en': 'English',
+  'questions.language.ro': 'Romanian',
+  'questions.language.es': 'Spanish',
+  'questions.marker.missing': '{language} missing',
+  'questions.fault.invalid': 'Check this field.',
+
+  'questions.type.short_text': 'Short text',
+  'questions.type.long_text': 'Long text',
+  'questions.type.single_choice': 'Single choice',
+  'questions.type.multiple_choice': 'Multiple choice',
+  'questions.type.number': 'Number',
+  'questions.type.date': 'Date',
+  'questions.type.yes_no': 'Yes or no',
+  'questions.type.rating': 'Rating',
+  'questions.type.file': 'File',
+
+  'questions.page.link': 'Questions of the form',
+  'questions.page.title': 'Questions of the form: {name}',
+  'questions.page.back': 'Back to the season',
+
+  'questions.open.first': 'No questions yet',
+  'questions.open.firstText':
+    'The application asks its own fixed questions. Add here what only this season asks: the questions are kept in a draft until you publish it.',
+  'questions.open.title': 'Version {number} is published',
+  'questions.open.text':
+    'Applicants answer this version. To change the questions, open a draft: it starts with the same questions and becomes a new version when you publish it.',
+  'questions.open.read': 'Read version {number} (questions: {count})',
+
+  'questions.draft.title': 'Draft of version {number}',
+  'questions.draft.saved': 'Saved {time}. Applicants do not see a draft.',
+  'questions.draft.unchanged': 'The questions are the same as in version {number}.',
+  'questions.draft.unchangedFirst':
+    'The draft has no questions. Published like this, it says that this season asks nothing more.',
+  'questions.draft.missing': 'Missing translations: Romanian {ro}, Spanish {es}.',
+  'questions.draft.noneMissing': 'No translation is missing.',
+  'questions.draft.previews': 'Previews of the draft',
+  'questions.draft.preview': 'Preview in {language}',
+  'questions.draft.questions': 'Questions',
+  'questions.draft.empty': 'There are no questions in the draft. Add the first one.',
+
+  'questions.card.heading': 'Question {place}: {type}',
+
+  'questions.add.title': 'Add a question',
+  'questions.add.full': 'The form holds {max} questions, the most it may.',
+  'questions.add.type': 'Type: {type}.',
+  'questions.add.other': 'Choose another type',
+  'questions.add.next':
+    'Once the question is added, you set on its card the hint, whether an answer is required, and the rest.',
+
+  'questions.field.type': 'Type of question',
+  'questions.field.label': 'Question',
+  'questions.field.hint': 'Hint',
+  'questions.field.required': 'An answer is required',
+  'questions.field.class': 'Sensitive answer',
+  'questions.field.options': 'Options',
+  'questions.field.maxLength': 'Longest answer, in characters',
+  'questions.field.minSelected': 'Fewest options to choose',
+  'questions.field.maxSelected': 'Most options to choose',
+  'questions.field.min': 'Smallest number',
+  'questions.field.max': 'Largest number',
+  'questions.field.min.date': 'Earliest date',
+  'questions.field.max.date': 'Latest date',
+  'questions.field.integer': 'Whole numbers only',
+  'questions.field.scale': 'Steps of the rating',
+  'questions.field.kinds': 'Files an applicant may attach',
+  'questions.field.kinds.image': 'An image',
+  'questions.field.kinds.pdf': 'A PDF',
+
+  'questions.option.heading': 'Option {number}',
+  'questions.option.new': 'Option {number} (new)',
+  'questions.option.place': 'Place of option {number}',
+  'questions.option.remove': 'Remove option {number} when the question is saved',
+
+  'questions.hint.hint': 'A line under the question that helps to answer it. It may be left empty.',
+  'questions.hint.class':
+    'For health, faith, family and other private matters. The answer is stored apart from the others, for the few people who may read it.',
+  'questions.hint.options':
+    'From {min} to {max} options, each of {length} characters at most in each language. Rows left empty are not added.',
+  'questions.hint.place': 'To move an option, change its place and save the question.',
+  'questions.hint.maxLength': 'A whole number from 1 to {max}.',
+  'questions.hint.selected': 'Leave it empty for no limit.',
+  'questions.hint.bound': 'Leave it empty for no limit.',
+
+  'questions.setting.maxLength': 'Longest answer: {max} characters',
+  'questions.setting.minSelected': 'Fewest options to choose: {min}',
+  'questions.setting.maxSelected': 'Most options to choose: {max}',
+  'questions.setting.integer': 'Whole numbers only',
+  'questions.setting.decimal': 'Decimals are taken',
+  'questions.setting.min': 'Smallest number: {min}',
+  'questions.setting.max': 'Largest number: {max}',
+  'questions.setting.min.date': 'Earliest date: {min}',
+  'questions.setting.max.date': 'Latest date: {max}',
+  'questions.setting.scale': 'From 1 to {scale}',
+
+  'questions.fact.required': 'Answer required',
+  'questions.fact.optional': 'Answer optional',
+  'questions.fact.settings': 'Settings',
+
+  'questions.versions.title': 'Versions',
+  'questions.versions.none': 'No version has been published yet.',
+  'questions.versions.number': 'Version {number}',
+  'questions.versions.draft': 'Draft',
+  'questions.versions.current': 'Current',
+  'questions.versions.published': 'Published {time}',
+  'questions.versions.preview': 'Preview version {number}',
+
+  'questions.version.title': 'Version {number} of the questions: {name}',
+  'questions.version.draftSaved': 'Version {number}, a draft saved {time}.',
+  'questions.version.publishedAt': 'Version {number}, published {time}.',
+  'questions.version.previews': 'Previews of this version',
+  'questions.version.empty': 'This version has no questions.',
+  'questions.version.back': 'All questions and versions',
+  'questions.version.notFound': 'There is no such version of the questions.',
+
+  'questions.preview.title': 'Preview of the questions: {name}',
+  'questions.preview.tag': 'Preview',
+  'questions.preview.language': 'Language: {language}. Nothing you enter here is sent or kept.',
+  'questions.preview.languages': 'This preview in each language',
+  'questions.preview.missing': 'Texts without a translation, shown in English: {count}.',
+  'questions.preview.toVersion': 'Read this version',
+  'questions.preview.complete':
+    'These answers could be sent: nothing is missing and every answer fits its question.',
+
+  'questions.confirm.publish': 'Publish version {number}?',
+  'questions.confirm.publishText':
+    'Published questions cannot be changed. A later edit makes a new version.',
+  'questions.confirm.missing':
+    'These translations are missing. Readers of those languages see the English text:',
+  'questions.confirm.discard': 'Discard the draft?',
+  'questions.confirm.discardText':
+    'Its changes are lost. Applicants keep answering version {number}.',
+  'questions.confirm.discardFirst': 'Its questions are lost.',
+  'questions.confirm.keep': 'Keep the draft',
+
+  'questions.button.open-draft': 'Edit questions',
+  'questions.button.choose': 'Continue',
+  'questions.button.add': 'Add question',
+  'questions.button.save': 'Save question',
+  'questions.button.up': 'Move up',
+  'questions.button.down': 'Move down',
+  'questions.button.remove': 'Remove question',
+  'questions.button.discard': 'Discard draft',
+  'questions.button.publish': 'Publish',
+  'questions.button.check': 'Check the answers',
+
+  'questions.done.open-draft': 'The draft was opened.',
+  'questions.done.add': 'The question was added.',
+  'questions.done.update': 'The question was saved.',
+  'questions.done.move': 'The question was moved.',
+  'questions.done.remove': 'The question was removed.',
+  'questions.done.discard': 'The draft was discarded.',
+  'questions.done.publish': 'The questions were published.',
+
+  'questions.refused.invalid': 'Some fields need attention.',
+  'questions.refused.stale':
+    'Someone else changed this draft in the meantime. Here it is as it is now: make your change again.',
+  'questions.refused.not_a_draft':
+    'That version is published, and a published version does not change. Open a draft to change the questions.',
+  'questions.refused.archived':
+    'This season is archived, so its questions can be read and not changed.',
+  'questions.refused.not_found': 'That question or draft is no longer here.',
+  'questions.refused.not_allowed': 'You may not make this change.',
+  'questions.refused.form': 'The form could not be read. Try again.',
+  'questions.refused.whole': 'The form as a whole',
+
+  'questions.fault.blank': 'Fill this in.',
+  'questions.fault.too_long': 'This is too long.',
+  'questions.fault.markup': 'Put a space after each < sign, or remove it.',
+  'questions.fault.control_character':
+    'Remove the character that cannot be kept here, such as a tab or an invisible one.',
+  'questions.fault.whole': 'Enter a whole number, in digits.',
+  'questions.fault.place': 'Enter a whole number, in digits. The first place is 1.',
+  'questions.fault.selected':
+    'Enter a whole number from 1 to 30, in digits, or leave it empty for no limit.',
+  'questions.fault.number': 'Enter a number in digits, for example 12 or 2.5.',
+  'questions.fault.date': 'Enter a date that exists.',
+  'questions.fault.out_of_range': 'This is outside what the setting takes.',
+  'questions.fault.above_max': 'This limit is above the other one: lower it, or raise the other.',
+  'questions.fault.above_option_count': 'This is more than the question has options.',
+  'questions.fault.not_integer': 'This has decimals, and the question takes whole numbers only.',
+  'questions.fault.option_count': 'Give at least 2 options, and at most 30.',
+  'questions.fault.kinds': 'Choose at least one kind of file.',
+  'questions.fault.question_count': 'The form holds too many questions.',
+  'questions.fault.too_large':
+    'The questions together are too large. Shorten a text or remove a question.',
+  'questions.fault.format': 'This is not in the expected form.',
+  // docs/slices/P1-12.md, part 3: the steps
+  'applyPage.title': 'Apply',
+  'applyPage.progress': 'Step {step} of {total}: {name}',
+  'applyPage.steps': 'Steps of the application',
+  'applyPage.stepSaved': 'Saved',
+  'applyPage.savedMark': 'Draft saved',
+  'applyPage.first':
+    'Your answers are saved each time you continue, so you can stop and come back on any device. To begin, only your given name and your family name are needed; you can leave the rest empty now and fill it in later.',
+  'applyPage.needed':
+    'You can leave gaps now and fill them in later. To send your application, answer everything that is not marked as optional.',
+  'applyPage.editing':
+    'You are changing an answer in the application you have already sent. Everything that is not marked as optional has to stay filled in.',
+  'applyPage.group.pastor': "Your pastor's contact details",
+  'applyPage.group.emergency': 'Emergency contact',
+  'applyPage.guardian.next':
+    'When you send your application, we ask them for their consent: by email if you gave their email address, otherwise the team asks them by phone or on paper.',
+  'applyPage.guardian.sent':
+    'When you save these details, we ask them for their consent: by email if you gave their email address, otherwise the team asks them by phone or on paper.',
+  'applyPage.guardian.again':
+    "Saving new details sends no email. After you save, press “{button}” on your application's page, and the request goes to the new address.",
+  'applyPage.part':
+    'Some of these details were saved on {date}, but not all that are needed. They are not shown again: type them all again.',
+  'applyPage.choose.code': 'Choose a country',
+  'applyPage.choose.residence': 'The same country as my phone number',
+  'applyPage.child.title': 'Child {number}',
+  'applyPage.child.field': '{field} (child {number})',
+  'applyPage.child.add': 'Add another child',
+  'applyPage.child.remove': 'Remove this child from the list when I continue',
+  'applyPage.consent.privacy.title': 'Privacy notice',
+  'applyPage.consent.privacy': 'Read the privacy notice',
+  'applyPage.consent.conduct.title': 'Participation rules',
+  'applyPage.consent.conduct': 'Read the participation rules',
+  'applyPage.consent.newsletter': 'Send me news by email',
+  'applyPage.consent.renewed':
+    'This text has changed since you answered, or it is now in another language. Read it and answer again.',
+  'applyPage.consent.unpublished':
+    'This text is not published yet, so there is nothing to agree to now. Come back to this step once it is: your application cannot be sent before.',
+  'applyPage.summary': 'Some answers need another look. Nothing was saved yet.',
+  'applyPage.fault.tick': 'Tick this box; the application cannot be sent without it.',
+  'applyPage.fault.either': 'Give a phone number, an email address or both.',
+  'applyPage.fault.medical': 'Fill in at least one of these three, or answer No above.',
+  'applyPage.fault.children': 'Add at least one child, or answer No above.',
+  'applyPage.fault.phoneCountry': 'Choose the country of this phone number.',
+  'applyPage.fault.birthDate':
+    'Enter a date of birth from 1900 on, and no later than the first day of the mission.',
+  'applyPage.fault.age':
+    'Enter an age from 0 to 17. Anyone who is 18 or older applies for themselves.',
+  'applyPage.notice.again':
+    'Nothing was saved, because this page was open for too long. What you typed is still here: check it and continue.',
+  'applyPage.notice.foreign':
+    'Nothing was saved, because this form was opened for someone else or could not be read. The step is shown as it is now: fill it in and continue.',
+  'applyPage.notice.fast':
+    'That was too quick for us, so nothing was saved. Wait a moment, then continue.',
+  'applyPage.notice.unreadable':
+    'What you sent could not be read, so nothing was saved. Fill in this step again.',
+  'applyPage.notice.limit':
+    'Too many attempts in a short time, so nothing was saved. What you typed is still here: wait a while, then continue.',
+  'applyPage.notice.stale':
+    'This step was saved from another page or device after you opened it. It is shown as it is now, and what you typed here was not saved.',
+  'applyPage.notice.texts':
+    'The text of a consent has changed since you opened this step, so nothing was saved. Read it and answer again.',
+  'applyPage.notice.held':
+    'We already know the email address of your account under another person, so nothing was saved. Write to us and we will put it right.',
+  'applyPage.notice.failed':
+    'Your answers could not be saved right now. They are still here: try again in a few minutes.',
+  'applyPage.notice.changed':
+    'Some questions of this season have changed since your draft was last saved. Look at them before you send.',
+  'applyPage.notice.closed':
+    'This season no longer takes applications. Your draft cannot be sent any more, and it is deleted 90 days after registration closes.',
+  'applyPage.typed': 'What you had typed',
+  'applyPage.contact': 'Write to us',
+  'applyPage.honeypot': 'Leave this field empty',
+  // The buttons: 18 characters at most in every language.
+  'applyPage.button.next': 'Continue',
+  'applyPage.button.review': 'Check answers',
+  'applyPage.button.back': 'Back',
+  'applyPage.button.leave': 'Save and leave',
+  'applyPage.button.save': 'Save',
+  'applyPage.button.cancel': 'Leave it as it is',
+  'applyPage.button.resume': 'Continue',
+  'applyPage.saved.title': 'Your draft is saved',
+  'applyPage.saved.text': 'You can close this page and come back on any device.',
+  'applyPage.saved.until':
+    'You can close this page and come back on any device. The application can be sent until {date}.',
+  'applyPage.early.title': 'Not open yet',
+  'applyPage.early.on': 'Applications for {season} open on {date}.',
+  'applyPage.early.text': 'Applications for {season} are not open yet.',
+  'applyPage.closed.title': 'Applications are closed',
+  'applyPage.closed.text': '{season} no longer takes applications.',
+  'applyPage.seasons': 'See the seasons',
+  // docs/slices/P1-12.md, part 3: what was sent, and the refusals
+  'applicationPage.title': 'Your application',
+  'applicationPage.own': 'Your applications',
+  'applicationPage.own.empty': 'You have not applied for a season yet.',
+  'applicationPage.own.apply': 'See the seasons',
+  'applicationPage.unverified.title': 'Confirm your email address first',
+  'applicationPage.unverified.text':
+    'To apply, your account needs an email address that you have confirmed. Sign out, sign in again and confirm your address when you are asked.',
+  'applicationPage.seasons.title': 'Choose a season',
+  'applicationPage.seasons.intro': 'These seasons are taking applications now.',
+  'applicationPage.seasons.apply': 'Apply',
+  'applicationPage.seasons.applyTo': 'Apply: {season}',
+  'applicationPage.none.title': 'No season is taking applications',
+  'applicationPage.none.next': 'Applications for {season} open on {date}.',
+  'applicationPage.none.unknown':
+    'There is no date yet for the next one. It will be announced on the public site.',
+  'applicationPage.site': 'Go to the site',
+  'applicationPage.review.intro':
+    'This is what you will send to take part in {season}. Read it through and change whatever needs changing.',
+  'applicationPage.missing.title': 'Something is still missing',
+  'applicationPage.missing.text': 'Open each of these steps and complete it before you send.',
+  'applicationPage.answers': 'Your answers',
+  'applicationPage.edit': 'Edit',
+  'applicationPage.editStep': 'Edit: {step}',
+  'applicationPage.given': 'Given on {date}. These details are not shown again.',
+  'applicationPage.given.part':
+    'Given on {date}, but something is missing. These details are not shown again.',
+  'applicationPage.pastor': "Your pastor's contact details",
+  'applicationPage.guardian.contact': "Your parent or guardian's contact details",
+  'applicationPage.child': 'Child {number}',
+  'applicationPage.child.answer': '{name}, age {age}. T-shirt: {size}.',
+  'applicationPage.send.title': 'Send your application',
+  'applicationPage.send.text':
+    'After you send it, you can still change your answers until the team begins to review them.',
+  'applicationPage.send': 'Send application',
+  'applicationPage.send.closed':
+    'This season is not taking applications now, so this draft cannot be sent. A draft that is never sent is deleted 90 days after registration closes.',
+  'applicationPage.sentOn': 'Sent on {date}',
+  'applicationPage.closesOn': 'You can send it until {date}.',
+  'applicationPage.continue': 'Continue',
+  'applicationPage.next.draft': 'Your answers are saved, but the application has not been sent.',
+  'applicationPage.next.submitted':
+    'The team will read your application. There is no set date for the decision: we will email you when it is made, and you will also see it on this page.',
+  'applicationPage.next.in_review':
+    'The team is reading your application, and your answers can no longer be changed. There is no set date for the decision: we will email you when it is made, and you will also see it on this page.',
+  'applicationPage.next.accepted':
+    'You have a place in this season. The team will write to you about what comes next.',
+  'applicationPage.next.waitlisted':
+    'There is no place for you at the moment. If one becomes free, the team will write to you.',
+  'applicationPage.next.declined':
+    'The team cannot offer you a place this time. Thank you for wanting to serve.',
+  'applicationPage.next.withdrawn':
+    'You withdrew this application, and the team will not consider it. If this was not your wish, or you change your mind, write to the team.',
+  'applicationPage.done.sent':
+    'Your application has been sent. An email to confirm it is on its way to you.',
+  'applicationPage.done.saved': 'Your changes are saved.',
+  'applicationPage.done.savedDraft': 'Your draft is saved. You can come back to it on any device.',
+  'applicationPage.done.withdrawn': 'Your application has been withdrawn.',
+  'applicationPage.done.asked': 'A new email is on its way to your parent or guardian.',
+  'applicationPage.done.noEmail':
+    'No email was sent: there is no email address among the details of your parent or guardian. The team will ask for their consent by phone or on paper.',
+  'applicationPage.guardian.title': 'Consent of your parent or guardian',
+  'applicationPage.guardian.why':
+    'You will be under 18 when the season starts, so you can be accepted only with this consent.',
+  'applicationPage.guardian.notAsked':
+    'Your parent or guardian has not been asked yet. When you send your application, we ask them for their consent: by email if you gave their email address, otherwise the team asks them by phone or on paper.',
+  'applicationPage.guardian.details':
+    "Your parent or guardian's contact details are missing or incomplete, so we cannot ask for their consent.",
+  'applicationPage.guardian.noEmail':
+    'No email has been sent to your parent or guardian. If you gave no email address for them, the team will ask for their consent by phone or on paper.',
+  'applicationPage.guardian.waiting':
+    'We asked on {asked}. The email to your parent or guardian is on its way, and its link can be used until {until}.',
+  'applicationPage.guardian.asked':
+    'We asked by email on {asked}. Your parent or guardian can answer with the link in that email until {until}.',
+  'applicationPage.guardian.undelivered':
+    'The email of {asked} could not be delivered to your parent or guardian. The address you gave may be wrong. If they have no email address, the team will ask for their consent by phone or on paper.',
+  'applicationPage.guardian.unsent':
+    'The email of {asked} to your parent or guardian could not be sent.',
+  'applicationPage.guardian.expired':
+    'We asked by email on {asked}, and the link could be used until {until}. No answer came.',
+  'applicationPage.guardian.given': 'Your parent or guardian has given their consent.',
+  'applicationPage.guardian.declined': 'Your parent or guardian has not given their consent.',
+  'applicationPage.guardian.ask': 'Ask again',
+  'applicationPage.guardian.limit':
+    'We cannot send another email for now. Try again tomorrow, or write to the team.',
+  'applicationPage.guardian.limitAll':
+    'We cannot send any more emails for this application. Write to the team, and they will ask for the consent by phone or on paper.',
+  'applicationPage.guardian.fill': 'Give their details',
+  'applicationPage.guardian.change': 'Change details',
+  'applicationPage.dates.title': 'Dates of the season',
+  'applicationPage.dates.close': 'Last day to apply',
+  'applicationPage.dates.training': 'Training day',
+  'applicationPage.dates.mission': 'Mission',
+  'applicationPage.dates.evaluation': 'Evaluation day',
+  'applicationPage.dates.event': '{season}: {event}',
+  'applicationPage.dates.calendar': 'Add to calendar',
+  'applicationPage.sent.title': 'What you sent',
+  'applicationPage.sent.edit': 'You can change your answers until the team begins to review them.',
+  'applicationPage.rules': 'Read the participation rules',
+  'applicationPage.withdraw': 'Withdraw',
+  'applicationPage.withdraw.title': 'Withdraw your application',
+  'applicationPage.withdraw.text':
+    'If you can no longer take part, tell the team by withdrawing your application.',
+  'applicationPage.withdraw.question': 'Do you want to withdraw your application?',
+  'applicationPage.withdraw.warning':
+    'You cannot undo this yourself, and you cannot apply for this season again. If you change your mind, only the team can put it right.',
+  'applicationPage.withdraw.confirm': 'Yes, withdraw',
+  'applicationPage.withdraw.keep': 'No, keep it',
+  'applicationPage.refused.token':
+    'Nothing was changed, because this page was opened for someone else or could not be read. It is shown as it is now: check it, then try again.',
+  'applicationPage.refused.fast':
+    'That was very quick, so nothing was changed. Check the page, then press the button again.',
+  'applicationPage.refused.old':
+    'This page had been open for more than a day, so nothing was changed. Check it, then try again.',
+  'applicationPage.refused.limit':
+    'There were too many requests, so nothing was changed. Try again later.',
+  'applicationPage.refused.asked':
+    'No new email was sent, because the limit of emails to your parent or guardian has been reached.',
+  'applicationPage.refused.incomplete':
+    'Your application was not sent, because something is missing.',
+  'applicationPage.refused.formChanged':
+    'Your application was not sent, because the questions of this season have changed. Open this step, save it to see the new questions, then come back and send.',
+  'applicationPage.refused.closed':
+    'Your application was not sent: this season cannot take it at the moment. A draft that is never sent is deleted 90 days after registration closes.',
+  'applicationPage.refused.stale':
+    'Your application has changed since you opened this page, so nothing was done. It is shown here as it is now. Check it, then try again.',
+  'applicationPage.refused.notEditable':
+    'This can no longer be done with your application as it is now.',
+  'applicationPage.refused.failed':
+    'Something went wrong. Check what this page shows now before you try again.',
+  'applicationPage.refused.held':
+    'We already know the email address of your account under another person, so nothing was changed. Write to us and we will put it right.',
+  'refusedPage.home': 'Home page',
+  'refusedPage.account': 'Your account',
+  'refusedPage.notFound.title': 'There is nothing at this address',
+  'refusedPage.notFound.text': 'Check the address, or start again from the home page.',
+  'refusedPage.forbidden.title': 'You cannot open this page',
+  'refusedPage.forbidden.text': 'The account you signed in with has no access to it.',
+  'refusedPage.forbidden.account':
+    'You are signed in as @{handle}, and this account has no access to it.',
+  'refusedPage.forbidden.other':
+    'If you have another account, sign out and sign in with that one. If you need access, ask the team.',
+  'refusedPage.secondFactor.title': 'This page needs a second sign-in step',
+  'refusedPage.secondFactor.text':
+    'Your role opens it only when your account signs in with a second step, such as a code from an app.',
+  'refusedPage.secondFactor.link': 'Set up the step',
+  'refusedPage.recent.title': 'Sign in again to continue',
+  'refusedPage.recent.text':
+    'This page asks for a recent sign-in with a second step. You will come back here afterwards.',
+  'refusedPage.recent.link': 'Sign in again',
+  'refusedPage.provider.title': 'Your sign-in cannot be checked right now',
+  'refusedPage.provider.text': 'The sign-in service is not answering. Try again in a few minutes.',
+  // docs/slices/P1-12.md, part 3: the file of a question
+  // Which files a question takes, under its label. The sizes are the limits of packages/media.
+  'applyFile.kinds.image': 'A picture (JPEG, PNG, WebP or AVIF) of at most 25 MB.',
+  'applyFile.kinds.pdf': 'A PDF of at most 20 MB.',
+  'applyFile.kinds.both':
+    'A picture (JPEG, PNG, WebP or AVIF) of at most 25 MB, or a PDF of at most 20 MB.',
+  'applyFile.saveFirst':
+    'A file is sent on its own. Press “{button}” to save your other answers first, then come back to this step to add the file. Otherwise, what you typed since the last save is lost.',
+  // The buttons: 18 characters at most in every language.
+  'applyFile.button.add': 'Add file',
+  'applyFile.button.replace': 'Replace',
+  'applyFile.button.remove': 'Remove',
+  // The link to a file whose name held nothing that could be kept.
+  'applyFile.unnamed': 'Your file',
+  'applyFile.unreadable': 'This picture could not be opened. Add another one in its place.',
+  'applyFile.unavailable': 'Your file cannot be shown just now. Try again later.',
+  // What was done, and why nothing was.
+  'applyFile.done.added': 'The file was added to your application.',
+  'applyFile.done.removed': 'The file was removed.',
+  'applyFile.refused.empty': 'Choose a file first.',
+  'applyFile.refused.type':
+    'This kind of file is not accepted here. Choose one of the kinds named above.',
+  'applyFile.refused.size': 'This file is too large. Choose a smaller one.',
+  'applyFile.refused.required':
+    'This question needs a file, and your application is already sent. You can replace the file.',
+  'applyFile.refused.stale':
+    'Your application has changed since you opened this page, so the file was left as it was. Look at it as it is now, then try again.',
+  'applyFile.refused.token':
+    'Nothing was changed, because the form was opened for someone else or could not be read. Try again.',
+  'applyFile.refused.fast': 'That was too quick for us. Try again.',
+  'applyFile.refused.old': 'This page was open for too long. Try again.',
+  'applyFile.refused.held':
+    'We already know the email address of your account under another person, so nothing was changed. Write to us and we will put it right.',
+  // The page of a post that could not be taken back to the form.
+  'applyFile.page.size.title': 'This file is too large',
+  'applyFile.page.size.text':
+    'A picture can be at most 25 MB and a PDF at most 20 MB. Go back and choose a smaller file.',
+  'applyFile.page.form.title': 'The file could not be read',
+  'applyFile.page.form.text': 'Go back to the form and choose the file again.',
+  'applyFile.page.limit.title': 'Too many files in a short time',
+  'applyFile.page.limit.text': 'Wait a few minutes, then go back and try again.',
+  'applyFile.page.unavailable.title': 'Files cannot be reached just now',
+  'applyFile.page.unavailable.text': 'This is a fault on our side. Try again in a few minutes.',
+  'applyFile.page.back': 'Back to the form',
 } as const;
 
 export type MessageKey = keyof typeof en;

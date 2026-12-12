@@ -141,7 +141,7 @@ Passwords are 32 random bytes as printable ASCII without spaces (P-47).
 | Variable                  | What it is for                                                                                     | Where its value comes from                                                                                                  |
 | ------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `PROXY_ROBOTS_TAG`        | The `X-Robots-Tag` header the proxy adds to every answer of both hosts.                            | `noindex, nofollow` on staging; empty in production, which removes the header.                                              |
-| `PROXY_FORMS_PER_MINUTE`  | Posts a minute per address on the public site's form routes. 10 when unset.                        | The abuse tests of the first deploy (acceptance 15 and 16 of the slice).                                                    |
+| `PROXY_FORMS_PER_MINUTE`  | Posts a minute per address on the public site's form routes, `/donate` left out. 10 when unset.    | The abuse tests of the first deploy (acceptance 15 and 16 of the slice).                                                    |
 | `PROXY_FORMS_BURST`       | The burst of that limit. 5 when unset.                                                             | The same tests.                                                                                                             |
 | `PROXY_SIGNIN_PER_MINUTE` | Requests a minute per address on the application's sign-in routes and posts. 20 when unset.        | The same tests.                                                                                                             |
 | `PROXY_IP_DEPTH`          | Which entry of `X-Forwarded-For` the proxy's limits count. 0 when unset: the connection's address. | `0` while the hosts are not proxied by the content-delivery network, `1` once they are. The abuse tests decide both values. |
@@ -180,17 +180,18 @@ that does not. `PLATFORM_DB_HOST` is written in the file as `db` and is not a se
 
 ### `web`
 
-| Variable                  | What it is for                                                                                            | Where its value comes from                                                                                        |
-| ------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `TURNSTILE_SITE_KEY`      | The bot check's site key of the public site's forms. Both keys or neither.                                | The vendor's published test keys on staging, or keys of the deployment's own vendor account.                      |
-| `TURNSTILE_SECRET_KEY`    | The bot check's secret key.                                                                               | The same; a real secret key is kept in the secret store.                                                          |
-| `WEB_FORM_SECRET`         | The key the form token is signed with. Empty: the forms say they are not available.                       | Generated (32 random bytes in base64); the secret store.                                                          |
-| `WEB_TRUSTED_PROXIES`     | The proxies, as addresses and CIDR ranges separated by commas, whose `X-Forwarded-For` names the visitor. | The edge network's subnet from the first deploy; the content-delivery network's published ranges added in part 3. |
-| `WEB_ROBOTS`              | `index` lets search engines index the site; anything else hides it.                                       | Unset on staging; `index` in production.                                                                          |
-| `WEB_PREVIEW`             | `on` answers the preview pages.                                                                           | Empty on every deployment people visit.                                                                           |
-| `DONATE_PAYPAL_BUTTON_ID` | The hosted donate button. Empty: no donate action.                                                        | Empty on staging, so nobody gives real money to a staging page; the organisation's button in production.          |
-| `ANALYTICS_SCRIPT_URL`    | The statistics script. Both or neither with the next.                                                     | Empty on staging; the organisation's statistics service in production.                                            |
-| `ANALYTICS_WEBSITE_ID`    | The id the statistics service gave the site.                                                              | The same.                                                                                                         |
+| Variable                  | What it is for                                                                                                                                                  | Where its value comes from                                                                                                             |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `TURNSTILE_SITE_KEY`      | The bot check's site key of the public site's forms. Both keys or neither.                                                                                      | The vendor's published test keys on staging, or keys of the deployment's own vendor account.                                           |
+| `TURNSTILE_SECRET_KEY`    | The bot check's secret key.                                                                                                                                     | The same; a real secret key is kept in the secret store.                                                                               |
+| `WEB_FORM_SECRET`         | The key the form token is signed with. Empty: the forms say they are not available.                                                                             | Generated (32 random bytes in base64); the secret store.                                                                               |
+| `WEB_TRUSTED_PROXIES`     | The proxies, as addresses and CIDR ranges separated by commas, whose `X-Forwarded-For` names the visitor.                                                       | The edge network's subnet from the first deploy; the content-delivery network's published ranges added in part 3.                      |
+| `WEB_COUNTRY_HEADER`      | The header in which a proxy of `WEB_TRUSTED_PROXIES` names the visitor's country, for the count of the donate action. Empty: each click counts with no country. | Empty while the hosts are not proxied by the content-delivery network; then the name of the header that network writes the country in. |
+| `WEB_ROBOTS`              | `index` lets search engines index the site; anything else hides it.                                                                                             | Unset on staging; `index` in production.                                                                                               |
+| `WEB_PREVIEW`             | `on` answers the preview pages.                                                                                                                                 | Empty on every deployment people visit.                                                                                                |
+| `DONATE_PAYPAL_BUTTON_ID` | The hosted donate button. Empty: no donate action.                                                                                                              | Empty on staging, so nobody gives real money to a staging page; the organisation's button in production.                               |
+| `ANALYTICS_SCRIPT_URL`    | The statistics script. Both or neither with the next.                                                                                                           | Empty on staging; the organisation's statistics service in production.                                                                 |
+| `ANALYTICS_WEBSITE_ID`    | The id the statistics service gave the site.                                                                                                                    | The same.                                                                                                                              |
 
 ### `app`
 
@@ -217,12 +218,16 @@ that does not. `PLATFORM_DB_HOST` is written in the file as `db` and is not a se
 
 ### `worker`
 
-| Variable             | What it is for                                                           | Where its value comes from |
-| -------------------- | ------------------------------------------------------------------------ | -------------------------- |
-| `QUEUE_POLL_SECONDS` | Seconds between looks at the job queue when no job is due. 5 when unset. | Unset.                     |
+| Variable             | What it is for                                                                                      | Where its value comes from |
+| -------------------- | --------------------------------------------------------------------------------------------------- | -------------------------- |
+| `APP_ORIGIN`         | Required, shared by the services. The links of the two staff notices lie on it.                     | As above.                  |
+| `WEB_ORIGIN`         | Required, shared by the services. With `APP_ORIGIN`, the origins a notice's link may point to.      | As above.                  |
+| `MAIL_REPLY_TO`      | The organisation's mailbox for replies, read with the notices' settings; neither notice carries it. | The value `app` has.       |
+| `QUEUE_POLL_SECONDS` | Seconds between looks at the job queue when no job is due. 5 when unset.                            | Unset.                     |
 
-`MAIL_SMTP_HOST` is not in the file: the worker runs without it, so its mail lane is off and the outbox keeps
-its rows `queued` until P0-08b.
+`MAIL_SMTP_HOST` is not in the file: the worker runs without it, so its mail lane is off, the outbox keeps its
+rows `queued` and the two staff notices do not run (the worker logs `mail lane off` and `notices off`) until
+P0-08b.
 
 ### `idp-provision`
 

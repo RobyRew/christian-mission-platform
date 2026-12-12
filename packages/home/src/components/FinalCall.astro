@@ -24,9 +24,11 @@ interface Props {
   apply?: string | undefined;
   /** The id of the organisation's hosted donate button, when the site has a donate action. */
   donateButtonId?: string | undefined;
+  /** The host of the other site the visitor came from, counted with a click of the donate action. */
+  from?: string | undefined;
 }
 
-const { block, locale, values, apply, donateButtonId } = Astro.props;
+const { block, locale, values, apply, donateButtonId, from } = Astro.props;
 const t = translator(locale);
 ---
 
@@ -37,6 +39,7 @@ const t = translator(locale);
     values={values}
     apply={apply}
     donateButtonId={donateButtonId}
+    from={from}
     class={SECTION_CLASS}
   />
 ) : (
