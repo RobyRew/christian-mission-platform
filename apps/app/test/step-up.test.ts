@@ -2,7 +2,13 @@ import { describe, expect, test } from 'vitest';
 
 import { LOGTO_ACR } from '@robyrew/astro-logto';
 
-import { RECENT_SIGN_IN_MS, secondFactorOf, withoutForeignReturnTo } from '../src/step-up.ts';
+import {
+  isRecentSignIn,
+  RECENT_SIGN_IN_MS,
+  secondFactorOf,
+  withoutForeignReturnTo,
+  withSecondFactor,
+} from '../src/step-up.ts';
 
 // The review of docs/slices/P1-02.md, part 2: a sign-in route drops a `returnTo` that is not a path of
 // this service before the session helper reads it; the helper keeps a same-site path but takes control
@@ -88,4 +94,42 @@ describe('the second factor as the guard reads it (ruling 31)', () => {
       expect(list.asked()).toBe(1);
     }
   });
+
+  // Ruling 14: the class and the method are both read; `mfa` among the methods is not the class.
+  test.each([
+    ['another class', 'urn:logto:acr:1fa'],
+    ['the class in other letters', 'urn:logto:acr:MFA'],
+    ['an empty class', ''],
+    ['a null class', null],
+    ['no class', undefined],
+  ])(
+    'a session with mfa among its methods and %s asks the factor list, and is no recent sign-in',
+    async (_name, acr) => {
+      const session = { authenticatedAt: NOW - 60_000, acr, amr: ['pwd', 'mfa'] };
+      const list = factorList();
+      await expect(secondFactorOf(session, NOW, list.ask)).resolves.toBe(false);
+      expect(list.asked()).toBe(1);
+      expect(withSecondFactor(session)).toBe(false);
+      expect(isRecentSignIn(session, NOW)).toBe(false);
+    },
+  );
+
+  // Ruling 15: the fifteen minutes run from the authentication. The class of a session that does not say
+  // when it authenticated says nothing of how long ago that was.
+  test.each([
+    ['no time', undefined],
+    ['a null time', null],
+    ['a time that is not a number', Number.NaN],
+    ['a time that is no moment', Number.NEGATIVE_INFINITY],
+  ])(
+    'a session of the class mfa with %s of its authentication asks the factor list, and is no recent sign-in',
+    async (_name, authenticatedAt) => {
+      const session = { authenticatedAt, acr: LOGTO_ACR.mfa, amr: ['pwd', 'mfa'] };
+      const list = factorList();
+      await expect(secondFactorOf(session, NOW, list.ask)).resolves.toBe(false);
+      expect(list.asked()).toBe(1);
+      expect(withSecondFactor(session)).toBe(true);
+      expect(isRecentSignIn(session, NOW)).toBe(false);
+    },
+  );
 });

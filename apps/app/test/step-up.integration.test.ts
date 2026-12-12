@@ -5,12 +5,15 @@
  * - Test 35: the step-up (`/auth/step-up`) sends the browser to the provider asking for `prompt=login
  *   consent`, `max_age=0` and `acr_values=urn:logto:acr:mfa`, whatever its query says; the ordinary
  *   sign-in (`/auth/sign-in`) asks for none of them, whatever its query says. A step-up the provider cannot
- *   complete lands on `/auth/failed`, which links to `/account/second-factor` (ruling 13).
+ *   complete lands on `/auth/failed`, which links to `/account/second-factor` (ruling 13). Both routes
+ *   send a request whose `returnTo` is no path of `app` back to themselves without it, before a sign-in is
+ *   begun (ruling 27); a step-up whose session cannot be stored is answered 503.
  * - Test 36: a session made by the step-up passes the guard of a post that asks for a recent sign-in for
  *   15 minutes from its authentication, and is refused with `recent-sign-in` after them; a session made by
  *   an ordinary sign-in is refused with `recent-sign-in`, one that passed through the provider's own session
  *   of an older step-up included (its `signedInAt` is new, its authentication is not). A person who may not
- *   act is told `forbidden`, not to step up.
+ *   act is told `forbidden`, not to step up. The class of a step-up opens the staff pages for the same 15
+ *   minutes; after them the factor list is asked (ruling 31).
  *
  * The pages are Astro routes and the integration settings compile no `.astro` file, so the file starts the
  * build of `apps/app` (`node .`) and asks it as a browser would. The build must be current: run
@@ -87,16 +90,19 @@ const ANA = seedPerson('user-ana');
  * The accounts of the stand-in. Each skips the second factor at an ordinary sign-in, so that an ordinary
  * sign-in is of a first factor; a step-up asks for the class `mfa`, which the account reaches with its
  * factor. Eli is an Editor (written by this file), who may not grant; Nia has no factor and cannot bind
- * one, so her step-up does not complete.
+ * one, so her step-up does not complete. Ivo is an Editor too (written by this file), whose step-up completes
+ * and whose factor list is empty (`emptyLists`), as after his factor was removed at the provider.
  */
 const ACCOUNTS = [
   { id: 'user-ana', email: 'ana@example.org', factor: true, binds: false },
   { id: 'user-eli', email: 'eli@example.org', factor: true, binds: false },
   { id: 'user-nia', email: 'nia@example.org', factor: false, binds: false },
+  { id: 'user-ivo', email: 'ivo@example.org', factor: true, binds: false },
 ] as const;
 
 const ELI = '5eed0035-0000-4000-8000-000000000001';
 const NIA = '5eed0035-0000-4000-8000-000000000002';
+const IVO = '5eed0035-0000-4000-8000-000000000003';
 
 /** A revocation of an assignment that does not exist: a post that passed the guard answers 404. */
 const NO_ASSIGNMENT = new URLSearchParams({ action: 'revoke', id: randomUUID() });
@@ -109,10 +115,13 @@ const ROLES_PATH = '/admin/roles';
 /** The factor-list requests the stand-in received, by account. */
 const factorRequests: string[] = [];
 
+/** The accounts whose factor list is empty, whatever the stand-in provider says of them. */
+const emptyLists: ReadonlySet<string> = new Set(['user-ivo']);
+
 /**
  * Answers as the provider's Management API does (src/factors.ts): a token for the reader's
  * `client_credentials` grant, and each account's factor list, a TOTP entry created in 2020 for an account
- * the stand-in provider says has a second factor, none for another.
+ * the stand-in provider says has a second factor, none for another or for one in `emptyLists`.
  */
 function startManagement(port: number): Promise<Server> {
   const server = createHttpServer((request, response) => {
@@ -134,7 +143,9 @@ function startManagement(port: number): Promise<Server> {
         factorRequests.push(account);
         reply(
           200,
-          user.secondFactor ? [{ type: 'Totp', createdAt: '2020-01-01T00:00:00.000Z' }] : [],
+          user.secondFactor && !emptyLists.has(account)
+            ? [{ type: 'Totp', createdAt: '2020-01-01T00:00:00.000Z' }]
+            : [],
         );
         return;
       }
@@ -204,6 +215,8 @@ async function startApp(port: number): Promise<Instance> {
     C3_MASTER_KEY: '',
     C3_MASTER_KEY_ID: '',
     APP_SIGNIN_ALLOWED_SUBS: '',
+    // Each browser names an address of its own (`clientOf`), so that none spends another's sign-ins.
+    APP_TRUSTED_PROXIES: '127.0.0.1',
     ...settingsOf(origin),
     FILES_PRIVATE_DIR: join(files, 'private'),
     FILES_PUBLIC_DIR: join(files, 'public'),
@@ -299,6 +312,27 @@ function headerOf(answer: Answer, name: string): string {
   return Array.isArray(value) ? value.join(', ') : (value ?? '');
 }
 
+/**
+ * The log lines the service wrote since `from` (a length of its output) that hold `message`, read as JSON.
+ * The service writes a line before it answers; its pipe may reach this process after the answer, so a first
+ * line is waited for, at most five seconds.
+ */
+async function linesOf(from: number, message: string): Promise<Record<string, unknown>[]> {
+  const found = (): string[] =>
+    app
+      .output()
+      .slice(from)
+      .split('\n')
+      .filter((line) => line.includes(message));
+  const deadline = Date.now() + 5_000;
+  while (found().length === 0 && Date.now() < deadline) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 50);
+    });
+  }
+  return found().map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
 /** The guard's word when the answer is the guard's refusal (a JSON body), or nothing. */
 function refusalOf(answer: Answer): string | undefined {
   if (!headerOf(answer, 'content-type').includes('application/json')) return undefined;
@@ -343,9 +377,30 @@ function cookieHeader(jar: Jar): Record<string, string> {
   return { cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') };
 }
 
+/** The address of each browser (RFC 5737's), given at its first request. */
+const clients = new WeakMap<Jar, string>();
+let clientsGiven = 0;
+
+/**
+ * The address the browser of `jar` asks from. The service trusts this file's peer as a proxy and reads the
+ * address in `X-Forwarded-For`: the limit of the sign-in routes (docs/slices/P0-02c.md, decision 26) counts
+ * each browser apart.
+ */
+function clientOf(jar: Jar): string {
+  const known = clients.get(jar);
+  if (known !== undefined) return known;
+  clientsGiven += 1;
+  const given = `203.0.113.${String(clientsGiven)}`;
+  clients.set(jar, given);
+  return given;
+}
+
 /** A GET of the service by the browser of `jar`, which keeps what it sets. */
 async function browse(jar: Jar, path: string): Promise<Answer> {
-  const answer = await send({ path, headers: cookieHeader(jar) });
+  const answer = await send({
+    path,
+    headers: { ...cookieHeader(jar), 'x-forwarded-for': clientOf(jar) },
+  });
   keepCookies(jar, answer);
   return answer;
 }
@@ -478,6 +533,7 @@ beforeAll(async () => {
     for (const [id, given, account] of [
       [ELI, 'Eli', 'user-eli'],
       [NIA, 'Nia', 'user-nia'],
+      [IVO, 'Ivo', 'user-ivo'],
     ] as const) {
       await client.query(
         `insert into person (id, given_name, family_name, locale, source, account_sub)
@@ -485,11 +541,13 @@ beforeAll(async () => {
         [id, given, account],
       );
     }
-    await client.query(
-      `insert into role_assignment (id, person_id, role, scope_type, granted_by, reason, active)
-       values ($1, $2, 'editor', 'org', $3, 'Example: the editor of the step-up test', true)`,
-      [randomUUID(), ELI, ANA],
-    );
+    for (const editor of [ELI, IVO]) {
+      await client.query(
+        `insert into role_assignment (id, person_id, role, scope_type, granted_by, reason, active)
+         values ($1, $2, 'editor', 'org', $3, 'Example: an editor of the step-up test', true)`,
+        [randomUUID(), editor, ANA],
+      );
+    }
   });
   provider = await startFakeLogto({
     apps: { [APP_ID]: APP_SECRET },
@@ -598,6 +656,72 @@ describe('test 35: what the step-up and the ordinary sign-in ask the provider fo
     expect(text).toContain(t('account.secondFactor.failed.title'));
     expect(text).toContain(t('account.secondFactor.failed.staff'));
     expect(failed.body).toMatch(/<a\b[^>]*href="\/account\/second-factor"/);
+  });
+
+  test.each([
+    ['the step-up', '/auth/step-up'],
+    ['the sign-in', IDENTITY_PATHS.signIn],
+  ])(
+    '%s sends a returnTo that is no path of app back to itself without it, and begins no sign-in (ruling 27)',
+    async (_name, route) => {
+      for (const [query, kept] of [
+        ['?returnTo=%2F%09%2Fevil.example', ''],
+        ['?returnTo=%2F%2Fevil.example', ''],
+        ['?returnTo=https%3A%2F%2Fevil.example%2F&lang=ro', '?lang=ro'],
+        ['?returnTo=%2Faccount&returnTo=%2F%5Cevil.example', ''],
+      ] as const) {
+        const jar: Jar = new Map();
+        const answer = await browse(jar, `${route}${query}`);
+        expect(answer.status, `${route}${query}`).toBe(303);
+        expect(headerOf(answer, 'location'), `${route}${query}`).toBe(`${route}${kept}`);
+        // The session helper, which keeps the returnTo in a cookie of the sign-in it begins, was not called.
+        expect(headerOf(answer, 'set-cookie'), `${route}${query}`).toBe('');
+        // The address it sends to begins the sign-in.
+        authorizationOf(await browse(jar, headerOf(answer, 'location')));
+      }
+    },
+  );
+
+  test('a step-up whose session cannot be stored is answered 503, and logged by name and code only', async () => {
+    const detail = 'a detail of the test the service does not repeat';
+    // The store of this file's database refuses every new session, as a fault of the database would.
+    await withClient(database.urls.admin, async (client) => {
+      await client.query(`create function test_refuse_session() returns trigger
+        language plpgsql as $refuse$
+        begin
+          raise exception '${detail}' using errcode = '53100';
+        end
+        $refuse$`);
+      await client.query(`create trigger test_refuse_session before insert on app_session
+        for each row execute function test_refuse_session()`);
+    });
+    const from = app.output().length;
+    try {
+      const answer = await browse(new Map(), '/auth/step-up?returnTo=%2Fadmin%2Froles');
+      expect(answer.status, answer.body).toBe(503);
+      expect(JSON.parse(answer.body)).toEqual({ error: 'session-unavailable' });
+      expect(headerOf(answer, 'cache-control')).toBe('no-store');
+      const lines = await linesOf(from, 'step-up failed');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ level: 'error', msg: 'step-up failed', code: '53100' });
+      expect(Object.keys(lines[0] ?? {}).sort()).toEqual([
+        'code',
+        'error',
+        'level',
+        'msg',
+        'service',
+        'time',
+      ]);
+      expect(answer.body).not.toContain(detail);
+      expect(app.output().slice(from)).not.toContain(detail);
+    } finally {
+      await withClient(database.urls.admin, async (client) => {
+        await client.query('drop trigger if exists test_refuse_session on app_session');
+        await client.query('drop function if exists test_refuse_session()');
+      });
+    }
+    // With the store back, the same address begins the step-up.
+    authorizationOf(await browse(new Map(), '/auth/step-up?returnTo=%2Fadmin%2Froles'));
   });
 });
 
@@ -719,6 +843,24 @@ describe('test 36: the recent-sign-in guard', () => {
     const answer = await post(jar, ROLES_PATH, NO_ASSIGNMENT);
     expect(answer.status).toBe(403);
     expect(refusalOf(answer)).toBe('recent-sign-in');
+  });
+
+  test('a step-up whose factor list is empty opens a staff page for 15 minutes; after them the list is asked and the page is refused with second-factor (ruling 31)', async () => {
+    const asked = (): number => factorRequests.filter((each) => each === 'user-ivo').length;
+    provider.endSession('user-ivo');
+    const recent = await sessionMadeAgo('user-ivo', 14 * MINUTE, 'step-up');
+    const before = asked();
+    const opened = await browse(recent, '/admin/pages');
+    expect(refusalOf(opened), 'a step-up of 14 minutes ago').toBeUndefined();
+    expect(opened.status).toBe(200);
+    expect(asked(), 'the factor list is not asked while the step-up is recent').toBe(before);
+
+    provider.endSession('user-ivo');
+    const old = await sessionMadeAgo('user-ivo', 16 * MINUTE, 'step-up');
+    const refused = await browse(old, '/admin/pages');
+    expect(refused.status, 'a step-up of 16 minutes ago').toBe(403);
+    expect(refusalOf(refused)).toBe('second-factor');
+    expect(asked()).toBe(before + 1);
   });
 
   test('a person who may not act is refused with forbidden, after a step-up or without one: never told to step up', async () => {

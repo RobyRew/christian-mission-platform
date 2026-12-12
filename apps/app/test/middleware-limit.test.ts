@@ -1,9 +1,10 @@
 /**
  * The sign-in limit as the middleware applies it (docs/slices/P0-02c.md, part 2, decision 26; the lead's
  * ruling 13): the middleware's own `onRequest`, driven with a stand-in of the framework's context, takes a
- * token of the sign-in bucket for `/auth/sign-in` and `/auth/callback` only, and answers the 21st from one
- * address with 429 and `Retry-After`. limit.test.ts tests the bucket itself; this file tests that the
- * middleware hands it the two routes and no other. It also tests the two other things the middleware does
+ * token of the sign-in bucket for `/auth/sign-in`, `/auth/step-up` (docs/slices/P1-02.md, part 2, rulings 13
+ * and 25) and `/auth/callback` only, and answers the 21st from one address with 429 and `Retry-After`.
+ * limit.test.ts tests the bucket itself; this file tests that the middleware hands it the three routes and
+ * no other. It also tests the two other things the middleware does
  * past the guard: it answers `/` itself (decision 22), and the receiver it makes for `/hooks/idp` is given
  * the deployment's list (decision 32, ruling 9).
  *
@@ -20,6 +21,7 @@ import { IDENTITY_PATHS } from '@platform/core/identity';
 
 import { onRequest } from '../src/middleware.ts';
 import { POST as receiveEvent } from '../src/pages/hooks/idp.ts';
+import { STEP_UP_PATH } from '../src/step-up.ts';
 
 vi.mock('astro:middleware', () => ({
   defineMiddleware: (handler: MiddlewareHandler): MiddlewareHandler => handler,
@@ -119,6 +121,7 @@ describe('the middleware applies the sign-in limit (ruling 13, decision 26)', ()
   test.each([
     ['the sign-in', IDENTITY_PATHS.signIn, '198.51.100.21'],
     ['the callback', IDENTITY_PATHS.callback, '198.51.100.22'],
+    ['the step-up', STEP_UP_PATH, '198.51.100.27'],
   ])(
     '%s: twenty pass, the 21st from the address is 429 with Retry-After',
     async (_name, path, peer) => {
@@ -157,6 +160,19 @@ describe('the middleware applies the sign-in limit (ruling 13, decision 26)', ()
 
     expect((await answer(contextOf(IDENTITY_PATHS.callback, 'GET', peer), next)).status).toBe(429);
     expect((await answer(contextOf(IDENTITY_PATHS.signIn, 'GET', peer), next)).status).toBe(429);
+  });
+
+  test('the step-up takes from the bucket of the sign-in: an address that spent it starts neither', async () => {
+    const { next, reached } = route();
+    const peer = '198.51.100.28';
+    for (let index = 0; index < CAPACITY; index += 1) {
+      const path = index % 2 === 0 ? STEP_UP_PATH : IDENTITY_PATHS.signIn;
+      expect((await answer(contextOf(path, 'GET', peer), next)).status).toBe(ROUTE_STATUS);
+    }
+
+    expect((await answer(contextOf(STEP_UP_PATH, 'GET', peer), next)).status).toBe(429);
+    expect((await answer(contextOf(IDENTITY_PATHS.signIn, 'GET', peer), next)).status).toBe(429);
+    expect(reached()).toBe(CAPACITY);
   });
 
   test.each([

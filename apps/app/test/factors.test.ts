@@ -1,15 +1,21 @@
 /**
  * The second factor of a session (docs/slices/P0-02c.md, decision 21; acceptance 32 to 35): the reader of
  * the provider's Management API, against a stand-in of that API written here, and the cache of its answers
- * per account. The helper's testing module answers nothing of second factors, so the stand-in is this
- * file's own. Every value is invented.
+ * per account; and the second factor of an account found by its email (docs/slices/P1-02.md, part 2, ruling
+ * 17), whose other rules roles.render.test.ts tests. The helper's testing module answers nothing of second
+ * factors, so the stand-in is this file's own. Every value is invented.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { factorCache, managementFactors, ProviderUnavailable } from '../src/factors.ts';
+import {
+  factorCache,
+  findAccountByEmail,
+  managementFactors,
+  ProviderUnavailable,
+} from '../src/factors.ts';
 import type { Session } from '../src/guard.ts';
 
 const READER_ID = 'reader-id-example';
@@ -44,6 +50,8 @@ interface StandIn {
   tokens: string[];
   /** The entries of each account the stand-in knows; an account not in the map answers 404. */
   accounts: Map<string, Entry[]>;
+  /** The account each primary email names, for the search of `/api/users`. */
+  emails: Map<string, string>;
   /** What each endpoint does, and how long it waits before it answers. */
   token: { mode: Mode; expiresIn: number; delayMs: number };
   list: { mode: Mode; delayMs: number };
@@ -115,6 +123,7 @@ async function startStandIn(): Promise<StandIn> {
     seen: [],
     tokens: [],
     accounts: new Map(),
+    emails: new Map(),
     token: { mode: 'ok', expiresIn: 3600, delayMs: 0 },
     list: { mode: 'ok', delayMs: 0 },
   };
@@ -191,6 +200,13 @@ async function startStandIn(): Promise<StandIn> {
           return;
         }
         json(response, 200, entries);
+        return;
+      }
+      const address = new URL(rawPath, 'http://stand-in.invalid');
+      if (request.method === 'GET' && address.pathname === '/api/users') {
+        const email = address.searchParams.get('search.primaryEmail') ?? '';
+        const account = state.emails.get(email);
+        json(response, 200, account === undefined ? [] : [{ id: account, primaryEmail: email }]);
         return;
       }
       json(response, 404, { code: 'not_found' });
@@ -335,6 +351,37 @@ describe('the reader of the factor list (acceptance 32)', () => {
     const reader = readerOf(standIn);
 
     await expect(reader.enrolledSince('acct-gone')).resolves.toBeNull();
+    expect(listRequests(standIn)).toHaveLength(1);
+  });
+});
+
+// docs/slices/P1-02.md, part 2, ruling 17 with decision 6: what the account found by its email holds
+// decides whether a role granted to it waits. Backup codes back up a factor and are none, as for the guard.
+describe('the second factor of an account found by its email (P1-02, ruling 17)', () => {
+  test.each<[string, string[], boolean]>([
+    ['a backup code alone', ['BackupCode'], false],
+    ['no entry', [], false],
+    ['a TOTP beside a backup code', ['BackupCode', 'Totp'], true],
+    ['a passkey', ['WebAuthn'], true],
+  ])('17: an account with %s', async (_name, types, secondFactor) => {
+    const standIn = await startStandIn();
+    standIn.emails.set('nora@example.org', 'acct-nora');
+    standIn.accounts.set(
+      'acct-nora',
+      types.map((type, index) => ({ id: `f${String(index)}`, type, createdAt: iso(T0) })),
+    );
+
+    const found = await findAccountByEmail(
+      {
+        endpoint: standIn.origin,
+        appId: READER_ID,
+        appSecret: READER_SECRET,
+        resource: RESOURCE,
+      },
+      'nora@example.org',
+    );
+
+    expect(found).toEqual({ sub: 'acct-nora', secondFactor });
     expect(listRequests(standIn)).toHaveLength(1);
   });
 });

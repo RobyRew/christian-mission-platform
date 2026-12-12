@@ -13,7 +13,8 @@
  *   granter); the audit entries and the outbox rows carry `idp-webhook`, and the person's own context is
  *   opened for the message's reads alone (ruling 32); with no factor, or a backup code alone, nothing is
  *   written; with no waiting assignment nothing is written, the provider is not asked and no context of the
- *   person is opened.
+ *   person is opened. A role that was active already is in no message; an event whose factor list the
+ *   provider refuses is answered 500 and acts when it is sent again.
  * - Test 38: `/account/second-factor` read after a step-up activates the person's waiting staff roles under
  *   their own context, says which, and queues `role.active` to the session's verified email; read again, or
  *   by a person with nothing waiting, it says that none waited and writes nothing.
@@ -21,6 +22,9 @@
  *   minutes whatever the factor list says (empty, or 503), and after them it is read through the factor
  *   list; the page says "you signed in with a second step" only for the class, and "your account has a
  *   second sign-in step" when the factor list answered.
+ * - The page beside its one task: an assignment that ended or was revoked is not said to wait; the link to
+ *   the step-up keeps the page's language; a read of the database that fails is answered 500; a message
+ *   the outbox refuses leaves the page at 200 and the role active (ruling 26).
  *
  * The pages are Astro routes and the integration settings compile no `.astro` file, so the file starts the
  * build of `apps/app` (`node .`) and asks it as a browser would. The build must be current: run
@@ -114,6 +118,8 @@ interface Someone {
   waiting: readonly { role: string; scope: Scope }[];
   /** A role held active from the start (written by this file). */
   active?: string;
+  /** Roles given inactive that wait no more (written by this file): one has ended, one was revoked. */
+  closed?: { ended: string; revoked: string };
 }
 
 /** Test 25: no factor yet; the step-up makes the account bind one. */
@@ -217,8 +223,87 @@ const OLE: Someone = {
   binds: false,
   waiting: [{ role: 'editor', scope: ORG }],
 };
+/** Test 37: a role waits beside one that is active already. */
+const BEA: Someone = {
+  person: '5eed0038-0000-4000-8000-000000000010',
+  given: 'Bea',
+  account: 'user-bea',
+  email: 'bea@example.org',
+  factor: true,
+  binds: false,
+  waiting: [{ role: 'treasurer', scope: IN_SEASON_A }],
+  active: 'editor',
+};
+/** Test 37: a role waits; the provider refuses the factor list, then gives it. */
+const TIA: Someone = {
+  person: '5eed0038-0000-4000-8000-000000000011',
+  given: 'Tia',
+  account: 'user-tia',
+  email: 'tia@example.org',
+  factor: true,
+  binds: false,
+  waiting: [{ role: 'editor', scope: ORG }],
+};
+/** The page: a role waits beside one that ended and one that was revoked; no factor. */
+const GIL: Someone = {
+  person: '5eed0038-0000-4000-8000-000000000012',
+  given: 'Gil',
+  account: 'user-gil',
+  email: 'gil@example.org',
+  factor: false,
+  binds: false,
+  waiting: [{ role: 'treasurer', scope: IN_SEASON_A }],
+  closed: { ended: 'editor', revoked: 'director' },
+};
+/** The page: a role that ended and one that was revoked, and nothing that waits. */
+const IDA: Someone = {
+  person: '5eed0038-0000-4000-8000-000000000013',
+  given: 'Ida',
+  account: 'user-ida',
+  email: 'ida@example.org',
+  factor: true,
+  binds: false,
+  waiting: [],
+  closed: { ended: 'editor', revoked: 'director' },
+};
+/** The page: a role waits; the database refuses to read Jon's assignments in one case. */
+const JON: Someone = {
+  person: '5eed0038-0000-4000-8000-000000000014',
+  given: 'Jon',
+  account: 'user-jon',
+  email: 'jon@example.org',
+  factor: true,
+  binds: false,
+  waiting: [{ role: 'editor', scope: ORG }],
+};
+/** The page: a role waits; the outbox refuses a message to Hal's address in one case. */
+const HAL: Someone = {
+  person: '5eed0038-0000-4000-8000-000000000015',
+  given: 'Hal',
+  account: 'user-hal',
+  email: 'hal@example.org',
+  factor: true,
+  binds: false,
+  waiting: [{ role: 'editor', scope: ORG }],
+};
 
-const EVERYONE: readonly Someone[] = [WES, KIM, NED, RAE, ZED, UMA, LEA, PIA, OLE];
+const EVERYONE: readonly Someone[] = [
+  WES,
+  KIM,
+  NED,
+  RAE,
+  ZED,
+  UMA,
+  LEA,
+  PIA,
+  OLE,
+  BEA,
+  TIA,
+  GIL,
+  IDA,
+  JON,
+  HAL,
+];
 
 // ---------------------------------------------------------------------------------------------------------
 // The stand-in of the provider's Management API
@@ -338,6 +423,8 @@ async function startApp(port: number): Promise<Instance> {
     C3_MASTER_KEY: '',
     C3_MASTER_KEY_ID: '',
     APP_SIGNIN_ALLOWED_SUBS: '',
+    // Each browser names an address of its own (`clientOf`), so that none spends another's sign-ins.
+    APP_TRUSTED_PROXIES: '127.0.0.1',
     ...settingsOf(origin),
     FILES_PRIVATE_DIR: join(files, 'private'),
     FILES_PUBLIC_DIR: join(files, 'public'),
@@ -433,6 +520,27 @@ function headerOf(answer: Answer, name: string): string {
   return Array.isArray(value) ? value.join(', ') : (value ?? '');
 }
 
+/**
+ * The log lines the service wrote since `from` (a length of its output) that hold `message`, read as JSON.
+ * The service writes a line before it answers; its pipe may reach this process after the answer, so a first
+ * line is waited for, at most five seconds.
+ */
+async function linesOf(from: number, message: string): Promise<Record<string, unknown>[]> {
+  const found = (): string[] =>
+    app
+      .output()
+      .slice(from)
+      .split('\n')
+      .filter((line) => line.includes(message));
+  const deadline = Date.now() + 5_000;
+  while (found().length === 0 && Date.now() < deadline) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 50);
+    });
+  }
+  return found().map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
 /** The guard's word when the answer is the guard's refusal (a JSON body), or nothing. */
 function refusalOf(answer: Answer): string | undefined {
   if (!headerOf(answer, 'content-type').includes('application/json')) return undefined;
@@ -498,9 +606,30 @@ function cookieHeader(jar: Jar): Record<string, string> {
   return { cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') };
 }
 
+/** The address of each browser (RFC 5737's), given at its first request. */
+const clients = new WeakMap<Jar, string>();
+let clientsGiven = 0;
+
+/**
+ * The address the browser of `jar` asks from. The service trusts this file's peer as a proxy and reads the
+ * address in `X-Forwarded-For`: the limit of the sign-in routes (docs/slices/P0-02c.md, decision 26) counts
+ * each browser apart.
+ */
+function clientOf(jar: Jar): string {
+  const known = clients.get(jar);
+  if (known !== undefined) return known;
+  clientsGiven += 1;
+  const given = `203.0.113.${String(clientsGiven)}`;
+  clients.set(jar, given);
+  return given;
+}
+
 /** A GET of the service by the browser of `jar`, which keeps what it sets. */
 async function browse(jar: Jar, path: string): Promise<Answer> {
-  const answer = await send({ path, headers: cookieHeader(jar) });
+  const answer = await send({
+    path,
+    headers: { ...cookieHeader(jar), 'x-forwarded-for': clientOf(jar) },
+  });
   keepCookies(jar, answer);
   return answer;
 }
@@ -671,6 +800,18 @@ async function writtenSince(since: Mark): Promise<{ audit: AuditEntry[]; outbox:
   });
 }
 
+/** The text of each message queued to `who`. */
+async function messagesTo(who: Someone): Promise<string[]> {
+  return withClient(database.urls.admin, async (client) =>
+    (
+      await client.query<{ body_text: string | null }>(
+        'select body_text from email_outbox where recipient = $1 order by created_at, id',
+        [who.email],
+      )
+    ).rows.map((row) => row.body_text ?? ''),
+  );
+}
+
 /** One `role_assignment.activate` entry per id, by `actor`, naming the field `active` and no value. */
 function activations(
   ids: readonly string[],
@@ -759,12 +900,17 @@ async function personReadsSince(since: string): Promise<string[]> {
 
 /**
  * Posts `User.Data.Updated` for `who`'s account to the receiver as the provider sends it: the account in
- * `data` with its primary email (none when `email` is null), signed with the webhook's key.
+ * `data` with its primary email (none when `email` is null), signed with the webhook's key. An event sent
+ * again carries the delivery id of the first.
  */
-function userDataUpdated(who: Someone, email: string | null): Promise<Answer> {
+function userDataUpdated(
+  who: Someone,
+  email: string | null,
+  deliveryId: string = randomUUID(),
+): Promise<Answer> {
   const body = JSON.stringify({
     hookId: 'example-hook',
-    deliveryId: randomUUID(),
+    deliveryId,
     event: 'User.Data.Updated',
     createdAt: new Date().toISOString(),
     params: { userId: who.account },
@@ -812,12 +958,29 @@ async function writePeople(): Promise<void> {
          values ($1, $2, 'Example', 'en', 'staff', $3)`,
         [who.person, who.given, who.account],
       );
-      if (who.active === undefined) continue;
-      await client.query(
-        `insert into role_assignment (id, person_id, role, scope_type, granted_by, reason, active)
-         values ($1, $2, $3, 'org', $4, 'Example: an active role of the second-factor test', true)`,
-        [randomUUID(), who.person, who.active, ANA],
-      );
+      if (who.active !== undefined) {
+        await client.query(
+          `insert into role_assignment (id, person_id, role, scope_type, granted_by, reason, active)
+           values ($1, $2, $3, 'org', $4, 'Example: an active role of the second-factor test', true)`,
+          [randomUUID(), who.person, who.active, ANA],
+        );
+      }
+      if (who.closed !== undefined) {
+        await client.query(
+          `insert into role_assignment
+             (id, person_id, role, scope_type, granted_by, reason, active, starts_at, ends_at)
+           values ($1, $2, $3, 'org', $4, 'Example: a role that ended while it waited', false,
+                   now() - interval '3 days', now() - interval '1 day')`,
+          [randomUUID(), who.person, who.closed.ended, ANA],
+        );
+        await client.query(
+          `insert into role_assignment
+             (id, person_id, role, scope_type, granted_by, reason, active, starts_at, revoked_at, revoked_by)
+           values ($1, $2, $3, 'org', $4, 'Example: a role revoked while it waited', false,
+                   now() - interval '3 days', now() - interval '1 day', $4)`,
+          [randomUUID(), who.person, who.closed.revoked, ANA],
+        );
+      }
     }
   });
   const ana: Actor | undefined = await loadActor(pool, ANA, { secondFactor: true });
@@ -1034,6 +1197,51 @@ describe('test 37: User.Data.Updated activates the waiting staff roles of an acc
     // Nothing was read under a person's context: the event's own context reads no person (ruling 32).
     expect(await personReadsSince(probed), 'rows read under a person context').toEqual([]);
   });
+
+  test('a person who holds an active role beside the waiting one is told of the one made active now, and of no other', async () => {
+    const before = await mark();
+    const answer = await userDataUpdated(BEA, BEA.email);
+    expect(answer.status, answer.body).toBe(200);
+    const rows = await assignmentsOf(BEA);
+    expect(rows).toMatchObject([
+      { role: 'editor', active: true },
+      { role: 'treasurer', active: true },
+    ]);
+    const written = await writtenSince(before);
+    const treasurer = rows.find((row) => row.role === 'treasurer');
+    expect(written.audit).toEqual(activations([treasurer?.id ?? ''], { system: 'idp-webhook' }));
+    expect(written.outbox).toEqual([
+      { kind: 'role.active', recipient: BEA.email, queuedBy: 'idp-webhook' },
+    ]);
+    const [text = ''] = await messagesTo(BEA);
+    expect(text).toContain(t('roles.role.treasurer'));
+    expect(text).not.toContain(t('roles.role.editor'));
+  });
+
+  test('an event whose factor list the provider refuses is answered 500, writes nothing and is logged by name and code; sent again under its delivery id, it activates', async () => {
+    const delivery = randomUUID();
+    const before = await mark();
+    const from = app.output().length;
+    refusedLists.add(TIA.account);
+    try {
+      const refused = await userDataUpdated(TIA, TIA.email, delivery);
+      expect(refused.status, refused.body).toBe(500);
+      expect(await mark()).toEqual(before);
+      const lines = await linesOf(from, 'activation by the provider event failed');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ level: 'error', error: 'ProviderUnavailable', code: null });
+      expect(app.output().slice(from)).not.toContain(TIA.account);
+    } finally {
+      refusedLists.delete(TIA.account);
+    }
+
+    const again = await userDataUpdated(TIA, TIA.email, delivery);
+    expect(again.status, again.body).toBe(200);
+    expect(await assignmentsOf(TIA)).toMatchObject([{ role: 'editor', active: true }]);
+    expect((await writtenSince(before)).outbox).toEqual([
+      { kind: 'role.active', recipient: TIA.email, queuedBy: 'idp-webhook' },
+    ]);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1113,6 +1321,203 @@ describe("rulings 34 and 35: the step-up's class on /account/second-factor", () 
     expect(pageText).toContain(t('account.secondFactor.enrolled'));
     expect(pageText).not.toContain(t('account.secondFactor.done'));
     expect(await assignmentsOf(OLE)).toMatchObject([{ role: 'editor', active: true }]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// The page beside its one task
+// ---------------------------------------------------------------------------------------------------------
+
+/** The line of a role held for the organisation, as the page lists it. */
+function forTheOrganisation(role: 'editor' | 'director'): string {
+  return t('account.secondFactor.item', {
+    role: t(`roles.role.${role}`),
+    scope: t('account.secondFactor.scope.org'),
+  });
+}
+
+describe('/account/second-factor: what waits, its language, and a database that fails', () => {
+  test('a role that ended or was revoked while it waited is not said to wait; the one that still waits is', async () => {
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, IDENTITY_PATHS.signIn, GIL.account);
+    const page = await browse(jar, SECOND_FACTOR_PATH);
+    expect(page.status).toBe(200);
+    const pageText = textOf(page.body);
+    expect(pageText).toContain(t('account.secondFactor.waiting.title'));
+    expect(pageText).toContain(TREASURER_OF_SEASON_A);
+    expect(pageText, 'the role that ended').not.toContain(forTheOrganisation('editor'));
+    expect(pageText, 'the role that was revoked').not.toContain(forTheOrganisation('director'));
+  });
+
+  test('a person whose only roles ended or were revoked is told that none waits, the provider is not asked, and nothing is written', async () => {
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, IDENTITY_PATHS.signIn, IDA.account);
+    const before = await mark();
+    const asked = managementRequests.length;
+    const page = await browse(jar, SECOND_FACTOR_PATH);
+    expect(page.status).toBe(200);
+    const pageText = textOf(page.body);
+    expect(pageText).toContain(t('account.secondFactor.none'));
+    expect(pageText).not.toContain(t('account.secondFactor.waiting.title'));
+    expect(pageText).not.toContain(t('account.secondFactor.activated.title'));
+    expect(managementRequests.slice(asked), 'requests to the provider').toEqual([]);
+    expect(await mark()).toEqual(before);
+  });
+
+  test('the link to the step-up comes back to the page in the language its address named, and no other parameter', async () => {
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, IDENTITY_PATHS.signIn, NED.account);
+    for (const [query, kept] of [
+      ['?lang=ro', '?lang=ro'],
+      ['?lang=es&example=1', '?lang=es'],
+      ['?lang=xx', ''],
+      ['', ''],
+    ] as const) {
+      const page = await browse(jar, `${SECOND_FACTOR_PATH}${query}`);
+      expect(page.status, query).toBe(200);
+      const link = stepUpLinkOf(page.body);
+      expect(link.searchParams.getAll('returnTo'), query).toEqual([`${SECOND_FACTOR_PATH}${kept}`]);
+    }
+    // Followed, the step-up comes back to that address.
+    const inRomanian = await browse(jar, `${SECOND_FACTOR_PATH}?lang=ro`);
+    const link = stepUpLinkOf(inRomanian.body);
+    const back = await signInOverHttp(jar, `${link.pathname}${link.search}`, NED.account);
+    expect(back).toBe(`${SECOND_FACTOR_PATH}?lang=ro`);
+  });
+
+  test('a read of the database that fails is answered 500 with the sentence of a failure, and logged by name and code; nothing is activated', async () => {
+    const detail = 'a detail of the test the service does not repeat';
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, STEP_UP_TO_THE_PAGE, JON.account);
+    // A restrictive policy that fails on Jon's assignments, as a fault of the database would; the guard of
+    // the page reads the session and the person only.
+    await withClient(database.urls.admin, async (client) => {
+      await client.query(`create function test_unreadable(who uuid) returns boolean
+        language plpgsql as $unreadable$
+        begin
+          if who = '${JON.person}' then
+            raise exception '${detail}: %', who using errcode = '58030';
+          end if;
+          return true;
+        end
+        $unreadable$`);
+      await client.query('grant execute on function test_unreadable(uuid) to public');
+      await client.query(`create policy test_unreadable on role_assignment as restrictive for select
+        using (test_unreadable(person_id))`);
+    });
+    const before = await mark();
+    const from = app.output().length;
+    try {
+      const page = await browse(jar, SECOND_FACTOR_PATH);
+      expect(page.status).toBe(500);
+      const pageText = textOf(page.body);
+      expect(pageText).toContain(t('error.server.title'));
+      expect(pageText).toContain(t('error.server.text'));
+      expect(pageText).not.toContain(t('account.secondFactor.none'));
+      expect(pageText).not.toContain(t('account.secondFactor.done'));
+      expect(page.body).not.toContain(detail);
+
+      const lines = await linesOf(from, 'second factor page failed');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({
+        level: 'error',
+        msg: 'second factor page failed',
+        code: '58030',
+        page: 'account.secondFactor',
+        requestId: headerOf(page, 'x-request-id'),
+      });
+      expect(Object.keys(lines[0] ?? {}).sort()).toEqual([
+        'code',
+        'error',
+        'level',
+        'msg',
+        'page',
+        'requestId',
+        'service',
+        'time',
+      ]);
+      const output = app.output().slice(from);
+      expect(output).not.toContain(detail);
+      expect(output).not.toContain(JON.person);
+      expect(await mark()).toEqual(before);
+    } finally {
+      await withClient(database.urls.admin, async (client) => {
+        await client.query('drop policy if exists test_unreadable on role_assignment');
+        await client.query('drop function if exists test_unreadable(uuid)');
+      });
+    }
+
+    // Read again with the database back, the same session activates the role.
+    const page = await browse(jar, SECOND_FACTOR_PATH);
+    expect(page.status).toBe(200);
+    expect(textOf(page.body)).toContain(t('account.secondFactor.activated.title'));
+    expect(await assignmentsOf(JON)).toMatchObject([{ role: 'editor', active: true }]);
+  });
+
+  test('a role.active the outbox refuses leaves the page at 200 and the role active, and is logged by name, code and count (ruling 26)', async () => {
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, STEP_UP_TO_THE_PAGE, HAL.account);
+    // The outbox of this file's database refuses a row to Hal's address, as a fault of the database would,
+    // with a message that names the address.
+    await withClient(database.urls.admin, async (client) => {
+      await client.query(`create function test_refuse_hal() returns trigger
+        language plpgsql as $refuse$
+        begin
+          if new.recipient = '${HAL.email}' then
+            raise exception 'refused by the test: %', new.recipient using errcode = 'P0001';
+          end if;
+          return new;
+        end
+        $refuse$`);
+      await client.query(`create trigger test_refuse_hal before insert on email_outbox
+        for each row execute function test_refuse_hal()`);
+    });
+    const before = await mark();
+    const from = app.output().length;
+    try {
+      const page = await browse(jar, SECOND_FACTOR_PATH);
+      expect(page.status).toBe(200);
+      const pageText = textOf(page.body);
+      expect(pageText).toContain(t('account.secondFactor.activated.title'));
+      expect(pageText).toContain(EDITOR_FOR_THE_ORGANISATION);
+
+      const [row] = await assignmentsOf(HAL);
+      expect(row).toMatchObject({ role: 'editor', active: true });
+      const written = await writtenSince(before);
+      expect(written.audit).toEqual(activations([row?.id ?? ''], { person: HAL.person }));
+      expect(written.outbox).toEqual([]);
+
+      const lines = await linesOf(from, 'role.active not queued');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({
+        level: 'error',
+        msg: 'role.active not queued',
+        code: 'P0001',
+        count: 1,
+        page: 'account.secondFactor',
+        requestId: headerOf(page, 'x-request-id'),
+      });
+      expect(Object.keys(lines[0] ?? {}).sort()).toEqual([
+        'code',
+        'count',
+        'error',
+        'level',
+        'msg',
+        'page',
+        'requestId',
+        'service',
+        'time',
+      ]);
+      const output = app.output().slice(from);
+      expect(output).not.toContain(HAL.email);
+      expect(output).not.toContain(HAL.person);
+      expect(output).not.toContain(row?.id ?? 'no assignment');
+    } finally {
+      await withClient(database.urls.admin, async (client) => {
+        await client.query('drop trigger if exists test_refuse_hal on email_outbox');
+        await client.query('drop function if exists test_refuse_hal()');
+      });
+    }
   });
 });
 
