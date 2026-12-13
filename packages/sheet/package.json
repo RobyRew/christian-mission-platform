@@ -6,6 +6,7 @@
   "exports": {
     "./csv": "./src/csv.ts",
     "./formula": "./src/formula.ts",
+    "./read": "./src/read.ts",
     "./sheet": "./src/sheet.ts",
     "./xlsx": "./src/xlsx.ts"
   },

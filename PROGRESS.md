@@ -58,22 +58,22 @@ not be run is recorded as not run, with the reason.
 
 ## Phase 2 — Portal and operations
 
-| Slice                                                         | Status | Built by | Commit | Notes                                 |
-| ------------------------------------------------------------- | ------ | -------- | ------ | ------------------------------------- |
-| P2-01 People directory, historical import, churches list      | todo   |          |        | Needs P1-13                           |
-| P2-02 Portal shell, install, dashboard, the applicant's area  | todo   |          |        | Needs P1-12                           |
-| P2-03 Locations, teams, functions, assignment board           | todo   |          |        | Needs P1-13; by 2027-04-01            |
-| P2-04 Travel form, contributions, T-shirt summary             | todo   |          |        | Needs P2-03, P1-11                    |
-| P2-05 Resources by level, songs, offline reading              | todo   |          |        | Needs P2-02, P1-08                    |
-| P2-06 Checklists and rules acknowledgement                    | todo   |          |        | Needs P2-02                           |
-| P2-07 Events, calendar views, feeds                           | todo   |          |        | Needs P2-02, P0-04                    |
-| P2-08 Campaigns, starter templates, announcements             | todo   |          |        | Needs P1-14, P2-03                    |
-| P2-09 Testimonial submission, gallery, social sync            | todo   |          |        | Needs P1-03, I-07                     |
-| P2-10 Full block editor; season clone                         | todo   |          |        | Needs P1-04, P1-01                    |
-| P2-11 Delegation, role editor, notification settings          | todo   |          |        | Needs P1-02                           |
-| P2-12 In-app notifications and web push                       | todo   |          |        | Needs P2-02                           |
-| P2-13 Statistics, audit explorer, system panels, health email | todo   |          |        | Needs P1-13                           |
-| P2-14 Chat in the portal                                      | todo   |          |        | Needs P2-02, P2-03, C0; by 2027-04-15 |
+| Slice                                                         | Status | Built by              | Commit        | Notes                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------- | ------ | --------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P2-01 People directory, historical import, churches list      | built  | builder, orchestrator | (this commit) | Needs P1-13 Spec: [docs/slices/P2-01.md](docs/slices/P2-01.md). The directory, a person's page, merging, suspension, the churches and the import command (migration 0032, P-255), with the seed's further invented people and applications. Owed: docs/hardening.md.                                                                                       |
+| P2-02 Portal shell, install, dashboard, the applicant's area  | built  | builder, orchestrator | (this commit) | Needs P1-12 Spec: [docs/slices/P2-02.md](docs/slices/P2-02.md). `layouts/Portal.astro` and its manifest (docs/portal.md), `/home`, `/more`, the account's pages, a person's data requests with `/admin/requests` (migration 0034), the web app manifest, generated icons, the offline page (P-256). Not built: a list of devices. Owed: docs/hardening.md. |
+| P2-03 Locations, teams, functions, assignment board           | built  | builder, orchestrator | (this commit) | Needs P1-13; by 2027-04-01 Spec: [docs/slices/P2-03.md](docs/slices/P2-03.md). Locations, teams, functions, the assignment board by form posts, publishing with its email, a participant's team page (migration 0033). Not built: dragging on the board; the Team tab of the portal. Owed: docs/hardening.md.                                              |
+| P2-04 Travel form, contributions, T-shirt summary             | todo   |                       |               | Needs P2-03, P1-11                                                                                                                                                                                                                                                                                                                                         |
+| P2-05 Resources by level, songs, offline reading              | todo   |                       |               | Needs P2-02, P1-08                                                                                                                                                                                                                                                                                                                                         |
+| P2-06 Checklists and rules acknowledgement                    | todo   |                       |               | Needs P2-02                                                                                                                                                                                                                                                                                                                                                |
+| P2-07 Events, calendar views, feeds                           | todo   |                       |               | Needs P2-02, P0-04                                                                                                                                                                                                                                                                                                                                         |
+| P2-08 Campaigns, starter templates, announcements             | todo   |                       |               | Needs P1-14, P2-03                                                                                                                                                                                                                                                                                                                                         |
+| P2-09 Testimonial submission, gallery, social sync            | todo   |                       |               | Needs P1-03, I-07                                                                                                                                                                                                                                                                                                                                          |
+| P2-10 Full block editor; season clone                         | todo   |                       |               | Needs P1-04, P1-01                                                                                                                                                                                                                                                                                                                                         |
+| P2-11 Delegation, role editor, notification settings          | todo   |                       |               | Needs P1-02                                                                                                                                                                                                                                                                                                                                                |
+| P2-12 In-app notifications and web push                       | todo   |                       |               | Needs P2-02                                                                                                                                                                                                                                                                                                                                                |
+| P2-13 Statistics, audit explorer, system panels, health email | todo   |                       |               | Needs P1-13                                                                                                                                                                                                                                                                                                                                                |
+| P2-14 Chat in the portal                                      | todo   |                       |               | Needs P2-02, P2-03, C0; by 2027-04-15                                                                                                                                                                                                                                                                                                                      |
 
 ## Phase 3 — Money, tasks, surveys, offline writing
 
@@ -1162,3 +1162,22 @@ in [docs/hardening.md](docs/hardening.md).
 - What the builders saw when they used the screens, signed in as the seed's people in WebKit without script,
   is in their reports; no browser spec holds it yet. The staff screens were drawn with 56 invented
   applications in a scratch database: the seed holds one sent application until P2-01 adds five.
+- CI run 49044345179 on `e3fbdf5`: every job passed but the browser tests, where one test of 546 failed, in
+  Chromium: the seasons list of the control panel was 5 px wider than a window of 768 px.
+- `0a48792` (the kit's table box takes the scroll beside the rail): CI run 49046506654 passed; staging was
+  brought to its five images, migration 0031 ran there, and `verify` printed `ok` for its six checks. Asked
+  of staging afterwards, from the server: `app` answered 200 at `/healthz` and sent `/admin`,
+  `/admin/applications`, `/admin/more`, `/admin/email-templates` and `/settings/notifications` to the
+  sign-in; the public site's home answered 200 with one language control; the app's log of the five minutes
+  held no error line.
+
+### The landing of 2026-12-13: P2-01, P2-02, P2-03
+
+- 2026-12-13, on the tree of (this commit): `npm run format:check`, `lint`, `lint:theme`, `check:deps`,
+  `check:contrast`, `typecheck` and the three builds exit 0. `npm run test:unit` 8562 passed and 1 failed,
+  `npm run test:integration` 3442 passed and 4 failed, `npm run test:e2e` one failed: each of the six held
+  the seed as it was before these parts (its counts, the stand-in provider's accounts, a table the backup
+  role's test did not fill, one role waiting on the roles screen). Brought to the seed as it is, the files
+  were run again: `tools/db/seed-local.test.ts` 27 passed, `tools/db/seed-local.integration.test.ts` 7
+  passed, `packages/db/test/roles.integration.test.ts` passed, and `npm run test:e2e` (WebKit) 273 passed,
+  then 176 passed and 4 skipped.

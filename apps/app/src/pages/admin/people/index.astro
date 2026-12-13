@@ -1,0 +1,241 @@
+---
+/**
+ * The people directory (docs/slices/P2-01.md; ADM-03), behind `applications.read` for the organisation: every
+ * person by family name, filtered by kind and state through a `GET` form, so that a view is an address a
+ * colleague can open. `POST` is the search, whose text is posted and never written into an address: its answer
+ * is drawn here with 200, a text out of form with 422 and the text kept in its field. Each name leads to the
+ * person's page. What it reads is `loadDirectory` (components/people/load.ts). No script.
+ */
+import {
+  DEFAULT_PEOPLE_VIEW,
+  PEOPLE_PAGE_SIZE,
+  PEOPLE_SEARCH_LONGEST,
+  PERSON_SOURCES,
+  PERSON_STATES,
+  type PeoplePage,
+  type PeopleView,
+  peopleViewOf,
+} from '@platform/apply/people/directory';
+import { isPeopleError } from '@platform/apply/people/errors';
+import { countryNames } from '@platform/i18n';
+
+import { searchOf } from '../../../components/people/actions.ts';
+import { loadDirectory } from '../../../components/people/load.ts';
+import { PEOPLE_PATH, peopleAddress, personPath } from '../../../components/people/paths.ts';
+import { fullName, sourceName, stateName } from '../../../components/people/words.ts';
+import Badge from '../../../components/panel/Badge.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Notice from '../../../components/panel/Notice.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
+import Toolbar from '../../../components/panel/Toolbar.astro';
+import Action from '../../../components/panel/Action.astro';
+import { languageOf, withQuery } from '../../../components/staff/paths.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
+import '../../../components/people/people.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const { pool } = Astro.locals.services();
+
+let view: PeopleView = DEFAULT_PEOPLE_VIEW;
+let fault = false;
+let typed = '';
+let page: PeoplePage | undefined;
+try {
+  try {
+    view = { ...peopleViewOf(Astro.url.searchParams), search: '' };
+  } catch {
+    view = DEFAULT_PEOPLE_VIEW;
+  }
+  if (Astro.request.method === 'POST') {
+    const form = await readForm(Astro.request);
+    typed = form.get('q') ?? '';
+    try {
+      view = { ...view, search: searchOf(form), page: 1 };
+    } catch (error) {
+      if (!isPeopleError(error, 'invalid')) throw error;
+      fault = true;
+      Astro.response.status = 422;
+    }
+  }
+  page = await loadDirectory(pool, actor, view);
+} catch {
+  Astro.response.status = 500;
+  page = undefined;
+}
+
+const countries = new Map(countryNames(locale).map((country) => [country.code, country.name]));
+const language = languageOf(Astro.url);
+const searched = view.search !== '';
+const columns = [
+  { label: t('applications.column.name') },
+  { label: t('applications.column.email') },
+  { label: t('applications.column.country') },
+  { label: t('applications.column.city') },
+  { label: t('people.column.seasons'), numeric: true },
+];
+---
+
+<Panel title={page === undefined ? t('error.server.title') : t('people.title')} locale={locale}>
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="se-page pp-stack">
+      <p class="se-lead">{t('people.intro')}</p>
+      <Toolbar locale={locale} id="people-filters">
+        <form slot="filters" class="pp-filters" method="get" action={PEOPLE_PATH}>
+          {language !== undefined && <input type="hidden" name="lang" value={language} />}
+          <label>
+            <span class="pp-label">{t('people.filter.source')}</span>
+            <select name="source">
+              <option value="" selected={view.source === null}>
+                {t('people.filter.anySource')}
+              </option>
+              {PERSON_SOURCES.map((source) => (
+                <option value={source} selected={view.source === source}>
+                  {sourceName(t, source)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span class="pp-label">{t('people.filter.state')}</span>
+            <select name="state">
+              {PERSON_STATES.map((state) => (
+                <option value={state} selected={view.state === state}>
+                  {stateName(t, state)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Action>{t('applications.filter.apply')}</Action>
+        </form>
+      </Toolbar>
+
+      <form
+        class="pp-search"
+        method="post"
+        action={peopleAddress({ ...view, search: '', page: 1 }, Astro.url)}
+        role="search"
+      >
+        <label>
+          <span class="pp-label">{t('people.search.label')}</span>
+          <input
+            type="search"
+            name="q"
+            value={typed}
+            maxlength={PEOPLE_SEARCH_LONGEST}
+            autocomplete="off"
+            aria-invalid={fault ? 'true' : undefined}
+            aria-describedby={fault ? 'people-search-fault' : undefined}
+          />
+        </label>
+        <Action>{t('applications.search.button')}</Action>
+        {fault && (
+          <p class="pp-fault" id="people-search-fault">
+            {t('applications.search.fault')}
+          </p>
+        )}
+      </form>
+
+      {searched && (
+        <Notice>
+          <p>{t('applications.search.note')}</p>
+          <p>
+            <a href={peopleAddress({ ...view, search: '', page: 1 }, Astro.url)}>
+              {t('applications.search.clear')}
+            </a>
+          </p>
+        </Notice>
+      )}
+
+      {page.rows.length === 0 ? (
+        <Empty
+          title={
+            searched || view.source !== null || view.state !== 'standing'
+              ? t('applications.empty.filteredTitle')
+              : t('people.empty')
+          }
+          icon="users"
+        />
+      ) : (
+        <>
+          <p class="pp-count" role="status">
+            {t('people.count', { count: String(page.total) })}
+          </p>
+          <Table caption={t('people.title')} captionHidden columns={columns}>
+            {page.rows.map((row) => (
+              <Row>
+                <Cell label={t('applications.column.name')} head id={`person-${row.id}`}>
+                  <a class="pp-name" href={withQuery(personPath(row.id), Astro.url)}>
+                    {fullName(row)}
+                  </a>
+                  <span class="pp-badges">
+                    {row.source !== 'self' && (
+                      <Badge tone={row.source === 'imported' ? 'info' : 'neutral'}>
+                        {sourceName(t, row.source)}
+                      </Badge>
+                    )}
+                    {!row.account && <Badge>{t('people.badge.noAccount')}</Badge>}
+                    {row.suspended && <Badge tone="danger">{t('people.badge.suspended')}</Badge>}
+                    {row.merged && <Badge tone="warn">{t('people.badge.merged')}</Badge>}
+                  </span>
+                </Cell>
+                <Cell label={t('applications.column.email')}>
+                  {row.email ?? '—'}
+                  {row.email !== null && !row.verified && (
+                    <Badge>{t('people.badge.unverified')}</Badge>
+                  )}
+                </Cell>
+                <Cell label={t('applications.column.country')}>
+                  {row.country === null ? '—' : (countries.get(row.country) ?? row.country)}
+                </Cell>
+                <Cell label={t('applications.column.city')}>{row.city ?? '—'}</Cell>
+                <Cell label={t('people.column.seasons')} numeric>
+                  {String(row.seasons)}
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+          {page.pages > 1 && !searched && (
+            <nav class="pp-pages" aria-label={t('people.pages')}>
+              {view.page > 1 ? (
+                <Action
+                  kind="quiet"
+                  href={peopleAddress({ ...view, page: view.page - 1 }, Astro.url)}
+                  icon="chevronLeft"
+                >
+                  {t('people.previous')}
+                </Action>
+              ) : (
+                <span />
+              )}
+              <span class="pp-count">
+                {t('people.page', { page: String(view.page), pages: String(page.pages) })}
+              </span>
+              {view.page < page.pages ? (
+                <Action
+                  kind="quiet"
+                  href={peopleAddress({ ...view, page: view.page + 1 }, Astro.url)}
+                  icon="chevronRight"
+                >
+                  {t('people.next')}
+                </Action>
+              ) : (
+                <span />
+              )}
+            </nav>
+          )}
+          {searched && page.total > PEOPLE_PAGE_SIZE && (
+            <p class="pp-count">{t('people.searchMore', { count: String(PEOPLE_PAGE_SIZE) })}</p>
+          )}
+        </>
+      )}
+    </div>
+  )}
+</Panel>

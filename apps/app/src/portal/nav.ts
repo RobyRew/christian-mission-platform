@@ -1,0 +1,317 @@
+/**
+ * The navigation of the portal as data (docs/slices/P2-02.md, decisions 2 to 4; docs/portal.md): one
+ * manifest, `PORTAL_PAGES`, keyed by the route pattern of src/routes.ts, and the readers that draw from it
+ * the side bar, the phone's tab bar, the lists of "More", the trail and the link back on a phone. Nothing
+ * else names a navigation link of the portal. It is the participant's side of what src/panel/nav.ts is for
+ * the control panel, and asks the same question of a route: `sees`, by the guard of its `GET`.
+ *
+ * The tabs are those of docs/plan/05-design.md §7: Home, Team, Chat, Resources, More. A tab is drawn when
+ * a page of the manifest is its root and the person may open that page; "More" always is. A tab whose
+ * pages do not exist yet has no entry, and is not drawn.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import type { MessageKey, Translate } from '@platform/i18n';
+import type { IconName } from '@robyrew/ui/icons';
+
+import { withQuery } from '../components/staff/paths.ts';
+import { pathOf, sees } from '../panel/nav.ts';
+import { type Params, routeOf } from '../routes.ts';
+
+/** The tabs of the phone's tab bar, in their order (05 §7). `more` is always drawn. */
+export const PORTAL_TABS = ['home', 'team', 'chat', 'resources', 'more'] as const;
+export type PortalTab = (typeof PORTAL_TABS)[number];
+
+/**
+ * The short names of the tabs, where a tab's name is not its root page's. The slice that brings a tab's
+ * pages brings its name.
+ */
+export const PORTAL_TAB_LABELS: Readonly<Partial<Record<PortalTab, MessageKey>>> = {};
+
+/**
+ * The groups of the side bar, in their order: the season's own pages (the roots of the tabs but "More"),
+ * what a person applied for, and their account.
+ */
+export const PORTAL_GROUPS = ['season', 'applying', 'account'] as const;
+export type PortalGroup = (typeof PORTAL_GROUPS)[number];
+
+export const PORTAL_GROUP_LABELS: Readonly<Record<PortalGroup, MessageKey>> = {
+  season: 'portal.group.season',
+  applying: 'panel.group.applications',
+  account: 'panel.more.account',
+};
+
+/** One page of the portal in the manifest. */
+export interface PortalPage {
+  /** Its name: in the side bar, the trail, "More" and the link back. */
+  label: MessageKey;
+  /** The pattern of the page above it on the trail; only the home page has none. */
+  parent?: string;
+  /** The group of the side bar and of "More" it is an item of. */
+  group?: PortalGroup;
+  icon?: IconName;
+  /** One line on what it holds, under its name in "More". */
+  hint?: MessageKey;
+  /** The tab of the phone's tab bar it is the root of. */
+  tab?: PortalTab;
+}
+
+/** The dashboard, the root of every trail and the address the installed portal starts at. */
+export const PORTAL_HOME = '/home';
+/** "More": the portal's lists, the last tab on a phone. */
+export const PORTAL_MORE = '/more';
+
+/**
+ * Every page of the portal, by its route pattern. The order is the order of the items within a group of the
+ * side bar and of "More".
+ */
+export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
+  '/home': { label: 'portal.page.home', group: 'season', icon: 'layers', tab: 'home' },
+  '/more': { label: 'panel.page.more', parent: '/home', icon: 'more', tab: 'more' },
+  '/applications': {
+    label: 'applicationPage.own',
+    parent: '/home',
+    group: 'applying',
+    icon: 'fileText',
+    hint: 'portal.hint.applications',
+  },
+  '/account': {
+    label: 'account.title',
+    parent: '/home',
+    group: 'account',
+    icon: 'userCircle',
+    hint: 'portal.hint.account',
+  },
+  '/settings/notifications': {
+    label: 'settings.notifications.link',
+    parent: '/account',
+    group: 'account',
+    icon: 'bell',
+    hint: 'portal.hint.notifications',
+  },
+  '/account/second-factor': {
+    label: 'account.secondFactor.title',
+    parent: '/account',
+    group: 'account',
+    icon: 'shield',
+    hint: 'portal.hint.secondFactor',
+  },
+  '/account/sessions': {
+    label: 'portal.page.sessions',
+    parent: '/account',
+    group: 'account',
+    icon: 'monitor',
+    hint: 'portal.hint.sessions',
+  },
+  '/account/data': {
+    label: 'portal.page.data',
+    parent: '/account',
+    group: 'account',
+    icon: 'archive',
+    hint: 'portal.hint.data',
+  },
+};
+
+/** The entry of a pattern, when the manifest has one of its own. */
+export function portalPageOf(pattern: string): PortalPage | undefined {
+  return Object.hasOwn(PORTAL_PAGES, pattern) ? PORTAL_PAGES[pattern] : undefined;
+}
+
+/** Where a page stands: its pattern in the manifest and the parameters of its address. */
+export interface PortalPlace {
+  pattern: string;
+  params: Params;
+}
+
+/**
+ * The place a page of the portal stands at: the router's pattern when the manifest has it, else the page
+ * whose path is the address's, else the home page.
+ */
+export function portalPlaceOf(
+  routePattern: string | undefined,
+  pathname: string,
+  params: Params,
+): PortalPlace {
+  if (routePattern !== undefined && portalPageOf(routePattern) !== undefined) {
+    return { pattern: routePattern, params };
+  }
+  const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  if (portalPageOf(trimmed) !== undefined) return { pattern: trimmed, params: {} };
+  return { pattern: PORTAL_HOME, params: {} };
+}
+
+/**
+ * Whether the person may open the page of `pattern`, by the guard of its `GET` (decision 3). A page behind
+ * the session, or public, is open to every signed-in person; any other guard is asked of `actor`, and is
+ * closed without one. A pattern that is no route is seen by no one.
+ */
+export function portalSees(actor: Actor | undefined, pattern: string, params: Params): boolean {
+  const guard = routeOf(pattern)?.methods.GET;
+  if (guard === undefined) return false;
+  if (guard.kind === 'public' || guard.kind === 'session') return true;
+  return actor !== undefined && sees(actor, pattern, params);
+}
+
+/**
+ * Whether the control panel opens to `actor` once the session has a second factor (decision 4): the guard
+ * of `/admin`, asked as if the session had one, since the panel itself asks for it and leads the person to
+ * the step that gives it.
+ */
+export function opensPanel(actor: Actor | undefined): boolean {
+  return actor !== undefined && sees({ ...actor, secondFactor: true }, '/admin', {});
+}
+
+/** The chain of patterns from the home page to `pattern`, both included; a loop or a gap ends it. */
+export function portalChainOf(pattern: string): string[] {
+  const chain: string[] = [];
+  let current: string | undefined = pattern;
+  while (current !== undefined && !chain.includes(current)) {
+    const page = portalPageOf(current);
+    if (page === undefined) break;
+    chain.unshift(current);
+    current = page.parent;
+  }
+  return chain;
+}
+
+/** The nearest page of the chain of `pattern`, itself included, that `has` holds for. */
+function nearest(pattern: string, has: (page: PortalPage) => boolean): string | undefined {
+  return portalChainOf(pattern)
+    .reverse()
+    .find((candidate) => {
+      const page = portalPageOf(candidate);
+      return page !== undefined && has(page);
+    });
+}
+
+/** What the readers below need to draw a link. */
+export interface PortalNavContext {
+  /** The person's actor, when the page read one; the layout reads none (decision 4). */
+  actor: Actor | undefined;
+  place: PortalPlace;
+  t: Translate;
+  /** The page's own address, whose `?lang=` every link keeps. */
+  url: URL;
+}
+
+/** One link of the portal's navigation. */
+export interface PortalLink {
+  pattern: string;
+  href: string;
+  label: string;
+  icon: IconName | undefined;
+  hint: string | undefined;
+  /** Whether it leads to the page drawn, or to the item that holds it. */
+  current: boolean;
+}
+
+export interface PortalGroupLinks {
+  group: PortalGroup;
+  label: string;
+  items: PortalLink[];
+}
+
+function linkOf(context: PortalNavContext, pattern: string, current: boolean) {
+  const page = portalPageOf(pattern);
+  const path = pathOf(pattern, context.place.params);
+  if (page === undefined || path === undefined) return undefined;
+  return {
+    pattern,
+    href: withQuery(path, context.url),
+    label: context.t(page.label),
+    icon: page.icon,
+    hint: page.hint === undefined ? undefined : context.t(page.hint),
+    current,
+  } satisfies PortalLink;
+}
+
+/**
+ * The groups of the side bar: each group in its order with the items the person sees, the item that holds
+ * the page drawn marked; a group with none is left out.
+ */
+export function portalSideBar(context: PortalNavContext): PortalGroupLinks[] {
+  const holder = nearest(context.place.pattern, (page) => page.group !== undefined);
+  const groups: PortalGroupLinks[] = [];
+  for (const group of PORTAL_GROUPS) {
+    const items: PortalLink[] = [];
+    for (const [pattern, page] of Object.entries(PORTAL_PAGES)) {
+      if (page.group !== group || !portalSees(context.actor, pattern, {})) continue;
+      const link = linkOf(context, pattern, pattern === holder);
+      if (link !== undefined) items.push(link);
+    }
+    if (items.length > 0) {
+      groups.push({ group, label: context.t(PORTAL_GROUP_LABELS[group]), items });
+    }
+  }
+  return groups;
+}
+
+/**
+ * The tabs of the phone's tab bar: each tab of `PORTAL_TABS` whose root page is in the manifest and that
+ * the person sees, "More" always; the tab that holds the page drawn marked, and "More" for a page under the
+ * home page that no other tab holds.
+ */
+export function portalTabBar(context: PortalNavContext): PortalLink[] {
+  const holder = nearest(context.place.pattern, (page) => page.tab !== undefined);
+  const marked =
+    holder === undefined || (holder === PORTAL_HOME && context.place.pattern !== PORTAL_HOME)
+      ? PORTAL_MORE
+      : holder;
+  const tabs: PortalLink[] = [];
+  for (const tab of PORTAL_TABS) {
+    const entry = Object.entries(PORTAL_PAGES).find(([, page]) => page.tab === tab);
+    if (entry === undefined) continue;
+    const [pattern] = entry;
+    if (tab !== 'more' && !portalSees(context.actor, pattern, {})) continue;
+    const link = linkOf(context, pattern, pattern === marked);
+    const short = PORTAL_TAB_LABELS[tab];
+    if (link !== undefined) {
+      tabs.push(short === undefined ? link : { ...link, label: context.t(short) });
+    }
+  }
+  return tabs;
+}
+
+/** One step of the trail: a name, and the address of a page above the one drawn. */
+export interface PortalCrumb {
+  label: string;
+  href: string | undefined;
+}
+
+/** The trail of the page drawn: the home page, each page above, and the page itself last. */
+export function portalTrailOf(context: PortalNavContext): PortalCrumb[] {
+  const chain = portalChainOf(context.place.pattern);
+  return chain.map((pattern, index) => {
+    const page = portalPageOf(pattern);
+    const path = pathOf(pattern, context.place.params);
+    return {
+      label: page === undefined ? '' : context.t(page.label),
+      href:
+        index === chain.length - 1 || path === undefined ? undefined : withQuery(path, context.url),
+    };
+  });
+}
+
+/**
+ * The link back on a phone: to the parent, by its name. The root of a tab has none. An item of the side bar
+ * whose parent is the home page is reached on a phone from "More", so its link back leads there.
+ */
+export function portalBackOf(context: PortalNavContext): PortalCrumb | undefined {
+  const page = portalPageOf(context.place.pattern);
+  if (page === undefined || page.tab !== undefined || page.parent === undefined) return undefined;
+  const parent =
+    page.parent === PORTAL_HOME && page.group !== undefined ? PORTAL_MORE : page.parent;
+  const path = pathOf(parent, context.place.params);
+  const above = portalPageOf(parent);
+  if (path === undefined || above === undefined) return undefined;
+  return { label: context.t(above.label), href: withQuery(path, context.url) };
+}
+
+/** The lists of "More": every group of the side bar but the season's, nothing marked. */
+export function portalDirectory(context: PortalNavContext): PortalGroupLinks[] {
+  return portalSideBar(context)
+    .filter((group) => group.group !== 'season')
+    .map((group) => ({
+      ...group,
+      items: group.items.map((item) => ({ ...item, current: false })),
+    }));
+}

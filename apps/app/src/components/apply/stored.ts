@@ -123,6 +123,22 @@ export function storedValues(step: StepKey, own: OwnView): Values {
   return new Map(entriesOf(step, own));
 }
 
+/**
+ * The fields of the step `about` for a returning person who has no application to this season yet, from their
+ * profile and last application (APL-20, `readPrefill` of packages/apply).
+ */
+export function prefilledValues(prefill: Readonly<Record<string, unknown>>): Values {
+  return new Map([
+    ...entry('givenName', prefill['givenName']),
+    ...entry('familyName', prefill['familyName']),
+    ...entry('birthDate', prefill['birthDate']),
+    ...entry('languages', prefill['languages']),
+    ...entry('otherLanguage', prefill['otherLanguage']),
+    ...entry('tshirtSize', prefill['tshirtSize']),
+    ...entry('tshirtFit', prefill['tshirtFit']),
+  ]);
+}
+
 /** The answers to the season's questions, the sensitive ones among them. */
 export function storedAnswers(own: OwnView): Record<string, unknown> {
   return { ...own.extra, ...own.sensitive };

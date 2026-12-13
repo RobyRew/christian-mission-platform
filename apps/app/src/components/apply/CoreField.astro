@@ -38,9 +38,24 @@ interface Props {
   beside?: boolean;
   /** The id of a message drawn elsewhere that this field's answer is refused by too. */
   also?: string | undefined;
+  /**
+   * Names a text field suggests as the person types, from a `datalist` the browser filters (APL-06: the
+   * known churches); the field stays free text.
+   */
+  suggestions?: readonly string[];
 }
 
-const { name, values, faults, locale, empty, opens, beside = false, also } = Astro.props;
+const {
+  name,
+  values,
+  faults,
+  locale,
+  empty,
+  opens,
+  beside = false,
+  also,
+  suggestions = [],
+} = Astro.props;
 const spec = fieldSpec(name);
 if (spec === undefined) throw new Error('A step draws a field that FIELDS does not have');
 const t = translator(locale);
@@ -68,6 +83,7 @@ const attributes = {
 };
 /** A name and an address are not a sentence: the browser neither corrects nor capitalises them. */
 const plain = input === 'email' ? { autocapitalize: 'off', spellcheck: 'false' as const } : {};
+const listId = suggestions.length > 0 ? `${ids.id}-suggestions` : undefined;
 ---
 
 {grouped ? (
@@ -123,14 +139,24 @@ const plain = input === 'email' ? { autocapitalize: 'off', spellcheck: 'false' a
         maxlength={spec.maxLength}
       >{`\n${value}`}</textarea>
     ) : (
-      <input
-        {...attributes}
-        {...plain}
-        type={input}
-        value={value}
-        inputmode={spec.inputMode}
-        maxlength={spec.maxLength}
-      />
+      <>
+        <input
+          {...attributes}
+          {...plain}
+          type={input}
+          value={value}
+          inputmode={spec.inputMode}
+          maxlength={spec.maxLength}
+          list={listId}
+        />
+        {listId !== undefined && (
+          <datalist id={listId}>
+            {suggestions.map((suggestion) => (
+              <option value={suggestion} />
+            ))}
+          </datalist>
+        )}
+      </>
     )}
     <Fault name={name} error={error} t={t} />
   </div>

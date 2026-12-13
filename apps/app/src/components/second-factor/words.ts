@@ -26,10 +26,11 @@ export function stepUpAddress(url: URL): string {
   return `${STEP_UP_PATH}?returnTo=${encodeURIComponent(back)}`;
 }
 
-/** Where a role is held, in words: the organisation, or the season or region by its name. */
+/** Where a role is held, in words: the organisation, or the season, region or team by its name. */
 export function scopeText(t: Translate, scope: RoleScope, locale: Locale): string {
   if (scope.type === 'org') return t('account.secondFactor.scope.org');
   const name = scope.name[locale] ?? scope.name.en;
+  if (scope.type === 'team') return t('account.secondFactor.scope.team', { name });
   return scope.type === 'season'
     ? t('account.secondFactor.scope.season', { name })
     : t('account.secondFactor.scope.region', { name });

@@ -1,0 +1,96 @@
+---
+/**
+ * "More" of the portal (docs/slices/P2-02.md, decisions 3 and 4), the last tab on a phone: the portal's
+ * groups as inset grouped lists, as a phone's settings are, each with the pages the person sees; the control
+ * panel for a person whose roles open it; then the account: the handle, the one language control and the
+ * sign-out. On a wide screen the side bar holds the same. Behind the session guard. No script.
+ */
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { applicantRequest, asOwn } from '../applicant.ts';
+import LanguageMenu from '../components/LanguageMenu.astro';
+import List from '../components/panel/List.astro';
+import ListRow from '../components/panel/ListRow.astro';
+import { loadMore, type MorePage } from '../components/portal/load.ts';
+import { failure } from '../components/staff/refusal.ts';
+import { withQuery } from '../components/staff/paths.ts';
+import { frameOf } from '../layouts/frame.ts';
+import Portal from '../layouts/Portal.astro';
+import { portalDirectory, portalPlaceOf } from '../portal/nav.ts';
+
+export const prerender = false;
+
+const { session, person, locale, t } = await applicantRequest(Astro);
+
+let page: MorePage = { actor: undefined, panel: false };
+if (person !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    page = await asOwn(pool, person, (client) => loadMore(client, person));
+  } catch (error) {
+    // The lists do not depend on the roles: without them the page is drawn without the control panel.
+    failure(error, 'portal more failed', {
+      requestId: Astro.locals.requestId,
+      page: 'portal.more',
+    });
+  }
+}
+const groups = portalDirectory({
+  actor: page.actor,
+  place: portalPlaceOf(Astro.routePattern, Astro.url.pathname, Astro.params),
+  t,
+  url: Astro.url,
+});
+const { settings } = Astro.locals;
+const languages = frameOf({
+  locale,
+  webOrigin: settings.webOrigin,
+  organisation: settings.organisation,
+  url: Astro.url,
+}).languages;
+---
+
+<Portal title={t('panel.page.more')} locale={locale} actor={page.actor}>
+  {groups.map((group) => (
+    <List label={group.label} id={`more-${group.group}`} level={2}>
+      {group.items.map((item) => (
+        <ListRow label={item.label} href={item.href} icon={item.icon} description={item.hint} />
+      ))}
+    </List>
+  ))}
+  {page.panel && (
+    <List label={t('portal.group.staff')} id="more-staff" level={2}>
+      <ListRow
+        label={t('panel.name')}
+        href={withQuery('/admin', Astro.url)}
+        icon="sliders"
+        description={t('portal.hint.panel')}
+      />
+    </List>
+  )}
+  <div class="pk-list-group">
+    <h2 class="pk-list-label" id="more-session">
+      {t('panel.more.signedIn', { handle: session.handle })}
+    </h2>
+    <ul class="pk-list" aria-labelledby="more-session">
+      {languages !== undefined && (
+        <li class="pk-li pk-li--language">
+          <LanguageMenu languages={languages} locale={locale} at="menu" />
+        </li>
+      )}
+      <li class="pk-li">
+        <form method="post" action={IDENTITY_PATHS.signOut} class="pk-row-form">
+          <button type="submit" class="pk-row pk-row--button">
+            <span class="pk-row-icon">
+              <Icon name="logOut" size={18} />
+            </span>
+            <span class="pk-row-text">
+              <span class="pk-row-label">{t('account.signOut')}</span>
+            </span>
+          </button>
+        </form>
+      </li>
+    </ul>
+  </div>
+</Portal>

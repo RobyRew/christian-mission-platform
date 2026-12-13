@@ -1,0 +1,111 @@
+/**
+ * The words of the teams' pages (docs/slices/P2-03.md): a function, a level, a language, a refusal and the
+ * line after an action, each a message key of `@platform/i18n`.
+ */
+import type { TeamErrorCode } from '@platform/season/teams/errors';
+import type { AgeGroup, Level, TeamFunction } from '@platform/season/teams/input';
+import type { Locale, MessageKey, Translate } from '@platform/i18n';
+
+import { isMessageKey, textIn } from '../staff/words.ts';
+
+const FUNCTION_WORDS: Readonly<Record<TeamFunction, MessageKey>> = {
+  leader: 'teams.function.leader',
+  assistant_leader: 'teams.function.assistant_leader',
+  teacher: 'teams.function.teacher',
+  helper: 'teams.function.helper',
+  other: 'teams.function.other',
+};
+
+/** A function in words. */
+export function functionText(t: Translate, value: TeamFunction): string {
+  return t(FUNCTION_WORDS[value]);
+}
+
+/** A level in words, or "not set". */
+export function levelText(t: Translate, level: Level | null): string {
+  return level === null ? t('teams.level.none') : t('teams.level.value', { level: String(level) });
+}
+
+/** A language of the application's list in words; a key the list does not know as it is. */
+export function languageText(t: Translate, key: string): string {
+  const word = `apply.option.languages.${key}`;
+  return isMessageKey(word) ? t(word) : key;
+}
+
+/** Age groups as a line: `4–6, 7–10`. */
+export function ageGroupsLine(groups: readonly AgeGroup[]): string {
+  return groups
+    .map((group) =>
+      group.from === group.to ? String(group.from) : `${String(group.from)}–${String(group.to)}`,
+    )
+    .join(', ');
+}
+
+/** A season's or a region's name in the reader's language. */
+export function nameIn(name: Record<string, string>, locale: Locale): string {
+  return textIn({ en: name['en'] ?? '', ...name }, locale);
+}
+
+/** The sentence of each refusal; `form` is a post the page did not read, `failed` anything else. */
+const REFUSALS: Readonly<Record<TeamErrorCode | 'form' | 'failed', MessageKey>> = {
+  not_found: 'teams.refused.not_found',
+  invalid: 'teams.refused.invalid',
+  stale: 'teams.refused.stale',
+  taken: 'teams.refused.taken',
+  not_candidate: 'teams.refused.not_candidate',
+  self: 'teams.refused.self',
+  archived: 'teams.refused.archived',
+  in_use: 'teams.refused.in_use',
+  not_published: 'teams.refused.not_published',
+  form: 'teams.refused.form',
+  failed: 'error.server.text',
+};
+
+export function refusalText(t: Translate, code: TeamErrorCode | 'form' | 'failed'): string {
+  return t(REFUSALS[code]);
+}
+
+/** The name of each field a refusal may name. */
+const FIELDS: Readonly<Record<string, MessageKey>> = {
+  name: 'teams.field.name',
+  place: 'teams.field.place',
+  note: 'teams.field.note',
+  location: 'teams.field.location',
+  expectedChildren: 'teams.field.expectedChildren',
+  ageGroups: 'teams.field.ageGroups',
+  albumUrl: 'teams.field.albumUrl',
+  team: 'teams.field.team',
+  function: 'teams.field.function',
+  level: 'teams.field.level',
+  person: 'teams.field.person',
+  expected: 'teams.field.expected',
+};
+
+/** The fields of a refusal in words, the unknown ones left out. */
+export function fieldsText(t: Translate, fields: readonly string[]): string {
+  return fields
+    .map((field) => FIELDS[field])
+    .filter((key): key is MessageKey => key !== undefined)
+    .map((key) => t(key))
+    .join(', ');
+}
+
+/** What each action did, as the line `?done=` shows. */
+const DONE: Readonly<Record<string, MessageKey>> = {
+  'location.add': 'teams.done.locationAdd',
+  'location.save': 'teams.done.locationSave',
+  'team.add': 'teams.done.teamAdd',
+  'team.save': 'teams.done.teamSave',
+  'team.remove': 'teams.done.teamRemove',
+  publish: 'teams.done.publish',
+  announce: 'teams.done.announce',
+  save: 'teams.done.save',
+  remove: 'teams.done.remove',
+};
+
+/** The line of `?done=`, or nothing for a value that names no action. */
+export function doneText(t: Translate, value: string | null): string | undefined {
+  if (value === null || !Object.hasOwn(DONE, value)) return undefined;
+  const key = DONE[value];
+  return key === undefined ? undefined : t(key);
+}

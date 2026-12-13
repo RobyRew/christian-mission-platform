@@ -1,0 +1,146 @@
+---
+/**
+ * The requests about personal data (docs/slices/P2-02.md, decision 8; POR-06; ADM-04 "individual export and
+ * erasure on request"), in the control panel, behind `exports.people` held for the organisation: every
+ * request, the open ones first, each with its person, its kind, when it was made and its state; an open one
+ * that is not the reader's own has a button that marks it done, once the export is sent or the data erased
+ * by hand. The post acts in a context made for that permission and comes back with `?done=closed`; a refusal
+ * of the rules is drawn again with its status and its sentence. No script.
+ */
+import { isPortalError, type PortalErrorCode } from '@platform/apply/portal/errors';
+import type { StaffRequest } from '@platform/apply/portal/requests';
+
+import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
+import Cell from '../../components/panel/Cell.astro';
+import Empty from '../../components/panel/Empty.astro';
+import Notice from '../../components/panel/Notice.astro';
+import Row from '../../components/panel/Row.astro';
+import Table from '../../components/panel/Table.astro';
+import { closeStaffRequest } from '../../components/portal/actions.ts';
+import { loadStaffRequests } from '../../components/portal/load.ts';
+import {
+  dayText,
+  KIND_WORDS,
+  REFUSAL_STATUS,
+  REFUSAL_WORDS,
+  REQUESTS_PATH,
+  STATE_TONE,
+  STATE_WORDS,
+} from '../../components/portal/words.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import Panel from '../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'admin.requests' };
+
+let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
+let code: PortalErrorCode | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    const { pool } = Astro.locals.services();
+    await asStaff(pool, actor, 'exports.people', (client) =>
+      closeStaffRequest(client, actor.person, form),
+    );
+    Astro.locals.seeOther = withQuery(REQUESTS_PATH, Astro.url, { done: 'closed' });
+  } catch (error) {
+    if (isPortalError(error)) {
+      code = error.code;
+      refused = REFUSAL_STATUS[error.code];
+    } else {
+      refused =
+        formRefusalOf(error)?.status ?? failure(error, 'requests page failed', where).status;
+    }
+  }
+}
+
+let requests: StaffRequest[] | undefined;
+if (Astro.locals.seeOther === undefined && refused !== 500) {
+  try {
+    const { pool } = Astro.locals.services();
+    requests = await asStaff(pool, actor, 'exports.people', loadStaffRequests);
+  } catch (error) {
+    refused = failure(error, 'requests page failed', where).status;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const done = refused === undefined && Astro.url.searchParams.get('done') === 'closed';
+const self = withQuery(REQUESTS_PATH, Astro.url);
+const columns = [
+  { label: t('requests.column.person') },
+  { label: t('requests.column.kind') },
+  { label: t('requests.column.asked') },
+  { label: t('requests.column.state') },
+  { label: t('requests.column.actions'), hidden: true },
+];
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={requests === undefined ? t('error.server.title') : t('panel.page.requests')}
+    locale={locale}
+  >
+    {requests === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('requests.intro')}</p>
+        {done && (
+          <Notice tone="done">
+            <p>{t('requests.done.closed')}</p>
+          </Notice>
+        )}
+        {refused !== undefined && (
+          <Notice tone="refused" role="alert">
+            <p>{t(code === undefined ? 'portal.data.error.invalid' : REFUSAL_WORDS[code])}</p>
+          </Notice>
+        )}
+        {requests.length === 0 ? (
+          <Empty title={t('requests.empty')} icon="archive" />
+        ) : (
+          <Table caption={t('panel.page.requests')} captionHidden columns={columns}>
+            {requests.map((request) => (
+              <Row>
+                <Cell label={t('requests.column.person')} head id={`request-${request.id}`}>
+                  {request.personName}
+                </Cell>
+                <Cell label={t('requests.column.kind')}>{t(KIND_WORDS[request.kind].name)}</Cell>
+                <Cell label={t('requests.column.asked')}>
+                  {dayText(request.createdAt.slice(0, 10), locale)}
+                </Cell>
+                <Cell label={t('requests.column.state')}>
+                  <Badge tone={STATE_TONE[request.state]}>{t(STATE_WORDS[request.state])}</Badge>
+                  {request.closedAt !== null && request.closedByName !== null && (
+                    <p class="pk-section-text">
+                      {t('requests.closedBy', {
+                        name: request.closedByName,
+                        date: dayText(request.closedAt.slice(0, 10), locale),
+                      })}
+                    </p>
+                  )}
+                </Cell>
+                <Cell label={t('requests.column.actions')} actions>
+                  {request.state === 'open' && request.person !== actor.person && (
+                    <form method="post" action={self}>
+                      <input type="hidden" name="action" value="close" />
+                      <input type="hidden" name="id" value={request.id} />
+                      <Action kind="secondary" icon="check" describedby={`request-${request.id}`}>
+                        {t('requests.close')}
+                      </Action>
+                    </form>
+                  )}
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        )}
+      </>
+    )}
+  </Panel>
+)}

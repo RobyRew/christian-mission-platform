@@ -1,0 +1,311 @@
+---
+/**
+ * The catalogue of locations (docs/slices/P2-03.md; TEA-01), behind `teams.manage` held anywhere: the places
+ * the teams go to, kept from one season to the next, in a table with the number of teams at each; the one
+ * opened with `?edit=<id>` as a form above it; and a form that adds one, whose button is the screen's one
+ * primary. Each posts `action` here under `teams.manage` (components/teams/actions.ts). After a post the
+ * browser comes back with `?done=`; a refused one draws the page again with its status, the form that was
+ * posted holding what was typed. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import type { Location } from '@platform/season/teams/locations';
+
+import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
+import Card from '../../components/panel/Card.astro';
+import Cell from '../../components/panel/Cell.astro';
+import Empty from '../../components/panel/Empty.astro';
+import FormGroup from '../../components/panel/FormGroup.astro';
+import FormRow from '../../components/panel/FormRow.astro';
+import Row from '../../components/panel/Row.astro';
+import Table from '../../components/panel/Table.astro';
+import { postedValues, type Values } from '../../components/staff/form.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { performLocationAction } from '../../components/teams/actions.ts';
+import Lines from '../../components/teams/Lines.astro';
+import { loadLocations } from '../../components/teams/load.ts';
+import { LOCATIONS_PATH } from '../../components/teams/paths.ts';
+import { type Refusal, refusalOf } from '../../components/teams/refusal.ts';
+import Panel from '../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../staff.ts';
+import '../../components/teams/teams.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'locations' };
+
+let refusal: Refusal | undefined;
+/** The form that was refused: `new`, or the id of the location it edits, and what it held. */
+let posted: { form: string; values: Values } | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const done = await asStaff(Astro.locals.services().pool, actor, 'teams.manage', (client) =>
+      performLocationAction(client, body),
+    );
+    Astro.locals.seeOther = withQuery(LOCATIONS_PATH, Astro.url, { done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined) {
+      posted = {
+        form: form.get('action') === 'location.save' ? (form.get('id') ?? '') : 'new',
+        values: postedValues(form),
+      };
+    }
+  }
+}
+
+let locations: Location[] | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    locations = await loadLocations(Astro.locals.services().pool, actor);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const self = withQuery(LOCATIONS_PATH, Astro.url);
+const editId =
+  posted?.form !== 'new' && posted !== undefined
+    ? posted.form
+    : normalId(Astro.url.searchParams.get('edit') ?? '');
+const editing = locations?.find((location) => location.id === editId);
+
+/** What a form is drawn with: what was posted, for the form refused; the stored values otherwise. */
+function valuesOf(form: string, stored: Values): Values {
+  return posted !== undefined && posted.form === form ? posted.values : stored;
+}
+function faultOf(form: string, field: string): string | undefined {
+  if (posted?.form !== form || refusal?.kind !== 'refused' || !refusal.fields.includes(field)) {
+    return undefined;
+  }
+  return t(refusal.code === 'taken' ? 'teams.fault.taken' : 'teams.fault.invalid');
+}
+
+const edited: Values =
+  editing === undefined
+    ? {}
+    : valuesOf(editing.id, {
+        name: editing.name,
+        place: editing.place ?? '',
+        note: editing.note ?? '',
+        ...(editing.archived ? { archived: 'yes' } : {}),
+      });
+const added = valuesOf('new', {});
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={locations === undefined ? t('error.server.title') : t('teams.locations.title')}
+    locale={locale}
+  >
+    {locations !== undefined && (
+      <Fragment slot="actions">
+        <Action kind="quiet" icon="plus" href="#location-new">
+          {t('teams.locations.add')}
+        </Action>
+      </Fragment>
+    )}
+    {locations === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('teams.locations.intro')}</p>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+
+        {editing !== undefined && (
+          <Card title={t('teams.locations.editTitle', { name: editing.name })} id="location-edit">
+            <form method="post" action={self}>
+              <input type="hidden" name="id" value={editing.id} />
+              <input type="hidden" name="expected" value={String(editing.version)} />
+              <FormGroup>
+                <FormRow
+                  label={t('teams.field.name')}
+                  for="edit-name"
+                  fault={faultOf(editing.id, 'name')}
+                  faultId="edit-name-fault"
+                >
+                  <input
+                    id="edit-name"
+                    name="name"
+                    required
+                    maxlength="120"
+                    value={edited['name'] ?? ''}
+                    aria-describedby="edit-name-fault"
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('teams.field.place')}
+                  for="edit-place"
+                  hint={t('teams.locations.placeHint')}
+                  hintId="edit-place-hint"
+                  fault={faultOf(editing.id, 'place')}
+                  faultId="edit-place-fault"
+                >
+                  <input
+                    id="edit-place"
+                    name="place"
+                    maxlength="200"
+                    value={edited['place'] ?? ''}
+                    aria-describedby="edit-place-hint edit-place-fault"
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('teams.field.note')}
+                  for="edit-note"
+                  hint={t('teams.locations.noteHint')}
+                  hintId="edit-note-hint"
+                  fault={faultOf(editing.id, 'note')}
+                  faultId="edit-note-fault"
+                >
+                  <textarea
+                    id="edit-note"
+                    name="note"
+                    rows="4"
+                    maxlength="1000"
+                    aria-describedby="edit-note-hint edit-note-fault"
+                  >{edited['note'] ?? ''}</textarea>
+                </FormRow>
+                <FormRow
+                  label={t('teams.locations.archived')}
+                  for="edit-archived"
+                  hint={t('teams.locations.archivedHint')}
+                  hintId="edit-archived-hint"
+                >
+                  <input
+                    id="edit-archived"
+                    name="archived"
+                    type="checkbox"
+                    value="yes"
+                    checked={edited['archived'] === 'yes'}
+                    aria-describedby="edit-archived-hint"
+                  />
+                </FormRow>
+                <Fragment slot="actions">
+                  <Action href={self} kind="quiet">
+                    {t('teams.button.cancel')}
+                  </Action>
+                  <Action name="action" value="location.save">
+                    {t('teams.button.save')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          </Card>
+        )}
+
+        {locations.length === 0 ? (
+          <Empty
+            title={t('teams.locations.empty')}
+            text={t('teams.locations.emptyText')}
+            icon="flag"
+          />
+        ) : (
+          <Table
+            caption={t('teams.locations.title')}
+            captionHidden
+            columns={[
+              { label: t('teams.field.name') },
+              { label: t('teams.field.place') },
+              { label: t('teams.view.teams'), numeric: true },
+              { label: t('teams.locations.state') },
+              { label: t('teams.locations.edit'), hidden: true },
+            ]}
+          >
+            {locations.map((location) => (
+              <Row>
+                <Cell label={t('teams.field.name')} head id={`location-${location.id}`}>
+                  {location.name}
+                </Cell>
+                <Cell label={t('teams.field.place')}>{location.place ?? ''}</Cell>
+                <Cell label={t('teams.view.teams')} numeric>
+                  {String(location.teams)}
+                </Cell>
+                <Cell label={t('teams.locations.state')}>
+                  {location.archived ? (
+                    <Badge>{t('teams.locations.closed')}</Badge>
+                  ) : (
+                    <Badge tone="ok">{t('teams.locations.open')}</Badge>
+                  )}
+                </Cell>
+                <Cell label={t('teams.locations.edit')} actions>
+                  <Action
+                    kind="quiet"
+                    icon="pencil"
+                    href={`${withQuery(LOCATIONS_PATH, Astro.url, { edit: location.id })}#location-edit`}
+                    describedby={`location-${location.id}`}
+                  >
+                    {t('teams.locations.edit')}
+                  </Action>
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        )}
+
+        <Card title={t('teams.locations.add')} id="location-new">
+          <form method="post" action={self}>
+            <FormGroup>
+              <FormRow
+                label={t('teams.field.name')}
+                for="new-name"
+                fault={faultOf('new', 'name')}
+                faultId="new-name-fault"
+              >
+                <input
+                  id="new-name"
+                  name="name"
+                  required
+                  maxlength="120"
+                  value={added['name'] ?? ''}
+                  aria-describedby="new-name-fault"
+                />
+              </FormRow>
+              <FormRow
+                label={t('teams.field.place')}
+                for="new-place"
+                hint={t('teams.locations.placeHint')}
+                hintId="new-place-hint"
+                fault={faultOf('new', 'place')}
+                faultId="new-place-fault"
+              >
+                <input
+                  id="new-place"
+                  name="place"
+                  maxlength="200"
+                  value={added['place'] ?? ''}
+                  aria-describedby="new-place-hint new-place-fault"
+                />
+              </FormRow>
+              <FormRow
+                label={t('teams.field.note')}
+                for="new-note"
+                hint={t('teams.locations.noteHint')}
+                hintId="new-note-hint"
+                fault={faultOf('new', 'note')}
+                faultId="new-note-fault"
+              >
+                <textarea
+                  id="new-note"
+                  name="note"
+                  rows="3"
+                  maxlength="1000"
+                  aria-describedby="new-note-hint new-note-fault"
+                >{added['note'] ?? ''}</textarea>
+              </FormRow>
+              <Fragment slot="actions">
+                <Action kind="primary" name="action" value="location.add" icon="plus">
+                  {t('teams.locations.addButton')}
+                </Action>
+              </Fragment>
+            </FormGroup>
+          </form>
+        </Card>
+      </>
+    )}
+  </Panel>
+)}

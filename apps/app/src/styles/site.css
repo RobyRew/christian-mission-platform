@@ -18,3 +18,5 @@
 @source '../pages/apply';
 @source '../pages/applications.astro';
 @source '../pages/refused.astro';
+/* A member's team page (docs/slices/P2-03.md), in the frame of App.astro until the portal's shell. */
+@source '../pages/portal/team.astro';

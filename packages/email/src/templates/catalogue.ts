@@ -35,6 +35,9 @@ const HOLES = {
   'notice.contact_alert': [],
   // `givenName` is the reader's; `personName` is who gave the reason. No applicant and no reason is a hole.
   'notice.c3_reason': ['givenName', 'personName', 'organisation'],
+  // A member told of their team and function once a season's assignments are published, or changed after
+  // (docs/slices/P2-03.md, TEA-03): `team` is the team's name, `function` its word in the reader's language.
+  'team.assignment_published': ['givenName', 'team', 'function', 'season', 'organisation'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TemplateKey = keyof typeof HOLES;
@@ -160,6 +163,19 @@ export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.fr
   // Told to the Director when a System Admin gives a reason to open sensitive data (docs/slices/P1-13.md,
   // decision 16).
   'notice.c3_reason': entry('notice.c3_reason', {
+    priority: 'transactional',
+    paragraphs: 2,
+    action: 'required',
+    replyTo: false,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
+  // Told to each member of a team (docs/slices/P2-03.md): as the code writes it, with a button to the
+  // member's team page, where the leaders' address is; without the reply-to, which decision 10 of P1-14
+  // keeps for the applicant's, the guardian's and the contact reply's messages.
+  'team.assignment_published': entry('team.assignment_published', {
     priority: 'transactional',
     paragraphs: 2,
     action: 'required',

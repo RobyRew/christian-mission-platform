@@ -52,9 +52,15 @@ export interface ScopeName {
   es?: string;
 }
 
-/** Where a role is held, with the name of its season or region. */
+/**
+ * Where a role is held, with the name of its season or region, or of its team, whose one name stands in
+ * `en` (docs/slices/P2-03.md).
+ */
 export type RoleScope =
-  { type: 'org' } | { type: 'season'; name: ScopeName } | { type: 'region'; name: ScopeName };
+  | { type: 'org' }
+  | { type: 'season'; name: ScopeName }
+  | { type: 'region'; name: ScopeName }
+  | { type: 'team'; name: ScopeName };
 
 /** One staff assignment of the person, as the second-factor page names it. */
 export interface OwnRole {
@@ -71,6 +77,7 @@ interface RoleRecord {
   scope_type: string;
   season_name: unknown;
   region_name: unknown;
+  team_name: string | null;
 }
 
 /**
@@ -81,11 +88,12 @@ const WAITS = `not a.active and a.revoked_at is null and (a.ends_at is null or a
 
 /** The columns and the joins of a staff assignment with the names of its scope. */
 const ROLE_SELECT = `select a.id::text as id, a.role, a.scope_type, s.name as season_name,
-    g.name as region_name
+    g.name as region_name, m.name as team_name
   from role_assignment a
   join role r on r.key = a.role and r.staff
   left join season s on s.id = a.season_id
-  left join region g on g.id = a.region_id`;
+  left join region g on g.id = a.region_id
+  left join team m on m.id = a.team_id`;
 
 /** The order the page lists roles in: the organisation first, then seasons, then regions; by role. */
 const ROLE_ORDER = `order by case a.scope_type when 'org' then 0 when 'season' then 1 else 2 end,
@@ -108,11 +116,14 @@ function nameOf(value: unknown): ScopeName | undefined {
 }
 
 /**
- * The scope of a row. The table holds the organisation, seasons and regions only, each season and region
- * with a name; any other form is a fault of the schema, not a refusal.
+ * The scope of a row. The table holds the organisation, seasons, regions and teams, each with a name; any
+ * other form is a fault of the schema, not a refusal.
  */
 function scopeOf(record: RoleRecord): RoleScope {
   if (record.scope_type === 'org') return { type: 'org' };
+  if (record.scope_type === 'team' && record.team_name !== null) {
+    return { type: 'team', name: { en: record.team_name } };
+  }
   const name = nameOf(record.scope_type === 'season' ? record.season_name : record.region_name);
   if (name !== undefined && (record.scope_type === 'season' || record.scope_type === 'region')) {
     return { type: record.scope_type, name };

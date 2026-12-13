@@ -95,6 +95,20 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   stat_counter: 'C1',
   // The digests that ran: a slot and its window.
   digest_run: 'C1',
+  // The teams of a season and who is in which (docs/slices/P2-03.md, choice 10): a location's note may name
+  // its host, a team holds the link of an album of photos of its camp, a publication names who published
+  // and gates what members see, and a membership is a person's. Each is read by its row security.
+  location: 'C2',
+  team: 'C2',
+  team_publication: 'C2',
+  team_member: 'C2',
+  // A person's request to export or erase their data, and who closed it (docs/slices/P2-02.md).
+  data_request: 'C2',
+  // The known churches and their spelling variants (docs/slices/P2-01.md): names of churches, no person.
+  church: 'C1',
+  church_alias: 'C1',
+  // That a person took part in a season before the platform, as the import wrote it.
+  participation: 'C2',
 };
 
 /**

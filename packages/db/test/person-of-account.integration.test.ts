@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { withClient } from '../src/client.ts';
 import { SEED_PEOPLE } from '../src/seed/data.ts';
 import { seed } from '../src/seed/seed.ts';
+import { SEED_TEAMS } from '../src/seed/teams.ts';
 import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
 
 // docs/slices/P0-02c.md, acceptance tests 20 and 21 (decision 12): the function that finds a person from an
@@ -90,7 +91,7 @@ describe('person_of_account', () => {
         'select id, given_name from person order by id',
       ),
     );
-    expect(before.rows).toHaveLength(SEED_PEOPLE.length);
+    expect(before.rows).toHaveLength(SEED_PEOPLE.length + SEED_TEAMS.people.length);
 
     const read = await withClient(database.urls.migrator, (client) =>
       client.query<{ id: string }>('select id from person order by id'),

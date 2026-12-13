@@ -82,7 +82,8 @@ export type AssignmentView = AssignmentFacts & {
 
 /** The columns of an assignment, in the form `factsOf` reads them. */
 const FACT_COLUMNS = `a.id::text as id, a.person_id::text as person_id, a.role, a.scope_type,
-  a.season_id::text as season_id, a.region_id::text as region_id, a.starts_at, a.ends_at, a.revoked_at,
+  a.season_id::text as season_id, a.region_id::text as region_id, a.team_id::text as team_id,
+  public.team_season(a.team_id)::text as team_season, a.starts_at, a.ends_at, a.revoked_at,
   a.active`;
 
 interface FactRecord {
@@ -92,6 +93,9 @@ interface FactRecord {
   scope_type: string;
   season_id: string | null;
   region_id: string | null;
+  /** A team's role (docs/slices/P2-03.md): the team and the team's season. */
+  team_id: string | null;
+  team_season: string | null;
   starts_at: Date;
   ends_at: Date | null;
   revoked_at: Date | null;
@@ -115,10 +119,14 @@ function countOf(result: unknown): number {
 }
 
 /**
- * The scope of a row. The table holds the organisation, seasons and regions only (its check), so any other
- * form is a fault of the schema, not a refusal.
+ * The scope of a row. The table holds the organisation, seasons, regions and teams (its check), so any other
+ * form is a fault of the schema, not a refusal. A team's role is automatic (docs/slices/P2-03.md): it is read
+ * here and never granted.
  */
 function scopeOf(row: FactRecord): Scope {
+  if (row.scope_type === 'team' && row.team_id !== null && row.team_season !== null) {
+    return { type: 'team', id: row.team_id, season: row.team_season };
+  }
   if (row.scope_type === 'org' && row.season_id === null && row.region_id === null) {
     return { type: 'org' };
   }

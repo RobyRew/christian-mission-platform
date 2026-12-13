@@ -1,0 +1,413 @@
+---
+/**
+ * One person of the directory (docs/slices/P2-01.md; ADM-03, APL-20), behind `applications.read` for the
+ * organisation: their facts, their seasons (sent applications and the participations the import wrote), the
+ * records merged into them, and the people who may be the same person. Who may merge sees the forms that fold a
+ * record without an account into another (`/merge`, `applications.decide`); a System Admin sees the form that
+ * suspends the account or lifts the suspension (`/suspension`, `system.manage`), on anyone's page but their
+ * own. The line after one of those comes from `?done=` and `?error=`. An unknown person is 404. No script.
+ */
+import { isPeopleError } from '@platform/apply/people/errors';
+import type { PersonPage } from '@platform/apply/people/directory';
+import { countryNames } from '@platform/i18n';
+
+import { loadPerson, personRights } from '../../../../components/people/load.ts';
+import {
+  mergePath,
+  personPath,
+  PEOPLE_PATH,
+  suspensionPath,
+} from '../../../../components/people/paths.ts';
+import {
+  dayText,
+  fullName,
+  nameIn,
+  outcomeLine,
+  sourceName,
+  tshirtText,
+} from '../../../../components/people/words.ts';
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Cell from '../../../../components/panel/Cell.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import List from '../../../../components/panel/List.astro';
+import ListRow from '../../../../components/panel/ListRow.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import Row from '../../../../components/panel/Row.astro';
+import Table from '../../../../components/panel/Table.astro';
+import { stepUpAddress } from '../../../../components/roles/paths.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import { utcText } from '../../../../components/staff/words.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { staffRequest } from '../../../../staff.ts';
+import '../../../../components/staff/editor.css';
+import '../../../../components/people/people.css';
+
+export const prerender = false;
+
+const { actor, session, locale, t } = staffRequest(Astro);
+const id = Astro.params['person'] ?? '';
+const { pool } = Astro.locals.services();
+
+let page: PersonPage | undefined;
+let missing = false;
+try {
+  page = await loadPerson(pool, actor, id);
+} catch (error) {
+  if (isPeopleError(error, 'not_found')) {
+    missing = true;
+    Astro.response.status = 404;
+  } else {
+    Astro.response.status = 500;
+  }
+}
+
+const rights = personRights(actor, id, session, Date.now());
+const line = outcomeLine(t, 'people', Astro.url);
+const countries = new Map(countryNames(locale).map((country) => [country.code, country.name]));
+const person = page?.person;
+const name = person === undefined ? '' : fullName(person);
+const targets = page === undefined || !page.person.mergeable ? [] : page.candidates;
+const sources = page?.candidates.filter((candidate) => candidate.mergeable) ?? [];
+const canMerge =
+  rights.merge &&
+  person !== undefined &&
+  person.mergedInto === null &&
+  targets.length + sources.length > 0;
+---
+
+<Panel
+  title={
+    page === undefined ? t(missing ? 'refusedPage.notFound.title' : 'error.server.title') : name
+  }
+  documentTitle={t('people.person.title')}
+  locale={locale}
+  names={{ '/admin/people/[person]': name }}
+>
+  {page === undefined || person === undefined ? (
+    <Empty title={t(missing ? 'refusedPage.notFound.text' : 'error.server.text')} icon="alert">
+      <Action href={withQuery(PEOPLE_PATH, Astro.url)}>{t('people.back')}</Action>
+    </Empty>
+  ) : (
+    <div class="se-page pp-stack">
+      {line !== undefined && (
+        <Notice tone={line.tone} role={line.tone === 'refused' ? 'alert' : 'status'}>
+          <p>{line.text}</p>
+        </Notice>
+      )}
+      {person.mergedInto !== null && (
+        <Notice>
+          <p>
+            {t('people.merged.into', {
+              date: person.mergedAt === null ? '' : utcText(locale, person.mergedAt),
+            })}{' '}
+            <a href={withQuery(personPath(person.mergedInto.id), Astro.url)}>
+              {fullName(person.mergedInto)}
+            </a>
+          </p>
+        </Notice>
+      )}
+      {person.suspendedAt !== null && (
+        <Notice tone="refused">
+          <p>
+            {t('people.suspended.since', {
+              date: utcText(locale, person.suspendedAt),
+              name:
+                person.suspendedBy === null
+                  ? t('roles.person.system')
+                  : fullName(person.suspendedBy),
+            })}
+          </p>
+        </Notice>
+      )}
+
+      <Card title={t('people.facts.title')} id="person-facts">
+        <dl class="pp-facts">
+          <div>
+            <dt>{t('applications.column.email')}</dt>
+            <dd>
+              {person.email ?? '—'}
+              {person.email !== null && (
+                <Badge tone={person.verified ? 'ok' : 'neutral'}>
+                  {t(person.verified ? 'people.badge.verified' : 'people.badge.unverified')}
+                </Badge>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('applications.column.phone')}</dt>
+            <dd>{person.phone ?? '—'}</dd>
+          </div>
+          <div>
+            <dt>{t('people.facts.birthDate')}</dt>
+            <dd>{person.birthDate === null ? '—' : dayText(locale, person.birthDate)}</dd>
+          </div>
+          <div>
+            <dt>{t('applications.column.country')}</dt>
+            <dd>
+              {person.country === null ? '—' : (countries.get(person.country) ?? person.country)}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('applications.column.region')}</dt>
+            <dd>{person.region === null ? '—' : nameIn(person.region, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t('applications.column.city')}</dt>
+            <dd>{person.city ?? '—'}</dd>
+          </div>
+          <div>
+            <dt>{t('applications.column.tshirt')}</dt>
+            <dd>{tshirtText(t, person.tshirtSize, person.tshirtFit) ?? '—'}</dd>
+          </div>
+          <div>
+            <dt>{t('people.facts.source')}</dt>
+            <dd>
+              <Badge tone={person.source === 'imported' ? 'info' : 'neutral'}>
+                {sourceName(t, person.source)}
+              </Badge>
+            </dd>
+          </div>
+          <div>
+            <dt>{t('people.facts.account')}</dt>
+            <dd>{t(person.account ? 'people.facts.hasAccount' : 'people.badge.noAccount')}</dd>
+          </div>
+          <div>
+            <dt>{t('people.facts.since')}</dt>
+            <dd>{utcText(locale, person.createdAt)}</dd>
+          </div>
+        </dl>
+      </Card>
+
+      <Card title={t('people.seasons.title')} id="person-seasons">
+        {page.seasons.length === 0 ? (
+          <p class="pp-count">{t('people.seasons.none')}</p>
+        ) : (
+          <Table
+            caption={t('people.seasons.title')}
+            captionHidden
+            columns={[
+              { label: t('applications.column.season') },
+              { label: t('people.seasons.how') },
+              { label: t('people.seasons.detail') },
+            ]}
+          >
+            {page.seasons.map((season) => (
+              <Row>
+                <Cell label={t('applications.column.season')} head>
+                  {season.application === null ? (
+                    nameIn(season.name, locale)
+                  ) : (
+                    <a href={withQuery(`/admin/applications/${season.application}`, Astro.url)}>
+                      {nameIn(season.name, locale)}
+                    </a>
+                  )}
+                </Cell>
+                <Cell label={t('people.seasons.how')}>
+                  {t(
+                    season.kind === 'application'
+                      ? 'people.seasons.applied'
+                      : 'people.seasons.imported',
+                  )}
+                </Cell>
+                <Cell label={t('people.seasons.detail')}>
+                  {season.status !== null && season.status !== 'draft' ? (
+                    <Badge tone={season.status === 'accepted' ? 'ok' : 'neutral'}>
+                      {t(`applications.status.${season.status}`)}
+                    </Badge>
+                  ) : (
+                    (season.church ?? '—')
+                  )}
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        )}
+      </Card>
+
+      {page.merged.length > 0 && (
+        <List
+          label={t('people.mergedHere.title')}
+          id="person-merged"
+          level={2}
+          footer={t('people.mergedHere.text')}
+        >
+          {page.merged.map((each) => (
+            <ListRow label={fullName(each)} href={withQuery(personPath(each.id), Astro.url)} />
+          ))}
+        </List>
+      )}
+
+      {page.candidates.length > 0 && (
+        <Card
+          title={t('people.candidates.title')}
+          id="person-candidates"
+          description={t('people.candidates.text')}
+        >
+          <Table
+            caption={t('people.candidates.title')}
+            captionHidden
+            columns={[
+              { label: t('applications.column.name') },
+              { label: t('applications.column.email') },
+              { label: t('people.facts.birthDate') },
+              { label: t('applications.column.city') },
+              { label: t('people.column.seasons'), numeric: true },
+            ]}
+          >
+            {page.candidates.map((candidate) => (
+              <Row>
+                <Cell label={t('applications.column.name')} head>
+                  <a class="pp-name" href={withQuery(personPath(candidate.id), Astro.url)}>
+                    {fullName(candidate)}
+                  </a>
+                  <span class="pp-badges">
+                    {candidate.source !== 'self' && (
+                      <Badge tone={candidate.source === 'imported' ? 'info' : 'neutral'}>
+                        {sourceName(t, candidate.source)}
+                      </Badge>
+                    )}
+                    {!candidate.account && <Badge>{t('people.badge.noAccount')}</Badge>}
+                  </span>
+                </Cell>
+                <Cell label={t('applications.column.email')}>{candidate.email ?? '—'}</Cell>
+                <Cell label={t('people.facts.birthDate')}>
+                  {candidate.birthDate === null ? '—' : dayText(locale, candidate.birthDate)}
+                </Cell>
+                <Cell label={t('applications.column.city')}>{candidate.city ?? '—'}</Cell>
+                <Cell label={t('people.column.seasons')} numeric>
+                  {String(candidate.seasons)}
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        </Card>
+      )}
+
+      {canMerge && (
+        <Card
+          title={t('people.merge.title')}
+          id="person-merge"
+          description={t('people.merge.text')}
+        >
+          <div class="pp-stack">
+            {targets.length > 0 && (
+              <form
+                method="post"
+                action={withQuery(mergePath(person.id), Astro.url)}
+                class="pp-form"
+              >
+                <input type="hidden" name="source" value={person.id} />
+                <label>
+                  <span class="pp-label">{t('people.merge.into')}</span>
+                  <select name="target" required>
+                    {targets.map((candidate) => (
+                      <option value={candidate.id}>
+                        {fullName(candidate)}
+                        {candidate.email === null ? '' : ` · ${candidate.email}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label class="pp-confirm">
+                  <input type="checkbox" name="confirm" value="yes" required />
+                  <span>{t('people.merge.confirm')}</span>
+                </label>
+                <div class="pp-actions">
+                  <Action kind="danger" icon="swap">
+                    {t('people.merge.button')}
+                  </Action>
+                </div>
+              </form>
+            )}
+            {sources.length > 0 && (
+              <form
+                method="post"
+                action={withQuery(mergePath(person.id), Astro.url)}
+                class="pp-form"
+              >
+                <input type="hidden" name="target" value={person.id} />
+                <label>
+                  <span class="pp-label">{t('people.merge.from')}</span>
+                  <select name="source" required>
+                    {sources.map((candidate) => (
+                      <option value={candidate.id}>
+                        {fullName(candidate)}
+                        {candidate.email === null ? '' : ` · ${candidate.email}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label class="pp-confirm">
+                  <input type="checkbox" name="confirm" value="yes" required />
+                  <span>{t('people.merge.confirm')}</span>
+                </label>
+                <div class="pp-actions">
+                  <Action kind="danger" icon="swap">
+                    {t('people.merge.here')}
+                  </Action>
+                </div>
+              </form>
+            )}
+          </div>
+        </Card>
+      )}
+
+      {rights.suspend && person.account && (
+        <Card
+          title={t('people.suspend.title')}
+          id="person-suspend"
+          description={t(
+            person.suspendedAt === null ? 'people.suspend.text' : 'people.reinstate.text',
+          )}
+        >
+          {!rights.recent ? (
+            <div class="pp-form">
+              <p>{t('people.suspend.stepUp')}</p>
+              <div class="pp-actions">
+                <Action
+                  icon="lock"
+                  href={stepUpAddress(withQuery(personPath(person.id), Astro.url))}
+                >
+                  {t('roles.stepUp.link')}
+                </Action>
+              </div>
+            </div>
+          ) : (
+            <form
+              method="post"
+              action={withQuery(suspensionPath(person.id), Astro.url)}
+              class="pp-form"
+            >
+              <input
+                type="hidden"
+                name="suspend"
+                value={person.suspendedAt === null ? 'yes' : 'no'}
+              />
+              <label class="pp-confirm">
+                <input type="checkbox" name="confirm" value="yes" required />
+                <span>
+                  {t(
+                    person.suspendedAt === null
+                      ? 'people.suspend.confirm'
+                      : 'people.reinstate.confirm',
+                  )}
+                </span>
+              </label>
+              <div class="pp-actions">
+                <Action kind={person.suspendedAt === null ? 'danger' : 'secondary'} icon="lock">
+                  {t(
+                    person.suspendedAt === null
+                      ? 'people.suspend.button'
+                      : 'people.reinstate.button',
+                  )}
+                </Action>
+              </div>
+            </form>
+          )}
+        </Card>
+      )}
+    </div>
+  )}
+</Panel>

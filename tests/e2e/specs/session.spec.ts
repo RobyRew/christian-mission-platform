@@ -161,7 +161,9 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
     expect(signedOut.headers()['location']).toBe(signInFor(ACCOUNT_PATH));
 
     await signIn(page, ANA);
-    await expect(page.getByText(`@${ANA.username}`)).toBeVisible();
+    // The account's page in the portal (docs/slices/P2-02.md): the handle in its main region; the side bar's
+    // account menu names it too.
+    await expect(page.getByRole('main').getByText(`@${ANA.username}`)).toBeVisible();
 
     // The cookie as the browser keeps it: `sid` on an http origin, not `__Host-sid`. The browser's own
     // store is read rather than the callback's `Set-Cookie`, which WebKit does not hand to a test for a
@@ -258,7 +260,9 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
   }) => {
     await page.context().setExtraHTTPHeaders(clientHeaders(CLIENT.noPerson));
     await signIn(page, KIT);
-    await expect(page.getByText(`@${KIT.username}`)).toBeVisible();
+    // The account's page in the portal (docs/slices/P2-02.md): the handle in its main region; the side bar's
+    // account menu names it too.
+    await expect(page.getByRole('main').getByText(`@${KIT.username}`)).toBeVisible();
     expect(await readAs(page, ADMIN_PATH)).toEqual({ status: 403, error: 'forbidden' });
     expect(blockedRequests).toEqual([]);
   });

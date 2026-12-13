@@ -1,0 +1,285 @@
+/*
+ * The portal (docs/slices/P2-02.md, decision 2; docs/plan/05-design.md §7, the row of the portal): what
+ * Portal.astro draws otherwise than the control panel, over the panel's sheet (layouts/panel.css), whose
+ * shell and kit it uses as they are. Tokens of packages/ui only. Glass is for the floating layers alone: the
+ * tab bar and, once the large title has scrolled away, the phone's top bar.
+ *
+ * - On a phone the title is large under a top bar that holds the link back and the page's actions; as the
+ *   page scrolls the title moves away and the top bar takes a glass ground and the title in small, read
+ *   from the scroll by the browser (no script), and shown from the start where the browser cannot.
+ * - From 768 px the trail stands above the title, which stays large, and the page is one calm column.
+ * - The tab bar holds as many tabs as exist, centred, at the width they need.
+ */
+
+.pt {
+  --pt-column: 52rem;
+}
+
+/* ---- The head of a page --------------------------------------------------------------------------- */
+
+.pt-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-block-end: 1.5rem;
+}
+
+.pt-top {
+  position: sticky;
+  z-index: 25;
+  top: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  grid-template-areas: 'back title actions';
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  margin-inline-start: calc(-1 * max(var(--gutter), env(safe-area-inset-left)));
+  margin-inline-end: calc(-1 * max(var(--gutter), env(safe-area-inset-right)));
+  padding-block: calc(env(safe-area-inset-top) + 0.25rem) 0.25rem;
+  padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
+}
+
+/* The glass of the top bar, shown once the large title has scrolled away. */
+.pt-top::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  background: var(--pn-glass);
+  -webkit-backdrop-filter: blur(1.5rem) saturate(1.8);
+  backdrop-filter: blur(1.5rem) saturate(1.8);
+  opacity: 0;
+}
+
+.pt-top .pn-back {
+  grid-area: back;
+}
+
+.pt-top .pn-trail {
+  display: none;
+}
+
+.pt-top .pn-actions {
+  grid-area: actions;
+}
+
+.pt-top-title {
+  grid-area: title;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--mp-weight-heading);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.pt-title {
+  margin: 0;
+}
+
+.pt .pn-main {
+  padding-block-start: 0;
+}
+
+@supports (animation-timeline: scroll()) {
+  .pt-top::before {
+    animation: pt-show linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 3rem;
+  }
+
+  .pt-top-title {
+    animation: pt-show linear both;
+    animation-timeline: scroll(root);
+    animation-range: 2rem 4.5rem;
+  }
+}
+
+@keyframes pt-show {
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- The page ------------------------------------------------------------------------------------- */
+
+.pt .pn-page,
+.pt .pt-head {
+  max-width: var(--pt-column);
+}
+
+/* A season of the dashboard: its card and its dates side by side from 1024 px. */
+.pt-season {
+  display: grid;
+  gap: var(--pn-gap);
+}
+
+.pt-next {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.pt-next-title {
+  margin: 0;
+  font-size: var(--mp-text-heading);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: var(--mp-leading-heading);
+  text-wrap: balance;
+}
+
+.pt-next p {
+  margin: 0;
+  max-width: var(--mp-measure);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.pt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* A choice of one among a few, each a row with its name and a line under it: the theme draws the button. */
+.pt-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pt-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  padding: 0.75rem 1rem;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-ctl);
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.pt-option:has(input:checked) {
+  border-color: var(--ink);
+}
+
+.pt-option input {
+  flex: none;
+  margin-block-start: 0.2rem;
+}
+
+.pt-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.pt-option-name {
+  font-weight: var(--mp-weight-heading);
+}
+
+.pt-option-hint {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+/* On a phone a row's state and its button stand one above the other at the row's end. */
+@media (max-width: 47.999rem) {
+  .pt .pk-row-end {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
+  }
+}
+
+/* ---- The footer: the legal pages of the public site, under the page ---------------------------------- */
+
+.pt-foot {
+  max-width: var(--pt-column);
+  margin-block-start: 3rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  background: none;
+}
+
+.pt-foot-row {
+  padding-inline: 0;
+}
+
+/* ---- The tab bar: the tabs that exist, centred ------------------------------------------------------ */
+
+.pt-tabbar {
+  inset-inline: 0;
+  width: fit-content;
+  min-width: min(15rem, calc(100% - 1.5rem));
+  max-width: calc(100% - 1.5rem);
+  margin-inline: auto;
+}
+
+.pt-tabbar ul {
+  grid-auto-columns: minmax(4.5rem, 1fr);
+}
+
+/* ---- From 768 px ---------------------------------------------------------------------------------- */
+
+@media (min-width: 48rem) {
+  .pt-head {
+    margin-block-end: 2rem;
+  }
+
+  .pt-top {
+    position: static;
+    display: flex;
+    align-items: center;
+    min-height: 0;
+    margin-inline: 0;
+    padding: 0;
+  }
+
+  .pt-top::before,
+  .pt-top-title {
+    display: none;
+  }
+
+  .pt-top .pn-trail {
+    display: block;
+  }
+
+  .pt-top .pn-actions {
+    margin-inline-start: auto;
+  }
+
+  .pt .pt-title {
+    font-size: var(--mp-text-title);
+    letter-spacing: var(--mp-tracking-title);
+    line-height: var(--mp-leading-title);
+  }
+
+  .pt .pn-main {
+    padding-block-start: 2rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .pt-season {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .pt-top::before {
+    background: var(--ground);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

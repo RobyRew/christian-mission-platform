@@ -1,0 +1,160 @@
+---
+/**
+ * The requests about one's data (docs/slices/P2-02.md, decision 8; POR-06), in the portal, behind the session
+ * guard: the person's requests with their state, the form that asks for a copy of one's data or for its
+ * erasure, and a way to withdraw a request that is still open. Each post acts under the person's own context
+ * (components/portal/actions.ts) and comes back with `?done=asked` or `?done=withdrawn`; a refusal of the
+ * rules is drawn again with its status and its sentence. An account linked to no person reads that nothing
+ * is kept of it beyond the account.
+ *
+ * A form the page does not read keeps its status (400, 413, 415); any other failure is logged by its name
+ * and code and answered 500. No script.
+ */
+import { isPortalError, type PortalErrorCode } from '@platform/apply/portal/errors';
+import { type OwnRequest, REQUEST_KINDS } from '@platform/apply/portal/requests';
+
+import { applicantRequest, asOwn } from '../../applicant.ts';
+import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
+import Card from '../../components/panel/Card.astro';
+import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import Notice from '../../components/panel/Notice.astro';
+import { actOnOwnRequest } from '../../components/portal/actions.ts';
+import { loadOwnRequests } from '../../components/portal/load.ts';
+import {
+  DATA_PATH,
+  dayText,
+  KIND_WORDS,
+  REFUSAL_STATUS,
+  REFUSAL_WORDS,
+  STATE_TONE,
+  STATE_WORDS,
+} from '../../components/portal/words.ts';
+import { UnknownAction } from '../../components/staff/form.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import Portal from '../../layouts/Portal.astro';
+import { readForm } from '../../staff.ts';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'account.data' };
+
+let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
+let code: PortalErrorCode | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    if (person === undefined) throw new UnknownAction();
+    const { pool } = Astro.locals.services();
+    const { done } = await asOwn(pool, person, (client) => actOnOwnRequest(client, person, form));
+    Astro.locals.seeOther = `${withQuery(DATA_PATH, Astro.url, { done })}#requests`;
+  } catch (error) {
+    if (isPortalError(error)) {
+      code = error.code;
+      refused = REFUSAL_STATUS[error.code];
+    } else {
+      refused = formRefusalOf(error)?.status ?? failure(error, 'data page failed', where).status;
+    }
+  }
+}
+
+let requests: OwnRequest[] = [];
+if (Astro.locals.seeOther === undefined && refused !== 500 && person !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    requests = await asOwn(pool, person, (client) => loadOwnRequests(client, person));
+  } catch (error) {
+    refused = failure(error, 'data page failed', where).status;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const done = refused === undefined ? Astro.url.searchParams.get('done') : null;
+const self = withQuery(DATA_PATH, Astro.url);
+const open = new Set(requests.filter((one) => one.state === 'open').map((one) => one.kind));
+const askable = REQUEST_KINDS.filter((kind) => !open.has(kind));
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t('portal.page.data')} locale={locale}>
+    {refused === 500 ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : person === undefined ? (
+      <Empty title={t('portal.data.noPerson')} icon="archive" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('portal.data.intro')}</p>
+        {done === 'asked' && (
+          <Notice tone="done">
+            <p>{t('portal.data.done.asked')}</p>
+          </Notice>
+        )}
+        {done === 'withdrawn' && (
+          <Notice tone="done">
+            <p>{t('portal.data.done.withdrawn')}</p>
+          </Notice>
+        )}
+        {refused !== undefined && (
+          <Notice tone="refused" role="alert">
+            <p>{t(code === undefined ? 'portal.data.error.invalid' : REFUSAL_WORDS[code])}</p>
+          </Notice>
+        )}
+        {askable.length > 0 && (
+          <Card title={t('portal.data.new')} id="new-request">
+            <form method="post" action={self} class="pt-next">
+              <input type="hidden" name="action" value="ask" />
+              <fieldset class="pt-choice">
+                <legend class="pn-hidden">{t('portal.data.new')}</legend>
+                {askable.map((kind, index) => (
+                  <label class="pt-option">
+                    <input type="radio" name="kind" value={kind} checked={index === 0} />
+                    <span class="pt-option-text">
+                      <span class="pt-option-name">{t(KIND_WORDS[kind].name)}</span>
+                      <span class="pt-option-hint">{t(KIND_WORDS[kind].text)}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              <Action kind="primary">{t('portal.data.ask')}</Action>
+            </form>
+          </Card>
+        )}
+        <div id="requests">
+          {requests.length === 0 ? (
+            <Empty title={t('portal.data.none')} icon="archive" />
+          ) : (
+            <List label={t('portal.data.list')} id="requests-list" level={2}>
+              {requests.map((request) => (
+                <ListRow
+                  label={t(KIND_WORDS[request.kind].name)}
+                  description={
+                    request.closedAt === null
+                      ? t('portal.data.asked', {
+                          date: dayText(request.createdAt.slice(0, 10), locale),
+                        })
+                      : t('portal.data.closed', {
+                          date: dayText(request.closedAt.slice(0, 10), locale),
+                        })
+                  }
+                >
+                  <Badge tone={STATE_TONE[request.state]}>{t(STATE_WORDS[request.state])}</Badge>
+                  {request.state === 'open' && (
+                    <form method="post" action={self}>
+                      <input type="hidden" name="action" value="withdraw" />
+                      <input type="hidden" name="id" value={request.id} />
+                      <Action kind="quiet">{t('portal.data.withdraw')}</Action>
+                    </form>
+                  )}
+                </ListRow>
+              ))}
+            </List>
+          )}
+        </div>
+      </>
+    )}
+  </Portal>
+)}

@@ -161,6 +161,27 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     icon: 'pin',
     hint: 'panel.hint.regions',
   },
+  // docs/slices/P2-03.md: a season's teams as a tab of the season, its board and one team; the locations.
+  '/admin/seasons/[season]/teams': {
+    label: 'panel.page.teams',
+    parent: '/admin/seasons/[season]',
+    set: 'season',
+  },
+  '/admin/seasons/[season]/teams/board': {
+    label: 'panel.page.board',
+    parent: '/admin/seasons/[season]/teams',
+  },
+  '/admin/seasons/[season]/teams/[team]': {
+    label: 'panel.page.team',
+    parent: '/admin/seasons/[season]/teams',
+  },
+  '/admin/locations': {
+    label: 'panel.page.locations',
+    parent: '/admin',
+    group: 'seasons',
+    icon: 'flag',
+    hint: 'panel.hint.locations',
+  },
 
   // Content (docs/slices/P1-04.md, P1-08.md): the pages of the public site and its resources.
   '/admin/pages': {
@@ -229,6 +250,30 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     group: 'people',
     icon: 'users',
     hint: 'panel.hint.roles',
+  },
+  // docs/slices/P2-02.md (decision 8): the requests about personal data.
+  '/admin/requests': {
+    label: 'panel.page.requests',
+    parent: '/admin',
+    group: 'people',
+    icon: 'archive',
+    hint: 'panel.hint.requests',
+  },
+  // docs/slices/P2-01.md: the people directory, one person, and the list of known churches.
+  '/admin/people': {
+    label: 'panel.page.people',
+    parent: '/admin',
+    group: 'people',
+    icon: 'userCircle',
+    hint: 'panel.hint.people',
+  },
+  '/admin/people/[person]': { label: 'panel.page.person', parent: '/admin/people' },
+  '/admin/churches': {
+    label: 'panel.page.churches',
+    parent: '/admin',
+    group: 'people',
+    icon: 'heart',
+    hint: 'panel.hint.churches',
   },
 };
 

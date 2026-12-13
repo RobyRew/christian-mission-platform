@@ -2,7 +2,8 @@
 /**
  * `/applications` (docs/slices/P1-12.md, part 3, ruling 50), behind the session guard: the person's own
  * applications across seasons, newest first, each with its season, its status in words and its link. An
- * account without one, or without a person, gets the empty state, which leads to `/apply`.
+ * account without one, or without a person, gets the empty state, which leads to `/apply`. Drawn in the
+ * portal (docs/slices/P2-02.md): an inset grouped list, one row for each application.
  *
  * The list is read in the person's own context, taken from the session, and the reading is recorded
  * (`listOwnApplications`). The sentence for an address that is not verified and the 503 are those of
@@ -10,17 +11,18 @@
  */
 import { listOwnApplications, type OwnSummary, seasonText } from '@platform/apply/application';
 import { createLogger } from '@platform/core/log';
-import Button from '@platform/ui/components/Button.astro';
 
 import { applicantRequest, applyServices, asOwn } from '../applicant.ts';
 import { failureStatus } from '../components/application/failure.ts';
-import Message from '../components/application/Message.astro';
 import { APPLY_PATH, seasonPath } from '../components/application/paths.ts';
 import { STATUS } from '../components/application/words.ts';
+import Action from '../components/panel/Action.astro';
+import Empty from '../components/panel/Empty.astro';
+import List from '../components/panel/List.astro';
+import ListRow from '../components/panel/ListRow.astro';
 import { withQuery } from '../components/staff/paths.ts';
 import { failureFields } from '../database.ts';
-import App from '../layouts/App.astro';
-import '../styles/site.css';
+import Portal from '../layouts/Portal.astro';
 
 export const prerender = false;
 
@@ -62,36 +64,28 @@ const TITLES = {
 const title = t(TITLES[found.kind]);
 ---
 
-<App title={title} locale={locale} handle={session.handle}>
+<Portal title={title} locale={locale}>
   {found.kind === 'unverified' && (
-    <Message title={title} lines={[t('applicationPage.unverified.text')]} />
+    <Empty title={t('applicationPage.unverified.text')} icon="info" />
   )}
-  {found.kind === 'unavailable' && (
-    <Message title={title} lines={[t('guardian.unavailable.text')]} />
-  )}
+  {found.kind === 'unavailable' && <Empty title={t('guardian.unavailable.text')} icon="alert" />}
   {found.kind === 'list' && found.applications.length === 0 && (
-    <Message title={title} lines={[t('applicationPage.own.empty')]}>
-      <Button href={withQuery(APPLY_PATH, Astro.url)}>{t('applicationPage.own.apply')}</Button>
-    </Message>
+    <Empty title={t('applicationPage.own.empty')} icon="fileText">
+      <Action kind="primary" href={withQuery(APPLY_PATH, Astro.url)}>
+        {t('applicationPage.own.apply')}
+      </Action>
+    </Empty>
   )}
   {found.kind === 'list' && found.applications.length > 0 && (
-    <div class="flex max-w-measure flex-col gap-8">
-      <h1 class="m-0! text-title! wrap-break-word text-ink">{title}</h1>
-      <ul class="flex flex-col gap-4">
-        {found.applications.map((application) => (
-          <li>
-            <a
-              href={withQuery(seasonPath(application.seasonSlug), Astro.url)}
-              class="flex min-h-target flex-col gap-1 rounded-card border border-hair-soft bg-panel p-5 hover:bg-ground-2"
-            >
-              <span class="text-body font-bold wrap-break-word text-ink underline">
-                {seasonText(application.seasonName, locale)}
-              </span>
-              <span class="text-small text-ink-2">{t(STATUS[application.status])}</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <List>
+      {found.applications.map((application) => (
+        <ListRow
+          label={seasonText(application.seasonName, locale)}
+          href={withQuery(seasonPath(application.seasonSlug), Astro.url)}
+          description={t(STATUS[application.status])}
+          icon="fileText"
+        />
+      ))}
+    </List>
   )}
-</App>
+</Portal>

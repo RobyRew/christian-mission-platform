@@ -64,6 +64,7 @@ import {
 } from './core.ts';
 import { ApplyError } from './errors.ts';
 import { KeyRingHolder, type RingSource, writeSealed } from './keys.ts';
+import { prefillAfterAbout, readPrefill } from './prefill.ts';
 import { isStepKey, STEP_KEYS, type StepKey, stepsFor } from './steps.ts';
 // submit.ts imports this module too; both use each other's functions only when called, never as the
 // modules load.
@@ -691,6 +692,8 @@ export async function startApplication(
     given: { pastor: false, guardian: false },
   });
   if (!checked.ok) throw new ApplyError('invalid', { fields: checked.errors });
+  // A returning person's later steps start from their last sent application (APL-20, prefill.ts).
+  const carried = prefillAfterAbout(await readPrefill(client, a.person));
 
   let id: string;
   try {
@@ -698,7 +701,7 @@ export async function startApplication(
       `insert into application (season_id, person_id, form_definition_id, core, step)
        values ($1, $2, $3, $4::jsonb, 'about')
        returning id::text as id`,
-      [a.season, a.person, current.id, JSON.stringify(checked.values.core)],
+      [a.season, a.person, current.id, JSON.stringify({ ...carried, ...checked.values.core })],
     );
     const [row] = rows as { id: string }[];
     if (row === undefined) throw new ApplyError('not-found');

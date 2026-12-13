@@ -18,17 +18,20 @@ types, and every unit, integration and browser test that exists.
 
 ## By part
 
-| Part                                                          | Owed                                                                                                                                                                                                                                      |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1-11 part 2 — the builder of a season's questions            | Its browser spec (the tests "in the browser" of docs/slices/P1-11.md, part 2) and the design pass of its pages.                                                                                                                           |
-| P1-S2 — key dates page                                        | `tests/e2e/specs/calendar.spec.ts`: acceptance tests 12 to 17 of docs/slices/P1-S2.md.                                                                                                                                                    |
-| P1-10 part 2 — the donate counter                             | The browser tests of the counter; a test of the pages that hand `from` on to their blocks.                                                                                                                                                |
-| P1-07 part 3 — the support letter                             | Its browser test (acceptance test 25).                                                                                                                                                                                                    |
-| P1-12 part 3 — applying                                       | The second reading of the texts changed after its review; its two lists of mutation checks; browser tests 33 to 38.                                                                                                                       |
-| P1-13 part 1 — staff applications, the data and its functions | The blind tests of access (tests 6 to 27 of part 1, begun), the two reviews (access; the work), the mutation checks; the seed's five more invented applications; the second reading of `email.notice.c3_reason.*` and the export's words. |
-| P1-13 part 2 — staff applications, the screens                | Everything: tests of the rules its builder names, review, readings, browser specs (acceptance tests of part 2).                                                                                                                           |
-| P1-18 — the control panel and the language control            | Browser specs at 390, 820 and 1440 px; a review of the side bar against the permissions of every role; readings.                                                                                                                          |
-| P1-14 part 2c — notices and the template editor               | Tests of the rules below, its browser spec (acceptance test 38), review, readings.                                                                                                                                                        |
+| Part                                                                         | Owed                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1-11 part 2 — the builder of a season's questions                           | Its browser spec (the tests "in the browser" of docs/slices/P1-11.md, part 2) and the design pass of its pages.                                                                                                                           |
+| P1-S2 — key dates page                                                       | `tests/e2e/specs/calendar.spec.ts`: acceptance tests 12 to 17 of docs/slices/P1-S2.md.                                                                                                                                                    |
+| P1-10 part 2 — the donate counter                                            | The browser tests of the counter; a test of the pages that hand `from` on to their blocks.                                                                                                                                                |
+| P1-07 part 3 — the support letter                                            | Its browser test (acceptance test 25).                                                                                                                                                                                                    |
+| P1-12 part 3 — applying                                                      | The second reading of the texts changed after its review; its two lists of mutation checks; browser tests 33 to 38.                                                                                                                       |
+| P1-13 part 1 — staff applications, the data and its functions                | The blind tests of access (tests 6 to 27 of part 1, begun), the two reviews (access; the work), the mutation checks; the seed's five more invented applications; the second reading of `email.notice.c3_reason.*` and the export's words. |
+| P1-13 part 2 — staff applications, the screens                               | Everything: tests of the rules its builder names, review, readings, browser specs (acceptance tests of part 2).                                                                                                                           |
+| P1-18 — the control panel and the language control                           | Browser specs at 390, 820 and 1440 px; a review of the side bar against the permissions of every role; readings.                                                                                                                          |
+| P1-14 part 2c — notices and the template editor                              | Tests of the rules below, its browser spec (acceptance test 38), review, readings.                                                                                                                                                        |
+| P2-01 — people directory, churches, import of earlier years                  | Tests of the rules below, a review of who the directory opens to, the import tried on an invented workbook of every shape the real one has, browser specs, readings.                                                                      |
+| P2-02 — the portal's shell, the dashboard, a person's data requests, install | Tests of the rules below, browser specs at three widths and offline, readings.                                                                                                                                                            |
+| P2-03 — locations, teams, functions, the assignment board, publishing        | Tests of the rules below, a review of the team-scoped roles, browser specs, readings.                                                                                                                                                     |
 
 ## The rules their builders named
 
@@ -118,3 +121,80 @@ tests are written later by someone who has not read the code.
 - refusalOf: EmailError stale -> 409, key/seasonId -> 404, any other field -> 422 on that field, everything else logged -> 500 (refusal.ts)
 - renderPreview refuses an override of another key and uses the override's English where a language is missing (packages/email/src/templates/render.ts)
 - faultText maps paragraphs+too_long to too_large (words.ts)
+
+### P2-01 — people directory, churches, import
+
+- Directory reads only under applications.read/decide or system.manage for the organisation, and only people in person_in_directory (imported/staff, sent application, granted role, participation): 0032_people.sql person_directory / person_contact_directory
+- A person with only a draft or only an account is not opened by an org-level context: 0032_people.sql person_in_directory
+- Merge refused (23514 person_merge) unless the source has no account, application or role and is not merged, and the target stands; people merged into the source follow it to the new target: 0032_people.sql person_directory_guard + packages/apply/src/people/merge.ts
+- Merge moves participations to the target and drops one for a season the target already has: packages/apply/src/people/merge.ts
+- Suspension only under system.manage, never one's own, suspended_by = ctx_person(): 0032_people.sql person_directory_guard / person_suspend; packages/apply/src/people/suspend.ts (own/account/state refusals)
+- A suspended account gets no person (person_of_account) and claim_person raises 42501: 0032_people.sql
+- claim_person links the merged-into imported person when the email belongs to a merged record, and links nobody when the target has an account: 0032_people.sql claim_person
+- returnee is true for a participation in another season: 0032_people.sql application_derive
+- Church writes only under seasons.manage or system.manage (or superuser); folded name unique across church and church_alias (23505 church_name_taken): 0032_people.sql church_guard
+- Church merge: aliases move, the source is deleted, its name becomes an alias, the target's version goes up; rename refused as stale on a version mismatch: packages/apply/src/people/churches.ts
+- Import: header recognition (en/ro/es, full name with family name first), email/birth date/country/phone checks, matching by email then by names plus birth date, ambiguous rows left out, participation once per season, unknown church added, one audit record: packages/apply/src/people/import.ts
+- Import CLI exits 2 for usage/file problems, 1 when the person may not import or the season is unknown, and rolls back on --dry-run; nothing it prints holds a value from the file: packages/apply/src/people/import-cli.ts
+- XLSX reader: shared/inline/boolean strings, column letters, part size cap, sheet by name; CSV with ; or , and quoted line breaks: packages/sheet/src/read.ts
+- Prefill carries only the CARRIED core keys (no C3, consents, dependents, extra), profile values win, else the church of the latest participation: packages/apply/src/prefill.ts; startApplication merges it under the about step: packages/apply/src/application.ts
+- Merge post requires confirm=yes and that source or target be the page's person; suspension post requires confirm=yes and suspend yes/no: apps/app/src/components/people/actions.ts
+- Person page draws the suspension form only with a recent sign-in, otherwise the step-up link; never on one's own page: apps/app/src/components/people/load.ts personRights
+- People view parsing: unknown source/state ignored, page 1–10000, search 1–100 code points: packages/apply/src/people/directory.ts peopleViewOf
+
+### P2-02 — the portal's shell
+
+- A person reads, asks for and withdraws only their own data_request, and only in a context with no purpose; a staff context cannot insert one: packages/db/migrations/0034_portal.sql
+- data_request is read and closed only under a context made for exports.people held for the organisation; a region-scoped holder sees nothing: 0034_portal.sql
+- Staff cannot close their own request (policy plus the data_request_not_own check), and closeRequest refuses it as 'own': 0034_portal.sql, packages/apply/src/portal/requests.ts
+- At most one open request per person and kind; a second ask is refused as 'exists', not duplicated: 0034_portal.sql data_request_one_open, requests.ts askRequest
+- A closed request never changes and no request is ever deleted or truncated; closed_at comes from the database: 0034_portal.sql data_request_guard
+- Withdrawing someone else's request gives not_found; withdrawing a closed one gives closed: requests.ts withdrawRequest
+- staff may read person names only for people who asked or closed a request (person_data_request_reader): 0034_portal.sql
+- setLanguage accepts only en/ro/es, changes only your own person.locale in your own context, and records person.language: packages/apply/src/portal/profile.ts
+- nextStepOf: a draft maps to send or closed depending on whether the season takes applications; each other status maps to its own step: packages/apply/src/portal/dashboard.ts
+- readDashboard leaves out archived seasons and counts them as earlier, orders by start date, and records the read: dashboard.ts
+- comingDates keeps dates from today on, in the season's zone, in calendar order: dashboard.ts
+- portalSees: session and public routes are open to every signed-in person; any other guard needs the actor; an unknown pattern is never seen: apps/app/src/portal/nav.ts
+- opensPanel is true only for an actor whose roles open /admin once a second factor is assumed: portal/nav.ts
+- The tab bar draws only tabs whose root page is in the manifest and seen, More always; side bar groups with no items are not drawn: portal/nav.ts
+- Back link: a side-bar page whose parent is /home goes back to /more on a phone; tab roots have none: portal/nav.ts portalBackOf
+- /icons/[icon] serves only the listed names, anything else is 404; the mark stays inside the 0.4 safe zone: apps/app/src/portal/install.ts
+- The manifest takes its name from ORG_NAME, falls back to 'Your portal' as short name past 12 graphemes, and its colours from the tokens: install.ts manifestOf
+- The service worker answers only portal navigations offline and caches only /offline and its CSS, never a session page: apps/app/src/portal/worker.ts
+- Sign out everywhere drops every session of the account, the current one included: components/portal/actions.ts signOutEverywhere
+- /account POST saves the language and redirects without ?lang, so the new language shows; a person-less account gets 400: apps/app/src/pages/account.astro
+- /admin/requests guard is exports.people on the organisation for both GET and POST: apps/app/src/routes.ts
+
+### P2-03 — teams and the assignment board
+
+- Only a person with an accepted application of the season is placed (team_member_candidate) - 0033_teams.sql team_member_guard
+- A person is in at most one team of a season (team_member_one_team) - 0033_teams.sql
+- Nobody places themselves, changes their own function or takes themselves out (team_member_self) - 0033_teams.sql team_member_guard
+- Teams of an archived season do not change (team_member_archived, refuseArchived) - 0033_teams.sql and packages/season/src/teams/teams.ts
+- A change of team or function clears notified_at; notified_at can only be set to now() - 0033_teams.sql team_member_guard
+- Published leader gets team_leader inactive, assistant leader gets assistant_leader active; function change, move or removal revokes; nothing before publication - 0033_teams.sql team_roles_sync
+- Application leaving 'accepted' deletes the membership and revokes team roles, also under the person's own context - 0033_teams.sql application_team_leave + role_assignment_guard exception
+- role_assignment_guard keeps team_id fixed - 0033_teams.sql
+- Experience level only under a teams.manage context, never on oneself - 0033_teams.sql person_experience_guard
+- team_candidates gives rows only for teams.read/teams.manage in reach of the season, accepted only - 0033_teams.sql
+- team_announcements gives addresses only in a teams.manage context in reach, published season, untold members - 0033_teams.sql
+- own_teams/team_roster give only the context person's published teams, only in an own context; contact only for leaders and assistant leaders - 0033_teams.sql
+- Member reads own membership only after publication (team_member_own) - 0033_teams.sql
+- Team Leader with teams.read reads only their team's members (team_member_read ctx_teams) - 0033_teams.sql
+- Locations writable only by a context that holds teams.manage somewhere - 0033_teams.sql location policies
+- team_age_groups accepts at most 8 {from,to} ranges 0..18, from<=to, nothing else - 0033_teams.sql and readAgeGroups in packages/season/src/teams/input.ts
+- Album URL must be https without spaces, <=500 - packages/season/src/teams/input.ts and 0033 check
+- Team name falls back to the location's name when empty - packages/season/src/teams/input.ts readTeam
+- Unique folded names: location_name, team_name per season, team_location_once map to 'taken' with the field - packages/season/src/teams/errors.ts teamRefusalOf
+- saveLocation/saveTeam refuse a stale version - packages/season/src/teams/locations.ts, teams.ts
+- removeTeam refuses a team with members (in_use) - packages/season/src/teams/teams.ts
+- place() is a no-op for the same team and function, a move otherwise, an insert for a new member - packages/season/src/teams/board.ts
+- statsOf counts functions, ages, minors, languages, levels, wishes - packages/season/src/teams/board.ts
+- publishAssignments inserts the publication the first time, updates announced_at after, emails each untold member with an address, marks all untold as told, refuses an archived season - packages/season/src/teams/publish.ts
+- readBoard and readOwnTeams each write one data_access_event - packages/season/src/teams/board.ts, portal.ts
+- Board save writes a level only when it differs from levelWas; empty team takes a member out - apps/app/src/components/teams/actions.ts
+- Refusal codes map to 404/409/422 - apps/app/src/components/teams/refusal.ts
+- Route guards: teams.read GET / teams.manage POST for the season, board teams.manage, locations teams.manage anywhere, /portal/team session - apps/app/src/routes.ts
+- Actor reads a team-scoped assignment with its season (team_season) - packages/db/src/actor.ts
+- Activation names a waiting team role by the team's name - apps/app/src/activation.ts

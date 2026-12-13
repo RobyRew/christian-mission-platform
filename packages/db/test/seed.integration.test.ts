@@ -17,6 +17,7 @@ import {
   type SeedData,
 } from '../src/seed/data.ts';
 import { environmentOf, seed, SeedError } from '../src/seed/seed.ts';
+import { NO_TEAMS, SEED_TEAMS } from '../src/seed/teams.ts';
 import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
 
 // docs/slices/P0-03b.md, acceptance tests 10 to 19, and docs/slices/P1-04.md, acceptance test 28 (the
@@ -25,13 +26,16 @@ import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
 
 const LONG_TIMEOUT = 60_000;
 const COUNTS = {
-  person: 8,
+  // Eight, and the six of P2-01's seed (the five applicants of P1-13 and an imported duplicate), and the
+  // twelve accepted people of P2-03's teams.
+  person: 26,
   season: 2,
-  // The four of A-09 and the automatic Applicant role of the two applicants.
-  role_assignment: 6,
+  // The four of A-09, the automatic Applicant role of the seven applicants and the Missionary role of the
+  // accepted one; the Applicant and Missionary roles of P2-03's twelve and the three roles of its teams.
+  role_assignment: 39,
   page: 8,
   page_revision: 8,
-  person_contact: 8,
+  person_contact: 26,
   notification_pref: 1,
   region: 3,
   country_region: 5,
@@ -47,10 +51,19 @@ const COUNTS = {
   location_proposal: 1,
   contact_reply: 1,
   form_definition: 1,
-  application: 2,
+  application: 19,
   consent: 4,
-  application_event: 3,
+  application_event: 21,
   email_outbox: 2,
+  data_request: 2,
+  church: 4,
+  church_alias: 1,
+  participation: 2,
+  // docs/slices/P2-03.md: five locations, three teams, eight members, one publication.
+  location: 5,
+  team: 3,
+  team_member: 8,
+  team_publication: 1,
 };
 const NONE = {
   person: 0,
@@ -78,6 +91,14 @@ const NONE = {
   consent: 0,
   application_event: 0,
   email_outbox: 0,
+  data_request: 0,
+  church: 0,
+  church_alias: 0,
+  participation: 0,
+  location: 0,
+  team: 0,
+  team_member: 0,
+  team_publication: 0,
 };
 
 async function on<T>(url: string, work: (client: pg.Client) => Promise<T>): Promise<T> {
@@ -131,7 +152,15 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from application) as application,
               (select count(*) from consent) as consent,
               (select count(*) from application_event) as application_event,
-              (select count(*) from email_outbox) as email_outbox`,
+              (select count(*) from email_outbox) as email_outbox,
+              (select count(*) from data_request) as data_request,
+              (select count(*) from church) as church,
+              (select count(*) from church_alias) as church_alias,
+              (select count(*) from participation) as participation,
+              (select count(*) from location) as location,
+              (select count(*) from team) as team,
+              (select count(*) from team_member) as team_member,
+              (select count(*) from team_publication) as team_publication`,
     );
     const row = found.rows[0];
     return {
@@ -160,6 +189,14 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       consent: Number(row?.consent),
       application_event: Number(row?.application_event),
       email_outbox: Number(row?.email_outbox),
+      data_request: Number(row?.data_request),
+      church: Number(row?.church),
+      church_alias: Number(row?.church_alias),
+      participation: Number(row?.participation),
+      location: Number(row?.location),
+      team: Number(row?.team),
+      team_member: Number(row?.team_member),
+      team_publication: Number(row?.team_publication),
     };
   });
 }
@@ -234,6 +271,14 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'consent',
       'application_event',
       'email_outbox',
+      'data_request',
+      'church',
+      'church_alias',
+      'participation',
+      'location',
+      'team',
+      'team_member',
+      'team_publication',
     ]) {
       const found = await client.query<{ row: string }>(
         // In the order of the whole row: the rows of a person have no id of their own.
@@ -247,7 +292,7 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
 
 const orNull = (value: unknown): unknown => (value === undefined ? null : value);
 
-const expectedPeople = [...SEED_PEOPLE]
+const expectedPeople = [...SEED_PEOPLE, ...SEED_TEAMS.people]
   .sort((a, b) => a.id.localeCompare(b.id))
   .map((row) => ({
     id: row.id,
@@ -282,7 +327,12 @@ const expectedSeasons = [...SEED_SEASONS]
     training_hour: orNull(row.trainingHour),
   }));
 
-const expectedAssignments = [...SEED_ASSIGNMENTS, ...SEED_APPLICANT_ROLES]
+const expectedAssignments = [
+  ...SEED_ASSIGNMENTS,
+  ...SEED_APPLICANT_ROLES,
+  ...SEED_TEAMS.seasonRoles,
+  ...SEED_TEAMS.teamRoles,
+]
   .sort((a, b) => a.id.localeCompare(b.id))
   .map((row) => ({
     id: row.id,
@@ -538,10 +588,12 @@ describe('the addresses and the choices of the seed', () => {
         }));
 
         expect(found.contacts.map((row) => row.person_id)).toEqual(
-          [...SEED_PEOPLE].map((row) => row.id).sort(),
+          [...SEED_PEOPLE, ...SEED_TEAMS.people].map((row) => row.id).sort(),
         );
+        // Every address is verified but the one of Ioan, whom an imported list names (docs/slices/P2-01.md).
+        const ioan = SEED_PEOPLE.find((row) => row.givenName === 'Ioan');
         for (const row of found.contacts) {
-          expect(row.verified).toBe(true);
+          expect(row.verified).toBe(row.person_id !== ioan?.id);
           expect(row.email).toMatch(/^[a-z]+(\.example)?@example\.org$/);
         }
         expect(new Set(found.contacts.map((row) => row.email)).size).toBe(found.contacts.length);
@@ -1106,6 +1158,11 @@ describe('a seed that fails', () => {
           consents: [],
           applicationEvents: [],
           emails: [],
+          dataRequests: [],
+          churches: [],
+          churchAliases: [],
+          participations: [],
+          teams: NO_TEAMS,
         };
 
         const error = await failureOf(seed({ adminUrl: database.urls.admin, data }));
@@ -1164,6 +1221,11 @@ describe('a seed that fails', () => {
           consents: [],
           applicationEvents: [],
           emails: [],
+          dataRequests: [],
+          churches: [],
+          churchAliases: [],
+          participations: [],
+          teams: NO_TEAMS,
         };
 
         const error = await failureOf(seed({ adminUrl: address, data }));
@@ -1340,10 +1402,50 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
               sent: true,
               keyed: true,
             },
+            // The five of P1-13's seed: Mihai a minor, Claire of a country of no region.
+            ...[
+              ['in_review', true, 'RO', 'east', 10],
+              ['accepted', false, 'ES', 'west', 11],
+              ['waitlisted', false, 'US', 'americas', 11],
+              ['declined', false, 'FR', null, 11],
+              ['withdrawn', false, 'MD', 'east', 10],
+            ].map(([status, minor, country, region, version]) => ({
+              id: applicationOf(String(status)).id,
+              status,
+              step: 'review',
+              minor,
+              returnee: false,
+              country,
+              region,
+              version,
+              sent: true,
+              keyed: true,
+            })),
+            // The twelve accepted people of P2-03's teams, all adults, each of a country of a region.
+            ...SEED_TEAMS.applications.map((row) => {
+              const country = String((row.core as { country?: unknown }).country);
+              return {
+                id: row.id,
+                status: 'accepted',
+                step: 'review',
+                minor: false,
+                returnee: false,
+                country,
+                region: { RO: 'east', MD: 'east', ES: 'west', US: 'americas', CA: 'americas' }[
+                  country
+                ],
+                version: 3,
+                sent: true,
+                keyed: true,
+              };
+            }),
           ].sort((a, b) => a.id.localeCompare(b.id)),
         );
         expect(found.applicants.map((row) => row.id)).toEqual(
-          SEED_APPLICANT_ROLES.map((row) => row.id).sort(),
+          [...SEED_APPLICANT_ROLES, ...SEED_TEAMS.seasonRoles]
+            .filter((row) => row.role === 'applicant')
+            .map((row) => row.id)
+            .sort(),
         );
         expect(found.email).toEqual([
           {

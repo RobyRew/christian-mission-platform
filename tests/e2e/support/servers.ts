@@ -188,6 +188,13 @@ export const FAKE_IDP = {
       primaryEmail: 'sam@example.org',
     },
     { id: 'user-kit', username: 'kit_example', name: 'Kit Example', primaryEmail: null },
+    // The seed's applicant with a sent application (docs/slices/P2-02.md): a person who signs in to the portal.
+    {
+      id: 'user-elena',
+      username: 'elena_example',
+      name: 'Elena Example',
+      primaryEmail: 'elena.example@example.org',
+    },
     {
       id: 'user-lee',
       username: 'lee_example',
@@ -196,7 +203,7 @@ export const FAKE_IDP = {
     },
   ],
   /** The accounts `app` admits (`APP_SIGNIN_ALLOWED_SUBS`): every one above but Lee's. */
-  admitted: ['user-ana', 'user-sam', 'user-kit'],
+  admitted: ['user-ana', 'user-sam', 'user-kit', 'user-elena'],
   /** The reader of the second factors (`IDP_READER_APP_ID`, `IDP_READER_APP_SECRET`). */
   reader: { appId: 'reader-under-test', appSecret: 'reader-secret-not-for-use' },
   /** The Management API's resource indicator `app` is started with (`IDP_MANAGEMENT_RESOURCE`). */

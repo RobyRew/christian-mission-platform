@@ -397,16 +397,18 @@ describe('test 26: the frame of app', () => {
     },
   );
 
+  // docs/slices/P2-02.md: the account's page is drawn in the portal, whose account menu, at the foot of the
+  // side bar, names the account and holds the sign-out, as the control panel's does.
   test.each(LOCALES)(
-    "in %s, the bar of a page behind a session names the account's handle and holds the sign-out",
+    "in %s, the account's menu of a page behind a session names the account's handle and holds the sign-out",
     async (locale) => {
       const drawn = await drawAccount(`/account?lang=${locale}`);
       const t = translator(locale);
-      const [header] = elements(drawn.body, 'header');
-      expect(header?.text).toContain(t('account.signedInAs'));
-      expect(header?.text).toContain(`@${SESSION.handle}`);
+      const [side] = elements(drawn.body, 'aside');
+      expect(side?.text).toContain(t('account.signedInAs'));
+      expect(side?.text).toContain(`@${SESSION.handle}`);
       // The sign-out is a form that posts to the sign-out route, with its one button.
-      const forms = elements(header?.inner ?? '', 'form');
+      const forms = elements(side?.inner ?? '', 'form');
       expect(forms).toHaveLength(1);
       const [form] = forms;
       expect(form?.attributes.get('method')).toBe('post');
@@ -535,10 +537,51 @@ describe('test 26: the frame of app', () => {
 // ---------------------------------------------------------------------------------------------------------
 
 describe('ruling 37: the frame through every hand that draws it', () => {
-  test.each(LOCALES)('through /account in %s', async (locale) => {
+  // docs/slices/P2-02.md: the account's page is drawn in the portal (Portal.astro), whose mark is the
+  // control panel's, with the portal's name under the organisation's, and whose footer is the frame's.
+  test.each(LOCALES)('through /account in %s: the portal (P2-02)', async (locale) => {
     const drawn = await drawAccount(`/account?lang=${locale}`);
     expect(drawn.status).toBe(200);
-    expectFrame(drawn, locale);
+    const t = translator(locale);
+    const [html] = elements(drawn.body, 'html');
+    expect(html?.attributes.get('lang')).toBe(locale);
+    expect(html?.attributes.get('data-theme')).toBe('light');
+    const [skip] = elements(drawn.body, 'a');
+    expect(skip?.attributes.get('href')).toBe('#main');
+    expect(skip?.text).toBe(t('app.frame.skip'));
+    const [main] = elements(drawn.body, 'main');
+    expect(main?.attributes.get('id')).toBe('main');
+    // The layout draws the page's one title.
+    expect(elements(main?.inner ?? '', 'h1').map((heading) => heading.text)).toEqual([
+      t('account.title'),
+    ]);
+    const [mark, ...others] = elements(drawn.body, 'a').filter(
+      (link) => link.attributes.get('class') === 'pn-mark',
+    );
+    expect(others).toEqual([]);
+    const [markName] = elements(mark?.inner ?? '', 'span');
+    expect(markName?.text).toBe(ORG_NAME);
+    const home = mark === undefined ? undefined : targetOf(mark, drawn.page);
+    expect(home?.origin).toBe(WEB_ORIGIN);
+    expect(home?.pathname).toBe('/');
+    expect(home?.searchParams.get('lang')).toBe(locale);
+    const [footer] = elements(drawn.body, 'footer');
+    expect(footer?.text).toContain(ORG_NAME);
+    const links = elements(footer?.inner ?? '', 'a');
+    for (const [path, key] of [
+      [LEGAL_PATHS.privacy, 'nav.privacy'],
+      [LEGAL_PATHS.terms, 'nav.terms'],
+    ] as const) {
+      const link = links.find((candidate) => {
+        const target = targetOf(candidate, drawn.page);
+        return target.origin === WEB_ORIGIN && target.pathname === path;
+      });
+      expect(link, path).toBeDefined();
+      expect(link?.text).toBe(t(key));
+      expect(link === undefined ? null : targetOf(link, drawn.page).searchParams.get('lang')).toBe(
+        locale,
+      );
+    }
   });
 
   test.each(LOCALES)(

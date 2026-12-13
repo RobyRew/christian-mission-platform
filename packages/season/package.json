@@ -10,7 +10,14 @@
     "./input": "./src/input.ts",
     "./public": "./src/public.ts",
     "./readiness": "./src/readiness.ts",
-    "./store": "./src/store.ts"
+    "./store": "./src/store.ts",
+    "./teams/board": "./src/teams/board.ts",
+    "./teams/errors": "./src/teams/errors.ts",
+    "./teams/input": "./src/teams/input.ts",
+    "./teams/locations": "./src/teams/locations.ts",
+    "./teams/portal": "./src/teams/portal.ts",
+    "./teams/publish": "./src/teams/publish.ts",
+    "./teams/teams": "./src/teams/teams.ts"
   },
   "scripts": {
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
@@ -19,6 +26,7 @@
     "@platform/content": "*",
     "@platform/core": "*",
     "@platform/db": "*",
+    "@platform/email": "*",
     "@platform/i18n": "*",
     "@platform/forms": "*",
     "@platform/media": "*",

@@ -1,0 +1,235 @@
+---
+/**
+ * The list of known churches (docs/slices/P2-01.md; APL-22), behind `seasons.manage` for the organisation:
+ * the churches by name, each with the spellings merged into it, a search by `GET` (a church's name is no
+ * person's), a form that adds a church, one that merges a spelling into another church, and under each row
+ * one that renames it. `POST` takes the form's `action` (`add`, `rename`, `merge`; `performChurch`,
+ * components/people/actions.ts): after a change the browser comes back here with `?done=<action>`; a refused
+ * post is drawn again with its status and its sentence, what was typed kept in its field. No script.
+ */
+import { type ChurchRow, CHURCH_SHORTEST } from '@platform/apply/people/churches';
+import { LIMITS } from '@platform/apply/core';
+import type { PeopleErrorReason } from '@platform/apply/people/errors';
+
+import { type ChurchOutcome, performChurch } from '../../components/people/actions.ts';
+import { loadChurchList } from '../../components/people/load.ts';
+import { CHURCHES_PATH } from '../../components/people/paths.ts';
+import { outcomeLine, refusedText } from '../../components/people/words.ts';
+import Action from '../../components/panel/Action.astro';
+import Card from '../../components/panel/Card.astro';
+import Cell from '../../components/panel/Cell.astro';
+import Empty from '../../components/panel/Empty.astro';
+import Notice from '../../components/panel/Notice.astro';
+import Row from '../../components/panel/Row.astro';
+import Table from '../../components/panel/Table.astro';
+import { languageOf, withQuery } from '../../components/staff/paths.ts';
+import Panel from '../../layouts/Panel.astro';
+import { FormRefusal, readForm, staffRequest } from '../../staff.ts';
+import '../../components/staff/editor.css';
+import '../../components/people/people.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const { pool } = Astro.locals.services();
+
+/** The status of a refusal of this page. */
+const STATUS: Readonly<Record<PeopleErrorReason, number>> = {
+  not_found: 404,
+  same: 409,
+  merge: 409,
+  own: 409,
+  account: 409,
+  state: 409,
+  taken: 409,
+  stale: 409,
+  invalid: 422,
+};
+
+let posted: ChurchOutcome | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    posted = await performChurch(pool, actor, await readForm(Astro.request));
+    if ('done' in posted.outcome) {
+      Astro.locals.seeOther = withQuery(CHURCHES_PATH, Astro.url, { done: posted.outcome.done });
+    } else {
+      Astro.response.status = STATUS[posted.outcome.refused];
+    }
+  } catch (error) {
+    Astro.response.status = error instanceof FormRefusal ? error.status : 500;
+  }
+}
+
+const search = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, LIMITS.church);
+let churches: ChurchRow[] | undefined;
+if (Astro.locals.seeOther === undefined && (Astro.response.status ?? 200) < 500) {
+  try {
+    churches = await loadChurchList(pool, actor, search);
+  } catch {
+    Astro.response.status = 500;
+  }
+}
+
+const refused =
+  posted !== undefined && 'refused' in posted.outcome ? posted.outcome.refused : undefined;
+const line =
+  refused !== undefined
+    ? { tone: 'refused' as const, text: refusedText(t, 'churches', refused) }
+    : outcomeLine(t, 'churches', Astro.url);
+const typedNew = posted?.typed?.church === 'new' ? posted.typed.name : '';
+const self = withQuery(CHURCHES_PATH, Astro.url);
+const language = languageOf(Astro.url);
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={churches === undefined ? t('error.server.title') : t('churches.title')}
+    locale={locale}
+  >
+    {churches === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <div class="se-page pp-stack">
+        <p class="se-lead">{t('churches.intro')}</p>
+        {line !== undefined && (
+          <Notice tone={line.tone} role={line.tone === 'refused' ? 'alert' : 'status'}>
+            <p>{line.text}</p>
+          </Notice>
+        )}
+
+        <Card title={t('churches.add.title')} id="church-new">
+          <form method="post" action={self} class="pp-form">
+            <input type="hidden" name="action" value="add" />
+            <label>
+              <span class="pp-label">{t('churches.name')}</span>
+              <input
+                id="church-new-name"
+                name="name"
+                value={typedNew}
+                required
+                minlength={CHURCH_SHORTEST}
+                maxlength={LIMITS.church}
+                autocomplete="off"
+                aria-invalid={
+                  posted?.action === 'add' && refused !== undefined ? 'true' : undefined
+                }
+              />
+            </label>
+            <div class="pp-actions">
+              <Action kind="primary" icon="plus">
+                {t('churches.add.button')}
+              </Action>
+            </div>
+          </form>
+        </Card>
+
+        {churches.length > 1 || search !== '' ? (
+          <Card
+            title={t('churches.merge.title')}
+            id="church-merge"
+            description={t('churches.merge.text')}
+          >
+            <form method="post" action={self} class="pp-form">
+              <input type="hidden" name="action" value="merge" />
+              <label>
+                <span class="pp-label">{t('churches.merge.from')}</span>
+                <select name="church" required>
+                  {churches.map((church) => (
+                    <option value={church.id}>{church.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span class="pp-label">{t('churches.merge.into')}</span>
+                <select name="into" required>
+                  {churches.map((church, index) => (
+                    <option value={church.id} selected={index === 1}>
+                      {church.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div class="pp-actions">
+                <Action kind="danger" icon="swap">
+                  {t('churches.merge.button')}
+                </Action>
+              </div>
+            </form>
+          </Card>
+        ) : null}
+
+        <form class="pp-search" method="get" action={CHURCHES_PATH} role="search">
+          {language !== undefined && <input type="hidden" name="lang" value={language} />}
+          <label>
+            <span class="pp-label">{t('churches.search')}</span>
+            <input
+              type="search"
+              name="q"
+              value={search}
+              maxlength={LIMITS.church}
+              autocomplete="off"
+            />
+          </label>
+          <Action>{t('applications.search.button')}</Action>
+        </form>
+
+        {churches.length === 0 ? (
+          <Empty
+            title={search === '' ? t('churches.empty') : t('applications.empty.filteredTitle')}
+            icon="heart"
+          />
+        ) : (
+          <Table
+            caption={t('churches.title')}
+            captionHidden
+            columns={[{ label: t('churches.name') }, { label: t('churches.rename'), hidden: true }]}
+          >
+            {churches.map((church) => {
+              const typed = posted?.typed?.church === church.id ? posted.typed.name : undefined;
+              return (
+                <Row>
+                  <Cell label={t('churches.name')} head id={`church-${church.id}`}>
+                    <span class="pp-name">{church.name}</span>
+                    {church.aliases.length > 0 && (
+                      <p class="pp-aliases">
+                        {t('churches.aliases', {
+                          names: church.aliases.map((alias) => alias.name).join(', '),
+                        })}
+                      </p>
+                    )}
+                  </Cell>
+                  <Cell label={t('churches.rename')} actions>
+                    <details class="pp-rename" open={typed !== undefined}>
+                      <summary class="se-button pk-button pk-button--quiet">
+                        {t('churches.rename')}
+                      </summary>
+                      <form method="post" action={self}>
+                        <input type="hidden" name="action" value="rename" />
+                        <input type="hidden" name="church" value={church.id} />
+                        <input type="hidden" name="version" value={String(church.version)} />
+                        <label>
+                          <span class="pp-label">{t('churches.name')}</span>
+                          <input
+                            name="name"
+                            value={typed ?? church.name}
+                            required
+                            minlength={CHURCH_SHORTEST}
+                            maxlength={LIMITS.church}
+                            autocomplete="off"
+                            aria-invalid={typed !== undefined ? 'true' : undefined}
+                            aria-describedby={`church-${church.id}`}
+                          />
+                        </label>
+                        <Action>{t('churches.rename.button')}</Action>
+                      </form>
+                    </details>
+                  </Cell>
+                </Row>
+              );
+            })}
+          </Table>
+        )}
+      </div>
+    )}
+  </Panel>
+)}

@@ -1,33 +1,202 @@
 ---
 /**
- * The signed-in account's page (docs/slices/P0-02c.md, part 2, decision 22): behind the session guard,
- * whether or not a person is linked to the account. It shows the account's handle and the sign-out. A read
- * without a session is sent to the sign-in by the guard, with this path to come back to.
+ * The signed-in account's page (docs/slices/P0-02c.md, part 2, decision 22; docs/slices/P2-02.md, decision
+ * 6; POR-06), in the portal, behind the session guard, whether or not a person is linked to the account.
+ *
+ * It shows the account's handle and, for a person, what applying wrote of them (their name, address, phone,
+ * date of birth, country and city), which this page does not change; then the language of the portal and of
+ * the emails, the one thing changed here: a post saves it under the person's own context and comes back
+ * with `?done=language` in the language chosen. Then the account's other pages: the notices, the second
+ * sign-in step, the devices and sessions, the requests about one's data; and the sign-out, which a phone
+ * reaches here as well as in "More". A read without a session is sent to the sign-in by the guard, with
+ * this path to come back to.
+ *
+ * A post the page does not take is drawn again with its status and a sentence; any other failure is logged
+ * by its name and code and answered 500. No script.
  */
-import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+import type { Profile } from '@platform/apply/portal/profile';
+import { isPortalError } from '@platform/apply/portal/errors';
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { countryNames, LOCALE_NAMES, LOCALES } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
+import { applicantRequest, asOwn } from '../applicant.ts';
+import Action from '../components/panel/Action.astro';
+import Empty from '../components/panel/Empty.astro';
+import FormGroup from '../components/panel/FormGroup.astro';
+import FormRow from '../components/panel/FormRow.astro';
+import List from '../components/panel/List.astro';
+import ListRow from '../components/panel/ListRow.astro';
+import Notice from '../components/panel/Notice.astro';
+import { saveLanguage } from '../components/portal/actions.ts';
+import { loadAccount } from '../components/portal/load.ts';
+import { ACCOUNT_PATH, dayText } from '../components/portal/words.ts';
+import { UnknownAction } from '../components/staff/form.ts';
 import { withQuery } from '../components/staff/paths.ts';
-import App from '../layouts/App.astro';
+import { failure, formRefusalOf } from '../components/staff/refusal.ts';
+import Portal from '../layouts/Portal.astro';
+import { PORTAL_PAGES } from '../portal/nav.ts';
+import { readForm } from '../staff.ts';
 
 export const prerender = false;
 
-const { session } = Astro.locals.access;
-// The guard passed with a session; a request without one never reaches this page.
-if (session === undefined) throw new Error('The account page was reached without a session');
+const { session, person, locale, t } = await applicantRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'account' };
 
-const locale = resolveLocale({
-  parameter: Astro.url.searchParams.get('lang'),
-  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
-  acceptLanguage: Astro.request.headers.get('accept-language'),
-});
-const t = translator(locale);
-Astro.response.headers.set('cache-control', 'no-store');
+let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    if (person === undefined) throw new UnknownAction();
+    const { pool } = Astro.locals.services();
+    await asOwn(pool, person, (client) => saveLanguage(client, person, form));
+    // The language chosen is the person's from now on: the address names none, so the page is drawn in it.
+    Astro.locals.seeOther = `${ACCOUNT_PATH}?done=language#language`;
+  } catch (error) {
+    refused = isPortalError(error)
+      ? 400
+      : (formRefusalOf(error)?.status ?? failure(error, 'account page failed', where).status);
+  }
+}
+
+let profile: Profile | null = null;
+if (Astro.locals.seeOther === undefined && refused !== 500 && person !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    profile = await asOwn(pool, person, (client) => loadAccount(client, person));
+  } catch (error) {
+    refused = failure(error, 'account page failed', where).status;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const notGiven = t('portal.account.notGiven');
+const country =
+  profile?.country === null || profile?.country === undefined
+    ? notGiven
+    : (countryNames(locale).find((entry) => entry.code === profile?.country)?.name ??
+      profile.country);
+const saved = Astro.url.searchParams.get('done') === 'language' && refused === undefined;
+const self = withQuery(ACCOUNT_PATH, Astro.url);
+const rows = [
+  '/settings/notifications',
+  '/account/second-factor',
+  '/account/sessions',
+  '/account/data',
+];
 ---
 
-<App title={t('account.title')} locale={locale} handle={session.handle}>
-  <h1>{t('account.title')}</h1>
-  <p>{t('account.text')}</p>
-  <p>
-    <a href={withQuery('/settings/notifications', Astro.url)}>{t('settings.notifications.link')}</a>
-  </p>
-</App>
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t('account.title')} locale={locale}>
+    {refused === 500 ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('account.text')}</p>
+        <List
+          label={t('portal.account.details')}
+          id="details"
+          level={2}
+          footer={profile === null ? undefined : t('portal.account.detailsHint')}
+        >
+          <ListRow
+            label={t('account.signedInAs')}
+            detail={`@${session.handle}`}
+            icon="userCircle"
+          />
+          {profile === null ? (
+            <ListRow
+              label={t('applications.column.email')}
+              detail={session.verifiedEmail ?? notGiven}
+            />
+          ) : (
+            <>
+              <ListRow
+                label={t('applications.column.name')}
+                detail={`${profile.givenName} ${profile.familyName}`}
+              />
+              <ListRow
+                label={t('applications.column.email')}
+                detail={profile.email ?? session.verifiedEmail ?? notGiven}
+              />
+              <ListRow label={t('applications.column.phone')} detail={profile.phone ?? notGiven} />
+              <ListRow
+                label={t('apply.field.birthDate.label')}
+                detail={profile.birthDate === null ? notGiven : dayText(profile.birthDate, locale)}
+              />
+              <ListRow label={t('applications.column.country')} detail={country} />
+              <ListRow label={t('applications.column.city')} detail={profile.city ?? notGiven} />
+            </>
+          )}
+        </List>
+        {profile === null && person === undefined && (
+          <Notice>
+            <p>{t('portal.account.noPerson')}</p>
+          </Notice>
+        )}
+        {profile !== null && (
+          <section class="pk-section" aria-labelledby="language">
+            <h2 class="pk-list-label" id="language">
+              {t('app.frame.language')}
+            </h2>
+            {saved && (
+              <Notice tone="done">
+                <p>{t('portal.account.saved')}</p>
+              </Notice>
+            )}
+            {refused !== undefined && (
+              <Notice tone="refused" role="alert">
+                <p>{t('portal.account.refused')}</p>
+              </Notice>
+            )}
+            <form method="post" action={self}>
+              <FormGroup description={t('portal.account.languageHint')}>
+                <FormRow label={t('app.frame.language')} for="account-locale">
+                  <select id="account-locale" name="locale">
+                    {LOCALES.map((one) => (
+                      <option value={one} lang={one} selected={one === profile?.locale}>
+                        {LOCALE_NAMES[one]}
+                      </option>
+                    ))}
+                  </select>
+                </FormRow>
+                <Fragment slot="actions">
+                  <Action kind="primary">{t('portal.account.save')}</Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          </section>
+        )}
+        <List label={t('panel.more.account')} id="account-pages" level={2}>
+          {rows.map((pattern) => {
+            const entry = PORTAL_PAGES[pattern];
+            return entry === undefined ? null : (
+              <ListRow
+                label={t(entry.label)}
+                href={withQuery(pattern, Astro.url)}
+                icon={entry.icon}
+                description={entry.hint === undefined ? undefined : t(entry.hint)}
+              />
+            );
+          })}
+        </List>
+        <div class="pk-list-group">
+          <ul class="pk-list" aria-label={t('account.signOut')}>
+            <li class="pk-li">
+              <form method="post" action={IDENTITY_PATHS.signOut} class="pk-row-form">
+                <button type="submit" class="pk-row pk-row--button">
+                  <span class="pk-row-icon">
+                    <Icon name="logOut" size={18} />
+                  </span>
+                  <span class="pk-row-text">
+                    <span class="pk-row-label">{t('account.signOut')}</span>
+                  </span>
+                </button>
+              </form>
+            </li>
+          </ul>
+        </div>
+      </>
+    )}
+  </Portal>
+)}

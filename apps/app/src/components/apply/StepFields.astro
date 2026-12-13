@@ -37,10 +37,23 @@ interface Props {
   email: string | undefined;
   timeZone: string;
   webOrigin: string;
+  /** The names of the known churches the church field suggests (APL-06, APL-22). */
+  churches?: readonly string[];
 }
 
-const { step, values, faults, locale, page, texts, renewed, email, timeZone, webOrigin } =
-  Astro.props;
+const {
+  step,
+  values,
+  faults,
+  locale,
+  page,
+  texts,
+  renewed,
+  email,
+  timeZone,
+  webOrigin,
+  churches = [],
+} = Astro.props;
 const t = translator(locale);
 const shared = { values, faults, locale };
 const pickCode = t('applyPage.choose.code');
@@ -107,7 +120,7 @@ const childrenFaulty = [...faults.byName.keys()].some((name) => name.startsWith(
 
 {step === 'church' && (
   <>
-    <CoreField name="church" {...shared} />
+    <CoreField name="church" {...shared} suggestions={churches} />
     <CoreField name="service" {...shared} />
     <fieldset class={GROUP}>
       <legend class={LEGEND}>{t('applyPage.group.pastor')}</legend>

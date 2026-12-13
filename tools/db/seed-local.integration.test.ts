@@ -21,12 +21,12 @@ const LONG_TIMEOUT = 60_000;
 // the two applications with their Applicant roles, consents, history and message of P1-12 (decision 31) join
 // the seed's rows.
 const COUNTS = {
-  person: 8,
+  person: 26,
   season: 2,
-  role_assignment: 6,
+  role_assignment: 39,
   page: 8,
   page_revision: 8,
-  person_contact: 8,
+  person_contact: 26,
   notification_pref: 1,
   region: 3,
   country_region: 5,
@@ -42,10 +42,18 @@ const COUNTS = {
   location_proposal: 1,
   contact_reply: 1,
   form_definition: 1,
-  application: 2,
+  application: 19,
   consent: 4,
-  application_event: 3,
+  application_event: 21,
   email_outbox: 2,
+  data_request: 2,
+  church: 4,
+  church_alias: 1,
+  participation: 2,
+  location: 5,
+  team: 3,
+  team_member: 8,
+  team_publication: 1,
 };
 const NONE = {
   person: 0,
@@ -73,6 +81,14 @@ const NONE = {
   consent: 0,
   application_event: 0,
   email_outbox: 0,
+  data_request: 0,
+  church: 0,
+  church_alias: 0,
+  participation: 0,
+  location: 0,
+  team: 0,
+  team_member: 0,
+  team_publication: 0,
 };
 
 // Works in a database named for this test alone, never the one called platform, and drops it at the end
@@ -135,7 +151,15 @@ async function counts(admin: string): Promise<Record<string, number>> {
               (select count(*) from application) as application,
               (select count(*) from consent) as consent,
               (select count(*) from application_event) as application_event,
-              (select count(*) from email_outbox) as email_outbox`,
+              (select count(*) from email_outbox) as email_outbox,
+              (select count(*) from data_request) as data_request,
+              (select count(*) from church) as church,
+              (select count(*) from church_alias) as church_alias,
+              (select count(*) from participation) as participation,
+              (select count(*) from location) as location,
+              (select count(*) from team) as team,
+              (select count(*) from team_member) as team_member,
+              (select count(*) from team_publication) as team_publication`,
     );
     const row = found.rows[0];
     return {
@@ -164,6 +188,14 @@ async function counts(admin: string): Promise<Record<string, number>> {
       consent: Number(row?.consent),
       application_event: Number(row?.application_event),
       email_outbox: Number(row?.email_outbox),
+      data_request: Number(row?.data_request),
+      church: Number(row?.church),
+      church_alias: Number(row?.church_alias),
+      participation: Number(row?.participation),
+      location: Number(row?.location),
+      team: Number(row?.team),
+      team_member: Number(row?.team_member),
+      team_publication: Number(row?.team_publication),
     };
   });
 }
@@ -249,7 +281,7 @@ describe('the database a bootstrap creates', () => {
 
 describe('seedLocal', () => {
   test(
-    'writes 8, 2 and 6 rows and the others of the seed into the database of the migration address, and none the second time',
+    'writes 26, 2 and 39 rows and the others of the seed into the database of the migration address, and none the second time',
     async () => {
       await inNamedDatabase(async (_name, migrator, admin) => {
         await bootstrap({ adminUrl: adminUrl(), migratorUrl: migrator });

@@ -178,7 +178,8 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/auth/callback', methods: { GET: 'public' }, page: false },
     { path: '/auth/sign-out', methods: { POST: 'public' }, page: false },
     { path: '/hooks/idp', methods: { POST: 'webhook' }, page: false },
-    { path: '/account', methods: { GET: 'session' }, page: true },
+    // docs/slices/P2-02.md: the account's page also saves the person's language.
+    { path: '/account', methods: { GET: 'session', POST: 'session' }, page: true },
     // docs/slices/P1-18.md, decision 10: the overview of the control panel is opened with a staff role.
     { path: '/admin', methods: { GET: 'staff' }, page: true },
   ] as const;
@@ -336,6 +337,42 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: true,
     },
     { path: '/auth/failed', methods: { GET: 'public' }, page: true },
+    // docs/slices/P2-01.md ("Routes and guards"): the people directory, a person, a merge, a suspension, and the
+    // list of known churches.
+    { path: '/admin/people', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    { path: '/admin/people/[person]', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/people/[person]/merge', methods: { POST: 'permission' }, page: false },
+    { path: '/admin/people/[person]/suspension', methods: { POST: 'permission' }, page: false },
+    { path: '/admin/churches', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    // docs/slices/P2-02.md (the route table): the portal, its install, the requests about one's data.
+    { path: '/home', methods: { GET: 'session' }, page: true },
+    { path: '/more', methods: { GET: 'session' }, page: true },
+    { path: '/account/sessions', methods: { GET: 'session', POST: 'session' }, page: true },
+    { path: '/account/data', methods: { GET: 'session', POST: 'session' }, page: true },
+    { path: '/offline', methods: { GET: 'public' }, page: false },
+    { path: '/manifest.webmanifest', methods: { GET: 'public' }, page: false },
+    { path: '/sw.js', methods: { GET: 'public' }, page: false },
+    { path: '/icons/[icon]', methods: { GET: 'public' }, page: false },
+    { path: '/admin/requests', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    // docs/slices/P2-03.md ("Routes and guards"): the locations, a season's teams, its board, one team, and a
+    // member's own team page.
+    { path: '/admin/locations', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    {
+      path: '/admin/seasons/[season]/teams',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/seasons/[season]/teams/board',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/seasons/[season]/teams/[team]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/portal/team', methods: { GET: 'session' }, page: true },
   ] as const;
 
   test('28: holds the seven entries of decision 22 beside the health route and the routes of later slices, and nothing else', () => {
@@ -500,6 +537,33 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     }
     expect(routeOf('/account/second-factor')?.methods.GET).toEqual(SESSION);
     expect(routeOf('/auth/step-up')?.methods.GET).toEqual(PUBLIC);
+  });
+
+  test('P2-01: the directory holds applications.read, a merge applications.decide, a suspension system.manage with a recent sign-in, the churches seasons.manage, each for the organisation', () => {
+    const PERSON = '5ca1e000-0000-4000-8000-00000000000b';
+    const cases = [
+      ['/admin/people', 'GET', 'applications.read', false],
+      ['/admin/people', 'POST', 'applications.read', false],
+      ['/admin/people/[person]', 'GET', 'applications.read', false],
+      ['/admin/people/[person]/merge', 'POST', 'applications.decide', false],
+      ['/admin/people/[person]/suspension', 'POST', 'system.manage', true],
+      ['/admin/churches', 'GET', 'seasons.manage', false],
+      ['/admin/churches', 'POST', 'seasons.manage', false],
+    ] as const;
+    for (const [path, method, permission, recent] of cases) {
+      const taken = (routeOf(path)?.methods as Record<string, Guard | undefined> | undefined)?.[
+        method
+      ];
+      if (taken?.kind !== 'permission')
+        throw new Error(`${path} ${method} holds no permission guard.`);
+      expect([path, method, taken.permission]).toEqual([path, method, permission]);
+      expect([path, method, taken.holds ?? []]).toEqual([path, method, []]);
+      expect([path, method, taken.anywhere === true]).toEqual([path, method, false]);
+      expect([path, method, taken.recent === true]).toEqual([path, method, recent]);
+      for (const params of [{}, { person: PERSON }, { season: PERSON }]) {
+        expect([path, method, taken.target(params)]).toEqual([path, method, ORGANISATION]);
+      }
+    }
   });
 
   test('28: the three identity routes and the receiver are at the paths of IDENTITY_PATHS', () => {

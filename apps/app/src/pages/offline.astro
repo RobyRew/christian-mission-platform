@@ -1,0 +1,34 @@
+---
+/**
+ * The page the installed portal shows without a connection (docs/slices/P2-02.md, decision 10; OFF-01;
+ * docs/plan/05-design.md §7, "the offline page is designed"). Public: the service worker keeps it at its
+ * install, without the session's cookie, and answers a navigation of the portal the network cannot answer
+ * with it. It names no one, offers no language switch (a link would need the network), and leads back to
+ * the portal's home page. No script.
+ */
+import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import Message from '../components/application/Message.astro';
+import App from '../layouts/App.astro';
+import { PORTAL_HOME } from '../portal/nav.ts';
+import '../styles/site.css';
+
+export const prerender = false;
+
+const locale = resolveLocale({
+  parameter: Astro.url.searchParams.get('lang'),
+  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
+  acceptLanguage: Astro.request.headers.get('accept-language'),
+});
+const t = translator(locale);
+// The worker asks for it at each install: the page of the moment, never one a cache kept.
+Astro.response.headers.set('Cache-Control', 'no-cache');
+const title = t('portal.offline.title');
+---
+
+<App title={title} locale={locale} languages={false}>
+  <Message title={title} lines={[t('portal.offline.text')]}>
+    <Button href={PORTAL_HOME}>{t('portal.offline.retry')}</Button>
+  </Message>
+</App>

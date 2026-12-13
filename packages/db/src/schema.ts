@@ -41,8 +41,16 @@ export const person = pgTable('person', {
   regionId: uuid('region_id').references((): AnyPgColumn => region.id),
   tshirtSize: text('tshirt_size'),
   tshirtFit: text('tshirt_fit'),
+  /** 1 to 3, set by staff who place people in teams (docs/slices/P2-03.md; A-19). */
+  experienceLevel: smallint('experience_level'),
   /** The identity provider's id of the person's account. */
   accountSub: text('account_sub').unique(),
+  /** The person this record was folded into as a duplicate (docs/slices/P2-01.md, choice 2). */
+  mergedInto: uuid('merged_into').references((): AnyPgColumn => person.id),
+  mergedAt: instant('merged_at'),
+  /** When the account was suspended, and by whom (docs/slices/P2-01.md, choice 3). */
+  suspendedAt: instant('suspended_at'),
+  suspendedBy: uuid('suspended_by').references((): AnyPgColumn => person.id),
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
 });
@@ -154,6 +162,8 @@ export const roleAssignment = pgTable('role_assignment', {
   scopeType: text('scope_type').notNull(),
   seasonId: uuid('season_id').references(() => season.id),
   regionId: uuid('region_id').references(() => region.id),
+  /** The team of a Team Leader's or an Assistant Leader's role (docs/slices/P2-03.md). */
+  teamId: uuid('team_id').references((): AnyPgColumn => team.id),
   startsAt: instant('starts_at').notNull().defaultNow(),
   endsAt: instant('ends_at'),
   grantedBy: uuid('granted_by').references(() => person.id),
@@ -919,6 +929,121 @@ export const digestRun = pgTable('digest_run', {
   createdAt: instant('created_at').notNull().defaultNow(),
 });
 
+/** A place teams go to, reused across seasons (docs/slices/P2-03.md, TEA-01). */
+export const location = pgTable('location', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  place: text('place'),
+  note: text('note'),
+  archived: boolean('archived').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** A location in a season (TEA-01): its name, the children expected, its age groups, its album. */
+export const team = pgTable('team', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  locationId: uuid('location_id')
+    .notNull()
+    .references(() => location.id),
+  name: text('name').notNull(),
+  expectedChildren: integer('expected_children'),
+  /** Ranges of whole years, `[{ from, to }]`. */
+  ageGroups: jsonb('age_groups').$type<{ from: number; to: number }[]>().notNull().default([]),
+  albumUrl: text('album_url'),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** A person in a team, with their function (TEA-02); `notifiedAt` is when they were told of it. */
+export const teamMember = pgTable('team_member', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').notNull(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  function: text('function').notNull().default('helper'),
+  placedBy: uuid('placed_by').references(() => person.id),
+  notifiedAt: instant('notified_at'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** That a season's assignments are published, and when its changes were last announced (TEA-03). */
+export const teamPublication = pgTable('team_publication', {
+  seasonId: uuid('season_id')
+    .primaryKey()
+    .references(() => season.id),
+  publishedAt: instant('published_at').notNull().defaultNow(),
+  publishedBy: uuid('published_by')
+    .notNull()
+    .references(() => person.id),
+  announcedAt: instant('announced_at').notNull().defaultNow(),
+  announcedBy: uuid('announced_by')
+    .notNull()
+    .references(() => person.id),
+});
+
+/** A known church (docs/slices/P2-01.md, APL-22); `folded` is written by the database. */
+export const church = pgTable('church', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  folded: text('folded').notNull().default(''),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** A spelling merged into a church. */
+export const churchAlias = pgTable('church_alias', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  churchId: uuid('church_id')
+    .notNull()
+    .references(() => church.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  folded: text('folded').notNull().default(''),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** That a person took part in a season before the platform, as the import wrote it (APL-21). */
+export const participation = pgTable('participation', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  church: text('church'),
+  source: text('source').notNull().default('imported'),
+  createdBy: uuid('created_by').references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/**
+ * A person's request to export or erase their data (docs/slices/P2-02.md, decision 8): open until its person
+ * withdraws it or staff mark it done; the moment of its closing is the database's.
+ */
+export const dataRequest = pgTable('data_request', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  kind: text('kind').notNull(),
+  state: text('state').notNull().default('open'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  closedAt: instant('closed_at'),
+  closedBy: uuid('closed_by').references(() => person.id),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -975,4 +1100,12 @@ export const TABLES = {
   content_load: contentLoad,
   stat_counter: statCounter,
   digest_run: digestRun,
+  location,
+  team,
+  team_member: teamMember,
+  team_publication: teamPublication,
+  data_request: dataRequest,
+  church,
+  church_alias: churchAlias,
+  participation,
 } as const;

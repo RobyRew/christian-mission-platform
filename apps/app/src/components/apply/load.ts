@@ -15,6 +15,8 @@ import {
   readRow,
   stepsOfRow,
 } from '@platform/apply/application';
+import { churchNames } from '@platform/apply/people/churches';
+import { type Prefill, readPrefill } from '@platform/apply/prefill';
 import { type StepKey, stepsFor } from '@platform/apply/steps';
 import { incompleteSteps } from '@platform/apply/submit';
 import type { Definition } from '@platform/forms/definition';
@@ -82,6 +84,16 @@ export async function firstSteps(context: ApplyContext): Promise<StepKey[]> {
     hasDependents: undefined,
     questions: current?.definition.questions.length ?? 0,
   });
+}
+
+/** The names of the known churches, which the step `church` suggests (APL-06, APL-22). */
+export async function loadChurches(context: ApplyContext, person: string): Promise<string[]> {
+  return asOwn(context.pool, person, (client) => churchNames(client));
+}
+
+/** What a returning person's first step starts from (APL-20): their profile and last application. */
+export async function loadPrefill(context: ApplyContext, person: string): Promise<Prefill> {
+  return asOwn(context.pool, person, (client) => readPrefill(client, person));
 }
 
 /**

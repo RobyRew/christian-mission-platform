@@ -1,0 +1,94 @@
+---
+/**
+ * Devices and sessions (docs/slices/P2-02.md, decision 7; POR-06), in the portal, behind the session guard:
+ * this session, when it began and whether it was made with a second step, and a sign-out on every device.
+ * The session store keeps no device's name, so no list of devices is drawn.
+ *
+ * The post drops every session of the account in this service, this one included (`revokeUser`), and sends
+ * the browser to `/`, which leads to the public site. It needs no person: an account without one has
+ * sessions too. A failure is logged by its name and code and answered 500. No script.
+ */
+import Action from '../../components/panel/Action.astro';
+import Card from '../../components/panel/Card.astro';
+import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import { signOutEverywhere } from '../../components/portal/actions.ts';
+import { SESSIONS_PATH } from '../../components/portal/words.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import { applicantRequest } from '../../applicant.ts';
+import Portal from '../../layouts/Portal.astro';
+import { readForm } from '../../staff.ts';
+import { isRecentSignIn } from '../../step-up.ts';
+
+export const prerender = false;
+
+const { session, locale, t } = await applicantRequest(Astro);
+
+let refused: 400 | 413 | 415 | 500 | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    if (form.get('action') !== 'everywhere') {
+      refused = 400;
+    } else {
+      await signOutEverywhere(Astro.locals.services().auth, session.sub);
+      Astro.locals.seeOther = '/';
+    }
+  } catch (error) {
+    refused =
+      formRefusalOf(error)?.status ??
+      failure(error, 'sessions page failed', {
+        requestId: Astro.locals.requestId,
+        page: 'account.sessions',
+      }).status;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+// Written in UTC, and the zone named: the reader's own zone is not known to the server.
+const signedIn = new Intl.DateTimeFormat(locale, {
+  timeZone: 'UTC',
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZoneName: 'short',
+}).format(new Date(session.signedInAt));
+const stepped = isRecentSignIn(session, Date.now());
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t('portal.page.sessions')} locale={locale}>
+    {refused === 500 ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <List
+          label={t('portal.sessions.this')}
+          id="this-session"
+          level={2}
+          footer={t('portal.sessions.note')}
+        >
+          <ListRow label={t('account.signedInAs')} detail={`@${session.handle}`} icon="monitor" />
+          <ListRow label={t('portal.sessions.since')} detail={signedIn} icon="clock" />
+          {stepped && <ListRow label={t('account.secondFactor.done')} icon="shield" />}
+        </List>
+        <Card
+          title={t('portal.sessions.everywhere')}
+          id="everywhere"
+          description={t('portal.sessions.everywhere.text')}
+        >
+          <form method="post" action={withQuery(SESSIONS_PATH, Astro.url)}>
+            <input type="hidden" name="action" value="everywhere" />
+            <Action kind="danger" icon="logOut">
+              {t('portal.sessions.everywhere.button')}
+            </Action>
+          </form>
+        </Card>
+      </>
+    )}
+  </Portal>
+)}

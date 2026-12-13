@@ -583,9 +583,11 @@ describe('what a context reads of assignments and of people (test 18)', () => {
 
   test('a context made for another permission reads no person but its own person', async () => {
     const granter = await newPerson(true);
+    // Not applications.read: held for the organisation, it opens the people directory, staff among them
+    // (docs/slices/P2-01.md, choice 1).
     const context = made(granter, {
-      purpose: 'applications.read',
-      permissions: ['applications.read'],
+      purpose: 'content.manage',
+      permissions: ['content.manage'],
       seasons: [world.seasonA],
     });
     const seen = await asActor(context, (client) => readIds(client, ALL_PEOPLE));

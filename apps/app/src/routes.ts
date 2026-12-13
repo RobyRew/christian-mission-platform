@@ -129,6 +129,33 @@ const INBOX_KEEPERS: Guard = {
   target: organisation,
 };
 
+/** `exports.people` for the organisation: the requests about one's data (docs/slices/P2-02.md). */
+const REQUESTS: Guard = { kind: 'permission', permission: 'exports.people', target: organisation };
+
+/**
+ * `applications.read` for the organisation: the people directory and a person's page (docs/slices/P2-01.md,
+ * choice 1). The `POST` of the list is its search, which reads and changes nothing.
+ */
+const PEOPLE_DIRECTORY: Guard = {
+  kind: 'permission',
+  permission: 'applications.read',
+  target: organisation,
+};
+
+/** `teams.read` for the season the address names: the views of its teams (docs/slices/P2-03.md). */
+const TEAMS_OF_SEASON: Guard = {
+  kind: 'permission',
+  permission: 'teams.read',
+  target: seasonTarget('season'),
+};
+
+/** `teams.manage` for the season the address names: the board, a team's changes, the publication. */
+const TEAMS_MANAGE_OF_SEASON: Guard = {
+  kind: 'permission',
+  permission: 'teams.manage',
+  target: seasonTarget('season'),
+};
+
 /**
  * The permission held in any place (docs/slices/P1-13.md, decision 3): the guard of a route whose address
  * names no target. `target` is never read under `anywhere`.
@@ -147,7 +174,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   [IDENTITY_PATHS.callback]: { methods: { GET: PUBLIC } },
   [IDENTITY_PATHS.signOut]: { methods: { POST: PUBLIC } },
   [IDENTITY_PATHS.webhook]: { methods: { POST: WEBHOOK } },
-  '/account': { methods: { GET: SESSION }, page: true },
+  // docs/slices/P2-02.md: the account's page, whose post saves the person's language.
+  '/account': { methods: { GET: SESSION, POST: SESSION }, page: true },
   // docs/slices/P1-12.md, part 2: the guardian's consent by a link; the token is the only key to the page.
   '/guardian/[token]': { methods: { GET: PUBLIC, POST: PUBLIC } },
   // docs/slices/P1-12.md, part 3 (rulings 39 to 50): applying, and a person's own applications. Each asks for
@@ -269,6 +297,27 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: ROLES_OF_SEASON, POST: { ...ROLES_OF_SEASON, recent: true } },
     page: true,
   },
+  // docs/slices/P2-01.md ("Routes and guards"): the people directory, a person's page, a merge, a suspension,
+  // and the list of known churches. Each names no season, so each asks its permission for the organisation.
+  '/admin/people': {
+    methods: { GET: PEOPLE_DIRECTORY, POST: PEOPLE_DIRECTORY },
+    page: true,
+  },
+  '/admin/people/[person]': { methods: { GET: PEOPLE_DIRECTORY }, page: true },
+  '/admin/people/[person]/merge': {
+    methods: {
+      POST: { kind: 'permission', permission: 'applications.decide', target: organisation },
+    },
+  },
+  '/admin/people/[person]/suspension': {
+    methods: {
+      POST: { kind: 'permission', permission: 'system.manage', target: organisation, recent: true },
+    },
+  },
+  '/admin/churches': {
+    methods: { GET: SEASONS_ORGANISATION, POST: SEASONS_ORGANISATION },
+    page: true,
+  },
   '/account/second-factor': { methods: { GET: SESSION }, page: true },
   // docs/slices/P1-14.md, part 2c (decisions 25 and 26, ruling 21): a person's own choice of notices, and
   // the editor of the email templates at the organisation's level and at a season's.
@@ -283,6 +332,37 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: SEASONS_OF_SEASON, POST: SEASONS_OF_SEASON },
     page: true,
   },
+  // docs/slices/P2-02.md (the route table): the portal's own pages, behind the session; what installs it,
+  // public; the requests about one's data, in the control panel under `exports.people` for the organisation.
+  '/home': { methods: { GET: SESSION }, page: true },
+  '/more': { methods: { GET: SESSION }, page: true },
+  '/account/sessions': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/account/data': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/offline': { methods: { GET: PUBLIC } },
+  '/manifest.webmanifest': { methods: { GET: PUBLIC } },
+  '/sw.js': { methods: { GET: PUBLIC } },
+  '/icons/[icon]': { methods: { GET: PUBLIC } },
+  '/admin/requests': { methods: { GET: REQUESTS, POST: REQUESTS }, page: true },
+  // docs/slices/P2-03.md ("Routes and guards"): the catalogue of locations, held by whoever manages teams
+  // anywhere (choice 2); a season's teams, read under `teams.read` and changed under `teams.manage`; the
+  // board; a member's own team page, behind the session, which finds the person's rows by the session alone.
+  '/admin/locations': {
+    methods: { GET: anywhere('teams.manage'), POST: anywhere('teams.manage') },
+    page: true,
+  },
+  '/admin/seasons/[season]/teams': {
+    methods: { GET: TEAMS_OF_SEASON, POST: TEAMS_MANAGE_OF_SEASON },
+    page: true,
+  },
+  '/admin/seasons/[season]/teams/board': {
+    methods: { GET: TEAMS_MANAGE_OF_SEASON, POST: TEAMS_MANAGE_OF_SEASON },
+    page: true,
+  },
+  '/admin/seasons/[season]/teams/[team]': {
+    methods: { GET: TEAMS_OF_SEASON, POST: TEAMS_MANAGE_OF_SEASON },
+    page: true,
+  },
+  '/portal/team': { methods: { GET: SESSION }, page: true },
   [STEP_UP_PATH]: { methods: { GET: PUBLIC } },
   [SIGN_IN_FAILED_PATH]: { methods: { GET: PUBLIC }, page: true },
 };

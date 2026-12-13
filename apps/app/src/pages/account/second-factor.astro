@@ -1,6 +1,7 @@
 ---
 /**
- * The second-factor page (docs/slices/P1-02.md, decision 20; part 2, ruling 16), behind the session guard:
+ * The second-factor page (docs/slices/P1-02.md, decision 20; part 2, ruling 16), behind the session guard,
+ * in the portal (docs/slices/P2-02.md), whose layout draws its title and its link back to the account:
  * a signed-in account, whether or not a person is linked to it. A person with a waiting staff role, or
  * whose staff role a guard refused with `second-factor`, is sent here.
  *
@@ -25,32 +26,22 @@
  * logged by its name and code and answered 500. No script.
  */
 import { createLogger } from '@platform/core/log';
-import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
-
 import { activateOwn, announceActive, type OwnRole, waitingRoles } from '../../activation.ts';
+import { applicantRequest } from '../../applicant.ts';
+import Empty from '../../components/panel/Empty.astro';
 import RoleList from '../../components/second-factor/RoleList.astro';
-import { ACCOUNT_PATH, stepUpAddress } from '../../components/second-factor/words.ts';
-import Failed from '../../components/staff/Failed.astro';
-import { withQuery } from '../../components/staff/paths.ts';
+import { stepUpAddress } from '../../components/second-factor/words.ts';
 import { failure } from '../../components/staff/refusal.ts';
-import App from '../../layouts/App.astro';
+import Portal from '../../layouts/Portal.astro';
 import { isRecentSignIn } from '../../step-up.ts';
 import '../../components/staff/editor.css';
 import '../../components/second-factor/second-factor.css';
 
 export const prerender = false;
 
-const { session, person } = Astro.locals.access;
-// The guard passed with a session; a request without one never reaches this page.
-if (session === undefined) throw new Error('The second-factor page was reached without a session');
-const locale = resolveLocale({
-  parameter: Astro.url.searchParams.get('lang'),
-  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
-  acceptLanguage: Astro.request.headers.get('accept-language'),
-});
-const t = translator(locale);
-// What the page says of a person's roles is theirs alone: stored by no cache.
-Astro.response.headers.set('Cache-Control', 'no-store');
+// The session, the person and the language, the person's own (src/applicant.ts). What the page says of a
+// person's roles is theirs alone: the answer is stored by no cache.
+const { session, person, locale, t } = await applicantRequest(Astro);
 
 /**
  * What the page found: roles activated now, roles that wait for a session with a second factor, nothing
@@ -112,18 +103,11 @@ const title = t('account.secondFactor.title');
 const stepUp = stepUpAddress(Astro.url);
 ---
 
-<App title={title} locale={locale} handle={session.handle}>
+<Portal title={found.kind === 'failed' ? t('error.server.title') : title} locale={locale}>
   {found.kind === 'failed' ? (
-    <Failed locale={locale} />
+    <Empty title={t('error.server.text')} icon="alert" />
   ) : (
     <div class="se-page">
-      <ul class="se-links">
-        <li>
-          <a href={withQuery(ACCOUNT_PATH, Astro.url)}>{t('account.secondFactor.back')}</a>
-        </li>
-      </ul>
-      <h1>{title}</h1>
-
       {found.kind === 'activated' && (
         <div class="se-status" role="status">
           <h2 id="activated">{t('account.secondFactor.activated.title')}</h2>
@@ -167,4 +151,4 @@ const stepUp = stepUpAddress(Astro.url);
       {found.kind === 'none' && <p>{t('account.secondFactor.none')}</p>}
     </div>
   )}
-</App>
+</Portal>

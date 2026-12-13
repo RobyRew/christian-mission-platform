@@ -25,6 +25,8 @@ import {
   application,
   applicationEvent,
   auditEvent,
+  church,
+  churchAlias,
   consent,
   contactMessage,
   contactReply,
@@ -32,14 +34,17 @@ import {
   contentLoad,
   countryRegion,
   dataAccessEvent,
+  dataRequest,
   dependent,
   document,
   emailOutbox,
   formDefinition,
   guardianConsentRequest,
+  location,
   locationProposal,
   notificationPref,
   page,
+  participation,
   pageRevision,
   person,
   personContact,
@@ -53,6 +58,9 @@ import {
   seasonCost,
   seasonRegionContact,
   seasonStateText,
+  team,
+  teamMember,
+  teamPublication,
 } from '../schema.ts';
 import { SEED_DATA, type SeedData } from './data.ts';
 
@@ -87,7 +95,15 @@ export type SeedTable =
   | 'application'
   | 'consent'
   | 'application_event'
-  | 'email_outbox';
+  | 'email_outbox'
+  | 'location'
+  | 'team'
+  | 'team_member'
+  | 'team_publication'
+  | 'data_request'
+  | 'church'
+  | 'church_alias'
+  | 'participation';
 
 /**
  * The tables the seed looks at before it writes: the ones it writes, the three tables of an application it
@@ -163,14 +179,20 @@ export async function environmentOf(client: Client): Promise<string | undefined>
 /** The ids of the rows of `data`, per table, in the order of `data`. */
 export function seedIds(data: SeedData): Record<SeedTable, string[]> {
   return {
-    person: data.people.map((row) => row.id),
+    // The people of the teams (docs/slices/P2-03.md) are the seed's too, with their rows.
+    person: [...data.people, ...data.teams.people].map((row) => row.id),
     season: data.seasons.map((row) => row.id),
-    // The applicant's automatic roles are assignments too.
-    role_assignment: [...data.assignments, ...data.applicantRoles].map((row) => row.id),
+    // The applicant's automatic roles are assignments too, and so are those of the teams' people.
+    role_assignment: [
+      ...data.assignments,
+      ...data.applicantRoles,
+      ...data.teams.seasonRoles,
+      ...data.teams.teamRoles,
+    ].map((row) => row.id),
     page: data.pages.map((row) => row.id),
     page_revision: data.pageRevisions.map((row) => row.id),
     // Rows of a person: named by the person they belong to.
-    person_contact: data.contacts.map((row) => row.personId),
+    person_contact: [...data.contacts, ...data.teams.contacts].map((row) => row.personId),
     notification_pref: [...new Set(data.notificationPrefs.map((row) => row.personId))],
     region: data.regions.map((row) => row.id),
     // Rows of a region or a season: named by the region or the season they belong to.
@@ -191,10 +213,19 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     location_proposal: data.locationProposals.map((row) => row.messageId),
     contact_reply: [...new Set(data.contactReplies.map((row) => row.messageId))],
     form_definition: data.formDefinitions.map((row) => row.id),
-    application: data.applications.map((row) => row.id),
+    application: [...data.applications, ...data.teams.applications].map((row) => row.id),
     consent: data.consents.map((row) => row.id),
     application_event: data.applicationEvents.map((row) => row.id),
     email_outbox: data.emails.map((row) => row.id),
+    location: data.teams.locations.map((row) => row.id),
+    team: data.teams.teams.map((row) => row.id),
+    team_member: data.teams.members.map((row) => row.id),
+    // A season's publication is named by its season.
+    team_publication: data.teams.publications.map((row) => row.seasonId),
+    data_request: data.dataRequests.map((row) => row.id),
+    church: data.churches.map((row) => row.id),
+    church_alias: data.churchAliases.map((row) => row.id),
+    participation: data.participations.map((row) => row.id),
   };
 }
 
@@ -257,6 +288,13 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['page', page],
       ['page_revision', pageRevision],
       ['resource', resource],
+      // A location, a team or a member someone added later says the teams have been worked on.
+      ['location', location],
+      ['team', team],
+      ['team_member', teamMember],
+      // A church or a spelling someone added or merged later says the list has been kept.
+      ['church', church],
+      ['church_alias', churchAlias],
     ] as const;
     // The rows of a person are the seed's when the person is: a choice a person of the seed made later is
     // the demo's own, as their records are.
@@ -265,6 +303,8 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['notification_pref', notificationPref],
       ['application', application],
       ['consent', consent],
+      ['data_request', dataRequest],
+      ['participation', participation],
     ] as const;
     // The rows of a region or of a season are the seed's when the region or the season is.
     const owned = [
@@ -277,6 +317,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['resource_item', resourceItem, resourceItem.resourceId, ids.resource],
       // A version of a season's questions, a draft a Coordinator of the seed opened later included.
       ['form_definition', formDefinition, formDefinition.seasonId, ids.season],
+      ['team_publication', teamPublication, teamPublication.seasonId, ids.season],
     ] as const;
     // The rows of an application are the seed's when the application is a person's of the seed: its
     // history, its dependents, its files and its guardian's requests.
@@ -395,6 +436,14 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       consent: 0,
       application_event: 0,
       email_outbox: 0,
+      location: 0,
+      team: 0,
+      team_member: 0,
+      team_publication: 0,
+      data_request: 0,
+      church: 0,
+      church_alias: 0,
+      participation: 0,
     };
     // Regions first: the person whose application was sent holds the region of their country.
     if (data.regions.length > 0) {
@@ -617,6 +666,121 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: emailOutbox.id })
         .returning({ id: emailOutbox.id });
       inserted.email_outbox = written.length;
+    }
+
+    // A request names its person and whoever closed it; the guard of 0034_portal.sql watches changes only.
+    if (data.dataRequests.length > 0) {
+      const written = await db
+        .insert(dataRequest)
+        .values([...data.dataRequests])
+        .onConflictDoNothing({ target: dataRequest.id })
+        .returning({ id: dataRequest.id });
+      inserted.data_request = written.length;
+    }
+
+    // The list of churches, then the seasons people took part in before the platform (docs/slices/P2-01.md).
+    // The guard of 0032_people.sql writes the folded names.
+    if (data.churches.length > 0) {
+      const written = await db
+        .insert(church)
+        .values([...data.churches])
+        .onConflictDoNothing({ target: church.id })
+        .returning({ id: church.id });
+      inserted.church = written.length;
+    }
+    if (data.churchAliases.length > 0) {
+      const written = await db
+        .insert(churchAlias)
+        .values([...data.churchAliases])
+        .onConflictDoNothing({ target: churchAlias.id })
+        .returning({ id: churchAlias.id });
+      inserted.church_alias = written.length;
+    }
+    if (data.participations.length > 0) {
+      const written = await db
+        .insert(participation)
+        .values([...data.participations])
+        .onConflictDoNothing({ target: participation.id })
+        .returning({ id: participation.id });
+      inserted.participation = written.length;
+    }
+
+    // The teams of the featured season (docs/slices/P2-03.md), after everything they name. The people and
+    // their roles go in before their applications, as above; the members before the roles their functions
+    // give, and those before the publication, so that the database's triggers find each role already held
+    // and write none of their own.
+    const teams = data.teams;
+    if (teams.people.length > 0) {
+      const written = await db
+        .insert(person)
+        .values([...teams.people])
+        .onConflictDoNothing({ target: person.id })
+        .returning({ id: person.id });
+      inserted.person += written.length;
+    }
+    if (teams.contacts.length > 0) {
+      const written = await db
+        .insert(personContact)
+        .values([...teams.contacts])
+        .onConflictDoNothing({ target: personContact.personId })
+        .returning({ id: personContact.personId });
+      inserted.person_contact += written.length;
+    }
+    if (teams.seasonRoles.length > 0) {
+      const written = await db
+        .insert(roleAssignment)
+        .values([...teams.seasonRoles])
+        .onConflictDoNothing({ target: roleAssignment.id })
+        .returning({ id: roleAssignment.id });
+      inserted.role_assignment += written.length;
+    }
+    if (teams.applications.length > 0) {
+      const written = await db
+        .insert(application)
+        .values([...teams.applications])
+        .onConflictDoNothing({ target: application.id })
+        .returning({ id: application.id });
+      inserted.application += written.length;
+    }
+    if (teams.locations.length > 0) {
+      const written = await db
+        .insert(location)
+        .values([...teams.locations])
+        .onConflictDoNothing({ target: location.id })
+        .returning({ id: location.id });
+      inserted.location = written.length;
+    }
+    if (teams.teams.length > 0) {
+      const written = await db
+        .insert(team)
+        .values([...teams.teams])
+        .onConflictDoNothing({ target: team.id })
+        .returning({ id: team.id });
+      inserted.team = written.length;
+    }
+    if (teams.members.length > 0) {
+      const written = await db
+        .insert(teamMember)
+        .values([...teams.members])
+        .onConflictDoNothing({ target: teamMember.id })
+        .returning({ id: teamMember.id });
+      inserted.team_member = written.length;
+    }
+    if (teams.teamRoles.length > 0) {
+      const written = await db
+        .insert(roleAssignment)
+        .values([...teams.teamRoles])
+        .onConflictDoNothing({ target: roleAssignment.id })
+        .returning({ id: roleAssignment.id });
+      inserted.role_assignment += written.length;
+    }
+    if (teams.publications.length > 0) {
+      const written = await db
+        .insert(teamPublication)
+        .values([...teams.publications])
+        .onConflictDoNothing({ target: teamPublication.seasonId })
+        .returning({ id: teamPublication.seasonId });
+      inserted.team_publication = written.length;
     }
 
     await client.query('commit');

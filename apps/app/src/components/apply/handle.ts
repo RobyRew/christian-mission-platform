@@ -35,11 +35,11 @@ import { failureStatus } from '../application/failure.ts';
 import { type Done, doneOf } from '../application/paths.ts';
 
 import { type ApplyContext, isOwnAction, type OwnOutcome, type OwnPage } from './contract.ts';
-import { firstSteps, loadOwn, loadRow, loadTexts } from './load.ts';
+import { firstSteps, loadChurches, loadOwn, loadPrefill, loadRow, loadTexts } from './load.ts';
 import { answersOf, NO_VALUES, type Values } from './posted.ts';
 import { type Notice, performStep, type Refused } from './save.ts';
 import { type ApplySeason, seasonBySlug } from './season.ts';
-import { storedAnswers, storedValues } from './stored.ts';
+import { prefilledValues, storedAnswers, storedValues } from './stored.ts';
 import { underTexts } from './texts.ts';
 import { furthestReached, placeOf, whyNot } from './where.ts';
 
@@ -77,6 +77,8 @@ export interface StepDrawing {
    */
   version: number | undefined;
   token: string;
+  /** The names of the known churches the step `church` suggests (APL-06, APL-22); empty on other steps. */
+  churches: readonly string[];
 }
 
 /** What the page draws. */
@@ -141,7 +143,13 @@ async function drawStep(
   const { refused } = options;
   const { person } = request;
   const stale = refused?.notice === 'stale';
-  const saved = page === undefined ? NO_VALUES : storedValues(step, page.own);
+  // Before a first save, a returning person's first step is drawn from what the platform knows of them.
+  const saved =
+    page !== undefined
+      ? storedValues(step, page.own)
+      : step === 'about' && person !== undefined
+        ? prefilledValues(await loadPrefill(context, person))
+        : NO_VALUES;
   const typed = refused?.values;
   const answersTyped =
     typed === undefined || page === undefined || step !== 'season'
@@ -153,6 +161,8 @@ async function drawStep(
 
   const texts =
     step === 'consents' && person !== undefined ? await loadTexts(context, person) : undefined;
+  const churches =
+    step === 'church' && person !== undefined ? await loadChurches(context, person) : [];
   const given = showTyped ? refused?.texts : storedConsents(page?.own.core.consents).refs;
   const drawn = showTyped ? typed : saved;
   const { values, renewed } =
@@ -182,6 +192,7 @@ async function drawStep(
     texts,
     renewed,
     version,
+    churches,
     token: issueFormToken(services.secrets.form, {
       // A form without a version is a first step's: the draft it meets is another device's, and refuses it.
       application: version === undefined ? undefined : page?.own.id,

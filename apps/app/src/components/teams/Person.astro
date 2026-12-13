@@ -1,0 +1,131 @@
+---
+/**
+ * One person on the board or in a team's roster (docs/slices/P2-03.md, TEA-02, TEA-03): their name and what
+ * the board weighs (age, languages, region, level, wishes), and, for whoever manages the season's teams, the
+ * small form that saves their team, function and level, with the button that takes a member out. No script.
+ */
+import type { Candidate } from '@platform/season/teams/board';
+import { FUNCTIONS, LEVELS } from '@platform/season/teams/input';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+
+import { functionText, languageText, levelText, nameIn } from './words.ts';
+
+interface Props {
+  person: Candidate;
+  /** The season's teams, for the choice of a team. */
+  teams: readonly { id: string; name: string }[];
+  regions: ReadonlyMap<string, Record<string, string>>;
+  /** Where the form posts. */
+  action: string;
+  locale: Locale;
+  /** Whether the form is drawn. */
+  manage: boolean;
+}
+
+const { person, teams, regions, action, locale, manage } = Astro.props;
+const t = translator(locale);
+const prefix = `person-${person.person}`;
+const region = person.region === null ? undefined : regions.get(person.region);
+const languages = [
+  ...person.languages
+    .filter((language) => language !== 'other')
+    .map((language) => languageText(t, language)),
+  ...(person.otherLanguage === null ? [] : [person.otherLanguage]),
+].join(', ');
+const facts = [
+  person.age === null ? undefined : t('teams.board.years', { age: String(person.age) }),
+  region === undefined ? undefined : nameIn(region, locale),
+  languages === '' ? undefined : languages,
+  levelText(t, person.level),
+].filter((fact): fact is string => fact !== undefined);
+const member = person.member;
+---
+
+<li class="tm-person" id={prefix}>
+  <p class="tm-name" id={`${prefix}-name`}>
+    {`${person.givenName} ${person.familyName}`}
+  </p>
+  <ul class="tm-facts">
+    {facts.map((fact) => (
+      <li>{fact}</li>
+    ))}
+  </ul>
+  <div class="tm-badges">
+    {member !== null && <Badge tone="info">{functionText(t, member.function)}</Badge>}
+    {person.minor && <Badge tone="warn">{t('teams.board.minor')}</Badge>}
+    {person.returning && <Badge>{t('teams.board.returning')}</Badge>}
+    {member !== null && !member.told && <Badge tone="warn">{t('teams.board.untold')}</Badge>}
+  </div>
+  {person.serveWith !== null && (
+    <p class="tm-wish">{t('teams.board.wish', { text: person.serveWith })}</p>
+  )}
+  {person.preferredLocation !== null && (
+    <p class="tm-wish">{t('teams.board.prefers', { text: person.preferredLocation })}</p>
+  )}
+  {manage && (
+    <form method="post" action={action} class="tm-form" aria-labelledby={`${prefix}-name`}>
+      <input type="hidden" name="person" value={person.person} />
+      {member !== null && <input type="hidden" name="member" value={member.id} />}
+      <input
+        type="hidden"
+        name="levelWas"
+        value={person.level === null ? '' : String(person.level)}
+      />
+      <label class="tm-field">
+        {t('teams.field.team')}
+        <select name="team">
+          <option value="" selected={member === null}>
+            {t('teams.board.none')}
+          </option>
+          {teams.map((team) => (
+            <option value={team.id} selected={member?.team === team.id}>
+              {team.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label class="tm-field">
+        {t('teams.field.function')}
+        <select name="function">
+          {FUNCTIONS.map((value) => (
+            <option value={value} selected={(member?.function ?? 'helper') === value}>
+              {functionText(t, value)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label class="tm-field">
+        {t('teams.field.level')}
+        <select name="level">
+          <option value="" selected={person.level === null}>
+            {t('teams.level.none')}
+          </option>
+          {LEVELS.map((level) => (
+            <option value={String(level)} selected={person.level === level}>
+              {levelText(t, level)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div class="tm-buttons">
+        <Action name="action" value="save" describedby={`${prefix}-name`}>
+          {t('teams.board.save')}
+        </Action>
+        {member !== null && (
+          <Action
+            kind="quiet"
+            name="action"
+            value="remove"
+            icon="minusCircle"
+            describedby={`${prefix}-name`}
+          >
+            {t('teams.board.remove')}
+          </Action>
+        )}
+      </div>
+    </form>
+  )}
+</li>

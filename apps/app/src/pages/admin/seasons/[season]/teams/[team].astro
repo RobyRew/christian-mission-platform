@@ -1,0 +1,294 @@
+---
+/**
+ * One team of a season (docs/slices/P2-03.md; TEA-01, TEA-02, TEA-04), behind `teams.read` for the season the
+ * address names: its details, its figures and its roster. For whoever holds `teams.manage` there, the details
+ * are a form (`team.save`, with the version read), each person has the board's small form, and a team with
+ * nobody in it can be removed (`team.remove`, which leads back to the season's teams). Each posts here under
+ * `teams.manage` (components/teams/actions.ts, `performTeamAction`). No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { ageGroupsText } from '@platform/season/teams/input';
+
+import Action from '../../../../../components/panel/Action.astro';
+import Card from '../../../../../components/panel/Card.astro';
+import Empty from '../../../../../components/panel/Empty.astro';
+import FormGroup from '../../../../../components/panel/FormGroup.astro';
+import FormRow from '../../../../../components/panel/FormRow.astro';
+import List from '../../../../../components/panel/List.astro';
+import ListRow from '../../../../../components/panel/ListRow.astro';
+import { postedValues, type Values } from '../../../../../components/staff/form.ts';
+import { withQuery } from '../../../../../components/staff/paths.ts';
+import { performTeamAction } from '../../../../../components/teams/actions.ts';
+import Figures from '../../../../../components/teams/Figures.astro';
+import Lines from '../../../../../components/teams/Lines.astro';
+import { loadTeamPage, type TeamPage } from '../../../../../components/teams/load.ts';
+import { teamPath, teamsPath } from '../../../../../components/teams/paths.ts';
+import Person from '../../../../../components/teams/Person.astro';
+import { type Refusal, refusalOf } from '../../../../../components/teams/refusal.ts';
+import { ageGroupsLine, nameIn } from '../../../../../components/teams/words.ts';
+import Panel from '../../../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../../../staff.ts';
+import '../../../../../components/teams/teams.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const season = normalId(Astro.params['season'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (season === undefined) throw new Error('A team page was reached without a season id');
+const team = normalId(Astro.params['team'] ?? '');
+const where = { requestId: Astro.locals.requestId, page: 'teams.team' };
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST' && team !== undefined) {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const { pool } = Astro.locals.services();
+    const done = await asStaff(pool, actor, 'teams.manage', (client) =>
+      performTeamAction(client, { season, team, form: body }),
+    );
+    Astro.locals.seeOther =
+      done === 'team.remove'
+        ? withQuery(teamsPath(season), Astro.url, { done })
+        : withQuery(teamPath(season, team), Astro.url, { done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined && form.get('action') === 'team.save') posted = postedValues(form);
+  }
+}
+
+let page: TeamPage | undefined;
+let missing = team === undefined;
+if (Astro.locals.seeOther === undefined && team !== undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadTeamPage(Astro.locals.services().pool, actor, season, team);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const seasonName = page === undefined ? undefined : nameIn(page.board.season.name, locale);
+const self = team === undefined ? teamsPath(season) : withQuery(teamPath(season, team), Astro.url);
+const teams = (page?.board.teams ?? []).map((each) => ({ id: each.id, name: each.name }));
+const regions = new Map((page?.board.regions ?? []).map((region) => [region.id, region.name]));
+const editable = page !== undefined && page.manage && page.board.season.state !== 'archived';
+const stored: Values =
+  page === undefined
+    ? {}
+    : {
+        location: page.team.location,
+        name: page.team.name,
+        expectedChildren:
+          page.team.expectedChildren === null ? '' : String(page.team.expectedChildren),
+        ageGroups: ageGroupsText(page.team.ageGroups),
+        albumUrl: page.team.albumUrl ?? '',
+      };
+const value = (field: string): string => (posted ?? stored)[field] ?? '';
+const fault = (field: string): string | undefined =>
+  refusal?.kind === 'refused' && refusal.fields.includes(field)
+    ? t(refusal.code === 'taken' ? 'teams.fault.taken' : 'teams.fault.invalid')
+    : undefined;
+const locations = (page?.locations ?? []).filter(
+  (location) => !location.archived || location.id === page?.team.location,
+);
+const names: Record<string, string> =
+  page === undefined || seasonName === undefined
+    ? {}
+    : {
+        '/admin/seasons/[season]': seasonName,
+        '/admin/seasons/[season]/teams/[team]': page.team.name,
+      };
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={
+      missing
+        ? t('teams.team.missing')
+        : page === undefined
+          ? t('error.server.title')
+          : page.team.name
+    }
+    documentTitle={page === undefined ? undefined : t('panel.page.team')}
+    locale={locale}
+    names={names}
+  >
+    {missing ? (
+      <Empty title={t('teams.team.missing')} icon="flag">
+        <Action href={withQuery(teamsPath(season), Astro.url)}>{t('teams.team.back')}</Action>
+      </Empty>
+    ) : page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <Card
+          title={t('teams.team.details')}
+          id="details"
+          description={
+            page.team.locationPlace === null
+              ? page.team.locationName
+              : `${page.team.locationName}, ${page.team.locationPlace}`
+          }
+        >
+          {editable ? (
+            <form method="post" action={self}>
+              <input type="hidden" name="expected" value={String(page.team.version)} />
+              <FormGroup>
+                <FormRow
+                  label={t('teams.field.location')}
+                  for="team-location"
+                  fault={fault('location')}
+                  faultId="team-location-fault"
+                >
+                  <select
+                    id="team-location"
+                    name="location"
+                    required
+                    aria-describedby="team-location-fault"
+                  >
+                    {locations.map((location) => (
+                      <option value={location.id} selected={value('location') === location.id}>
+                        {location.place === null
+                          ? location.name
+                          : `${location.name}, ${location.place}`}
+                      </option>
+                    ))}
+                  </select>
+                </FormRow>
+                <FormRow
+                  label={t('teams.field.name')}
+                  for="team-name"
+                  hint={t('teams.add.nameHint')}
+                  hintId="team-name-hint"
+                  fault={fault('name')}
+                  faultId="team-name-fault"
+                >
+                  <input
+                    id="team-name"
+                    name="name"
+                    maxlength="120"
+                    value={value('name')}
+                    aria-describedby="team-name-hint team-name-fault"
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('teams.field.expectedChildren')}
+                  for="team-children"
+                  fault={fault('expectedChildren')}
+                  faultId="team-children-fault"
+                >
+                  <input
+                    id="team-children"
+                    name="expectedChildren"
+                    inputmode="numeric"
+                    maxlength="4"
+                    value={value('expectedChildren')}
+                    aria-describedby="team-children-fault"
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('teams.field.ageGroups')}
+                  for="team-ages"
+                  hint={t('teams.add.ageGroupsHint')}
+                  hintId="team-ages-hint"
+                  fault={fault('ageGroups')}
+                  faultId="team-ages-fault"
+                >
+                  <input
+                    id="team-ages"
+                    name="ageGroups"
+                    maxlength="100"
+                    value={value('ageGroups')}
+                    aria-describedby="team-ages-hint team-ages-fault"
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('teams.field.albumUrl')}
+                  for="team-album"
+                  hint={t('teams.add.albumHint')}
+                  hintId="team-album-hint"
+                  fault={fault('albumUrl')}
+                  faultId="team-album-fault"
+                >
+                  <input
+                    id="team-album"
+                    name="albumUrl"
+                    type="url"
+                    inputmode="url"
+                    maxlength="500"
+                    value={value('albumUrl')}
+                    aria-describedby="team-album-hint team-album-fault"
+                  />
+                </FormRow>
+                <Fragment slot="actions">
+                  <Action kind="primary" name="action" value="team.save">
+                    {t('teams.button.save')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          ) : (
+            <List>
+              <ListRow
+                label={t('teams.field.expectedChildren')}
+                detail={
+                  page.team.expectedChildren === null ? '–' : String(page.team.expectedChildren)
+                }
+              />
+              <ListRow
+                label={t('teams.field.ageGroups')}
+                detail={
+                  page.team.ageGroups.length === 0
+                    ? t('teams.team.noAgeGroups')
+                    : ageGroupsLine(page.team.ageGroups)
+                }
+              />
+              <ListRow
+                label={t('teams.field.albumUrl')}
+                detail={page.team.albumUrl ?? t('teams.team.noAlbum')}
+              />
+            </List>
+          )}
+        </Card>
+
+        <Card title={t('teams.team.roster')} id="roster">
+          <Figures team={page.team} locale={locale} />
+          {page.team.members.length === 0 ? (
+            <p class="tm-note">{t('teams.board.emptyTeam')}</p>
+          ) : (
+            <ul class="tm-people">
+              {page.team.members.map((person) => (
+                <Person
+                  person={person}
+                  teams={teams}
+                  regions={regions}
+                  action={self}
+                  locale={locale}
+                  manage={editable}
+                />
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {editable && page.team.members.length === 0 && (
+          <Card title={t('teams.team.remove')} id="remove" description={t('teams.team.removeHint')}>
+            <form method="post" action={self} class="tm-inline">
+              <Action kind="danger" name="action" value="team.remove" icon="trash">
+                {t('teams.team.remove')}
+              </Action>
+            </form>
+          </Card>
+        )}
+      </>
+    )}
+  </Panel>
+)}

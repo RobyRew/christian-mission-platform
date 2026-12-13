@@ -405,7 +405,8 @@ test.describe(`the roles screen (roles) ${HOME_TAG}`, () => {
       const response = await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
       expect(response?.status()).toBe(200);
       await expect(grantForm(page)).toBeVisible();
-      await expect(page.locator('.ro-waiting')).toHaveText(en['roles.state.waiting']);
+      // The seed holds more than one role that waits for its person's second factor.
+      await expect(page.locator('.ro-waiting').first()).toHaveText(en['roles.state.waiting']);
       await review(page, 'roles', width, 1);
 
       // The history: the ended and the revoked beside the rest, each revoked one with who revoked it.

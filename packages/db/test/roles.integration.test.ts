@@ -303,6 +303,48 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO digest_run (slot, window_start, window_end)
        VALUES ('2026-12-01T06:00Z', '2026-11-30T06:00Z', '2026-12-01T06:00Z')`,
     );
+    // docs/slices/P2-03.md: a location, a team of the season, the person placed in it once their application
+    // is accepted, and the season's publication.
+    const located = await client.query<{ id: string }>(
+      `INSERT INTO location (name) VALUES ('Example Village') RETURNING id`,
+    );
+    const placed = await client.query<{ id: string }>(
+      `INSERT INTO team (season_id, location_id, name) VALUES ($1, $2, 'Example Village') RETURNING id`,
+      [seasonId, must(located.rows[0]).id],
+    );
+    await client.query(
+      `UPDATE application SET status = 'submitted', submitted_at = now(),
+              idempotency_key = gen_random_uuid(), version = version + 1
+        WHERE id = $1`,
+      [applicationId],
+    );
+    await client.query(
+      `UPDATE application SET status = 'accepted', version = version + 1 WHERE id = $1`,
+      [applicationId],
+    );
+    await client.query(
+      `INSERT INTO team_member (team_id, season_id, person_id, function) VALUES ($1, $2, $3, 'helper')`,
+      [must(placed.rows[0]).id, seasonId, personId],
+    );
+    await client.query(
+      `INSERT INTO team_publication (season_id, published_by, announced_by) VALUES ($1, $2, $2)`,
+      [seasonId, personId],
+    );
+    // docs/slices/P2-01.md: a known church, a spelling merged into it, and a season the person took part in.
+    const church = await client.query<{ id: string }>(
+      `INSERT INTO church (name) VALUES ('Example Church') RETURNING id`,
+    );
+    await client.query(`INSERT INTO church_alias (church_id, name) VALUES ($1, 'Example Chapel')`, [
+      must(church.rows[0]).id,
+    ]);
+    await client.query(
+      `INSERT INTO participation (person_id, season_id, church) VALUES ($1, $2, 'Example Church')`,
+      [personId, seasonId],
+    );
+    // docs/slices/P2-02.md: a person's request for a copy of their data.
+    await client.query(`INSERT INTO data_request (person_id, kind) VALUES ($1, 'export')`, [
+      personId,
+    ]);
   });
 }
 

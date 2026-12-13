@@ -1,0 +1,250 @@
+---
+/**
+ * The layout of the portal (docs/slices/P2-02.md, decisions 1 to 4; docs/portal.md): the pages a person uses
+ * for themselves are drawn in it, as the staff's are drawn in Panel.astro. Its navigation is read from the
+ * manifest of src/portal/nav.ts for the session and the place the page stands at; nothing here names a page
+ * of the portal.
+ *
+ * It draws with the panel's sheet and kit (`pn-`, `pk-`; layouts/panel.css) and its own sheet for what the
+ * portal does otherwise (layouts/portal.css): larger titles, a top bar on a phone that takes the title as
+ * the large one scrolls away, and a footer with the legal pages of the public site.
+ *
+ * - Below 768 px: a top bar with the link back and the page's actions, the title large under it, and a tab
+ *   bar of glass at the bottom over the safe area: Home, Team, Chat, Resources, More, the ones that exist.
+ * - From 768 px: a rail of icons; from 1024 px a side bar with the groups, the trail above the title, and
+ *   the account's menu (the handle, the one language control, the sign-out) at the side bar's foot.
+ *
+ * Its head names what installs the portal (OFF-01): the manifest, the icons, the splash pictures and the
+ * colour of the bars. It loads no script: the dashboard registers the service worker (decision 10).
+ */
+import '@platform/ui/fonts.css';
+import '@platform/ui/tokens.css';
+import './frame.css';
+import './panel.css';
+import './portal.css';
+
+import type { Actor } from '@platform/core/access/authorize';
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import LanguageMenu from '../components/LanguageMenu.astro';
+import {
+  hexOf,
+  installColours,
+  SPLASH_SCREENS,
+  splashMedia,
+  splashName,
+} from '../portal/install.ts';
+import {
+  type PortalNavContext,
+  portalBackOf,
+  portalPlaceOf,
+  portalSideBar,
+  portalTabBar,
+  portalTrailOf,
+} from '../portal/nav.ts';
+import { frameOf } from './frame.ts';
+
+interface Props {
+  /** The page's title, drawn here as its `h1`; a page draws none. */
+  title: string;
+  locale: Locale;
+  /** The document's title, when it is not the heading. */
+  documentTitle?: string | undefined;
+  /** The language of the heading, when it is written in another than the page's (a season's own name). */
+  titleLang?: string | undefined;
+  /**
+   * The person's actor, for a page that read one: an item whose route asks more than the session is then
+   * drawn when its guard lets the person in. The layout reads none itself.
+   */
+  actor?: Actor | undefined;
+}
+
+const { title, locale, documentTitle, titleLang, actor } = Astro.props;
+const { session } = Astro.locals.access;
+// Every page of the portal is behind the session guard; a page reached without one is a fault of the
+// manifest of routes.
+if (session === undefined) throw new Error('A page of the portal was reached without a session');
+const { settings } = Astro.locals;
+const t = translator(locale);
+const frame = frameOf({
+  locale,
+  webOrigin: settings.webOrigin,
+  organisation: settings.organisation,
+  url: Astro.url,
+});
+const context: PortalNavContext = {
+  actor,
+  place: portalPlaceOf(Astro.routePattern, Astro.url.pathname, Astro.params),
+  t,
+  url: Astro.url,
+};
+const groups = portalSideBar(context);
+const tabs = portalTabBar(context);
+const trail = portalTrailOf(context);
+const backLink = portalBackOf(context);
+const colours = installColours();
+---
+
+<!doctype html>
+<html lang={locale} data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>{`${documentTitle ?? title} · ${frame.mark.name}`}</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content={hexOf(colours.paper)} />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content={frame.mark.name} />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    {SPLASH_SCREENS.map((screen) => (
+      <link
+        rel="apple-touch-startup-image"
+        href={`/icons/${splashName(screen)}`}
+        media={splashMedia(screen)}
+      />
+    ))}
+  </head>
+  <body class="pn pt">
+    <a class="app-skip" href="#main">
+      {frame.skip}
+    </a>
+    <div class="pn-shell">
+      <aside class="pn-side" aria-label={t('portal.name')}>
+        <div class="pn-side-head">
+          <a class="pn-mark" href={frame.mark.href}>
+            <span class="pn-mark-name">{frame.mark.name}</span>
+            <span class="pn-mark-note">{t('portal.name')}</span>
+          </a>
+        </div>
+        <nav class="pn-nav" aria-label={t('portal.name')}>
+          {groups.map((group) => (
+            <section class="pn-group" aria-labelledby={`pt-group-${group.group}`}>
+              <h2
+                class:list={['pn-group-title', group.group === 'season' && 'pn-hidden']}
+                id={`pt-group-${group.group}`}
+              >
+                {group.label}
+              </h2>
+              <ul class="pn-items">
+                {group.items.map((item) => (
+                  <li>
+                    <a
+                      class="pn-item"
+                      href={item.href}
+                      aria-current={item.current ? 'page' : undefined}
+                    >
+                      {item.icon !== undefined && <Icon name={item.icon} size={20} />}
+                      <span class="pn-item-label">{item.label}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </nav>
+        <div class="pn-side-foot">
+          <details class="pn-account">
+            <summary class="pn-account-button">
+              <Icon name="userCircle" size={22} />
+              <span class="pn-account-name">
+                <span class="pn-hidden">{t('account.signedInAs')}</span>@{session.handle}
+              </span>
+              <Icon name="chevronUp" size={14} class="pn-account-chevron" />
+            </summary>
+            <div class="pn-menu pn-account-menu">
+              <p class="pn-menu-note">
+                <span>{t('account.signedInAs')}</span>
+                <strong>@{session.handle}</strong>
+              </p>
+              {frame.languages !== undefined && (
+                <LanguageMenu languages={frame.languages} locale={locale} at="menu" />
+              )}
+              <form method="post" action={IDENTITY_PATHS.signOut}>
+                <button type="submit" class="pn-menu-row">
+                  <Icon name="logOut" size={18} />
+                  {t('account.signOut')}
+                </button>
+              </form>
+            </div>
+          </details>
+        </div>
+      </aside>
+
+      <main id="main" tabindex="-1" class="pn-main">
+        <div class="pt-head">
+          <div class="pt-top">
+            {backLink !== undefined && backLink.href !== undefined && (
+              <a class="pn-back" href={backLink.href}>
+                <Icon name="chevronLeft" size={22} />
+                <span>{backLink.label}</span>
+              </a>
+            )}
+            {trail.length > 1 && (
+              <nav class="pn-trail" aria-label={t('panel.trail')}>
+                <ol>
+                  {trail.map((crumb) => (
+                    <li>
+                      {crumb.href === undefined ? (
+                        <span aria-current="page">{crumb.label}</span>
+                      ) : (
+                        <a href={crumb.href}>{crumb.label}</a>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            )}
+            <span class="pt-top-title" aria-hidden="true" lang={titleLang}>
+              {title}
+            </span>
+            {Astro.slots.has('actions') && (
+              <div class="pn-actions">
+                <slot name="actions" />
+              </div>
+            )}
+          </div>
+          <h1 class="pn-title pt-title" lang={titleLang}>
+            {title}
+          </h1>
+        </div>
+        <div class="pn-page">
+          <slot />
+        </div>
+        <footer class="app-foot pt-foot">
+          <div class="app-foot-row pt-foot-row">
+            <nav aria-label={frame.legal.label}>
+              <ul class="app-legal-list">
+                {frame.legal.links.map((link) => (
+                  <li>
+                    <a class="app-legal" href={link.href}>
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+            <p class="app-line">{frame.line}</p>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <nav class="pn-tabbar pt-tabbar" aria-label={t('panel.tabs')}>
+      <ul>
+        {tabs.map((tab) => (
+          <li>
+            <a class="pn-tab" href={tab.href} aria-current={tab.current ? 'page' : undefined}>
+              {tab.icon !== undefined && <Icon name={tab.icon} size={24} />}
+              <span>{tab.label}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </body>
+</html>

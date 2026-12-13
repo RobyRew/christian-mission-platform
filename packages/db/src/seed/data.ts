@@ -21,15 +21,19 @@ import { type Locale, translate } from '@platform/i18n';
 import {
   type application,
   type applicationEvent,
+  type church,
+  type churchAlias,
   type consent,
   type contactMessage,
   type contactReply,
   type contactRoute,
   type countryRegion,
+  type dataRequest,
   type emailOutbox,
   type formDefinition,
   type locationProposal,
   type notificationPref,
+  type participation,
   type person,
   type personContact,
   type redirect,
@@ -44,6 +48,7 @@ import {
   type seasonStateText,
 } from '../schema.ts';
 import { SEED_PAGES, type SeedPage, type SeedPageRevision, seedPageRevisions } from './pages.ts';
+import { SEED_TEAMS, type SeedTeams } from './teams.ts';
 
 export { SEED_PAGES, type SeedPage, type SeedPageRevision };
 
@@ -70,6 +75,10 @@ export type SeedApplication = typeof application.$inferInsert & { id: string };
 export type SeedConsent = typeof consent.$inferInsert & { id: string };
 export type SeedApplicationEvent = typeof applicationEvent.$inferInsert & { id: string };
 export type SeedEmail = typeof emailOutbox.$inferInsert;
+export type SeedDataRequest = typeof dataRequest.$inferInsert & { id: string };
+export type SeedChurch = typeof church.$inferInsert & { id: string };
+export type SeedChurchAlias = typeof churchAlias.$inferInsert & { id: string };
+export type SeedParticipation = typeof participation.$inferInsert & { id: string };
 
 export interface SeedData {
   people: readonly SeedPerson[];
@@ -101,6 +110,15 @@ export interface SeedData {
   consents: readonly SeedConsent[];
   applicationEvents: readonly SeedApplicationEvent[];
   emails: readonly SeedEmail[];
+  /** People's requests about their data, one open and one done (docs/slices/P2-02.md, decision 8). */
+  dataRequests: readonly SeedDataRequest[];
+  /** The known churches and a spelling merged into one (docs/slices/P2-01.md, "The seed"). */
+  churches: readonly SeedChurch[];
+  churchAliases: readonly SeedChurchAlias[];
+  /** Seasons people took part in before the platform, as the import writes them. */
+  participations: readonly SeedParticipation[];
+  /** The teams of the featured season, their people and locations (docs/slices/P2-03.md; ./teams.ts). */
+  teams: SeedTeams;
 }
 
 const ANA = '5eed0001-0000-4000-8000-000000000001';
@@ -109,6 +127,15 @@ const DAN = '5eed0001-0000-4000-8000-000000000003';
 const SAM = '5eed0001-0000-4000-8000-000000000004';
 const LUCIA = '5eed0001-0000-4000-8000-000000000005';
 const ELENA = '5eed0001-0000-4000-8000-000000000008';
+// The five people of the sent applications of docs/slices/P1-13.md ("The seed"), and the imported duplicate
+// of Ion (docs/slices/P2-01.md).
+const ION = '5eed0001-0000-4000-8000-000000000006';
+const MIHAI = '5eed0001-0000-4000-8000-000000000009';
+const SOFIA = '5eed0001-0000-4000-8000-00000000000a';
+const NOAH = '5eed0001-0000-4000-8000-00000000000b';
+const CLAIRE = '5eed0001-0000-4000-8000-00000000000c';
+const ANDREI = '5eed0001-0000-4000-8000-00000000000d';
+const IOAN = '5eed0001-0000-4000-8000-00000000000e';
 
 const SUMMER_CAMPS = '5eed0002-0000-4000-8000-000000000001';
 const SUMMER_CAMPS_2025 = '5eed0002-0000-4000-8000-000000000002';
@@ -170,7 +197,7 @@ export const SEED_PEOPLE: readonly SeedPerson[] = [
     source: 'self',
   },
   {
-    id: '5eed0001-0000-4000-8000-000000000006',
+    id: ION,
     givenName: 'Ion',
     familyName: 'Example',
     birthDate: '2001-02-14',
@@ -201,6 +228,84 @@ export const SEED_PEOPLE: readonly SeedPerson[] = [
     tshirtSize: 's',
     tshirtFit: 'fitted',
     source: 'self',
+    // An account of her own, so that the portal's dashboard shows a sent application (docs/slices/P2-02.md).
+    accountSub: 'user-elena',
+  },
+  // The people of the five sent applications of P1-13, each holding what sending copied to them: one in
+  // each region of the seed and one of a country of no region. Mihai is under 18 on the season's first day.
+  {
+    id: MIHAI,
+    givenName: 'Mihai',
+    familyName: 'Example',
+    birthDate: '2010-03-10',
+    locale: 'ro',
+    country: 'RO',
+    city: 'Example Village',
+    regionId: EAST,
+    tshirtSize: 'm',
+    tshirtFit: 'straight',
+    source: 'self',
+  },
+  {
+    id: SOFIA,
+    givenName: 'Sofía',
+    familyName: 'Example',
+    birthDate: '1996-09-22',
+    locale: 'es',
+    country: 'ES',
+    city: 'Example Town',
+    regionId: WEST,
+    tshirtSize: 'm',
+    tshirtFit: 'fitted',
+    source: 'self',
+  },
+  {
+    id: NOAH,
+    givenName: 'Noah',
+    familyName: 'Example',
+    birthDate: '1993-01-30',
+    locale: 'en',
+    country: 'US',
+    city: 'Example Springs',
+    regionId: AMERICAS,
+    tshirtSize: 'l',
+    tshirtFit: 'straight',
+    source: 'self',
+  },
+  {
+    id: CLAIRE,
+    givenName: 'Claire',
+    familyName: 'Example',
+    birthDate: '1988-12-02',
+    locale: 'en',
+    country: 'FR',
+    city: 'Example-sur-Mer',
+    tshirtSize: 's',
+    tshirtFit: 'fitted',
+    source: 'self',
+  },
+  {
+    id: ANDREI,
+    givenName: 'Andrei',
+    familyName: 'Example',
+    birthDate: '2000-07-07',
+    locale: 'ro',
+    country: 'MD',
+    city: 'Example City',
+    regionId: EAST,
+    tshirtSize: 'xl',
+    tshirtFit: 'straight',
+    source: 'self',
+  },
+  // Ion again, from another year's list under another spelling: a duplicate for the directory to merge.
+  {
+    id: IOAN,
+    givenName: 'Ioan',
+    familyName: 'Example',
+    birthDate: '2001-02-14',
+    locale: 'ro',
+    country: 'RO',
+    source: 'imported',
   },
 ];
 
@@ -303,6 +408,16 @@ const VERIFIED_AT = new Date('2026-11-01T09:00:00.000Z');
  */
 const ELENA_PHONE = '+447700900147';
 
+/** The phones the five applications of P1-13 copied to their people, in the same range kept for drama. */
+const PHONES: Readonly<Record<string, string>> = {
+  [ELENA]: ELENA_PHONE,
+  [MIHAI]: '+447700900201',
+  [SOFIA]: '+447700900202',
+  [NOAH]: '+447700900203',
+  [CLAIRE]: '+447700900204',
+  [ANDREI]: '+447700900205',
+};
+
 /**
  * One verified address for each person, all on `example.org`, which no one receives mail for. Ana's and
  * Sam's are the addresses of their accounts at the stand-in identity provider (`FAKE_IDP.users`). Elena's
@@ -319,8 +434,9 @@ export const SEED_CONTACTS: readonly SeedContact[] = SEED_PEOPLE.map((row) => ({
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .toLowerCase()}.${row.familyName.toLowerCase()}@example.org`,
-  verifiedAt: VERIFIED_AT,
-  ...(row.id === ELENA ? { phone: ELENA_PHONE } : {}),
+  // Ioan's address is as his list wrote it: the import never verifies one.
+  verifiedAt: row.id === IOAN ? null : VERIFIED_AT,
+  ...(PHONES[row.id] === undefined ? {} : { phone: PHONES[row.id] }),
 }));
 
 /** Mara, a System Admin, has switched the contact alerts off: the switch has a row to show. */
@@ -531,6 +647,24 @@ export const SEED_APPLICANT_ROLES: readonly SeedAssignment[] = [
     seasonId: SUMMER_CAMPS,
     active: true,
   },
+  // The five applicants of docs/slices/P1-13.md ("The seed"), and the Missionary role the acceptance of
+  // Sofía's application gives, as the database writes both: the seed writes them first, with fixed ids.
+  ...[MIHAI, SOFIA, NOAH, CLAIRE, ANDREI].map((personId, index) => ({
+    id: `5eed0003-0000-4000-8000-${String(index + 7).padStart(12, '0')}`,
+    personId,
+    role: 'applicant',
+    scopeType: 'season',
+    seasonId: SUMMER_CAMPS,
+    active: true,
+  })),
+  {
+    id: '5eed0003-0000-4000-8000-000000000012',
+    personId: SOFIA,
+    role: 'missionary',
+    scopeType: 'season',
+    seasonId: SUMMER_CAMPS,
+    active: true,
+  },
 ];
 
 const APPLICATION_FORM = '5eed0008-0000-4000-8000-000000000001';
@@ -624,6 +758,129 @@ const ELENA_CONSENTS = { privacy: true, conduct: true, photo: true, newsletter: 
  * answered in `extra`, the sensitive question left unanswered, and no sealed row, since a sealed value needs
  * the deployment's master key, which the seed does not hold.
  */
+/** What one of the five sent applications of P1-13 answered: its own facts, and the rest as Elena's. */
+interface Sent {
+  id: string;
+  person: SeedPerson;
+  status: 'in_review' | 'accepted' | 'waitlisted' | 'declined' | 'withdrawn';
+  church: string;
+  languages: string[];
+  sentAt: Date;
+  changedAt: Date;
+  /** How many saves and changes the row has had. */
+  version: number;
+}
+
+function sentApplication(a: Sent, index: number): SeedApplication {
+  const { person } = a;
+  return {
+    id: a.id,
+    seasonId: SUMMER_CAMPS,
+    personId: person.id,
+    status: a.status,
+    formDefinitionId: APPLICATION_FORM,
+    core: {
+      givenName: person.givenName,
+      familyName: person.familyName,
+      birthDate: person.birthDate,
+      languages: a.languages,
+      tshirtSize: person.tshirtSize,
+      tshirtFit: person.tshirtFit,
+      phone: PHONES[person.id],
+      phoneCountry: 'GB',
+      country: person.country,
+      city: person.city,
+      church: a.church,
+      service: 'I help with the programme for children at my church.',
+      experienceChildren: 'Two summers at a day camp for children.',
+      earlierTrips: 'None yet.',
+      helpDuring: ['games', 'songs'],
+      helpBefore: ['prayer'],
+      emergency: {
+        name: 'Alex Example',
+        relationship: 'Parent',
+        phone: '+447700900299',
+        phoneCountry: 'GB',
+      },
+      hasDependents: false,
+      consents: ELENA_CONSENTS,
+    },
+    extra: { [WEEKS]: BOTH_WEEKS },
+    step: 'review',
+    version: a.version,
+    idempotencyKey: `5eed000a-0000-4000-8000-${String(index + 2).padStart(12, '0')}`,
+    submittedAt: a.sentAt,
+    ...(a.status === 'withdrawn' ? { withdrawnAt: a.changedAt } : {}),
+    createdAt: new Date(a.sentAt.getTime() - 86_400_000),
+    updatedAt: a.changedAt,
+  };
+}
+
+/** A person of the seed by id. */
+function seedPerson(id: string): SeedPerson {
+  const found = SEED_PEOPLE.find((row) => row.id === id);
+  if (found === undefined) throw new Error('The seed names a person it does not hold');
+  return found;
+}
+
+/**
+ * The five sent applications of P1-13, by their status: in review (Mihai, a minor without a guardian's
+ * consent), accepted (Sofía), on the waiting list (Noah), declined (Claire, of a country of no region) and
+ * withdrawn by the applicant (Andrei). Each was begun the day before it was sent.
+ */
+const SENT: readonly Sent[] = [
+  {
+    id: '5eed0009-0000-4000-8000-000000000003',
+    person: seedPerson(MIHAI),
+    status: 'in_review',
+    church: 'Biserica Exemplu',
+    languages: ['ro', 'en'],
+    sentAt: new Date('2026-11-14T17:20:00.000Z'),
+    changedAt: new Date('2026-11-20T09:00:00.000Z'),
+    version: 10,
+  },
+  {
+    id: '5eed0009-0000-4000-8000-000000000004',
+    person: seedPerson(SOFIA),
+    status: 'accepted',
+    church: 'Iglesia Ejemplo',
+    languages: ['es', 'en'],
+    sentAt: new Date('2026-11-05T11:00:00.000Z'),
+    changedAt: new Date('2026-11-15T10:00:00.000Z'),
+    version: 11,
+  },
+  {
+    id: '5eed0009-0000-4000-8000-000000000005',
+    person: seedPerson(NOAH),
+    status: 'waitlisted',
+    church: 'Example Community Church',
+    languages: ['en'],
+    sentAt: new Date('2026-11-06T15:40:00.000Z'),
+    changedAt: new Date('2026-11-16T10:00:00.000Z'),
+    version: 11,
+  },
+  {
+    id: '5eed0009-0000-4000-8000-000000000006',
+    person: seedPerson(CLAIRE),
+    status: 'declined',
+    church: 'Église Exemple',
+    languages: ['en'],
+    sentAt: new Date('2026-11-07T08:10:00.000Z'),
+    changedAt: new Date('2026-11-17T10:00:00.000Z'),
+    version: 11,
+  },
+  {
+    id: '5eed0009-0000-4000-8000-000000000007',
+    person: seedPerson(ANDREI),
+    status: 'withdrawn',
+    church: 'Biserica Exemplu',
+    languages: ['ro', 'ru'],
+    sentAt: new Date('2026-11-11T19:30:00.000Z'),
+    changedAt: new Date('2026-11-18T12:00:00.000Z'),
+    version: 10,
+  },
+];
+
 export const SEED_APPLICATIONS: readonly SeedApplication[] = [
   {
     id: LUCIA_DRAFT,
@@ -689,6 +946,7 @@ export const SEED_APPLICATIONS: readonly SeedApplication[] = [
     createdAt: SENT_BEGUN_AT,
     updatedAt: SENT_AT,
   },
+  ...SENT.map(sentApplication),
 ];
 
 /** The published revisions of the two pages a consent names: the privacy notice and the rules. */
@@ -794,7 +1052,76 @@ export const SEED_APPLICATION_EVENTS: readonly SeedApplicationEvent[] = [
     actorPerson: ELENA,
     createdAt: SENT_AT,
   },
+  ...sentEvents(),
 ];
+
+/**
+ * The history of the five sent applications of P1-13: each begun and sent by its person; then, but for the
+ * withdrawn one, put in review by Sam, the season's Coordinator, and decided by him or by Dan, the Director,
+ * each change with its email held back, so that the seed holds no message to them. Andrei withdrew his own.
+ */
+function sentEvents(): SeedApplicationEvent[] {
+  const events: SeedApplicationEvent[] = [];
+  const add = (row: Omit<SeedApplicationEvent, 'id'>): void => {
+    events.push({
+      id: `5eed000c-0000-4000-8000-${String(events.length + 4).padStart(12, '0')}`,
+      ...row,
+    });
+  };
+  for (const a of SENT) {
+    const applicationId = a.id;
+    const begun = new Date(a.sentAt.getTime() - 86_400_000);
+    const reviewed = new Date(a.sentAt.getTime() + 3 * 86_400_000);
+    add({
+      applicationId,
+      kind: 'created',
+      toStatus: 'draft',
+      actorPerson: a.person.id,
+      createdAt: begun,
+    });
+    add({
+      applicationId,
+      kind: 'submitted',
+      fromStatus: 'draft',
+      toStatus: 'submitted',
+      actorPerson: a.person.id,
+      createdAt: a.sentAt,
+    });
+    if (a.status === 'withdrawn') {
+      add({
+        applicationId,
+        kind: 'withdrawn',
+        fromStatus: 'submitted',
+        toStatus: 'withdrawn',
+        actorPerson: a.person.id,
+        createdAt: a.changedAt,
+      });
+      continue;
+    }
+    const reviewAt = a.status === 'in_review' ? a.changedAt : reviewed;
+    add({
+      applicationId,
+      kind: 'status',
+      fromStatus: 'submitted',
+      toStatus: 'in_review',
+      actorPerson: SAM,
+      mailHeld: true,
+      createdAt: reviewAt,
+    });
+    if (a.status !== 'in_review') {
+      add({
+        applicationId,
+        kind: 'status',
+        fromStatus: 'in_review',
+        toStatus: a.status,
+        actorPerson: a.status === 'waitlisted' ? DAN : SAM,
+        mailHeld: true,
+        createdAt: a.changedAt,
+      });
+    }
+  }
+  return events;
+}
 
 /**
  * The message `application.received` that sending queued for Elena, and the reply Dan sent to a visitor,
@@ -932,6 +1259,65 @@ export const SEED_CONTACT_REPLIES: readonly SeedContactReply[] = [
   },
 ];
 
+/**
+ * Requests about one's data (docs/slices/P2-02.md, decision 8): Elena's copy of her data, open, and Lucía's,
+ * which Dan, the Director, sent and marked done.
+ */
+export const SEED_DATA_REQUESTS: readonly SeedDataRequest[] = [
+  {
+    id: '5eed0011-0000-4000-8000-000000000001',
+    personId: ELENA,
+    kind: 'export',
+    state: 'open',
+    createdAt: new Date('2026-12-01T10:30:00.000Z'),
+  },
+  {
+    id: '5eed0011-0000-4000-8000-000000000002',
+    personId: LUCIA,
+    kind: 'export',
+    state: 'done',
+    createdAt: new Date('2026-11-26T16:10:00.000Z'),
+    closedAt: new Date('2026-11-28T09:00:00.000Z'),
+    closedBy: DAN,
+  },
+];
+
+/**
+ * The known churches (docs/slices/P2-01.md, "The seed"): the churches the applications of the seed name, in
+ * three languages, one of them with a spelling merged into it.
+ */
+const BAPTIST = '5eed0015-0000-4000-8000-000000000002';
+
+export const SEED_CHURCHES: readonly SeedChurch[] = [
+  { id: '5eed0015-0000-4000-8000-000000000001', name: 'Example Community Church' },
+  { id: BAPTIST, name: 'Example Baptist Church' },
+  { id: '5eed0015-0000-4000-8000-000000000003', name: 'Biserica Exemplu' },
+  { id: '5eed0015-0000-4000-8000-000000000004', name: 'Iglesia Ejemplo' },
+];
+
+export const SEED_CHURCH_ALIASES: readonly SeedChurchAlias[] = [
+  { id: '5eed0016-0000-4000-8000-000000000001', churchId: BAPTIST, name: 'Example Baptist' },
+];
+
+/**
+ * Ion took part in the summer of 2025, as an imported list says; Ioan, his duplicate, is on that list under
+ * the other spelling of his church.
+ */
+export const SEED_PARTICIPATIONS: readonly SeedParticipation[] = [
+  {
+    id: '5eed0017-0000-4000-8000-000000000001',
+    personId: ION,
+    seasonId: SUMMER_CAMPS_2025,
+    church: 'Example Baptist Church',
+  },
+  {
+    id: '5eed0017-0000-4000-8000-000000000002',
+    personId: IOAN,
+    seasonId: SUMMER_CAMPS_2025,
+    church: 'Example Baptist',
+  },
+];
+
 export const SEED_DATA: SeedData = {
   people: SEED_PEOPLE,
   seasons: SEED_SEASONS,
@@ -959,4 +1345,9 @@ export const SEED_DATA: SeedData = {
   consents: SEED_CONSENTS,
   applicationEvents: SEED_APPLICATION_EVENTS,
   emails: SEED_EMAILS,
+  dataRequests: SEED_DATA_REQUESTS,
+  churches: SEED_CHURCHES,
+  churchAliases: SEED_CHURCH_ALIASES,
+  participations: SEED_PARTICIPATIONS,
+  teams: SEED_TEAMS,
 };
