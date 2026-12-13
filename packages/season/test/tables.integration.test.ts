@@ -189,12 +189,19 @@ describe('test 21: the classes of the new tables', () => {
   test(
     'the C2 table has policies for app_rw',
     async () => {
-      const found = await rows<{ roles: string[] }>(
-        `select roles::text[] as roles from pg_policies
+      const found = await rows<{ name: string; command: string; roles: string[] }>(
+        `select policyname as name, cmd as command, roles::text[] as roles from pg_policies
           where schemaname = 'public' and tablename = 'season_region_contact'`,
       );
-      expect(found.length).toBeGreaterThan(0);
-      for (const policy of found) expect(policy.roles).toEqual(['app_rw']);
+      // 0039 adds one policy for the owner, read only: its definer function campaign_contacts reads the
+      // table under forced row security. Every other policy is for app_rw.
+      const owners = found.filter((policy) => policy.name === 'season_region_contact_owner');
+      expect(owners).toEqual([
+        { name: 'season_region_contact_owner', command: 'SELECT', roles: ['migrator'] },
+      ]);
+      const others = found.filter((policy) => policy.name !== 'season_region_contact_owner');
+      expect(others.length).toBeGreaterThan(0);
+      for (const policy of others) expect(policy.roles).toEqual(['app_rw']);
     },
     LONG_TIMEOUT,
   );

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 
 import { SEED_ASSIGNMENTS, SEED_PEOPLE } from '../../packages/db/src/seed/data.ts';
+import { SEED_TEAM_PEOPLE } from '../../packages/db/src/seed/teams.ts';
 import { FAKE_IDP } from '../../tests/e2e/support/servers.ts';
 import { bootstrap, databaseEnvironment, reset, seedLocal } from './local.ts';
 
@@ -31,7 +32,10 @@ const STAND_IN_ACCOUNTS_WITHOUT_PERSON: readonly string[] = ['user-kit', 'user-l
 
 describe('the accounts of the seed', () => {
   test('are accounts of the stand-in identity provider, and every one of its accounts with a person', () => {
-    const subs = SEED_PEOPLE.flatMap((row) => (!present(row.accountSub) ? [] : [row.accountSub]));
+    // The people of data.ts and the people of the teams (seed/teams.ts), whose leader has an account.
+    const subs = [...SEED_PEOPLE, ...SEED_TEAM_PEOPLE].flatMap((row) =>
+      !present(row.accountSub) ? [] : [row.accountSub],
+    );
     const standIn = FAKE_IDP.users.map((user): string => user.id);
 
     // Every account the seed links to a person exists at the stand-in.

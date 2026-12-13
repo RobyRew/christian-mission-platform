@@ -1,0 +1,232 @@
+---
+/**
+ * The set lists of the seasons (docs/slices/P2-05.md, choice 6; POR-03), behind `content.manage` for the
+ * organisation: a season chosen by a form that reads (`?season=<id>`), its songs in order with a button to
+ * move each up or down and one to take it out, and the form that puts a song last. Each post is a form of its
+ * own (components/setlists/actions.ts); after it the browser is sent back with `?season` and `?done=<action>`,
+ * and a refused post draws the page again with its status. A song below the public level or not published is
+ * kept in the list and marked: the portal leaves it out for whoever may not read it. No script.
+ */
+import { fallbackLang } from '@platform/content/values';
+
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Card from '../../../components/panel/Card.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
+import { LEVEL_WORDS } from '../../../components/portal-resources/words.ts';
+import { PERMISSION } from '../../../components/resource-editor/change.ts';
+import {
+  NEW_RESOURCE_PATH,
+  resourcePath,
+  SETLISTS_PATH,
+} from '../../../components/resource-editor/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/resource-editor/refusal.ts';
+import RefusalLine from '../../../components/resource-editor/RefusalLine.astro';
+import { seasonOption } from '../../../components/resource-editor/words.ts';
+import { parseSetlistAction, performSetlistAction } from '../../../components/setlists/actions.ts';
+import { loadSetlists, type SetlistPage } from '../../../components/setlists/load.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import StatusLine from '../../../components/staff/StatusLine.astro';
+import { textIn } from '../../../components/staff/words.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
+import '../../../components/resource-editor/editor.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'resource.setlists' };
+
+let refusal: Refusal | undefined;
+let posted: string | null = null;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    posted = form.get('season');
+    const action = parseSetlistAction(form);
+    const done = await performSetlistAction(Astro.locals.services().pool, { actor, action });
+    Astro.locals.seeOther = withQuery(SETLISTS_PATH, Astro.url, {
+      season: action.season,
+      done: `setlist.${done}`,
+    });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: SetlistPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await asStaff(Astro.locals.services().pool, actor, PERMISSION, (client) =>
+      loadSetlists(client, posted ?? Astro.url.searchParams.get('season')),
+    );
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const season = page?.season;
+const self = withQuery(SETLISTS_PATH, Astro.url, season === undefined ? {} : { season: season.id });
+const seasonName = season === undefined ? '' : textIn(season.name, locale);
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={refusal?.kind === 'failed' ? t('error.server.title') : t('resources.setlist.title')}
+    locale={locale}
+  >
+    {refusal?.kind === 'failed' || page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : season === undefined ? (
+      <Empty title={t('resources.setlist.noSeason')} icon="music" />
+    ) : (
+      <div class="se-page">
+        <p class="pk-section-text">{t('resources.setlist.intro')}</p>
+        <StatusLine url={Astro.url} locale={locale} prefix="resources.admin" sources={new Set()} />
+        <RefusalLine refusal={refusal} locale={locale} />
+
+        <Card>
+          <form method="get" action={SETLISTS_PATH} class="se-inline">
+            {Astro.url.searchParams.get('lang') !== null && (
+              <input type="hidden" name="lang" value={Astro.url.searchParams.get('lang')} />
+            )}
+            <div class="se-field">
+              <label class="se-label" for="setlist-season">
+                {t('resources.admin.filter.season')}
+              </label>
+              <select id="setlist-season" name="season">
+                {page.seasons.map((candidate) => (
+                  <option value={candidate.id} selected={candidate.id === season.id}>
+                    {`${seasonOption(t, locale, candidate)} (${String(candidate.songs)})`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="se-actions">
+              <Action icon="eye">{t('resources.setlist.show')}</Action>
+            </div>
+          </form>
+        </Card>
+
+        {page.list.length === 0 ? (
+          <Empty title={t('resources.setlist.empty', { season: seasonName })} icon="music" />
+        ) : (
+          <Table
+            caption={t('resources.setlist.of', { season: seasonName })}
+            columns={[
+              { label: t('resources.setlist.place'), numeric: true },
+              { label: t('resources.setlist.song') },
+              { label: t('resources.setlist.state') },
+              { label: t('resources.admin.list.order'), hidden: true },
+            ]}
+          >
+            {page.list.map((entry, index) => {
+              const id = `setlist-${entry.resource}`;
+              return (
+                <Row>
+                  <Cell label={t('resources.setlist.place')} numeric>
+                    {String(entry.position)}
+                  </Cell>
+                  <Cell label={t('resources.setlist.song')} head id={id}>
+                    <a
+                      class="se-link"
+                      href={withQuery(resourcePath(entry.resource), Astro.url)}
+                      lang={fallbackLang(entry.title, locale)}
+                    >
+                      {textIn(entry.title, locale)}
+                    </a>
+                  </Cell>
+                  <Cell label={t('resources.setlist.state')}>
+                    <span class="pk-badges">
+                      {entry.published ? (
+                        <Badge tone="ok">{t('resources.admin.state.published')}</Badge>
+                      ) : (
+                        <Badge>{t('resources.admin.state.unpublished')}</Badge>
+                      )}
+                      {entry.access !== 'public' && (
+                        <Badge tone="info">{t(LEVEL_WORDS[entry.access])}</Badge>
+                      )}
+                    </span>
+                  </Cell>
+                  <Cell label={t('resources.admin.list.order')} actions>
+                    {index > 0 && (
+                      <form method="post" action={self}>
+                        <input type="hidden" name="action" value="move" />
+                        <input type="hidden" name="season" value={season.id} />
+                        <input type="hidden" name="resource" value={entry.resource} />
+                        <input type="hidden" name="direction" value="up" />
+                        <Action kind="quiet" icon="chevronUp" describedby={id}>
+                          {t('resources.admin.button.up')}
+                        </Action>
+                      </form>
+                    )}
+                    {index < page.list.length - 1 && (
+                      <form method="post" action={self}>
+                        <input type="hidden" name="action" value="move" />
+                        <input type="hidden" name="season" value={season.id} />
+                        <input type="hidden" name="resource" value={entry.resource} />
+                        <input type="hidden" name="direction" value="down" />
+                        <Action kind="quiet" icon="chevronDown" describedby={id}>
+                          {t('resources.admin.button.down')}
+                        </Action>
+                      </form>
+                    )}
+                    <form method="post" action={self}>
+                      <input type="hidden" name="action" value="remove" />
+                      <input type="hidden" name="season" value={season.id} />
+                      <input type="hidden" name="resource" value={entry.resource} />
+                      <Action kind="quiet" icon="minusCircle" describedby={id}>
+                        {t('resources.setlist.remove')}
+                      </Action>
+                    </form>
+                  </Cell>
+                </Row>
+              );
+            })}
+          </Table>
+        )}
+
+        <Card title={t('resources.setlist.add')} id="add-heading">
+          {page.songs.length === 0 && page.songCount > 0 ? (
+            <p>{t('resources.setlist.allIn')}</p>
+          ) : page.songs.length === 0 ? (
+            <p>
+              <a class="se-link" href={withQuery(NEW_RESOURCE_PATH, Astro.url)}>
+                {t('resources.setlist.noSongs')}
+              </a>
+            </p>
+          ) : (
+            <form method="post" action={self} class="se-inline">
+              <input type="hidden" name="action" value="add" />
+              <input type="hidden" name="season" value={season.id} />
+              <div class="se-field">
+                <label class="se-label" for="setlist-song">
+                  {t('resources.setlist.song')}
+                </label>
+                <select id="setlist-song" name="resource" required>
+                  {page.songs.map((song) => (
+                    <option value={song.resource}>
+                      {song.published
+                        ? textIn(song.title, locale)
+                        : `${textIn(song.title, locale)} (${t('resources.admin.state.unpublished')})`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div class="se-actions">
+                <Action kind="primary" icon="plus">
+                  {t('resources.setlist.addButton')}
+                </Action>
+              </div>
+            </form>
+          )}
+        </Card>
+      </div>
+    )}
+  </Panel>
+)}

@@ -63,6 +63,11 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   resource: 'C1',
   resource_season: 'C1',
   resource_item: 'C1',
+  // A song's recording, video link and lyrics, and the set lists of the seasons (docs/slices/P2-05.md,
+  // choice 7): the organisation's material, as the resources it belongs to.
+  song: 'C1',
+  song_lyrics: 'C1',
+  season_setlist: 'C1',
   // The routes a visitor's message takes: a key, a label, and a person by id or a role.
   contact_route: 'C1',
   // What a visitor sent, with a name and an address, and the replies to it.
@@ -102,13 +107,31 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   team: 'C2',
   team_publication: 'C2',
   team_member: 'C2',
+  // Campaigns, their recipients, announcements, the newsletter's subscribers and the tokens of the
+  // unsubscribe links (docs/slices/P2-08.md): addresses, an audience that names people, a season's private
+  // words and who wrote them. Each is read by its row security.
+  newsletter_subscription: 'C2',
+  campaign: 'C2',
+  campaign_recipient: 'C2',
+  announcement: 'C2',
+  mail_unsubscribe: 'C2',
   // A person's request to export or erase their data, and who closed it (docs/slices/P2-02.md).
   data_request: 'C2',
+  // Events and the personal feed links (docs/slices/P2-07.md): an event may name a team, a role, a region
+  // and who made it; a feed link is a person's. Each is read by its row security.
+  event: 'C2',
+  calendar_feed_token: 'C2',
   // The known churches and their spelling variants (docs/slices/P2-01.md): names of churches, no person.
   church: 'C1',
   church_alias: 'C1',
   // That a person took part in a season before the platform, as the import wrote it.
   participation: 'C2',
+  // A person's ticks of a season's checklists and their acknowledgements of the rules (docs/slices/P2-06.md).
+  checklist_state: 'C2',
+  rules_ack: 'C2',
+  // How an accepted person travels, and the state of their contribution (docs/slices/P2-04.md).
+  travel_details: 'C2',
+  contribution: 'C2',
 };
 
 /**

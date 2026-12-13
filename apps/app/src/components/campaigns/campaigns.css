@@ -1,0 +1,223 @@
+/*
+ * What only the pages of campaigns, announcements and the newsletter draw (docs/slices/P2-08.md): a group of
+ * boxes to tick, the preview of a message, the words of an announcement, the list of variables. `cm-` names a
+ * class of these pages. Tokens of packages/ui only (docs/plan/05-design.md §2); every control is a target of
+ * the theme's size. No rule here needs a script.
+ */
+
+/*
+ * A menu a finger can hit, as the teams' pages draw theirs: WebKit draws its own menu at the height of its
+ * text and takes no least height, so the menu is drawn plainly at the theme's target, with its arrow made of
+ * two triangles of the ink.
+ */
+.cm-form select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.375rem 2rem 0.375rem 0.75rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  appearance: none;
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
+    linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.125rem) 50%,
+    calc(100% - 0.8125rem) 50%;
+  background-size: 0.3125rem 0.3125rem;
+  background-repeat: no-repeat;
+  color: var(--ink);
+  font: inherit;
+}
+
+.cm-inline.cm-form select {
+  width: auto;
+  min-width: 10rem;
+}
+
+/* The languages a form may leave empty, folded until opened. */
+.cm-more {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 0.0625rem solid var(--hair-soft);
+}
+
+.cm-more > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  font-weight: var(--mp-weight-heading);
+  cursor: pointer;
+}
+
+/* The cards of one form, one under the other with the page's gap between them. */
+.cm-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A group of boxes: one per line on a phone, as many columns as fit from 768 pixels. */
+.cm-checks {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.cm-checks + .cm-checks {
+  margin-top: 1rem;
+}
+
+.cm-checks legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  color: var(--ink-2);
+}
+
+.cm-check-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (width >= 48rem) {
+  .cm-check-list {
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  }
+}
+
+.cm-check {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: var(--mp-target);
+  color: var(--ink);
+}
+
+.cm-check input {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  accent-color: var(--accent);
+}
+
+.cm-check small {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+/* The words of one language: a subject, then its text. */
+.cm-language + .cm-language {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 0.0625rem solid var(--hair-soft);
+}
+
+.cm-language textarea {
+  min-height: 16rem;
+}
+
+/* The variables a text may name, as small codes that wrap. */
+.cm-variables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cm-variables code {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border: 0.0625rem solid var(--hair);
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground-2);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+/* A message as its reader sees it: one column on the ground, its subject large. */
+.cm-message {
+  max-inline-size: var(--mp-measure);
+  padding: 1.5rem;
+  border: 0.0625rem solid var(--hair);
+  border-radius: var(--rw-r-card);
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.cm-message-subject {
+  margin: 0 0 1rem;
+  font-size: var(--mp-text-heading);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  overflow-wrap: anywhere;
+}
+
+.cm-message p {
+  margin: 0 0 0.75rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.cm-message-foot {
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 0.0625rem solid var(--hair-soft);
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+/* An announcement: its date, its title, its paragraphs. */
+.cm-announcement {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.cm-announcement-title {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+}
+
+.cm-announcement-meta {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+/* Inside a card, whose sheet takes the margins of its paragraphs away: the name of both holds them. */
+.cm-announcement .cm-announcement-body p {
+  margin: 0 0 0.75rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.cm-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+/* The announcements of a season on the portal's dashboard: a heading, then one card each. */
+.cm-announcements {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}

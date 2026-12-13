@@ -1,0 +1,205 @@
+---
+/**
+ * The T-shirt order of a season (docs/slices/P2-04.md; TEA-07), a tab of the season, behind `teams.read` for
+ * the season the address names: the accepted people by size and cut, and the children who travel with them
+ * by size. Counts only (the slice's choice 7). The page's actions download the same as a workbook or as CSV
+ * (`./file`). A season that does not exist is 404. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { TSHIRT_FITS } from '@platform/apply/options';
+
+import Action from '../../../../../components/panel/Action.astro';
+import Cell from '../../../../../components/panel/Cell.astro';
+import Empty from '../../../../../components/panel/Empty.astro';
+import List from '../../../../../components/panel/List.astro';
+import ListRow from '../../../../../components/panel/ListRow.astro';
+import Row from '../../../../../components/panel/Row.astro';
+import Section from '../../../../../components/panel/Section.astro';
+import Stat from '../../../../../components/panel/Stat.astro';
+import Table from '../../../../../components/panel/Table.astro';
+import { withQuery } from '../../../../../components/staff/paths.ts';
+import { nameIn } from '../../../../../components/teams/words.ts';
+import { loadTshirtsPage, type TshirtsPage } from '../../../../../components/trip/load.ts';
+import { tshirtsFilePath } from '../../../../../components/trip/paths.ts';
+import { refusalOf } from '../../../../../components/trip/refusal.ts';
+import { fitText, sizeText } from '../../../../../components/trip/words.ts';
+import Panel from '../../../../../layouts/Panel.astro';
+import { staffRequest } from '../../../../../staff.ts';
+import '../../../../../components/trip/trip.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const season = normalId(Astro.params['season'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (season === undefined) throw new Error('A T-shirt page was reached without a season id');
+const where = { requestId: Astro.locals.requestId, page: 'tshirts' };
+
+let page: TshirtsPage | undefined;
+let missing = false;
+try {
+  page = await loadTshirtsPage(Astro.locals.services().pool, actor, season);
+} catch (error) {
+  const refusal = refusalOf(error, where);
+  missing = refusal.kind === 'refused' && refusal.code === 'not_found';
+  Astro.response.status = refusal.status;
+}
+
+const seasonName = page === undefined ? undefined : nameIn(page.season.name, locale);
+const title = missing
+  ? t('trip.tshirts.missing')
+  : seasonName === undefined
+    ? t('error.server.title')
+    : t('trip.tshirts.title', { season: seasonName });
+const order = page?.order;
+/** A line's counts by cut in words, for the list a phone draws: `Fitted cut 4 · Straight cut 1`. */
+const byFit = (counts: Record<'fitted' | 'straight', number>, noFit: number): string =>
+  [
+    ...TSHIRT_FITS.map((fit) => `${fitText(t, fit)} ${String(counts[fit])}`),
+    ...(noFit > 0 ? [`${t('trip.tshirts.noFit')} ${String(noFit)}`] : []),
+  ].join(' · ');
+const file = (format: 'xlsx' | 'csv'): string =>
+  withQuery(tshirtsFilePath(season), Astro.url, { format });
+---
+
+<Panel
+  title={title}
+  locale={locale}
+  names={seasonName === undefined ? {} : { '/admin/seasons/[season]': seasonName }}
+>
+  {order !== undefined && order.totalAdults + order.totalChildren > 0 && (
+    <Fragment slot="actions">
+      <Action kind="primary" icon="download" href={file('xlsx')}>
+        {t('trip.tshirts.xlsx')}
+      </Action>
+      <Action icon="download" href={file('csv')}>
+        {t('trip.tshirts.csv')}
+      </Action>
+    </Fragment>
+  )}
+  {missing ? (
+    <Empty title={t('trip.tshirts.missing')} icon="calendar">
+      <Action href={withQuery('/admin/seasons', Astro.url)}>{t('season.page.back')}</Action>
+    </Empty>
+  ) : order === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : order.totalAdults + order.totalChildren === 0 ? (
+    <Empty title={t('trip.tshirts.empty')} text={t('trip.tshirts.emptyText')} icon="package" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('trip.tshirts.intro')}</p>
+      <div class="pk-stats">
+        <Stat
+          label={t('trip.tshirts.adults')}
+          value={String(order.totalAdults)}
+          parts={[
+            ...TSHIRT_FITS.map((fit) => ({
+              label: fitText(t, fit),
+              value: String(order.fits[fit]),
+            })),
+            ...(order.noFit > 0
+              ? [{ label: t('trip.tshirts.noFit'), value: String(order.noFit) }]
+              : []),
+          ]}
+          icon="users"
+        />
+        <Stat label={t('trip.tshirts.children')} value={String(order.totalChildren)} icon="smile" />
+      </div>
+
+      <Section title={t('trip.tshirts.adults')} id="adults">
+        <List class="tr-narrow">
+          {order.adults.map((line) => (
+            <ListRow
+              label={line.size === null ? t('trip.tshirts.noSize') : sizeText(t, line.size)}
+              description={byFit(line.byFit, line.noFit)}
+              detail={String(line.total)}
+            />
+          ))}
+          <ListRow
+            label={t('trip.tshirts.total')}
+            description={byFit(order.fits, order.noFit)}
+            detail={String(order.totalAdults)}
+          />
+        </List>
+        <Table
+          class="tr-wide"
+          caption={t('trip.tshirts.adults')}
+          captionHidden
+          columns={[
+            { label: t('trip.tshirts.size') },
+            ...TSHIRT_FITS.map((fit) => ({ label: fitText(t, fit), numeric: true })),
+            { label: t('trip.tshirts.noFit'), numeric: true },
+            { label: t('trip.tshirts.total'), numeric: true },
+          ]}
+        >
+          {order.adults.map((line) => (
+            <Row>
+              <Cell label={t('trip.tshirts.size')} head>
+                {line.size === null ? t('trip.tshirts.noSize') : sizeText(t, line.size)}
+              </Cell>
+              {TSHIRT_FITS.map((fit) => (
+                <Cell label={fitText(t, fit)} numeric>
+                  {String(line.byFit[fit])}
+                </Cell>
+              ))}
+              <Cell label={t('trip.tshirts.noFit')} numeric>
+                {String(line.noFit)}
+              </Cell>
+              <Cell label={t('trip.tshirts.total')} numeric>
+                {String(line.total)}
+              </Cell>
+            </Row>
+          ))}
+          <Row>
+            <Cell label={t('trip.tshirts.size')} head>
+              {t('trip.tshirts.total')}
+            </Cell>
+            {TSHIRT_FITS.map((fit) => (
+              <Cell label={fitText(t, fit)} numeric>
+                {String(order.fits[fit])}
+              </Cell>
+            ))}
+            <Cell label={t('trip.tshirts.noFit')} numeric>
+              {String(order.noFit)}
+            </Cell>
+            <Cell label={t('trip.tshirts.total')} numeric>
+              {String(order.totalAdults)}
+            </Cell>
+          </Row>
+        </Table>
+      </Section>
+
+      <Section
+        title={t('trip.tshirts.children')}
+        id="children"
+        description={t('trip.tshirts.childrenText')}
+      >
+        <List class="tr-narrow">
+          {order.children.map((line) => (
+            <ListRow label={sizeText(t, line.size)} detail={String(line.count)} />
+          ))}
+        </List>
+        <Table
+          class="tr-wide"
+          caption={t('trip.tshirts.children')}
+          captionHidden
+          columns={[
+            { label: t('trip.tshirts.size') },
+            { label: t('trip.tshirts.total'), numeric: true },
+          ]}
+        >
+          {order.children.map((line) => (
+            <Row>
+              <Cell label={t('trip.tshirts.size')} head>
+                {sizeText(t, line.size)}
+              </Cell>
+              <Cell label={t('trip.tshirts.total')} numeric>
+                {String(line.count)}
+              </Cell>
+            </Row>
+          ))}
+        </Table>
+      </Section>
+    </>
+  )}
+</Panel>

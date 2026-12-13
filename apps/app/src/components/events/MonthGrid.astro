@@ -1,0 +1,96 @@
+---
+/**
+ * A month as a grid (docs/slices/P2-07.md, choice 9; 05 §7): the month's name between links to the months
+ * around it, then a table of weeks from Monday, each day with its number and its events. On a wide screen an
+ * event shows its title; on a phone a dot, and the list under the grid says what each is. Today is marked by a
+ * ring and in words. No script: the links carry the month in the address.
+ */
+import {
+  type GridDay,
+  monthTitle,
+  type Month,
+  weekdayNames,
+} from '@platform/season/events/calendar';
+import { type Locale, plural, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { GridItem } from '@platform/season/events/view';
+
+interface Props {
+  month: Month;
+  weeks: GridDay<GridItem>[][];
+  locale: Locale;
+  previous: string;
+  next: string;
+}
+
+const { month, weeks, locale, previous, next } = Astro.props;
+const t = translator(locale);
+const title = monthTitle(month, locale);
+const names = weekdayNames(locale);
+---
+
+<div class="ev-month-head">
+  <a
+    class="se-button pk-button pk-button--secondary ev-step"
+    href={previous}
+    aria-label={t('events.month.previous')}
+  >
+    <Icon name="chevronLeft" size={18} />
+  </a>
+  <h2 class="ev-month-title" id="month-title">
+    {title}
+  </h2>
+  <a
+    class="se-button pk-button pk-button--secondary ev-step"
+    href={next}
+    aria-label={t('events.month.next')}
+  >
+    <Icon name="chevronRight" size={18} />
+  </a>
+</div>
+<table class="ev-grid" aria-labelledby="month-title">
+  <thead>
+    <tr>
+      {names.map((name) => (
+        <th scope="col" abbr={name.long}>
+          {name.short}
+        </th>
+      ))}
+    </tr>
+  </thead>
+  <tbody>
+    {weeks.map((week) => (
+      <tr>
+        {week.map((day) => (
+          <td class:list={[!day.inMonth && 'ev-outside', day.today && 'ev-today']}>
+            <div class="ev-day">
+              <time class="ev-day-number" datetime={day.day}>
+                {String(Number(day.day.slice(8, 10)))}
+                {day.today && <span class="pn-hidden">{t('events.today')}</span>}
+              </time>
+              {day.items.length > 0 && (
+                <ul
+                  class="ev-items"
+                  aria-label={t(plural(locale, 'events.count', day.items.length), {
+                    count: String(day.items.length),
+                  })}
+                >
+                  {day.items.map((item) => (
+                    <li class:list={['ev-item', item.cancelled && 'ev-item--cancelled']}>
+                      <span class="ev-item-dot" aria-hidden="true" />
+                      <span class="ev-item-text" lang={item.lang}>
+                        {item.title}
+                        {item.cancelled && <span class="pn-hidden">{t('events.cancelled')}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </td>
+        ))}
+      </tr>
+    ))}
+  </tbody>
+</table>

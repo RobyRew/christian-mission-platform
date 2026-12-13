@@ -1,33 +1,84 @@
 ---
 /**
- * The key dates (docs/slices/P1-S2.md; PUB-06, the list only): the page key `calendar` drawn from its
- * blocks, then the key dates of every public season, the featured one first.
+ * The calendar (docs/slices/P1-S2.md; docs/slices/P2-07.md; PUB-06): the page key `calendar` drawn from its
+ * blocks, then the public events and the key dates of every public season, the featured one first. Two views
+ * by the address (choice 9): the list (the default), with the events to come grouped by day, and a month
+ * (`?view=month`, `?month=YYYY-MM`), a grid of the month's events and key dates with its events listed under
+ * it. While there is a public event, the page offers the public events as a calendar file and as a feed,
+ * both served by `app` (choice 8).
  *
- * Without a public season the list's place holds one sentence; without a published revision too, the page
- * answers 200 with its name and one sentence, and asks not to be indexed (decision 9). A failed reading
- * answers with the error page and status 500. No script of its own: every date is written by the server.
+ * Without a public season or event the list's place holds one sentence; without a published revision too,
+ * the page answers 200 with its name and one sentence, and asks not to be indexed (P1-S2 decision 9). A
+ * failed reading answers with the error page and status 500. No script of its own: every date is written by
+ * the server, each hour in its event's own zone with the zone named.
  */
+import { dayIn } from '@platform/core/season/time';
 import { translator } from '@platform/i18n';
+import { monthGrid, monthText, shiftMonth } from '@platform/season/events/calendar';
+import { byDay, viewEvent } from '@platform/season/events/view';
+import Button from '@platform/ui/components/Button.astro';
 
-import { calendarReadersFor, loadCalendarPage } from '../calendar.ts';
+import { calendarReadersFor, calendarViewOf, loadCalendarPage, monthEntries } from '../calendar.ts';
 import ContentPage from '../components/ContentPage.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
 import KeyDates from '../components/KeyDates.astro';
+import MonthCalendar from '../components/MonthCalendar.astro';
+import PublicEvents from '../components/PublicEvents.astro';
 import Site from '../layouts/Site.astro';
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
+const now = new Date();
 const page = await loadCalendarPage({
   locale,
   origin: settings.origin,
   organisation: settings.organisation,
+  now,
   readers: calendarReadersFor(Astro.locals),
+  view: calendarViewOf(Astro.url, now),
 });
 if (page.state === 'failed') {
   Astro.response.status = 500;
   Astro.response.statusText = 'Internal Server Error';
 }
 const seasons = page.state === 'published' ? page.seasons : [];
+const events = (page.state === 'published' ? page.events : []).map((event) =>
+  viewEvent(event, locale, t),
+);
+const view = page.state === 'published' ? page.view : { view: 'list' as const };
+const month = view.view === 'month' ? view.month : undefined;
+const prefix = month === undefined ? '' : `${monthText(month)}-`;
+const shown =
+  month === undefined
+    ? events
+    : events.filter((event) => event.days.some((day) => day.startsWith(prefix)));
+const groups = byDay(shown, locale);
+const weeks =
+  month === undefined
+    ? []
+    : monthGrid(
+        month,
+        monthEntries(seasons, events, locale),
+        (entry) => entry.days,
+        dayIn(now, 'UTC'),
+      );
+/** The address of the page in a view, its language kept by the visitor's own choice (D-08). */
+const viewPath = (query: Record<string, string>): string => {
+  const params = new URLSearchParams(query);
+  const text = params.toString();
+  return text === '' ? '/calendar' : `/calendar?${text}`;
+};
+/** The public events as a file of `app`, in the page's language, and the same address to subscribe to. */
+const file = new URL(`/events.ics?lang=${locale}`, settings.appOrigin).href;
+const subscribe = file.startsWith('https:') ? `webcal:${file.slice(6)}` : file;
+const views = [
+  { label: t('events.view.list'), href: viewPath({}), current: view.view === 'list' },
+  {
+    label: t('events.view.month'),
+    href: viewPath({ view: 'month' }),
+    current: view.view === 'month',
+  },
+];
 ---
 
 {page.state === 'failed' ? (
@@ -38,8 +89,60 @@ const seasons = page.state === 'published' ? page.seasons : [];
   <ContentPage result={page.result} name="nav.calendar">
     {/* The frame draws this slot on a published page only. */}
     <Fragment slot="after">
+      <div class="frame flex flex-col gap-10 pt-section">
+        <nav aria-label={t('events.view.label')}>
+          <ul class="inline-flex gap-1 rounded-full border border-hair p-1">
+            {views.map((one) => (
+              <li>
+                <a
+                  href={one.href}
+                  aria-current={one.current ? 'page' : undefined}
+                  class:list={[
+                    'inline-flex min-h-target items-center rounded-full px-5 text-small font-semibold',
+                    one.current ? 'bg-ink text-ground' : 'text-ink',
+                  ]}
+                >
+                  {one.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        {month !== undefined && (
+          <MonthCalendar
+            month={month}
+            weeks={weeks}
+            previous={viewPath({ month: monthText(shiftMonth(month, -1)) })}
+            next={viewPath({ month: monthText(shiftMonth(month, 1)) })}
+          />
+        )}
+        {groups.length > 0 && (
+          <section aria-labelledby="events-title" class="flex min-w-0 flex-col gap-6">
+            <h2 id="events-title" class="max-w-measure text-title text-ink">
+              {month === undefined ? t('events.public.coming') : t('events.month.list')}
+            </h2>
+            <PublicEvents groups={groups} />
+          </section>
+        )}
+        {events.length > 0 && (
+          <section aria-labelledby="events-files" class="flex max-w-measure flex-col gap-3">
+            <h2 id="events-files" class="text-heading text-ink">
+              {t('events.public.filesTitle')}
+            </h2>
+            <p class="text-body text-ink-2">{t('events.public.filesText')}</p>
+            <div class="flex flex-wrap gap-3">
+              <Button variant="secondary" href={subscribe}>
+                {t('events.feed.subscribe')}
+              </Button>
+              <Button variant="quiet" href={file}>
+                {t('events.public.download')}
+              </Button>
+            </div>
+          </section>
+        )}
+      </div>
       <KeyDates seasons={seasons} />
-      {seasons.length === 0 && (
+      {seasons.length === 0 && events.length === 0 && (
         <section class="frame pt-section">
           <p class="max-w-measure text-body text-ink-2">{t('calendar.none')}</p>
         </section>

@@ -1,0 +1,323 @@
+---
+/**
+ * An event's form (docs/slices/P2-07.md, choices 1 to 3), for a new event and for one being changed: its
+ * title in three languages, its kind, who it is for and the season, region, team or role that audience
+ * names, when it is in its own zone, its place and its description. Grouped forms of the panel's kit; the
+ * fields a refusal names carry its sentence. The audience's places are all drawn, each with a line that says
+ * when it counts: no script shows or hides one.
+ */
+import { ROLE_KEYS } from '@platform/core/access/catalogue';
+import { wordsIn } from '@platform/season/events/calendar';
+import type { EventChoices } from '@platform/season/events/events';
+import {
+  AUDIENCES,
+  EVENT_KINDS,
+  TITLE_MOST,
+  DESCRIPTION_MOST,
+  PLACE_MOST,
+} from '@platform/season/events/input';
+import { type Locale, translator } from '@platform/i18n';
+
+import FormGroup from '../panel/FormGroup.astro';
+import FormRow from '../panel/FormRow.astro';
+import type { Values } from '../staff/form.ts';
+
+import { AUDIENCE_WORDS, KIND_WORDS, ROLE_WORDS } from './words.ts';
+
+interface Props {
+  /** Unique on the page, the start of each field's id. */
+  id: string;
+  values: Values;
+  choices: EventChoices;
+  locale: Locale;
+  /** The fields a refusal named. */
+  faults: readonly string[];
+}
+
+const { id, values, choices, locale, faults } = Astro.props;
+const t = translator(locale);
+const fault = (field: string): string | undefined =>
+  faults.includes(field) ? t('events.fault.field') : undefined;
+const value = (field: string): string => values[field] ?? '';
+/** The ids a control names in `aria-describedby`: its hint, when it has one, and its fault, when drawn. */
+const described = (field: string, hint: boolean): string | undefined => {
+  const ids = [
+    ...(hint ? [`${id}-${field}-hint`] : []),
+    ...(fault(field) === undefined ? [] : [`${id}-${field}-fault`]),
+  ];
+  return ids.length === 0 ? undefined : ids.join(' ');
+};
+const LANGUAGES = [
+  { code: 'en', label: 'events.language.en' },
+  { code: 'ro', label: 'events.language.ro' },
+  { code: 'es', label: 'events.language.es' },
+] as const;
+const seasonName = (season: string): string =>
+  wordsIn(choices.seasons.find((each) => each.id === season)?.name ?? { en: '' }, locale);
+---
+
+<FormGroup title={t('events.group.what')} id={`${id}-what`}>
+  {LANGUAGES.map((language) => (
+    <FormRow
+      label={t('events.field.titleIn', { language: t(language.label) })}
+      for={`${id}-title-${language.code}`}
+      hint={language.code === 'en' ? t('events.hint.title') : undefined}
+      hintId={`${id}-title-hint`}
+      fault={language.code === 'en' ? fault('title') : undefined}
+      faultId={`${id}-title-fault`}
+    >
+      <input
+        id={`${id}-title-${language.code}`}
+        name={`title.${language.code}`}
+        lang={language.code}
+        maxlength={String(TITLE_MOST)}
+        required={language.code === 'en'}
+        value={value(`title.${language.code}`)}
+        aria-describedby={language.code === 'en' ? described('title', true) : undefined}
+      />
+    </FormRow>
+  ))}
+  <FormRow
+    label={t('events.field.kind')}
+    for={`${id}-kind`}
+    fault={fault('kind')}
+    faultId={`${id}-kind-fault`}
+  >
+    <select id={`${id}-kind`} name="kind" aria-describedby={described('kind', false)}>
+      {EVENT_KINDS.map((kind) => (
+        <option value={kind} selected={value('kind') === kind}>
+          {t(KIND_WORDS[kind])}
+        </option>
+      ))}
+    </select>
+  </FormRow>
+  <FormRow
+    label={t('events.field.place')}
+    for={`${id}-place`}
+    hint={t('events.hint.place')}
+    hintId={`${id}-place-hint`}
+    fault={fault('place')}
+    faultId={`${id}-place-fault`}
+  >
+    <input
+      id={`${id}-place`}
+      name="place"
+      maxlength={String(PLACE_MOST)}
+      value={value('place')}
+      aria-describedby={described('place', true)}
+    />
+  </FormRow>
+</FormGroup>
+
+<FormGroup title={t('events.group.who')} id={`${id}-who`} description={t('events.hint.who')}>
+  <FormRow
+    label={t('events.field.audience')}
+    for={`${id}-visibility`}
+    fault={fault('visibility')}
+    faultId={`${id}-visibility-fault`}
+  >
+    <select
+      id={`${id}-visibility`}
+      name="visibility"
+      aria-describedby={described('visibility', false)}
+    >
+      {AUDIENCES.map((audience) => (
+        <option value={audience} selected={value('visibility') === audience}>
+          {t(AUDIENCE_WORDS[audience])}
+        </option>
+      ))}
+    </select>
+  </FormRow>
+  <FormRow
+    label={t('events.field.season')}
+    for={`${id}-season`}
+    hint={t('events.hint.season')}
+    hintId={`${id}-season-hint`}
+    fault={fault('season')}
+    faultId={`${id}-season-fault`}
+  >
+    <select id={`${id}-season`} name="season" aria-describedby={described('season', true)}>
+      <option value="" selected={value('season') === ''}>
+        {t('events.choice.noSeason')}
+      </option>
+      {choices.seasons.map((season) => (
+        <option value={season.id} selected={value('season') === season.id}>
+          {wordsIn(season.name, locale)}
+        </option>
+      ))}
+    </select>
+  </FormRow>
+  <FormRow
+    label={t('events.field.region')}
+    for={`${id}-region`}
+    hint={t('events.hint.region')}
+    hintId={`${id}-region-hint`}
+    fault={fault('region')}
+    faultId={`${id}-region-fault`}
+  >
+    <select id={`${id}-region`} name="region" aria-describedby={described('region', true)}>
+      <option value="" selected={value('region') === ''}>
+        {t('events.choice.noRegion')}
+      </option>
+      {choices.regions.map((region) => (
+        <option value={region.id} selected={value('region') === region.id}>
+          {wordsIn(region.name, locale)}
+        </option>
+      ))}
+    </select>
+  </FormRow>
+  <FormRow
+    label={t('events.field.team')}
+    for={`${id}-team`}
+    hint={t('events.hint.team')}
+    hintId={`${id}-team-hint`}
+    fault={fault('team')}
+    faultId={`${id}-team-fault`}
+  >
+    <select id={`${id}-team`} name="team" aria-describedby={described('team', true)}>
+      <option value="" selected={value('team') === ''}>
+        {t('events.choice.noTeam')}
+      </option>
+      {choices.teams.map((team) => (
+        <option value={team.id} selected={value('team') === team.id}>
+          {`${team.name} · ${seasonName(team.season)}`}
+        </option>
+      ))}
+    </select>
+  </FormRow>
+  <FormRow
+    label={t('events.field.role')}
+    for={`${id}-role`}
+    hint={t('events.hint.role')}
+    hintId={`${id}-role-hint`}
+    fault={fault('role')}
+    faultId={`${id}-role-fault`}
+  >
+    <select id={`${id}-role`} name="role" aria-describedby={described('role', true)}>
+      <option value="" selected={value('role') === ''}>
+        {t('events.choice.noRole')}
+      </option>
+      {ROLE_KEYS.map((role) => (
+        <option value={role} selected={value('role') === role}>
+          {t(ROLE_WORDS[role])}
+        </option>
+      ))}
+    </select>
+  </FormRow>
+</FormGroup>
+
+<FormGroup title={t('events.group.when')} id={`${id}-when`} description={t('events.hint.when')}>
+  <FormRow label={t('events.field.allDay')} for={`${id}-allDay`}>
+    <input
+      id={`${id}-allDay`}
+      name="allDay"
+      type="checkbox"
+      value="yes"
+      checked={value('allDay') === 'yes'}
+    />
+  </FormRow>
+  <FormRow
+    label={t('events.field.startsOn')}
+    for={`${id}-startsOn`}
+    fault={fault('startsOn')}
+    faultId={`${id}-startsOn-fault`}
+  >
+    <input
+      id={`${id}-startsOn`}
+      name="startsOn"
+      type="date"
+      required
+      value={value('startsOn')}
+      aria-describedby={described('startsOn', false)}
+    />
+  </FormRow>
+  <FormRow
+    label={t('events.field.startTime')}
+    for={`${id}-startTime`}
+    hint={t('events.hint.startTime')}
+    hintId={`${id}-startTime-hint`}
+    fault={fault('startTime')}
+    faultId={`${id}-startTime-fault`}
+  >
+    <input
+      id={`${id}-startTime`}
+      name="startTime"
+      type="time"
+      value={value('startTime')}
+      aria-describedby={described('startTime', true)}
+    />
+  </FormRow>
+  <FormRow
+    label={t('events.field.endsOn')}
+    for={`${id}-endsOn`}
+    hint={t('events.hint.endsOn')}
+    hintId={`${id}-endsOn-hint`}
+    fault={fault('endsOn')}
+    faultId={`${id}-endsOn-fault`}
+  >
+    <input
+      id={`${id}-endsOn`}
+      name="endsOn"
+      type="date"
+      value={value('endsOn')}
+      aria-describedby={described('endsOn', true)}
+    />
+  </FormRow>
+  <FormRow
+    label={t('events.field.endTime')}
+    for={`${id}-endTime`}
+    fault={fault('endTime')}
+    faultId={`${id}-endTime-fault`}
+  >
+    <input
+      id={`${id}-endTime`}
+      name="endTime"
+      type="time"
+      value={value('endTime')}
+      aria-describedby={described('endTime', false)}
+    />
+  </FormRow>
+  <FormRow
+    label={t('events.field.timeZone')}
+    for={`${id}-timeZone`}
+    hint={t('events.hint.timeZone')}
+    hintId={`${id}-timeZone-hint`}
+    fault={fault('timeZone')}
+    faultId={`${id}-timeZone-fault`}
+  >
+    <input
+      id={`${id}-timeZone`}
+      name="timeZone"
+      required
+      maxlength="64"
+      autocomplete="off"
+      spellcheck="false"
+      value={value('timeZone')}
+      aria-describedby={described('timeZone', true)}
+    />
+  </FormRow>
+</FormGroup>
+
+<FormGroup
+  title={t('events.group.description')}
+  id={`${id}-about`}
+  description={t('events.hint.description')}
+>
+  {LANGUAGES.map((language) => (
+    <FormRow
+      label={t('events.field.descriptionIn', { language: t(language.label) })}
+      for={`${id}-description-${language.code}`}
+      fault={language.code === 'en' ? fault('description') : undefined}
+      faultId={`${id}-description-fault`}
+    >
+      <textarea
+        id={`${id}-description-${language.code}`}
+        name={`description.${language.code}`}
+        lang={language.code}
+        rows="3"
+        maxlength={String(DESCRIPTION_MOST)}
+        aria-describedby={language.code === 'en' ? described('description', false) : undefined}
+      >{value(`description.${language.code}`)}</textarea>
+    </FormRow>
+  ))}
+</FormGroup>

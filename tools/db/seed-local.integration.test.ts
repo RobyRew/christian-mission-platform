@@ -33,9 +33,9 @@ const COUNTS = {
   season_cost: 3,
   season_state_text: 2,
   season_region_contact: 1,
-  resource: 6,
-  resource_season: 5,
-  resource_item: 8,
+  resource: 8,
+  resource_season: 7,
+  resource_item: 9,
   contact_route: 1,
   redirect: 5,
   contact_message: 4,
@@ -54,6 +54,24 @@ const COUNTS = {
   team: 3,
   team_member: 8,
   team_publication: 1,
+  // docs/slices/P2-07.md: eight events, one of each audience and four public.
+  event: 8,
+  // docs/slices/P2-06.md: eighteen ticks of six people, five readings of the rules.
+  checklist_state: 18,
+  rules_ack: 5,
+  // docs/slices/P2-04.md: seven travel details, six contributions, two travelling children.
+  travel_details: 7,
+  contribution: 6,
+  dependent: 2,
+  // docs/slices/P2-05.md: two songs with five texts, the set list of the featured season.
+  song: 2,
+  song_lyrics: 5,
+  season_setlist: 2,
+  // docs/slices/P2-08.md: four campaigns with their recipients, two announcements, five subscribers.
+  campaign: 4,
+  campaign_recipient: 27,
+  announcement: 2,
+  newsletter_subscription: 5,
 };
 const NONE = {
   person: 0,
@@ -89,6 +107,19 @@ const NONE = {
   team: 0,
   team_member: 0,
   team_publication: 0,
+  event: 0,
+  checklist_state: 0,
+  rules_ack: 0,
+  travel_details: 0,
+  contribution: 0,
+  dependent: 0,
+  song: 0,
+  song_lyrics: 0,
+  season_setlist: 0,
+  campaign: 0,
+  campaign_recipient: 0,
+  announcement: 0,
+  newsletter_subscription: 0,
 };
 
 // Works in a database named for this test alone, never the one called platform, and drops it at the end
@@ -159,7 +190,20 @@ async function counts(admin: string): Promise<Record<string, number>> {
               (select count(*) from location) as location,
               (select count(*) from team) as team,
               (select count(*) from team_member) as team_member,
-              (select count(*) from team_publication) as team_publication`,
+              (select count(*) from team_publication) as team_publication,
+              (select count(*) from event) as event,
+              (select count(*) from checklist_state) as checklist_state,
+              (select count(*) from rules_ack) as rules_ack,
+              (select count(*) from travel_details) as travel_details,
+              (select count(*) from contribution) as contribution,
+              (select count(*) from dependent) as dependent,
+              (select count(*) from song) as song,
+              (select count(*) from song_lyrics) as song_lyrics,
+              (select count(*) from season_setlist) as season_setlist,
+              (select count(*) from campaign) as campaign,
+              (select count(*) from campaign_recipient) as campaign_recipient,
+              (select count(*) from announcement) as announcement,
+              (select count(*) from newsletter_subscription) as newsletter_subscription`,
     );
     const row = found.rows[0];
     return {
@@ -196,6 +240,19 @@ async function counts(admin: string): Promise<Record<string, number>> {
       team: Number(row?.team),
       team_member: Number(row?.team_member),
       team_publication: Number(row?.team_publication),
+      event: Number(row?.event),
+      checklist_state: Number(row?.checklist_state),
+      rules_ack: Number(row?.rules_ack),
+      travel_details: Number(row?.travel_details),
+      contribution: Number(row?.contribution),
+      dependent: Number(row?.dependent),
+      song: Number(row?.song),
+      song_lyrics: Number(row?.song_lyrics),
+      season_setlist: Number(row?.season_setlist),
+      campaign: Number(row?.campaign),
+      campaign_recipient: Number(row?.campaign_recipient),
+      announcement: Number(row?.announcement),
+      newsletter_subscription: Number(row?.newsletter_subscription),
     };
   });
 }

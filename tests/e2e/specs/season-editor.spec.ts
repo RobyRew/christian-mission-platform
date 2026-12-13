@@ -453,7 +453,10 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       statePath,
     );
     await expectNoScript(page);
-    await expect(statusLine(page)).toHaveText(en['season.done.state']);
+    // The box of the newsletter's notice is left ticked (docs/slices/P2-08.md, choice 6): the change asks for
+    // the notice too, and a second line says so.
+    await expect(statusLine(page).first()).toHaveText(en['season.done.state']);
+    await expect(statusLine(page).nth(1)).toHaveText(en['season.statePage.noticeSent']);
     await expect(
       page.getByText(
         en['season.statePage.current'].replace('{state}', en['season.state.announced']),

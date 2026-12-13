@@ -25,7 +25,11 @@ export type PortalTab = (typeof PORTAL_TABS)[number];
  * The short names of the tabs, where a tab's name is not its root page's. The slice that brings a tab's
  * pages brings its name.
  */
-export const PORTAL_TAB_LABELS: Readonly<Partial<Record<PortalTab, MessageKey>>> = {};
+export const PORTAL_TAB_LABELS: Readonly<Partial<Record<PortalTab, MessageKey>>> = {
+  // docs/slices/P2-03.md and P2-05.md: the tabs of the team's page and of the resources.
+  team: 'portal.tab.team',
+  resources: 'portal.tab.resources',
+};
 
 /**
  * The groups of the side bar, in their order: the season's own pages (the roots of the tabs but "More"),
@@ -66,7 +70,37 @@ export const PORTAL_MORE = '/more';
  */
 export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   '/home': { label: 'portal.page.home', group: 'season', icon: 'layers', tab: 'home' },
+  // docs/slices/P2-07.md: the person's calendar and their feed link.
+  '/calendar': {
+    label: 'events.portal.title',
+    parent: '/home',
+    group: 'season',
+    icon: 'calendar',
+    hint: 'portal.hint.calendar',
+  },
+  '/calendar/feed': { label: 'events.feed.title', parent: '/calendar' },
   '/more': { label: 'panel.page.more', parent: '/home', icon: 'more', tab: 'more' },
+  // docs/slices/P2-03.md: the person's own team, the root of the tab Team.
+  '/portal/team': {
+    label: 'teams.portal.title',
+    parent: '/home',
+    group: 'season',
+    icon: 'users',
+    tab: 'team',
+  },
+  // docs/slices/P2-05.md: the resources of the person's seasons, and one resource. The copies a device keeps
+  // (`/portal/resources/offline`, `/portal/resources/[resource]/offline`) are drawn without this frame.
+  '/portal/resources': {
+    label: 'portal.page.resources',
+    parent: '/home',
+    group: 'season',
+    icon: 'book',
+    tab: 'resources',
+  },
+  '/portal/resources/[resource]': {
+    label: 'portal.page.resource',
+    parent: '/portal/resources',
+  },
   '/applications': {
     label: 'applicationPage.own',
     parent: '/home',
@@ -74,6 +108,25 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
     icon: 'fileText',
     hint: 'portal.hint.applications',
   },
+  // docs/slices/P2-06.md: rules and checklists, what an applicant may use beside their application.
+  '/checklists': {
+    label: 'checklists.title',
+    parent: '/home',
+    group: 'applying',
+    icon: 'checklist',
+    hint: 'checklists.hint',
+  },
+  '/checklists/rules': { label: 'checklists.rules.title', parent: '/checklists' },
+  '/checklists/[season]': { label: 'checklists.season.title', parent: '/checklists' },
+  // docs/slices/P2-04.md: a person's own trips, and the travel form of one season.
+  '/travel': {
+    label: 'portal.page.travel',
+    parent: '/home',
+    group: 'applying',
+    icon: 'globe',
+    hint: 'portal.hint.travel',
+  },
+  '/travel/[season]': { label: 'trip.form.title', parent: '/travel' },
   '/account': {
     label: 'account.title',
     parent: '/home',

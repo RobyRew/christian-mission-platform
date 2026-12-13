@@ -1,0 +1,147 @@
+---
+/**
+ * The person's feed link (docs/slices/P2-07.md, choice 7; POR-05), in the portal, behind the session guard:
+ * whether a live link exists and when it was made, a post that makes a new one (revoking the one before) and
+ * a post that revokes it. A new link is drawn once, on the answer to its post, never sent through a redirect
+ * and never stored: only its digest is kept. Each post acts in the person's own context
+ * (components/events/actions.ts). A refusal is drawn again with its status; a form the page does not read
+ * keeps its status (400, 413, 415); any other failure is logged by its name and code and answered 500.
+ * No script.
+ */
+import { EventError } from '@platform/season/events/errors';
+
+import { applicantRequest, asOwn } from '../../applicant.ts';
+import { actOnFeed } from '../../components/events/actions.ts';
+import { loadFeedLink } from '../../components/events/load.ts';
+import { FEED_PATH, feedFilePath } from '../../components/events/paths.ts';
+import { type Refusal, refusalCode, refusalOf } from '../../components/events/refusal.ts';
+import { refusalText } from '../../components/events/words.ts';
+import Action from '../../components/panel/Action.astro';
+import Card from '../../components/panel/Card.astro';
+import Empty from '../../components/panel/Empty.astro';
+import Notice from '../../components/panel/Notice.astro';
+import { dayText } from '../../components/portal/words.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import Portal from '../../layouts/Portal.astro';
+import { readForm } from '../../staff.ts';
+import '../../components/events/events.css';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'calendar.feed' };
+
+let refusal: Refusal | undefined;
+/** The address of a link made by this post: drawn once, here. */
+let made: string | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    if (person === undefined) throw new EventError('no_person');
+    const result = await asOwn(Astro.locals.services().pool, person, (client) =>
+      actOnFeed(client, form),
+    );
+    if (result.done === 'issued') {
+      made = new URL(feedFilePath(result.token), Astro.locals.settings.origin).href;
+    } else {
+      Astro.locals.seeOther = withQuery(FEED_PATH, Astro.url, { done: 'revoked' });
+    }
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let link: { createdAt: Date } | null | undefined = null;
+if (Astro.locals.seeOther === undefined && person !== undefined && refusal?.kind !== 'failed') {
+  try {
+    link = await loadFeedLink(Astro.locals.services().pool, person);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    link = undefined;
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const self = withQuery(FEED_PATH, Astro.url);
+const done =
+  refusal === undefined && made === undefined ? Astro.url.searchParams.get('done') : null;
+/** A calendar subscribes to an `https:` address under the scheme `webcal:`. */
+const subscribe =
+  made === undefined ? undefined : made.startsWith('https:') ? `webcal:${made.slice(6)}` : made;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t('events.feed.title')} locale={locale}>
+    {link === undefined || refusal?.kind === 'failed' ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : person === undefined ? (
+      <Empty title={t('events.portal.noPerson')} icon="calendar" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('events.feed.intro')}</p>
+        {done === 'revoked' && (
+          <Notice tone="done">
+            <p>{t('events.feed.revoked')}</p>
+          </Notice>
+        )}
+        {refusal !== undefined && (
+          <Notice tone="refused" role="alert">
+            <p>{refusalText(t, refusalCode(refusal))}</p>
+          </Notice>
+        )}
+        {made !== undefined && subscribe !== undefined && (
+          <Card title={t('events.feed.madeTitle')} id="feed-made">
+            <Notice tone="done">
+              <p>{t('events.feed.made')}</p>
+            </Notice>
+            <label class="pk-frow-label" for="feed-link">
+              {t('events.feed.address')}
+            </label>
+            <input id="feed-link" class="ev-link" type="url" readonly value={made} />
+            <div class="ev-actions">
+              <Action kind="primary" icon="calendar" href={subscribe}>
+                {t('events.feed.subscribe')}
+              </Action>
+            </div>
+          </Card>
+        )}
+        <Card title={t('events.feed.linkTitle')} id="feed-link-state">
+          <p class="pk-section-text">
+            {link === null
+              ? t('events.feed.none')
+              : t('events.feed.live', {
+                  date: dayText(link.createdAt.toISOString().slice(0, 10), locale),
+                })}
+          </p>
+          <form method="post" action={self} class="ev-actions">
+            {link === null ? (
+              <Action
+                kind={made === undefined ? 'primary' : 'secondary'}
+                name="action"
+                value="feed.issue"
+                icon="plus"
+              >
+                {t('events.feed.issue')}
+              </Action>
+            ) : (
+              <>
+                <Action
+                  kind={made === undefined ? 'primary' : 'secondary'}
+                  name="action"
+                  value="feed.issue"
+                  icon="refresh"
+                >
+                  {t('events.feed.renew')}
+                </Action>
+                <Action kind="danger" name="action" value="feed.revoke" icon="xCircle">
+                  {t('events.feed.revoke')}
+                </Action>
+              </>
+            )}
+          </form>
+          {link !== null && <p class="pk-frow-hint">{t('events.feed.renewHint')}</p>}
+        </Card>
+      </>
+    )}
+  </Portal>
+)}

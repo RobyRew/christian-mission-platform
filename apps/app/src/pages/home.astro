@@ -2,7 +2,9 @@
 /**
  * The portal's home page, the season's dashboard (docs/slices/P2-02.md, decision 5; POR-01), behind the
  * session guard: for each of the person's applications to a season that is not archived, the status, the
- * next step, the days until the start and the season's coming dates; the way to the person's earlier
+ * next step, the days until the start, the season's coming dates and its announcements (docs/slices/P2-08.md;
+ * the announcements of a season the person is in without an application of theirs follow in sections of their
+ * own); the way to the person's earlier
  * applications; for a person whose roles open it, the way to the control panel. An account without a person,
  * or a person without an application, reads the way to the seasons.
  *
@@ -15,6 +17,7 @@ import { plural, translate } from '@platform/i18n';
 
 import { applicantRequest, asOwn } from '../applicant.ts';
 import { APPLY_PATH, seasonPath } from '../components/application/paths.ts';
+import Announcements from '../components/campaigns/Announcements.astro';
 import { STATUS } from '../components/application/words.ts';
 import Action from '../components/panel/Action.astro';
 import Badge from '../components/panel/Badge.astro';
@@ -41,7 +44,7 @@ export const prerender = false;
 const { person, locale, t } = await applicantRequest(Astro);
 
 let page: HomePage | undefined = {
-  dashboard: { seasons: [], earlier: 0 },
+  dashboard: { seasons: [], earlier: 0, announcements: [] },
   actor: undefined,
   panel: false,
 };
@@ -59,6 +62,16 @@ if (person !== undefined) {
   }
 }
 const seasons = page?.dashboard.seasons ?? [];
+const announcements = page?.dashboard.announcements ?? [];
+const drawn = new Set(seasons.map((season) => season.season));
+/** The seasons of announcements that no application of the person's draws a section for, in their order. */
+const others = [
+  ...new Map(
+    announcements
+      .filter((announcement) => !drawn.has(announcement.season))
+      .map((announcement) => [announcement.season, announcement]),
+  ).values(),
+];
 ---
 
 <Portal title={t('portal.page.home')} locale={locale} actor={page?.actor}>
@@ -138,9 +151,29 @@ const seasons = page?.dashboard.seasons ?? [];
                 )}
               </div>
             </div>
+            {announcements.some((announcement) => announcement.season === season.season) && (
+              <Announcements
+                announcements={announcements.filter(
+                  (announcement) => announcement.season === season.season,
+                )}
+                locale={locale}
+                id={`${id}-announcements`}
+              />
+            )}
           </Section>
         );
       })}
+      {others.map((first) => (
+        <Section title={seasonText(first.seasonName, locale)} id={`season-${first.seasonSlug}`}>
+          <Announcements
+            announcements={announcements.filter(
+              (announcement) => announcement.season === first.season,
+            )}
+            locale={locale}
+            id={`season-${first.seasonSlug}-announcements`}
+          />
+        </Section>
+      ))}
       {(seasons.length > 0 && page.dashboard.earlier > 0) || page.panel ? (
         <List>
           {seasons.length > 0 && page.dashboard.earlier > 0 && (

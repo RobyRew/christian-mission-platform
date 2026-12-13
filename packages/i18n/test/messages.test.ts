@@ -211,6 +211,13 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'inbox.message.spamBy': 'The text holds only its holes, a name and a time.',
     'applicationPage.dates.event': 'The text holds only its holes, a season and one of its dates.',
     'inbox.message.text': 'The Romanian word for a text is "Text", as in English.',
+    'trip.tshirts.total': 'The Romanian word for a sum of counts is "Total", as in English.',
+    'campaign.field.body': 'The Romanian word for a text is "Text", as in English.',
+    'announcement.field.body': 'The Romanian word for a text is "Text", as in English.',
+    'email.season.announcement.heading': "The heading is the announcement's own title, a hole.",
+    'newsletter.notice.announced.heading': "The heading is the season's name, a variable.",
+    'events.feed.address': 'Romanian names a link "Link", as content.field.link does.',
+    'events.time': 'The text holds only its holes, an hour and its zone.',
   },
   es: {
     'season.itemPart.variable': 'The Spanish word for a variable is "Variable", as in English.',
@@ -232,6 +239,11 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'footer.instagram':
       "The footer's link is named by the network's own name (P1-15, decision 16).",
     'footer.facebook': "The footer's link is named by the network's own name (P1-15, decision 16).",
+    'trip.tshirts.total': 'The Spanish word for a sum of counts is "Total", as in English.',
+    'campaign.audience.roles': 'The Spanish word for roles is "Roles", as in English.',
+    'email.season.announcement.heading': "The heading is the announcement's own title, a hole.",
+    'newsletter.notice.announced.heading': "The heading is the season's name, a variable.",
+    'events.time': 'The text holds only its holes, an hour and its zone.',
   },
 };
 

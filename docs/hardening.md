@@ -32,6 +32,11 @@ types, and every unit, integration and browser test that exists.
 | P2-01 — people directory, churches, import of earlier years                  | Tests of the rules below, a review of who the directory opens to, the import tried on an invented workbook of every shape the real one has, browser specs, readings.                                                                      |
 | P2-02 — the portal's shell, the dashboard, a person's data requests, install | Tests of the rules below, browser specs at three widths and offline, readings.                                                                                                                                                            |
 | P2-03 — locations, teams, functions, the assignment board, publishing        | Tests of the rules below, a review of the team-scoped roles, browser specs, readings.                                                                                                                                                     |
+| P2-04 — travel, contributions, the T-shirt order                             | Tests of the rules below, a review of who reads travel and contributions (Treasurer and Regional Coordinator were not driven), browser specs, readings.                                                                                   |
+| P2-05 — resources by level, songs, set lists, offline reading                | Tests of the rules below, a review of the level rule in its two SQL functions and of what the offline cache keeps, browser specs online and offline, readings.                                                                            |
+| P2-06 — checklists and the acknowledgement of the rules                      | Tests of the rules below, browser specs, readings.                                                                                                                                                                                        |
+| P2-07 — events, the calendar views, the calendar files and feeds             | Tests of the rules below, a review of the one visibility rule and of the feed token, a limit on `/feeds/[token].ics`, browser specs, readings.                                                                                            |
+| P2-08 — campaigns, starter templates, announcements, the newsletter notice   | Tests of the rules below, a review of the audiences and of the unsubscribe link, a limit on `/unsubscribe`, the browser run of `season-editor.spec.ts` as changed, browser specs, readings.                                               |
 
 ## The rules their builders named
 
@@ -198,3 +203,161 @@ tests are written later by someone who has not read the code.
 - Route guards: teams.read GET / teams.manage POST for the season, board teams.manage, locations teams.manage anywhere, /portal/team session - apps/app/src/routes.ts
 - Actor reads a team-scoped assignment with its season (team_season) - packages/db/src/actor.ts
 - Activation names a waiting team role by the team's name - apps/app/src/activation.ts
+
+### P2-04 — travel, contributions, the T-shirt order
+
+- Only the person writes their travel, in a context of their own; staff contexts cannot insert or update travel_details (0035 policies travel_details_own_*)
+- travel_details takes only an accepted application and refuses changes once the season is in_mission/thanks/archived (0035 travel_details_guard)
+- season_id/person_id of travel_details and contribution are copied from the application and cannot be supplied or changed (0035 guards)
+- Staff read travel_details only where application_opens(…, 'applications.read') (0035 travel_details_staff)
+- Nobody sets their own contribution: contribution_self (0035 contribution_guard)
+- A contribution is only for an accepted application, never in an archived season; set_by/set_at come from the context (0035 contribution_guard)
+- contribution is written only under contributions.set within reach; read under read_contribution or contributions.set or by its own person (0035 contribution_* policies)
+- contribution_list gives names, region, cost and state only for accepted applications in reach under read_contribution/contributions.set, and nothing outside it (0035)
+- tshirt_order gives counts only under teams.read for the season; sizes outside the form's lists count as not given (0035)
+- readTravel: days required and real, departure not before arrival, HH:MM hours, lists for transport/meeting, normaliseText (no control chars, no markup) and length limits (packages/apply/src/trip/travel.ts)
+- saveTravel: the stay must touch the season's days, insert vs version-checked update, stale, closed and not_found refusals (packages/apply/src/trip/travel.ts)
+- travelRowsOf orders by day and hour with a missing hour last in its day; chosenSeason prefers the asked season, then the featured non-archived one, then the first (travel.ts)
+- readAmount: both blank means null; currency must be known to Intl; the fraction may not be longer than the currency's minor digits; there is a maximum amount (packages/apply/src/trip/contributions.ts)
+- expectedOf: the set amount wins over the season cost; voluntary gives null (contributions.ts)
+- figuresOf counts per state and totals by currency and state; filterContributions with region 'none' (contributions.ts)
+- setContribution: stale vs not_found when nothing is written (contributions.ts)
+- orderOf/orderSheet: every adult size is listed, a no-size line appears only when it has answers, and numbers are number cells (packages/apply/src/trip/tshirts.ts)
+- tripRefusalOf maps the 0035 constraint names to their codes (packages/apply/src/trip/errors.ts)
+- Routes: /admin/travel anywhere applications.read; /admin/contributions GET read_contribution, POST contributions.set; tshirts and file under teams.read for the season; /travel and /travel/[season] session (apps/app/src/routes.ts)
+- The T-shirt file: a format other than xlsx or csv answers 400, and a season that is not there answers 404 (apps/app/src/pages/admin/seasons/[season]/tshirts/file.ts)
+- The seed writes 2 dependents, 7 travel details and 6 contributions through the 0035 guards (packages/db/src/seed/travel.ts)
+
+Not built in this part, as its builder listed it:
+
+- The application's detail page (APL-16 'contribution, team') does not show the contribution or the travel yet: that page is P1-13's file and I did not edit it
+- Team Leaders do not see their members' travel: application_in_reach has no team scope, and applications.read for a Team Leader holds only under assignments_published
+- Per-season extra travel questions of the form engine (P-06, kind 'travel') are not built: the travel form has fixed typed fields (choice 1)
+- The dashboard (/home, P2-02's file) has no link to /travel; the person reaches it from the side bar and More
+- FIN-15 (contributions as income in the season summary) is for the finance slice; the contribution rows hold what it needs
+- No Treasurer or Regional Coordinator in the seed, so the reach of those roles was not driven in the browser
+- The app's integration tests need a built dist, so they cannot run in the repository; run in a temp copy with a build, 702 of 703 passed. The one failure is season-editor 28, which gets an extra '&notice=sent' from another builder's work and does not touch my files
+
+### P2-05 — resources by level, songs, offline reading
+
+- A resource below the public level never appears in resource_public, resource_season_public or resource_item_public — 0036_portal_resources.sql
+- asset_in_public_use counts a PDF only for a published resource at the public level — 0036_portal_resources.sql
+- resource_readable: published, season out of draft, tagged with that season or untagged, leaders level only in a context made for teams.read, other levels only in one made for portal.read; a context for any other permission opens nothing — 0036_portal_resources.sql
+- portal_reach: a team-scoped teams.read context (Team Leader) reaches the team's season — 0036_portal_resources.sql
+- song_guard refuses a song row for a resource not of kind song and audio that is not kind audio; resource_song_kind refuses changing the kind of a resource that has song rows — 0036_portal_resources.sql
+- A published song without items stays visible with lyrics; removing its last lyrics is refused (resource_visible plus song_lyrics_visible) — 0036_portal_resources.sql, packages/resources/src/song.ts removeLyrics
+- media_asset_audio_private: audio can never be public — 0036_portal_resources.sql
+- setAccess: going to public publishes PDFs before the mark and undoes them on failure; leaving public withdraws them after the mark; stale on version change — packages/resources/src/publish.ts
+- publishResource and setItem make no PDF public below the public level — packages/resources/src/publish.ts
+- deleteResource deletes a song's audio — packages/resources/src/publish.ts
+- lyricsInput: lyrics required, chords optional, normaliseText, LYRICS_MAX code points; videoInput accepts only an https:// address of another site — packages/resources/src/input.ts
+- Set list: add appends without duplicates and stops at SETLIST_MAX, move swaps neighbours, remove closes the gap, a non-song is refused — packages/resources/src/setlist.ts
+- joinResources, joinSetlists and joinSeasons order and deduplicate the readings of two contexts — packages/resources/src/portal.ts
+- readingContexts gives no context for a permission held nowhere — apps/app/src/components/portal-resources/load.ts
+- rangeOf and sliceOf: suffix, open-ended and past-the-end ranges (416); sliceOf yields exactly the asked bytes — apps/app/src/components/portal-resources/serve.ts
+- sniff detects ID3 and MPEG-frame MP3 and M4A brands, and a JPEG is not taken for MPEG — packages/media/src/kinds.ts
+- Service worker: fetches only addresses matching the KEPT pattern; clears its cache on a sign-out POST and on a 401, 403, 404 or redirect from the list; serves kept audio by range — apps/app/src/portal/worker.ts
+- Audio upload: cap, 415, limit, kind audio only, non-song refused, stored asset deleted when setAudio fails — apps/app/src/pages/admin/resources/[resource]/audio.ts
+- The offline copies and the offline list show no handle or name — apps/app/src/pages/portal/resources/offline.astro, [resource]/offline.astro
+- Browser specs: the portal's resources for missionary, leader and applicant; the admin song page; the set lists; offline reading after setOffline
+
+Not built in this part, as its builder listed it:
+
+- The set list is not copied by a season clone (SEA-06): no clone exists yet
+- Rules, checklists, calendar, team roster and chat history offline (other parts of OFF-02): roster and chat hold personal data and belong to other slices
+- Public songs still show only their files and links on the public site; lyrics and audio are portal only (choice 4)
+- apps/app/test/resource-editor.integration.test.ts not run: it needs apps/app/dist built in the repository, which the job forbids
+- apps/web donate and redirects integration tests not run: they need apps/web built (not my files)
+
+### P2-06 — checklists and the acknowledgement of the rules
+
+- A tick needs a context made for checklists.use that reaches the season, and only the context's own person: policies checklist_state_own_* — packages/db/migrations/0037_checklists.sql
+- A tick names a note/bring item of the current rules revision (checklist_state_item), and an archived season's ticks never change (checklist_state_archived), whenever a context is set — 0037_checklists.sql checklist_state_guard
+- A checklist_state row is never updated, only inserted or deleted — 0037 checklist_state_guard
+- An acknowledgement names only rules_revision(), happens once per person and revision (rules_ack_once), and is never updated or deleted except by retention — 0037 rules_ack_guard
+- rules_ack.text_ref equals 'page:rules@'||revision_id — 0037 rules_ack
+- Staff read the ticks and acknowledgements only of people whose sent application in that season is in reach under applications.read; drafts never — 0037 checklist_state_staff_read, rules_ack_staff_read, checklist_person_open
+- rules_revision() is the published rules revision with the highest number, the same one page_public shows — 0037
+- Only note/bring cards are checklists; do/dont are conduct; an item or card that does not resolve is neither drawn nor counted — packages/season/src/checklists/rules.ts cardsOf/checklistKeys
+- setItem refuses invalid key or done, not_found, archived, no_rules and not_on_list, and a repeated press changes nothing and records nothing — packages/season/src/checklists/own.ts setItem
+- acknowledgeRules: stale when the posted revision is not the current one; a second press returns the first acknowledgement with no new audit row — own.ts acknowledgeRules
+- The season list holds non-draft seasons in reach of checklists.use, archived last, with counts against current keys only — own.ts listOwnChecklists
+- readSeasonProgress counts only ticks of current keys; acknowledgedAt is for the current revision; earlier is true for other revisions — packages/season/src/checklists/staff.ts
+- Database refusals map to named codes (23514 constraint names, 23503/42501 to not_found, 22xxx to invalid) — packages/season/src/checklists/errors.ts checklistRefusalOf
+- Route guards: /checklists and /checklists/rules under checklists.use anywhere; /checklists/[season] for the season; the staff tab under applications.read for the season — apps/app/src/routes.ts
+- CheckList.astro posts done=1 or 0 as the opposite of the drawn state, uses aria-pressed, and is read-only with a hidden state word in an archived season — apps/app/src/components/checklists/CheckList.astro
+- Each card says its tone in words to screen readers before its title — RuleList.astro and CheckList.astro
+- Browser specs for the four pages at 390 and 1440 for Elena, Ana, Sam and Kit, and a second reading of the checklists.* words
+
+Not built in this part, as its builder listed it:
+
+- The rules page in the portal draws only the rich_text and rule_cards blocks of the Rules page; heroes, pictures and calls to action stay on the public page
+- The application's conduct consent at sending is not counted as an acknowledgement (choice 4); the person acknowledges again in the portal
+- Regional Coordinators cannot open the staff tab, because its guard asks applications.read for the season and a region role reaches no season (P-110). They still see their people in the applications list
+- There is no link from the dashboard (/home) to the checklists; the portal manifest entry puts it in the side bar and in 'More'
+- SEA-06 clone has nothing to copy for checklists, since the lists live on the Rules page; the P2-10 clone slice should note this
+
+### P2-07 — events, calendar views, feeds
+
+- Only a context made for events.manage reads or writes event. Org-wide reaches all events, a season scope its season's events, a region scope only public and regional events of its regions (event_in_reach, packages/db/migrations/0038_events.sql)
+- event_visible_to: public is visible to all unless its season is a draft. Other audiences need portal.read reaching the event's season; region means person.region_id or a region-scoped assignment; team means a published membership; role means a live assignment of that role in the season (0038_events.sql)
+- An inactive (waiting) staff role grants no role-audience event in the portal or the feed (event_role_holder / event_assignment_live, 0038_events.sql)
+- own_events returns nothing without a person context, or with a purpose set (0038_events.sql)
+- calendar_feed_events and calendar_feed_locale return nothing for a revoked or unknown hash, and events from 90 days back otherwise (0038_events.sql)
+- calendar_feed_token: one live token per person; revoked once; no other column changes; no delete or truncate; the person acts only in their own context (0038_events.sql)
+- event_audience check: season events need a season, region events a region, team events exactly a team in the team's own season, role events exactly a role (0038_events.sql)
+- event_public lists only public events of no season or of a season in announced..thanks (0038_events.sql)
+- readEvent rules: a translation without English is refused; a region/team/role is kept only for its audience; a team event takes the team's season; endsOn earlier than startsOn is refused; a timed event needs startTime; a timed event with no end hour ends at its start hour (packages/season/src/events/input.ts)
+- Instants are made in SQL from day + time in the zone; all-day runs midnight to the midnight after its last day (STARTS/ENDS in packages/season/src/events/events.ts)
+- saveEvent, setCancelled and removeEvent refuse with stale when the version read differs, and with not_found out of reach (packages/season/src/events/events.ts)
+- issueFeedLink revokes the previous live link before inserting; revokeFeedLink without a live link is not_found (packages/season/src/events/feed.ts)
+- feedTokenHash accepts only 43 canonical base64url letters that decode to 32 bytes (packages/season/src/events/feed.ts)
+- eventDays: an all-day event does not fall on its exclusive end day; at most 62 days (packages/season/src/events/calendar.ts)
+- monthGrid: weeks start on Monday, every week has 7 days, the days of the months around fill the first and last week (packages/season/src/events/calendar.ts)
+- A cancelled event is written STATUS:CANCELLED; the UID is stable per event and host (apps/app/src/components/events/ics.ts)
+- /feeds/[token].ics answers 404 with no body for a token that is malformed, unknown or revoked, and sends Cache-Control no-store (apps/app/src/pages/feeds/[token].ics.ts)
+- A new feed link appears only in the body of the POST answer, never in a redirect (apps/app/src/pages/calendar/feed.astro)
+- calendarViewOf: ?month=YYYY-MM or ?view=month gives the month view, anything else the list; the public page counts events as content (apps/web/src/calendar.ts)
+- The public page offers Subscribe/Download only while it lists at least one public event (apps/web/src/pages/calendar.astro)
+
+Not built in this part, as its builder listed it:
+
+- Upcoming events on the portal dashboard /home (POR-01): P2-02 decision 5 waits for this slice; not drawn yet
+- Event reminders (worker 'reminders' job), an Event in the public page's structured data (PUB-14), recurrence
+- No rate limit on /feeds/[token].ics: LIMITED lives in apps/app/src/middleware.ts, a file this job does not name. The token is 256-bit
+
+### P2-08 — campaigns, announcements, the newsletter notice
+
+- A campaign is read and written only in a context made for campaigns.send that reaches it: the organisation, a season (only when its audience names no other season), or a region — campaign_in_reach / policy campaign_send, packages/db/migrations/0039_campaigns.sql
+- Words, season, region and audience change only while the campaign is a draft; states go draft→scheduled→(draft|sending)→sent; only a draft is removed — campaign_guard, 0039_campaigns.sql
+- app_rw never writes a campaign as sending or sent, and never reads or writes a newsletter-kind campaign other than reading it with org-level campaigns.send/newsletter.manage — policies campaign_send, campaign_newsletter_read, 0039
+- campaign_audience: AND across filter kinds, OR within one, hand-picked people added; everyone limited to the campaign's region and seasons; drafts excluded; address only if verified; opt-out read from notification_pref 'campaigns' — 0039
+- Recipients are fixed at schedule time and removed when the campaign goes back to a draft; inserting them is refused unless the campaign is still a draft — scheduleCampaign / unscheduleCampaign in packages/email/src/campaigns/campaigns.ts, policies campaign_recipient_fix and campaign_recipient_unfix
+- scheduleCampaign refuses: incomplete (no subject or body in the fallback language), unknown_variable, no_audience (nobody with an address who takes campaigns), not_draft, stale, an invalid moment (past or more than a year ahead, read in the season's zone) — campaigns.ts
+- A test goes only to the sender's own verified address, at most 20 per campaign, transactional with no unsubscribe link — testCampaign, campaigns.ts
+- resolveCampaign: the reader's language, else the fallback; with lenient false a variable with no value gives null (the reader is skipped); a subject is one line cut to 200 code points — packages/email/src/campaigns/texts.ts
+- unknownVariables accepts {name}, the six {link.*} and the season variables for the region keys, and nothing else — texts.ts
+- deliverCampaigns starts only due scheduled campaigns, queues at most 100 per run at bulk priority with a list_unsubscribe address, skips 'unresolved', 'left' (subscriber left after the freeze) and 'refused' (the outbox refused), and marks a campaign sent once nobody is waiting — packages/email/src/campaigns/delivery.ts
+- A newsletter notice fixes the live, confirmed subscribers as its recipients when it starts — startDue, delivery.ts
+- newsletter_notice_request needs a seasons.manage context that reaches the season, the season in the notice's state, and makes at most one notice per season and state — 0039
+- The state page asks for the notice only for announced or registration_open and only when the box is ticked; a failed request leaves the state change made and shows notice=failed — apps/app/src/pages/admin/seasons/[season]/state.astro
+- An unsubscribe token is 43 base64url characters and stored only as its SHA-256; view and use work only under mail-unsubscribe; using it switches the person's 'campaigns' off or ends the subscription; a used token answers done again; an unknown one answers unknown — packages/email/src/campaigns/unsubscribe.ts and mail_unsubscribe_use in 0039
+- GET /unsubscribe changes nothing; POST works without Origin (webhook guard) — apps/app/src/pages/unsubscribe.astro, apps/app/src/routes.ts
+- Announcements are written only by announcements.write for the season, never in an archived season, author = the context's person; read only in a person's own context by season members (accepted, a published team member, or a live non-applicant role in the season or one of its teams) — policies announcement_write and announcement_member, season_member, 0039
+- An announcement body is 1–8 paragraphs of at most 1000 characters in every language, English required (the DB check and readAnnouncement must agree) — announcement_body in 0039, packages/email/src/campaigns/announcements.ts
+- The announcement email goes only to season members with a verified address, through season.announcement at digest priority — writeAnnouncement / announcement_recipients
+- A newsletter consent given makes a confirmed subscription of the verified address, at most one live per address; a consent withdrawn ends the person's application subscriptions — newsletter_from_consent, 0039
+- A subscription that left never changes again; staff remove one only with newsletter.manage held for the organisation — newsletter_subscription_guard and policies, 0039
+- Detail reads are recorded: subscribers, a campaign's audience and its pickable people — recordAccess in newsletter.ts and campaigns.ts
+- The dashboard shows only the announcements of seasons the person is in, grouped under their season — readDashboard in packages/apply/src/portal/dashboard.ts, apps/app/src/pages/home.astro
+- Romanian and Spanish starter texts have the same holes as English and none equal to English — packages/i18n/src/messages/*.ts
+
+Not built in this part, as its builder listed it:
+
+- The public newsletter box and its confirmation (P1-S3) are not built; newsletter_subscription takes source 'box' rows when P1-S3 adds its request and confirmation columns
+- No page lets a person switch campaigns back on after an unsubscribe (/settings/notifications only lists the two staff notices)
+- The announcements feed inside the chat interface (C8) is not built here; announcement is its source table
+- Public events (P2-07) do not yet offer 'notify subscribers'; newsletter_notice_request takes only the two season notices
+- The new unsubscribe route has no rate limit (its key is a 256-bit token); P1-S3 planned limits for its link pages
+- tests/e2e/specs/season-editor.spec.ts was updated for the second status line but the browser suite was not run
+- 03-data-and-permissions.md §2 not updated with mail_unsubscribe and the campaign kind 'newsletter'

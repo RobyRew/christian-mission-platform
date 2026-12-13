@@ -1,0 +1,121 @@
+---
+/**
+ * The portal's calendar (docs/slices/P2-07.md, choices 2, 3, 6 and 9; POR-05), behind the session guard: the
+ * events the person may see, as a list of the days to come (`?view=list`, the default) or as a month's grid
+ * with the month's events listed under it (`?view=month&month=YYYY-MM`), and the way to the person's feed
+ * link. Read in the person's own context through `own_events`, which asks the one rule of who sees an event.
+ * Every hour is written in the event's own zone with the zone named. An account without a person reads that
+ * its calendar appears with its first application. A failure is logged by its name and code and answered 500.
+ * No script.
+ */
+import {
+  monthOfDay,
+  monthSpan,
+  monthText,
+  readMonth,
+  shiftMonth,
+} from '@platform/season/events/calendar';
+import type { OwnEvent } from '@platform/season/events/portal';
+import { byDay, gridOf, viewEvent } from '@platform/season/events/view';
+
+import { applicantRequest } from '../../applicant.ts';
+import DayList from '../../components/events/DayList.astro';
+import { loadOwnCalendar } from '../../components/events/load.ts';
+import MonthGrid from '../../components/events/MonthGrid.astro';
+import { CALENDAR_PATH, FEED_PATH } from '../../components/events/paths.ts';
+import Action from '../../components/panel/Action.astro';
+import Empty from '../../components/panel/Empty.astro';
+import Section from '../../components/panel/Section.astro';
+import Tabs from '../../components/panel/Tabs.astro';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure } from '../../components/staff/refusal.ts';
+import Portal from '../../layouts/Portal.astro';
+import '../../components/events/events.css';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const now = new Date();
+// The days of the grid are counted in UTC: the portal knows no zone of the person's own.
+const ZONE = 'UTC';
+const month = readMonth(Astro.url.searchParams.get('month'));
+const view =
+  Astro.url.searchParams.get('view') === 'month' || month !== undefined ? 'month' : 'list';
+const shown = month ?? monthOfDay(now.toISOString().slice(0, 10));
+/** The days to come a list reads: a year from now. */
+const AHEAD_MS = 366 * 86_400_000;
+const span =
+  view === 'month' ? monthSpan(shown) : { from: now, to: new Date(now.getTime() + AHEAD_MS) };
+
+let events: OwnEvent[] | undefined = [];
+if (person !== undefined) {
+  try {
+    events = await loadOwnCalendar(Astro.locals.services().pool, person, span);
+  } catch (error) {
+    failure(error, 'calendar failed', { requestId: Astro.locals.requestId, page: 'calendar' });
+    events = undefined;
+    Astro.response.status = 500;
+  }
+}
+
+const viewed = (events ?? []).map((event) => viewEvent(event, locale, t));
+const prefix = `${monthText(shown)}-`;
+const ofMonth = viewed.filter((event) => event.days.some((day) => day.startsWith(prefix)));
+const groups = byDay(view === 'month' ? ofMonth : viewed, locale);
+const monthPath = (target: typeof shown): string =>
+  withQuery(CALENDAR_PATH, Astro.url, { view: 'month', month: monthText(target) });
+const tabs = [
+  {
+    href: withQuery(CALENDAR_PATH, Astro.url),
+    label: t('events.view.list'),
+    current: view === 'list',
+  },
+  {
+    href: withQuery(CALENDAR_PATH, Astro.url, { view: 'month' }),
+    label: t('events.view.month'),
+    current: view === 'month',
+  },
+];
+---
+
+<Portal title={t('events.portal.title')} locale={locale}>
+  {person !== undefined && events !== undefined && (
+    <Fragment slot="actions">
+      <Action kind="quiet" icon="link" href={withQuery(FEED_PATH, Astro.url)}>
+        {t('events.feed.open')}
+      </Action>
+    </Fragment>
+  )}
+  {events === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : person === undefined ? (
+    <Empty title={t('events.portal.noPerson')} icon="calendar" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('events.portal.intro')}</p>
+      <Tabs label={t('events.view.label')} tabs={tabs} />
+      {view === 'month' ? (
+        <>
+          <MonthGrid
+            month={shown}
+            weeks={gridOf(shown, viewed, now, ZONE)}
+            locale={locale}
+            previous={monthPath(shiftMonth(shown, -1))}
+            next={monthPath(shiftMonth(shown, 1))}
+          />
+          <Section title={t('events.month.list')} id="month-events">
+            {groups.length === 0 ? (
+              <Empty title={t('events.month.none')} icon="calendar" />
+            ) : (
+              <DayList groups={groups} locale={locale} level={3} />
+            )}
+          </Section>
+        </>
+      ) : groups.length === 0 ? (
+        <Empty title={t('events.portal.none')} text={t('events.portal.noneText')} icon="calendar" />
+      ) : (
+        <DayList groups={groups} locale={locale} />
+      )}
+    </>
+  )}
+</Portal>

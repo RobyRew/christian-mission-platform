@@ -7,6 +7,7 @@ import type { Queryable } from '@platform/db/context';
 import { RESOURCE_KINDS, type ResourceKind } from '@platform/resources/input';
 import {
   getResource,
+  hasLyrics,
   listResources,
   type Resource,
   taggableSeasons,
@@ -45,11 +46,17 @@ export async function loadList(client: Queryable, asked: ListFilter): Promise<Li
 export interface ResourcePage {
   resource: Resource;
   seasons: TaggableSeason[];
+  /** Whether a song has lyrics, with which it is published without a file or link (docs/slices/P2-05.md). */
+  lyrics: boolean;
 }
 
 /** The resource `id` with the seasons it may be tagged with, or `null` when there is none. */
 export async function loadResource(client: Queryable, id: string): Promise<ResourcePage | null> {
   const resource = await getResource(client, id);
   if (resource === null) return null;
-  return { resource, seasons: await taggableSeasons(client) };
+  return {
+    resource,
+    seasons: await taggableSeasons(client),
+    lyrics: await hasLyrics(client, resource.id),
+  };
 }

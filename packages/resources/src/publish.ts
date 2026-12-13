@@ -32,10 +32,18 @@ import { publishAsset, withdrawAsset } from '@platform/media/publish';
 import type { MediaStores } from '@platform/media/store';
 
 import { NotWithdrawnError, ResourceError } from './errors.ts';
-import { fieldsOf, isResourceLocale, linkInput, type ResourceLocale } from './input.ts';
+import {
+  type AccessInput,
+  accessInput,
+  fieldsOf,
+  isResourceLocale,
+  linkInput,
+  type ResourceLocale,
+} from './input.ts';
 import {
   checkVisibleNow,
   getResource,
+  hasLyrics,
   idOf,
   isVersion,
   lockedResource,
@@ -61,7 +69,7 @@ export interface ChangeResult {
   deleted: string[];
 }
 
-interface Base {
+export interface Base {
   client: MediaClient;
   stores: MediaStores;
   context: Context;
@@ -73,7 +81,7 @@ interface Base {
 
 let defaultLog: Logger | undefined;
 
-function logOf(log: Logger | undefined): Logger {
+export function logOf(log: Logger | undefined): Logger {
   if (log !== undefined) return log;
   defaultLog ??= createLogger({ service: 'app' });
   return defaultLog;
@@ -101,7 +109,7 @@ async function asResourceError<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /** The id in normal form, or `not_found` before any query; then a connection in a transaction refused. */
-async function begin(client: MediaClient, id: unknown, expected: unknown): Promise<string> {
+export async function begin(client: MediaClient, id: unknown, expected: unknown): Promise<string> {
   const resourceId = idOf(id);
   if (resourceId === null) throw new ResourceError('not_found');
   await asResourceError(() => refuseInTransaction(client, ''));
@@ -115,13 +123,21 @@ async function readResource(
   context: Context,
   id: string,
   expected: number,
-): Promise<Resource> {
+): Promise<{ resource: Resource; lyrics: boolean }> {
   return withContext(client, context, async (inner) => {
     const resource = await getResource(inner, id);
     if (resource === null) throw new ResourceError('not_found');
     if (resource.version !== expected) throw new ResourceError('stale');
-    return resource;
+    return { resource, lyrics: await hasLyrics(inner, id) };
   });
+}
+
+/**
+ * Whether the files of a resource in this state are on the public site: published at the level `public`
+ * (docs/slices/P2-05.md, choice 3). A resource for missionaries or leaders keeps its PDFs private.
+ */
+function shownOf(resource: { publishedAt: Date | null; access: string }): boolean {
+  return resource.publishedAt !== null && resource.access === 'public';
 }
 
 /**
@@ -190,7 +206,7 @@ async function undoAndThrow(
  * one another row still names with `in_use`, which keeps it; any other failure is logged by name and code
  * and not thrown, since the change it follows stands.
  */
-async function deleteUnnamed(
+export async function deleteUnnamed(
   client: MediaClient,
   stores: MediaStores,
   ids: readonly string[],
@@ -256,17 +272,20 @@ export async function publishResource(options: Base): Promise<ChangeResult> {
   const { client, stores, context, expected } = options;
   const id = await begin(client, options.id, expected);
 
-  const read = await readResource(client, context, id, expected);
+  const { resource: read, lyrics } = await readResource(client, context, id, expected);
   if (read.publishedAt !== null) return unchanged(read);
   if (read.seasons.length > 0 && read.seasons.every((season) => season.state === 'draft')) {
     throw new ResourceError('not_visible', ['seasons']);
   }
-  if (read.items.length === 0) throw new ResourceError('invalid', ['items']);
+  // A song is visible with its lyrics alone (docs/slices/P2-05.md, choice 4).
+  if (read.items.length === 0 && !lyrics) throw new ResourceError('invalid', ['items']);
   if (read.title.en.trim() === '') throw new ResourceError('invalid', ['title']);
   if (read.items.some((item) => item.file !== null && item.file.state !== 'ready')) {
     throw new ResourceError('not_ready', ['file']);
   }
-  const files = read.items.flatMap((item) => (item.file === null ? [] : [item.file]));
+  // Below the public level nothing is made public: its PDFs stay in the private store (choice 3).
+  const shows = read.access === 'public';
+  const files = shows ? read.items.flatMap((item) => (item.file === null ? [] : [item.file])) : [];
 
   const published: string[] = [];
   let resource: Resource;
@@ -281,12 +300,14 @@ export async function publishResource(options: Base): Promise<ChangeResult> {
         await lockPublicUseShared(inner);
         const row = await lockedResource(inner, id, expected);
         if (row.published) throw new ResourceError('stale');
-        const assets = rowsOf<{ asset_id: string }>(
-          await inner.query(
-            `select asset_id from resource_item where resource_id = $1 and asset_id is not null`,
-            [id],
-          ),
-        ).map((item) => item.asset_id);
+        const assets = shows
+          ? rowsOf<{ asset_id: string }>(
+              await inner.query(
+                `select asset_id from resource_item where resource_id = $1 and asset_id is not null`,
+                [id],
+              ),
+            ).map((item) => item.asset_id)
+          : [];
         await refuseUnshown(inner, assets);
         const marked = await inner.query(
           `update resource set published_at = now(), version = version + 1, updated_at = now()
@@ -404,7 +425,8 @@ export async function setItem(
     if (file.state !== 'ready') throw new ResourceError('not_ready', ['file']);
     return { resource, file };
   });
-  const shown = read.resource.publishedAt !== null;
+  const wasPublished = read.resource.publishedAt !== null;
+  const shown = shownOf(read.resource);
 
   const published: string[] = [];
   let marked: { resource: Resource; replaced: string | null };
@@ -419,7 +441,7 @@ export async function setItem(
         if (shown && asset !== null) await lockPublicUseShared(inner);
         const row = await lockedResource(inner, id, expected);
         // Published or withdrawn in between raises the version, so the comparison above has refused it.
-        if (row.published !== shown) throw new ResourceError('stale');
+        if (row.published !== wasPublished) throw new ResourceError('stale');
         if (shown && asset !== null) await refuseUnshown(inner, [asset]);
         const [before] = rowsOf<{ asset_id: string | null; url: string | null }>(
           await inner.query(
@@ -522,7 +544,9 @@ export async function removeItem(
       );
       const item = items.find((candidate) => candidate.locale === locale);
       if (item === undefined) throw new ResourceError('not_found');
-      if (row.published && items.length === 1) throw new ResourceError('invalid', ['items']);
+      if (row.published && items.length === 1 && !(await hasLyrics(inner, id))) {
+        throw new ResourceError('invalid', ['items']);
+      }
       await inner.query(`delete from resource_item where resource_id = $1 and locale = $2`, [
         id,
         locale,
@@ -535,7 +559,11 @@ export async function removeItem(
         entityId: id,
         fields: ['locale', item.asset_id === null ? 'url' : 'asset_id'],
       });
-      return { resource: await reread(inner, id), removed: item.asset_id, shown: row.published };
+      return {
+        resource: await reread(inner, id),
+        removed: item.asset_id,
+        shown: row.published && row.access_level === 'public',
+      };
     }),
   );
 
@@ -563,11 +591,13 @@ export async function deleteResource(options: Base): Promise<{ deleted: string[]
     withContext(client, context, async (inner) => {
       const row = await lockedResource(inner, id, expected);
       if (row.published) throw new ResourceError('published');
+      // Its PDFs, and a song's audio (docs/slices/P2-05.md), which the cascade lets go of.
       const named = rowsOf<{ asset_id: string }>(
         await inner.query(
-          `select asset_id from resource_item
-            where resource_id = $1 and asset_id is not null
-            order by asset_id`,
+          `select asset_id from resource_item where resource_id = $1 and asset_id is not null
+           union
+           select audio_asset_id from song where resource_id = $1 and audio_asset_id is not null
+           order by 1`,
           [id],
         ),
       ).map((item) => item.asset_id);
@@ -582,4 +612,94 @@ export async function deleteResource(options: Base): Promise<{ deleted: string[]
   );
 
   return { deleted: await deleteUnnamed(client, stores, assets, logOf(options.log)) };
+}
+
+/**
+ * Sets who may read a resource and whether a device keeps it for reading offline (docs/slices/P2-05.md,
+ * choices 1, 3 and 8), against the version the caller read; `invalid` with `access` or `offline` when the
+ * input fails its schema. A published resource that comes to the level `public` has its PDFs made public
+ * before the mark, in the order of a publication (decision 8 of P1-08); one that leaves it has them withdrawn
+ * after the mark, unless something in public use names them. One `resource.set_access` names the columns
+ * that changed. Nothing changed gives the resource back with empty lists.
+ */
+export async function setAccess(options: Base & { input: AccessInput }): Promise<ChangeResult> {
+  const { client, stores, context, expected } = options;
+  const parsed = accessInput.safeParse(options.input);
+  if (idOf(options.id) === null) throw new ResourceError('not_found');
+  if (!parsed.success) {
+    throw new ResourceError(
+      'invalid',
+      fieldsOf(parsed.error).map((field) => (field === 'level' ? 'access' : field)),
+    );
+  }
+  const { level, offline } = parsed.data;
+  const id = await begin(client, options.id, expected);
+
+  const { resource: read } = await readResource(client, context, id, expected);
+  if (read.access === level && read.offline === offline) return unchanged(read);
+  const published = read.publishedAt !== null;
+  const comes = published && read.access !== 'public' && level === 'public';
+  const leaves = published && read.access === 'public' && level !== 'public';
+  if (comes && read.items.some((item) => item.file !== null && item.file.state !== 'ready')) {
+    throw new ResourceError('not_ready', ['file']);
+  }
+
+  const made: string[] = [];
+  let marked: { resource: Resource; candidates: string[] };
+  try {
+    if (comes) {
+      for (const item of read.items) {
+        const { file } = item;
+        if (file === null || file.visibility === 'public') continue;
+        await asResourceError(() => publishAsset({ client, stores, id: file.asset }));
+        made.push(file.asset);
+      }
+    }
+    marked = await refused(() =>
+      withContext(client, context, async (inner) => {
+        if (comes) await lockPublicUseShared(inner);
+        const row = await lockedResource(inner, id, expected);
+        if (row.published !== published) throw new ResourceError('stale');
+        const assets = rowsOf<{ asset_id: string; visibility: string }>(
+          await inner.query(
+            `select i.asset_id, a.visibility from resource_item i
+               join media_asset a on a.id = i.asset_id
+              where i.resource_id = $1
+              order by i.asset_id`,
+            [id],
+          ),
+        );
+        if (comes)
+          await refuseUnshown(
+            inner,
+            assets.map((asset) => asset.asset_id),
+          );
+        const result = await inner.query(
+          `update resource set access_level = $3, offline = $4, version = version + 1, updated_at = now()
+            where id = $1 and version = $2`,
+          [id, row.version, level, offline],
+        );
+        if ((result.rowCount ?? 0) !== 1) throw new ResourceError('stale');
+        const fields: string[] = [];
+        if (row.access_level !== level) fields.push('access_level');
+        if (row.offline !== offline) fields.push('offline');
+        await recordChange(inner, {
+          action: 'resource.set_access',
+          entity: 'resource',
+          entityId: id,
+          fields,
+        });
+        return {
+          resource: await reread(inner, id),
+          candidates: leaves
+            ? assets.filter((asset) => asset.visibility === 'public').map((asset) => asset.asset_id)
+            : [],
+        };
+      }),
+    );
+  } catch (error) {
+    return undoAndThrow(client, stores, made, error);
+  }
+  const { withdrawn, notWithdrawn } = await withdrawAll(client, stores, marked.candidates);
+  return { resource: marked.resource, published: made, withdrawn, notWithdrawn, deleted: [] };
 }

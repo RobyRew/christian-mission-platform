@@ -1,0 +1,151 @@
+---
+/**
+ * Rules and checklists of a season (docs/slices/P2-06.md, choice 7; POR-04), a tab of the season, behind
+ * `applications.read` for the season the address names: the current rules' version, how many people of the
+ * season's sent applications read them and ticked every item, and a table of each person with the status of
+ * their application, their reading of the rules and how many items they ticked. Read under a context made
+ * for `applications.read`, which gives the people whose applications that context opens; the read is
+ * recorded. It changes nothing. A season that is not there is 404; a failure is logged by its name and code
+ * and answered 500. No script.
+ */
+import { STATUSES, type Status } from '@platform/apply/staff/view';
+import { normalId } from '@platform/core/access/scopes';
+import { isChecklistError } from '@platform/season/checklists/errors';
+import type { SeasonProgress } from '@platform/season/checklists/staff';
+
+import { statusName, statusTone } from '../../../../components/applications/words.ts';
+import { loadSeasonProgress } from '../../../../components/checklists/load.ts';
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Cell from '../../../../components/panel/Cell.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import Row from '../../../../components/panel/Row.astro';
+import Stat from '../../../../components/panel/Stat.astro';
+import Table from '../../../../components/panel/Table.astro';
+import { dayText } from '../../../../components/portal/words.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import { failure } from '../../../../components/staff/refusal.ts';
+import { textIn } from '../../../../components/staff/words.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { staffRequest } from '../../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const season = normalId(Astro.params['season'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (season === undefined) throw new Error('A checklists page was reached without a season id');
+
+let page: SeasonProgress | undefined;
+let missing = false;
+try {
+  page = await loadSeasonProgress(Astro.locals.services().pool, actor, season);
+} catch (error) {
+  if (isChecklistError(error, 'not_found')) missing = true;
+  else {
+    failure(error, 'season checklists failed', {
+      requestId: Astro.locals.requestId,
+      page: 'season.checklists',
+    });
+    Astro.response.status = 500;
+  }
+}
+if (missing) Astro.response.status = 404;
+
+const seasonName = page === undefined ? undefined : textIn(page.season.name, locale);
+const title = missing
+  ? t('checklists.season.missing')
+  : seasonName === undefined
+    ? t('error.server.title')
+    : t('checklists.staff.title', { season: seasonName });
+const day = (at: Date): string => dayText(at.toISOString().slice(0, 10), locale);
+const people = page?.people ?? [];
+const read = people.filter((person) => person.acknowledgedAt !== null).length;
+const ready = people.filter(
+  (person) => page !== undefined && page.items > 0 && person.ticked === page.items,
+).length;
+const isStatus = (value: string): value is Status =>
+  (STATUSES as readonly string[]).includes(value);
+---
+
+<Panel
+  title={title}
+  locale={locale}
+  names={seasonName === undefined ? {} : { '/admin/seasons/[season]': seasonName }}
+>
+  {missing ? (
+    <Empty title={t('checklists.season.missing')} icon="calendar">
+      <Action href={withQuery('/admin/seasons', Astro.url)}>{t('season.page.back')}</Action>
+    </Empty>
+  ) : page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('checklists.staff.intro')}</p>
+      <p class="pk-section-text">
+        {page.rules === null
+          ? t('checklists.staff.noRules')
+          : t('checklists.staff.rules', {
+              number: String(page.rules.number),
+              date: day(page.rules.publishedAt),
+              items: String(page.items),
+            })}
+      </p>
+      <div class="pk-stats">
+        <Stat
+          label={t('checklists.staff.stat.people')}
+          value={String(people.length)}
+          icon="users"
+        />
+        <Stat label={t('checklists.staff.stat.read')} value={String(read)} icon="shield" />
+        <Stat label={t('checklists.staff.stat.ready')} value={String(ready)} icon="checklist" />
+      </div>
+      {people.length === 0 ? (
+        <Empty title={t('checklists.staff.empty')} icon="users" />
+      ) : (
+        <Table
+          caption={t('checklists.title')}
+          captionHidden
+          columns={[
+            { label: t('applications.column.name') },
+            { label: t('checklists.staff.col.status') },
+            { label: t('checklists.staff.col.rules') },
+            { label: t('checklists.staff.col.items'), numeric: true },
+          ]}
+        >
+          {people.map((person) => (
+            <Row>
+              <Cell label={t('applications.column.name')} head>
+                {`${person.givenName} ${person.familyName}`}
+              </Cell>
+              <Cell label={t('checklists.staff.col.status')}>
+                {isStatus(person.status) ? (
+                  <Badge tone={statusTone(person.status)}>{statusName(t, person.status)}</Badge>
+                ) : (
+                  person.status
+                )}
+              </Cell>
+              <Cell label={t('checklists.staff.col.rules')}>
+                {person.acknowledgedAt !== null ? (
+                  <Badge tone="ok">
+                    {t('checklists.rules.state.done', { date: day(person.acknowledgedAt) })}
+                  </Badge>
+                ) : person.earlier ? (
+                  <Badge tone="warn">{t('checklists.staff.earlier')}</Badge>
+                ) : (
+                  <Badge tone="neutral">{t('checklists.staff.unread')}</Badge>
+                )}
+              </Cell>
+              <Cell label={t('checklists.staff.col.items')} numeric>
+                {t('checklists.count', {
+                  done: String(person.ticked),
+                  all: String(page.items),
+                })}
+              </Cell>
+            </Row>
+          ))}
+        </Table>
+      )}
+    </>
+  )}
+</Panel>

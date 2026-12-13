@@ -1,0 +1,81 @@
+---
+/**
+ * One checklist of a season (docs/slices/P2-06.md, choice 8): a preparation or packing card of the rules,
+ * its title with its tone said first to a screen reader, and each item a row that is a button. The button
+ * posts the state it sets (`done=1` to tick, `done=0` to clear), so a second press of the same button
+ * changes nothing, and says its state with `aria-pressed`. In an archived season (`readOnly`) the rows are
+ * read, with the state said in words to a screen reader. No script.
+ */
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import type { Card } from '@platform/season/checklists/rules';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { itemAnchor } from './paths.ts';
+import { TONE_WORDS } from './words.ts';
+
+interface Props {
+  card: Card;
+  locale: Locale;
+  /** The keys of the items ticked. */
+  ticked: ReadonlySet<string>;
+  /** The address the forms post to. */
+  action: string;
+  readOnly: boolean;
+}
+
+const { card, locale, ticked, action, readOnly } = Astro.props;
+const t = translator(locale);
+const titleId = `${card.id}-title`;
+---
+
+<div class="pk-list-group" id={card.id}>
+  <h2 class="pk-list-label" id={titleId}>
+    <span class="pn-hidden">{`${t(TONE_WORDS[card.tone])}: `}</span>
+    <span lang={card.titleLang}>{card.title}</span>
+  </h2>
+  <ul class="pk-list" aria-labelledby={titleId}>
+    {card.items.map((item) => {
+      const done = ticked.has(item.key);
+      const box = (
+        <span class="ck-box" data-done={done ? 'true' : 'false'} aria-hidden="true">
+          {done && <Icon name="check" size={14} />}
+        </span>
+      );
+      const label = (
+        <span class="pk-row-text">
+          <span class="pk-row-label" lang={item.lang}>
+            {item.text}
+          </span>
+        </span>
+      );
+      return (
+        <li class:list={['pk-li', done && 'ck-done']} id={itemAnchor(item.key)}>
+          {readOnly ? (
+            <div class="pk-row pk-row--static">
+              {box}
+              {label}
+              <span class="pn-hidden">
+                {t(done ? 'checklists.item.done' : 'checklists.item.todo')}
+              </span>
+            </div>
+          ) : (
+            <form method="post" action={action} class="pk-row-form">
+              <input type="hidden" name="action" value="item" />
+              <input type="hidden" name="item" value={item.key} />
+              <input type="hidden" name="done" value={done ? '0' : '1'} />
+              <button
+                type="submit"
+                class="pk-row pk-row--button"
+                aria-pressed={done ? 'true' : 'false'}
+              >
+                {box}
+                {label}
+              </button>
+            </form>
+          )}
+        </li>
+      );
+    })}
+  </ul>
+</div>

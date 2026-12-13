@@ -46,6 +46,7 @@ import {
 import {
   createResource,
   getResource,
+  hasLyrics,
   listResources,
   moveResource,
   type Resource,
@@ -92,6 +93,8 @@ vi.mock('@platform/resources/store', async (importOriginal) => {
     ...actual,
     listResources: vi.fn(),
     getResource: vi.fn(),
+    // docs/slices/P2-05.md: whether a song has lyrics, which the page of a resource reads.
+    hasLyrics: vi.fn(),
     createResource: vi.fn(),
     updateResource: vi.fn(),
     setSeasons: vi.fn(),
@@ -210,6 +213,8 @@ function row(id: string, overrides: Partial<Resource>): Resource {
     title: { en: TITLES[id] ?? '' },
     description: null,
     position: 1,
+    access: 'public',
+    offline: false,
     version: 1,
     publishedAt: null,
     createdAt: new Date('2026-12-01T09:00:00.000Z'),
@@ -358,6 +363,7 @@ beforeEach(() => {
   vi.mocked(getResource).mockImplementation((_client, id) =>
     Promise.resolve(rows.get(normalId(id) ?? '') ?? null),
   );
+  vi.mocked(hasLyrics).mockResolvedValue(false);
   vi.mocked(listResources).mockImplementation((_client, filter = {}) =>
     Promise.resolve(
       ordered().filter(

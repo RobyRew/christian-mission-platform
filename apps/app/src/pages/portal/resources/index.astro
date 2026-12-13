@@ -1,0 +1,134 @@
+---
+/**
+ * `/portal/resources` (docs/slices/P2-05.md; POR-02, POR-03), behind `portal.read` in any place: for the
+ * season the address names (`?season=<slug>`), or the reader's first that is not archived, its set list and
+ * its resources by kind, at the levels the reader reads. A row leads to the resource's page; one kept for
+ * offline reading says so, and one below the public level names its level. With more than one season, a
+ * row of tabs chooses among them. The way to what the device keeps is the last list.
+ *
+ * Read under the reader's contexts (components/portal-resources/load.ts). A failure is logged by its name
+ * and code and answered 500 with the sentence of a failed read. No script.
+ */
+import { fallbackLang } from '@platform/content/values';
+import type { ResourceKind } from '@platform/resources/input';
+import type { PortalResource } from '@platform/resources/portal';
+
+import { applicantRequest } from '../../../applicant.ts';
+import Empty from '../../../components/panel/Empty.astro';
+import List from '../../../components/panel/List.astro';
+import ListRow from '../../../components/panel/ListRow.astro';
+import Tabs from '../../../components/panel/Tabs.astro';
+import { loadResources, type ResourcesPage } from '../../../components/portal-resources/load.ts';
+import {
+  OFFLINE_INDEX_PATH,
+  PORTAL_RESOURCES_PATH,
+  portalResourcePath,
+} from '../../../components/portal-resources/paths.ts';
+import { LEVEL_WORDS } from '../../../components/portal-resources/words.ts';
+import { failure } from '../../../components/staff/refusal.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { textIn } from '../../../components/staff/words.ts';
+import Portal from '../../../layouts/Portal.astro';
+
+export const prerender = false;
+
+const { locale, t } = await applicantRequest(Astro);
+const { actor } = Astro.locals.access;
+if (actor === undefined)
+  throw new Error('The resources of the portal were reached without an actor');
+
+let page: ResourcesPage | undefined;
+try {
+  page = await loadResources(
+    Astro.locals.services().pool,
+    actor,
+    Astro.url.searchParams.get('season'),
+  );
+} catch (error) {
+  failure(error, 'portal resources failed', {
+    requestId: Astro.locals.requestId,
+    page: 'portal.resources',
+  });
+  Astro.response.status = 500;
+}
+
+/** The resources of each kind that has some, in the order of the kinds. */
+const byKind: { kind: ResourceKind; resources: PortalResource[] }[] = [];
+for (const resource of page?.resources ?? []) {
+  const last = byKind.at(-1);
+  if (last?.kind === resource.kind) last.resources.push(resource);
+  else byKind.push({ kind: resource.kind, resources: [resource] });
+}
+const offline = (page?.resources ?? []).some((resource) => resource.offline);
+const seasonQuery = (slug: string): Record<string, string> => ({ season: slug });
+---
+
+<Portal title={t('portal.page.resources')} locale={locale} actor={actor}>
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : page.season === undefined ? (
+    <Empty title={t('resources.portal.noSeason')} icon="book" />
+  ) : (
+    <>
+      {page.seasons.length > 1 && (
+        <Tabs
+          label={t('resources.portal.seasons')}
+          tabs={page.seasons.map((season) => ({
+            href: withQuery(PORTAL_RESOURCES_PATH, Astro.url, seasonQuery(season.slug)),
+            label: textIn(season.name, locale),
+            current: season.id === page.season?.id,
+          }))}
+        />
+      )}
+      {page.setlist.length > 0 && (
+        <List label={t('resources.portal.setlist')} id="setlist" level={2}>
+          {page.setlist.map((entry) => (
+            <ListRow
+              label={textIn(entry.title, locale)}
+              description={t('resources.portal.place', { place: String(entry.position) })}
+              lang={fallbackLang(entry.title, locale)}
+              href={withQuery(portalResourcePath(entry.resource), Astro.url)}
+              icon="music"
+            />
+          ))}
+        </List>
+      )}
+      {byKind.length === 0 ? (
+        <Empty
+          title={t('resources.portal.empty')}
+          text={t('resources.portal.emptyText')}
+          icon="book"
+        />
+      ) : (
+        byKind.map((group) => (
+          <List
+            label={t(`resources.public.kind.${group.kind}`)}
+            id={`kind-${group.kind}`}
+            level={2}
+          >
+            {group.resources.map((resource) => (
+              <ListRow
+                label={textIn(resource.title, locale)}
+                lang={fallbackLang(resource.title, locale)}
+                href={withQuery(portalResourcePath(resource.id), Astro.url)}
+                description={resource.offline ? t('resources.portal.kept') : undefined}
+                detail={resource.access === 'public' ? undefined : t(LEVEL_WORDS[resource.access])}
+                icon={resource.kind === 'song' ? 'music' : 'fileText'}
+              />
+            ))}
+          </List>
+        ))
+      )}
+      {offline && (
+        <List>
+          <ListRow
+            label={t('resources.offline.title')}
+            description={t('resources.portal.offlineHint')}
+            href={withQuery(OFFLINE_INDEX_PATH, Astro.url)}
+            icon="download"
+          />
+        </List>
+      )}
+    </>
+  )}
+</Portal>

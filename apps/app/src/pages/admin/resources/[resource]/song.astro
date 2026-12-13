@@ -1,0 +1,302 @@
+---
+/**
+ * A song's page (docs/slices/P2-05.md; POR-03), behind `content.manage` for the organisation; an id out of
+ * form, or one that names no resource, is 404. Its recording (listened to here, uploaded, removed after a
+ * question), the link of its video, and for each language its lyrics and chords.
+ *
+ * Each action is a form of its own that posts `action` here with the resource's version (`expected`):
+ * `lyrics.set`, `lyrics.remove`, `video.set` and `audio.remove` (components/songs/actions.ts). After one the
+ * browser is sent back here with `?done=<action>`; a refused action draws the page again with its status. The
+ * upload of a recording posts to `/admin/resources/<id>/audio`, which comes back with `?done=audio` or
+ * `?error=audio.<code>`. A resource of another kind has no song: the page says so and leads back to it. No
+ * script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { acceptAttribute } from '@platform/media/kinds';
+import { RESOURCE_LOCALES } from '@platform/resources/input';
+import { HREF_MAX, LYRICS_MAX } from '@platform/resources/limits';
+import { sizeLabel } from '@platform/resources/listing';
+
+import Action from '../../../../components/panel/Action.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import { PERMISSION } from '../../../../components/resource-editor/change.ts';
+import { audioPath, resourcePath, songPath } from '../../../../components/resource-editor/paths.ts';
+import {
+  faultsOfRefusal,
+  type Refusal,
+  refusalOf,
+} from '../../../../components/resource-editor/refusal.ts';
+import RefusalLine from '../../../../components/resource-editor/RefusalLine.astro';
+import {
+  parseSongAction,
+  performSongAction,
+  type SongOutcome,
+} from '../../../../components/songs/actions.ts';
+import { loadSong, type SongPage } from '../../../../components/songs/load.ts';
+import Field from '../../../../components/staff/Field.astro';
+import { postedValues } from '../../../../components/staff/form.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import StatusLine from '../../../../components/staff/StatusLine.astro';
+import { languageLabel, textIn } from '../../../../components/staff/words.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/staff/editor.css';
+import '../../../../components/resource-editor/editor.css';
+import '../../../../components/portal-resources/reading.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['resource'] ?? '');
+const where = { requestId: Astro.locals.requestId, page: 'resource.song' };
+
+let refusal: Refusal | undefined;
+let refused: URLSearchParams | undefined;
+let asked: Extract<SongOutcome, { confirm: string }> | undefined;
+
+if (Astro.request.method === 'POST' && id !== undefined) {
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request);
+    const action = parseSongAction(form);
+    const outcome = await performSongAction(Astro.locals.services().pool, { actor, id, action });
+    if ('confirm' in outcome) asked = outcome;
+    else Astro.locals.seeOther = withQuery(songPath(id), Astro.url, { done: outcome.done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (refusal.kind === 'invalid') refused = form;
+  }
+}
+
+let page: SongPage | null | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed' && id !== undefined) {
+  try {
+    page = await asStaff(Astro.locals.services().pool, actor, PERMISSION, (client) =>
+      loadSong(client, id),
+    );
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+if (id === undefined || page === null) Astro.response.status = 404;
+
+const resource = page?.resource;
+const song = page?.song;
+const self = id === undefined ? '' : withQuery(songPath(id), Astro.url);
+const faults = faultsOfRefusal(refusal);
+const posted = refused === undefined ? {} : postedValues(refused);
+const refusedAction = refused?.get('action');
+const name = resource === undefined ? '' : textIn(resource.title, locale);
+const title =
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : resource === undefined
+      ? t('resources.admin.page.missing')
+      : name;
+const expected = resource === undefined ? '' : String(resource.version);
+const audioTypes = acceptAttribute(['audio']);
+
+/** The id of the control a fault leads to. */
+function fieldId(field: string): string | undefined {
+  if (field === 'video') return 'song-video';
+  if (field === 'lyrics' || field === 'chords') {
+    return `song-${posted['locale'] ?? 'en'}-${field}`;
+  }
+  return undefined;
+}
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={title}
+    locale={locale}
+    names={resource === undefined ? {} : { '/admin/resources/[resource]': name }}
+  >
+    {refusal?.kind === 'failed' ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : resource === undefined || song === undefined ? (
+      <Empty title={t('resources.admin.page.missing')} icon="book">
+        <Action href={withQuery('/admin/resources', Astro.url)}>
+          {t('resources.admin.page.back')}
+        </Action>
+      </Empty>
+    ) : resource.kind !== 'song' ? (
+      <Empty title={t('resources.admin.song.notSong')} icon="music">
+        <Action href={withQuery(resourcePath(resource.id), Astro.url)}>
+          {t('resources.admin.song.back')}
+        </Action>
+      </Empty>
+    ) : (
+      <div class="se-page">
+        <StatusLine
+          url={Astro.url}
+          locale={locale}
+          prefix="resources.admin"
+          sources={new Set(['audio'])}
+        />
+        <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
+        {asked !== undefined && (
+          <section class="se-alert re-question" role="alert" aria-labelledby="question-heading">
+            <h2 id="question-heading">{t('resources.admin.confirm.removeAudio')}</h2>
+            <form method="post" action={self} class="se-inline">
+              <input type="hidden" name="action" value="audio.remove" />
+              <input type="hidden" name="expected" value={expected} />
+              <input type="hidden" name="confirm" value="yes" />
+              <button type="submit" class="se-button">
+                {t('resources.admin.button.removeAudio')}
+              </button>
+              <a class="se-link" href={self}>
+                {t('resources.admin.confirm.keepAudio')}
+              </a>
+            </form>
+          </section>
+        )}
+
+        <Card
+          title={t('resources.song.recording')}
+          id="recording-heading"
+          description={t('resources.admin.hint.recording')}
+        >
+          {song.audio === null ? (
+            <p>{t('resources.admin.song.noAudio')}</p>
+          ) : (
+            <>
+              <audio
+                class="rd-audio"
+                controls
+                preload="none"
+                src={`${audioPath(resource.id)}?v=${song.audio.asset}`}
+              >
+                <a href={`${audioPath(resource.id)}?v=${song.audio.asset}`}>
+                  {t('resources.song.listen')}
+                </a>
+              </audio>
+              <p class="se-hint">
+                {t('resources.admin.song.audioSize', {
+                  size: sizeLabel(song.audio.byteSize, locale),
+                })}
+              </p>
+              <form method="post" action={self} class="se-inline">
+                <input type="hidden" name="action" value="audio.remove" />
+                <input type="hidden" name="expected" value={expected} />
+                <Action kind="danger" icon="trash">
+                  {t('resources.admin.button.removeAudio')}
+                </Action>
+              </form>
+            </>
+          )}
+          <form
+            method="post"
+            action={withQuery(audioPath(resource.id), Astro.url)}
+            enctype="multipart/form-data"
+            class="se-form"
+          >
+            <input type="hidden" name="expected" value={expected} />
+            <div class="se-field">
+              <label class="se-label" for="song-audio">
+                {t('resources.admin.field.audio')}
+              </label>
+              <input
+                id="song-audio"
+                type="file"
+                name="file"
+                accept={audioTypes}
+                required
+                aria-describedby="song-audio-hint"
+              />
+              <p id="song-audio-hint" class="se-hint">
+                {song.audio === null
+                  ? t('resources.admin.hint.audio')
+                  : t('resources.admin.hint.replaceAudio')}
+              </p>
+            </div>
+            <div class="se-actions">
+              <Action icon="upload">{t('resources.admin.button.uploadAudio')}</Action>
+            </div>
+          </form>
+        </Card>
+
+        <Card title={t('resources.admin.field.video')} id="video-heading">
+          <form method="post" action={self} class="se-form">
+            <input type="hidden" name="action" value="video.set" />
+            <input type="hidden" name="expected" value={expected} />
+            <Field
+              id="song-video"
+              name="video"
+              label={t('resources.admin.field.videoUrl')}
+              value={refusedAction === 'video.set' ? (posted['video'] ?? '') : (song.video ?? '')}
+              hint={t('resources.admin.hint.video')}
+              fault={refusedAction === 'video.set' ? faults.get('video') : undefined}
+              locale={locale}
+              prefix="resources.admin"
+              maxlength={HREF_MAX}
+            />
+            <div class="se-actions">
+              <Action icon="check">{t('resources.admin.button.video')}</Action>
+            </div>
+          </form>
+        </Card>
+
+        {RESOURCE_LOCALES.map((language) => {
+          const held = song.lyrics.find((entry) => entry.locale === language);
+          const mine = refusedAction === 'lyrics.set' && posted['locale'] === language;
+          const label = languageLabel(t, 'resources.admin', language);
+          const heading = `lyrics-${language}-heading`;
+          return (
+            <Card title={t('resources.song.lyricsIn', { language: label })} id={heading}>
+              <form method="post" action={self} class="se-form">
+                <input type="hidden" name="action" value="lyrics.set" />
+                <input type="hidden" name="expected" value={expected} />
+                <input type="hidden" name="locale" value={language} />
+                <Field
+                  id={`song-${language}-lyrics`}
+                  name="lyrics"
+                  type="textarea"
+                  label={t('resources.admin.field.lyrics')}
+                  value={mine ? (posted['lyrics'] ?? '') : (held?.lyrics ?? '')}
+                  hint={t('resources.admin.hint.lyrics', { max: String(LYRICS_MAX) })}
+                  fault={mine ? faults.get('lyrics') : undefined}
+                  locale={locale}
+                  prefix="resources.admin"
+                  maxlength={LYRICS_MAX}
+                  lang={language}
+                  required
+                />
+                <Field
+                  id={`song-${language}-chords`}
+                  name="chords"
+                  type="textarea"
+                  label={t('resources.admin.field.chords')}
+                  value={mine ? (posted['chords'] ?? '') : (held?.chords ?? '')}
+                  hint={t('resources.admin.hint.chords')}
+                  fault={mine ? faults.get('chords') : undefined}
+                  locale={locale}
+                  prefix="resources.admin"
+                  maxlength={LYRICS_MAX}
+                  lang={language}
+                />
+                <div class="se-actions">
+                  <Action icon="check" describedby={heading}>
+                    {t('resources.admin.button.lyrics')}
+                  </Action>
+                </div>
+              </form>
+              {held !== undefined && (
+                <form method="post" action={self} class="se-inline">
+                  <input type="hidden" name="action" value="lyrics.remove" />
+                  <input type="hidden" name="expected" value={expected} />
+                  <input type="hidden" name="locale" value={language} />
+                  <Action kind="quiet" icon="trash" describedby={heading}>
+                    {t('resources.admin.button.removeLyrics')}
+                  </Action>
+                </form>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+    )}
+  </Panel>
+)}

@@ -38,6 +38,9 @@ const HOLES = {
   // A member told of their team and function once a season's assignments are published, or changed after
   // (docs/slices/P2-03.md, TEA-03): `team` is the team's name, `function` its word in the reader's language.
   'team.assignment_published': ['givenName', 'team', 'function', 'season', 'organisation'],
+  // An announcement of a season emailed to everyone in it (docs/slices/P2-08.md, COM-05): `title` is its
+  // heading, `body` its paragraphs after the key's own.
+  'season.announcement': ['givenName', 'title', 'body', 'season', 'organisation'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TemplateKey = keyof typeof HOLES;
@@ -178,6 +181,18 @@ export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.fr
   'team.assignment_published': entry('team.assignment_published', {
     priority: 'transactional',
     paragraphs: 2,
+    action: 'required',
+    replyTo: false,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
+  // An announcement (docs/slices/P2-08.md, choice 9): behind transactional mail and before campaigns, with a
+  // button to the portal's home, where the announcement stays.
+  'season.announcement': entry('season.announcement', {
+    priority: 'digest',
+    paragraphs: 1,
     action: 'required',
     replyTo: false,
     editable: false,

@@ -25,6 +25,8 @@ export const SYSTEM_CONTEXTS = [
   'mail-delivery',
   // The job that alerts staff to contact messages addressed to them (docs/slices/P1-14.md, decision 21).
   'contact-alert',
+  // The page of an unsubscribe link, which uses the link's token (docs/slices/P2-08.md, choice 8).
+  'mail-unsubscribe',
 ] as const;
 
 export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];

@@ -1,0 +1,192 @@
+/*
+ * What only the pages of travel, contributions and the T-shirt order draw (docs/slices/P2-04.md): the small
+ * form of a contribution's row, the filters, a person's journey, a sentence in the second ink. `tr-` names a
+ * class of these pages. Tokens of packages/ui only (docs/plan/05-design.md §2); every control is a target of
+ * the theme's size. No rule here needs a script.
+ */
+
+/* The filters of a list: its fields in a row that wraps, the button at its end. */
+.tr-filters,
+.tr-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.tr-form {
+  min-width: min(100%, 16rem);
+}
+
+.tr-field {
+  display: flex;
+  flex: 1 1 9rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: var(--mp-text-small);
+  text-align: start;
+}
+
+.tr-field--short {
+  flex: 0 1 5.5rem;
+}
+
+.tr-field label {
+  color: var(--ink-2);
+}
+
+/*
+ * A menu and a field a finger can hit: WebKit draws its own menu at the height of its text and takes no
+ * least height, so both are drawn plainly at the theme's target, the menu's arrow made of two triangles of
+ * the ink.
+ */
+.tr-field select,
+.tr-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.375rem 0.75rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background-color: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.tr-field select {
+  padding-inline-end: 2rem;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
+    linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.125rem) 50%,
+    calc(100% - 0.8125rem) 50%;
+  background-size: 0.3125rem 0.3125rem;
+  background-repeat: no-repeat;
+}
+
+.tr-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* The amount of a contribution, folded under its state until it is asked for. */
+.tr-more {
+  flex: 1 1 100%;
+  font-size: var(--mp-text-small);
+  text-align: start;
+}
+
+.tr-more summary {
+  display: list-item;
+  box-sizing: border-box;
+  min-height: var(--mp-target);
+  padding-block: 0.625rem;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.tr-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* A second line in a cell or a row: when, by whom, a hint. */
+.tr-sub {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: normal;
+  white-space: normal;
+}
+
+/* A sentence under a table or a card, in the second ink. */
+.tr-note {
+  max-width: var(--mp-measure);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+/* A journey: the arrival and the departure, each a day, an hour and a place. */
+.tr-journey {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+@media (width >= 48rem) {
+  .tr-journey {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tr-journey div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.tr-journey dt {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.tr-journey dd {
+  margin: 0;
+  font-weight: var(--mp-weight-heading);
+  overflow-wrap: anywhere;
+}
+
+/* A free text a person wrote, kept with its line breaks. */
+.tr-text {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* The travel form: its groups one under the other. */
+.tr-travel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/*
+ * The menus of the travel form at the height of its fields: WebKit draws its own menu at the height of its
+ * text, so the menu is drawn plainly, its arrow made of two triangles of the ink.
+ */
+.tr-travel select {
+  min-height: var(--mp-target);
+  padding-inline-end: 2rem;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
+    linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.125rem) 50%,
+    calc(100% - 0.8125rem) 50%;
+  background-size: 0.3125rem 0.3125rem;
+  background-repeat: no-repeat;
+}
+
+/* What a phone draws as a list and a wider screen as a table: one of the two at each width. */
+@media (width < 48rem) {
+  .tr-wide,
+  .pk-table-wrap.tr-wide {
+    display: none;
+  }
+}
+
+@media (width >= 48rem) {
+  .tr-narrow,
+  .pk-list-group.tr-narrow {
+    display: none;
+  }
+}

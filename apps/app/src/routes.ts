@@ -156,6 +156,20 @@ const TEAMS_MANAGE_OF_SEASON: Guard = {
   target: seasonTarget('season'),
 };
 
+/** `announcements.write` for the season the address names: its announcements (docs/slices/P2-08.md). */
+const ANNOUNCEMENTS_OF_SEASON: Guard = {
+  kind: 'permission',
+  permission: 'announcements.write',
+  target: seasonTarget('season'),
+};
+
+/** `newsletter.manage` for the organisation: the newsletter is the organisation's (docs/slices/P2-08.md). */
+const NEWSLETTER: Guard = {
+  kind: 'permission',
+  permission: 'newsletter.manage',
+  target: organisation,
+};
+
 /**
  * The permission held in any place (docs/slices/P1-13.md, decision 3): the guard of a route whose address
  * names no target. `target` is never read under `anywhere`.
@@ -283,6 +297,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/resources/[resource]': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
   '/admin/resources/[resource]/upload': { methods: { POST: CONTENT } },
   '/admin/resources/[resource]/files/[asset]': { methods: { GET: CONTENT } },
+  // docs/slices/P2-05.md ("Routes and guards"): a song's lyrics, chords and video link, its audio, and the
+  // set lists of the seasons, held as the resources are.
+  '/admin/resources/[resource]/song': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
+  '/admin/resources/[resource]/audio': { methods: { GET: CONTENT, POST: CONTENT } },
+  '/admin/resources/setlists': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
   // docs/slices/P1-09.md, part 2: the inbox, a message of it, and the routes a visitor chooses among.
   '/admin/inbox': { methods: { GET: INBOX }, page: true },
   '/admin/inbox/[id]': { methods: { GET: INBOX, POST: INBOX }, page: true },
@@ -363,6 +382,89 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/portal/team': { methods: { GET: SESSION }, page: true },
+  // docs/slices/P2-08.md ("Routes and guards"): the campaigns, one campaign and its preview, each under
+  // `campaigns.send` held anywhere, the database giving the rows by the reader's reach; a season's
+  // announcements; the newsletter's subscribers; and the page of an unsubscribe link, whose post a mail program
+  // sends without `Origin` (RFC 8058): the guard of a webhook, the link's token being its key.
+  '/admin/campaigns': {
+    methods: { GET: anywhere('campaigns.send'), POST: anywhere('campaigns.send') },
+    page: true,
+  },
+  '/admin/campaigns/[campaign]': {
+    methods: { GET: anywhere('campaigns.send'), POST: anywhere('campaigns.send') },
+    page: true,
+  },
+  '/admin/campaigns/[campaign]/preview': {
+    methods: { GET: anywhere('campaigns.send'), POST: anywhere('campaigns.send') },
+    page: true,
+  },
+  '/admin/seasons/[season]/announcements': {
+    methods: { GET: ANNOUNCEMENTS_OF_SEASON, POST: ANNOUNCEMENTS_OF_SEASON },
+    page: true,
+  },
+  '/admin/newsletter': { methods: { GET: NEWSLETTER, POST: NEWSLETTER }, page: true },
+  '/unsubscribe': { methods: { GET: PUBLIC, POST: WEBHOOK } },
+  // docs/slices/P2-07.md ("Routes and guards"): the events in the panel, each asking `events.manage` in any
+  // place while the database gives the rows by the reader's reach (choice 4); the person's calendar and feed
+  // link, behind the session; a person's feed, whose token is its only key; the public events as a file.
+  '/admin/events': { methods: { GET: anywhere('events.manage') }, page: true },
+  '/admin/events/new': {
+    methods: { GET: anywhere('events.manage'), POST: anywhere('events.manage') },
+    page: true,
+  },
+  '/admin/events/[event]': {
+    methods: { GET: anywhere('events.manage'), POST: anywhere('events.manage') },
+    page: true,
+  },
+  '/calendar': { methods: { GET: SESSION }, page: true },
+  '/calendar/feed': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/feeds/[token].ics': { methods: { GET: PUBLIC } },
+  '/events.ics': { methods: { GET: PUBLIC } },
+  // docs/slices/P2-04.md ("Routes and guards"): the travel and the contributions of a season, each asking its
+  // permission in any place, the database giving the rows by the reader's own reach (choice 6); the T-shirt
+  // order, a tab of the season under `teams.read`, and its file; a person's own trips and travel form, behind
+  // the session, which find the person's rows by the session alone.
+  '/admin/travel': { methods: { GET: anywhere('applications.read') }, page: true },
+  '/admin/contributions': {
+    methods: {
+      GET: anywhere('applications.read_contribution'),
+      POST: anywhere('contributions.set'),
+    },
+    page: true,
+  },
+  '/admin/seasons/[season]/tshirts': { methods: { GET: TEAMS_OF_SEASON }, page: true },
+  '/admin/seasons/[season]/tshirts/file': { methods: { GET: TEAMS_OF_SEASON } },
+  '/travel': { methods: { GET: SESSION }, page: true },
+  '/travel/[season]': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  // docs/slices/P2-06.md ("Routes and guards"): rules and checklists and the rules with their acknowledgement,
+  // under `checklists.use` in any place; a season's checklists under it for the season the address names; the
+  // staff view of a season under `applications.read` for that season.
+  '/checklists': { methods: { GET: anywhere('checklists.use') }, page: true },
+  '/checklists/rules': {
+    methods: { GET: anywhere('checklists.use'), POST: anywhere('checklists.use') },
+    page: true,
+  },
+  '/checklists/[season]': {
+    methods: {
+      GET: { kind: 'permission', permission: 'checklists.use', target: seasonTarget('season') },
+      POST: { kind: 'permission', permission: 'checklists.use', target: seasonTarget('season') },
+    },
+    page: true,
+  },
+  '/admin/seasons/[season]/checklists': {
+    methods: {
+      GET: { kind: 'permission', permission: 'applications.read', target: seasonTarget('season') },
+    },
+    page: true,
+  },
+  // docs/slices/P2-05.md ("Routes and guards"): the resources of the portal. An address names a resource and
+  // no season, so each asks `portal.read` in any place; the database gives what the reader's contexts open.
+  '/portal/resources': { methods: { GET: anywhere('portal.read') }, page: true },
+  '/portal/resources/offline': { methods: { GET: anywhere('portal.read') }, page: true },
+  '/portal/resources/[resource]': { methods: { GET: anywhere('portal.read') }, page: true },
+  '/portal/resources/[resource]/offline': { methods: { GET: anywhere('portal.read') }, page: true },
+  '/portal/resources/[resource]/files/[locale]': { methods: { GET: anywhere('portal.read') } },
+  '/portal/resources/[resource]/audio': { methods: { GET: anywhere('portal.read') } },
   [STEP_UP_PATH]: { methods: { GET: PUBLIC } },
   [SIGN_IN_FAILED_PATH]: { methods: { GET: PUBLIC }, page: true },
 };

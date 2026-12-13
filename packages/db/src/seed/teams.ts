@@ -241,6 +241,25 @@ export const SEED_TEAM_SEASON_ROLES: readonly SeedTeamRole[] = INVENTED.flatMap(
   },
 ]);
 
+/**
+ * The size and the cut of each of the twelve's T-shirt, in the order of their numbers, so that the season's
+ * T-shirt order has more than one line (docs/slices/P2-04.md).
+ */
+const SIZES: readonly (readonly [string, string])[] = [
+  ['s', 'fitted'],
+  ['m', 'fitted'],
+  ['l', 'straight'],
+  ['s', 'fitted'],
+  ['m', 'straight'],
+  ['xl', 'straight'],
+  ['m', 'fitted'],
+  ['l', 'straight'],
+  ['xs', 'fitted'],
+  ['xxl', 'straight'],
+  ['m', 'fitted'],
+  ['s', 'straight'],
+];
+
 export const SEED_TEAM_APPLICATIONS: readonly SeedTeamApplication[] = INVENTED.map(
   (row, index) => ({
     id: id('0009', index + 1),
@@ -253,14 +272,15 @@ export const SEED_TEAM_APPLICATIONS: readonly SeedTeamApplication[] = INVENTED.m
       familyName: 'Example',
       birthDate: row.birth,
       languages: row.languages,
-      tshirtSize: 'm',
-      tshirtFit: 'straight',
+      tshirtSize: SIZES[index]?.[0] ?? 'm',
+      tshirtFit: SIZES[index]?.[1] ?? 'straight',
       country: row.country,
       city: row.city,
       church: 'Example Community Church',
       helpDuring: ['songs'],
       helpBefore: ['prayer'],
-      hasDependents: false,
+      // Carmen travels with two children (docs/slices/P2-04.md; ./travel.ts).
+      hasDependents: row.given === 'Carmen',
       ...(row.serveWith === undefined ? {} : { serveWith: row.serveWith }),
       ...(row.preferred === undefined ? {} : { preferredLocation: row.preferred }),
     },

@@ -255,12 +255,28 @@ export const CONTACT_ALERTS_JOB: JobKind<Record<string, never>> = defineJob<Reco
   transaction: 'job',
 });
 
+/**
+ * The delivery of campaigns and newsletter notices (docs/slices/P2-08.md): each run starts what is due and
+ * queues a batch of messages in the job's transaction; the next slot of its schedule is its retry.
+ */
+export const CAMPAIGN_DELIVERY_JOB: JobKind<Record<string, never>> = defineJob<
+  Record<string, never>
+>({
+  kind: 'campaign-delivery',
+  runsAs: 'campaign-delivery',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 300,
+  transaction: 'job',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
 export const JOB_KINDS: readonly JobKind<unknown>[] = [
   MEDIA_PROCESSING_JOB,
   SEASON_ADVANCE_JOB,
   APPLICATION_DIGEST_JOB,
   CONTACT_ALERTS_JOB,
+  CAMPAIGN_DELIVERY_JOB,
 ];
 
 // --- queueing -----------------------------------------------------------------------------------------

@@ -1,0 +1,488 @@
+---
+/**
+ * One campaign (docs/slices/P2-08.md; COM-02, COM-11), behind `campaigns.send` held anywhere, the database
+ * giving the row by the reader's reach: while it is a draft, one form of its details (name, season, region,
+ * fallback language), its audience (seasons, statuses, roles, regions, teams and people picked by hand, each a
+ * group of boxes), and its words in each language with the variables they may name; who it reaches now; the
+ * way to its preview, test and schedule (the record's other tab); and the removal of the draft. Once it is
+ * scheduled or sent the same facts are drawn without a form. Each post goes through
+ * components/campaigns/actions.ts; after it the browser comes back with `?done=`, a refused one draws the page
+ * again with what was typed. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import {
+  AUDIENCE_ROLES,
+  AUDIENCE_STATUSES,
+  type Audience,
+} from '@platform/email/campaigns/campaigns';
+import { CAMPAIGN_LINKS, NAME_VARIABLE } from '@platform/email/campaigns/texts';
+import { seasonText } from '@platform/apply/application';
+import { LOCALES, type Locale } from '@platform/i18n';
+
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import FormGroup from '../../../../components/panel/FormGroup.astro';
+import FormRow from '../../../../components/panel/FormRow.astro';
+import List from '../../../../components/panel/List.astro';
+import ListRow from '../../../../components/panel/ListRow.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import Stat from '../../../../components/panel/Stat.astro';
+import { STATUS } from '../../../../components/application/words.ts';
+import { performCampaignAction } from '../../../../components/campaigns/actions.ts';
+import Lines from '../../../../components/campaigns/Lines.astro';
+import {
+  campaignReach,
+  type CampaignPage,
+  loadCampaign,
+} from '../../../../components/campaigns/load.ts';
+import {
+  campaignPath,
+  CAMPAIGNS_PATH,
+  previewPath,
+} from '../../../../components/campaigns/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/campaigns/refusal.ts';
+import { roleText, stateText, stateTone } from '../../../../components/campaigns/words.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import { languageLabel } from '../../../../components/staff/words.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { templateSettings } from '../../../../mail.ts';
+import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/campaigns/campaigns.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['campaign'] ?? '') ?? '';
+const where = { requestId: Astro.locals.requestId, page: 'campaign' };
+
+let refusal: Refusal | undefined;
+let posted: URLSearchParams | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    posted = form;
+    const { pool } = Astro.locals.services();
+    const settings = templateSettings(Astro.locals.settings);
+    const result = await asStaff(pool, actor, 'campaigns.send', (client) =>
+      performCampaignAction(client, { id, form, settings }),
+    );
+    Astro.locals.seeOther = withQuery(result.path, Astro.url, {
+      ...result.query,
+      done: result.done,
+    });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: CampaignPage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadCampaign(Astro.locals.services().pool, actor, id);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+else if (missing) Astro.response.status = 404;
+
+const campaign = page?.campaign;
+const draft = campaign?.state === 'draft' && campaign.kind === 'campaign';
+const reach = campaignReach(actor);
+const self = withQuery(campaignPath(id), Astro.url);
+
+/** What a field is drawn with: what was posted when the post was refused, else what is stored. */
+function text(field: string, stored: string): string {
+  return posted?.get(field) ?? stored;
+}
+function ticked(field: keyof Audience, value: string): boolean {
+  if (posted !== undefined) return posted.getAll(field).includes(value);
+  return (campaign?.audience[field] as readonly string[] | undefined)?.includes(value) ?? false;
+}
+function words(field: 'subject' | 'body', language: Locale): string {
+  return text(`${field}.${language}`, campaign?.[field][language] ?? '');
+}
+
+const seasons = (page?.seasons ?? []).filter(
+  (season) =>
+    season.state !== 'archived' &&
+    (reach.organisation || reach.regions.length > 0 || reach.seasons.includes(season.id)),
+);
+const audienceSeasons = (page?.seasons ?? []).filter(
+  (season) => reach.organisation || reach.regions.length > 0 || reach.seasons.includes(season.id),
+);
+const regions = (page?.regions ?? []).filter(
+  (region) => reach.organisation || reach.regions.includes(region.id),
+);
+const seasonNames = new Map((page?.seasons ?? []).map((season) => [season.id, season.name]));
+const members = page?.members ?? [];
+const reachable = members.filter((member) => member.email !== null && !member.optedOut).length;
+const variables = [
+  NAME_VARIABLE,
+  'season.name',
+  'season.start',
+  'season.start.weekday',
+  'season.end',
+  'season.training_day',
+  'season.training_day.weekday',
+  'season.training_hour',
+  'season.training_venue',
+  'season.training_address',
+  'cost',
+  'contact',
+  ...CAMPAIGN_LINKS,
+];
+const title =
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : campaign === undefined
+      ? t('campaign.refused.not_found')
+      : campaign.name;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={title}
+    locale={locale}
+    names={campaign === undefined ? {} : { '/admin/campaigns/[campaign]': campaign.name }}
+  >
+    {campaign !== undefined && (
+      <Fragment slot="actions">
+        <Action kind="quiet" icon="eye" href={withQuery(previewPath(campaign.id), Astro.url)}>
+          {t('campaign.button.preview')}
+        </Action>
+      </Fragment>
+    )}
+    {refusal?.kind === 'failed' ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : page === undefined || campaign === undefined ? (
+      <Empty title={t('campaign.refused.not_found')} icon="zap">
+        <Action href={withQuery(CAMPAIGNS_PATH, Astro.url)}>{t('campaign.button.back')}</Action>
+      </Empty>
+    ) : (
+      <div class="se-page">
+        <p class="pk-badges">
+          <Badge tone={stateTone(campaign.state)}>{stateText(t, campaign.state)}</Badge>
+          {campaign.season !== null && (
+            <Badge>{seasonText(seasonNames.get(campaign.season) ?? {}, locale)}</Badge>
+          )}
+        </p>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        {!draft && (
+          <Notice tone="info">
+            <p>{t('campaign.page.locked')}</p>
+          </Notice>
+        )}
+
+        <div class="pk-stats">
+          <Stat
+            label={t('campaign.page.reaches')}
+            value={String(reachable)}
+            detail={[t('campaign.page.reachesDetail', { all: String(members.length) })]}
+            icon="users"
+          />
+          <Stat
+            label={t('campaign.page.preview')}
+            hint={t('campaign.page.previewHint')}
+            href={withQuery(previewPath(campaign.id), Astro.url)}
+            icon="eye"
+          />
+        </div>
+
+        <form method="post" action={self} class="cm-form">
+          <input type="hidden" name="expected" value={String(campaign.version)} />
+          <fieldset disabled={!draft} class="cm-stack">
+            <Card title={t('campaign.page.details')} id="details">
+              <FormGroup>
+                <FormRow label={t('campaign.field.name')} for="name">
+                  <input
+                    id="name"
+                    name="name"
+                    required
+                    maxlength="120"
+                    value={text('name', campaign.name)}
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('campaign.field.season')}
+                  for="season"
+                  hint={t('campaign.field.seasonHint')}
+                  hintId="season-hint"
+                >
+                  <select id="season" name="season" aria-describedby="season-hint">
+                    {(reach.organisation || reach.regions.length > 0) && (
+                      <option value="">{t('campaign.field.noSeason')}</option>
+                    )}
+                    {seasons.map((season) => (
+                      <option
+                        value={season.id}
+                        selected={text('season', campaign.season ?? '') === season.id}
+                      >
+                        {seasonText(season.name, locale)}
+                      </option>
+                    ))}
+                  </select>
+                </FormRow>
+                {regions.length > 0 && (
+                  <FormRow
+                    label={t('campaign.field.region')}
+                    for="region"
+                    hint={t('campaign.field.regionHint')}
+                    hintId="region-hint"
+                  >
+                    <select id="region" name="region" aria-describedby="region-hint">
+                      {reach.organisation && (
+                        <option value="">{t('campaign.field.noRegion')}</option>
+                      )}
+                      {regions.map((region) => (
+                        <option
+                          value={region.id}
+                          selected={text('region', campaign.region ?? '') === region.id}
+                        >
+                          {seasonText(region.name, locale)}
+                        </option>
+                      ))}
+                    </select>
+                  </FormRow>
+                )}
+                <FormRow
+                  label={t('campaign.field.fallback')}
+                  for="fallback"
+                  hint={t('campaign.field.fallbackHint')}
+                  hintId="fallback-hint"
+                >
+                  <select id="fallback" name="fallback" aria-describedby="fallback-hint">
+                    {LOCALES.map((language) => (
+                      <option
+                        value={language}
+                        selected={text('fallback', campaign.fallback) === language}
+                      >
+                        {languageLabel(t, 'season', language)}
+                      </option>
+                    ))}
+                  </select>
+                </FormRow>
+              </FormGroup>
+            </Card>
+
+            <Card
+              title={t('campaign.page.audience')}
+              id="audience"
+              description={t('campaign.page.audienceHint')}
+            >
+              <fieldset class="cm-checks">
+                <legend>{t('campaign.audience.seasons')}</legend>
+                <ul class="cm-check-list">
+                  {audienceSeasons.map((season) => (
+                    <li>
+                      <label class="cm-check">
+                        <input
+                          type="checkbox"
+                          name="seasons"
+                          value={season.id}
+                          checked={ticked('seasons', season.id)}
+                        />
+                        <span>{seasonText(season.name, locale)}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+              <fieldset class="cm-checks">
+                <legend>{t('campaign.audience.statuses')}</legend>
+                <ul class="cm-check-list">
+                  {AUDIENCE_STATUSES.map((status) => (
+                    <li>
+                      <label class="cm-check">
+                        <input
+                          type="checkbox"
+                          name="statuses"
+                          value={status}
+                          checked={ticked('statuses', status)}
+                        />
+                        <span>{t(STATUS[status])}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+              <fieldset class="cm-checks">
+                <legend>{t('campaign.audience.roles')}</legend>
+                <ul class="cm-check-list">
+                  {AUDIENCE_ROLES.map((role) => (
+                    <li>
+                      <label class="cm-check">
+                        <input
+                          type="checkbox"
+                          name="roles"
+                          value={role}
+                          checked={ticked('roles', role)}
+                        />
+                        <span>{roleText(t, role)}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+              <fieldset class="cm-checks">
+                <legend>{t('campaign.audience.regions')}</legend>
+                <ul class="cm-check-list">
+                  {page.regions.map((region) => (
+                    <li>
+                      <label class="cm-check">
+                        <input
+                          type="checkbox"
+                          name="regions"
+                          value={region.id}
+                          checked={ticked('regions', region.id)}
+                        />
+                        <span>{seasonText(region.name, locale)}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+              {page.teams.length > 0 && (
+                <fieldset class="cm-checks">
+                  <legend>{t('campaign.audience.teams')}</legend>
+                  <ul class="cm-check-list">
+                    {page.teams.map((team) => (
+                      <li>
+                        <label class="cm-check">
+                          <input
+                            type="checkbox"
+                            name="teams"
+                            value={team.team}
+                            checked={ticked('teams', team.team)}
+                          />
+                          <span>
+                            {team.name}{' '}
+                            <small>{seasonText(seasonNames.get(team.season) ?? {}, locale)}</small>
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
+              )}
+              {page.people.length > 0 && (
+                <fieldset class="cm-checks">
+                  <legend>{t('campaign.audience.people')}</legend>
+                  <ul class="cm-check-list">
+                    {page.people.map((person) => (
+                      <li>
+                        <label class="cm-check">
+                          <input
+                            type="checkbox"
+                            name="people"
+                            value={person.person}
+                            checked={ticked('people', person.person)}
+                          />
+                          <span>{`${person.givenName} ${person.familyName}`}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
+              )}
+            </Card>
+
+            <Card
+              title={t('campaign.page.words')}
+              id="words"
+              description={t('campaign.page.wordsHint')}
+            >
+              <ul class="cm-variables" aria-label={t('campaign.page.variables')}>
+                {variables.map((name) => (
+                  <li>
+                    <code>{`{${name}}`}</code>
+                  </li>
+                ))}
+              </ul>
+              {LOCALES.map((language) => (
+                <div class="cm-language" lang={language}>
+                  <FormGroup title={languageLabel(t, 'season', language)}>
+                    <FormRow label={t('campaign.field.subject')} for={`subject-${language}`}>
+                      <input
+                        id={`subject-${language}`}
+                        name={`subject.${language}`}
+                        maxlength="200"
+                        value={words('subject', language)}
+                      />
+                    </FormRow>
+                    <FormRow
+                      label={t('campaign.field.body')}
+                      for={`body-${language}`}
+                      hint={t('campaign.field.bodyHint')}
+                      hintId={`body-${language}-hint`}
+                    >
+                      <textarea
+                        id={`body-${language}`}
+                        name={`body.${language}`}
+                        rows="14"
+                        maxlength="8000"
+                        aria-describedby={`body-${language}-hint`}
+                      >{words('body', language)}</textarea>
+                    </FormRow>
+                  </FormGroup>
+                </div>
+              ))}
+            </Card>
+
+            {draft && (
+              <p class="cm-inline">
+                <Action kind="primary" name="action" value="save" icon="check">
+                  {t('campaign.button.save')}
+                </Action>
+              </p>
+            )}
+          </fieldset>
+        </form>
+
+        <Card title={t('campaign.page.who')} id="who">
+          {members.length === 0 ? (
+            <p>{t('campaign.page.nobody')}</p>
+          ) : (
+            <details>
+              <summary>{t('campaign.page.whoList', { count: String(members.length) })}</summary>
+              <List>
+                {members.map((member) => (
+                  <ListRow
+                    label={`${member.givenName} ${member.familyName}`}
+                    detail={
+                      member.email === null
+                        ? t('campaign.skipped.no_address')
+                        : member.optedOut
+                          ? t('campaign.skipped.opted_out')
+                          : languageLabel(t, 'season', member.locale)
+                    }
+                  />
+                ))}
+              </List>
+            </details>
+          )}
+        </Card>
+
+        {draft && (
+          <Card
+            title={t('campaign.page.remove')}
+            id="remove"
+            description={t('campaign.page.removeHint')}
+          >
+            <form method="post" action={self}>
+              <input type="hidden" name="expected" value={String(campaign.version)} />
+              <Action kind="danger" name="action" value="remove" icon="trash">
+                {t('campaign.button.remove')}
+              </Action>
+            </form>
+          </Card>
+        )}
+      </div>
+    )}
+  </Panel>
+)}

@@ -45,6 +45,8 @@ function ana(): string {
 interface ResourceRow {
   id: string;
   kind: string;
+  /** Who may read it (docs/slices/P2-05.md): public, missionaries or leaders. */
+  level: string;
   published: boolean;
   seasons: string[];
   locales: string[];
@@ -55,7 +57,7 @@ interface ResourceRow {
 async function resources(): Promise<ResourceRow[]> {
   return withClient(database.urls.admin, async (client) => {
     const result = await client.query<ResourceRow>(
-      `select r.id, r.kind, r.published_at is not null as published,
+      `select r.id, r.kind, r.access_level as level, r.published_at is not null as published,
               coalesce((select array_agg(s.slug order by s.slug) from resource_season t
                           join season s on s.id = t.season_id where t.resource_id = r.id),
                        '{}') as seasons,
@@ -113,8 +115,18 @@ describe('22: the seed of the resources', () => {
   test(
     '22: writes the five resources and the support letter with their tags and items, links to example.org only and no file',
     async () => {
-      const rows = await resources();
+      const all = await resources();
       const current = currentSeason().slug;
+      // The two resources of P2-05 are read in the portal only, and hold no link of the public site.
+      expect(
+        all
+          .filter((row) => row.level !== 'public')
+          .map(({ kind, level, published, seasons }) => ({ kind, level, published, seasons })),
+      ).toEqual([
+        { kind: 'lesson', level: 'leaders', published: true, seasons: [current] },
+        { kind: 'song', level: 'missionaries', published: true, seasons: [current] },
+      ]);
+      const rows = all.filter((row) => row.level === 'public');
       expect(rows).toHaveLength(6);
       expect(rows.map((row) => row.kind)).toEqual([
         'lesson',
@@ -160,7 +172,7 @@ describe('22: the seed of the resources', () => {
       const again = await seed({ adminUrl: database.urls.admin });
       expect(Object.values(again.inserted).every((count) => count === 0)).toBe(true);
       expect(await everything()).toBe(before);
-      expect(await resources()).toHaveLength(6);
+      expect(await resources()).toHaveLength(8);
     },
     LONG_TIMEOUT,
   );

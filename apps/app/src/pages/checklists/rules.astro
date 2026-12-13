@@ -1,0 +1,137 @@
+---
+/**
+ * The rules (docs/slices/P2-06.md, choices 1 to 3; POR-04, PUB-05), in the portal, behind `checklists.use`
+ * in any place: the current revision of the Rules page, its texts and its cards in order, with the featured
+ * season's variables resolved as the public page resolves them, then the acknowledgement. Until the person
+ * acknowledges this revision a form posts `action=acknowledge` with the revision drawn here; the post comes
+ * back with `?done=acknowledged` to the acknowledgement, and a refusal is drawn again with its status and its
+ * sentence (`stale` when another revision was published since the page was drawn).
+ *
+ * A form the page does not read keeps its status (400, 413, 415); any other failure is logged by its name
+ * and code and answered 500. No script.
+ */
+import RichText from '@platform/content/components/RichText.astro';
+import { fallbackLang } from '@platform/content/values';
+import { isChecklistError, type ChecklistErrorCode } from '@platform/season/checklists/errors';
+
+import { acknowledge } from '../../components/checklists/actions.ts';
+import { checklistsRequest, loadRules, type RulesPage } from '../../components/checklists/load.ts';
+import { RULES_PATH } from '../../components/checklists/paths.ts';
+import RuleList from '../../components/checklists/RuleList.astro';
+import { REFUSAL_STATUS, REFUSAL_WORDS } from '../../components/checklists/words.ts';
+import Action from '../../components/panel/Action.astro';
+import Card from '../../components/panel/Card.astro';
+import Empty from '../../components/panel/Empty.astro';
+import Notice from '../../components/panel/Notice.astro';
+import { dayText } from '../../components/portal/words.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import Portal from '../../layouts/Portal.astro';
+import { readForm } from '../../staff.ts';
+import '../../components/checklists/checklists.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = await checklistsRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'checklists.rules' };
+
+let refused: 400 | 404 | 409 | 413 | 415 | 422 | 500 | undefined;
+let code: ChecklistErrorCode | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    await acknowledge(Astro.locals.services().pool, actor, form);
+    Astro.locals.seeOther = `${withQuery(RULES_PATH, Astro.url, { done: 'acknowledged' })}#acknowledge`;
+  } catch (error) {
+    if (isChecklistError(error)) {
+      code = error.code;
+      refused = REFUSAL_STATUS[error.code];
+    } else {
+      refused = formRefusalOf(error)?.status ?? failure(error, 'rules failed', where).status;
+    }
+  }
+}
+
+let page: RulesPage | undefined;
+if (Astro.locals.seeOther === undefined && refused !== 500) {
+  try {
+    page = await loadRules(Astro.locals.services().pool, actor, locale);
+  } catch (error) {
+    refused = failure(error, 'rules failed', where).status;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const done = refused === undefined && Astro.url.searchParams.get('done') === 'acknowledged';
+const own = page?.own;
+const rules = own?.rules ?? null;
+const day = (at: Date): string => dayText(at.toISOString().slice(0, 10), locale);
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t('checklists.rules.title')} locale={locale} actor={actor}>
+    {page === undefined || own === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : rules === null ? (
+      <Empty title={t('checklists.rules.none')} icon="shield" />
+    ) : (
+      <>
+        <p class="pk-section-text">
+          {own.acknowledgedAt === null && own.earlierAt !== null
+            ? t('checklists.rules.changed')
+            : t('checklists.rules.intro')}
+        </p>
+        <div class="ck-cards">
+          {page.parts.map((part) =>
+            part.type === 'text' ? (
+              <Card>
+                <div
+                  class="ck-text"
+                  id={part.block.key}
+                  lang={fallbackLang(part.block.body, locale)}
+                >
+                  <RichText block={part.block} locale={locale} values={page.values} />
+                </div>
+              </Card>
+            ) : (
+              <RuleList card={part.card} locale={locale} />
+            ),
+          )}
+        </div>
+        <Card title={t('checklists.rules.ack.title')} id="acknowledge">
+          {refused !== undefined && (
+            <Notice tone="refused" role="alert">
+              <p>{t(code === undefined ? 'checklists.error.invalid' : REFUSAL_WORDS[code])}</p>
+            </Notice>
+          )}
+          {own.acknowledgedAt !== null ? (
+            <Notice tone="done">
+              <p>
+                {done
+                  ? t('checklists.rules.done')
+                  : t('checklists.rules.ack.done', { date: day(own.acknowledgedAt) })}
+              </p>
+            </Notice>
+          ) : (
+            <form method="post" action={withQuery(RULES_PATH, Astro.url)} class="pt-next">
+              <p>{t('checklists.rules.ack.text')}</p>
+              <input type="hidden" name="action" value="acknowledge" />
+              <input type="hidden" name="revision" value={rules.id} />
+              <div class="pt-actions">
+                <Action kind="primary" icon="check">
+                  {t('checklists.rules.ack.button')}
+                </Action>
+              </div>
+            </form>
+          )}
+          <p class="ck-version">
+            {t('checklists.rules.version', {
+              number: String(rules.number),
+              date: day(rules.publishedAt),
+            })}
+          </p>
+        </Card>
+      </>
+    )}
+  </Portal>
+)}

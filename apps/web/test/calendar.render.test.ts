@@ -17,6 +17,7 @@ import { calendarSeasons } from '../src/calendar.ts';
 import KeyDates from '../src/components/KeyDates.astro';
 import type * as ContentModule from '../src/content.ts';
 import { ContentReadError, pageContent } from '../src/content.ts';
+import type * as EventsModule from '../src/events.ts';
 import CalendarPage from '../src/pages/calendar.astro';
 import type * as SeasonModule from '../src/season.ts';
 import { publicSeasons, SeasonReadError } from '../src/season.ts';
@@ -25,6 +26,12 @@ import { testLocals, testSettings } from './support/locals.ts';
 vi.mock('../src/season.ts', async (importOriginal) => {
   const original = await importOriginal<typeof SeasonModule>();
   return { ...original, publicSeasons: vi.fn(() => Promise.resolve([])) };
+});
+
+// The page reads the public events too (docs/slices/P2-07.md); these tests draw it without any.
+vi.mock('../src/events.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof EventsModule>();
+  return { ...original, publicEvents: vi.fn(() => Promise.resolve([])) };
 });
 
 vi.mock('../src/content.ts', async (importOriginal) => {

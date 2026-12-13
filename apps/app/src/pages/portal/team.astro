@@ -3,42 +3,52 @@
  * `/portal/team` (docs/slices/P2-03.md; TEA-05), behind the session guard: the person's own teams of seasons
  * whose assignments are published, the newest season first, each with where it goes, the person's function,
  * the album's link, and its roster with functions and the leaders' address and phone. A leader whose Team
- * Leader role waits for a second sign-in step is told so, with the way to the second-factor page. Drawn in the
- * frame of App.astro until the portal's shell takes it in. Read in the person's own context; the reading is
- * recorded (`readOwnTeams`). An account without a person, or a person in no published team, gets the empty
- * state. No script.
+ * Leader role waits for a second sign-in step is told so, with the way to the second-factor page. Read in the
+ * person's own context; the reading is recorded (`readOwnTeams`). An account without a person, or a person in
+ * no published team, gets the empty state. No script.
+ *
+ * Drawn in the portal's layout as the root of the tab Team (docs/slices/P2-05.md; docs/portal.md): the
+ * person's actor, read in their own context as the dashboard reads it, lets the layout draw the tabs the
+ * person's roles open.
  */
-import { createLogger } from '@platform/core/log';
+import type { Actor } from '@platform/core/access/authorize';
 import type { OwnTeam } from '@platform/season/teams/portal';
-import Button from '@platform/ui/components/Button.astro';
 
-import { applicantRequest } from '../../applicant.ts';
+import { applicantRequest, asOwn } from '../../applicant.ts';
 import { failureStatus } from '../../components/application/failure.ts';
-import Message from '../../components/application/Message.astro';
+import Action from '../../components/panel/Action.astro';
+import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import Notice from '../../components/panel/Notice.astro';
+import Section from '../../components/panel/Section.astro';
+import { loadMore } from '../../components/portal/load.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { loadOwnTeams } from '../../components/teams/load.ts';
 import { SECOND_FACTOR_PATH } from '../../components/teams/paths.ts';
 import { ageGroupsLine, functionText, nameIn } from '../../components/teams/words.ts';
-import { failureFields } from '../../database.ts';
-import App from '../../layouts/App.astro';
-import '../../styles/site.css';
+import { failure } from '../../components/staff/refusal.ts';
+import Portal from '../../layouts/Portal.astro';
 
 export const prerender = false;
 
-const { session, person, locale, t } = await applicantRequest(Astro);
-const { requestId } = Astro.locals;
+const { person, locale, t } = await applicantRequest(Astro);
 
-type Found = { kind: 'unavailable'; status: 500 | 503 } | { kind: 'list'; teams: OwnTeam[] };
+type Found =
+  | { kind: 'unavailable'; status: 500 | 503 }
+  | { kind: 'list'; teams: OwnTeam[]; actor: Actor | undefined };
 
 async function find(): Promise<Found> {
-  if (person === undefined) return { kind: 'list', teams: [] };
+  if (person === undefined) return { kind: 'list', teams: [], actor: undefined };
   try {
-    return { kind: 'list', teams: await loadOwnTeams(Astro.locals.services().pool, person) };
+    const { pool } = Astro.locals.services();
+    const teams = await loadOwnTeams(pool, person);
+    const { actor } = await asOwn(pool, person, (client) => loadMore(client, person));
+    return { kind: 'list', teams, actor };
   } catch (error) {
-    createLogger({ service: 'app' }).error('team page failed', {
-      ...failureFields(error),
-      requestId,
-      route: '/portal/team',
+    failure(error, 'team page failed', {
+      requestId: Astro.locals.requestId,
+      page: 'portal.team',
     });
     return { kind: 'unavailable', status: failureStatus(error) };
   }
@@ -50,129 +60,84 @@ const title =
   found.kind === 'unavailable' ? t('guardian.unavailable.title') : t('teams.portal.title');
 ---
 
-<App title={title} locale={locale} handle={session.handle}>
-  {found.kind === 'unavailable' && (
-    <Message title={title} lines={[t('guardian.unavailable.text')]} />
-  )}
+<Portal title={title} locale={locale} actor={found.kind === 'list' ? found.actor : undefined}>
+  {found.kind === 'unavailable' && <Empty title={t('guardian.unavailable.text')} icon="alert" />}
   {found.kind === 'list' && found.teams.length === 0 && (
-    <Message title={title} lines={[t('teams.portal.empty'), t('teams.portal.emptyText')]} />
+    <Empty title={t('teams.portal.empty')} text={t('teams.portal.emptyText')} icon="users" />
   )}
-  {found.kind === 'list' && found.teams.length > 0 && (
-    <div class="flex max-w-measure flex-col gap-8">
-      <h1 class="m-0! text-title! wrap-break-word text-ink">{title}</h1>
-      {found.teams.map((team) => {
-        const heading = `team-${team.team}`;
-        const leaders = team.roster.filter(
-          (entry) => entry.function === 'leader' || entry.function === 'assistant_leader',
-        );
-        return (
-          <section
-            class="flex flex-col gap-5 rounded-card border border-hair-soft bg-panel p-5"
-            aria-labelledby={heading}
-          >
-            <div class="flex flex-col gap-1">
-              <p class="text-small font-semibold text-ink-2">{nameIn(team.season.name, locale)}</p>
-              <h2 id={heading} class="text-heading text-pretty wrap-break-word text-ink">
-                {team.name}
-              </h2>
-              <p class="text-body text-ink-2">
-                {team.location.place === null
-                  ? team.location.name
-                  : `${team.location.name}, ${team.location.place}`}
-              </p>
-            </div>
-            <dl class="flex flex-col gap-2">
-              <div class="flex flex-wrap gap-x-2">
-                <dt class="text-small font-semibold text-ink-2">{t('teams.portal.function')}</dt>
-                <dd class="text-small text-ink">{functionText(t, team.function)}</dd>
-              </div>
-              {team.expectedChildren !== null && (
-                <div class="flex flex-wrap gap-x-2">
-                  <dt class="text-small font-semibold text-ink-2">
-                    {t('teams.field.expectedChildren')}
-                  </dt>
-                  <dd class="text-small text-ink">{String(team.expectedChildren)}</dd>
-                </div>
-              )}
-              {team.ageGroups.length > 0 && (
-                <div class="flex flex-wrap gap-x-2">
-                  <dt class="text-small font-semibold text-ink-2">{t('teams.field.ageGroups')}</dt>
-                  <dd class="text-small text-ink">{ageGroupsLine(team.ageGroups)}</dd>
-                </div>
-              )}
-            </dl>
-            {team.leaderWaits && (
-              <div class="flex flex-col items-start gap-3 rounded-card border border-hair-soft bg-ground-2 p-4">
-                <p class="text-small text-ink">{t('teams.portal.waits')}</p>
-                <Button
-                  variant="secondary"
-                  size="small"
-                  href={withQuery(SECOND_FACTOR_PATH, Astro.url)}
-                >
-                  {t('teams.portal.waitsAction')}
-                </Button>
-              </div>
+  {found.kind === 'list' &&
+    found.teams.map((team) => {
+      const id = `team-${team.team}`;
+      const leaders = team.roster.filter(
+        (entry) => entry.function === 'leader' || entry.function === 'assistant_leader',
+      );
+      return (
+        <Section
+          title={team.name}
+          id={id}
+          description={
+            team.location.place === null
+              ? team.location.name
+              : `${team.location.name}, ${team.location.place}`
+          }
+        >
+          <List label={nameIn(team.season.name, locale)} id={`${id}-facts`}>
+            <ListRow label={t('teams.portal.function')} detail={functionText(t, team.function)} />
+            {team.expectedChildren !== null && (
+              <ListRow
+                label={t('teams.field.expectedChildren')}
+                detail={String(team.expectedChildren)}
+              />
+            )}
+            {team.ageGroups.length > 0 && (
+              <ListRow label={t('teams.field.ageGroups')} detail={ageGroupsLine(team.ageGroups)} />
             )}
             {team.albumUrl !== null && (
-              <div>
-                <Button variant="secondary" href={team.albumUrl} rel="noopener noreferrer">
-                  {t('teams.portal.album')}
-                </Button>
-              </div>
+              <ListRow label={t('teams.portal.album')} href={team.albumUrl} icon="image" />
             )}
-            {leaders.length > 0 && (
-              <div class="flex flex-col gap-3">
-                <h3 class="text-body font-bold text-ink">{t('teams.portal.leaders')}</h3>
-                <ul class="flex flex-col gap-3">
-                  {leaders.map((entry) => (
-                    <li class="flex flex-col gap-1">
-                      <span class="text-body wrap-break-word text-ink">
-                        {`${entry.givenName} ${entry.familyName}`}
-                        <span class="text-small text-ink-2">
-                          {' '}
-                          · {functionText(t, entry.function)}
-                        </span>
-                      </span>
-                      {entry.email !== null && (
-                        <a
-                          class="inline-flex min-h-target items-center text-small wrap-anywhere text-ink underline"
-                          href={`mailto:${entry.email}`}
-                        >
-                          {entry.email}
-                        </a>
-                      )}
-                      {entry.phone !== null && (
-                        <a
-                          class="inline-flex min-h-target items-center text-small text-ink underline"
-                          href={`tel:${entry.phone}`}
-                        >
-                          {entry.phone}
-                        </a>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <div class="flex flex-col gap-3">
-              <h3 class="text-body font-bold text-ink">{t('teams.portal.roster')}</h3>
-              <ul class="flex flex-col divide-y divide-hair-soft">
-                {team.roster.map((entry) => (
-                  <li class="flex flex-wrap items-baseline justify-between gap-x-4 py-2">
-                    <span class="text-body wrap-break-word text-ink">
-                      {`${entry.givenName} ${entry.familyName}`}
-                      {entry.own && (
-                        <span class="text-small text-ink-2"> ({t('teams.portal.you')})</span>
-                      )}
-                    </span>
-                    <span class="text-small text-ink-2">{functionText(t, entry.function)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
-        );
-      })}
-    </div>
-  )}
-</App>
+          </List>
+          {team.leaderWaits && (
+            <Notice tone="info">
+              <p>{t('teams.portal.waits')}</p>
+              <p>
+                <Action href={withQuery(SECOND_FACTOR_PATH, Astro.url)} icon="shield">
+                  {t('teams.portal.waitsAction')}
+                </Action>
+              </p>
+            </Notice>
+          )}
+          {leaders.length > 0 && (
+            <List label={t('teams.portal.leaders')} id={`${id}-leaders`} level={3}>
+              {leaders.map((entry) => (
+                <>
+                  <ListRow
+                    label={`${entry.givenName} ${entry.familyName}`}
+                    detail={functionText(t, entry.function)}
+                    icon="userCircle"
+                  />
+                  {entry.email !== null && (
+                    <ListRow label={entry.email} href={`mailto:${entry.email}`} icon="send" />
+                  )}
+                  {entry.phone !== null && (
+                    <ListRow label={entry.phone} href={`tel:${entry.phone}`} icon="phone" />
+                  )}
+                </>
+              ))}
+            </List>
+          )}
+          <List label={t('teams.portal.roster')} id={`${id}-roster`} level={3}>
+            {team.roster.map((entry) => (
+              <ListRow
+                label={
+                  entry.own
+                    ? `${entry.givenName} ${entry.familyName} (${t('teams.portal.you')})`
+                    : `${entry.givenName} ${entry.familyName}`
+                }
+                detail={functionText(t, entry.function)}
+              />
+            ))}
+          </List>
+        </Section>
+      );
+    })}
+</Portal>

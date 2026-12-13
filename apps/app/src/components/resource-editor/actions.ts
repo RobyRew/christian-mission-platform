@@ -14,6 +14,8 @@
 import type { Actor } from '@platform/core/access/authorize';
 import { ResourceError } from '@platform/resources/errors';
 import {
+  type AccessLevel,
+  isAccessLevel,
   isResourceLocale,
   type ResourceInput,
   type ResourceLocale,
@@ -22,6 +24,7 @@ import {
   deleteResource,
   publishResource,
   removeItem,
+  setAccess,
   setItem,
   unpublishResource,
 } from '@platform/resources/publish';
@@ -49,6 +52,8 @@ const ACTION_FIELDS = {
   publish: [],
   unpublish: [],
   delete: ['confirm'],
+  // docs/slices/P2-05.md: who may read it, and whether a device keeps it for reading offline.
+  access: ['level', 'offline'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 export type ResourceAction = keyof typeof ACTION_FIELDS;
@@ -79,7 +84,8 @@ export type ParsedAction =
   | { action: 'link.set'; expected: number; locale: ResourceLocale; url: string }
   | { action: 'item.remove'; expected: number; locale: ResourceLocale; confirmed: boolean }
   | { action: 'publish' | 'unpublish'; expected: number }
-  | { action: 'delete'; expected: number; confirmed: boolean };
+  | { action: 'delete'; expected: number; confirmed: boolean }
+  | { action: 'access'; expected: number; level: AccessLevel; offline: boolean };
 
 /** The language a form names; `format` for another value. */
 function localeOf(form: URLSearchParams): ResourceLocale {
@@ -130,6 +136,15 @@ export function parseAction(form: URLSearchParams): ParsedAction {
       return { action, expected };
     case 'delete':
       return { action, expected, confirmed: confirmedOf(form) };
+    case 'access': {
+      const level = form.get('level');
+      const offline = form.get('offline') ?? '';
+      if (!isAccessLevel(level)) throw new FieldFaults(new Map([['access', 'format']]));
+      if (offline !== '' && offline !== 'yes') {
+        throw new FieldFaults(new Map([['offline', 'format']]));
+      }
+      return { action, expected, level, offline: offline === 'yes' };
+    }
   }
 }
 
@@ -213,7 +228,12 @@ export async function performAction(pool: pg.Pool, options: ActionOptions): Prom
       const resource = await readAt(pool, options);
       const item = itemOf(resource, locale);
       if (item === undefined) throw new ResourceError('not_found');
-      if (resource.publishedAt !== null && resource.items.length === 1) {
+      // A song keeps its lyrics, with which it stays published (the store asks; docs/slices/P2-05.md).
+      if (
+        resource.publishedAt !== null &&
+        resource.items.length === 1 &&
+        resource.kind !== 'song'
+      ) {
         throw new ResourceError('invalid', ['items']);
       }
       if (item.file !== null && !action.confirmed) return { confirm: 'item.remove', locale };
@@ -226,6 +246,13 @@ export async function performAction(pool: pg.Pool, options: ActionOptions): Prom
     case 'unpublish':
       await changeFiles(pool, files, (outside) => unpublishResource({ ...outside, id, expected }));
       break;
+    case 'access': {
+      const { level, offline } = action;
+      await changeFiles(pool, files, (outside) =>
+        setAccess({ ...outside, id, expected, input: { level, offline } }),
+      );
+      break;
+    }
     case 'delete': {
       const resource = await readAt(pool, options);
       if (resource.publishedAt !== null) throw new ResourceError('published');

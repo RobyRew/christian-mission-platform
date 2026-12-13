@@ -1,0 +1,190 @@
+/**
+ * The posts of the pages of campaigns, announcements, the newsletter and the unsubscribe link
+ * (docs/slices/P2-08.md), each a form with `action`, run inside the page's transaction under the context of
+ * its route's permission through `@platform/email/campaigns/*`, which refuses with a `CampaignError`. Each
+ * gives the word of the line `?done=` shows after it, and the address to go to when it is not the page's own.
+ * A post that names no action of its page is `UnknownAction` (400).
+ */
+import { announcementsPath, campaignPath, CAMPAIGNS_PATH, previewPath } from './paths.ts';
+import {
+  readAnnouncement,
+  removeAnnouncement,
+  writeAnnouncement,
+} from '@platform/email/campaigns/announcements';
+import {
+  createCampaign,
+  readAudience,
+  readName,
+  readOptionalId,
+  removeCampaign,
+  saveCampaign,
+  scheduleCampaign,
+  testCampaign,
+  unscheduleCampaign,
+} from '@platform/email/campaigns/campaigns';
+import { CampaignError } from '@platform/email/campaigns/errors';
+import { removeSubscriber } from '@platform/email/campaigns/newsletter';
+import { isStarter, readTexts } from '@platform/email/campaigns/texts';
+import { useUnsubscribe } from '@platform/email/campaigns/unsubscribe';
+import { type Queryable, withContext } from '@platform/db/context';
+import type { SendSettings } from '@platform/email/templates/render';
+import { isLocale, LOCALES, type Locale } from '@platform/i18n';
+import type pg from 'pg';
+
+import { UnknownAction, versionOf } from '../staff/form.ts';
+
+/** What a post did: the word of `?done=`, the page to go to, and what its address keeps beside them. */
+export interface Done {
+  done: string;
+  path: string;
+  query?: Readonly<Record<string, string>>;
+}
+
+/** The version a form carries, or `invalid` at `expected`. */
+function expectedOf(form: URLSearchParams): number {
+  const version = versionOf(form);
+  if (version === null) throw new CampaignError('invalid', ['expected']);
+  return version;
+}
+
+/** The fields of one text per language: `<field>.en`, `<field>.ro`, `<field>.es`. */
+function perLanguage(form: URLSearchParams, field: string): Partial<Record<Locale, string | null>> {
+  return Object.fromEntries(LOCALES.map((locale) => [locale, form.get(`${field}.${locale}`)]));
+}
+
+/** A post of the list of campaigns: `create` a draft, from a starter template or blank. */
+export async function performCampaignsAction(
+  client: Queryable,
+  form: URLSearchParams,
+): Promise<Done> {
+  if (form.get('action') !== 'create') throw new UnknownAction();
+  const starter = form.get('starter') ?? '';
+  if (starter !== '' && !isStarter(starter)) throw new CampaignError('invalid', ['starter']);
+  const id = await createCampaign(client, {
+    name: readName(form.get('name')),
+    season: readOptionalId(form.get('season'), 'season'),
+    region: readOptionalId(form.get('region'), 'region'),
+    starter: isStarter(starter) ? starter : null,
+  });
+  return { done: 'create', path: campaignPath(id) };
+}
+
+/**
+ * A post of a campaign's page: `save` the draft, `remove` it, or `schedule` it (`at` empty sends it now), take
+ * it back (`unschedule`), or send a `test` in a language for a region.
+ */
+export async function performCampaignAction(
+  client: Queryable,
+  options: { id: string; form: URLSearchParams; settings: SendSettings },
+): Promise<Done> {
+  const { id, form } = options;
+  switch (form.get('action')) {
+    case 'save': {
+      const fallback = form.get('fallback');
+      if (!isLocale(fallback)) throw new CampaignError('invalid', ['fallback']);
+      await saveCampaign(client, {
+        id,
+        expected: expectedOf(form),
+        values: {
+          name: readName(form.get('name')),
+          season: readOptionalId(form.get('season'), 'season'),
+          region: readOptionalId(form.get('region'), 'region'),
+          audience: readAudience({
+            seasons: form.getAll('seasons'),
+            statuses: form.getAll('statuses'),
+            teams: form.getAll('teams'),
+            regions: form.getAll('regions'),
+            roles: form.getAll('roles'),
+            people: form.getAll('people'),
+          }),
+          subject: readTexts(perLanguage(form, 'subject'), 'subject'),
+          body: readTexts(perLanguage(form, 'body'), 'body'),
+          fallback,
+        },
+      });
+      return { done: 'save', path: campaignPath(id) };
+    }
+    case 'remove':
+      await removeCampaign(client, { id, expected: expectedOf(form) });
+      return { done: 'remove', path: CAMPAIGNS_PATH };
+    case 'schedule': {
+      const at = form.get('at') ?? '';
+      await scheduleCampaign(client, { id, expected: expectedOf(form), at: at === '' ? null : at });
+      return { done: at === '' ? 'send' : 'schedule', path: previewPath(id) };
+    }
+    case 'unschedule':
+      await unscheduleCampaign(client, { id, expected: expectedOf(form) });
+      return { done: 'unschedule', path: previewPath(id) };
+    case 'test': {
+      const locale = form.get('locale');
+      if (!isLocale(locale)) throw new CampaignError('invalid', ['locale']);
+      const region = form.get('region') ?? '';
+      const known = /^[a-z][a-z0-9-]{0,29}$/.test(region) ? region : null;
+      await testCampaign(client, { id, locale, region: known, settings: options.settings });
+      // The preview comes back in the language and for the region the test was sent in.
+      return {
+        done: 'test',
+        path: previewPath(id),
+        query: { locale, ...(known === null ? {} : { region: known }) },
+      };
+    }
+    default:
+      throw new UnknownAction();
+  }
+}
+
+/** A post of a season's announcements: `write` one (and email it when `email` is ticked), or `remove` one. */
+export async function performAnnouncementAction(
+  client: Queryable,
+  options: { season: string; form: URLSearchParams; href: string; settings: SendSettings },
+): Promise<Done> {
+  const { season, form } = options;
+  switch (form.get('action')) {
+    case 'write': {
+      const words = readAnnouncement({
+        title: perLanguage(form, 'title'),
+        body: perLanguage(form, 'body'),
+      });
+      const written = await writeAnnouncement(client, {
+        season,
+        ...words,
+        email: form.get('email') === 'yes',
+        href: options.href,
+        settings: options.settings,
+      });
+      return {
+        done: written.emailed > 0 ? 'write.emailed' : 'write',
+        path: announcementsPath(season),
+      };
+    }
+    case 'remove':
+      await removeAnnouncement(client, { season, id: form.get('id') ?? '' });
+      return { done: 'announcement.remove', path: announcementsPath(season) };
+    default:
+      throw new UnknownAction();
+  }
+}
+
+/** A post of the newsletter's page: `remove` a subscriber at their request. */
+export async function performNewsletterAction(
+  client: Queryable,
+  form: URLSearchParams,
+): Promise<string> {
+  if (form.get('action') !== 'remove') throw new UnknownAction();
+  await removeSubscriber(client, form.get('id') ?? '');
+  return 'subscriber.remove';
+}
+
+/**
+ * The post of an unsubscribe link, by its page's button or by a mail program's one-click post (RFC 8058), in
+ * one transaction under the system context `mail-unsubscribe`: `done`, or `unknown` for a token no message
+ * carried.
+ */
+export async function performUnsubscribe(
+  pool: pg.Pool,
+  token: string,
+): Promise<'done' | 'unknown'> {
+  return withContext(pool, { system: 'mail-unsubscribe' }, (client) =>
+    useUnsubscribe(client, token),
+  );
+}

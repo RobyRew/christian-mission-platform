@@ -1291,7 +1291,9 @@ describe('28. the state page', () => {
 
     const answer = await post(ana, targetOf(offer, statePage(seasonC)), bodyOf(offer));
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
-    expect(headerOf(answer, 'location')).toBe(`${statePage(seasonC)}?done=state`);
+    // The form holds the box of the newsletter's notice, ticked (docs/slices/P2-08.md, choice 6): the change
+    // asks for the notice too, and the page says so.
+    expect(headerOf(answer, 'location')).toBe(`${statePage(seasonC)}?done=state&notice=sent`);
     expect((await seasonRow(seasonC)).state).toBe('announced');
 
     const followed = await view(ana, headerOf(answer, 'location'));

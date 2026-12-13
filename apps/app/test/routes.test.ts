@@ -373,6 +373,88 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: true,
     },
     { path: '/portal/team', methods: { GET: 'session' }, page: true },
+    // docs/slices/P2-05.md ("Routes and guards"): a song, its recording, the set lists, and the portal's
+    // resources.
+    {
+      path: '/admin/resources/[resource]/song',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/resources/[resource]/audio',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: false,
+    },
+    {
+      path: '/admin/resources/setlists',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/portal/resources', methods: { GET: 'permission' }, page: true },
+    { path: '/portal/resources/offline', methods: { GET: 'permission' }, page: true },
+    { path: '/portal/resources/[resource]', methods: { GET: 'permission' }, page: true },
+    { path: '/portal/resources/[resource]/offline', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/portal/resources/[resource]/files/[locale]',
+      methods: { GET: 'permission' },
+      page: false,
+    },
+    { path: '/portal/resources/[resource]/audio', methods: { GET: 'permission' }, page: false },
+    // docs/slices/P2-08.md ("Routes and guards"): the campaigns, one campaign, its preview, a season's
+    // announcements, the newsletter, and the page of an unsubscribe link.
+    { path: '/admin/campaigns', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    {
+      path: '/admin/campaigns/[campaign]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/campaigns/[campaign]/preview',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/seasons/[season]/announcements',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/newsletter', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    { path: '/unsubscribe', methods: { GET: 'public', POST: 'webhook' }, page: false },
+    // docs/slices/P2-07.md ("Routes and guards"): the events, the person's calendar and feed link, a person's
+    // feed and the public events as a file.
+    { path: '/admin/events', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/events/new', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    {
+      path: '/admin/events/[event]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/calendar', methods: { GET: 'session' }, page: true },
+    { path: '/calendar/feed', methods: { GET: 'session', POST: 'session' }, page: true },
+    { path: '/feeds/[token].ics', methods: { GET: 'public' }, page: false },
+    { path: '/events.ics', methods: { GET: 'public' }, page: false },
+    // docs/slices/P2-04.md ("Routes and guards"): the travel and the contributions of a season, the T-shirt
+    // order and its file, a person's own trips and travel form.
+    { path: '/admin/travel', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/contributions',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/seasons/[season]/tshirts', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/seasons/[season]/tshirts/file', methods: { GET: 'permission' }, page: false },
+    { path: '/travel', methods: { GET: 'session' }, page: true },
+    { path: '/travel/[season]', methods: { GET: 'session', POST: 'session' }, page: true },
+    // docs/slices/P2-06.md ("Routes and guards"): rules and checklists, the rules, a season's checklists, and
+    // the staff view of a season.
+    { path: '/checklists', methods: { GET: 'permission' }, page: true },
+    { path: '/checklists/rules', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    {
+      path: '/checklists/[season]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/seasons/[season]/checklists', methods: { GET: 'permission' }, page: true },
   ] as const;
 
   test('28: holds the seven entries of decision 22 beside the health route and the routes of later slices, and nothing else', () => {
@@ -495,6 +577,13 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/resources/[resource]', 'POST', 'content.manage', []],
       ['/admin/resources/[resource]/upload', 'POST', 'content.manage', []],
       ['/admin/resources/[resource]/files/[asset]', 'GET', 'content.manage', []],
+      // docs/slices/P2-05.md: a song, its recording and the set lists are held as the resources are.
+      ['/admin/resources/[resource]/song', 'GET', 'content.manage', []],
+      ['/admin/resources/[resource]/song', 'POST', 'content.manage', []],
+      ['/admin/resources/[resource]/audio', 'GET', 'content.manage', []],
+      ['/admin/resources/[resource]/audio', 'POST', 'content.manage', []],
+      ['/admin/resources/setlists', 'GET', 'content.manage', []],
+      ['/admin/resources/setlists', 'POST', 'content.manage', []],
       ['/admin/inbox', 'GET', 'inbox.manage', ['addressed_to_actor']],
       ['/admin/inbox/[id]', 'GET', 'inbox.manage', ['addressed_to_actor']],
       ['/admin/inbox/[id]', 'POST', 'inbox.manage', ['addressed_to_actor']],

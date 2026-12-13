@@ -1,0 +1,54 @@
+---
+/**
+ * A song's lyrics (docs/slices/P2-05.md, choice 9; POR-03): in the reader's language first, or the first
+ * language it has; the lyrics in its other languages and the chords of each, each closed under its name
+ * (`<details>`, no script). Drawn in the portal's page and in the copy a device keeps.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { SongLyrics } from '@platform/resources/song';
+
+import { inReadersOrder } from './words.ts';
+
+interface Props {
+  lyrics: readonly SongLyrics[];
+  locale: Locale;
+  /** The id of the heading of the first lyrics. */
+  id: string;
+}
+
+const { lyrics, locale, id } = Astro.props;
+const t = translator(locale);
+const [first, ...others] = inReadersOrder(lyrics, locale);
+const languageOf = (entry: SongLyrics): string => t(`resources.public.language.${entry.locale}`);
+---
+
+{first !== undefined && (
+  <section class="rd-text" aria-labelledby={id}>
+    <h2 id={id}>{t('resources.song.lyricsIn', { language: languageOf(first) })}</h2>
+    <p class="rd-lyrics" lang={first.locale}>
+      {first.lyrics}
+    </p>
+    {first.chords !== null && (
+      <details class="rd-more">
+        <summary>{t('resources.song.chordsIn', { language: languageOf(first) })}</summary>
+        <pre class="rd-chords" lang={first.locale}>{first.chords}</pre>
+      </details>
+    )}
+    {others.map((entry) => (
+      <>
+        <details class="rd-more">
+          <summary>{t('resources.song.lyricsIn', { language: languageOf(entry) })}</summary>
+          <p class="rd-lyrics" lang={entry.locale}>
+            {entry.lyrics}
+          </p>
+        </details>
+        {entry.chords !== null && (
+          <details class="rd-more">
+            <summary>{t('resources.song.chordsIn', { language: languageOf(entry) })}</summary>
+            <pre class="rd-chords" lang={entry.locale}>{entry.chords}</pre>
+          </details>
+        )}
+      </>
+    ))}
+  </section>
+)}

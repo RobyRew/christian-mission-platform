@@ -1,0 +1,71 @@
+---
+/**
+ * Events as a list of days (docs/slices/P2-07.md, choice 9; 05 §7): each day a heading, its events on one
+ * surface with hairlines between them. An event shows its title, its hours with the zone named, its kind and
+ * place, who it is for, and its description; a cancelled one is struck through and says so in words.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Badge from '../panel/Badge.astro';
+
+import type { DayGroup } from '@platform/season/events/view';
+
+interface Props {
+  groups: readonly DayGroup[];
+  locale: Locale;
+  /** The heading level of a day: 2 on a page, 3 under a section's heading. */
+  level?: 2 | 3;
+}
+
+const { groups, locale, level = 2 } = Astro.props;
+const t = translator(locale);
+const Day = level === 3 ? 'h3' : 'h2';
+const Title = level === 3 ? 'h4' : 'h3';
+---
+
+<ol class="ev-days">
+  {groups.map((group) => (
+    <li>
+      <Day class="ev-day-title">
+        <time datetime={group.day}>{group.title}</time>
+      </Day>
+      <ul class="ev-events">
+        {group.events.map((event) => (
+          <li
+            class:list={['ev-event', event.cancelled && 'ev-event--cancelled']}
+            id={`event-${event.id}`}
+          >
+            <div class="ev-event-head">
+              <Title class="ev-event-title" lang={event.titleLang}>
+                {event.title}
+              </Title>
+              {event.cancelled && <Badge tone="warn">{t('events.cancelled')}</Badge>}
+              {event.audience !== undefined && <Badge tone="info">{event.audience}</Badge>}
+            </div>
+            {event.days.length > 1 && <p class="ev-event-line">{event.when.date}</p>}
+            <p class="ev-event-line">
+              {event.when.time === null
+                ? t('events.allDay')
+                : t('events.time', { time: event.when.time, zone: event.when.zone ?? '' })}
+            </p>
+            <p class="ev-event-line">
+              {event.kind}
+              {event.place !== null && (
+                <>
+                  {' · '}
+                  <span>{event.place}</span>
+                </>
+              )}
+            </p>
+            {event.season !== null && <p class="ev-event-line">{event.season}</p>}
+            {event.description !== null && (
+              <p class="ev-event-text" lang={event.descriptionLang}>
+                {event.description}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </li>
+  ))}
+</ol>

@@ -47,11 +47,16 @@ describe('handlersFor', () => {
     expect(handlers[1]?.kind).toBe(SEASON_ADVANCE_JOB);
   });
 
-  test('gives the handlers of the two staff notices with their settings, and without them neither', () => {
+  test('gives the handlers of the two staff notices and of campaigns with their settings, and without them none', () => {
     const kinds = (notices?: TemplateSettings): string[] =>
       handlersFor({ privateDir: undefined, notices }).map((handler) => handler.kind.kind);
 
-    expect(kinds(NOTICES)).toEqual(['season-advance', 'application-digest', 'contact-alerts']);
+    expect(kinds(NOTICES)).toEqual([
+      'season-advance',
+      'application-digest',
+      'contact-alerts',
+      'campaign-delivery',
+    ]);
     expect(kinds()).toEqual(['season-advance']);
   });
 
@@ -109,7 +114,7 @@ describe('schedulesFor', () => {
     expect(schedulesFor([])).toEqual([]);
   });
 
-  test('keeps the two schedules of the staff notices only with their settings', () => {
+  test('keeps the schedules of the staff notices and of campaigns only with their settings', () => {
     const names = (notices?: TemplateSettings): string[] =>
       schedulesFor(handlersFor({ privateDir: '/srv/files/private', notices })).map(
         (schedule) => schedule.name,
@@ -120,6 +125,7 @@ describe('schedulesFor', () => {
       'season-advance',
       'application-digest',
       'contact-alerts',
+      'campaign-delivery',
     ]);
     expect(names()).toEqual(['media-processing', 'season-advance']);
   });

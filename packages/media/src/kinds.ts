@@ -5,10 +5,16 @@
  * entry added here by the slice that needs it. The limits are rules of the platform, not settings.
  */
 
-export type Kind = 'image' | 'pdf';
+export type Kind = 'image' | 'pdf' | 'audio';
 
 export type MediaContentType =
-  'image/jpeg' | 'image/png' | 'image/webp' | 'image/avif' | 'application/pdf';
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'image/avif'
+  | 'application/pdf'
+  | 'audio/mpeg'
+  | 'audio/mp4';
 
 /** 25 MiB: a phone's photograph fits with room to spare. */
 export const MAX_IMAGE_BYTES = 26_214_400;
@@ -16,6 +22,8 @@ export const MAX_IMAGE_BYTES = 26_214_400;
 export const MAX_IMAGE_PIXELS = 50_000_000;
 /** 20 MiB. */
 export const MAX_PDF_BYTES = 20_971_520;
+/** 30 MiB: a song of several minutes at a high bit rate (docs/slices/P2-05.md, choice 5). */
+export const MAX_AUDIO_BYTES = 31_457_280;
 /** How many of a file's first bytes `sniff` reads. */
 export const SNIFF_BYTES = 32;
 
@@ -30,14 +38,23 @@ export const KINDS: Readonly<
     contentTypes: Object.freeze(['application/pdf'] as const),
     maxBytes: MAX_PDF_BYTES,
   }),
+  // A song's recording (docs/slices/P2-05.md, choice 5): kept private, served after a permission check.
+  audio: Object.freeze({
+    contentTypes: Object.freeze(['audio/mpeg', 'audio/mp4'] as const),
+    maxBytes: MAX_AUDIO_BYTES,
+  }),
 });
 
-const EXTENSIONS: Readonly<Record<MediaContentType, 'jpg' | 'png' | 'webp' | 'avif' | 'pdf'>> = {
+type Extension = 'jpg' | 'png' | 'webp' | 'avif' | 'pdf' | 'mp3' | 'm4a';
+
+const EXTENSIONS: Readonly<Record<MediaContentType, Extension>> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
   'image/avif': 'avif',
   'application/pdf': 'pdf',
+  'audio/mpeg': 'mp3',
+  'audio/mp4': 'm4a',
 };
 
 /** True when `head` holds the bytes of `signature` at `offset`. */
@@ -57,6 +74,20 @@ const WEBP = ascii('WEBP');
 const FTYP = ascii('ftyp');
 const PDF = ascii('%PDF-');
 const AVIF_BRANDS = [ascii('avif'), ascii('avis')];
+const ID3 = ascii('ID3');
+/** The major brands of an audio file in an MP4 container, as a phone or an encoder writes it. */
+const AUDIO_BRANDS = [ascii('M4A '), ascii('M4B ')];
+
+/**
+ * The first frame of an MPEG audio stream of layer III (an MP3 without a tag): eleven bits of sync, a
+ * version that is not the reserved one, and the layer bits of layer III. A JPEG's second byte fails the sync.
+ */
+function isMpegFrame(head: Uint8Array): boolean {
+  const first = head[0];
+  const second = head[1];
+  if (first !== 0xff || second === undefined) return false;
+  return (second & 0xe0) === 0xe0 && (second & 0x18) !== 0x08 && (second & 0x06) === 0x02;
+}
 const IMAGE_FILE_BRANDS = [ascii('mif1'), ascii('msf1')];
 
 /**
@@ -94,13 +125,16 @@ export function sniff(head: Uint8Array): { kind: Kind; contentType: MediaContent
     return { kind: 'image', contentType: 'image/webp' };
   if (isAvif(bytes)) return { kind: 'image', contentType: 'image/avif' };
   if (holds(bytes, 0, PDF)) return { kind: 'pdf', contentType: 'application/pdf' };
+  if (holds(bytes, 0, ID3) || isMpegFrame(bytes))
+    return { kind: 'audio', contentType: 'audio/mpeg' };
+  if (holds(bytes, 4, FTYP) && AUDIO_BRANDS.some((brand) => holds(bytes, 8, brand))) {
+    return { kind: 'audio', contentType: 'audio/mp4' };
+  }
   return null;
 }
 
 /** The extension a file of this type is named with. */
-export function extensionOf(
-  contentType: MediaContentType,
-): 'jpg' | 'png' | 'webp' | 'avif' | 'pdf' {
+export function extensionOf(contentType: MediaContentType): Extension {
   return EXTENSIONS[contentType];
 }
 

@@ -1,0 +1,101 @@
+---
+/**
+ * A new event (docs/slices/P2-07.md, choices 1 to 4), behind `events.manage` held anywhere: its form, whose
+ * post adds it under `events.manage` (components/events/actions.ts) within the reader's reach and sends the
+ * browser to the event's page with `?done=event.add`. A refused post is drawn again with its status, the form
+ * holding what was typed and the fields at fault named. No script.
+ */
+import type { EventChoices } from '@platform/season/events/events';
+
+import EventForm from '../../../components/events/EventForm.astro';
+import Lines from '../../../components/events/Lines.astro';
+import { performNewEvent } from '../../../components/events/actions.ts';
+import { loadChoices } from '../../../components/events/load.ts';
+import { EVENTS_PATH, eventPath, NEW_EVENT_PATH } from '../../../components/events/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/events/refusal.ts';
+import { newValues } from '../../../components/events/values.ts';
+import Action from '../../../components/panel/Action.astro';
+import Card from '../../../components/panel/Card.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/events/events.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'events.new' };
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const { done, id } = await asStaff(
+      Astro.locals.services().pool,
+      actor,
+      'events.manage',
+      (client) => performNewEvent(client, body),
+    );
+    Astro.locals.seeOther = withQuery(eventPath(id), Astro.url, { done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined) posted = postedValues(form);
+  }
+}
+
+let choices: EventChoices | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    choices = await loadChoices(Astro.locals.services().pool, actor);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+const values =
+  posted ??
+  (choices === undefined ? {} : newValues(choices, new Date().toISOString().slice(0, 10)));
+const faults = refusal?.kind === 'refused' ? refusal.fields : [];
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={choices === undefined ? t('error.server.title') : t('events.new.title')}
+    locale={locale}
+  >
+    {choices === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('events.new.intro')}</p>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <form method="post" action={withQuery(NEW_EVENT_PATH, Astro.url)}>
+          <Card>
+            <div class="ev-form">
+              <EventForm
+                id="new"
+                values={values}
+                choices={choices}
+                locale={locale}
+                faults={faults}
+              />
+            </div>
+            <div class="ev-actions">
+              <Action href={withQuery(EVENTS_PATH, Astro.url)} kind="quiet">
+                {t('events.button.back')}
+              </Action>
+              <Action kind="primary" name="action" value="event.add" icon="plus">
+                {t('events.button.add')}
+              </Action>
+            </div>
+          </Card>
+        </form>
+      </>
+    )}
+  </Panel>
+)}

@@ -1,0 +1,98 @@
+---
+/**
+ * Rules and checklists (docs/slices/P2-06.md; POR-04, PUB-05), in the portal, behind `checklists.use` in any
+ * place: whether the person read the current rules, with the way to them, and each season the person may
+ * use with how many of its items are ticked, each leading to that season's checklists. Read under a context
+ * made for `checklists.use` (components/checklists/load.ts); a failure is logged by its name and code and
+ * answered 500 with the sentence of a failed read. No script.
+ */
+import { seasonText } from '@platform/apply/application';
+
+import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import {
+  type ChecklistsPage,
+  checklistsRequest,
+  loadChecklists,
+} from '../../components/checklists/load.ts';
+import { RULES_PATH, seasonChecklistPath } from '../../components/checklists/paths.ts';
+import { dayText } from '../../components/portal/words.ts';
+import { failure } from '../../components/staff/refusal.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import Portal from '../../layouts/Portal.astro';
+
+export const prerender = false;
+
+const { actor, locale, t } = await checklistsRequest(Astro);
+
+let page: ChecklistsPage | undefined;
+try {
+  page = await loadChecklists(Astro.locals.services().pool, actor);
+} catch (error) {
+  failure(error, 'checklists failed', { requestId: Astro.locals.requestId, page: 'checklists' });
+  Astro.response.status = 500;
+}
+
+const own = page?.own;
+const rulesState =
+  own === undefined || own.rules === null
+    ? t('checklists.rules.none')
+    : own.acknowledgedAt !== null
+      ? t('checklists.rules.state.done', {
+          date: dayText(own.acknowledgedAt.toISOString().slice(0, 10), locale),
+        })
+      : own.earlierAt !== null
+        ? t('checklists.rules.state.changed')
+        : t('checklists.rules.state.todo');
+---
+
+<Portal title={t('checklists.title')} locale={locale} actor={actor}>
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('checklists.intro')}</p>
+      <List label={t('checklists.rules.title')} id="rules" level={2}>
+        <ListRow
+          label={t('checklists.rules.open')}
+          href={withQuery(RULES_PATH, Astro.url)}
+          description={rulesState}
+          icon={
+            own !== undefined && own.rules !== null && own.acknowledgedAt === null
+              ? 'alert'
+              : 'shield'
+          }
+        />
+      </List>
+      {page.seasons.length === 0 ? (
+        <Empty title={t('checklists.seasons.empty')} icon="checklist" />
+      ) : (
+        <List label={t('checklists.seasons')} id="seasons" level={2}>
+          {page.seasons.map((season) => (
+            <ListRow
+              label={seasonText(season.name, locale)}
+              href={withQuery(seasonChecklistPath(season.id), Astro.url)}
+              icon={season.state === 'archived' ? 'archive' : 'checklist'}
+              description={
+                season.state === 'archived'
+                  ? t('checklists.archived')
+                  : season.items === 0
+                    ? t('checklists.season.empty')
+                    : undefined
+              }
+              detail={
+                season.items === 0
+                  ? undefined
+                  : t('checklists.progress', {
+                      done: String(season.ticked),
+                      all: String(season.items),
+                    })
+              }
+            />
+          ))}
+        </List>
+      )}
+    </>
+  )}
+</Portal>

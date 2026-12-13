@@ -14,3 +14,9 @@ export const SEASONS_MAX = 20;
 
 /** The address of a link item: the one limit of a link's address, P1-04's. */
 export { HREF_MAX } from '@platform/content/limits';
+
+/** The lyrics of a song in one language, and its chords (docs/slices/P2-05.md; `0036_portal_resources.sql`). */
+export const LYRICS_MAX = 20_000;
+
+/** The most songs in one season's set list. */
+export const SETLIST_MAX = 100;

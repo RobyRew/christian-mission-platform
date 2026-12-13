@@ -1,0 +1,178 @@
+---
+/**
+ * The events (docs/slices/P2-07.md, choices 1 to 5; PUB-06, POR-05), behind `events.manage` held anywhere:
+ * those within the reader's reach, which the database gives (`event_in_reach`), as a table of the coming ones
+ * soonest first or of the past ones latest first (`?when=past`), of every season or of one (`?season=<id>`).
+ * Each row leads to the event's page; the page's action is a new event. After a removal the browser comes
+ * back here with `?done=event.remove`. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { eventWhen, wordsIn, wordsLang } from '@platform/season/events/calendar';
+import type { EventFilter, EventRow } from '@platform/season/events/events';
+
+import Lines from '../../../components/events/Lines.astro';
+import { type EventsPage, loadEventsPage } from '../../../components/events/load.ts';
+import { EVENTS_PATH, eventPath, NEW_EVENT_PATH } from '../../../components/events/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/events/refusal.ts';
+import { AUDIENCE_WORDS, KIND_WORDS, ROLE_WORDS } from '../../../components/events/words.ts';
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
+import Tabs from '../../../components/panel/Tabs.astro';
+import { withQuery } from '../../../components/staff/paths.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/events/events.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'events.list' };
+const season = normalId(Astro.url.searchParams.get('season') ?? '') ?? null;
+const filter: EventFilter = {
+  when: Astro.url.searchParams.get('when') === 'past' ? 'past' : 'coming',
+  season,
+};
+
+let page: EventsPage | undefined;
+let refusal: Refusal | undefined;
+try {
+  page = await loadEventsPage(Astro.locals.services().pool, actor, filter);
+} catch (error) {
+  refusal = refusalOf(error, where);
+  Astro.response.status = refusal.status;
+}
+
+/** The address of the list with `change` over the present filter. */
+const listPath = (change: { when?: string; season?: string | null }): string => {
+  const when = change.when ?? filter.when;
+  const chosen = change.season === undefined ? filter.season : change.season;
+  return withQuery(EVENTS_PATH, Astro.url, {
+    ...(when === 'past' ? { when } : {}),
+    ...(chosen === null ? {} : { season: chosen }),
+  });
+};
+
+/** Who an event is for, in words: its audience and the place it names. */
+function audienceText(event: EventRow): string {
+  const audience = t(AUDIENCE_WORDS[event.visibility]);
+  const place =
+    event.visibility === 'region' && event.regionName !== null
+      ? wordsIn(event.regionName, locale)
+      : event.visibility === 'team'
+        ? event.teamName
+        : event.visibility === 'role' && event.role !== null
+          ? t(ROLE_WORDS[event.role])
+          : null;
+  return place === null ? audience : `${audience}: ${place}`;
+}
+
+/** When an event is, in its own zone. */
+function whenText(event: EventRow): string {
+  const when = eventWhen(event, locale);
+  return when.time === null
+    ? when.date
+    : `${when.date}, ${t('events.time', { time: when.time, zone: when.zone ?? '' })}`;
+}
+---
+
+<Panel title={page === undefined ? t('error.server.title') : t('events.title')} locale={locale}>
+  {page !== undefined && (
+    <Fragment slot="actions">
+      <Action kind="primary" icon="plus" href={withQuery(NEW_EVENT_PATH, Astro.url)}>
+        {t('events.new.title')}
+      </Action>
+    </Fragment>
+  )}
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('events.intro')}</p>
+      <Lines url={Astro.url} locale={locale} refusal={refusal} />
+      <Tabs
+        label={t('events.filter.when')}
+        tabs={[
+          {
+            href: listPath({ when: 'coming' }),
+            label: t('events.filter.coming'),
+            current: filter.when === 'coming',
+          },
+          {
+            href: listPath({ when: 'past' }),
+            label: t('events.filter.past'),
+            current: filter.when === 'past',
+          },
+        ]}
+      />
+      {page.choices.seasons.length > 0 && (
+        <Tabs
+          label={t('events.filter.season')}
+          tabs={[
+            {
+              href: listPath({ season: null }),
+              label: t('events.filter.allSeasons'),
+              current: season === null,
+            },
+            ...page.choices.seasons.map((each) => ({
+              href: listPath({ season: each.id }),
+              label: wordsIn(each.name, locale),
+              current: season === each.id,
+            })),
+          ]}
+        />
+      )}
+      {page.events.length === 0 ? (
+        <Empty
+          title={filter.when === 'past' ? t('events.empty.past') : t('events.empty.coming')}
+          text={t('events.empty.text')}
+          icon="calendar"
+        />
+      ) : (
+        <Table
+          caption={t('events.title')}
+          captionHidden
+          columns={[
+            { label: t('events.field.title') },
+            { label: t('events.column.when') },
+            { label: t('events.field.kind') },
+            { label: t('events.field.audience') },
+            { label: t('events.field.season') },
+          ]}
+        >
+          {page.events.map((event) => (
+            <Row>
+              <Cell label={t('events.field.title')} head id={`event-${event.id}`}>
+                <a
+                  href={withQuery(eventPath(event.id), Astro.url)}
+                  lang={wordsLang(event.title, locale)}
+                >
+                  {wordsIn(event.title, locale)}
+                </a>
+              </Cell>
+              <Cell label={t('events.column.when')}>{whenText(event)}</Cell>
+              <Cell label={t('events.field.kind')}>
+                {t(KIND_WORDS[event.kind])}
+                {event.cancelled && (
+                  <>
+                    {' '}
+                    <Badge tone="warn">{t('events.cancelled')}</Badge>
+                  </>
+                )}
+              </Cell>
+              <Cell label={t('events.field.audience')}>{audienceText(event)}</Cell>
+              <Cell label={t('events.field.season')}>
+                {event.seasonName === null
+                  ? t('events.choice.noSeason')
+                  : wordsIn(event.seasonName, locale)}
+              </Cell>
+            </Row>
+          ))}
+        </Table>
+      )}
+    </>
+  )}
+</Panel>

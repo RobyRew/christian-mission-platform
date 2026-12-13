@@ -25,9 +25,11 @@ import {
   application,
   applicationEvent,
   auditEvent,
+  checklistState,
   church,
   churchAlias,
   consent,
+  contribution,
   contactMessage,
   contactReply,
   contactRoute,
@@ -38,6 +40,7 @@ import {
   dependent,
   document,
   emailOutbox,
+  event,
   formDefinition,
   guardianConsentRequest,
   location,
@@ -53,7 +56,11 @@ import {
   resource,
   resourceItem,
   resourceSeason,
+  seasonSetlist,
+  song,
+  songLyrics,
   roleAssignment,
+  rulesAck,
   season,
   seasonCost,
   seasonRegionContact,
@@ -61,6 +68,11 @@ import {
   team,
   teamMember,
   teamPublication,
+  travelDetails,
+  announcement,
+  campaign,
+  campaignRecipient,
+  newsletterSubscription,
 } from '../schema.ts';
 import { SEED_DATA, type SeedData } from './data.ts';
 
@@ -86,6 +98,9 @@ export type SeedTable =
   | 'resource'
   | 'resource_season'
   | 'resource_item'
+  | 'song'
+  | 'song_lyrics'
+  | 'season_setlist'
   | 'contact_route'
   | 'redirect'
   | 'contact_message'
@@ -103,15 +118,24 @@ export type SeedTable =
   | 'data_request'
   | 'church'
   | 'church_alias'
-  | 'participation';
+  | 'participation'
+  | 'checklist_state'
+  | 'rules_ack'
+  | 'event'
+  | 'dependent'
+  | 'travel_details'
+  | 'contribution'
+  | 'newsletter_subscription'
+  | 'campaign'
+  | 'campaign_recipient'
+  | 'announcement';
 
 /**
- * The tables the seed looks at before it writes: the ones it writes, the three tables of an application it
+ * The tables the seed looks at before it writes: the ones it writes, the two tables of an application it
  * writes no row of, the content tool's ledger, and the two record tables.
  */
 export type GuardedTable =
   | SeedTable
-  | 'dependent'
   | 'document'
   | 'guardian_consent_request'
   | 'content_load'
@@ -204,6 +228,10 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     // Rows of a resource: named by the resource they belong to.
     resource_season: [...new Set(data.resourceSeasons.map((row) => row.resourceId))],
     resource_item: [...new Set(data.resourceItems.map((row) => row.resourceId))],
+    // docs/slices/P2-05.md: a song and its lyrics named by their resource, a set list by its season.
+    song: data.songs.map((row) => row.resourceId),
+    song_lyrics: [...new Set(data.songLyrics.map((row) => row.resourceId))],
+    season_setlist: [...new Set(data.setlists.map((row) => row.seasonId))],
     // A route has no id: it is named by its key.
     contact_route: data.contactRoutes.map((row) => row.key),
     // A redirect has no id: it is named by its old address.
@@ -226,6 +254,21 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     church: data.churches.map((row) => row.id),
     church_alias: data.churchAliases.map((row) => row.id),
     participation: data.participations.map((row) => row.id),
+    // Ticks of a person: named by the person they belong to.
+    checklist_state: [...new Set(data.checklistStates.map((row) => row.personId))],
+    rules_ack: data.rulesAcks.map((row) => row.id),
+    event: data.events.map((row) => row.id),
+    // docs/slices/P2-04.md: the travelling children by their ids; travel and contributions, one an
+    // application, named by the application.
+    dependent: data.travel.dependents.map((row) => row.id),
+    travel_details: data.travel.travelDetails.map((row) => row.applicationId),
+    contribution: data.travel.contributions.map((row) => row.applicationId),
+    // docs/slices/P2-08.md: subscribers, campaigns and announcements by their ids; a campaign's recipients
+    // named by the campaign they belong to.
+    newsletter_subscription: data.campaigns.subscriptions.map((row) => row.id),
+    campaign: data.campaigns.campaigns.map((row) => row.id),
+    campaign_recipient: [...new Set(data.campaigns.recipients.map((row) => row.campaignId))],
+    announcement: data.campaigns.announcements.map((row) => row.id),
   };
 }
 
@@ -295,6 +338,13 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       // A church or a spelling someone added or merged later says the list has been kept.
       ['church', church],
       ['church_alias', churchAlias],
+      // An event someone added later says the calendar has been used.
+      ['event', event],
+      // A subscriber, a campaign, a newsletter's notice or an announcement someone added later says the
+      // messages have been used (docs/slices/P2-08.md).
+      ['newsletter_subscription', newsletterSubscription],
+      ['campaign', campaign],
+      ['announcement', announcement],
     ] as const;
     // The rows of a person are the seed's when the person is: a choice a person of the seed made later is
     // the demo's own, as their records are.
@@ -305,6 +355,8 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['consent', consent],
       ['data_request', dataRequest],
       ['participation', participation],
+      ['checklist_state', checklistState],
+      ['rules_ack', rulesAck],
     ] as const;
     // The rows of a region or of a season are the seed's when the region or the season is.
     const owned = [
@@ -315,9 +367,14 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['season_region_contact', seasonRegionContact, seasonRegionContact.seasonId, ids.season],
       ['resource_season', resourceSeason, resourceSeason.resourceId, ids.resource],
       ['resource_item', resourceItem, resourceItem.resourceId, ids.resource],
+      ['song', song, song.resourceId, ids.resource],
+      ['song_lyrics', songLyrics, songLyrics.resourceId, ids.resource],
+      ['season_setlist', seasonSetlist, seasonSetlist.seasonId, ids.season],
       // A version of a season's questions, a draft a Coordinator of the seed opened later included.
       ['form_definition', formDefinition, formDefinition.seasonId, ids.season],
       ['team_publication', teamPublication, teamPublication.seasonId, ids.season],
+      // The recipients of a campaign of the seed, those a later schedule of its draft fixed included.
+      ['campaign_recipient', campaignRecipient, campaignRecipient.campaignId, ids.campaign],
     ] as const;
     // The rows of an application are the seed's when the application is a person's of the seed: its
     // history, its dependents, its files and its guardian's requests.
@@ -330,6 +387,8 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['dependent', dependent, dependent.applicationId],
       ['document', document, document.applicationId],
       ['guardian_consent_request', guardianConsentRequest, guardianConsentRequest.applicationId],
+      ['travel_details', travelDetails, travelDetails.applicationId],
+      ['contribution', contribution, contribution.applicationId],
     ] as const;
     const checks = [
       ...tables.map(([name, table]) => [name, table, notInArray(table.id, ids[name])] as const),
@@ -426,6 +485,9 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       resource: 0,
       resource_season: 0,
       resource_item: 0,
+      song: 0,
+      song_lyrics: 0,
+      season_setlist: 0,
       contact_route: 0,
       redirect: 0,
       contact_message: 0,
@@ -444,6 +506,16 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       church: 0,
       church_alias: 0,
       participation: 0,
+      checklist_state: 0,
+      rules_ack: 0,
+      event: 0,
+      dependent: 0,
+      travel_details: 0,
+      contribution: 0,
+      newsletter_subscription: 0,
+      campaign: 0,
+      campaign_recipient: 0,
+      announcement: 0,
     };
     // Regions first: the person whose application was sent holds the region of their country.
     if (data.regions.length > 0) {
@@ -575,6 +647,31 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: [resourceItem.resourceId, resourceItem.locale] })
         .returning({ id: resourceItem.resourceId });
       inserted.resource_item = written.length;
+    }
+    // docs/slices/P2-05.md: the songs after their resources, their lyrics, and the set lists.
+    if (data.songs.length > 0) {
+      const written = await db
+        .insert(song)
+        .values([...data.songs])
+        .onConflictDoNothing({ target: song.resourceId })
+        .returning({ id: song.resourceId });
+      inserted.song = written.length;
+    }
+    if (data.songLyrics.length > 0) {
+      const written = await db
+        .insert(songLyrics)
+        .values([...data.songLyrics])
+        .onConflictDoNothing({ target: [songLyrics.resourceId, songLyrics.locale] })
+        .returning({ id: songLyrics.resourceId });
+      inserted.song_lyrics = written.length;
+    }
+    if (data.setlists.length > 0) {
+      const written = await db
+        .insert(seasonSetlist)
+        .values([...data.setlists])
+        .onConflictDoNothing({ target: [seasonSetlist.seasonId, seasonSetlist.resourceId] })
+        .returning({ id: seasonSetlist.resourceId });
+      inserted.season_setlist = written.length;
     }
     // A route names a role of the catalogue, which the migrations write.
     if (data.contactRoutes.length > 0) {
@@ -781,6 +878,103 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: teamPublication.seasonId })
         .returning({ id: teamPublication.seasonId });
       inserted.team_publication = written.length;
+    }
+
+    // The events (docs/slices/P2-07.md), after the season, the regions and the team they name.
+    if (data.events.length > 0) {
+      const written = await db
+        .insert(event)
+        .values([...data.events])
+        .onConflictDoNothing({ target: event.id })
+        .returning({ id: event.id });
+      inserted.event = written.length;
+    }
+
+    // The ticks and the readings of the rules (docs/slices/P2-06.md), after the people of the teams and the
+    // Rules page's revision they name: the guards of 0037_checklists.sql take only items and a revision of
+    // the current rules.
+    if (data.checklistStates.length > 0) {
+      const written = await db
+        .insert(checklistState)
+        .values([...data.checklistStates])
+        .onConflictDoNothing({
+          target: [checklistState.personId, checklistState.seasonId, checklistState.itemKey],
+        })
+        .returning({ id: checklistState.personId });
+      inserted.checklist_state = written.length;
+    }
+    if (data.rulesAcks.length > 0) {
+      const written = await db
+        .insert(rulesAck)
+        .values([...data.rulesAcks])
+        .onConflictDoNothing({ target: rulesAck.id })
+        .returning({ id: rulesAck.id });
+      inserted.rules_ack = written.length;
+    }
+
+    // The travelling children, travel details and contributions (docs/slices/P2-04.md), after the
+    // applications of the teams they belong to: the guards of 0035_travel_contributions.sql take only an
+    // accepted application of a season not yet in mission.
+    const travel = data.travel;
+    if (travel.dependents.length > 0) {
+      const written = await db
+        .insert(dependent)
+        .values([...travel.dependents])
+        .onConflictDoNothing({ target: dependent.id })
+        .returning({ id: dependent.id });
+      inserted.dependent = written.length;
+    }
+    if (travel.travelDetails.length > 0) {
+      const written = await db
+        .insert(travelDetails)
+        .values([...travel.travelDetails])
+        .onConflictDoNothing({ target: travelDetails.applicationId })
+        .returning({ id: travelDetails.applicationId });
+      inserted.travel_details = written.length;
+    }
+    if (travel.contributions.length > 0) {
+      const written = await db
+        .insert(contribution)
+        .values([...travel.contributions])
+        .onConflictDoNothing({ target: contribution.applicationId })
+        .returning({ id: contribution.applicationId });
+      inserted.contribution = written.length;
+    }
+
+    // The newsletter's subscribers, the campaigns with their recipients and the announcements
+    // (docs/slices/P2-08.md), after the season, the region and the teams' people they name.
+    const messages = data.campaigns;
+    if (messages.subscriptions.length > 0) {
+      const written = await db
+        .insert(newsletterSubscription)
+        .values([...messages.subscriptions])
+        .onConflictDoNothing({ target: newsletterSubscription.id })
+        .returning({ id: newsletterSubscription.id });
+      inserted.newsletter_subscription = written.length;
+    }
+    if (messages.campaigns.length > 0) {
+      const written = await db
+        .insert(campaign)
+        .values([...messages.campaigns])
+        .onConflictDoNothing({ target: campaign.id })
+        .returning({ id: campaign.id });
+      inserted.campaign = written.length;
+    }
+    if (messages.recipients.length > 0) {
+      const written = await db
+        .insert(campaignRecipient)
+        .values([...messages.recipients])
+        .onConflictDoNothing({ target: campaignRecipient.id })
+        .returning({ id: campaignRecipient.id });
+      inserted.campaign_recipient = written.length;
+    }
+    if (messages.announcements.length > 0) {
+      const written = await db
+        .insert(announcement)
+        .values([...messages.announcements])
+        .onConflictDoNothing({ target: announcement.id })
+        .returning({ id: announcement.id });
+      inserted.announcement = written.length;
     }
 
     await client.query('commit');

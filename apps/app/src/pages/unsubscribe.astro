@@ -1,0 +1,137 @@
+---
+/**
+ * The page of an unsubscribe link (docs/slices/P2-08.md, choice 8; COM-04; 02 §6), reached by the token of
+ * one message (`?t=`) and by no account. `GET` (route `public`) says what the link stops and changes nothing,
+ * so a mail program that opens a link stops nothing; `POST` (route `webhook`, as a mail program's one-click post
+ * of RFC 8058 carries no `Origin`) stops it, whether it came from this page's button or from a mail program,
+ * and says so. A token no message carried gets one page (404); the page without its database, 503. In the
+ * language of `?lang=`, which the link carries, else the subscriber's own. Every answer is `no-store` and asks
+ * not to be indexed. No script.
+ */
+import { isLocale, type Locale, translator } from '@platform/i18n';
+
+import { performUnsubscribe } from '../components/campaigns/actions.ts';
+import { loadUnsubscribe } from '../components/campaigns/load.ts';
+import { UNSUBSCRIBE_PAGE } from '../components/campaigns/paths.ts';
+import { failure } from '../components/staff/refusal.ts';
+import { appPool } from '../database.ts';
+import App from '../layouts/App.astro';
+
+export const prerender = false;
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+const { settings } = Astro.locals;
+const token = Astro.url.searchParams.get('t') ?? '';
+const asked = Astro.url.searchParams.get('lang');
+const where = { requestId: Astro.locals.requestId, page: 'unsubscribe' };
+
+type View = 'ask' | 'done' | 'unknown' | 'unavailable';
+let view: View = 'unknown';
+let kind: 'campaign' | 'newsletter' = 'newsletter';
+let locale: Locale = isLocale(asked) ? asked : 'en';
+try {
+  const pool = appPool(settings);
+  const found = await loadUnsubscribe(pool, token);
+  if (found !== undefined) {
+    kind = found.kind;
+    if (!isLocale(asked)) locale = found.locale;
+    view =
+      Astro.request.method === 'POST'
+        ? (await performUnsubscribe(pool, token)) === 'done'
+          ? 'done'
+          : 'unknown'
+        : found.used
+          ? 'done'
+          : 'ask';
+  }
+} catch (error) {
+  failure(error, 'unsubscribe failed', where);
+  view = 'unavailable';
+}
+Astro.response.status = view === 'unknown' ? 404 : view === 'unavailable' ? 503 : 200;
+
+const t = translator(locale);
+const TITLES = {
+  ask: kind === 'campaign' ? 'unsubscribe.ask.campaign' : 'unsubscribe.ask.newsletter',
+  done: 'unsubscribe.done.title',
+  unknown: 'unsubscribe.unknown.title',
+  unavailable: 'unsubscribe.unavailable.title',
+} as const;
+const title = t(TITLES[view]);
+const action = `${UNSUBSCRIBE_PAGE}?${new URLSearchParams({ t: token, lang: locale }).toString()}`;
+---
+
+<App title={title} locale={locale} languages={false}>
+  <div class="message">
+    <h1 tabindex="-1" autofocus>
+      {title}
+    </h1>
+    {view === 'ask' && (
+      <>
+        <p>
+          {t(
+            kind === 'campaign' ? 'unsubscribe.ask.campaignText' : 'unsubscribe.ask.newsletterText',
+          )}
+        </p>
+        <form method="post" action={action}>
+          <button type="submit" class="rw-btn--primary">
+            {t('unsubscribe.button')}
+          </button>
+        </form>
+      </>
+    )}
+    {view === 'done' && (
+      <p>{t(kind === 'campaign' ? 'unsubscribe.done.campaign' : 'unsubscribe.done.newsletter')}</p>
+    )}
+    {view === 'unknown' && <p>{t('unsubscribe.unknown.text')}</p>}
+    {view === 'unavailable' && <p>{t('unsubscribe.unavailable.text')}</p>}
+  </div>
+</App>
+
+<style>
+  .message {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: var(--mp-measure);
+  }
+
+  h1 {
+    margin: 0;
+    max-width: 18em;
+    font-size: var(--mp-text-title);
+    line-height: var(--mp-leading-title);
+    letter-spacing: var(--mp-tracking-title);
+  }
+
+  h1:focus {
+    outline: none;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  /* Within `rw-btn--primary` the accent pair is the brand and its label (packages/ui/src/tokens.css), as the
+     guardian's page draws its button. */
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--rw-ctl-h-lg);
+    padding: 0.375rem 1.5rem;
+    border: 0;
+    border-radius: 9999rem;
+    background: var(--accent);
+    color: var(--on-accent);
+    font: inherit;
+    font-weight: var(--mp-weight-heading);
+    cursor: pointer;
+  }
+
+  button:focus-visible {
+    outline: 0.125rem solid var(--rw-focus);
+    outline-offset: 0.125rem;
+  }
+</style>

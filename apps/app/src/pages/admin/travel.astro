@@ -1,0 +1,202 @@
+---
+/**
+ * The travel of a season's accepted people (docs/slices/P2-04.md; APL-18), behind `applications.read` in any
+ * place: the database gives the rows of the applications the reader reaches. The address chooses the season
+ * (`?season=`, else the featured one) and the view (`?view=`): who arrives when, who leaves when, and who has
+ * not answered. The figures count the whole season. Staff read here; only the person writes their travel
+ * (the slice's choice 3). No script.
+ */
+import { MEETINGS, travelRowsOf, travelViewOf, TRAVEL_VIEWS } from '@platform/apply/trip/travel';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../components/panel/Action.astro';
+import Cell from '../../components/panel/Cell.astro';
+import Empty from '../../components/panel/Empty.astro';
+import Row from '../../components/panel/Row.astro';
+import Stat from '../../components/panel/Stat.astro';
+import Table from '../../components/panel/Table.astro';
+import Tabs from '../../components/panel/Tabs.astro';
+import Toolbar from '../../components/panel/Toolbar.astro';
+import { languageOf, withQuery } from '../../components/staff/paths.ts';
+import { nameIn } from '../../components/teams/words.ts';
+import { loadTravelPage, type TravelPage } from '../../components/trip/load.ts';
+import { TRAVEL_ADMIN_PATH } from '../../components/trip/paths.ts';
+import { refusalOf } from '../../components/trip/refusal.ts';
+import { meetingText, transportText, whenText } from '../../components/trip/words.ts';
+import Panel from '../../layouts/Panel.astro';
+import { staffRequest } from '../../staff.ts';
+import '../../components/trip/trip.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'travel' };
+const asked = Astro.url.searchParams.get('season');
+const view = travelViewOf(Astro.url.searchParams.get('view'));
+
+let page: TravelPage | undefined;
+try {
+  page = await loadTravelPage(Astro.locals.services().pool, actor, asked);
+} catch (error) {
+  Astro.response.status = refusalOf(error, where).status;
+}
+
+const season = page?.season;
+const travel = page?.travel;
+const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
+const rows = travel === undefined ? [] : travelRowsOf(travel, view);
+const language = languageOf(Astro.url);
+const tabs = TRAVEL_VIEWS.map((each) => ({
+  href: withQuery(TRAVEL_ADMIN_PATH, Astro.url, {
+    ...(season === undefined ? {} : { season: season.id }),
+    ...(each === 'arrivals' ? {} : { view: each }),
+  }),
+  label: t(`trip.view.${each}`),
+  current: each === view,
+}));
+const place = (text: string | null): string => text ?? t('trip.travel.noPlace');
+---
+
+<Panel title={t('panel.page.travel')} locale={locale}>
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : season === undefined || travel === undefined ? (
+    <Empty title={t('trip.empty.seasons')} text={t('trip.empty.seasonsText')} icon="calendar" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('trip.travel.intro', { season: seasonName ?? '' })}</p>
+
+      {page.seasons.length > 1 && (
+        <Toolbar locale={locale} filtersLabel={t('trip.filter.title')}>
+          <form
+            slot="filters"
+            method="get"
+            action={TRAVEL_ADMIN_PATH}
+            class="tr-filters"
+            aria-label={t('trip.filter.title')}
+          >
+            {language !== undefined && (
+              <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+            )}
+            {view !== 'arrivals' && <input type="hidden" name="view" value={view} />}
+            <div class="tr-field">
+              <label for="filter-season">{t('trip.filter.season')}</label>
+              <select id="filter-season" name="season">
+                {page.seasons.map((each) => (
+                  <option value={each.id} selected={each.id === season.id}>
+                    {nameIn(each.name, locale)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="tr-buttons">
+              <Action icon="filter">{t('trip.filter.apply')}</Action>
+            </div>
+          </form>
+        </Toolbar>
+      )}
+
+      <div class="pk-stats">
+        <Stat
+          label={t('trip.stat.given')}
+          value={String(travel.given)}
+          detail={[t('trip.stat.of', { count: String(travel.rows.length) })]}
+          parts={[{ label: t('trip.stat.missing'), value: String(travel.missing) }]}
+          icon="checkCircle"
+        />
+        <Stat
+          label={t('trip.stat.meeting')}
+          value={String(travel.meetings.pickup)}
+          parts={MEETINGS.filter((each) => each !== 'pickup').map((each) => ({
+            label: meetingText(t, each),
+            value: String(travel.meetings[each]),
+          }))}
+          icon="pin"
+        />
+      </div>
+
+      <Tabs label={t('trip.view.label')} tabs={tabs} />
+
+      {rows.length === 0 ? (
+        <Empty
+          title={
+            travel.rows.length === 0
+              ? t('trip.empty.accepted')
+              : view === 'missing'
+                ? t('trip.empty.missing')
+                : t('trip.empty.given')
+          }
+          icon={view === 'missing' ? 'checkCircle' : 'globe'}
+        />
+      ) : view === 'missing' ? (
+        <Table
+          caption={t('trip.view.missing')}
+          captionHidden
+          columns={[{ label: t('trip.col.name') }]}
+        >
+          {rows.map((row) => (
+            <Row>
+              <Cell label={t('trip.col.name')} head>
+                {`${row.givenName} ${row.familyName}`}
+              </Cell>
+            </Row>
+          ))}
+        </Table>
+      ) : (
+        <Table
+          caption={t(`trip.view.${view}`)}
+          captionHidden
+          columns={[
+            { label: t('trip.col.name') },
+            { label: view === 'arrivals' ? t('trip.col.arrives') : t('trip.col.departs') },
+            { label: view === 'arrivals' ? t('trip.col.departs') : t('trip.col.arrives') },
+            { label: t('trip.col.transport') },
+            { label: t('trip.col.meeting') },
+            { label: t('trip.col.notes') },
+          ]}
+        >
+          {rows.map((row) => {
+            const details = row.travel;
+            if (details === null) return null;
+            const arrives = (
+              <>
+                {whenText(details.arrivalOn, details.arrivalTime, locale)}
+                <span class="tr-sub">{place(details.arrivalPlace)}</span>
+              </>
+            );
+            const departs = (
+              <>
+                {whenText(details.departureOn, details.departureTime, locale)}
+                <span class="tr-sub">{place(details.departurePlace)}</span>
+              </>
+            );
+            return (
+              <Row>
+                <Cell label={t('trip.col.name')} head>
+                  {`${row.givenName} ${row.familyName}`}
+                </Cell>
+                <Cell label={view === 'arrivals' ? t('trip.col.arrives') : t('trip.col.departs')}>
+                  {view === 'arrivals' ? arrives : departs}
+                </Cell>
+                <Cell label={view === 'arrivals' ? t('trip.col.departs') : t('trip.col.arrives')}>
+                  {view === 'arrivals' ? departs : arrives}
+                </Cell>
+                <Cell label={t('trip.col.transport')}>{transportText(t, details.transport)}</Cell>
+                <Cell label={t('trip.col.meeting')}>{meetingText(t, details.meeting)}</Cell>
+                <Cell label={t('trip.col.notes')}>
+                  {details.details !== null && <p class="tr-text">{details.details}</p>}
+                  {details.special !== null && (
+                    <p class="tr-text">{t('trip.travel.specialLine', { text: details.special })}</p>
+                  )}
+                  {details.details === null && details.special === null && (
+                    <span class="tr-sub">–</span>
+                  )}
+                </Cell>
+              </Row>
+            );
+          })}
+        </Table>
+      )}
+    </>
+  )}
+</Panel>

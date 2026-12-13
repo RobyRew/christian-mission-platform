@@ -8,7 +8,9 @@ import { safeHref } from '@platform/content/links';
 import { translatedSchema, type Translated } from '@platform/forms/definition';
 import { z } from 'zod';
 
-import { DESCRIPTION_MAX, SEASONS_MAX, TITLE_MAX } from './limits.ts';
+import { charCount, normaliseText } from '@platform/forms/text';
+
+import { DESCRIPTION_MAX, LYRICS_MAX, SEASONS_MAX, TITLE_MAX } from './limits.ts';
 
 /** The kinds of PUB-04, in the order every list shows them (decision 2). */
 export const RESOURCE_KINDS = ['lesson', 'song', 'planning', 'game', 'support_letter'] as const;
@@ -111,3 +113,81 @@ export function fieldsOf(error: z.ZodError, field = 'input'): string[] {
   }
   return fields;
 }
+
+/**
+ * Who may read a resource (docs/slices/P2-05.md, choice 1): everyone, those who use the portal of a season it
+ * shows in, or those who lead there. In this order everywhere, from the widest.
+ */
+export const ACCESS_LEVELS = ['public', 'missionaries', 'leaders'] as const;
+export type AccessLevel = (typeof ACCESS_LEVELS)[number];
+
+export function isAccessLevel(value: unknown): value is AccessLevel {
+  return typeof value === 'string' && (ACCESS_LEVELS as readonly string[]).includes(value);
+}
+
+/** What `setAccess` writes: the level, and whether a reader's device keeps the resource for offline reading. */
+export const accessInput = z.object({
+  level: z.enum(ACCESS_LEVELS, { error: 'unknown' }),
+  offline: z.boolean({ error: 'unknown' }),
+});
+
+export type AccessInput = z.input<typeof accessInput>;
+
+/**
+ * A song's text in one language (POR-03): lyrics, required, and the chords, optional; each through
+ * `normaliseText` with its lines kept, at most `LYRICS_MAX` code points. Blank chords are none.
+ */
+function longText(optional: boolean) {
+  return z
+    .string()
+    .optional()
+    .transform((value, ctx): string | null => {
+      const given = value ?? '';
+      if (given.trim() === '') {
+        if (optional) return null;
+        ctx.addIssue({ code: 'custom', message: 'blank' });
+        return z.NEVER;
+      }
+      const result = normaliseText(given, true);
+      if ('error' in result) {
+        ctx.addIssue({ code: 'custom', message: result.error });
+        return z.NEVER;
+      }
+      if (charCount(result.text) > LYRICS_MAX) {
+        ctx.addIssue({ code: 'custom', message: 'too_long' });
+        return z.NEVER;
+      }
+      return result.text;
+    });
+}
+
+export const lyricsInput = z.object({
+  locale: z.enum(RESOURCE_LOCALES, { error: 'unknown' }),
+  lyrics: longText(false),
+  chords: longText(true),
+});
+
+export type LyricsInput = z.input<typeof lyricsInput>;
+export type LyricsValues = z.output<typeof lyricsInput>;
+
+/**
+ * A song's video link: an `https:` address of another site, through `safeHref`, or nothing. A path of this
+ * site is refused: a video is a link to where it is hosted (01 §16).
+ */
+export const videoInput = z
+  .string()
+  .optional()
+  .transform((value, ctx): string | null => {
+    const given = (value ?? '').trim();
+    if (given === '') return null;
+    const result = safeHref(given);
+    if ('error' in result) {
+      ctx.addIssue({ code: 'custom', message: result.error });
+      return z.NEVER;
+    }
+    if (!result.href.startsWith('https://')) {
+      ctx.addIssue({ code: 'custom', message: 'link' });
+      return z.NEVER;
+    }
+    return result.href;
+  });

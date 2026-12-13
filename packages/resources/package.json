@@ -8,8 +8,11 @@
     "./input": "./src/input.ts",
     "./limits": "./src/limits.ts",
     "./listing": "./src/listing.ts",
+    "./portal": "./src/portal.ts",
     "./public": "./src/public.ts",
     "./publish": "./src/publish.ts",
+    "./setlist": "./src/setlist.ts",
+    "./song": "./src/song.ts",
     "./store": "./src/store.ts"
   },
   "scripts": {

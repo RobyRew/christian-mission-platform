@@ -552,6 +552,10 @@ export const resource = pgTable('resource', {
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
   publishedAt: instant('published_at'),
+  /** Who may read it: `public`, `missionaries` or `leaders` (docs/slices/P2-05.md). */
+  accessLevel: text('access_level').notNull().default('public'),
+  /** Whether a reader's device keeps it for reading offline (OFF-02). */
+  offline: boolean('offline').notNull().default(false),
 });
 
 /** The seasons a resource is tagged with. */
@@ -580,6 +584,44 @@ export const resourceItem = pgTable(
     url: text('url'),
   },
   (table) => [primaryKey({ columns: [table.resourceId, table.locale] })],
+);
+
+/** A song (docs/slices/P2-05.md): a resource of the kind song, its recording and its video link. */
+export const song = pgTable('song', {
+  resourceId: uuid('resource_id')
+    .primaryKey()
+    .references(() => resource.id, { onDelete: 'cascade' }),
+  audioAssetId: uuid('audio_asset_id').references(() => mediaAsset.id),
+  videoUrl: text('video_url'),
+});
+
+/** A song's lyrics in one language, with its chords. */
+export const songLyrics = pgTable(
+  'song_lyrics',
+  {
+    resourceId: uuid('resource_id')
+      .notNull()
+      .references(() => song.resourceId, { onDelete: 'cascade' }),
+    locale: text('locale').notNull(),
+    lyrics: text('lyrics').notNull(),
+    chords: text('chords'),
+  },
+  (table) => [primaryKey({ columns: [table.resourceId, table.locale] })],
+);
+
+/** A season's set list: its songs, each at a place. */
+export const seasonSetlist = pgTable(
+  'season_setlist',
+  {
+    seasonId: uuid('season_id')
+      .notNull()
+      .references(() => season.id),
+    resourceId: uuid('resource_id')
+      .notNull()
+      .references(() => song.resourceId, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.seasonId, table.resourceId] })],
 );
 
 /**
@@ -992,6 +1034,88 @@ export const teamPublication = pgTable('team_publication', {
     .references(() => person.id),
 });
 
+/** A subscriber of the newsletter (docs/slices/P2-08.md, COM-04): one row has not left per address. */
+export const newsletterSubscription = pgTable('newsletter_subscription', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull(),
+  locale: text('locale').notNull().default('en'),
+  /** `application` (the application's checkbox) or `box` (the public box, P1-S3). */
+  source: text('source').notNull(),
+  personId: uuid('person_id').references(() => person.id),
+  consentRef: text('consent_ref'),
+  confirmedAt: instant('confirmed_at'),
+  unsubscribedAt: instant('unsubscribed_at'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** A campaign or a newsletter's notice of a season (docs/slices/P2-08.md, COM-02, COM-04, COM-11). */
+export const campaign = pgTable('campaign', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  kind: text('kind').notNull().default('campaign'),
+  name: text('name').notNull(),
+  seasonId: uuid('season_id').references(() => season.id),
+  regionId: uuid('region_id').references(() => region.id),
+  audience: jsonb('audience').$type<Record<string, string[]>>().notNull().default({}),
+  subject: jsonb('subject').$type<Record<string, string>>().notNull().default({}),
+  body: jsonb('body').$type<Record<string, string>>().notNull().default({}),
+  fallbackLocale: text('fallback_locale').notNull().default('en'),
+  starter: text('starter'),
+  notice: text('notice'),
+  state: text('state').notNull().default('draft'),
+  scheduledAt: instant('scheduled_at'),
+  scheduledBy: uuid('scheduled_by').references(() => person.id),
+  startedAt: instant('started_at'),
+  sentAt: instant('sent_at'),
+  recipients: integer('recipients').notNull().default(0),
+  tests: smallint('tests').notNull().default(0),
+  createdBy: uuid('created_by').references(() => person.id),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** Someone a campaign was fixed for, and what became of their message. */
+export const campaignRecipient = pgTable('campaign_recipient', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  campaignId: uuid('campaign_id')
+    .notNull()
+    .references(() => campaign.id, { onDelete: 'cascade' }),
+  personId: uuid('person_id').references(() => person.id),
+  subscriptionId: uuid('subscription_id').references(() => newsletterSubscription.id),
+  email: text('email'),
+  locale: text('locale').notNull(),
+  regionKey: text('region_key'),
+  givenName: text('given_name'),
+  state: text('state').notNull().default('waiting'),
+  skipped: text('skipped'),
+  outboxId: uuid('outbox_id'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  queuedAt: instant('queued_at'),
+});
+
+/** An announcement to everyone in a season (docs/slices/P2-08.md, COM-05). */
+export const announcement = pgTable('announcement', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  title: jsonb('title').$type<Record<string, string>>().notNull(),
+  body: jsonb('body').$type<Record<string, string>>().notNull(),
+  emailed: boolean('emailed').notNull().default(false),
+  authorId: uuid('author_id').references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** The token of an unsubscribe link, as its SHA-256, and what it stops. */
+export const mailUnsubscribe = pgTable('mail_unsubscribe', {
+  tokenHash: bytes('token_hash').primaryKey(),
+  personId: uuid('person_id').references(() => person.id),
+  subscriptionId: uuid('subscription_id').references(() => newsletterSubscription.id),
+  campaignId: uuid('campaign_id').references(() => campaign.id, { onDelete: 'set null' }),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  usedAt: instant('used_at'),
+});
+
 /** A known church (docs/slices/P2-01.md, APL-22); `folded` is written by the database. */
 export const church = pgTable('church', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -1044,6 +1168,131 @@ export const dataRequest = pgTable('data_request', {
   closedBy: uuid('closed_by').references(() => person.id),
 });
 
+/**
+ * An event of the calendar (docs/slices/P2-07.md): its kind, its audience (`visibility`) with the season,
+ * region, team or role that audience names, its words per language, and its instants in its zone.
+ */
+export const event = pgTable('event', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id').references(() => season.id),
+  kind: text('kind').notNull(),
+  visibility: text('visibility').notNull(),
+  regionId: uuid('region_id').references(() => region.id),
+  teamId: uuid('team_id'),
+  role: text('role').references(() => role.key),
+  title: jsonb('title').$type<Record<string, string>>().notNull(),
+  description: jsonb('description').$type<Record<string, string>>(),
+  place: text('place'),
+  startsAt: instant('starts_at').notNull(),
+  endsAt: instant('ends_at').notNull(),
+  allDay: boolean('all_day').notNull().default(false),
+  timeZone: text('time_zone').notNull(),
+  cancelled: boolean('cancelled').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdBy: uuid('created_by').references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** A person's feed link (docs/slices/P2-07.md, choice 7): the token's SHA-256 alone, revoked once. */
+export const calendarFeedToken = pgTable('calendar_feed_token', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  tokenHash: bytes('token_hash').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  revokedAt: instant('revoked_at'),
+});
+
+/**
+ * How a person accepted for a season travels (docs/slices/P2-04.md, APL-18); the season and the person are
+ * written by the database from the application.
+ */
+export const travelDetails = pgTable('travel_details', {
+  applicationId: uuid('application_id')
+    .primaryKey()
+    .references(() => application.id),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  arrivalOn: date('arrival_on').notNull(),
+  arrivalTime: time('arrival_time'),
+  arrivalPlace: text('arrival_place'),
+  departureOn: date('departure_on').notNull(),
+  departureTime: time('departure_time'),
+  departurePlace: text('departure_place'),
+  transport: text('transport').notNull(),
+  meeting: text('meeting').notNull(),
+  details: text('details'),
+  special: text('special'),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/**
+ * The state of an accepted person's contribution (docs/slices/P2-04.md, APL-19); without an amount the
+ * season's cost for the region is expected. Who set it and when are written by the database.
+ */
+export const contribution = pgTable('contribution', {
+  applicationId: uuid('application_id')
+    .primaryKey()
+    .references(() => application.id),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  state: text('state').notNull().default('pending'),
+  amountMinor: bigint('amount_minor', { mode: 'number' }),
+  currency: text('currency'),
+  setBy: uuid('set_by')
+    .notNull()
+    .references(() => person.id),
+  setAt: instant('set_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/**
+ * An item of a checklist a person ticked in a season (docs/slices/P2-06.md): the key of an item of a `note`
+ * or `bring` card of the Rules page. A row is a tick; clearing it removes the row.
+ */
+export const checklistState = pgTable(
+  'checklist_state',
+  {
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id),
+    seasonId: uuid('season_id')
+      .notNull()
+      .references(() => season.id),
+    itemKey: text('item_key').notNull(),
+    checkedAt: instant('checked_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.personId, table.seasonId, table.itemKey] })],
+);
+
+/**
+ * That a person read a revision of the rules (docs/slices/P2-06.md): once a revision; `text_ref` names it as
+ * a consent names a page, and is written by the database.
+ */
+export const rulesAck = pgTable('rules_ack', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  revisionId: uuid('revision_id')
+    .notNull()
+    .references(() => pageRevision.id),
+  textRef: text('text_ref')
+    .notNull()
+    .generatedAlwaysAs(sql`'page:rules@' || revision_id::text`),
+  acknowledgedAt: instant('acknowledged_at').notNull().defaultNow(),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -1079,6 +1328,9 @@ export const TABLES = {
   resource,
   resource_season: resourceSeason,
   resource_item: resourceItem,
+  song,
+  song_lyrics: songLyrics,
+  season_setlist: seasonSetlist,
   contact_route: contactRoute,
   contact_message: contactMessage,
   location_proposal: locationProposal,
@@ -1104,8 +1356,19 @@ export const TABLES = {
   team,
   team_member: teamMember,
   team_publication: teamPublication,
+  newsletter_subscription: newsletterSubscription,
+  campaign,
+  campaign_recipient: campaignRecipient,
+  announcement,
+  mail_unsubscribe: mailUnsubscribe,
   data_request: dataRequest,
+  event,
+  calendar_feed_token: calendarFeedToken,
   church,
   church_alias: churchAlias,
   participation,
+  checklist_state: checklistState,
+  rules_ack: rulesAck,
+  travel_details: travelDetails,
+  contribution,
 } as const;

@@ -100,7 +100,8 @@ describe('23: publicResources()', () => {
     async () => {
       const published = await withClient(database.urls.admin, async (client) => {
         const result = await client.query<{ id: string }>(
-          `select id from resource where published_at is not null`,
+          // The public site shows the public level alone (docs/slices/P2-05.md, choice 3).
+          `select id from resource where published_at is not null and access_level = 'public'`,
         );
         return result.rows.map((row) => row.id).sort();
       });

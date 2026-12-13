@@ -43,11 +43,18 @@ import {
   SEED_RESOURCE_ITEMS,
   SEED_RESOURCE_SEASONS,
   SEED_RESOURCES,
+  SEED_SETLISTS,
+  SEED_SONG_LYRICS,
+  SEED_SONGS,
   SEED_SEASONS,
   type SeedData,
 } from '../src/seed/data.ts';
+import { NO_CAMPAIGNS, SEED_CAMPAIGN_ROWS } from '../src/seed/campaigns.ts';
+import { SEED_CHECKLIST_STATES, SEED_RULES_ACKS } from '../src/seed/checklists.ts';
+import { SEED_EVENTS } from '../src/seed/events.ts';
 import { seedIds } from '../src/seed/seed.ts';
 import { NO_TEAMS, SEED_TEAMS } from '../src/seed/teams.ts';
+import { NO_TRAVEL, SEED_TRAVEL } from '../src/seed/travel.ts';
 
 // docs/slices/P0-03b.md, acceptance tests 1 to 5. Nothing here connects to a database. Tests 6 to 9, which
 // read the tool and the workflow of CI, are in tools/db/seed-local.test.ts.
@@ -117,6 +124,13 @@ const allIds = (data: SeedData): string[] => [
   ...data.teams.teams.map((row) => row.id),
   ...data.teams.members.map((row) => row.id),
   ...data.teams.teamRoles.map((row) => row.id),
+  ...data.events.map((row) => row.id),
+  ...data.rulesAcks.map((row) => row.id),
+  ...data.travel.dependents.map((row) => row.id),
+  ...data.campaigns.subscriptions.map((row) => row.id),
+  ...data.campaigns.campaigns.map((row) => row.id),
+  ...data.campaigns.recipients.map((row) => row.id),
+  ...data.campaigns.announcements.map((row) => row.id),
 ];
 
 describe('the ids of the seed', () => {
@@ -125,19 +139,23 @@ describe('the ids of the seed', () => {
 
     // The rows of P1-12 (decision 31): two applicant roles, the questions, two applications, four
     // consents and three events; two emails; those of P1-09 (decision 20): four messages, each with the
-    // id of its submission, and a reply. The six resources are the five of P1-08 and the support letter.
+    // id of its submission, and a reply. The eight resources are the five of P1-08, the support letter and
+    // the two of P2-05 for the portal (a song for the missionaries, a briefing for the leaders).
     // The two requests about one's data of P2-02. Those of P2-01 ("The seed"): six more people, five
     // applicant roles and a Missionary role, five applications and their eighteen events, four churches, a
     // spelling and two participations.
     // Those of P2-03 (./src/seed/teams.ts): twelve people, their applicant and missionary roles, their
-    // applications, five locations, three teams, eight members and three roles of a team.
+    // applications, five locations, three teams, eight members and three roles of a team. The eight events of
+    // P2-07 (./src/seed/events.ts). The five readings of the rules of P2-06 (./src/seed/checklists.ts). The
+    // two travelling children of P2-04 (./src/seed/travel.ts). Those of P2-08 (./src/seed/campaigns.ts): five
+    // subscribers, three campaigns and a newsletter's notice, twenty-seven recipients and two announcements.
     expect(ids).toHaveLength(
       8 +
         2 +
         4 +
         8 +
         8 +
-        6 +
+        8 +
         2 +
         1 +
         2 +
@@ -149,7 +167,11 @@ describe('the ids of the seed', () => {
         2 +
         (6 + 6 + 5 + 18) +
         (4 + 1 + 2) +
-        (12 + 24 + 12 + 5 + 3 + 8 + 3),
+        (12 + 24 + 12 + 5 + 3 + 8 + 3) +
+        8 +
+        5 +
+        2 +
+        (5 + 4 + 27 + 2),
     );
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
@@ -177,6 +199,9 @@ describe('the ids of the seed', () => {
       resource: SEED_RESOURCES.map((row) => row.id),
       resource_season: [...new Set(SEED_RESOURCE_SEASONS.map((row) => row.resourceId))],
       resource_item: [...new Set(SEED_RESOURCE_ITEMS.map((row) => row.resourceId))],
+      song: SEED_SONGS.map((row) => row.resourceId),
+      song_lyrics: [...new Set(SEED_SONG_LYRICS.map((row) => row.resourceId))],
+      season_setlist: [first(SEED_SEASONS).id],
       contact_route: ['director'],
       redirect: SEED_REDIRECTS.map((row) => row.source),
       contact_message: SEED_CONTACT_MESSAGES.map((row) => row.id),
@@ -195,6 +220,16 @@ describe('the ids of the seed', () => {
       church: SEED_CHURCHES.map((row) => row.id),
       church_alias: SEED_CHURCH_ALIASES.map((row) => row.id),
       participation: SEED_PARTICIPATIONS.map((row) => row.id),
+      checklist_state: [...new Set(SEED_CHECKLIST_STATES.map((row) => row.personId))],
+      rules_ack: SEED_RULES_ACKS.map((row) => row.id),
+      event: SEED_EVENTS.map((row) => row.id),
+      dependent: SEED_TRAVEL.dependents.map((row) => row.id),
+      travel_details: SEED_TRAVEL.travelDetails.map((row) => row.applicationId),
+      contribution: SEED_TRAVEL.contributions.map((row) => row.applicationId),
+      newsletter_subscription: SEED_CAMPAIGN_ROWS.subscriptions.map((row) => row.id),
+      campaign: SEED_CAMPAIGN_ROWS.campaigns.map((row) => row.id),
+      campaign_recipient: [...new Set(SEED_CAMPAIGN_ROWS.recipients.map((row) => row.campaignId))],
+      announcement: SEED_CAMPAIGN_ROWS.announcements.map((row) => row.id),
     });
     expect(SEED_DATA.people).toBe(SEED_PEOPLE);
     expect(SEED_DATA.seasons).toBe(SEED_SEASONS);
@@ -204,6 +239,9 @@ describe('the ids of the seed', () => {
     expect(SEED_DATA.resources).toBe(SEED_RESOURCES);
     expect(SEED_DATA.resourceSeasons).toBe(SEED_RESOURCE_SEASONS);
     expect(SEED_DATA.resourceItems).toBe(SEED_RESOURCE_ITEMS);
+    expect(SEED_DATA.songs).toBe(SEED_SONGS);
+    expect(SEED_DATA.songLyrics).toBe(SEED_SONG_LYRICS);
+    expect(SEED_DATA.setlists).toBe(SEED_SETLISTS);
     expect(SEED_DATA.contactRoutes).toBe(SEED_CONTACT_ROUTES);
     expect(SEED_DATA.applicantRoles).toBe(SEED_APPLICANT_ROLES);
     expect(SEED_DATA.formDefinitions).toBe(SEED_FORM_DEFINITIONS);
@@ -216,6 +254,11 @@ describe('the ids of the seed', () => {
     expect(SEED_DATA.churches).toBe(SEED_CHURCHES);
     expect(SEED_DATA.churchAliases).toBe(SEED_CHURCH_ALIASES);
     expect(SEED_DATA.participations).toBe(SEED_PARTICIPATIONS);
+    expect(SEED_DATA.checklistStates).toBe(SEED_CHECKLIST_STATES);
+    expect(SEED_DATA.rulesAcks).toBe(SEED_RULES_ACKS);
+    expect(SEED_DATA.events).toBe(SEED_EVENTS);
+    expect(SEED_DATA.travel).toBe(SEED_TRAVEL);
+    expect(SEED_DATA.campaigns).toBe(SEED_CAMPAIGN_ROWS);
   });
 
   test('are listed in the order of the data for any data, and a table without rows has none', () => {
@@ -235,6 +278,9 @@ describe('the ids of the seed', () => {
       resources: [],
       resourceSeasons: [],
       resourceItems: [{ ...first(SEED_RESOURCE_ITEMS) }],
+      songs: [],
+      songLyrics: [],
+      setlists: [],
       contactRoutes: [],
       redirects: [],
       contactMessages: [],
@@ -250,7 +296,12 @@ describe('the ids of the seed', () => {
       churches: [],
       churchAliases: [],
       participations: [],
+      checklistStates: [],
+      rulesAcks: [],
       teams: NO_TEAMS,
+      events: [],
+      travel: NO_TRAVEL,
+      campaigns: NO_CAMPAIGNS,
     };
 
     expect(seedIds(data)).toEqual({
@@ -269,6 +320,9 @@ describe('the ids of the seed', () => {
       resource: [],
       resource_season: [],
       resource_item: [first(SEED_RESOURCE_ITEMS).resourceId],
+      song: [],
+      song_lyrics: [],
+      season_setlist: [],
       contact_route: [],
       redirect: [],
       contact_message: [],
@@ -287,6 +341,16 @@ describe('the ids of the seed', () => {
       church: [],
       church_alias: [],
       participation: [],
+      checklist_state: [],
+      rules_ack: [],
+      event: [],
+      dependent: [],
+      travel_details: [],
+      contribution: [],
+      newsletter_subscription: [],
+      campaign: [],
+      campaign_recipient: [],
+      announcement: [],
     });
   });
 });
@@ -496,7 +560,7 @@ describe('the resources of the seed (docs/slices/P1-08.md, "The seed"; docs/slic
   const seasonIds = new Set(SEED_SEASONS.map((row) => row.id));
   const resourceIds = new Set(SEED_RESOURCES.map((row) => row.id));
 
-  test('are six, with the kinds and the places the migration allows, one place each in its kind', () => {
+  test('are eight, with the kinds and the places the migration allows, one place each in its kind', () => {
     expect(SEED_RESOURCES.map((row) => row.kind)).toEqual([
       'lesson',
       'song',
@@ -504,6 +568,9 @@ describe('the resources of the seed (docs/slices/P1-08.md, "The seed"; docs/slic
       'game',
       'game',
       'support_letter',
+      // docs/slices/P2-05.md: the song for the missionaries and the briefing for the leaders.
+      'song',
+      'lesson',
     ]);
     for (const row of SEED_RESOURCES) {
       expect(KIND_ORDER).toContain(row.kind);
@@ -554,9 +621,12 @@ describe('the resources of the seed (docs/slices/P1-08.md, "The seed"; docs/slic
     ).toEqual(['en', 'ro']);
   });
 
-  test('when published, each have an item, as the visibility rule of 0017_resources.sql asks', () => {
+  test('when published, each have an item or the lyrics of a song, as the visibility rule of 0036_portal_resources.sql asks', () => {
     for (const row of SEED_RESOURCES.filter((each) => present(each.publishedAt))) {
-      expect(SEED_RESOURCE_ITEMS.some((item) => item.resourceId === row.id)).toBe(true);
+      expect(
+        SEED_RESOURCE_ITEMS.some((item) => item.resourceId === row.id) ||
+          SEED_SONG_LYRICS.some((lyrics) => lyrics.resourceId === row.id),
+      ).toBe(true);
     }
   });
 
@@ -900,6 +970,8 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'applicationEvents',
       'applications',
       'assignments',
+      'campaigns',
+      'checklistStates',
       'churchAliases',
       'churches',
       'consents',
@@ -910,6 +982,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'countryRegions',
       'dataRequests',
       'emails',
+      'events',
       'formDefinitions',
       'locationProposals',
       'notificationPrefs',
@@ -922,11 +995,16 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'resourceItems',
       'resourceSeasons',
       'resources',
+      'rulesAcks',
       'seasonContacts',
       'seasonCosts',
       'seasonStateTexts',
       'seasons',
+      'setlists',
+      'songLyrics',
+      'songs',
       'teams',
+      'travel',
     ]);
   });
 });

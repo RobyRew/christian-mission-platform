@@ -1,0 +1,102 @@
+---
+/**
+ * `/portal/resources/offline` (docs/slices/P2-05.md, choice 8; OFF-02), behind `portal.read` in any place:
+ * the resources marked "available offline" that the reader may open, each a link to the copy a device keeps,
+ * with its files and its recording. The service worker reads this page to know what to keep: every address
+ * it keeps is named by a `data-keep` attribute, the page itself included, and it shows this page when the
+ * resources are opened without a connection.
+ *
+ * Drawn in the frame of App.astro without the account's handle and without the language switch, so that the
+ * copy a device keeps names no one (choice 8). No script.
+ */
+import { fallbackLang } from '@platform/content/values';
+import type { PortalResource } from '@platform/resources/portal';
+
+import { applicantRequest } from '../../../applicant.ts';
+import Message from '../../../components/application/Message.astro';
+import { loadOffline } from '../../../components/portal-resources/load.ts';
+import {
+  OFFLINE_INDEX_PATH,
+  offlineCopyPath,
+  PORTAL_RESOURCES_PATH,
+  portalAudioPath,
+  portalFilePath,
+} from '../../../components/portal-resources/paths.ts';
+import { itemText } from '../../../components/portal-resources/words.ts';
+import { failure } from '../../../components/staff/refusal.ts';
+import { textIn } from '../../../components/staff/words.ts';
+import App from '../../../layouts/App.astro';
+import '../../../components/portal-resources/reading.css';
+
+export const prerender = false;
+
+const { locale, t } = await applicantRequest(Astro);
+const { actor } = Astro.locals.access;
+if (actor === undefined) throw new Error('The offline list was reached without an actor');
+
+let resources: PortalResource[] | undefined;
+try {
+  resources = await loadOffline(Astro.locals.services().pool, actor);
+} catch (error) {
+  failure(error, 'offline list failed', {
+    requestId: Astro.locals.requestId,
+    page: 'portal.offline',
+  });
+  Astro.response.status = 500;
+}
+const title = t('resources.offline.title');
+---
+
+<App title={title} locale={locale} languages={false}>
+  {resources === undefined ? (
+    <Message title={t('error.server.title')} lines={[t('error.server.text')]} />
+  ) : (
+    <div class="rd-doc" data-keep={OFFLINE_INDEX_PATH}>
+      <h1>{title}</h1>
+      <p class="rd-note">{t('resources.offline.intro')}</p>
+      {resources.length === 0 ? (
+        <p>{t('resources.offline.empty')}</p>
+      ) : (
+        <ul class="rd-list">
+          {resources.map((resource) => {
+            const copy = offlineCopyPath(resource.id, resource.version);
+            return (
+              <li>
+                <a href={copy} data-keep={copy}>
+                  <span lang={fallbackLang(resource.title, locale)}>
+                    {textIn(resource.title, locale)}
+                  </span>
+                  <span class="rd-list-note">{t(`resources.admin.kind.${resource.kind}`)}</span>
+                </a>
+                {resource.song?.audio !== null && resource.song?.audio !== undefined && (
+                  <a
+                    class="rd-list-note"
+                    href={portalAudioPath(resource.id, resource.song.audio)}
+                    data-keep={portalAudioPath(resource.id, resource.song.audio)}
+                  >
+                    {t('resources.song.recording')}
+                  </a>
+                )}
+                {resource.items.map(
+                  (item) =>
+                    item.type === 'pdf' && (
+                      <a
+                        class="rd-list-note"
+                        href={portalFilePath(resource.id, item.locale, item.asset)}
+                        data-keep={portalFilePath(resource.id, item.locale, item.asset)}
+                      >
+                        {itemText(t, item, locale)}
+                      </a>
+                    ),
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p>
+        <a href={PORTAL_RESOURCES_PATH}>{t('resources.offline.toPortal')}</a>
+      </p>
+    </div>
+  )}
+</App>

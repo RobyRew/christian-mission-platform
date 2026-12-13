@@ -20,6 +20,7 @@
 import { normalId } from '@platform/core/access/scopes';
 import { createLogger } from '@platform/core/log';
 import { isSeasonState } from '@platform/core/season/states';
+import { isNewsletterNotice, requestNewsletterNotice } from '@platform/email/campaigns/newsletter';
 import { changeState } from '@platform/season/change';
 
 import Action from '../../../../components/panel/Action.astro';
@@ -51,6 +52,9 @@ import { asStaff, readForm, staffContext, staffRequest } from '../../../../staff
 import '../../../../components/staff/editor.css';
 import '../../../../components/season-editor/editor.css';
 import { textIn } from '../../../../components/staff/words.ts';
+import { failure } from '../../../../components/staff/refusal.ts';
+import Notice from '../../../../components/panel/Notice.astro';
+import '../../../../components/campaigns/campaigns.css';
 
 export const prerender = false;
 
@@ -83,7 +87,22 @@ if (Astro.request.method === 'POST') {
     } finally {
       client.release();
     }
-    Astro.locals.seeOther = withQuery(statePath(id), Astro.url, { done: 'state' });
+    // The notice of the newsletter (docs/slices/P2-08.md, choices 6 and 7): asked in a transaction of its own
+    // once the season is in its new state, when the box was left ticked. A failure leaves the change made and
+    // says that subscribers were not told.
+    let notice: Record<string, string> = {};
+    if (isNewsletterNotice(target) && form.get('notify') === 'yes') {
+      try {
+        await asStaff(pool, actor, 'seasons.manage', (inner) =>
+          requestNewsletterNotice(inner, { season: id, notice: target }),
+        );
+        notice = { notice: 'sent' };
+      } catch (error) {
+        failure(error, 'newsletter notice failed', where);
+        notice = { notice: 'failed' };
+      }
+    }
+    Astro.locals.seeOther = withQuery(statePath(id), Astro.url, { done: 'state', ...notice });
   } catch (error) {
     refusal = refusalOf(error, where);
   }
@@ -141,6 +160,16 @@ const title =
         </p>
         <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
         <RefusalLine refusal={refusal} locale={locale} fieldId={() => undefined} />
+        {Astro.url.searchParams.get('notice') === 'sent' && (
+          <Notice tone="done">
+            <p>{t('season.statePage.noticeSent')}</p>
+          </Notice>
+        )}
+        {Astro.url.searchParams.get('notice') === 'failed' && (
+          <Notice tone="refused" role="alert">
+            <p>{t('season.statePage.noticeFailed')}</p>
+          </Notice>
+        )}
 
         {page.warnings.length > 0 && (
           <Card title={t('season.statePage.changed')} id="changed">
@@ -177,6 +206,12 @@ const title =
                     {step.items.length === 0 && <p>{t('season.statePage.ready')}</p>}
                     <input type="hidden" name="target" value={step.target} />
                     <input type="hidden" name="expected" value={String(season.version)} />
+                    {isNewsletterNotice(step.target) && (
+                      <label class="cm-check">
+                        <input type="checkbox" name="notify" value="yes" checked />
+                        <span>{t('season.statePage.notify')}</span>
+                      </label>
+                    )}
                     <button
                       type="submit"
                       class={step.target === 'archived' ? 'se-button' : 'se-button rw-btn--primary'}

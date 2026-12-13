@@ -195,6 +195,13 @@ export const FAKE_IDP = {
       name: 'Elena Example',
       primaryEmail: 'elena.example@example.org',
     },
+    // The seed's leader of the first team (packages/db/src/seed/teams.ts): an accepted person with a team.
+    {
+      id: 'user-nadia',
+      username: 'nadia_example',
+      name: 'Nadia Example',
+      primaryEmail: 'nadia.example@example.org',
+    },
     {
       id: 'user-lee',
       username: 'lee_example',
@@ -203,7 +210,7 @@ export const FAKE_IDP = {
     },
   ],
   /** The accounts `app` admits (`APP_SIGNIN_ALLOWED_SUBS`): every one above but Lee's. */
-  admitted: ['user-ana', 'user-sam', 'user-kit', 'user-elena'],
+  admitted: ['user-ana', 'user-sam', 'user-kit', 'user-elena', 'user-nadia'],
   /** The reader of the second factors (`IDP_READER_APP_ID`, `IDP_READER_APP_SECRET`). */
   reader: { appId: 'reader-under-test', appSecret: 'reader-secret-not-for-use' },
   /** The Management API's resource indicator `app` is started with (`IDP_MANAGEMENT_RESOURCE`). */

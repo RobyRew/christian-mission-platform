@@ -42,13 +42,25 @@ import {
   type resourceItem,
   type resourceSeason,
   type roleAssignment,
+  type seasonSetlist,
+  type song,
+  type songLyrics,
   type season,
   type seasonCost,
   type seasonRegionContact,
   type seasonStateText,
 } from '../schema.ts';
 import { SEED_PAGES, type SeedPage, type SeedPageRevision, seedPageRevisions } from './pages.ts';
+import {
+  SEED_CHECKLIST_STATES,
+  SEED_RULES_ACKS,
+  type SeedChecklistState,
+  type SeedRulesAck,
+} from './checklists.ts';
+import { SEED_CAMPAIGN_ROWS, type SeedCampaigns } from './campaigns.ts';
+import { SEED_EVENTS, type SeedEvent } from './events.ts';
 import { SEED_TEAMS, type SeedTeams } from './teams.ts';
+import { SEED_TRAVEL, type SeedTravel } from './travel.ts';
 
 export { SEED_PAGES, type SeedPage, type SeedPageRevision };
 
@@ -65,6 +77,9 @@ export type SeedSeasonContact = typeof seasonRegionContact.$inferInsert;
 export type SeedResource = typeof resource.$inferInsert & { id: string };
 export type SeedResourceSeason = typeof resourceSeason.$inferInsert;
 export type SeedResourceItem = typeof resourceItem.$inferInsert;
+export type SeedSong = typeof song.$inferInsert;
+export type SeedSongLyrics = typeof songLyrics.$inferInsert;
+export type SeedSetlist = typeof seasonSetlist.$inferInsert;
 export type SeedContactRoute = typeof contactRoute.$inferInsert;
 export type SeedRedirect = typeof redirect.$inferInsert;
 export type SeedContactMessage = typeof contactMessage.$inferInsert & { id: string };
@@ -96,6 +111,10 @@ export interface SeedData {
   resources: readonly SeedResource[];
   resourceSeasons: readonly SeedResourceSeason[];
   resourceItems: readonly SeedResourceItem[];
+  /** Songs, their lyrics and the featured season's set list (docs/slices/P2-05.md). */
+  songs: readonly SeedSong[];
+  songLyrics: readonly SeedSongLyrics[];
+  setlists: readonly SeedSetlist[];
   contactRoutes: readonly SeedContactRoute[];
   /** Old addresses and the paths they lead to (docs/slices/P1-15.md, decision 21). */
   redirects: readonly SeedRedirect[];
@@ -117,8 +136,23 @@ export interface SeedData {
   churchAliases: readonly SeedChurchAlias[];
   /** Seasons people took part in before the platform, as the import writes them. */
   participations: readonly SeedParticipation[];
+  /** Ticks of the featured season's checklists and readings of the rules (docs/slices/P2-06.md). */
+  checklistStates: readonly SeedChecklistState[];
+  rulesAcks: readonly SeedRulesAck[];
   /** The teams of the featured season, their people and locations (docs/slices/P2-03.md; ./teams.ts). */
   teams: SeedTeams;
+  /**
+   * Travel details, contributions and travelling children of the teams' people (docs/slices/P2-04.md;
+   * ./travel.ts), written after their applications.
+   */
+  travel: SeedTravel;
+  /** Events of each audience (docs/slices/P2-07.md; ./events.ts), written after the teams they name. */
+  events: readonly SeedEvent[];
+  /**
+   * Campaigns with their recipients, announcements and the newsletter's subscribers (docs/slices/P2-08.md;
+   * ./campaigns.ts), written after the teams' people they name.
+   */
+  campaigns: SeedCampaigns;
 }
 
 const ANA = '5eed0001-0000-4000-8000-000000000001';
@@ -505,6 +539,8 @@ const PLANNING = '5eed0007-0000-4000-8000-000000000003';
 const PAST_GAME = '5eed0007-0000-4000-8000-000000000004';
 const UNTAGGED_GAME = '5eed0007-0000-4000-8000-000000000005';
 const SUPPORT_LETTER = '5eed0007-0000-4000-8000-000000000006';
+const CAMP_SONG = '5eed0007-0000-4000-8000-000000000007';
+const LEADERS_BRIEF = '5eed0007-0000-4000-8000-000000000008';
 
 /**
  * Five resources (docs/slices/P1-08.md, "The seed"): a published lesson and song and an unpublished
@@ -525,6 +561,8 @@ export const SEED_RESOURCES: readonly SeedResource[] = [
     description: { en: 'A forty-minute lesson with a story, a game and something to make.' },
     position: 1,
     publishedAt: PUBLISHED_AT,
+    // docs/slices/P2-05.md: a public resource a reader's device keeps for offline reading.
+    offline: true,
   },
   {
     id: SONG,
@@ -563,6 +601,37 @@ export const SEED_RESOURCES: readonly SeedResource[] = [
     position: 1,
     publishedAt: PUBLISHED_AT,
   },
+  // docs/slices/P2-05.md: a song for the missionaries of the featured season and a briefing for its
+  // leaders, both kept for offline reading, both published and shown in the portal only.
+  {
+    id: CAMP_SONG,
+    kind: 'song',
+    title: {
+      en: 'Our camp song',
+      ro: 'Cântecul taberei noastre',
+      es: 'La canción de nuestro campamento',
+    },
+    description: { en: 'Sung at the start of each morning, with everyone standing.' },
+    position: 2,
+    publishedAt: PUBLISHED_AT,
+    accessLevel: 'missionaries',
+    offline: true,
+  },
+  {
+    id: LEADERS_BRIEF,
+    kind: 'lesson',
+    title: {
+      en: 'Briefing for team leaders: the first day',
+      ro: 'Instruire pentru liderii de echipă: prima zi',
+    },
+    description: {
+      en: 'What to check before the children arrive, and how to split the team for the first games.',
+    },
+    position: 2,
+    publishedAt: PUBLISHED_AT,
+    accessLevel: 'leaders',
+    offline: true,
+  },
 ];
 
 export const SEED_RESOURCE_SEASONS: readonly SeedResourceSeason[] = [
@@ -571,6 +640,8 @@ export const SEED_RESOURCE_SEASONS: readonly SeedResourceSeason[] = [
   { resourceId: PLANNING, seasonId: SUMMER_CAMPS },
   { resourceId: PAST_GAME, seasonId: SUMMER_CAMPS_2025 },
   { resourceId: SUPPORT_LETTER, seasonId: SUMMER_CAMPS },
+  { resourceId: CAMP_SONG, seasonId: SUMMER_CAMPS },
+  { resourceId: LEADERS_BRIEF, seasonId: SUMMER_CAMPS },
 ];
 
 /** Links only, all on `example.org`: the seed holds no file (P-183). */
@@ -591,6 +662,55 @@ export const SEED_RESOURCE_ITEMS: readonly SeedResourceItem[] = [
     locale: 'ro',
     url: 'https://example.org/resources/support-letter-ro',
   },
+  { resourceId: LEADERS_BRIEF, locale: 'en', url: 'https://example.org/resources/first-day-brief' },
+];
+
+/** The two songs' rows: the morning song has a video link; neither has a recording, as the seed holds no file. */
+export const SEED_SONGS: readonly SeedSong[] = [
+  { resourceId: SONG, videoUrl: 'https://example.org/videos/morning-song' },
+  { resourceId: CAMP_SONG },
+];
+
+/** Invented lyrics, with chords for the morning song in English. */
+export const SEED_SONG_LYRICS: readonly SeedSongLyrics[] = [
+  {
+    resourceId: SONG,
+    locale: 'en',
+    lyrics:
+      'Wake up, wake up, the sun is here,\nStretch your arms up to the sky,\nClap your hands and stamp your feet,\nWave to the clouds going by.',
+    chords:
+      'C                G\nWake up, wake up, the sun is here,\nF              C\nStretch your arms up to the sky,\nC                 G\nClap your hands and stamp your feet,\nF          G     C\nWave to the clouds going by.',
+  },
+  {
+    resourceId: SONG,
+    locale: 'ro',
+    lyrics:
+      'Trezește-te, soarele-a sosit,\nÎntinde mâinile spre cer,\nBate din palme, bate din picior,\nFă cu mâna norilor ce pier.',
+  },
+  {
+    resourceId: CAMP_SONG,
+    locale: 'en',
+    lyrics:
+      'We came from near, we came from far,\nTo sing together where we are,\nOne team, one song, one morning bright,\nWe hold each other in the light.\n\nSing it loud and sing it clear,\nEvery friend is welcome here.',
+  },
+  {
+    resourceId: CAMP_SONG,
+    locale: 'ro',
+    lyrics:
+      'Am venit de-aproape, am venit de departe,\nSă cântăm împreună, toți laolaltă,\nO echipă, un cântec, o dimineață senină,\nNe ținem de mână în lumină.\n\nCântă tare, cântă clar,\nFiecare prieten e aici în dar.',
+  },
+  {
+    resourceId: CAMP_SONG,
+    locale: 'es',
+    lyrics:
+      'Vinimos de cerca, vinimos de lejos,\nA cantar juntos, todos parejos,\nUn equipo, un canto, una mañana clara,\nNos damos la mano y nadie se separa.\n\nCanta fuerte, canta bien,\nCada amigo es bienvenido también.',
+  },
+];
+
+/** The featured season's set list: the morning song, then the camp song. */
+export const SEED_SETLISTS: readonly SeedSetlist[] = [
+  { seasonId: SUMMER_CAMPS, resourceId: SONG, position: 1 },
+  { seasonId: SUMMER_CAMPS, resourceId: CAMP_SONG, position: 2 },
 ];
 
 /**
@@ -1334,6 +1454,9 @@ export const SEED_DATA: SeedData = {
   resources: SEED_RESOURCES,
   resourceSeasons: SEED_RESOURCE_SEASONS,
   resourceItems: SEED_RESOURCE_ITEMS,
+  songs: SEED_SONGS,
+  songLyrics: SEED_SONG_LYRICS,
+  setlists: SEED_SETLISTS,
   contactRoutes: SEED_CONTACT_ROUTES,
   redirects: SEED_REDIRECTS,
   contactMessages: SEED_CONTACT_MESSAGES,
@@ -1349,5 +1472,10 @@ export const SEED_DATA: SeedData = {
   churches: SEED_CHURCHES,
   churchAliases: SEED_CHURCH_ALIASES,
   participations: SEED_PARTICIPATIONS,
+  checklistStates: SEED_CHECKLIST_STATES,
+  rulesAcks: SEED_RULES_ACKS,
   teams: SEED_TEAMS,
+  travel: SEED_TRAVEL,
+  events: SEED_EVENTS,
+  campaigns: SEED_CAMPAIGN_ROWS,
 };

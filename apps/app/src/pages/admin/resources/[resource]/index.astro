@@ -6,7 +6,7 @@
  * not published, its deletion.
  *
  * Each action is a form of its own that posts `action` here with the resource's version (`expected`): `save`,
- * `seasons`, `link.set`, `item.remove`, `publish`, `unpublish` and `delete`
+ * `seasons`, `link.set`, `item.remove`, `publish`, `unpublish`, `access` and `delete`
  * (src/components/resource-editor/actions.ts). After an action the browser is sent back here with
  * `?done=<action>`, and after a deletion to the list; a refused action draws the page again with its status.
  * The removal of a PDF and the deletion ask first: the page is drawn with the question and a form that posts
@@ -21,9 +21,13 @@
  *
  * Drawn in the control panel (docs/slices/P1-18.md): the resource's title as the page's title and on the
  * trail, its state a badge under it, each section a card of the kit.
+ *
+ * docs/slices/P2-05.md: a card says who may read the resource (its level) and whether a reader's device keeps
+ * it for offline reading (`access`); a song's card leads to its lyrics, chords, recording and video. A song
+ * with lyrics is published without a file or link.
  */
 import { normalId } from '@platform/core/access/scopes';
-import { RESOURCE_LOCALES } from '@platform/resources/input';
+import { ACCESS_LEVELS, RESOURCE_LOCALES } from '@platform/resources/input';
 
 import {
   type Outcome,
@@ -34,7 +38,12 @@ import { PERMISSION } from '../../../../components/resource-editor/change.ts';
 import { NO_FAULTS, textValues } from '../../../../components/resource-editor/form.ts';
 import ItemPart from '../../../../components/resource-editor/ItemPart.astro';
 import { loadResource, type ResourcePage } from '../../../../components/resource-editor/load.ts';
-import { resourcePath, RESOURCES_PATH } from '../../../../components/resource-editor/paths.ts';
+import {
+  resourcePath,
+  RESOURCES_PATH,
+  songPath,
+} from '../../../../components/resource-editor/paths.ts';
+import { LEVEL_HINTS, LEVEL_WORDS } from '../../../../components/portal-resources/words.ts';
 import Question from '../../../../components/resource-editor/Question.astro';
 import RefusalLine from '../../../../components/resource-editor/RefusalLine.astro';
 import {
@@ -132,7 +141,7 @@ function fieldId(name: string): string | undefined {
 
 const resource = page?.resource;
 const published = resource !== undefined && resource.publishedAt !== null;
-const hasItem = resource !== undefined && resource.items.length > 0;
+const hasItem = resource !== undefined && (resource.items.length > 0 || page?.lyrics === true);
 /** Tags of draft seasons only, which a publication refuses (decision 7). */
 const draftsOnly =
   resource !== undefined &&
@@ -222,6 +231,86 @@ const title =
             </>
           )}
         </Card>
+
+        <Card
+          title={t('resources.admin.section.access')}
+          id="access-heading"
+          description={t('resources.admin.hint.access')}
+        >
+          <form method="post" action={self} class="se-form">
+            <input type="hidden" name="action" value="access" />
+            <input type="hidden" name="expected" value={String(resource.version)} />
+            <fieldset
+              id="resource-access"
+              class="se-fieldset"
+              aria-describedby={faults.has('access') ? 'resource-access-fault' : undefined}
+            >
+              <legend>{t('resources.admin.field.access')}</legend>
+              {faults.has('access') && (
+                <p id="resource-access-fault" class="se-fault">
+                  {t('resources.admin.fault.invalid')}
+                </p>
+              )}
+              <ul class="re-boxes">
+                {ACCESS_LEVELS.map((level) => (
+                  <li>
+                    <label class="se-check">
+                      <input
+                        type="radio"
+                        name="level"
+                        value={level}
+                        checked={level === resource.access}
+                        aria-describedby={`resource-access-${level}`}
+                      />
+                      <span>
+                        {t(LEVEL_WORDS[level])}
+                        <span id={`resource-access-${level}`} class="se-hint">
+                          {' '}
+                          · {t(LEVEL_HINTS[level])}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
+            <label class="se-check">
+              <input
+                type="checkbox"
+                name="offline"
+                value="yes"
+                checked={resource.offline}
+                aria-describedby="resource-offline-hint"
+              />
+              <span>{t('resources.admin.field.offline')}</span>
+            </label>
+            <p id="resource-offline-hint" class="se-hint">
+              {t('resources.admin.hint.offline')}
+            </p>
+            <div class="se-actions">
+              <Action icon="check">{t('resources.admin.button.access')}</Action>
+            </div>
+          </form>
+        </Card>
+
+        {resource.kind === 'song' && (
+          <Card
+            title={t('resources.admin.section.song')}
+            id="song-heading"
+            description={t('resources.admin.hint.song')}
+          >
+            <p>
+              {page.lyrics
+                ? t('resources.admin.song.hasLyrics')
+                : t('resources.admin.song.noLyrics')}
+            </p>
+            <div class="se-actions">
+              <Action href={withQuery(songPath(resource.id), Astro.url)} icon="music">
+                {t('resources.admin.button.song')}
+              </Action>
+            </div>
+          </Card>
+        )}
 
         <Card title={t('resources.admin.section.texts')} id="texts-heading">
           <form method="post" action={self} class="se-form">

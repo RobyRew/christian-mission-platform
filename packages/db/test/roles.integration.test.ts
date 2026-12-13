@@ -345,6 +345,76 @@ async function seed(url: string): Promise<void> {
     await client.query(`INSERT INTO data_request (person_id, kind) VALUES ($1, 'export')`, [
       personId,
     ]);
+    // docs/slices/P2-07.md: a public event of the season, and a person's feed link kept as its digest.
+    await client.query(
+      `INSERT INTO event (season_id, kind, visibility, title, starts_at, ends_at, time_zone)
+       VALUES ($1, 'meeting', 'public', '{"en":"Example meeting"}', '2027-01-16T08:00Z', '2027-01-16T10:00Z',
+               'Europe/Bucharest')`,
+      [seasonId],
+    );
+    await client.query(`INSERT INTO calendar_feed_token (person_id, token_hash) VALUES ($1, $2)`, [
+      personId,
+      Buffer.alloc(32, 7),
+    ]);
+    // docs/slices/P2-08.md: a subscriber, a campaign with a recipient, the token of an unsubscribe link, and
+    // an announcement of the season.
+    const subscribed = await client.query<{ id: string }>(
+      `INSERT INTO newsletter_subscription (email, source) VALUES ('friend.example@example.org', 'box')
+       RETURNING id`,
+    );
+    const campaigned = await client.query<{ id: string }>(
+      `INSERT INTO campaign (name, season_id) VALUES ('Example campaign', $1) RETURNING id`,
+      [seasonId],
+    );
+    await client.query(
+      `INSERT INTO campaign_recipient (campaign_id, person_id, email, locale)
+       VALUES ($1, $2, 'friend.example@example.org', 'en')`,
+      [must(campaigned.rows[0]).id, personId],
+    );
+    await client.query(
+      `INSERT INTO mail_unsubscribe (token_hash, subscription_id, campaign_id) VALUES ($1, $2, $3)`,
+      [Buffer.alloc(32, 8), must(subscribed.rows[0]).id, must(campaigned.rows[0]).id],
+    );
+    await client.query(
+      `INSERT INTO announcement (season_id, title, body)
+       VALUES ($1, '{"en":"Example news"}', '{"en":"Example text."}')`,
+      [seasonId],
+    );
+    // docs/slices/P2-04.md: the accepted application's travel and its contribution.
+    await client.query(
+      `INSERT INTO travel_details (application_id, season_id, person_id, arrival_on, departure_on, transport,
+                                   meeting)
+       VALUES ($1, $2, $3, '2027-07-01', '2027-07-10', 'train', 'own_way')`,
+      [applicationId, seasonId, personId],
+    );
+    await client.query(
+      `INSERT INTO contribution (application_id, season_id, set_by) VALUES ($1, $2, $3)`,
+      [applicationId, seasonId, personId],
+    );
+    // docs/slices/P2-05.md: a song with a text, in the season's set list.
+    const sung = await client.query<{ id: string }>(
+      `INSERT INTO resource (kind, title, position) VALUES ('song', '{"en":"A song"}', 2) RETURNING id`,
+    );
+    const songId = must(sung.rows[0]).id;
+    await client.query(`INSERT INTO song (resource_id) VALUES ($1)`, [songId]);
+    await client.query(
+      `INSERT INTO song_lyrics (resource_id, locale, lyrics) VALUES ($1, 'en', 'An invented line')`,
+      [songId],
+    );
+    await client.query(
+      `INSERT INTO season_setlist (season_id, resource_id, position) VALUES ($1, $2, 1)`,
+      [seasonId, songId],
+    );
+    // docs/slices/P2-06.md: a tick of the person's checklist and a reading of the rules as a revision holds them.
+    await client.query(
+      `INSERT INTO checklist_state (person_id, season_id, item_key) VALUES ($1, $2, 'iaaaaaaaaaa')`,
+      [personId, seasonId],
+    );
+    await client.query(
+      `INSERT INTO rules_ack (person_id, revision_id)
+       SELECT $1, id FROM page_revision ORDER BY id LIMIT 1`,
+      [personId],
+    );
   });
 }
 

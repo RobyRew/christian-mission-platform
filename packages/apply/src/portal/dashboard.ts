@@ -4,11 +4,14 @@
  * starts and the season's coming dates. Read in the person's own context; the reading of the applications
  * is recorded, as the list of one's applications records it.
  *
- * Announcements and events are not read here: their tables arrive with P2-08 and P2-07 (decision 5).
+ * The announcements meant for the person (docs/slices/P2-08.md, COM-05) are read beside them, in the same
+ * context, where the table's row security gives those of every season the person is in. Events are not read
+ * here: their table arrives with P2-07 (decision 5).
  */
 import { isId } from '@platform/core/access/scopes';
 import { dayIn, remaining } from '@platform/core/season/time';
 import { recordAccess } from '@platform/db/records';
+import { type Announcement, ownAnnouncements } from '@platform/email/campaigns/announcements';
 
 import type { ApplicationStatus, Client } from '../application.ts';
 
@@ -60,6 +63,8 @@ export interface Dashboard {
   seasons: DashboardSeason[];
   /** How many of the person's applications are of archived seasons. */
   earlier: number;
+  /** The announcements of the seasons the person is in, the newest first (docs/slices/P2-08.md). */
+  announcements: Announcement[];
 }
 
 /** The next step of an application of `status`, to a season that takes applications today or not. */
@@ -133,7 +138,7 @@ export function comingDates(
  * The dashboard of `person` at `now`, in the person's own context. A text that is no id has no dashboard.
  */
 export async function readDashboard(client: Client, person: string, now: Date): Promise<Dashboard> {
-  if (!isId(person)) return { seasons: [], earlier: 0 };
+  if (!isId(person)) return { seasons: [], earlier: 0, announcements: [] };
   const { rows } = await client.query(
     `select a.id::text as id, s.id::text as season_id, s.slug, s.name, a.status, s.state, s.time_zone,
             season_accepts_applications(s.id) as accepts,
@@ -173,5 +178,9 @@ export async function readDashboard(client: Client, person: string, now: Date): 
         dates: comingDates(row, today),
       };
     });
-  return { seasons, earlier: all.length - seasons.length };
+  return {
+    seasons,
+    earlier: all.length - seasons.length,
+    announcements: await ownAnnouncements(client),
+  };
 }

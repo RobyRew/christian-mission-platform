@@ -1,0 +1,278 @@
+---
+/**
+ * The announcements of a season (docs/slices/P2-08.md; COM-05), a tab of the season, behind
+ * `announcements.write` for the season the address names: a form that writes one (a title and a text in
+ * English and, when given, Romanian and Spanish; a box, ticked, that also emails it to everyone in the
+ * season), whose button is the screen's one primary; and the season's announcements, the newest first, each
+ * with the way to remove it. Everyone in the season reads them on their dashboard. Each post goes through
+ * components/campaigns/actions.ts; after it the browser comes back with `?done=`, a refused one draws the page
+ * again with what was typed. No script.
+ */
+import { seasonText } from '@platform/apply/application';
+import { normalId } from '@platform/core/access/scopes';
+import { paragraphsOf } from '@platform/email/campaigns/texts';
+import type { Locale } from '@platform/i18n';
+
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import FormGroup from '../../../../components/panel/FormGroup.astro';
+import FormRow from '../../../../components/panel/FormRow.astro';
+import Section from '../../../../components/panel/Section.astro';
+import { performAnnouncementAction } from '../../../../components/campaigns/actions.ts';
+import Lines from '../../../../components/campaigns/Lines.astro';
+import {
+  type AnnouncementsPage,
+  loadAnnouncements,
+} from '../../../../components/campaigns/load.ts';
+import { announcementsPath, PORTAL_HOME_PATH } from '../../../../components/campaigns/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/campaigns/refusal.ts';
+import { SEASONS_PATH } from '../../../../components/season-editor/paths.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import { languageLabel, textIn, utcText } from '../../../../components/staff/words.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { templateSettings } from '../../../../mail.ts';
+import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/campaigns/campaigns.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const season = normalId(Astro.params['season'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (season === undefined) throw new Error('An announcements page was reached without a season id');
+const where = { requestId: Astro.locals.requestId, page: 'announcements' };
+const self = withQuery(announcementsPath(season), Astro.url);
+
+let refusal: Refusal | undefined;
+let posted: URLSearchParams | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    posted = form;
+    const { pool } = Astro.locals.services();
+    const { settings } = Astro.locals;
+    const result = await asStaff(pool, actor, 'announcements.write', (client) =>
+      performAnnouncementAction(client, {
+        season,
+        form,
+        href: new URL(PORTAL_HOME_PATH, settings.origin).href,
+        settings: templateSettings(settings),
+      }),
+    );
+    Astro.locals.seeOther = withQuery(result.path, Astro.url, { done: result.done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: AnnouncementsPage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadAnnouncements(Astro.locals.services().pool, actor, season);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+else if (missing) Astro.response.status = 404;
+
+const name = page === undefined ? undefined : seasonText(page.season.name, locale);
+const archived = page?.season.state === 'archived';
+const written = posted?.get('action') === 'write' ? posted : undefined;
+/** English, which every announcement holds, and the languages beside it. */
+const ENGLISH: readonly Locale[] = ['en'];
+const OTHERS: readonly Locale[] = ['ro', 'es'];
+// The languages beside English are folded unless the refused post held words in one of them.
+const otherWritten = OTHERS.some(
+  (language) =>
+    (written?.get(`title.${language}`) ?? '') !== '' ||
+    (written?.get(`body.${language}`) ?? '') !== '',
+);
+const title =
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : name === undefined
+      ? t('season.refused.missing')
+      : t('announcement.page.title', { name });
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={title}
+    locale={locale}
+    names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
+  >
+    {refusal?.kind === 'failed' ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : page === undefined ? (
+      <Empty title={t('season.refused.missing')} icon="calendar">
+        <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+      </Empty>
+    ) : (
+      <div class="se-page">
+        <p class="pk-section-text">{t('announcement.page.intro')}</p>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+
+        {archived ? (
+          <Empty title={t('announcement.page.archived')} icon="archive" />
+        ) : (
+          <Card title={t('announcement.page.write')} id="write">
+            <form method="post" action={self}>
+              {ENGLISH.map((language) => (
+                <div class="cm-language" lang={language}>
+                  <FormGroup
+                    title={languageLabel(t, 'season', language)}
+                    description={
+                      language === 'en'
+                        ? t('announcement.page.englishHint')
+                        : t('announcement.page.otherHint')
+                    }
+                  >
+                    <FormRow label={t('announcement.field.title')} for={`title-${language}`}>
+                      <input
+                        id={`title-${language}`}
+                        name={`title.${language}`}
+                        maxlength="120"
+                        required={language === 'en'}
+                        value={written?.get(`title.${language}`) ?? ''}
+                      />
+                    </FormRow>
+                    <FormRow
+                      label={t('announcement.field.body')}
+                      for={`body-${language}`}
+                      hint={t('announcement.field.bodyHint')}
+                      hintId={`body-${language}-hint`}
+                    >
+                      <textarea
+                        id={`body-${language}`}
+                        name={`body.${language}`}
+                        rows="6"
+                        maxlength="8000"
+                        required={language === 'en'}
+                        aria-describedby={`body-${language}-hint`}
+                      >{written?.get(`body.${language}`) ?? ''}</textarea>
+                    </FormRow>
+                  </FormGroup>
+                </div>
+              ))}
+              <details class="cm-more" open={otherWritten}>
+                <summary>{t('announcement.page.otherLanguages')}</summary>
+                {OTHERS.map((language) => (
+                  <div class="cm-language" lang={language}>
+                    <FormGroup
+                      title={languageLabel(t, 'season', language)}
+                      description={
+                        language === 'en'
+                          ? t('announcement.page.englishHint')
+                          : t('announcement.page.otherHint')
+                      }
+                    >
+                      <FormRow label={t('announcement.field.title')} for={`title-${language}`}>
+                        <input
+                          id={`title-${language}`}
+                          name={`title.${language}`}
+                          maxlength="120"
+                          required={language === 'en'}
+                          value={written?.get(`title.${language}`) ?? ''}
+                        />
+                      </FormRow>
+                      <FormRow
+                        label={t('announcement.field.body')}
+                        for={`body-${language}`}
+                        hint={t('announcement.field.bodyHint')}
+                        hintId={`body-${language}-hint`}
+                      >
+                        <textarea
+                          id={`body-${language}`}
+                          name={`body.${language}`}
+                          rows="6"
+                          maxlength="8000"
+                          required={language === 'en'}
+                          aria-describedby={`body-${language}-hint`}
+                        >{written?.get(`body.${language}`) ?? ''}</textarea>
+                      </FormRow>
+                    </FormGroup>
+                  </div>
+                ))}
+              </details>
+              <FormGroup>
+                <FormRow
+                  label={t('announcement.field.email')}
+                  for="email"
+                  hint={t('announcement.field.emailHint')}
+                  hintId="email-hint"
+                >
+                  <input
+                    id="email"
+                    name="email"
+                    type="checkbox"
+                    value="yes"
+                    checked={written === undefined || written.get('email') === 'yes'}
+                    aria-describedby="email-hint"
+                  />
+                </FormRow>
+                <Fragment slot="actions">
+                  <Action kind="primary" name="action" value="write" icon="send">
+                    {t('announcement.button.write')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          </Card>
+        )}
+
+        <Section title={t('announcement.page.list')} id="announcements">
+          {page.announcements.length === 0 ? (
+            <Empty title={t('announcement.page.empty')} icon="message" />
+          ) : (
+            page.announcements.map((announcement) => (
+              <Card>
+                <article
+                  class="cm-announcement"
+                  aria-labelledby={`announcement-${announcement.id}`}
+                >
+                  <p class="cm-announcement-meta">
+                    {utcText(locale, announcement.createdAt)}
+                    {announcement.emailed && (
+                      <>
+                        {' '}
+                        · <Badge tone="info">{t('announcement.emailed')}</Badge>
+                      </>
+                    )}
+                  </p>
+                  <h3 class="cm-announcement-title" id={`announcement-${announcement.id}`}>
+                    {textIn(announcement.title, locale)}
+                  </h3>
+                  <div class="cm-announcement-body">
+                    {paragraphsOf(textIn(announcement.body, locale)).map((paragraph) => (
+                      <p>{paragraph}</p>
+                    ))}
+                  </div>
+                  {!archived && (
+                    <form method="post" action={self}>
+                      <input type="hidden" name="id" value={announcement.id} />
+                      <Action
+                        kind="danger"
+                        name="action"
+                        value="remove"
+                        icon="trash"
+                        describedby={`announcement-${announcement.id}`}
+                      >
+                        {t('announcement.button.remove')}
+                      </Action>
+                    </form>
+                  )}
+                </article>
+              </Card>
+            ))
+          )}
+        </Section>
+      </div>
+    )}
+  </Panel>
+)}

@@ -545,7 +545,16 @@ export async function removeResources(ids: readonly string[]): Promise<void> {
  */
 export async function withNoResources(work: () => Promise<void>): Promise<void> {
   const { admin } = homeDatabaseUrls();
-  const tables = ['resource', 'resource_season', 'resource_item'] as const;
+  // A song's rows go with its resource when that is deleted (docs/slices/P2-05.md), and a published song may
+  // hold its lyrics alone: they are kept and written back with it.
+  const tables = [
+    'resource',
+    'resource_season',
+    'resource_item',
+    'song',
+    'song_lyrics',
+    'season_setlist',
+  ] as const;
   const kept = await withClient(admin, async (client) => {
     const rows: string[] = [];
     for (const table of tables) {

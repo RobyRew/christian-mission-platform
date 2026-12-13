@@ -16,6 +16,7 @@ import {
 } from '@platform/db/queue';
 import type { TemplateSettings } from '@platform/email/settings';
 
+import { CAMPAIGN_DELIVERY_SCHEDULE, campaignDeliveryHandler } from '../campaigns/delivery.ts';
 import { mediaHandler } from '../media.ts';
 import { alertsHandler, CONTACT_ALERTS_SCHEDULE } from '../notices/alerts.ts';
 import { APPLICATION_DIGEST_SCHEDULE, digestHandler } from '../notices/digest.ts';
@@ -51,6 +52,8 @@ export function handlersFor(options: {
   handlers.push(seasonAdvanceHandler());
   if (options.notices !== undefined) {
     handlers.push(digestHandler(options.notices), alertsHandler(options.notices));
+    // Campaigns and newsletter notices are written from the same settings (docs/slices/P2-08.md).
+    handlers.push(campaignDeliveryHandler(options.notices));
   }
   return handlers;
 }
@@ -60,13 +63,14 @@ export function handlersFor(options: {
  * epoch, in UTC (decision 7). The `media-processing` schedule falls every 30 seconds, the interval of the
  * timer it replaces; `season-advance` every 300 seconds (docs/slices/P1-01.md, decision 8);
  * `application-digest` once a day at its hour, and `contact-alerts` every 60 seconds (docs/slices/P1-14.md,
- * decisions 17 and 20).
+ * decisions 17 and 20); `campaign-delivery` every 60 seconds (docs/slices/P2-08.md).
  */
 export const SCHEDULES: readonly Schedule<unknown>[] = [
   defineSchedule({ name: 'media-processing', kind: MEDIA_PROCESSING_JOB, everySeconds: 30 }),
   defineSchedule({ name: 'season-advance', kind: SEASON_ADVANCE_JOB, everySeconds: 300 }),
   APPLICATION_DIGEST_SCHEDULE,
   CONTACT_ALERTS_SCHEDULE,
+  CAMPAIGN_DELIVERY_SCHEDULE,
 ];
 
 /** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */

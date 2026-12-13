@@ -98,6 +98,8 @@ const READ_VIEWS = [
   'resource_season_public',
   'resource_item_public',
   'contact_route_public',
+  // docs/slices/P2-07.md: the public events /calendar lists.
+  'event_public',
 ] as const;
 
 /** Every text the rows of `READ_VIEWS` hold, read through `to_jsonb` as the site's own role reads them. */

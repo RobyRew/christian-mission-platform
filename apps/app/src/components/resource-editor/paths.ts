@@ -20,3 +20,16 @@ export function uploadPath(id: string): string {
 export function filePath(id: string, asset: string): string {
   return `${resourcePath(id)}/files/${asset}`;
 }
+
+/** A song's lyrics, chords, recording and video link (docs/slices/P2-05.md). */
+export function songPath(id: string): string {
+  return `${resourcePath(id)}/song`;
+}
+
+/** A song's recording: its upload, and the staff's private listening. */
+export function audioPath(id: string): string {
+  return `${resourcePath(id)}/audio`;
+}
+
+/** The set lists of the seasons. */
+export const SETLISTS_PATH = '/admin/resources/setlists';

@@ -17,7 +17,9 @@ import {
   type SeedData,
 } from '../src/seed/data.ts';
 import { environmentOf, seed, SeedError } from '../src/seed/seed.ts';
+import { NO_CAMPAIGNS } from '../src/seed/campaigns.ts';
 import { NO_TEAMS, SEED_TEAMS } from '../src/seed/teams.ts';
+import { NO_TRAVEL, SEED_TRAVEL } from '../src/seed/travel.ts';
 import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
 
 // docs/slices/P0-03b.md, acceptance tests 10 to 19, and docs/slices/P1-04.md, acceptance test 28 (the
@@ -42,9 +44,15 @@ const COUNTS = {
   season_cost: 3,
   season_state_text: 2,
   season_region_contact: 1,
-  resource: 6,
-  resource_season: 5,
-  resource_item: 8,
+  // The five of P1-08, the support letter of P1-07, and P2-05's song for the missionaries and briefing for
+  // the leaders.
+  resource: 8,
+  resource_season: 7,
+  resource_item: 9,
+  // docs/slices/P2-05.md: two songs, five texts of their lyrics, and the featured season's set list.
+  song: 2,
+  song_lyrics: 5,
+  season_setlist: 2,
   contact_route: 1,
   redirect: 5,
   contact_message: 4,
@@ -64,6 +72,21 @@ const COUNTS = {
   team: 3,
   team_member: 8,
   team_publication: 1,
+  // docs/slices/P2-07.md: eight events, one of each audience and four public.
+  event: 8,
+  // docs/slices/P2-06.md: eighteen ticks of six people, five readings of the rules.
+  checklist_state: 18,
+  rules_ack: 5,
+  // docs/slices/P2-04.md: two travelling children, seven travel details, six contributions.
+  dependent: 2,
+  travel_details: 7,
+  contribution: 6,
+  // docs/slices/P2-08.md: five subscribers (one left), three campaigns and a newsletter's notice, the
+  // twenty-seven recipients of three of them, two announcements.
+  newsletter_subscription: 5,
+  campaign: 4,
+  campaign_recipient: 27,
+  announcement: 2,
 };
 const NONE = {
   person: 0,
@@ -81,6 +104,9 @@ const NONE = {
   resource: 0,
   resource_season: 0,
   resource_item: 0,
+  song: 0,
+  song_lyrics: 0,
+  season_setlist: 0,
   contact_route: 0,
   redirect: 0,
   contact_message: 0,
@@ -99,6 +125,16 @@ const NONE = {
   team: 0,
   team_member: 0,
   team_publication: 0,
+  event: 0,
+  checklist_state: 0,
+  rules_ack: 0,
+  dependent: 0,
+  travel_details: 0,
+  contribution: 0,
+  newsletter_subscription: 0,
+  campaign: 0,
+  campaign_recipient: 0,
+  announcement: 0,
 };
 
 async function on<T>(url: string, work: (client: pg.Client) => Promise<T>): Promise<T> {
@@ -142,6 +178,9 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from resource) as resource,
               (select count(*) from resource_season) as resource_season,
               (select count(*) from resource_item) as resource_item,
+              (select count(*) from song) as song,
+              (select count(*) from song_lyrics) as song_lyrics,
+              (select count(*) from season_setlist) as season_setlist,
               -- The two built-in routes are the migration's, in every database.
               (select count(*) from contact_route where not built_in) as contact_route,
               (select count(*) from redirect) as redirect,
@@ -160,7 +199,17 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from location) as location,
               (select count(*) from team) as team,
               (select count(*) from team_member) as team_member,
-              (select count(*) from team_publication) as team_publication`,
+              (select count(*) from team_publication) as team_publication,
+              (select count(*) from event) as event,
+              (select count(*) from checklist_state) as checklist_state,
+              (select count(*) from rules_ack) as rules_ack,
+              (select count(*) from dependent) as dependent,
+              (select count(*) from travel_details) as travel_details,
+              (select count(*) from contribution) as contribution,
+              (select count(*) from newsletter_subscription) as newsletter_subscription,
+              (select count(*) from campaign) as campaign,
+              (select count(*) from campaign_recipient) as campaign_recipient,
+              (select count(*) from announcement) as announcement`,
     );
     const row = found.rows[0];
     return {
@@ -179,6 +228,9 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       resource: Number(row?.resource),
       resource_season: Number(row?.resource_season),
       resource_item: Number(row?.resource_item),
+      song: Number(row?.song),
+      song_lyrics: Number(row?.song_lyrics),
+      season_setlist: Number(row?.season_setlist),
       contact_route: Number(row?.contact_route),
       redirect: Number(row?.redirect),
       contact_message: Number(row?.contact_message),
@@ -197,6 +249,16 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       team: Number(row?.team),
       team_member: Number(row?.team_member),
       team_publication: Number(row?.team_publication),
+      event: Number(row?.event),
+      checklist_state: Number(row?.checklist_state),
+      rules_ack: Number(row?.rules_ack),
+      dependent: Number(row?.dependent),
+      travel_details: Number(row?.travel_details),
+      contribution: Number(row?.contribution),
+      newsletter_subscription: Number(row?.newsletter_subscription),
+      campaign: Number(row?.campaign),
+      campaign_recipient: Number(row?.campaign_recipient),
+      announcement: Number(row?.announcement),
     };
   });
 }
@@ -261,6 +323,9 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'resource',
       'resource_season',
       'resource_item',
+      'song',
+      'song_lyrics',
+      'season_setlist',
       'contact_route',
       'redirect',
       'contact_message',
@@ -279,6 +344,16 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'team',
       'team_member',
       'team_publication',
+      'event',
+      'checklist_state',
+      'rules_ack',
+      'dependent',
+      'travel_details',
+      'contribution',
+      'newsletter_subscription',
+      'campaign',
+      'campaign_recipient',
+      'announcement',
     ]) {
       const found = await client.query<{ row: string }>(
         // In the order of the whole row: the rows of a person have no id of their own.
@@ -1147,6 +1222,9 @@ describe('a seed that fails', () => {
           resources: [],
           resourceSeasons: [],
           resourceItems: [],
+          songs: [],
+          songLyrics: [],
+          setlists: [],
           contactRoutes: [],
           redirects: [],
           contactMessages: [],
@@ -1162,7 +1240,12 @@ describe('a seed that fails', () => {
           churches: [],
           churchAliases: [],
           participations: [],
+          checklistStates: [],
+          rulesAcks: [],
           teams: NO_TEAMS,
+          events: [],
+          travel: NO_TRAVEL,
+          campaigns: NO_CAMPAIGNS,
         };
 
         const error = await failureOf(seed({ adminUrl: database.urls.admin, data }));
@@ -1210,6 +1293,9 @@ describe('a seed that fails', () => {
           resources: [],
           resourceSeasons: [],
           resourceItems: [],
+          songs: [],
+          songLyrics: [],
+          setlists: [],
           contactRoutes: [],
           redirects: [],
           contactMessages: [],
@@ -1225,7 +1311,12 @@ describe('a seed that fails', () => {
           churches: [],
           churchAliases: [],
           participations: [],
+          checklistStates: [],
+          rulesAcks: [],
           teams: NO_TEAMS,
+          events: [],
+          travel: NO_TRAVEL,
+          campaigns: NO_CAMPAIGNS,
         };
 
         const error = await failureOf(seed({ adminUrl: address, data }));
@@ -1466,7 +1557,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
   );
 
   test(
-    'hold no sealed row, no request to a guardian, no dependent and no file',
+    'hold no sealed row, no request to a guardian and no file, and as dependents only the travelling children of P2-04',
     async () => {
       await marked('development', async (database) => {
         await seed({ adminUrl: database.urls.admin });
@@ -1490,7 +1581,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
             guardian: '0',
             sensitive: '0',
             requests: '0',
-            dependents: '0',
+            dependents: String(SEED_TRAVEL.dependents.length),
             documents: '0',
           },
         ]);
@@ -1583,6 +1674,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
           ...COUNTS,
           form_definition: COUNTS.form_definition + 1,
           email_outbox: COUNTS.email_outbox + 1,
+          dependent: COUNTS.dependent + 1,
         });
       });
     },

@@ -23,6 +23,7 @@ import type { Translated } from '@platform/forms/definition';
 
 import { ResourceError } from './errors.ts';
 import {
+  type AccessLevel,
   fieldsOf,
   isResourceKind,
   RESOURCE_KINDS,
@@ -57,6 +58,10 @@ export interface Resource {
   description: Translated | null;
   /** The place among the resources of its kind, from 1 (decision 11). */
   position: number;
+  /** Who may read it (docs/slices/P2-05.md, choice 1). */
+  access: AccessLevel;
+  /** Whether a reader's device keeps it for reading offline (OFF-02). */
+  offline: boolean;
   /** Raised by one by every write of the resource, its tags or its items (decision 17). */
   version: number;
   publishedAt: Date | null;
@@ -112,6 +117,20 @@ const CONSTRAINT_FIELDS: Readonly<Record<string, readonly string[]>> = {
   resource_item_asset_id_fkey: ['file'],
   resource_item_guard: ['file'],
   resource_visible: ['items'],
+  // docs/slices/P2-05.md (0036_portal_resources.sql).
+  resource_access_level_check: ['access'],
+  resource_song_kind: ['kind'],
+  song_guard: ['kind'],
+  song_audio: ['audio'],
+  song_video_url_check: ['video'],
+  song_lyrics_locale_check: ['locale'],
+  song_lyrics_lyrics_check: ['lyrics'],
+  song_lyrics_chords_check: ['chords'],
+  season_setlist_position_check: ['setlist'],
+  season_setlist_position: ['setlist'],
+  season_setlist_pkey: ['setlist'],
+  season_setlist_season_id_fkey: ['season'],
+  season_setlist_resource_id_fkey: ['resource'],
 };
 
 /** Codes of the checks whose refusal is `invalid`: a check, a unique key, a foreign key. */
@@ -164,10 +183,12 @@ export async function refused<T>(
  */
 export async function checkVisibleNow(client: Queryable): Promise<void> {
   await client.query(
-    `set constraints resource_visible, resource_season_visible, resource_item_visible immediate`,
+    `set constraints resource_visible, resource_season_visible, resource_item_visible,
+       song_lyrics_visible immediate`,
   );
   await client.query(
-    `set constraints resource_visible, resource_season_visible, resource_item_visible deferred`,
+    `set constraints resource_visible, resource_season_visible, resource_item_visible,
+       song_lyrics_visible deferred`,
   );
 }
 
@@ -203,8 +224,8 @@ function resourceValues(input: unknown): ResourceValues {
 // ---------------------------------------------------------------------------------------------------------
 
 /** The columns of a resource, in the order `resourceOf` reads them; `r` is `resource`. */
-const RESOURCE_COLUMNS = `r.id, r.kind, r.title, r.description, r.position, r.version, r.published_at,
-  r.created_at, r.updated_at`;
+const RESOURCE_COLUMNS = `r.id, r.kind, r.title, r.description, r.position, r.access_level, r.offline,
+  r.version, r.published_at, r.created_at, r.updated_at`;
 
 interface ResourceRow {
   id: string;
@@ -212,6 +233,8 @@ interface ResourceRow {
   title: Translated;
   description: Translated | null;
   position: number;
+  access_level: AccessLevel;
+  offline: boolean;
   version: number;
   published_at: Date | string | null;
   created_at: Date | string;
@@ -266,6 +289,8 @@ async function assemble(client: Queryable, rows: readonly ResourceRow[]): Promis
     title: row.title,
     description: row.description ?? null,
     position: row.position,
+    access: row.access_level,
+    offline: row.offline,
     version: row.version,
     publishedAt: row.published_at === null ? null : dateOf(row.published_at),
     createdAt: dateOf(row.created_at),
@@ -378,6 +403,16 @@ export async function raiseVersion(client: Queryable, id: string, version: numbe
     [id, version],
   );
   if (rowCountOf(result) !== 1) throw new ResourceError('stale');
+}
+
+/** Whether a song has lyrics in one language at least: what makes it visible without an item (P2-05). */
+export async function hasLyrics(client: Queryable, id: string): Promise<boolean> {
+  const [row] = rowsOf<{ found: boolean }>(
+    await client.query(`select exists (select from song_lyrics where resource_id = $1) as found`, [
+      id,
+    ]),
+  );
+  return row?.found === true;
 }
 
 /** The resource read again after a write of this transaction. */

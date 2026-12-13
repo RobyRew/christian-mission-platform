@@ -40,7 +40,7 @@ export const PANEL_TAB_LABELS: Readonly<Record<PanelTab, MessageKey>> = {
 };
 
 /** The sets of sibling pages drawn as tabs under a record's title (decision 6). */
-export type PanelSet = 'season' | 'page' | 'application';
+export type PanelSet = 'season' | 'page' | 'application' | 'campaign';
 
 /** One page of the panel in the manifest. */
 export interface PanelPage {
@@ -105,6 +105,21 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.application',
     parent: '/admin/applications',
     set: 'application',
+  },
+  // docs/slices/P2-04.md (choice 6): the travel and the contributions of a season's accepted people.
+  '/admin/travel': {
+    label: 'panel.page.travel',
+    parent: '/admin',
+    group: 'applications',
+    icon: 'globe',
+    hint: 'panel.hint.travel',
+  },
+  '/admin/contributions': {
+    label: 'panel.page.contributions',
+    parent: '/admin',
+    group: 'applications',
+    icon: 'tag',
+    hint: 'panel.hint.contributions',
   },
 
   // Seasons (docs/slices/P1-01.md, P1-11.md, P1-02.md): the seasons, one season and its pages, the regions.
@@ -175,6 +190,24 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.team',
     parent: '/admin/seasons/[season]/teams',
   },
+  // docs/slices/P2-08.md: a season's announcements, a tab of the season.
+  '/admin/seasons/[season]/announcements': {
+    label: 'panel.page.announcements',
+    parent: '/admin/seasons/[season]',
+    set: 'season',
+  },
+  // docs/slices/P2-04.md: a season's T-shirt order, a tab of the season.
+  '/admin/seasons/[season]/tshirts': {
+    label: 'panel.page.tshirts',
+    parent: '/admin/seasons/[season]',
+    set: 'season',
+  },
+  // docs/slices/P2-06.md: where the people of a season stand with the rules and the checklists, a tab of it.
+  '/admin/seasons/[season]/checklists': {
+    label: 'checklists.title',
+    parent: '/admin/seasons/[season]',
+    set: 'season',
+  },
   '/admin/locations': {
     label: 'panel.page.locations',
     parent: '/admin',
@@ -212,6 +245,28 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
   },
   '/admin/resources/new': { label: 'panel.page.newResource', parent: '/admin/resources' },
   '/admin/resources/[resource]': { label: 'panel.page.resource', parent: '/admin/resources' },
+  // docs/slices/P2-07.md: the events, a new event and one event.
+  '/admin/events': {
+    label: 'panel.page.events',
+    parent: '/admin',
+    group: 'content',
+    icon: 'calendar',
+    hint: 'panel.hint.events',
+  },
+  '/admin/events/new': { label: 'panel.page.newEvent', parent: '/admin/events' },
+  '/admin/events/[event]': { label: 'panel.page.event', parent: '/admin/events' },
+  // docs/slices/P2-05.md: a song's lyrics and audio, and the set lists of the seasons.
+  '/admin/resources/[resource]/song': {
+    label: 'panel.page.song',
+    parent: '/admin/resources/[resource]',
+  },
+  '/admin/resources/setlists': {
+    label: 'panel.page.setlists',
+    parent: '/admin/resources',
+    group: 'content',
+    icon: 'music',
+    hint: 'panel.hint.setlists',
+  },
 
   // Messages (docs/slices/P1-09.md): the inbox, one message, the routes a visitor chooses among.
   '/admin/inbox': {
@@ -241,6 +296,31 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
   '/admin/email-templates/[key]': {
     label: 'templates.editor.nav.key',
     parent: '/admin/email-templates',
+  },
+  // docs/slices/P2-08.md: the campaigns, one campaign as a record of two tabs, the newsletter.
+  '/admin/campaigns': {
+    label: 'panel.page.campaigns',
+    parent: '/admin',
+    group: 'messages',
+    icon: 'zap',
+    hint: 'panel.hint.campaigns',
+  },
+  '/admin/campaigns/[campaign]': {
+    label: 'panel.page.campaign',
+    parent: '/admin/campaigns',
+    set: 'campaign',
+  },
+  '/admin/campaigns/[campaign]/preview': {
+    label: 'panel.page.campaignPreview',
+    parent: '/admin/campaigns/[campaign]',
+    set: 'campaign',
+  },
+  '/admin/newsletter': {
+    label: 'panel.page.newsletter',
+    parent: '/admin',
+    group: 'messages',
+    icon: 'bell',
+    hint: 'panel.hint.newsletter',
   },
 
   // People and access (docs/slices/P1-02.md).

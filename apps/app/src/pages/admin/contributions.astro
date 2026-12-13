@@ -1,0 +1,337 @@
+---
+/**
+ * The contributions of a season (docs/slices/P2-04.md; APL-19), behind `applications.read_contribution` in
+ * any place: the database gives the rows of the seasons and regions the reader reaches. The address chooses
+ * the season (`?season=`, else the featured one) and narrows the list by state and region; the figures above
+ * count the whole season. For whoever holds `contributions.set` plainly for the season, each row has a form
+ * that posts `contribution.set` here under `contributions.set` (components/trip/actions.ts). After a post the
+ * browser comes back with `?done=`; a refused one draws the page again with its status. Nothing is paid here.
+ * No script.
+ */
+import {
+  CONTRIBUTION_STATES,
+  contributionFilterOf,
+  NO_REGION,
+} from '@platform/apply/trip/contributions';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
+import Cell from '../../components/panel/Cell.astro';
+import Empty from '../../components/panel/Empty.astro';
+import Row from '../../components/panel/Row.astro';
+import Stat from '../../components/panel/Stat.astro';
+import Table from '../../components/panel/Table.astro';
+import Toolbar from '../../components/panel/Toolbar.astro';
+import { postedValues, type Values } from '../../components/staff/form.ts';
+import { languageOf, withQuery } from '../../components/staff/paths.ts';
+import { utcText } from '../../components/staff/words.ts';
+import { nameIn } from '../../components/teams/words.ts';
+import { performContributionAction } from '../../components/trip/actions.ts';
+import Lines from '../../components/trip/Lines.astro';
+import { type ContributionsPage, loadContributionsPage } from '../../components/trip/load.ts';
+import { CONTRIBUTIONS_PATH } from '../../components/trip/paths.ts';
+import { type Refusal, refusalOf } from '../../components/trip/refusal.ts';
+import { amountInput, moneyText, stateText, stateTone } from '../../components/trip/words.ts';
+import Panel from '../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../staff.ts';
+import '../../components/trip/trip.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'contributions' };
+const asked = Astro.url.searchParams.get('season');
+const filter = contributionFilterOf(Astro.url.searchParams);
+/** The address of the view, kept after a post: the season and the filters, and the language. */
+const view = (extra: Record<string, string> = {}): string =>
+  withQuery(CONTRIBUTIONS_PATH, Astro.url, {
+    ...(asked === null ? {} : { season: asked }),
+    ...(filter.state === undefined ? {} : { state: filter.state }),
+    ...(filter.region === undefined ? {} : { region: filter.region }),
+    ...extra,
+  });
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const { pool } = Astro.locals.services();
+    const done = await asStaff(pool, actor, 'contributions.set', (client) =>
+      performContributionAction(client, body),
+    );
+    const application = body.get('application') ?? '';
+    Astro.locals.seeOther = `${view({ done })}#row-${encodeURIComponent(application)}`;
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined) posted = postedValues(form);
+  }
+}
+
+let page: ContributionsPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadContributionsPage(Astro.locals.services().pool, actor, asked, filter);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const season = page?.season;
+const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
+const regions = new Map((page?.regions ?? []).map((region) => [region.id, region.name]));
+const regionText = (region: string | null): string =>
+  region === null
+    ? t('trip.region.none')
+    : nameIn(regions.get(region) ?? { en: t('trip.region.none') }, locale);
+const filtered = filter.state !== undefined || filter.region !== undefined;
+const language = languageOf(Astro.url);
+const postedFor = (application: string): Values | undefined =>
+  posted?.['application'] === application ? posted : undefined;
+const currencies = [...new Set((page?.figures.totals ?? []).map((total) => total.currency))];
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={t('panel.page.contributions')} locale={locale}>
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : season === undefined ? (
+      <Empty title={t('trip.empty.seasons')} text={t('trip.empty.seasonsText')} icon="calendar" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('trip.contributions.intro', { season: seasonName ?? '' })}</p>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+
+        <Toolbar locale={locale} filtersLabel={t('trip.filter.title')}>
+          <form
+            slot="filters"
+            method="get"
+            action={CONTRIBUTIONS_PATH}
+            class="tr-filters"
+            aria-label={t('trip.filter.title')}
+          >
+            {language !== undefined && (
+              <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+            )}
+            <div class="tr-field">
+              <label for="filter-season">{t('trip.filter.season')}</label>
+              <select id="filter-season" name="season">
+                {page.seasons.map((each) => (
+                  <option value={each.id} selected={each.id === season.id}>
+                    {nameIn(each.name, locale)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="tr-field">
+              <label for="filter-state">{t('trip.filter.state')}</label>
+              <select id="filter-state" name="state">
+                <option value="" selected={filter.state === undefined}>
+                  {t('trip.filter.any')}
+                </option>
+                {CONTRIBUTION_STATES.map((state) => (
+                  <option value={state} selected={filter.state === state}>
+                    {stateText(t, state)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="tr-field">
+              <label for="filter-region">{t('trip.filter.region')}</label>
+              <select id="filter-region" name="region">
+                <option value="" selected={filter.region === undefined}>
+                  {t('trip.filter.any')}
+                </option>
+                {page.regions.map((region) => (
+                  <option value={region.id} selected={filter.region === region.id}>
+                    {nameIn(region.name, locale)}
+                  </option>
+                ))}
+                <option value={NO_REGION} selected={filter.region === NO_REGION}>
+                  {t('trip.region.none')}
+                </option>
+              </select>
+            </div>
+            <div class="tr-buttons">
+              <Action icon="filter">{t('trip.filter.apply')}</Action>
+            </div>
+          </form>
+          {filtered && (
+            <Fragment slot="actions">
+              <Action
+                kind="quiet"
+                icon="x"
+                href={withQuery(CONTRIBUTIONS_PATH, Astro.url, { season: season.id })}
+              >
+                {t('trip.filter.clear')}
+              </Action>
+            </Fragment>
+          )}
+        </Toolbar>
+
+        <div class="pk-stats">
+          <Stat
+            label={t('trip.contributions.people')}
+            value={String(page.all.length)}
+            parts={CONTRIBUTION_STATES.map((state) => ({
+              label: stateText(t, state),
+              value: String(page.figures.counts[state]),
+            }))}
+            icon="users"
+          />
+          {currencies.map((currency) => {
+            const totals = page.figures.totals.filter((total) => total.currency === currency);
+            const all = totals.reduce((sum, total) => sum + total.amountMinor, 0);
+            return (
+              <Stat
+                label={t('trip.contributions.expectedIn', { currency })}
+                value={moneyText(locale, { amountMinor: all, currency })}
+                parts={totals.map((total) => ({
+                  label: stateText(t, total.state),
+                  value: moneyText(locale, total),
+                }))}
+                icon="tag"
+              />
+            );
+          })}
+        </div>
+        {page.figures.voluntary > 0 && (
+          <p class="tr-note">
+            {t('trip.contributions.voluntaryCount', { count: String(page.figures.voluntary) })}
+          </p>
+        )}
+
+        {page.rows.length === 0 ? (
+          <Empty
+            title={filtered ? t('trip.empty.filtered') : t('trip.empty.accepted')}
+            icon={filtered ? 'filter' : 'users'}
+          />
+        ) : (
+          <Table
+            caption={t('panel.page.contributions')}
+            captionHidden
+            columns={[
+              { label: t('trip.col.name') },
+              { label: t('trip.col.region') },
+              { label: t('trip.col.expected'), numeric: true },
+              { label: t('trip.col.state') },
+              { label: t('trip.col.setBy') },
+              ...(page.canSet ? [{ label: t('trip.col.change') }] : []),
+            ]}
+          >
+            {page.rows.map((row) => {
+              const again = postedFor(row.application);
+              const chosen = again?.['state'] ?? row.state;
+              const amount = again?.['amount'] ?? (row.set === null ? '' : amountInput(row.set));
+              const currency = again?.['currency'] ?? row.set?.currency ?? '';
+              const formId = `set-${row.application}`;
+              return (
+                <Row>
+                  <Cell label={t('trip.col.name')} head id={`row-${row.application}`}>
+                    {`${row.givenName} ${row.familyName}`}
+                  </Cell>
+                  <Cell label={t('trip.col.region')}>{regionText(row.region)}</Cell>
+                  <Cell label={t('trip.col.expected')} numeric>
+                    {row.expected === null
+                      ? t('trip.contribution.voluntary')
+                      : moneyText(locale, row.expected)}
+                    {row.set !== null && (
+                      <span class="tr-sub">{t('trip.contribution.setAmount')}</span>
+                    )}
+                  </Cell>
+                  <Cell label={t('trip.col.state')}>
+                    <Badge tone={stateTone(row.state)}>{stateText(t, row.state)}</Badge>
+                  </Cell>
+                  <Cell label={t('trip.col.setBy')}>
+                    {row.setBy === null ? (
+                      <span class="tr-sub">{t('trip.contribution.notSet')}</span>
+                    ) : (
+                      <>
+                        {`${row.setBy.givenName} ${row.setBy.familyName}`}
+                        <span class="tr-sub">{utcText(locale, row.setBy.at)}</span>
+                      </>
+                    )}
+                  </Cell>
+                  {page.canSet && (
+                    <Cell label={t('trip.col.change')}>
+                      <form
+                        method="post"
+                        action={view()}
+                        class="tr-form"
+                        id={formId}
+                        aria-labelledby={`row-${row.application}`}
+                      >
+                        <input type="hidden" name="application" value={row.application} />
+                        {row.version !== null && (
+                          <input type="hidden" name="expected" value={String(row.version)} />
+                        )}
+                        <div class="tr-field">
+                          <label for={`${formId}-state`}>{t('trip.field.state')}</label>
+                          <select id={`${formId}-state`} name="state">
+                            {CONTRIBUTION_STATES.map((state) => (
+                              <option value={state} selected={chosen === state}>
+                                {stateText(t, state)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <details
+                          class="tr-more"
+                          open={again !== undefined && refusal !== undefined}
+                        >
+                          <summary>{t('trip.contribution.amountToggle')}</summary>
+                          <div class="tr-pair">
+                            <div class="tr-field">
+                              <label for={`${formId}-amount`}>{t('trip.field.amount')}</label>
+                              <input
+                                id={`${formId}-amount`}
+                                name="amount"
+                                inputmode="decimal"
+                                maxlength="16"
+                                value={amount}
+                                placeholder={row.cost === null ? '' : amountInput(row.cost)}
+                                aria-describedby={`${formId}-hint`}
+                              />
+                            </div>
+                            <div class="tr-field tr-field--short">
+                              <label for={`${formId}-currency`}>{t('trip.field.currency')}</label>
+                              <input
+                                id={`${formId}-currency`}
+                                name="currency"
+                                maxlength="3"
+                                autocapitalize="characters"
+                                value={currency}
+                                placeholder={row.cost?.currency ?? ''}
+                              />
+                            </div>
+                          </div>
+                          <p class="tr-sub" id={`${formId}-hint`}>
+                            {t('trip.contribution.amountHint')}
+                          </p>
+                        </details>
+                        <div class="tr-buttons">
+                          <Action name="action" value="contribution.set" icon="check">
+                            {t('trip.contribution.save')}
+                          </Action>
+                        </div>
+                      </form>
+                    </Cell>
+                  )}
+                </Row>
+              );
+            })}
+          </Table>
+        )}
+        {page.canSet ? (
+          <p class="tr-note">{t('trip.contributions.noPayment')}</p>
+        ) : (
+          <p class="tr-note">{t('trip.contributions.readOnly')}</p>
+        )}
+      </>
+    )}
+  </Panel>
+)}

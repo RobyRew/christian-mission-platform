@@ -1,0 +1,52 @@
+---
+/**
+ * One card of the rules, read (docs/slices/P2-06.md): its title, with its tone said first to a screen reader
+ * (`blocks.ruleCards.<tone>`), and its items as an inset grouped list, each marked by the tone: a check for
+ * what we do, a cross for what we do not, a dot for preparation and packing. The marks are hidden from screen
+ * readers, which read the word.
+ */
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import type { Card } from '@platform/season/checklists/rules';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { TONE_WORDS } from './words.ts';
+
+interface Props {
+  card: Card;
+  locale: Locale;
+}
+
+const { card, locale } = Astro.props;
+const t = translator(locale);
+const titleId = `${card.id}-title`;
+---
+
+<div class="pk-list-group" id={card.id}>
+  <h2 class="pk-list-label" id={titleId}>
+    <span class="pn-hidden">{`${t(TONE_WORDS[card.tone])}: `}</span>
+    <span lang={card.titleLang}>{card.title}</span>
+  </h2>
+  <ul class="pk-list" aria-labelledby={titleId}>
+    {card.items.map((item) => (
+      <li class="pk-li">
+        <div class="pk-row pk-row--static">
+          <span class="ck-mark" data-tone={card.tone} aria-hidden="true">
+            {card.tone === 'do' ? (
+              <Icon name="check" size={18} />
+            ) : card.tone === 'dont' ? (
+              <Icon name="x" size={18} />
+            ) : (
+              <span class="ck-dot" />
+            )}
+          </span>
+          <span class="pk-row-text">
+            <span class="pk-row-label" lang={item.lang}>
+              {item.text}
+            </span>
+          </span>
+        </div>
+      </li>
+    ))}
+  </ul>
+</div>

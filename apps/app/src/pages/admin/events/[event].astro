@@ -1,0 +1,147 @@
+---
+/**
+ * One event (docs/slices/P2-07.md, choices 1 to 5), behind `events.manage` held anywhere; the database gives
+ * the event only within the reader's reach, and answers 404 otherwise. Its form saves it; a second card
+ * cancels it or takes the cancellation back, and removes it. Each posts `action` here with the version read,
+ * under `events.manage` (components/events/actions.ts), and comes back with `?done=`; a removal goes to the
+ * list. A refused post is drawn again with its status, the form holding what was typed. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { wordsIn, wordsLang } from '@platform/season/events/calendar';
+import type { EventChoices, EventRecord } from '@platform/season/events/events';
+
+import EventForm from '../../../components/events/EventForm.astro';
+import Lines from '../../../components/events/Lines.astro';
+import { performEventAction } from '../../../components/events/actions.ts';
+import { loadEventPage } from '../../../components/events/load.ts';
+import { EVENTS_PATH, eventPath } from '../../../components/events/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/events/refusal.ts';
+import { recordValues } from '../../../components/events/values.ts';
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Card from '../../../components/panel/Card.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/events/events.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'events.event' };
+const id = normalId(Astro.params['event'] ?? '');
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (id !== undefined && Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const done = await asStaff(Astro.locals.services().pool, actor, 'events.manage', (client) =>
+      performEventAction(client, id, body),
+    );
+    Astro.locals.seeOther = withQuery(
+      done === 'event.remove' ? EVENTS_PATH : eventPath(id),
+      Astro.url,
+      {
+        done,
+      },
+    );
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined && form.get('action') === 'event.save') posted = postedValues(form);
+  }
+}
+
+let page: { event: EventRecord; choices: EventChoices } | undefined;
+let missing = id === undefined;
+if (id !== undefined && Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadEventPage(Astro.locals.services().pool, actor, id);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const self = id === undefined ? EVENTS_PATH : withQuery(eventPath(id), Astro.url);
+const title = page === undefined ? undefined : wordsIn(page.event.title, locale);
+const faults = refusal?.kind === 'refused' ? refusal.fields : [];
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={title ?? (missing ? t('events.missing.title') : t('error.server.title'))}
+    titleLang={page === undefined ? undefined : wordsLang(page.event.title, locale)}
+    documentTitle={t('panel.page.event')}
+    locale={locale}
+    names={title === undefined ? {} : { '/admin/events/[event]': title }}
+  >
+    {page === undefined ? (
+      missing ? (
+        <Empty title={t('events.missing.title')} text={t('events.missing.text')} icon="calendar">
+          <Action href={withQuery(EVENTS_PATH, Astro.url)}>{t('events.button.back')}</Action>
+        </Empty>
+      ) : (
+        <Empty title={t('error.server.text')} icon="alert" />
+      )
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        {page.event.cancelled && (
+          <p>
+            <Badge tone="warn">{t('events.cancelled')}</Badge>
+          </p>
+        )}
+        <form method="post" action={self}>
+          <input type="hidden" name="expected" value={String(page.event.version)} />
+          <Card>
+            <div class="ev-form">
+              <EventForm
+                id="edit"
+                values={posted ?? recordValues(page.event)}
+                choices={page.choices}
+                locale={locale}
+                faults={faults}
+              />
+            </div>
+            <div class="ev-actions">
+              <Action kind="primary" name="action" value="event.save" icon="check">
+                {t('events.button.save')}
+              </Action>
+            </div>
+          </Card>
+        </form>
+        <Card
+          title={t('events.state.title')}
+          id="event-state"
+          description={
+            page.event.cancelled ? t('events.state.cancelledText') : t('events.state.text')
+          }
+        >
+          <form method="post" action={self} class="ev-actions">
+            <input type="hidden" name="expected" value={String(page.event.version)} />
+            {page.event.cancelled ? (
+              <Action name="action" value="event.restore" icon="undo">
+                {t('events.button.restore')}
+              </Action>
+            ) : (
+              <Action name="action" value="event.cancel" icon="xCircle">
+                {t('events.button.cancel')}
+              </Action>
+            )}
+            <Action kind="danger" name="action" value="event.remove" icon="trash">
+              {t('events.button.remove')}
+            </Action>
+          </form>
+        </Card>
+      </>
+    )}
+  </Panel>
+)}

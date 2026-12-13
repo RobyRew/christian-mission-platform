@@ -1,0 +1,155 @@
+---
+/**
+ * A person's own trips (docs/slices/P2-04.md; APL-18, APL-19), in the portal, behind the session guard: for
+ * each season the person is accepted for and that is not archived, their travel details with the way to the
+ * form, and their contribution: the amount expected and its state; after a saved form, the line of `?done=`.
+ * Read in the person's own context (components/trip/load.ts); an account without a person, or a person
+ * accepted nowhere, reads what comes after acceptance and the way to their applications. A failure is logged by its name and code and answered
+ * 500. No script.
+ */
+import { seasonText } from '@platform/apply/application';
+import type { OwnTrip } from '@platform/apply/trip/travel';
+
+import { applicantRequest } from '../../applicant.ts';
+import { APPLICATIONS_PATH } from '../../components/application/paths.ts';
+import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
+import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import Section from '../../components/panel/Section.astro';
+import { withQuery } from '../../components/staff/paths.ts';
+import Lines from '../../components/trip/Lines.astro';
+import { loadOwnTrips } from '../../components/trip/load.ts';
+import { travelFormPath } from '../../components/trip/paths.ts';
+import { refusalOf } from '../../components/trip/refusal.ts';
+import {
+  meetingText,
+  moneyText,
+  stateText,
+  stateTone,
+  transportText,
+  whenText,
+} from '../../components/trip/words.ts';
+import Portal from '../../layouts/Portal.astro';
+import '../../components/trip/trip.css';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'portal.travel' };
+
+let trips: OwnTrip[] | undefined = [];
+if (person !== undefined) {
+  try {
+    trips = await loadOwnTrips(Astro.locals.services().pool, person);
+  } catch (error) {
+    Astro.response.status = refusalOf(error, where).status;
+    trips = undefined;
+  }
+}
+const firstMissing = trips?.find((trip) => trip.open && trip.travel === null)?.application;
+const at = (place: string | null, day: string, hour: string | null): string =>
+  place === null ? whenText(day, hour, locale) : `${whenText(day, hour, locale)} · ${place}`;
+---
+
+<Portal title={t('portal.page.travel')} locale={locale}>
+  <Lines url={Astro.url} locale={locale} />
+  {trips === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : trips.length === 0 ? (
+    <Empty title={t('trip.own.empty')} text={t('trip.own.emptyText')} icon="globe">
+      <Action href={withQuery(APPLICATIONS_PATH, Astro.url)}>{t('applicationPage.own')}</Action>
+    </Empty>
+  ) : (
+    trips.map((trip) => {
+      const id = `trip-${trip.seasonSlug}`;
+      const travel = trip.travel;
+      const form = withQuery(travelFormPath(trip.seasonSlug), Astro.url);
+      const expected = trip.contribution.expected;
+      const note =
+        trip.contribution.note === null ? undefined : seasonText(trip.contribution.note, locale);
+      return (
+        <Section title={seasonText(trip.seasonName, locale)} id={id}>
+          {travel === null ? (
+            <div class="pk-list-group">
+              <Empty
+                title={trip.open ? t('trip.own.noTravel') : t('trip.own.noTravelClosed')}
+                text={trip.open ? t('trip.own.noTravelText') : undefined}
+                icon="globe"
+              >
+                {trip.open && (
+                  <Action
+                    kind={trip.application === firstMissing ? 'primary' : 'secondary'}
+                    href={form}
+                  >
+                    {t('trip.own.give')}
+                  </Action>
+                )}
+              </Empty>
+            </div>
+          ) : (
+            <List
+              label={t('trip.own.travel')}
+              id={`${id}-travel`}
+              level={3}
+              footer={trip.open ? t('trip.own.changeHint') : t('trip.own.closedHint')}
+            >
+              <ListRow
+                label={t('trip.form.arrival')}
+                detail={at(travel.arrivalPlace, travel.arrivalOn, travel.arrivalTime)}
+                icon="logIn"
+              />
+              <ListRow
+                label={t('trip.form.departure')}
+                detail={at(travel.departurePlace, travel.departureOn, travel.departureTime)}
+                icon="logOut"
+              />
+              <ListRow
+                label={t('trip.field.transport')}
+                detail={transportText(t, travel.transport)}
+                icon="send"
+              />
+              <ListRow
+                label={t('trip.field.meeting')}
+                detail={meetingText(t, travel.meeting)}
+                icon="pin"
+              />
+              {travel.details !== null && (
+                <ListRow label={t('trip.field.details')} description={travel.details} icon="info" />
+              )}
+              {travel.special !== null && (
+                <ListRow
+                  label={t('trip.field.special')}
+                  description={travel.special}
+                  icon="alert"
+                />
+              )}
+              {trip.open && <ListRow label={t('trip.own.change')} href={form} icon="pencil" />}
+            </List>
+          )}
+          <List
+            label={t('trip.own.contribution')}
+            id={`${id}-contribution`}
+            level={3}
+            footer={t('trip.own.contributionHint')}
+          >
+            <ListRow
+              label={t('trip.own.expected')}
+              detail={
+                expected === null ? t('trip.contribution.voluntary') : moneyText(locale, expected)
+              }
+              description={note}
+              icon="tag"
+            />
+            <ListRow label={t('trip.field.state')} icon="checkCircle">
+              <Badge tone={stateTone(trip.contribution.state)}>
+                {stateText(t, trip.contribution.state)}
+              </Badge>
+            </ListRow>
+          </List>
+        </Section>
+      );
+    })
+  )}
+</Portal>

@@ -120,7 +120,7 @@ function textsOf(key: TemplateKey, locale: Locale): Record<string, string | unde
 const encoder = new TextEncoder();
 
 describe('1. every key has its words in en, ro and es', () => {
-  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13) and the assignment of a team (P2-03)', () => {
+  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13), the assignment of a team (P2-03) and the announcement of a season (P2-08)', () => {
     expect([...KEYS].sort()).toEqual(
       [
         'application.received',
@@ -138,6 +138,7 @@ describe('1. every key has its words in en, ro and es', () => {
         'notice.contact_alert',
         'notice.c3_reason',
         'team.assignment_published',
+        'season.announcement',
       ].sort(),
     );
     for (const key of KEYS) {
@@ -207,10 +208,12 @@ describe('2. renderDefault at the longest values', () => {
     },
   );
 
-  test('2. the priorities follow decision 11: every key transactional but the digest', () => {
+  test('2. the priorities follow decision 11: every key transactional but the digest and an announcement (P2-08, choice 9)', () => {
     for (const key of KEYS) {
       expect(TEMPLATES[key].priority, key).toBe(
-        key === 'notice.application_digest' ? 'digest' : 'transactional',
+        key === 'notice.application_digest' || key === 'season.announcement'
+          ? 'digest'
+          : 'transactional',
       );
     }
   });

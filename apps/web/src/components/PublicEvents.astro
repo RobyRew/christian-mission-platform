@@ -1,0 +1,82 @@
+---
+/**
+ * The public events as a list of days (docs/slices/P2-07.md, choice 9; PUB-06): each day a heading, its
+ * events under it with their title, their hours in their own zone with the zone named, their kind and place,
+ * the season and the description. A cancelled event is struck through and says so in words. Nothing is drawn
+ * without an event. No script; theme tokens only.
+ */
+import { translator } from '@platform/i18n';
+import type { DayGroup } from '@platform/season/events/view';
+
+interface Props {
+  groups: readonly DayGroup[];
+  /** The heading level of a day: 3 under the section's own heading. */
+  level?: 3 | 4;
+}
+
+const { groups, level = 3 } = Astro.props;
+const t = translator(Astro.locals.locale);
+const Day = level === 4 ? 'h4' : 'h3';
+const Title = level === 4 ? 'h5' : 'h4';
+---
+
+{groups.length > 0 && (
+  <ol class="flex flex-col gap-8">
+    {groups.map((group) => (
+      <li class="flex min-w-0 flex-col gap-3">
+        <Day class="text-small font-semibold text-ink-2 first-letter:uppercase">
+          <time datetime={group.day}>{group.title}</time>
+        </Day>
+        <ul class="flex flex-col">
+          {group.events.map((event) => (
+            <li
+              class="flex min-w-0 flex-col gap-1 border-t border-hair py-4"
+              id={`event-${event.id}`}
+            >
+              <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <Title
+                  class:list={[
+                    'text-heading wrap-break-word',
+                    event.cancelled ? 'text-ink-2 line-through' : 'text-ink',
+                  ]}
+                  lang={event.titleLang}
+                >
+                  {event.title}
+                </Title>{' '}
+                {event.cancelled && (
+                  <span class="rounded-full border border-hair px-3 text-small text-ink-2">
+                    {t('events.cancelled')}
+                  </span>
+                )}
+              </div>
+              {event.days.length > 1 && <p class="text-body text-ink">{event.when.date}</p>}
+              <p class="text-body text-ink">
+                {event.when.time === null
+                  ? t('events.allDay')
+                  : t('events.time', { time: event.when.time, zone: event.when.zone ?? '' })}
+              </p>
+              <p class="text-small text-ink-2 wrap-break-word">
+                {event.kind}
+                {event.place !== null && (
+                  <>
+                    {' · '}
+                    <span>{event.place}</span>
+                  </>
+                )}
+              </p>
+              {event.season !== null && <p class="text-small text-ink-2">{event.season}</p>}
+              {event.description !== null && (
+                <p
+                  class="max-w-measure pt-1 text-body text-ink wrap-break-word whitespace-pre-line"
+                  lang={event.descriptionLang}
+                >
+                  {event.description}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </li>
+    ))}
+  </ol>
+)}

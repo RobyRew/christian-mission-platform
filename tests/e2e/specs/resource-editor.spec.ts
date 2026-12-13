@@ -461,8 +461,9 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
           }
           const measured = await page.evaluate(() => {
             const controls = document.querySelectorAll(
-              // The page's own controls: the panel's frame around it (its trail, its tabs) is the panel's.
-              'main .pn-page :is(a, button, select, textarea, .se-check, input:not([type="hidden"], [type="checkbox"]))',
+              // The page's own controls: the panel's frame around it (its trail, its tabs) is the panel's. A
+              // tick box or a radio button is pressed by its row (`.se-check`), which is what is measured.
+              'main .pn-page :is(a, button, select, textarea, .se-check, input:not([type="hidden"], [type="checkbox"], [type="radio"]))',
             );
             const cells = [...document.querySelectorAll('main :is(th, td)')];
             // The words of a select's chosen option, measured in a probe set as the select is; the filters'
