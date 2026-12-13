@@ -163,6 +163,7 @@ test.describe('a deployment that is indexed and counts its visits', () => {
       '/gallery',
       '/get-involved',
       '/mission',
+      '/newsletter',
       '/privacy',
       '/resources',
       '/rules',
