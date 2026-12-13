@@ -119,6 +119,7 @@ const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAM
           values={grantValues}
           faults={grantFaults}
           locale={locale}
+          roleNames={data.roleNames}
         />
       </>
     )}
@@ -147,6 +148,8 @@ const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAM
             values={posted?.action === 'end' && posted.id === view.id ? values : undefined}
             faults={posted?.action === 'end' && posted.id === view.id ? faults : new Map()}
             locale={locale}
+            added={data.added}
+            roleNames={data.roleNames}
           />
         ))}
       </ul>

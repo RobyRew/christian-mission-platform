@@ -36,14 +36,23 @@ describe('test 24: handlersFor', () => {
   test('holds the season handler without a private directory', () => {
     const handlers = handlersFor({ privateDir: undefined });
 
-    expect(handlers.map((handler) => handler.kind.kind)).toEqual(['season-advance']);
+    // The scheduled publications of pages need the database alone too (docs/slices/P2-10.md).
+    expect(handlers.map((handler) => handler.kind.kind)).toEqual([
+      'season-advance',
+      'page-schedule',
+    ]);
     expect(handlers[0]?.kind).toBe(SEASON_ADVANCE_JOB);
   });
 
   test('holds the season handler beside the media handler, each kind once', () => {
     const kinds = handlersFor({ privateDir: PRIVATE_DIR }).map((handler) => handler.kind);
 
-    expect(kinds.map((kind) => kind.kind).sort()).toEqual(['media-processing', 'season-advance']);
+    expect(kinds.map((kind) => kind.kind).sort()).toEqual([
+      'media-processing',
+      'page-schedule',
+      'season-advance',
+      'social-sync',
+    ]);
     expect(kinds).toContain(SEASON_ADVANCE_JOB);
     expect(kinds).toContain(MEDIA_PROCESSING_JOB);
     expect(kinds.filter((kind) => kind.kind === 'season-advance')).toHaveLength(1);

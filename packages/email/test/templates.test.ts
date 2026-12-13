@@ -120,7 +120,7 @@ function textsOf(key: TemplateKey, locale: Locale): Record<string, string | unde
 const encoder = new TextEncoder();
 
 describe('1. every key has its words in en, ro and es', () => {
-  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13), the assignment of a team (P2-03) and the announcement of a season (P2-08)', () => {
+  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13), the assignment of a team (P2-03), the announcement of a season (P2-08) and the two reports (P2-13)', () => {
     expect([...KEYS].sort()).toEqual(
       [
         'application.received',
@@ -139,6 +139,8 @@ describe('1. every key has its words in en, ro and es', () => {
         'notice.c3_reason',
         'team.assignment_published',
         'season.announcement',
+        'notice.health_report',
+        'notice.statistics_report',
       ].sort(),
     );
     for (const key of KEYS) {
@@ -208,10 +210,13 @@ describe('2. renderDefault at the longest values', () => {
     },
   );
 
-  test('2. the priorities follow decision 11: every key transactional but the digest and an announcement (P2-08, choice 9)', () => {
+  test('2. the priorities follow decision 11: every key transactional but the digest, an announcement (P2-08, choice 9) and the two reports (P2-13)', () => {
     for (const key of KEYS) {
       expect(TEMPLATES[key].priority, key).toBe(
-        key === 'notice.application_digest' || key === 'season.announcement'
+        key === 'notice.application_digest' ||
+          key === 'season.announcement' ||
+          key === 'notice.health_report' ||
+          key === 'notice.statistics_report'
           ? 'digest'
           : 'transactional',
       );

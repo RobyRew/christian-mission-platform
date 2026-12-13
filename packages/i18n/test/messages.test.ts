@@ -218,6 +218,13 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'newsletter.notice.announced.heading': "The heading is the season's name, a variable.",
     'events.feed.address': 'Romanian names a link "Link", as content.field.link does.',
     'events.time': 'The text holds only its holes, an hour and its zone.',
+    'notifications.service.mozilla': 'A browser is named by its own name (P2-12).',
+    'showcase.tab': 'The text holds only its holes, a state and its count.',
+    'showcase.source.instagram': 'A network is named by its own name (P2-09).',
+    'showcase.source.facebook': 'A network is named by its own name (P2-09).',
+    'showcase.public.filter.instagram': 'A network is named by its own name (P2-09).',
+    'showcase.public.filter.facebook': 'A network is named by its own name (P2-09).',
+    'showcase.consent.online': 'Romanian says "online", as English does.',
   },
   es: {
     'season.itemPart.variable': 'The Spanish word for a variable is "Variable", as in English.',
@@ -234,6 +241,7 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'applicationPage.dates.event': 'The text holds only its holes, a season and one of its dates.',
     'inbox.routes.roles': 'The Spanish word for roles is "Roles", as in English.',
     'roles.title': 'The Spanish word for roles is "Roles", as in English.',
+    'roleDefs.list.title': 'The Spanish word for roles is "Roles", as in English.',
     'roles.seasonTitle':
       'The Spanish word for roles is "Roles", as in English; the rest is a hole.',
     'footer.instagram':
@@ -244,6 +252,12 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'email.season.announcement.heading': "The heading is the announcement's own title, a hole.",
     'newsletter.notice.announced.heading': "The heading is the season's name, a variable.",
     'events.time': 'The text holds only its holes, an hour and its zone.',
+    'notifications.service.mozilla': 'A browser is named by its own name (P2-12).',
+    'showcase.tab': 'The text holds only its holes, a state and its count.',
+    'showcase.source.instagram': 'A network is named by its own name (P2-09).',
+    'showcase.source.facebook': 'A network is named by its own name (P2-09).',
+    'showcase.public.filter.instagram': 'A network is named by its own name (P2-09).',
+    'showcase.public.filter.facebook': 'A network is named by its own name (P2-09).',
   },
 };
 

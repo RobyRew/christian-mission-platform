@@ -9,16 +9,12 @@
  */
 import { STORED_SCOPE_TYPES } from '@platform/core/access/assignments';
 import { type Actor } from '@platform/core/access/authorize';
-import {
-  type PermissionKey,
-  ROLE_KEYS,
-  ROLES,
-  type RoleKey,
-} from '@platform/core/access/catalogue';
-import { mayGrant } from '@platform/core/access/grants';
+import { isRoleKey, type PermissionKey, ROLE_KEYS, ROLES } from '@platform/core/access/catalogue';
+import { type RoleDefinition } from '@platform/core/access/definitions';
+import { type DefinedRole, mayGrant } from '@platform/core/access/grants';
 import { sameScope, type Scope } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
-import { type AssignmentView, listAssignments } from '@platform/db/roles';
+import { type AssignmentView, listAssignments, readRoleDefinitions } from '@platform/db/roles';
 import {
   getSeason,
   listRegions,
@@ -38,9 +34,12 @@ import { personName, type PersonName, type Places } from './words.ts';
 /** The permission of every read and change of the screen. */
 export const PERMISSION: PermissionKey = 'roles.assign';
 
-/** A role the actor may grant on the screen, and the places it may be granted in there. */
+/**
+ * A role the actor may grant on the screen, and the places it may be granted in there: a role of the
+ * catalogue, or one a System Admin added (docs/slices/P2-11.md, choice 11).
+ */
 export interface GrantChoice {
-  role: RoleKey;
+  role: string;
   scopes: readonly Scope[];
 }
 
@@ -60,6 +59,10 @@ export interface ScreenData extends ScreenPlaces {
   /** The people the assignments name, by their id: holders, granters and revokers the actor can read. */
   people: ReadonlyMap<string, PersonName>;
   choices: readonly GrantChoice[];
+  /** The names of the roles a System Admin added, by key (docs/slices/P2-11.md, choice 7). */
+  roleNames: ReadonlyMap<string, string>;
+  /** The roles a System Admin added, as the tables hold them, for the rules that change their assignments. */
+  added: ReadonlyMap<string, RoleDefinition>;
 }
 
 function rowsOf<R>(result: unknown): R[] {
@@ -97,6 +100,7 @@ export function grantChoices(
   actor: Actor,
   screen: Screen,
   regions: readonly Region[],
+  added: ReadonlyMap<string, DefinedRole> = new Map(),
 ): GrantChoice[] {
   const to = SOMEONE.find((id) => id !== actor.person) ?? SOMEONE[0] ?? '';
   const candidates: Scope[] =
@@ -112,7 +116,21 @@ export function grantChoices(
     );
     if (scopes.length > 0) choices.push({ role, scopes });
   }
+  for (const role of added.values()) {
+    const scopes = candidates.filter(
+      (scope) =>
+        STORED_SCOPE_TYPES.includes(scope.type) &&
+        mayGrant(actor, { role: role.key, scope, to }, role).allowed,
+    );
+    if (scopes.length > 0) choices.push({ role: role.key, scopes });
+  }
   return choices;
+}
+
+/** The roles a System Admin added, as the tables hold them, read on `client`. */
+export async function readAdded(client: Queryable): Promise<Map<string, RoleDefinition>> {
+  const roles = await readRoleDefinitions(client);
+  return new Map([...roles].filter(([key, role]) => !isRoleKey(key) && !role.system));
 }
 
 /** Whether `choices` let the actor grant `role` in `scope`. */
@@ -192,11 +210,16 @@ export async function loadScreen(
     if (assignment.grantedBy !== null) ids.add(assignment.grantedBy);
     if (assignment.revokedBy !== null) ids.add(assignment.revokedBy);
   }
-  const people = await asStaff(pool, actor, PERMISSION, (client) => readPeople(client, [...ids]));
+  const { people, added } = await asStaff(pool, actor, PERMISSION, async (client) => ({
+    people: await readPeople(client, [...ids]),
+    added: await readAdded(client),
+  }));
   return {
     ...places,
     assignments,
     people,
-    choices: grantChoices(actor, screen, places.regions),
+    choices: grantChoices(actor, screen, places.regions, added),
+    added,
+    roleNames: new Map([...added.values()].map((role) => [role.key, role.name])),
   };
 }

@@ -1,0 +1,100 @@
+---
+/**
+ * A new testimonial staff add (docs/slices/P2-09.md; POR-08 "can add testimonials themselves"), behind
+ * `testimonials.moderate` held anywhere: the words, the place, the season, and the consent when it was
+ * given already. It is saved waiting; its page publishes it. A refused post is drawn again with its status,
+ * the form holding what was typed. No script.
+ */
+import type { SeasonChoice } from '@platform/showcase/testimonials';
+
+import ConsentFields from '../../../components/showcase/ConsentFields.astro';
+import Lines from '../../../components/showcase/Lines.astro';
+import TestimonialForm from '../../../components/showcase/TestimonialForm.astro';
+import { performNewTestimonial } from '../../../components/showcase/actions.ts';
+import { loadModerationSeasons, recordsGuardian } from '../../../components/showcase/load.ts';
+import { NEW_TESTIMONIAL_PATH, testimonialPath } from '../../../components/showcase/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/showcase/refusal.ts';
+import Action from '../../../components/panel/Action.astro';
+import Card from '../../../components/panel/Card.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import FormGroup from '../../../components/panel/FormGroup.astro';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/showcase/showcase.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'testimonials.new' };
+const pool = Astro.locals.services().pool;
+
+let refusal: Refusal | undefined;
+let posted: Values = { originalLocale: 'en' };
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    posted = postedValues(form);
+    const { done, id } = await performNewTestimonial(pool, actor, form);
+    Astro.locals.seeOther = withQuery(testimonialPath(id), Astro.url, { done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let seasons: SeasonChoice[] | undefined;
+if (Astro.locals.seeOther === undefined) {
+  try {
+    seasons = await loadModerationSeasons(pool, actor);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+const faults = refusal?.kind === 'refused' ? refusal.fields : [];
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={t('showcase.new.title')} locale={locale}>
+    {seasons === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('showcase.new.intro')}</p>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <form method="post" action={withQuery(NEW_TESTIMONIAL_PATH, Astro.url)}>
+          <Card>
+            <div class="sc-form">
+              <TestimonialForm
+                id="new"
+                values={posted}
+                seasons={seasons}
+                locale={locale}
+                faults={faults}
+              />
+              <FormGroup
+                title={t('showcase.consent.title')}
+                id="new-consent"
+                description={t('showcase.consent.text')}
+              >
+                <ConsentFields
+                  id="new-consent"
+                  locale={locale}
+                  guardian={recordsGuardian(actor)}
+                  optional
+                  faults={faults}
+                />
+              </FormGroup>
+            </div>
+            <div class="sc-actions">
+              <Action kind="primary" name="action" value="testimonial.add" icon="check">
+                {t('showcase.button.add')}
+              </Action>
+            </div>
+          </Card>
+        </form>
+      </>
+    )}
+  </Panel>
+)}

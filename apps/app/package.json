@@ -24,6 +24,7 @@
     "@platform/media": "*",
     "@platform/resources": "*",
     "@platform/season": "*",
+    "@platform/showcase": "*",
     "@platform/sheet": "*",
     "@platform/ui": "*",
     "@robyrew/astro-logto": "github:RobyRew/astro-logto#v0.4.1",

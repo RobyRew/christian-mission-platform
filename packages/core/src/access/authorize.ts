@@ -136,6 +136,11 @@ export interface AssignmentRow {
   revokedAt: Date | null;
   /** False while a staff role waits for the person's second factor. */
   active: boolean;
+  /**
+   * The one permission of its role a delegation gives (docs/slices/P2-11.md, choice 1); nothing for an
+   * assignment of the whole role.
+   */
+  permission?: string | null | undefined;
 }
 
 /** A role as the tables hold it: whether it is a staff role, and what it gives. */
@@ -192,11 +197,15 @@ export function actorFrom(input: {
       const role = input.roles.get(row.role);
       const scope = scopeOf(row);
       if (role === undefined || scope === undefined) continue;
+      // A delegation of one permission gives that permission of its role, and nothing else of it.
+      const only = row.permission ?? null;
       assignments.push({
         role: row.role,
         staff: role.staff,
         scope,
-        grants: role.grants.filter(readable),
+        grants: role.grants.filter(
+          (grant) => readable(grant) && (only === null || grant.permission === only),
+        ),
       });
     }
   }

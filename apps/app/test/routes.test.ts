@@ -203,6 +203,12 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: true,
     },
     { path: '/admin/seasons/[season]/feature', methods: { POST: 'permission' }, page: false },
+    // docs/slices/P2-10.md: the clone of a season.
+    {
+      path: '/admin/seasons/[season]/clone',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
     { path: '/admin/seasons/[season]/hero', methods: { POST: 'permission' }, page: false },
     {
       path: '/admin/seasons/[season]/files/[asset]/[width].[format]',
@@ -274,6 +280,18 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { GET: 'permission', POST: 'permission' },
       page: true,
     },
+    // docs/slices/P2-11.md: the role editor and a holder's delegations.
+    {
+      path: '/admin/roles/definitions',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/roles/definitions/[role]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/delegations', methods: { GET: 'staff', POST: 'staff' }, page: true },
     { path: '/account/second-factor', methods: { GET: 'session' }, page: true },
     { path: '/auth/step-up', methods: { GET: 'public' }, page: false },
     // docs/slices/P1-13.md, part 2: what staff do with applications.
@@ -349,6 +367,10 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/more', methods: { GET: 'session' }, page: true },
     { path: '/account/sessions', methods: { GET: 'session', POST: 'session' }, page: true },
     { path: '/account/data', methods: { GET: 'session', POST: 'session' }, page: true },
+    // docs/slices/P2-12.md ("Routes and guards"): notifications, their settings, one opened.
+    { path: '/notifications', methods: { GET: 'session', POST: 'session' }, page: true },
+    { path: '/notifications/settings', methods: { GET: 'session', POST: 'session' }, page: true },
+    { path: '/notifications/[notification]', methods: { GET: 'session' }, page: true },
     { path: '/offline', methods: { GET: 'public' }, page: false },
     { path: '/manifest.webmanifest', methods: { GET: 'public' }, page: false },
     { path: '/sw.js', methods: { GET: 'public' }, page: false },
@@ -400,6 +422,18 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: false,
     },
     { path: '/portal/resources/[resource]/audio', methods: { GET: 'permission' }, page: false },
+    // docs/slices/P2-13.md ("Routes and guards"): the statistics, the season comparison, the visits, the audit
+    // explorer's two lists and the system panels.
+    {
+      path: '/admin/statistics',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/statistics/seasons', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/statistics/visits', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/audit', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/audit/access', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/system', methods: { GET: 'permission', POST: 'permission' }, page: true },
     // docs/slices/P2-08.md ("Routes and guards"): the campaigns, one campaign, its preview, a season's
     // announcements, the newsletter, and the page of an unsubscribe link.
     { path: '/admin/campaigns', methods: { GET: 'permission', POST: 'permission' }, page: true },
@@ -455,6 +489,43 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: true,
     },
     { path: '/admin/seasons/[season]/checklists', methods: { GET: 'permission' }, page: true },
+    // docs/slices/P2-09.md ("Routes and guards"): testimonials and the gallery in the panel, a participant's
+    // own testimonials and portrait in the portal.
+    { path: '/admin/testimonials', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/testimonials/new',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/testimonials/[testimonial]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/testimonials/[testimonial]/photo',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: false,
+    },
+    { path: '/admin/gallery', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/gallery/upload', methods: { POST: 'permission' }, page: false },
+    {
+      path: '/admin/gallery/[item]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/gallery/[item]/image', methods: { GET: 'permission' }, page: false },
+    { path: '/portal/testimonials', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/portal/testimonials/[season]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/portal/testimonials/[season]/photo',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: false,
+    },
   ] as const;
 
   test('28: holds the seven entries of decision 22 beside the health route and the routes of later slices, and nothing else', () => {
@@ -500,6 +571,9 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/seasons/new', 'GET'],
       ['/admin/seasons/new', 'POST'],
       ['/admin/seasons/[season]/feature', 'POST'],
+      // docs/slices/P2-10.md: a clone makes a season, as /admin/seasons/new does.
+      ['/admin/seasons/[season]/clone', 'GET'],
+      ['/admin/seasons/[season]/clone', 'POST'],
       ['/admin/regions', 'GET'],
       ['/admin/regions', 'POST'],
       // docs/slices/P1-14.md, decision 8 and ruling 21: the organisation's email templates.

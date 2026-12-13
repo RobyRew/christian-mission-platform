@@ -135,6 +135,20 @@ async function seed(url: string): Promise<void> {
        SELECT $1, id FROM media_asset LIMIT 1`,
       [must(revision.rows[0]).id],
     );
+    // docs/slices/P2-10.md: the draft scheduled, and a draft season recorded as a clone of the season.
+    await client.query(
+      `INSERT INTO page_schedule (page_id, revision_id, version, publish_at, scheduled_by)
+       VALUES ($1, $2, 1, '2030-01-01T08:00Z', $3)`,
+      [must(page.rows[0]).id, must(revision.rows[0]).id, personId],
+    );
+    const cloned = await client.query<{ id: string }>(
+      `INSERT INTO season (slug, name, time_zone) VALUES ('seed-season-clone', '{"en":"Seed clone"}',
+         'Europe/Lisbon') RETURNING id`,
+    );
+    await client.query(
+      `INSERT INTO season_clone (season_id, source_id, years, cloned_by) VALUES ($1, $2, 1, $3)`,
+      [must(cloned.rows[0]).id, seasonId, personId],
+    );
     // docs/slices/P1-14.md, part 1.
     await client.query(
       `INSERT INTO email_template (key, subject, heading, paragraphs, updated_by)
@@ -303,6 +317,17 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO digest_run (slot, window_start, window_end)
        VALUES ('2026-12-01T06:00Z', '2026-11-30T06:00Z', '2026-12-01T06:00Z')`,
     );
+    // docs/slices/P2-13.md: a person's choice of the health email, a day of visits and a probe.
+    await client.query(
+      `INSERT INTO report_pref (person_id, report, cadence) VALUES ($1, 'health', 'weekly')`,
+      [personId],
+    );
+    await client.query(
+      `INSERT INTO visit_day (day, country, visitors, views) VALUES ('2026-12-01', 'ZZ', 3, 9)`,
+    );
+    await client.query(
+      `INSERT INTO system_probe (kind, target, ok, value) VALUES ('uptime', 'app.example.org', true, 42)`,
+    );
     // docs/slices/P2-03.md: a location, a team of the season, the person placed in it once their application
     // is accepted, and the season's publication.
     const located = await client.query<{ id: string }>(
@@ -379,6 +404,42 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO announcement (season_id, title, body)
        VALUES ($1, '{"en":"Example news"}', '{"en":"Example text."}')`,
       [seasonId],
+    );
+    // docs/slices/P2-12.md: a notification of the person and a device they receive push on.
+    await client.query(
+      `INSERT INTO notification (person_id, kind, season_id, detail) VALUES ($1, 'application_status', $2, 'accepted')`,
+      [personId, seasonId],
+    );
+    await client.query(
+      `INSERT INTO push_subscription (person_id, endpoint, p256dh, auth, locale)
+       VALUES ($1, 'https://fcm.googleapis.com/fcm/send/example', $2, 'AAAAAAAAAAAAAAAAAAAAAA', 'en')`,
+      [personId, `B${'A'.repeat(86)}`],
+    );
+    // docs/slices/P2-09.md: a testimonial of the season waiting for moderation, and a synced post whose
+    // picture is an item of the gallery.
+    await client.query(
+      `INSERT INTO testimonial (author_id, season_id, name, quote, original_locale)
+       VALUES ($1, $2, 'Ada', '{"en":"An invented testimonial."}', 'en')`,
+      [personId, seasonId],
+    );
+    const pictured = await client.query<{ id: string }>(
+      `INSERT INTO media_asset (kind, content_type, hash, byte_size, state, uploaded_by)
+       VALUES ('image', 'image/png', repeat('b', 64), 1, 'pending', $1) RETURNING id`,
+      [personId],
+    );
+    const posted = await client.query<{ id: string }>(
+      `INSERT INTO social_post (provider, external_id, posted_at, image_asset_id)
+       VALUES ('instagram', 'example-1', now(), $1) RETURNING id`,
+      [must(pictured.rows[0]).id],
+    );
+    await client.query(
+      `INSERT INTO gallery_item (source, social_post_id, asset_id) VALUES ('instagram', $1, $2)`,
+      [must(posted.rows[0]).id, must(pictured.rows[0]).id],
+    );
+    // docs/slices/P2-11.md: the digest of one season switched off.
+    await client.query(
+      `INSERT INTO notification_season_pref (person_id, season_id, enabled) VALUES ($1, $2, false)`,
+      [personId, seasonId],
     );
     // docs/slices/P2-04.md: the accepted application's travel and its contribution.
     await client.query(
@@ -568,8 +629,9 @@ describe('roles and rights', () => {
       expect(await refusal(url, 'SELECT * FROM public.schema_migration')).toBe(
         INSUFFICIENT_PRIVILEGE,
       );
-      // A table it may read is the control: the refusals are about the table and not the connection.
-      expect(await rows(url, 'SELECT id FROM public.season')).toHaveLength(1);
+      // A table it may read is the control: the refusals are about the table and not the connection. The
+      // fill holds two seasons: the season and its clone (docs/slices/P2-10.md).
+      expect(await rows(url, 'SELECT id FROM public.season')).toHaveLength(2);
     },
     LONG_TIMEOUT,
   );

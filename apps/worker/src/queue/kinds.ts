@@ -14,12 +14,19 @@ import {
   type Schedule,
   SEASON_ADVANCE_JOB,
 } from '@platform/db/queue';
+import type { PushKeys } from '@platform/email/notify/webpush';
 import type { TemplateSettings } from '@platform/email/settings';
 
 import { CAMPAIGN_DELIVERY_SCHEDULE, campaignDeliveryHandler } from '../campaigns/delivery.ts';
 import { mediaHandler } from '../media.ts';
+import { SOCIAL_SYNC_SCHEDULE, socialSyncHandler } from '../social/sync.ts';
 import { alertsHandler, CONTACT_ALERTS_SCHEDULE } from '../notices/alerts.ts';
 import { APPLICATION_DIGEST_SCHEDULE, digestHandler } from '../notices/digest.ts';
+import { PUSH_DELIVERY_SCHEDULE, pushHandler } from '../notices/push.ts';
+import { HEALTH_REPORT_SCHEDULE, healthHandler } from '../reports/health.ts';
+import { probeHandler, SYSTEM_PROBE_SCHEDULE } from '../reports/probe.ts';
+import { STATISTICS_REPORT_SCHEDULE, weeklyHandler } from '../reports/weekly.ts';
+import { PAGE_SCHEDULE_SCHEDULE, pageScheduleHandler } from './page-schedule.ts';
 import { seasonAdvanceHandler } from './season-advance.ts';
 
 export interface JobHandler<P> {
@@ -46,15 +53,29 @@ export interface JobHandler<P> {
 export function handlersFor(options: {
   privateDir: string | undefined;
   notices?: TemplateSettings | undefined;
+  /** The keys of web push (docs/slices/P2-12.md); without them the `push-delivery` kind has no handler. */
+  push?: PushKeys | undefined;
 }): readonly JobHandler<unknown>[] {
   const handlers: JobHandler<unknown>[] = [];
   if (options.privateDir !== undefined) handlers.push(mediaHandler(options.privateDir));
+  // The sync of the social posts keeps their pictures in the private store (docs/slices/P2-09.md).
+  if (options.privateDir !== undefined) handlers.push(socialSyncHandler(options.privateDir));
   handlers.push(seasonAdvanceHandler());
+  // Scheduled publications of pages need the database alone (docs/slices/P2-10.md).
+  handlers.push(pageScheduleHandler());
   if (options.notices !== undefined) {
     handlers.push(digestHandler(options.notices), alertsHandler(options.notices));
     // Campaigns and newsletter notices are written from the same settings (docs/slices/P2-08.md).
     handlers.push(campaignDeliveryHandler(options.notices));
+    // The probes, the health email and the weekly statistics email ask the same origins and write the
+    // same way (docs/slices/P2-13.md).
+    handlers.push(
+      probeHandler(options.notices),
+      healthHandler(options.notices),
+      weeklyHandler(options.notices),
+    );
   }
+  if (options.push !== undefined) handlers.push(pushHandler(options.push));
   return handlers;
 }
 
@@ -63,7 +84,8 @@ export function handlersFor(options: {
  * epoch, in UTC (decision 7). The `media-processing` schedule falls every 30 seconds, the interval of the
  * timer it replaces; `season-advance` every 300 seconds (docs/slices/P1-01.md, decision 8);
  * `application-digest` once a day at its hour, and `contact-alerts` every 60 seconds (docs/slices/P1-14.md,
- * decisions 17 and 20); `campaign-delivery` every 60 seconds (docs/slices/P2-08.md).
+ * decisions 17 and 20); `campaign-delivery` every 60 seconds (docs/slices/P2-08.md); `page-schedule` every 60
+ * seconds (docs/slices/P2-10.md).
  */
 export const SCHEDULES: readonly Schedule<unknown>[] = [
   defineSchedule({ name: 'media-processing', kind: MEDIA_PROCESSING_JOB, everySeconds: 30 }),
@@ -71,6 +93,15 @@ export const SCHEDULES: readonly Schedule<unknown>[] = [
   APPLICATION_DIGEST_SCHEDULE,
   CONTACT_ALERTS_SCHEDULE,
   CAMPAIGN_DELIVERY_SCHEDULE,
+  PAGE_SCHEDULE_SCHEDULE,
+  // docs/slices/P2-12.md: the web push of notifications, every 30 seconds.
+  PUSH_DELIVERY_SCHEDULE,
+  SOCIAL_SYNC_SCHEDULE,
+  // docs/slices/P2-13.md: the probes every 300 seconds, the health email daily at 06:30 UTC, the statistics
+  // email's daily slot at 07:00 UTC, which sends on Mondays.
+  SYSTEM_PROBE_SCHEDULE,
+  HEALTH_REPORT_SCHEDULE,
+  STATISTICS_REPORT_SCHEDULE,
 ];
 
 /** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */

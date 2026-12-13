@@ -171,11 +171,14 @@ async function setApart(adminUrl: string, messages: ReadonlySet<string>): Promis
       id: string;
       page_id: string;
       number: number;
+      last: number;
       blocks: unknown;
       created_by: string;
       published_by: string;
     }>(
-      `select r.id, r.page_id, r.number, r.blocks, r.created_by, r.published_by
+      `select r.id, r.page_id, r.number, r.blocks, r.created_by, r.published_by,
+              -- The newest revision of the page, which may be a draft kept for a scheduled publication.
+              (select max(number) from page_revision n where n.page_id = r.page_id) as last
          from page_revision r
         where r.status = 'published'
           and r.number = (select max(number) from page_revision l
@@ -184,12 +187,17 @@ async function setApart(adminUrl: string, messages: ReadonlySet<string>): Promis
     for (const page of pages.rows) {
       const blocks = apart(page.blocks, messages);
       if (JSON.stringify(blocks) === JSON.stringify(page.blocks)) continue;
+      // A page holds one draft: the seed's draft kept for a scheduled publication (docs/slices/P2-10.md)
+      // makes room for this one, in the test's own database; its schedule goes with it.
+      await client.query(`delete from page_revision where page_id = $1 and status = 'draft'`, [
+        page.page_id,
+      ]);
       // Written as a draft with the pictures of the revision in force, then published: the pictures of a
       // published revision are never written after it is.
       const draft = await client.query<{ id: string }>(
         `insert into page_revision (page_id, number, blocks, created_by)
          values ($1, $2, $3::jsonb, $4) returning id`,
-        [page.page_id, page.number + 1, JSON.stringify(blocks), page.created_by],
+        [page.page_id, page.last + 1, JSON.stringify(blocks), page.created_by],
       );
       const id = draft.rows[0]?.id;
       if (id === undefined) throw new Error('no draft was written');

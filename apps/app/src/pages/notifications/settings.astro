@@ -1,0 +1,262 @@
+---
+/**
+ * The settings of a person's notifications (COM-09, OFF-04; docs/slices/P2-12.md), behind the session guard,
+ * in the portal:
+ *
+ * - a switch for each kind something writes (mute it or let it through), each a form of its own that posts
+ *   the kind and the state it asks for, and comes back with `?done=saved` at the switch it pressed;
+ * - push on this device: the button whose script asks the browser for a subscription and posts it, the
+ *   sentence for iPhone and iPad, and, when the server has no keys of web push, the sentence that push is
+ *   off; the devices that receive push, each with a button that removes it;
+ * - the way to the email notices of COM-06 (`/settings/notifications`).
+ *
+ * Read and changed in the person's own context (components/notifications). A post the page does not take,
+ * and a device the rules refuse, are drawn again with their status and a sentence; any other failure is
+ * logged by its name and code and answered 500. The page's one script is the button of push: it asks the
+ * browser, it fills the form's three fields from the subscription, and it submits the form.
+ */
+import { NotifyError } from '@platform/email/notify/errors';
+
+import { applicantRequest, asOwn } from '../../applicant.ts';
+import { settingsAction, type SettingsDone } from '../../components/notifications/actions.ts';
+import {
+  loadSettings,
+  NOTIFICATION_SETTINGS_PATH,
+  pushKey,
+  type SettingsPage,
+} from '../../components/notifications/load.ts';
+import Action from '../../components/panel/Action.astro';
+import Card from '../../components/panel/Card.astro';
+import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import Notice from '../../components/panel/Notice.astro';
+import { UnknownAction } from '../../components/staff/form.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import Portal from '../../layouts/Portal.astro';
+import { readForm } from '../../staff.ts';
+import '../../components/notifications/notifications.css';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'notifications.settings' };
+
+let refused: 400 | 413 | 415 | 422 | 500 | undefined;
+let refusedDevice = false;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    if (person === undefined) throw new UnknownAction();
+    const { pool } = Astro.locals.services();
+    const done = await asOwn(pool, person, (client) =>
+      settingsAction(client, person, form, locale),
+    );
+    const anchor = done === 'saved' ? `#kind-${form.get('kind') ?? ''}` : '#push';
+    Astro.locals.seeOther = `${withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url, { done })}${anchor}`;
+  } catch (error) {
+    if (error instanceof NotifyError) {
+      refused = error.code === 'not_found' ? 400 : 422;
+      refusedDevice = true;
+    } else {
+      refused =
+        formRefusalOf(error)?.status ??
+        failure(error, 'notification settings failed', where).status;
+    }
+  }
+}
+
+let page: SettingsPage = { kinds: [], devices: [] };
+if (Astro.locals.seeOther === undefined && refused !== 500 && person !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    page = await asOwn(pool, person, (client) => loadSettings(client, person));
+  } catch (error) {
+    refused = failure(error, 'notification settings failed', where).status;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const key = pushKey();
+const self = withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url);
+const asked = Astro.url.searchParams.get('done');
+const DONE: Readonly<Record<SettingsDone, string>> = {
+  saved: t('settings.notifications.saved'),
+  device: t('notifications.push.saved'),
+  removed: t('notifications.push.removed'),
+};
+const done =
+  refused === undefined && (asked === 'saved' || asked === 'device' || asked === 'removed')
+    ? DONE[asked]
+    : undefined;
+// Written in UTC, and the zone named: the reader's own zone is not known to the server.
+const added = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'long' });
+const title = refused === 500 ? t('error.server.title') : t('notifications.settings.title');
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal title={title} locale={locale}>
+    {refused === 500 ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        {done !== undefined && <Notice tone="done">{done}</Notice>}
+        {refused !== undefined && (
+          <Notice tone="refused" role="alert">
+            {refusedDevice ? t('notifications.push.refused') : t('notifications.refused')}
+          </Notice>
+        )}
+        <List
+          label={t('notifications.settings.kinds')}
+          id="kinds"
+          level={2}
+          footer={t('notifications.settings.kinds.text')}
+        >
+          {page.kinds.map(({ kind, muted }) => (
+            <li class="pk-li nt-row" id={`kind-${kind}`}>
+              <div class="nt-text">
+                <span class="pk-row-label" id={`kind-${kind}-name`}>
+                  {t(`notifications.type.${kind}`)}
+                </span>
+                <span class="pk-row-description" id={`kind-${kind}-text`}>
+                  {t(`notifications.type.${kind}.text`)}
+                </span>
+              </div>
+              <form method="post" action={self} class="nt-form">
+                <input type="hidden" name="action" value="mute" />
+                <input type="hidden" name="kind" value={kind} />
+                <input type="hidden" name="muted" value={muted ? 'false' : 'true'} />
+                <button
+                  type="submit"
+                  class="nt-switch"
+                  role="switch"
+                  aria-checked={muted ? 'false' : 'true'}
+                  aria-labelledby={`kind-${kind}-name`}
+                  aria-describedby={`kind-${kind}-text`}
+                >
+                  <span class="nt-state" aria-hidden="true">
+                    {muted ? t('settings.notifications.off') : t('settings.notifications.on')}
+                  </span>
+                  <span class="nt-track" aria-hidden="true" />
+                </button>
+              </form>
+            </li>
+          ))}
+        </List>
+        <Card
+          title={t('notifications.push.title')}
+          id="push"
+          description={t('notifications.push.text')}
+        >
+          {key === undefined ? (
+            <Notice>{t('notifications.push.off')}</Notice>
+          ) : (
+            <form method="post" action={self} id="push-form" data-key={key}>
+              <input type="hidden" name="action" value="device" />
+              <input type="hidden" name="endpoint" value="" />
+              <input type="hidden" name="p256dh" value="" />
+              <input type="hidden" name="auth" value="" />
+              <Action kind="primary" icon="bell">
+                {t('notifications.push.turnOn')}
+              </Action>
+              <p class="pk-row-description" id="push-unsupported" hidden>
+                {t('notifications.push.unsupported')}
+              </p>
+              <p class="pk-row-description" id="push-denied" role="alert" hidden>
+                {t('notifications.push.denied')}
+              </p>
+            </form>
+          )}
+          <Notice>{t('notifications.push.iphone')}</Notice>
+        </Card>
+        <List label={t('notifications.devices.title')} id="devices" level={2}>
+          {page.devices.length === 0 ? (
+            <ListRow label={t('notifications.devices.empty')} icon="monitor" />
+          ) : (
+            page.devices.map((device) => {
+              const name = t(`notifications.service.${device.service ?? 'other'}`);
+              return (
+                <ListRow
+                  label={name}
+                  description={t('notifications.devices.added', {
+                    date: added.format(device.createdAt),
+                  })}
+                  icon="monitor"
+                >
+                  <form method="post" action={self}>
+                    <input type="hidden" name="action" value="remove" />
+                    <input type="hidden" name="id" value={device.id} />
+                    <button
+                      type="submit"
+                      class="se-button pk-button pk-button--quiet"
+                      aria-label={t('notifications.devices.removeOne', { device: name })}
+                    >
+                      {t('notifications.devices.remove')}
+                    </button>
+                  </form>
+                </ListRow>
+              );
+            })
+          )}
+        </List>
+        <List>
+          <ListRow
+            label={t('settings.notifications.link')}
+            href={withQuery('/settings/notifications', Astro.url)}
+            description={t('portal.hint.notifications')}
+            icon="send"
+          />
+        </List>
+      </>
+    )}
+  </Portal>
+)}
+
+<script>
+  // Push on this device (docs/slices/P2-12.md, OFF-04): asks the browser for permission and a subscription
+  // with the server's key, writes the subscription's endpoint and keys into the form and submits it. A
+  // browser without push says so and the button is turned off; a refused permission says how to allow it.
+  const form = document.querySelector('#push-form');
+  if (form instanceof HTMLFormElement) {
+    const show = (id: string): void => document.getElementById(id)?.removeAttribute('hidden');
+    const supported =
+      'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    const button = form.querySelector('button');
+    if (!supported) {
+      show('push-unsupported');
+      button?.setAttribute('disabled', '');
+    }
+    const bytesOf = (value: string): Uint8Array<ArrayBuffer> => {
+      const base = value.replace(/-/g, '+').replace(/_/g, '/');
+      const text = atob(base + '='.repeat((4 - (base.length % 4)) % 4));
+      return Uint8Array.from(text, (character) => character.charCodeAt(0));
+    };
+    const fill = (name: string, value: string | undefined): void => {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLInputElement) field.value = (value ?? '').replace(/=+$/, '');
+    };
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!supported) return;
+      void (async () => {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') {
+          show('push-denied');
+          return;
+        }
+        const registration = await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: bytesOf(form.dataset['key'] ?? ''),
+        });
+        const json = subscription.toJSON();
+        fill('endpoint', json.endpoint);
+        fill('p256dh', json.keys?.['p256dh']);
+        fill('auth', json.keys?.['auth']);
+        form.submit();
+      })().catch(() => show('push-unsupported'));
+    });
+  }
+</script>

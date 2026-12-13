@@ -1,6 +1,11 @@
 import { EventEmitter } from 'node:events';
 
-import { APPLICATION_DIGEST_JOB, CONTACT_ALERTS_JOB, SEASON_ADVANCE_JOB } from '@platform/db/queue';
+import {
+  APPLICATION_DIGEST_JOB,
+  CONTACT_ALERTS_JOB,
+  PAGE_SCHEDULE_JOB,
+  SEASON_ADVANCE_JOB,
+} from '@platform/db/queue';
 import { describe, expect, test, vi } from 'vitest';
 
 import type { startQueue } from './queue/loop.ts';
@@ -122,11 +127,15 @@ describe('run', () => {
     // Without it the worker would claim no job of a kind that runs as a person.
     expect(given?.resolveActor).toBe(resolveActor);
     expect(given?.pollSeconds).toBe(5);
-    // Without FILES_PRIVATE_DIR no image is processed: the season-advance job is all the queue runs, on its
-    // schedule (docs/slices/P1-01.md, decision 8).
-    expect(given?.handlers.map((handler) => handler.kind.kind)).toEqual([SEASON_ADVANCE_JOB.kind]);
+    // Without FILES_PRIVATE_DIR no image is processed: the season-advance job and the scheduled publications
+    // of pages are all the queue runs, on their schedules (docs/slices/P1-01.md, decision 8; P2-10.md).
+    expect(given?.handlers.map((handler) => handler.kind.kind)).toEqual([
+      SEASON_ADVANCE_JOB.kind,
+      PAGE_SCHEDULE_JOB.kind,
+    ]);
     expect(given?.schedules.map((schedule) => [schedule.name, schedule.kind.kind])).toEqual([
       ['season-advance', SEASON_ADVANCE_JOB.kind],
+      ['page-schedule', PAGE_SCHEDULE_JOB.kind],
     ]);
   });
 
@@ -266,8 +275,8 @@ describe('the staff notices', () => {
   ])('neither runs without %s, and the worker says notices off once', async (_name, env) => {
     const { kinds, schedules, off } = await started({ DATABASE_WORKER_URL: DATABASE, ...env });
 
-    expect(kinds).toEqual([SEASON_ADVANCE_JOB.kind]);
-    expect(schedules).toEqual(['season-advance']);
+    expect(kinds).toEqual([SEASON_ADVANCE_JOB.kind, PAGE_SCHEDULE_JOB.kind]);
+    expect(schedules).toEqual(['season-advance', 'page-schedule']);
     expect(off).toHaveLength(1);
     expect(off[0]).toMatchObject({ level: 'info', service: 'worker' });
   });

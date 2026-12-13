@@ -78,3 +78,22 @@
 .pe-confirm h2 {
   font-size: var(--mp-text-body);
 }
+
+/*
+ * The schedule of the draft (docs/slices/P2-10.md): set off from the draft's actions by a hairline, its
+ * heading at the size of the text, its two forms one under the other.
+ */
+.pe-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+  padding-block-start: 1rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pn .se-page .pe-schedule-title {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+}

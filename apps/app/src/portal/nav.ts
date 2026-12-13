@@ -70,6 +70,15 @@ export const PORTAL_MORE = '/more';
  */
 export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   '/home': { label: 'portal.page.home', group: 'season', icon: 'layers', tab: 'home' },
+  // docs/slices/P2-12.md: the person's notifications and their settings.
+  '/notifications': {
+    label: 'notifications.title',
+    parent: '/home',
+    group: 'season',
+    icon: 'bell',
+    hint: 'notifications.hint',
+  },
+  '/notifications/settings': { label: 'notifications.settings.title', parent: '/notifications' },
   // docs/slices/P2-07.md: the person's calendar and their feed link.
   '/calendar': {
     label: 'events.portal.title',
@@ -88,6 +97,15 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
     icon: 'users',
     tab: 'team',
   },
+  // docs/slices/P2-09.md: the person's testimonials, and their testimonial of one season.
+  '/portal/testimonials': {
+    label: 'showcase.own.title',
+    parent: '/home',
+    group: 'season',
+    icon: 'message',
+    hint: 'portal.hint.testimonials',
+  },
+  '/portal/testimonials/[season]': { label: 'showcase.own.page', parent: '/portal/testimonials' },
   // docs/slices/P2-05.md: the resources of the person's seasons, and one resource. The copies a device keeps
   // (`/portal/resources/offline`, `/portal/resources/[resource]/offline`) are drawn without this frame.
   '/portal/resources': {

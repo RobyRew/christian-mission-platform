@@ -1,0 +1,197 @@
+---
+/**
+ * The role editor (docs/slices/P2-11.md; ADM-02), behind `roles.define` for the organisation: every role with
+ * how many permissions it holds, each leading to its page, and the form that adds a role. `POST` takes
+ * `action=add` with `name` and `scope` (once per kind); the guard asks a recent sign-in of it. An added role
+ * leads to its page with `?done=added`; a refused post is drawn again with its status and its values. The
+ * form is drawn only for a recent sign-in; otherwise a link to the step-up stands in its place. No script.
+ */
+import { isRoleKey } from '@platform/core/access/catalogue';
+import { ADDED_ROLE_SCOPES, type RoleDefinition } from '@platform/core/access/definitions';
+
+import Action from '../../../../components/panel/Action.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import FormGroup from '../../../../components/panel/FormGroup.astro';
+import FormRow from '../../../../components/panel/FormRow.astro';
+import List from '../../../../components/panel/List.astro';
+import ListRow from '../../../../components/panel/ListRow.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import {
+  addAction,
+  addedNames,
+  DEFINITIONS_PATH,
+  type DefinitionRefusalView,
+  definitionRefusalOf,
+  loadDefinitions,
+  rolePath,
+} from '../../../../components/role-definitions/definitions.ts';
+import { stepUpAddress } from '../../../../components/roles/paths.ts';
+import { roleName } from '../../../../components/roles/words.ts';
+import { postedValues, type Values } from '../../../../components/staff/form.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../../../staff.ts';
+import { isRecentSignIn } from '../../../../step-up.ts';
+import '../../../../components/staff/editor.css';
+import '../../../../components/role-definitions/role-definitions.css';
+
+export const prerender = false;
+
+const staff = staffRequest(Astro);
+const { actor, session, locale, t } = staff;
+const where = { requestId: Astro.locals.requestId, page: 'roles.definitions' };
+
+let refusal: DefinitionRefusalView | undefined;
+let values: Values = {};
+let scopesPosted: string[] = [];
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request);
+    const { pool } = Astro.locals.services();
+    const key = await addAction(form, { pool, actor });
+    Astro.locals.seeOther = withQuery(rolePath(key), Astro.url, { done: 'added' });
+  } catch (error) {
+    refusal = definitionRefusalOf(error, where);
+    if (form !== undefined && refusal.kind !== 'failed') {
+      values = postedValues(form);
+      scopesPosted = form.getAll('scope');
+    }
+  }
+}
+
+let roles: RoleDefinition[] | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    roles = await loadDefinitions(Astro.locals.services().pool, actor);
+  } catch (error) {
+    refusal = definitionRefusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const recent = isRecentSignIn(session, Date.now());
+const names = addedNames(roles ?? []);
+const self = withQuery(DEFINITIONS_PATH, Astro.url);
+const nameFault = refusal?.kind === 'invalid' ? refusal.faults.get('name') : undefined;
+const scopeFault = refusal?.kind === 'invalid' ? refusal.faults.get('scope') : undefined;
+const title = roles === undefined ? t('error.server.title') : t('panel.page.roleDefinitions');
+
+/** The line under a role's name: whether it came with the platform, and how many permissions it holds. */
+function lineOf(role: RoleDefinition): string {
+  const kind = role.automatic
+    ? t('roleDefs.kind.automatic')
+    : isRoleKey(role.key)
+      ? t('roleDefs.kind.platform')
+      : t('roleDefs.kind.added');
+  return `${kind} · ${t('roleDefs.count', { count: String(role.grants.length) })}`;
+}
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={title} locale={locale}>
+    {roles === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <div class="se-page rd-page">
+        <p class="se-lead">{t('roleDefs.intro')}</p>
+        {refusal?.kind === 'sentence' && (
+          <Notice tone="refused" role="alert">
+            <p>{t(refusal.key, { role: roleName(t, refusal.role ?? '', names) })}</p>
+          </Notice>
+        )}
+        {refusal?.kind === 'invalid' && (
+          <Notice tone="refused" role="alert">
+            <p>{t('roles.refused.invalid')}</p>
+          </Notice>
+        )}
+        {(refusal?.kind === 'form' || refusal?.kind === 'not_found') && (
+          <Notice tone="refused" role="alert">
+            <p>{t('roles.refused.form')}</p>
+          </Notice>
+        )}
+        <List label={t('roleDefs.list.title')} id="roles">
+          {roles.map((role) => (
+            <ListRow
+              label={roleName(t, role.key, names)}
+              href={withQuery(rolePath(role.key), Astro.url)}
+              description={lineOf(role)}
+            />
+          ))}
+        </List>
+        <Card title={t('roleDefs.add.title')} id="add">
+          {!recent ? (
+            <>
+              <p>{t('roles.stepUp.text')}</p>
+              <p>
+                <Action icon="lock" href={stepUpAddress(self)}>
+                  {t('roles.stepUp.link')}
+                </Action>
+              </p>
+            </>
+          ) : (
+            <form method="post" action={self}>
+              <p class="se-hint">{t('roleDefs.add.intro')}</p>
+              <FormGroup>
+                <FormRow
+                  label={t('roleDefs.field.name')}
+                  for="add-name"
+                  hint={t('roleDefs.field.nameHint')}
+                  hintId="add-name-hint"
+                  fault={nameFault === undefined ? undefined : t(`roleDefs.fault.${nameFault}`)}
+                  faultId="add-name-fault"
+                >
+                  <input
+                    id="add-name"
+                    name="name"
+                    required
+                    maxlength="100"
+                    autocomplete="off"
+                    value={values['name'] ?? ''}
+                    aria-invalid={nameFault === undefined ? undefined : 'true'}
+                    aria-describedby={
+                      nameFault === undefined ? 'add-name-hint' : 'add-name-hint add-name-fault'
+                    }
+                  />
+                </FormRow>
+                <fieldset
+                  class="se-fieldset rd-scopes"
+                  aria-describedby={
+                    scopeFault === undefined ? 'add-scope-hint' : 'add-scope-hint add-scope-fault'
+                  }
+                >
+                  <legend>{t('roleDefs.field.scopes')}</legend>
+                  {ADDED_ROLE_SCOPES.map((scope) => (
+                    <label class="se-check">
+                      <input
+                        type="checkbox"
+                        name="scope"
+                        value={scope}
+                        checked={scopesPosted.includes(scope)}
+                      />
+                      {t(`roleDefs.scope.${scope}`)}
+                    </label>
+                  ))}
+                  <p class="se-hint" id="add-scope-hint">
+                    {t('roleDefs.field.scopesHint')}
+                  </p>
+                  {scopeFault !== undefined && (
+                    <p class="se-fault" id="add-scope-fault">
+                      {t('roleDefs.fault.scopes')}
+                    </p>
+                  )}
+                </fieldset>
+                <Fragment slot="actions">
+                  <Action kind="primary" icon="plus" name="action" value="add">
+                    {t('roleDefs.button.add')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          )}
+        </Card>
+      </div>
+    )}
+  </Panel>
+)}

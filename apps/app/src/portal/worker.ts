@@ -6,6 +6,9 @@
  * - a navigation to a page of the portal that the network cannot answer is answered with that page, so that
  *   the installed portal starts without a connection and says so;
  * - it answers a request for one of those style sheets from its cache;
+ * - push (docs/slices/P2-12.md, OFF-04): a push is shown with the sentence and the heading its payload gives
+ *   and the mark of the portal; a click on it opens the address the payload names, one under
+ *   `/notifications/`, in a window of the portal that is open or in a new one;
  * - reading offline (docs/slices/P2-05.md, choice 8): while a page of the portal is opened online, at most
  *   every 15 minutes, it reads the list of what the person's device may keep (`/portal/resources/offline`)
  *   and keeps in a second cache the list, the copy of each resource it names, their PDFs and recordings, and
@@ -16,8 +19,8 @@
  * It keeps nothing of a person: the list and the copies are drawn without the account's name or handle, and
  * no other page behind the session is stored. The second cache is forgotten at a sign-out, and when the list
  * answers that the person is signed out or may read nothing. Every other request goes to the network as if
- * there were no worker. Its activation removes the caches of its earlier versions. Writing offline and push
- * are later slices' (OFF-03, OFF-04).
+ * there were no worker. Its activation removes the caches of its earlier versions. Writing offline is a later
+ * slice's (OFF-03).
  */
 import { IDENTITY_PATHS } from '@platform/core/identity';
 
@@ -44,6 +47,12 @@ export const READING_EVERY_MS = 15 * 60 * 1000;
  */
 export const OFFLINE_PATHS: readonly string[] = Object.keys(PORTAL_PAGES);
 
+/** The picture a push is shown with: the mark, as the installed portal's icon. */
+export const PUSH_ICON = '/icons/icon-192.png';
+
+/** Where a push leads when its payload names no address of a notification. */
+export const PUSH_FALLBACK = '/notifications';
+
 /** The worker's script. Every value it holds is written here as JSON. */
 export function serviceWorkerScript(): string {
   return `'use strict';
@@ -54,6 +63,8 @@ const READING = ${JSON.stringify(READING_CACHE)};
 const LIST = ${JSON.stringify(READING_LIST)};
 const EVERY = ${JSON.stringify(READING_EVERY_MS)};
 const SIGN_OUT = ${JSON.stringify(IDENTITY_PATHS.signOut)};
+const PUSH_ICON = ${JSON.stringify(PUSH_ICON)};
+const PUSH_FALLBACK = ${JSON.stringify(PUSH_FALLBACK)};
 // The moment the list was last read, kept as an entry of the reading cache under an address no page has.
 const STAMP = LIST + '/read-at';
 const RESOURCES = '/portal/resources';
@@ -187,6 +198,41 @@ self.addEventListener('activate', (event) => {
       names.filter((name) => name !== CACHE && name !== READING).map((name) => caches.delete(name)),
     );
     await self.clients.claim();
+  })());
+});
+
+// A push names its heading, its sentence, the address of its notification and its tag (docs/slices/P2-12.md);
+// an address outside the notifications is not followed.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  const text = (value) => (typeof value === 'string' ? value : '');
+  const url = text(data.url).startsWith(PUSH_FALLBACK + '/') ? text(data.url) : PUSH_FALLBACK;
+  const options = { body: text(data.body), icon: PUSH_ICON, badge: PUSH_ICON, data: { url } };
+  if (text(data.tag) !== '') options.tag = text(data.tag);
+  event.waitUntil(self.registration.showNotification(text(data.title) || self.location.host, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const asked = event.notification.data && typeof event.notification.data.url === 'string'
+    ? event.notification.data.url
+    : PUSH_FALLBACK;
+  const target = new URL(asked, self.location.origin);
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of open) {
+      if (new URL(client.url).origin === self.location.origin && 'navigate' in client) {
+        await client.focus();
+        await client.navigate(target.href);
+        return;
+      }
+    }
+    await self.clients.openWindow(target.href);
   })());
 });
 

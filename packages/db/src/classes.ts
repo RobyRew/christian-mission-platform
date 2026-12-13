@@ -45,10 +45,15 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   page: 'C1',
   page_revision: 'C1',
   page_revision_media: 'C1',
+  // A page's scheduled publication (docs/slices/P2-10.md): a moment and the staff member who chose it, a
+  // person tied to a role, read under its row security.
+  page_schedule: 'C2',
   // The words of messages a staff member wrote over the defaults: no person's data.
   email_template: 'C1',
   // A person's own choice of notices, their address, and when they were last alerted.
   notification_pref: 'C2',
+  // The daily digest of one season a person switched off (docs/slices/P2-11.md): their own choice.
+  notification_season_pref: 'C2',
   person_contact: 'C2',
   notification_state: 'C2',
   // Seasons, their regions, costs, words and history: the organisation's facts, no person's data.
@@ -57,6 +62,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   season_transition: 'C1',
   season_cost: 'C1',
   season_state_text: 'C1',
+  // That a season was cloned from another (docs/slices/P2-10.md): ids, years and the staff member who
+  // cloned it, a person tied to a role, read under its row security.
+  season_clone: 'C2',
   // A person tied to a region of a season.
   season_region_contact: 'C2',
   // Public resources, their season tags and their file or link per language: the organisation's material.
@@ -100,6 +108,11 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   stat_counter: 'C1',
   // The digests that ran: a slot and its window.
   digest_run: 'C1',
+  // A person's choice of the two reports; the daily totals of visits by country, no visitor; what the probes
+  // of uptime, certificates and backups saw (docs/slices/P2-13.md).
+  report_pref: 'C2',
+  visit_day: 'C1',
+  system_probe: 'C1',
   // The teams of a season and who is in which (docs/slices/P2-03.md, choice 10): a location's note may name
   // its host, a team holds the link of an album of photos of its camp, a publication names who published
   // and gates what members see, and a membership is a person's. Each is read by its row security.
@@ -114,6 +127,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   campaign: 'C2',
   campaign_recipient: 'C2',
   announcement: 'C2',
+  // A person's notifications and the devices they receive push on (docs/slices/P2-12.md).
+  notification: 'C2',
+  push_subscription: 'C2',
   mail_unsubscribe: 'C2',
   // A person's request to export or erase their data, and who closed it (docs/slices/P2-02.md).
   data_request: 'C2',
@@ -121,6 +137,12 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // and who made it; a feed link is a person's. Each is read by its row security.
   event: 'C2',
   calendar_feed_token: 'C2',
+  // Testimonials, the gallery and the social posts (docs/slices/P2-09.md): a testimonial holds a person's
+  // name, portrait, words and consent; a picture of the gallery shows people who can be recognised, and a
+  // post's caption may name or tag them. All three are read by their row security.
+  testimonial: 'C2',
+  gallery_item: 'C2',
+  social_post: 'C2',
   // The known churches and their spelling variants (docs/slices/P2-01.md): names of churches, no person.
   church: 'C1',
   church_alias: 'C1',

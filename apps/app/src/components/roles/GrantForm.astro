@@ -26,9 +26,11 @@ interface Props {
   values: Values;
   faults: Faults;
   locale: Locale;
+  /** The names of the roles a System Admin added, by key (docs/slices/P2-11.md). */
+  roleNames?: ReadonlyMap<string, string>;
 }
 
-const { action, choices, places, zone, values, faults, locale } = Astro.props;
+const { action, choices, places, zone, values, faults, locale, roleNames } = Astro.props;
 const t = translator(locale);
 
 // The places of every role, once each, in the order the first role that has them gives.
@@ -85,7 +87,7 @@ function described(name: string, hint?: string): Record<string, string | undefin
         </option>
         {choices.map((choice) => (
           <option value={choice.role} selected={values['role'] === choice.role}>
-            {roleName(t, choice.role)}
+            {roleName(t, choice.role, roleNames)}
           </option>
         ))}
       </select>

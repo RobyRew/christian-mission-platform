@@ -21,6 +21,10 @@
  * The upload of a picture posts to `/admin/pages/<key>/upload`, which comes back here with `?done=upload`
  * or `?error=upload.<code>`; the status line says either.
  *
+ * A draft may be scheduled (docs/slices/P2-10.md): the draft's card holds the moment, in UTC, and the forms
+ * that schedule it (`schedule`, outside a transaction, as publishing) and cancel the schedule (`unschedule`).
+ * A schedule whose draft changed since is drawn as one the job will drop.
+ *
  * Drawn in the control panel (docs/slices/P1-18.md): the page's name on the trail, its editor, preview and
  * history as the tabs under the title, the draft a card whose heading holds its publish and discard, the
  * previews an inset list, and each block a card of the panel's kit.
@@ -53,6 +57,11 @@ import { blockValues, type Values } from '../../../../components/page-editor/for
 import { type EditorPage, loadEditor } from '../../../../components/page-editor/load.ts';
 import { pagePath, PAGES_PATH, previewPath } from '../../../../components/page-editor/paths.ts';
 import { publishDraft } from '../../../../components/page-editor/publish.ts';
+import {
+  momentValue,
+  SCHEDULE_AT_ID,
+  scheduleDraft,
+} from '../../../../components/page-editor/schedule.ts';
 import RefusalLine from '../../../../components/page-editor/RefusalLine.astro';
 import {
   faultsOfBlock,
@@ -94,6 +103,8 @@ let posted: { block: string; values: Values } | undefined;
  * empty text for the form that adds first, and the fault's code.
  */
 let addFault: { after: string; code: string } | undefined;
+/** The moment of a refused schedule, as posted, with its fault (docs/slices/P2-10.md). */
+let atFault: { code: string; value: string } | undefined;
 /** The question asked before a discard or a restore. */
 let confirm: { action: 'discard' } | { action: 'restore'; number: number } | undefined;
 
@@ -112,6 +123,9 @@ if (Astro.request.method === 'POST' && key !== undefined) {
         requestId: Astro.locals.requestId,
       });
       Astro.locals.seeOther = withQuery(pagePath(key), Astro.url, { done: 'publish' });
+    } else if (parsed.action === 'schedule') {
+      await scheduleDraft(pool, actor, { key, expected: parsed.expected, at: parsed.at });
+      Astro.locals.seeOther = withQuery(pagePath(key), Astro.url, { done: 'schedule' });
     } else {
       const action = parsed;
       const outcome = await asStaff(pool, actor, 'content.manage', (client) =>
@@ -134,6 +148,10 @@ if (Astro.request.method === 'POST' && key !== undefined) {
     refusal = refusalOf(error, where);
     if (refusal.kind === 'invalid' && parsed?.action === 'save') {
       posted = { block: parsed.block, values: postedValues(parsed.form) };
+    }
+    if (refusal.kind === 'invalid' && form?.get('action') === 'schedule') {
+      const fault = refusal.faults.find((each) => each.block === '' && each.field === 'at');
+      if (fault !== undefined) atFault = { code: fault.code, value: form.get('at') ?? '' };
     }
     if (refusal.kind === 'invalid' && form?.get('action') === 'add') {
       const fault = refusal.faults.find((each) => each.block === '' && each.field === 'type');
@@ -179,6 +197,9 @@ const addControl = addControlOf(addFault);
 function valuesOf(block: Block): Values {
   return posted !== undefined && posted.block === block.key ? posted.values : blockValues(block);
 }
+const schedule = page?.schedule ?? null;
+/** The moment the control shows: the one posted, the schedule's, or nothing. */
+const atValue = atFault?.value ?? (schedule === null ? '' : momentValue(schedule.publishAt));
 const name = key === undefined ? undefined : pageName(t, key);
 const title =
   refusal?.kind === 'failed'
@@ -314,6 +335,67 @@ const title =
                   </Action>
                 </form>
               </div>
+              <section class="pe-schedule" aria-labelledby="schedule-heading">
+                <h3 id="schedule-heading" class="pe-schedule-title">
+                  {t('content.schedule.title')}
+                </h3>
+                {schedule === null ? (
+                  <p class="se-hint">{t('content.schedule.none')}</p>
+                ) : schedule.holds ? (
+                  <p role="status">
+                    {t('content.schedule.at', { time: utcText(locale, schedule.publishAt) })}
+                  </p>
+                ) : (
+                  <div class="se-alert" role="status">
+                    <p>
+                      {t('content.schedule.void', { time: utcText(locale, schedule.publishAt) })}
+                    </p>
+                  </div>
+                )}
+                <form method="post" action={self} class="se-inline">
+                  <input type="hidden" name="action" value="schedule" />
+                  <input type="hidden" name="expected" value={expected} />
+                  <div class="se-field">
+                    <label class="se-label" for={SCHEDULE_AT_ID}>
+                      {t('content.schedule.label')}
+                    </label>
+                    <input
+                      type="datetime-local"
+                      id={SCHEDULE_AT_ID}
+                      name="at"
+                      value={atValue}
+                      required
+                      aria-invalid={atFault === undefined ? undefined : 'true'}
+                      aria-describedby={
+                        atFault === undefined
+                          ? `${SCHEDULE_AT_ID}-hint`
+                          : `${SCHEDULE_AT_ID}-hint ${SCHEDULE_AT_ID}-fault`
+                      }
+                    />
+                    <p id={`${SCHEDULE_AT_ID}-hint`} class="se-hint">
+                      {t('content.schedule.hint')}
+                    </p>
+                    {atFault !== undefined && (
+                      <p id={`${SCHEDULE_AT_ID}-fault`} class="se-fault">
+                        {faultText(t, 'content', atFault.code)}
+                      </p>
+                    )}
+                  </div>
+                  <Action icon="clock">
+                    {schedule === null
+                      ? t('content.button.schedule')
+                      : t('content.button.reschedule')}
+                  </Action>
+                </form>
+                {schedule !== null && (
+                  <form method="post" action={self} class="se-inline">
+                    <input type="hidden" name="action" value="unschedule" />
+                    <Action kind="quiet" icon="x">
+                      {t('content.button.unschedule')}
+                    </Action>
+                  </form>
+                )}
+              </section>
             </Card>
 
             <Section title={t('content.editor.blocks')} id="blocks-heading" class="pe-blocks">

@@ -1,0 +1,64 @@
+---
+/**
+ * A participant's testimonials (docs/slices/P2-09.md; POR-08), in the portal, behind `testimonials.submit`
+ * held anywhere: the seasons the person took part in (as a Missionary, an Alumni or a leader of a team), each
+ * leading to the page where they write theirs, with what became of what they sent. No script.
+ */
+import type { OwnSeason } from '@platform/showcase/own';
+import { wordsIn } from '@platform/showcase/input';
+
+import Empty from '../../../components/panel/Empty.astro';
+import List from '../../../components/panel/List.astro';
+import ListRow from '../../../components/panel/ListRow.astro';
+import { loadOwnSeasons, ownRequest } from '../../../components/showcase/load.ts';
+import { ownTestimonialPath } from '../../../components/showcase/paths.ts';
+import { STATUS_WORDS } from '../../../components/showcase/words.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { failure } from '../../../components/staff/refusal.ts';
+import Portal from '../../../layouts/Portal.astro';
+
+export const prerender = false;
+
+const { actor, locale, t } = await ownRequest(Astro);
+let seasons: OwnSeason[] | undefined;
+try {
+  seasons = await loadOwnSeasons(Astro.locals.services().pool, actor);
+} catch (error) {
+  Astro.response.status = failure(error, 'own testimonials failed', {
+    requestId: Astro.locals.requestId,
+    page: 'portal.testimonials',
+  }).status;
+}
+---
+
+<Portal title={t('showcase.own.title')} locale={locale} actor={actor}>
+  {seasons === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('showcase.own.intro')}</p>
+      {seasons.length === 0 ? (
+        <Empty title={t('showcase.own.empty')} icon="message" />
+      ) : (
+        <List label={t('showcase.own.seasons')} level={2}>
+          {seasons.map((season) => {
+            const name = wordsIn(season.name, locale);
+            return (
+              <ListRow
+                label={name.text}
+                lang={name.lang === locale ? undefined : name.lang}
+                href={withQuery(ownTestimonialPath(season.id), Astro.url)}
+                description={
+                  season.status === null
+                    ? t('showcase.own.notSent')
+                    : t(STATUS_WORDS[season.status])
+                }
+                icon="message"
+              />
+            );
+          })}
+        </List>
+      )}
+    </>
+  )}
+</Portal>

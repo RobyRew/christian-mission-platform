@@ -9,7 +9,7 @@
  * transaction, so that two changes made at once see each other's result.
  */
 import { type Actor } from './authorize.ts';
-import { type GrantRefusal, mayGrant } from './grants.ts';
+import { type DefinedRole, type GrantRefusal, mayGrant } from './grants.ts';
 import { sameScope, type Scope, type ScopeType } from './scopes.ts';
 
 /** The permission of the roles screen: grant, change and revoke, and see the assignments in reach. */
@@ -115,9 +115,10 @@ export function checkGrant(
   request: { role: string; scope: Scope; to: string; endsAt: Date | null },
   held: readonly AssignmentFacts[],
   now: Date,
+  defined?: DefinedRole,
 ): AssignmentDecision {
   const moment = momentOf(now);
-  const table = mayGrant(actor, request);
+  const table = mayGrant(actor, request, defined);
   if (!table.allowed) return table;
   if (!STORED_SCOPE_TYPES.includes(request.scope.type)) return refused('scope-not-stored');
   // A grant starts now, so an end at or before now is one that never held.
@@ -137,9 +138,13 @@ export function checkGrant(
  * changes their own (a System Admin's own System Admin assignment included), nobody touches an automatic
  * role by hand, and a granter reaches no further in revoking than in granting.
  */
-export function mayChange(actor: Actor, row: AssignmentFacts): AssignmentDecision {
+export function mayChange(
+  actor: Actor,
+  row: AssignmentFacts,
+  defined?: DefinedRole,
+): AssignmentDecision {
   if (row.revokedAt !== null) return refused('revoked');
-  return mayGrant(actor, { role: row.role, scope: row.scope, to: row.person });
+  return mayGrant(actor, { role: row.role, scope: row.scope, to: row.person }, defined);
 }
 
 /** A System Admin assignment that stands and has no end: the kind of which one must always remain. */
@@ -165,9 +170,10 @@ export function checkRevoke(
   row: AssignmentFacts,
   systemAdmins: readonly AssignmentFacts[],
   now: Date,
+  defined?: DefinedRole,
 ): AssignmentDecision {
   const moment = momentOf(now);
-  const change = mayChange(actor, row);
+  const change = mayChange(actor, row, defined);
   if (!change.allowed) return change;
   if (hasEnded(row, moment)) return refused('ended');
   if (holdsTheSystem(row, now) && !anotherHoldsTheSystem(row, systemAdmins, now)) {
@@ -187,9 +193,10 @@ export function checkChangeEnd(
   endsAt: Date | null,
   systemAdmins: readonly AssignmentFacts[],
   now: Date,
+  defined?: DefinedRole,
 ): AssignmentDecision {
   const moment = momentOf(now);
-  const change = mayChange(actor, row);
+  const change = mayChange(actor, row, defined);
   if (!change.allowed) return change;
   if (hasEnded(row, moment)) return refused('ended');
   if (endsAt !== null) {

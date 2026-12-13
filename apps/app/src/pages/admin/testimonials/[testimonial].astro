@@ -1,0 +1,294 @@
+---
+/**
+ * One testimonial (docs/slices/P2-09.md; POR-08), behind `testimonials.moderate` held anywhere; the database
+ * gives it only within the reader's reach, and answers 404 otherwise. Its state and consent with what may be
+ * done next (publish, decline, take back, look again, delete); its portrait, with an upload to
+ * `./photo`; its words; and the consent staff record. Each form posts `action` here with the version read
+ * and comes back with `?done=`; a deletion goes to the list. A refused post is drawn again with its status.
+ * No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import ConsentFields from '../../../components/showcase/ConsentFields.astro';
+import Lines from '../../../components/showcase/Lines.astro';
+import TestimonialForm from '../../../components/showcase/TestimonialForm.astro';
+import { performTestimonialAction } from '../../../components/showcase/actions.ts';
+import {
+  loadTestimonial,
+  recordsGuardian,
+  type TestimonialPage,
+} from '../../../components/showcase/load.ts';
+import {
+  TESTIMONIALS_PATH,
+  testimonialPath,
+  testimonialPhotoPath,
+} from '../../../components/showcase/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/showcase/refusal.ts';
+import { testimonialValues } from '../../../components/showcase/values.ts';
+import { GIVER_WORDS, MEANS_WORDS, STATUS_WORDS } from '../../../components/showcase/words.ts';
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Card from '../../../components/panel/Card.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import FormGroup from '../../../components/panel/FormGroup.astro';
+import FormRow from '../../../components/panel/FormRow.astro';
+import List from '../../../components/panel/List.astro';
+import ListRow from '../../../components/panel/ListRow.astro';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/showcase/showcase.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'testimonials.testimonial' };
+const id = normalId(Astro.params['testimonial'] ?? '');
+const pool = Astro.locals.services().pool;
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (id !== undefined && Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request);
+    const done = await performTestimonialAction(pool, actor, id, form);
+    Astro.locals.seeOther = withQuery(
+      done === 'testimonial.delete' ? TESTIMONIALS_PATH : testimonialPath(id),
+      Astro.url,
+      { done },
+    );
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form?.get('action') === 'testimonial.save') posted = postedValues(form);
+  }
+}
+
+let page: TestimonialPage | undefined;
+let missing = id === undefined;
+if (id !== undefined && Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadTestimonial(pool, actor, id);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const self = id === undefined ? TESTIMONIALS_PATH : withQuery(testimonialPath(id), Astro.url);
+const faults = refusal?.kind === 'refused' ? refusal.fields : [];
+const testimonial = page?.testimonial;
+const status = testimonial?.status;
+const shown = status === 'published';
+const closed = status === 'withdrawn';
+const dateText = (date: Date): string =>
+  new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={testimonial?.name ?? (missing ? t('showcase.missing.title') : t('error.server.title'))}
+    documentTitle={t('panel.page.testimonial')}
+    locale={locale}
+    names={
+      testimonial === undefined ? {} : { '/admin/testimonials/[testimonial]': testimonial.name }
+    }
+  >
+    {page === undefined || testimonial === undefined || id === undefined ? (
+      missing ? (
+        <Empty title={t('showcase.missing.title')} text={t('showcase.missing.text')} icon="message">
+          <Action href={withQuery(TESTIMONIALS_PATH, Astro.url)}>
+            {t('showcase.button.back')}
+          </Action>
+        </Empty>
+      ) : (
+        <Empty title={t('error.server.text')} icon="alert" />
+      )
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <Card title={t('showcase.state.title')} id="testimonial-state">
+          <List>
+            <ListRow label={t('showcase.field.status')}>
+              <Badge tone={shown ? 'ok' : status === 'pending' ? 'info' : 'neutral'}>
+                {t(STATUS_WORDS[testimonial.status])}
+              </Badge>
+            </ListRow>
+            <ListRow
+              label={t('showcase.field.consent')}
+              detail={
+                testimonial.consent === null
+                  ? t('showcase.consent.none')
+                  : t('showcase.consent.summary', {
+                      who: t(
+                        testimonial.consent.givenBy === 'guardian'
+                          ? GIVER_WORDS.guardian
+                          : GIVER_WORDS.self,
+                      ),
+                      how: t(
+                        testimonial.consent.means === 'spoken'
+                          ? MEANS_WORDS.spoken
+                          : testimonial.consent.means === 'in_writing'
+                            ? MEANS_WORDS.in_writing
+                            : MEANS_WORDS.online,
+                      ),
+                      date: dateText(testimonial.consent.recordedAt),
+                    })
+              }
+            />
+            <ListRow
+              label={t('showcase.field.author')}
+              detail={testimonial.fromAuthor ? t('showcase.fromAuthor') : t('showcase.fromStaff')}
+            />
+            {testimonial.publishedAt !== null && (
+              <ListRow
+                label={t('showcase.field.publishedAt')}
+                detail={dateText(testimonial.publishedAt)}
+              />
+            )}
+          </List>
+          <form method="post" action={self} class="sc-actions">
+            <input type="hidden" name="expected" value={String(testimonial.version)} />
+            {status === 'pending' && (
+              <>
+                <Action kind="primary" name="action" value="testimonial.publish" icon="check">
+                  {t('showcase.button.publish')}
+                </Action>
+                <Action name="action" value="testimonial.decline" icon="x">
+                  {t('showcase.button.decline')}
+                </Action>
+              </>
+            )}
+            {shown && (
+              <Action name="action" value="testimonial.unpublish" icon="undo">
+                {t('showcase.button.unpublish')}
+              </Action>
+            )}
+            {status === 'declined' && (
+              <Action name="action" value="testimonial.reopen" icon="undo">
+                {t('showcase.button.reopen')}
+              </Action>
+            )}
+            {!shown && (
+              <Action kind="danger" name="action" value="testimonial.delete" icon="trash">
+                {t('showcase.button.delete')}
+              </Action>
+            )}
+          </form>
+          {status === 'pending' && <p class="pk-section-text">{t('showcase.state.publishText')}</p>}
+          {closed && <p class="pk-section-text">{t('showcase.state.withdrawnText')}</p>}
+        </Card>
+
+        <Card
+          title={t('showcase.photo.title')}
+          id="testimonial-photo"
+          description={t('showcase.photo.text')}
+        >
+          {testimonial.photo === null ? (
+            <p class="pk-section-text">{t('showcase.photo.none')}</p>
+          ) : testimonial.photo.state === 'ready' ? (
+            <img
+              class="sc-portrait"
+              src={withQuery(testimonialPhotoPath(id), Astro.url)}
+              alt={t('showcase.photo.alt', { name: testimonial.name })}
+              width="160"
+              height="160"
+            />
+          ) : (
+            <p class="pk-section-text">
+              {testimonial.photo.state === 'failed'
+                ? t('showcase.photo.failed')
+                : t('showcase.photo.pending')}
+            </p>
+          )}
+          {!shown && !closed && (
+            <>
+              <form
+                method="post"
+                action={withQuery(testimonialPhotoPath(id), Astro.url)}
+                enctype="multipart/form-data"
+              >
+                <input type="hidden" name="expected" value={String(testimonial.version)} />
+                <FormGroup>
+                  <FormRow label={t('showcase.field.photo')} for="photo-file">
+                    <input
+                      id="photo-file"
+                      type="file"
+                      name="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      required
+                    />
+                  </FormRow>
+                  <Fragment slot="actions">
+                    <Action icon="upload">{t('showcase.button.upload')}</Action>
+                  </Fragment>
+                </FormGroup>
+              </form>
+              {testimonial.photo !== null && (
+                <form method="post" action={self} class="sc-actions">
+                  <input type="hidden" name="expected" value={String(testimonial.version)} />
+                  <Action kind="quiet" name="action" value="photo.remove" icon="trash">
+                    {t('showcase.button.removePhoto')}
+                  </Action>
+                </form>
+              )}
+            </>
+          )}
+        </Card>
+
+        {!closed && (
+          <form method="post" action={self}>
+            <input type="hidden" name="expected" value={String(testimonial.version)} />
+            <Card title={t('showcase.edit.title')} id="testimonial-edit">
+              {shown && <p class="pk-section-text">{t('showcase.edit.shownText')}</p>}
+              <div class="sc-form">
+                <TestimonialForm
+                  id="edit"
+                  values={posted ?? testimonialValues(testimonial)}
+                  seasons={page.seasons}
+                  locale={locale}
+                  faults={faults}
+                  locked={shown}
+                />
+              </div>
+              <div class="sc-actions">
+                <Action name="action" value="testimonial.save" icon="check">
+                  {t('showcase.button.save')}
+                </Action>
+              </div>
+            </Card>
+          </form>
+        )}
+
+        {!closed && (
+          <form method="post" action={self}>
+            <input type="hidden" name="expected" value={String(testimonial.version)} />
+            <Card
+              title={t('showcase.consent.title')}
+              id="testimonial-consent"
+              description={t('showcase.consent.text')}
+            >
+              <FormGroup>
+                <ConsentFields
+                  id="consent"
+                  locale={locale}
+                  guardian={recordsGuardian(actor)}
+                  faults={faults}
+                />
+                <Fragment slot="actions">
+                  <Action name="action" value="testimonial.consent" icon="checkCircle">
+                    {t('showcase.button.recordConsent')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </Card>
+          </form>
+        )}
+      </>
+    )}
+  </Panel>
+)}

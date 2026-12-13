@@ -6,6 +6,7 @@
   "exports": {
     "./advance": "./src/advance.ts",
     "./change": "./src/change.ts",
+    "./clone": "./src/clone.ts",
     "./checklists/errors": "./src/checklists/errors.ts",
     "./checklists/own": "./src/checklists/own.ts",
     "./checklists/rules": "./src/checklists/rules.ts",

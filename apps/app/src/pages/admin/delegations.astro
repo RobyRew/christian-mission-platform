@@ -1,0 +1,309 @@
+---
+/**
+ * A holder's delegations (docs/slices/P2-11.md, choices 1 to 5; ADM-01), behind the `staff` guard: the form
+ * that delegates a role the person holds, or one permission of it, to someone else in the same place, the
+ * delegations they made, each revocable, and those made to them. A person who holds no role that delegates
+ * reads a sentence instead of the form.
+ *
+ * `POST` takes `action=delegate` (`what`, `email`, `start`, `end`) and `action=revoke` with the delegation's
+ * `id`. The guard asks no recent sign-in of a `staff` route, so the page refuses a post without one (403)
+ * and draws the form only for one. After a change the browser comes back here with `?done=<action>`; a
+ * refused post is drawn again with its status and, for a delegation, its values. No script.
+ */
+import { tooManyRequests } from '@platform/core/http/rate-limit';
+import { createLogger } from '@platform/core/log';
+
+import {
+  actOnDelegation,
+  DELEGATIONS_PATH,
+  type DelegationFault,
+  type DelegationRefusalView,
+  delegationRefusalOf,
+  type DelegationsPage,
+  loadDelegations,
+  whatValue,
+} from '../../components/delegations/delegations.ts';
+import Delegation from '../../components/delegations/Delegation.astro';
+import Action from '../../components/panel/Action.astro';
+import Card from '../../components/panel/Card.astro';
+import Empty from '../../components/panel/Empty.astro';
+import FormGroup from '../../components/panel/FormGroup.astro';
+import FormRow from '../../components/panel/FormRow.astro';
+import Notice from '../../components/panel/Notice.astro';
+import { LookupLimited } from '../../components/roles/lookup.ts';
+import { stepUpAddress } from '../../components/roles/paths.ts';
+import { faultText, permissionName, placeName, roleName } from '../../components/roles/words.ts';
+import { postedValues, type Values } from '../../components/staff/form.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { findAccountByEmail } from '../../factors.ts';
+import Panel from '../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../staff.ts';
+import { isRecentSignIn } from '../../step-up.ts';
+import '../../components/staff/editor.css';
+import '../../components/role-definitions/role-definitions.css';
+
+export const prerender = false;
+
+const log = createLogger({ service: 'app' });
+const staff = staffRequest(Astro);
+const { actor, session, locale, t } = staff;
+const where = { requestId: Astro.locals.requestId, page: 'delegations' };
+const recent = isRecentSignIn(session, Date.now());
+
+let refusal: DelegationRefusalView | undefined;
+let values: Values = {};
+let limited: Response | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request);
+    const { pool } = Astro.locals.services();
+    const reader = { ...Astro.locals.settings.idp.reader, logger: log };
+    const done = await actOnDelegation(form, {
+      actor,
+      pool,
+      recent,
+      findAccount: (email) => findAccountByEmail(reader, email),
+    });
+    Astro.locals.seeOther = withQuery(DELEGATIONS_PATH, Astro.url, { done });
+  } catch (error) {
+    if (error instanceof LookupLimited) {
+      limited = tooManyRequests(error.retryAfterSeconds);
+    } else {
+      refusal = delegationRefusalOf(error, where);
+      if (form !== undefined && form.get('action') === 'delegate' && refusal.kind !== 'failed') {
+        values = postedValues(form);
+      }
+    }
+  }
+}
+if (limited !== undefined) return limited;
+
+let page: DelegationsPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadDelegations(Astro.locals.services().pool, actor);
+  } catch (error) {
+    refusal = delegationRefusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const now = new Date();
+const self = withQuery(DELEGATIONS_PATH, Astro.url);
+const DONE = {
+  delegate: 'delegations.done.delegate',
+  delegateWaiting: 'delegations.done.delegateWaiting',
+  revoke: 'delegations.done.revoke',
+} as const;
+const doneParam = refusal === undefined ? Astro.url.searchParams.get('done') : null;
+const done =
+  doneParam === 'delegate' || doneParam === 'delegateWaiting' || doneParam === 'revoke'
+    ? t(DONE[doneParam])
+    : undefined;
+const faults = refusal?.kind === 'invalid' ? refusal.faults : new Map<string, DelegationFault>();
+
+/** The sentence of a fault beside its field. */
+function faultOf(name: string): string | undefined {
+  const code = faults.get(name);
+  if (code === undefined) return undefined;
+  if (code === 'what') return t('delegations.fault.what');
+  if (code === 'start') return t('delegations.fault.start');
+  if (code === 'end') return t('delegations.fault.end');
+  return faultText(t, code);
+}
+
+/** The ids a control names in `aria-describedby`: its hint, and its fault when it has one. */
+function described(name: string, hint: boolean): string | undefined {
+  const ids = [
+    hint ? `delegate-${name}-hint` : undefined,
+    faults.has(name) ? `delegate-${name}-fault` : undefined,
+  ].filter((id) => id !== undefined);
+  return ids.length === 0 ? undefined : ids.join(' ');
+}
+const title = refusal?.kind === 'failed' ? t('error.server.title') : t('panel.page.delegations');
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={title} locale={locale}>
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <div class="se-page rd-page">
+        <p class="se-lead">{t('delegations.intro')}</p>
+        {done !== undefined && (
+          <Notice tone="done">
+            <p>{done}</p>
+          </Notice>
+        )}
+        {refusal?.kind === 'sentence' && (
+          <Notice tone="refused" role="alert">
+            <p>{t(refusal.key)}</p>
+          </Notice>
+        )}
+        {refusal?.kind === 'invalid' && (
+          <Notice tone="refused" role="alert">
+            <p>{t('roles.refused.invalid')}</p>
+          </Notice>
+        )}
+        {refusal?.kind === 'form' && (
+          <Notice tone="refused" role="alert">
+            <p>{t('roles.refused.form')}</p>
+          </Notice>
+        )}
+
+        <Card title={t('delegations.give.title')} id="delegate">
+          {page.sources.length === 0 ? (
+            <p>{t('delegations.give.none')}</p>
+          ) : !recent ? (
+            <>
+              <p>{t('roles.stepUp.text')}</p>
+              <p>
+                <Action icon="lock" href={stepUpAddress(self)}>
+                  {t('roles.stepUp.link')}
+                </Action>
+              </p>
+            </>
+          ) : (
+            <form method="post" action={self}>
+              <FormGroup>
+                <FormRow
+                  label={t('delegations.field.what')}
+                  for="delegate-what"
+                  hint={t('delegations.field.whatHint')}
+                  hintId="delegate-what-hint"
+                  fault={faultOf('what')}
+                  faultId="delegate-what-fault"
+                >
+                  <select
+                    id="delegate-what"
+                    name="what"
+                    required
+                    aria-describedby={described('what', true)}
+                    aria-invalid={faults.has('what') ? 'true' : undefined}
+                  >
+                    <option value="">{t('delegations.field.chooseWhat')}</option>
+                    {page.sources.map((source) => (
+                      <optgroup
+                        label={`${roleName(t, source.role)} · ${placeName(t, locale, page.places.places, source.scope)}`}
+                      >
+                        <option
+                          value={whatValue(source.id, null)}
+                          selected={values['what'] === whatValue(source.id, null)}
+                        >
+                          {t('delegations.field.whole')}
+                        </option>
+                        {source.permissions.map((permission) => (
+                          <option
+                            value={whatValue(source.id, permission)}
+                            selected={values['what'] === whatValue(source.id, permission)}
+                          >
+                            {permissionName(t, permission)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </FormRow>
+                <FormRow
+                  label={t('roles.field.email')}
+                  for="delegate-email"
+                  hint={t('roles.field.emailHint')}
+                  hintId="delegate-email-hint"
+                  fault={faultOf('email')}
+                  faultId="delegate-email-fault"
+                >
+                  <input
+                    id="delegate-email"
+                    name="email"
+                    type="email"
+                    required
+                    autocomplete="off"
+                    value={values['email'] ?? ''}
+                    aria-describedby={described('email', true)}
+                    aria-invalid={faults.has('email') ? 'true' : undefined}
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('delegations.field.start')}
+                  for="delegate-start"
+                  hint={t('delegations.field.startHint')}
+                  hintId="delegate-start-hint"
+                  fault={faultOf('start')}
+                  faultId="delegate-start-fault"
+                >
+                  <input
+                    id="delegate-start"
+                    name="start"
+                    type="date"
+                    value={values['start'] ?? ''}
+                    aria-describedby={described('start', true)}
+                    aria-invalid={faults.has('start') ? 'true' : undefined}
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('delegations.field.end')}
+                  for="delegate-end"
+                  hint={t('delegations.field.endHint')}
+                  hintId="delegate-end-hint"
+                  fault={faultOf('end')}
+                  faultId="delegate-end-fault"
+                >
+                  <input
+                    id="delegate-end"
+                    name="end"
+                    type="date"
+                    value={values['end'] ?? ''}
+                    aria-describedby={described('end', true)}
+                    aria-invalid={faults.has('end') ? 'true' : undefined}
+                  />
+                </FormRow>
+                <Fragment slot="actions">
+                  <Action kind="primary" icon="forward" name="action" value="delegate">
+                    {t('delegations.button.delegate')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          )}
+        </Card>
+
+        <Card title={t('delegations.by.title')} id="made">
+          {page.by.length === 0 ? (
+            <p>{t('delegations.by.empty')}</p>
+          ) : (
+            <ul class="rd-list">
+              {page.by.map((view) => (
+                <Delegation
+                  view={view}
+                  places={page.places}
+                  now={now}
+                  revokeAction={recent ? self : undefined}
+                  locale={locale}
+                />
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title={t('delegations.to.title')} id="received">
+          {page.to.length === 0 ? (
+            <p>{t('delegations.to.empty')}</p>
+          ) : (
+            <ul class="rd-list">
+              {page.to.map((view) => (
+                <Delegation
+                  view={view}
+                  places={page.places}
+                  now={now}
+                  revokeAction={undefined}
+                  locale={locale}
+                />
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    )}
+  </Panel>
+)}

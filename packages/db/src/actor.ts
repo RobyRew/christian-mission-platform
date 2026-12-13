@@ -46,6 +46,8 @@ interface AssignmentRecord {
   ends_at: Date | null;
   revoked_at: Date | null;
   active: boolean;
+  /** The one permission a delegation gives (docs/slices/P2-11.md); null for the whole role. */
+  permission: string | null;
 }
 
 function assignmentOf(row: AssignmentRecord): AssignmentRow {
@@ -65,6 +67,7 @@ function assignmentOf(row: AssignmentRecord): AssignmentRow {
     endsAt: row.ends_at,
     revokedAt: row.revoked_at,
     active: row.active,
+    permission: row.permission,
   };
 }
 
@@ -91,7 +94,7 @@ export async function readActor(
     await client.query(
       `select role, scope_type, season_id::text as season_id, region_id::text as region_id,
               team_id::text as team_id, public.team_season(team_id)::text as team_season, starts_at,
-              ends_at, revoked_at, active
+              ends_at, revoked_at, active, permission
        from role_assignment
        where person_id = $1`,
       [id],

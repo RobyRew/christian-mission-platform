@@ -1,0 +1,55 @@
+---
+/**
+ * A tile of the gallery (docs/slices/P2-09.md; PUB-08, 05 §5 row 7): the picture in its frame, a link to its
+ * own page. On a device with a fine pointer that can hover, the tile grows slightly and shows its caption
+ * and the post's counts over a scrim, on hover and on keyboard focus; with reduced motion it does not grow,
+ * and the caption still shows. Nothing depends on hover: the picture's page holds the caption too.
+ */
+import Picture from '@platform/content/components/Picture.astro';
+import { type Locale, translator } from '@platform/i18n';
+import type { PublicGalleryItem } from '@platform/showcase/public';
+import { wordsIn } from '@platform/showcase/input';
+
+interface Props {
+  item: PublicGalleryItem;
+  locale: Locale;
+  /** A large tile of the grid: two columns and two rows. */
+  large: boolean;
+  /** Fetched at once: a tile of the first row. */
+  eager: boolean;
+}
+
+const { item, locale, large, eager } = Astro.props;
+const t = translator(locale);
+const src = (name: string): string => `/files/${name}`;
+const alt = item.alt === null ? '' : wordsIn(item.alt, locale).text;
+const caption = item.caption === null ? item.postCaption : wordsIn(item.caption, locale).text;
+const counts = [
+  ...(item.likes === null ? [] : [t('showcase.public.likes', { count: String(item.likes) })]),
+  ...(item.comments === null
+    ? []
+    : [t('showcase.public.comments', { count: String(item.comments) })]),
+].join(' · ');
+---
+
+<li class:list={['min-w-0', large && 'col-span-2 row-span-2']}>
+  <a
+    href={`/gallery/${item.id}`}
+    class="group relative block aspect-square overflow-hidden rounded-media bg-ground-2 no-underline"
+  >
+    <Picture
+      image={item.image}
+      alt={alt}
+      sizes={large ? '(min-width: 64rem) 50vw, 100vw' : '(min-width: 64rem) 25vw, 50vw'}
+      src={src}
+      eager={eager}
+      class="size-full object-cover motion-safe:transition-transform motion-safe:duration-300 pointer-fine:group-hover:motion-safe:scale-105 pointer-fine:group-focus-visible:motion-safe:scale-105"
+    />
+    {(caption !== null || counts !== '') && (
+      <span class="pointer-events-none absolute inset-x-0 bottom-0 hidden flex-col gap-1 bg-ink/70 p-3 text-small text-ground pointer-fine:group-hover:flex pointer-fine:group-focus-visible:flex">
+        {caption !== null && <span class="line-clamp-3 wrap-break-word">{caption}</span>}
+        {counts !== '' && <span>{counts}</span>}
+      </span>
+    )}
+  </a>
+</li>

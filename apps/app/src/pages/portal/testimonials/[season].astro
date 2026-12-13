@@ -1,0 +1,302 @@
+---
+/**
+ * A participant's testimonial of one season (docs/slices/P2-09.md; POR-08), in the portal, behind
+ * `testimonials.submit` for the season the address names: before they send one, a form (first name, the
+ * words in the language they write, a place, and the consent to publish it under that name); while it waits,
+ * the same form to change it, a portrait to add, and a way to withdraw it; once shown, a way to withdraw it;
+ * declined or withdrawn, what became of it. Each form posts `action` here and comes back with `?done=`; a
+ * refused post is drawn again with its status, the form holding what was typed. A season out of reach is
+ * 404. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { LANGUAGES, NAME_MOST, PLACE_MOST, QUOTE_MOST, wordsIn } from '@platform/showcase/input';
+import type { OwnPage } from '@platform/showcase/own';
+
+import Action from '../../../components/panel/Action.astro';
+import Card from '../../../components/panel/Card.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import FormGroup from '../../../components/panel/FormGroup.astro';
+import FormRow from '../../../components/panel/FormRow.astro';
+import List from '../../../components/panel/List.astro';
+import ListRow from '../../../components/panel/ListRow.astro';
+import Lines from '../../../components/showcase/Lines.astro';
+import { performOwn } from '../../../components/showcase/actions.ts';
+import { loadOwn, ownRequest } from '../../../components/showcase/load.ts';
+import {
+  OWN_TESTIMONIALS_PATH,
+  ownPhotoPath,
+  ownTestimonialPath,
+} from '../../../components/showcase/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/showcase/refusal.ts';
+import { LANGUAGE_WORDS, STATUS_WORDS } from '../../../components/showcase/words.ts';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import Portal from '../../../layouts/Portal.astro';
+import { readForm } from '../../../staff.ts';
+import '../../../components/showcase/showcase.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = await ownRequest(Astro);
+const season = normalId(Astro.params['season'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (season === undefined) throw new Error('A page of testimonials was reached without a season id');
+const where = { requestId: Astro.locals.requestId, page: 'portal.testimonial' };
+const pool = Astro.locals.services().pool;
+const self = withQuery(ownTestimonialPath(season), Astro.url);
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request);
+    const done = await performOwn(pool, actor, season, form);
+    Astro.locals.seeOther = withQuery(ownTestimonialPath(season), Astro.url, { done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form?.get('action') === 'own.send') posted = postedValues(form);
+  }
+}
+
+let page: OwnPage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadOwn(pool, actor, season);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const own = page?.testimonial ?? null;
+const name = page === undefined ? undefined : wordsIn(page.season.name, locale);
+const open = own === null || own.status === 'pending';
+const words = own === null ? null : wordsIn(own.quote, own.originalLocale);
+const stored: Values =
+  own === null
+    ? { locale }
+    : {
+        name: own.name,
+        quote: words?.text ?? '',
+        locale: own.originalLocale,
+        place: own.place === null ? '' : wordsIn(own.place, own.originalLocale).text,
+      };
+const values = posted ?? stored;
+const value = (field: string): string => values[field] ?? '';
+const faults = refusal?.kind === 'refused' ? refusal.fields : [];
+const fault = (field: string): string | undefined =>
+  faults.includes(field) ? t('showcase.fault.field') : undefined;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal
+    title={missing ? t('showcase.own.missing') : (name?.text ?? t('error.server.title'))}
+    titleLang={name === undefined || name.lang === locale ? undefined : name.lang}
+    locale={locale}
+    actor={actor}
+  >
+    {missing ? (
+      <Empty title={t('showcase.own.missing')} icon="message">
+        <Action href={withQuery(OWN_TESTIMONIALS_PATH, Astro.url)}>
+          {t('showcase.own.title')}
+        </Action>
+      </Empty>
+    ) : page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        {own !== null && (
+          <List label={t('showcase.own.yours')} level={2}>
+            <ListRow label={t('showcase.field.status')} detail={t(STATUS_WORDS[own.status])} />
+            <ListRow
+              label={t('showcase.own.meaning')}
+              description={t(`showcase.own.status.${own.status}`)}
+            />
+          </List>
+        )}
+        {open ? (
+          <form method="post" action={self}>
+            <input type="hidden" name="expected" value={own === null ? '' : String(own.version)} />
+            <Card>
+              <p class="pk-section-text">{t('showcase.own.formIntro')}</p>
+              <div class="sc-form">
+                <FormGroup title={t('showcase.group.words')} id="own-words">
+                  <FormRow
+                    label={t('showcase.field.name')}
+                    for="own-name"
+                    hint={t('showcase.hint.ownName')}
+                    hintId="own-name-hint"
+                    fault={fault('name')}
+                    faultId="own-name-fault"
+                  >
+                    <input
+                      id="own-name"
+                      name="name"
+                      required
+                      maxlength={String(NAME_MOST)}
+                      value={value('name')}
+                      autocomplete="given-name"
+                      aria-describedby="own-name-hint"
+                    />
+                  </FormRow>
+                  <FormRow
+                    label={t('showcase.field.ownQuote')}
+                    for="own-quote"
+                    hint={t('showcase.hint.ownQuote')}
+                    hintId="own-quote-hint"
+                    fault={fault('quote')}
+                    faultId="own-quote-fault"
+                  >
+                    <textarea
+                      id="own-quote"
+                      name="quote"
+                      rows="5"
+                      required
+                      maxlength={String(QUOTE_MOST)}
+                      aria-describedby="own-quote-hint"
+                    >{value('quote')}</textarea>
+                  </FormRow>
+                  <FormRow
+                    label={t('showcase.field.originalLocale')}
+                    for="own-locale"
+                    fault={fault('locale')}
+                    faultId="own-locale-fault"
+                  >
+                    <select id="own-locale" name="locale">
+                      {LANGUAGES.map((language) => (
+                        <option value={language} selected={value('locale') === language}>
+                          {t(LANGUAGE_WORDS[language])}
+                        </option>
+                      ))}
+                    </select>
+                  </FormRow>
+                  <FormRow
+                    label={t('showcase.field.place')}
+                    for="own-place"
+                    hint={t('showcase.hint.ownPlace')}
+                    hintId="own-place-hint"
+                    fault={fault('place')}
+                    faultId="own-place-fault"
+                  >
+                    <input
+                      id="own-place"
+                      name="place"
+                      maxlength={String(PLACE_MOST)}
+                      value={value('place')}
+                      aria-describedby="own-place-hint"
+                    />
+                  </FormRow>
+                </FormGroup>
+                <div
+                  class:list={['sc-consent', fault('consent') !== undefined && 'sc-consent--fault']}
+                >
+                  <input id="own-consent" type="checkbox" name="consent" value="yes" required />
+                  <label for="own-consent">{t('showcase.own.consent')}</label>
+                </div>
+                {fault('consent') !== undefined && (
+                  <p class="pk-frow-fault">{t('showcase.own.consentNeeded')}</p>
+                )}
+              </div>
+              <div class="sc-actions">
+                <Action kind="primary" name="action" value="own.send" icon="send">
+                  {own === null ? t('showcase.button.send') : t('showcase.button.sendAgain')}
+                </Action>
+              </div>
+            </Card>
+          </form>
+        ) : (
+          words !== null && (
+            <Card title={t('showcase.own.sent')}>
+              <blockquote class="sc-sent" lang={words.lang}>
+                <p>{words.text}</p>
+              </blockquote>
+            </Card>
+          )
+        )}
+        {own !== null && own.status === 'pending' && (
+          <Card
+            title={t('showcase.photo.title')}
+            id="own-photo"
+            description={t('showcase.own.photoText')}
+          >
+            {own.photo !== null && own.photo.state === 'ready' && (
+              <img
+                class="sc-portrait"
+                src={withQuery(ownPhotoPath(season), Astro.url)}
+                alt={t('showcase.photo.alt', { name: own.name })}
+                width="160"
+                height="160"
+              />
+            )}
+            {own.photo !== null && own.photo.state !== 'ready' && (
+              <p class="pk-section-text">
+                {own.photo.state === 'failed'
+                  ? t('showcase.photo.failed')
+                  : t('showcase.photo.pending')}
+              </p>
+            )}
+            <form
+              method="post"
+              action={withQuery(ownPhotoPath(season), Astro.url)}
+              enctype="multipart/form-data"
+            >
+              <input type="hidden" name="expected" value={String(own.version)} />
+              <FormGroup>
+                <FormRow label={t('showcase.field.photo')} for="own-file">
+                  <input
+                    id="own-file"
+                    type="file"
+                    name="file"
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    required
+                  />
+                </FormRow>
+                <div class="sc-consent">
+                  <input
+                    id="own-photo-consent"
+                    type="checkbox"
+                    name="consent"
+                    value="yes"
+                    required
+                  />
+                  <label for="own-photo-consent">{t('showcase.own.photoConsent')}</label>
+                </div>
+                <Fragment slot="actions">
+                  <Action icon="upload">{t('showcase.button.upload')}</Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+            {own.photo !== null && (
+              <form method="post" action={self} class="sc-actions">
+                <input type="hidden" name="expected" value={String(own.version)} />
+                <Action kind="quiet" name="action" value="photo.remove" icon="trash">
+                  {t('showcase.button.removePhoto')}
+                </Action>
+              </form>
+            )}
+          </Card>
+        )}
+        {own !== null && (own.status === 'pending' || own.status === 'published') && (
+          <Card
+            title={t('showcase.own.withdrawTitle')}
+            id="own-withdraw"
+            description={t('showcase.own.withdrawText')}
+          >
+            <form method="post" action={self} class="sc-actions">
+              <input type="hidden" name="expected" value={String(own.version)} />
+              <Action kind="danger" name="action" value="own.withdraw" icon="undo">
+                {t('showcase.button.withdraw')}
+              </Action>
+            </form>
+          </Card>
+        )}
+      </>
+    )}
+  </Portal>
+)}

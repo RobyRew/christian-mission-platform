@@ -1,0 +1,46 @@
+---
+/**
+ * The bell of both layouts (docs/slices/P2-12.md): a link to the person's notifications with the count of
+ * those not read, drawn first among the page's actions. It reads the count itself, in the person's own
+ * context, and is drawn without a number when the count cannot be read or is none.
+ */
+import { translator, type Locale } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { withQuery } from '../staff/paths.ts';
+
+import { bellCount, NOTIFICATIONS_LIST_PATH } from './load.ts';
+import './bell.css';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+let pool;
+try {
+  pool = Astro.locals.services().pool;
+} catch {
+  pool = undefined;
+}
+const count = await bellCount(pool, Astro.locals.access.person);
+const unread = count !== undefined && count > 0 ? count : 0;
+const label =
+  unread > 0 ? t('notifications.bell.unread', { count: String(unread) }) : t('notifications.bell');
+const current = Astro.url.pathname === NOTIFICATIONS_LIST_PATH;
+---
+
+<a
+  class="nb-bell"
+  href={withQuery(NOTIFICATIONS_LIST_PATH, Astro.url)}
+  aria-label={label}
+  aria-current={current ? 'page' : undefined}
+>
+  <Icon name="bell" size={22} />
+  {unread > 0 && (
+    <span class="nb-count" aria-hidden="true">
+      {unread > 99 ? '99+' : String(unread)}
+    </span>
+  )}
+</a>

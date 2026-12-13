@@ -1,12 +1,19 @@
 /**
  * Who can grant which role, as code (docs/plan/03-data-and-permissions.md §4, docs/slices/P0-02b.md). The
  * table speaks of the roles that are granted; the automatic ones follow something else and are never
- * granted by hand. Delegation and roles a System Admin adds have rules of their own, which arrive with the
- * screens that use them.
+ * granted by hand. Roles a System Admin adds are granted by the rule of `mayGrantAdded`, and delegation has
+ * rules of its own (delegation.ts; docs/slices/P2-11.md).
  */
-import { type Actor } from './authorize.ts';
+import { type Actor, authorize, isPlain } from './authorize.ts';
 import { isRoleKey, type RoleKey, ROLES } from './catalogue.ts';
-import { isId, isWholeScope, sameScope, type Scope, type ScopeType } from './scopes.ts';
+import {
+  isId,
+  isWholeScope,
+  sameScope,
+  type Scope,
+  type ScopeType,
+  type Target,
+} from './scopes.ts';
 
 interface GrantRule {
   /** The role that grants, and the kind of scope it is held in. */
@@ -73,15 +80,92 @@ export type GrantRefusal =
 export type GrantDecision = { allowed: true } | { allowed: false; reason: GrantRefusal };
 
 /**
+ * A role as the tables hold it, for a role a System Admin added (docs/slices/P2-11.md, choices 6 and 11):
+ * whether it came with the platform or follows something else, whether it is staff, the kinds of scope it
+ * is held in and what it gives.
+ */
+export interface DefinedRole {
+  key: string;
+  system: boolean;
+  automatic: boolean;
+  staff: boolean;
+  scopes: readonly string[];
+  grants: readonly { permission: string; conditions: readonly string[] }[];
+}
+
+/** What lies in a scope, as a target of `authorize`. */
+export function targetOfScope(scope: Scope): Target {
+  switch (scope.type) {
+    case 'org':
+      return {};
+    case 'season':
+      return { season: scope.id };
+    case 'region':
+      return { region: scope.id };
+    case 'team':
+      return { team: scope.id, season: scope.season };
+  }
+}
+
+/** The permission of the roles screen, without which nobody grants anything (docs/slices/P1-02.md). */
+const ASSIGN = 'roles.assign';
+
+/**
+ * Whether the actor, as they are, may grant the added role in the scope: they hold `roles.assign` there
+ * plainly, and every permission of the role there, by a way whose conditions the role's grant carries too
+ * (03 §4: "only by someone who holds every permission in it, in that scope").
+ */
+function holdsAll(actor: Actor, role: DefinedRole, scope: Scope): boolean {
+  const target = targetOfScope(scope);
+  if (!isPlain(authorize(actor, ASSIGN, target))) return false;
+  return role.grants.every((grant) => {
+    const decision = authorize(actor, grant.permission, target);
+    return (
+      decision.allowed &&
+      decision.alternatives.some((way) =>
+        way.conditions.every((condition) => grant.conditions.includes(condition)),
+      )
+    );
+  });
+}
+
+/** `mayGrant` for a role a System Admin added (choice 11). */
+function mayGrantAdded(
+  actor: Actor,
+  request: { role: string; scope: Scope; to: string },
+  role: DefinedRole,
+): GrantDecision {
+  if (!isId(request.to) || !isId(actor.person)) return { allowed: false, reason: 'person' };
+  if (role.automatic) return { allowed: false, reason: 'automatic' };
+  if (request.to === actor.person) return { allowed: false, reason: 'self' };
+  if (!isWholeScope(request.scope) || !role.scopes.includes(request.scope.type)) {
+    return { allowed: false, reason: 'scope' };
+  }
+  if (holdsAll(actor, role, request.scope)) return { allowed: true };
+  // Every role that grants is a staff role: without a second factor, say whether one would have.
+  if (!actor.secondFactor && holdsAll({ ...actor, secondFactor: true }, role, request.scope)) {
+    return { allowed: false, reason: 'second-factor' };
+  }
+  return { allowed: false, reason: 'not-in-table' };
+}
+
+/**
  * Whether the actor may grant `role` in `scope` to the person `to`. What comes from a request is read
  * before it is believed: the role is one of the catalogue, the person an id as the database writes one (so
- * that the same person in another spelling is not someone else), the scope whole.
+ * that the same person in another spelling is not someone else), the scope whole. A role outside the
+ * catalogue is granted only when `defined` is that role as the tables hold it, one a System Admin added.
  */
 export function mayGrant(
   actor: Actor,
   request: { role: string; scope: Scope; to: string },
+  defined?: DefinedRole,
 ): GrantDecision {
-  if (!isRoleKey(request.role)) return { allowed: false, reason: 'unknown-role' };
+  if (!isRoleKey(request.role)) {
+    if (defined?.key !== request.role || defined.system) {
+      return { allowed: false, reason: 'unknown-role' };
+    }
+    return mayGrantAdded(actor, request, defined);
+  }
   if (!isId(request.to) || !isId(actor.person)) return { allowed: false, reason: 'person' };
   const role = ROLES[request.role];
   if (role.automatic) return { allowed: false, reason: 'automatic' };

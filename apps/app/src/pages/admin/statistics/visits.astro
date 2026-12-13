@@ -1,0 +1,185 @@
+---
+/**
+ * The visits of the public site and the presses of the donate action (docs/slices/P2-13.md, choice 4;
+ * ADM-06), behind `statistics.visits` for the organisation: the period the address names (`?days=`, 30 when
+ * none), by day, by country and, for the donate action, by the site a visitor came from. Counts only, no
+ * visitor. No script.
+ */
+import { SITE_PERIODS } from '@platform/db/reports/statistics';
+
+import Action from '../../../components/panel/Action.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Section from '../../../components/panel/Section.astro';
+import Stat from '../../../components/panel/Stat.astro';
+import Tabs from '../../../components/panel/Tabs.astro';
+import Bars from '../../../components/reports/Bars.astro';
+import Columns from '../../../components/reports/Columns.astro';
+import { loadVisits, type VisitsPage } from '../../../components/reports/load.ts';
+import { VISITS_PATH } from '../../../components/reports/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/reports/refusal.ts';
+import Status from '../../../components/reports/Status.astro';
+import {
+  countryText,
+  dateText,
+  dayText,
+  numberText,
+  referrerText,
+} from '../../../components/reports/words.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/reports/reports.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'statistics-visits' };
+
+let page: VisitsPage | undefined;
+let refusal: Refusal | undefined;
+try {
+  page = await loadVisits(Astro.locals.services().pool, actor, Astro.url, new Date());
+} catch (error) {
+  refusal = refusalOf(error, where);
+  Astro.response.status = refusal.status;
+}
+
+const count = (value: number): string => numberText(locale, value);
+const tabs = SITE_PERIODS.map((days) => ({
+  href: withQuery(VISITS_PATH, Astro.url, days === 30 ? {} : { days: String(days) }),
+  label: t('statistics.period', { days: count(days) }),
+  current: days === page?.period,
+}));
+const figures = page?.figures;
+---
+
+<Panel
+  title={
+    page === undefined && refusal?.kind !== 'refused'
+      ? t('error.server.title')
+      : t('panel.page.visits')
+  }
+  locale={locale}
+>
+  <Status url={Astro.url} locale={locale} refusal={refusal} />
+  {page === undefined || figures === undefined ? (
+    refusal?.kind === 'refused' ? (
+      <Empty title={t('report.refused.invalid')} icon="filter">
+        <Action href={withQuery(VISITS_PATH, Astro.url)}>{t('statistics.filter.clear')}</Action>
+      </Empty>
+    ) : (
+      <Empty title={t('error.server.text')} icon="alert" />
+    )
+  ) : (
+    <>
+      <p class="pk-section-text">
+        {t('statistics.visits.intro', {
+          first: dateText(locale, figures.first),
+          last: dateText(locale, figures.last),
+        })}
+      </p>
+      <Tabs label={t('statistics.periodLabel')} tabs={tabs} />
+
+      <div class="pk-stats">
+        <Stat
+          label={t('statistics.visits.visitors')}
+          value={count(figures.visits.visitors)}
+          parts={[{ label: t('statistics.visits.views'), value: count(figures.visits.views) }]}
+          icon="globe"
+        />
+        <Stat
+          label={t('statistics.donate.total')}
+          value={count(figures.donate.total)}
+          icon="heart"
+        />
+      </div>
+
+      <Section title={t('statistics.visits.title')} id="visits">
+        {figures.visits.visitors === 0 && figures.visits.views === 0 ? (
+          <Empty
+            title={t('statistics.visits.empty')}
+            text={t('statistics.visits.emptyText')}
+            icon="globe"
+          />
+        ) : (
+          <div class="rp-grid">
+            <div class="rp-chart">
+              <Columns
+                caption={t('statistics.visits.byDay')}
+                points={figures.visits.days.map((day) => ({
+                  label: dayText(locale, day.day),
+                  value: day.visitors,
+                }))}
+                mostText={count}
+              />
+            </div>
+            <div class="rp-chart">
+              <h3 class="rp-chart-title">{t('statistics.byCountry')}</h3>
+              <Bars
+                caption={t('statistics.byCountry')}
+                labelHead={t('statistics.col.country')}
+                valueHead={t('statistics.visits.visitors')}
+                rows={figures.visits.countries.slice(0, 12).map((bucket) => ({
+                  label: countryText(t, bucket.key, locale),
+                  value: bucket.count,
+                  text: count(bucket.count),
+                }))}
+              />
+            </div>
+          </div>
+        )}
+      </Section>
+
+      <Section title={t('statistics.donate.title')} id="donate">
+        {figures.donate.total === 0 ? (
+          <Empty
+            title={t('statistics.donate.empty')}
+            text={t('statistics.donate.emptyText')}
+            icon="heart"
+          />
+        ) : (
+          <>
+            <div class="rp-chart">
+              <Columns
+                caption={t('statistics.donate.byDay')}
+                points={figures.donate.days.map((day) => ({
+                  label: dayText(locale, day.key),
+                  value: day.count,
+                }))}
+                mostText={count}
+              />
+            </div>
+            <div class="rp-grid">
+              <div class="rp-chart">
+                <h3 class="rp-chart-title">{t('statistics.byCountry')}</h3>
+                <Bars
+                  caption={t('statistics.donate.byCountry')}
+                  labelHead={t('statistics.col.country')}
+                  valueHead={t('statistics.col.count')}
+                  rows={figures.donate.countries.slice(0, 12).map((bucket) => ({
+                    label: countryText(t, bucket.key, locale),
+                    value: bucket.count,
+                    text: count(bucket.count),
+                  }))}
+                />
+              </div>
+              <div class="rp-chart">
+                <h3 class="rp-chart-title">{t('statistics.donate.byReferrer')}</h3>
+                <Bars
+                  caption={t('statistics.donate.byReferrer')}
+                  labelHead={t('statistics.col.referrer')}
+                  valueHead={t('statistics.col.count')}
+                  rows={figures.donate.referrers.slice(0, 12).map((bucket) => ({
+                    label: referrerText(t, bucket.key),
+                    value: bucket.count,
+                    text: count(bucket.count),
+                  }))}
+                />
+              </div>
+            </div>
+          </>
+        )}
+      </Section>
+    </>
+  )}
+</Panel>

@@ -674,8 +674,13 @@ describe('the rights of app_rw', () => {
 });
 
 // The worker reads page and page_revision since docs/slices/P1-12.md, ruling 15
-// (0024_application_review.sql): a season's readiness asks whether the privacy notice is published.
-const WORKER_READS: readonly string[] = ['page', 'page_revision'];
+// (0024_application_review.sql): a season's readiness asks whether the privacy notice is published. Since
+// docs/slices/P2-10.md (0041_page_schedule_season_clone.sql) it reads page_revision_media too and marks a
+// scheduled draft published, by column: the job of scheduled publications.
+const WORKER_READS: readonly string[] = ['page', 'page_revision', 'page_revision_media'];
+const WORKER_UPDATES: Readonly<Record<string, readonly string[]>> = {
+  page_revision: ['published_at', 'published_by', 'status', 'updated_at', 'version'],
+};
 
 describe('the rights of the other roles', () => {
   test.each<[Role, string]>(
@@ -690,27 +695,33 @@ describe('the rights of the other roles', () => {
   });
 
   test.each(WORKER_READS)(
-    'worker may select %s and nothing more (P1-12, ruling 15)',
+    'worker may select %s and nothing more of the whole table (P1-12, ruling 15; P2-10)',
     async (table) => {
       await run(url('worker'), sql(`select * from ${table}`));
       expect(await tableRights('worker_rw', table)).toEqual(['SELECT']);
     },
   );
 
-  test.each<Role>(['worker', 'web'])('%s has no write right on the three tables', async (role) => {
-    const name = role === 'worker' ? 'worker_rw' : 'web_ro';
-    for (const table of TABLE_NAMES) {
-      expect(await tableRights(name, table)).toEqual(
-        role === 'worker' && WORKER_READS.includes(table) ? ['SELECT'] : [],
-      );
-      const rights = await columnRights(name, table);
-      expect([columnsWith(rights, 'insert'), columnsWith(rights, 'update')]).toEqual([[], []]);
-      // A right to select the whole table reads as a right on each of its columns.
-      if (!(role === 'worker' && WORKER_READS.includes(table))) {
-        expect(columnsWith(rights, 'select')).toEqual([]);
+  test.each<Role>(['worker', 'web'])(
+    '%s has no write right on the three tables but the marking of a scheduled draft',
+    async (role) => {
+      const name = role === 'worker' ? 'worker_rw' : 'web_ro';
+      for (const table of TABLE_NAMES) {
+        expect(await tableRights(name, table)).toEqual(
+          role === 'worker' && WORKER_READS.includes(table) ? ['SELECT'] : [],
+        );
+        const rights = await columnRights(name, table);
+        expect([columnsWith(rights, 'insert'), columnsWith(rights, 'update')]).toEqual([
+          [],
+          role === 'worker' ? [...(WORKER_UPDATES[table] ?? [])] : [],
+        ]);
+        // A right to select the whole table reads as a right on each of its columns.
+        if (!(role === 'worker' && WORKER_READS.includes(table))) {
+          expect(columnsWith(rights, 'select')).toEqual([]);
+        }
       }
-    }
-  });
+    },
+  );
 
   test('web_ro may select the view page_public', async () => {
     await run(url('web'), sql('select key, blocks, published_at from page_public'));

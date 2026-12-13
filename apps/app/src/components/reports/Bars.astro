@@ -1,0 +1,44 @@
+---
+/**
+ * A horizontal bar chart drawn by the server (docs/slices/P2-13.md): a table of names and numbers, each row
+ * with a bar of inline SVG whose length is its share of the largest. The numbers are the table's, so a screen
+ * reader reads the figures and not the drawing; the bars are hidden from it. No script, no style attribute.
+ */
+interface Props {
+  caption: string;
+  rows: readonly { label: string; value: number; text: string }[];
+  /** The column heads, read by a screen reader. */
+  labelHead: string;
+  valueHead: string;
+}
+
+const { caption, rows, labelHead, valueHead } = Astro.props;
+const most = Math.max(1, ...rows.map((row) => row.value));
+const width = (value: number): string => `${String(Math.round((value / most) * 1000) / 10)}%`;
+---
+
+<table class="rp-bars">
+  <caption class="app-sr">{caption}</caption>
+  <thead class="app-sr">
+    <tr>
+      <th scope="col">{labelHead}</th>
+      <td></td>
+      <th scope="col">{valueHead}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {rows.map((row) => (
+      <tr>
+        <th scope="row" class="rp-bars-label">
+          {row.label}
+        </th>
+        <td class="rp-bars-track">
+          <svg class="rp-bar" aria-hidden="true" focusable="false">
+            <rect class="rp-bar-fill" x="0" y="0" height="100%" width={width(row.value)} />
+          </svg>
+        </td>
+        <td class="rp-bars-value">{row.text}</td>
+      </tr>
+    ))}
+  </tbody>
+</table>

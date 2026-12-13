@@ -11,11 +11,13 @@
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@platform/content": "*",
     "@platform/core": "*",
     "@platform/db": "*",
     "@platform/email": "*",
     "@platform/media": "*",
     "@platform/season": "*",
+    "@platform/showcase": "*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

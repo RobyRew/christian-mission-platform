@@ -46,6 +46,7 @@ import {
   location,
   locationProposal,
   notificationPref,
+  notificationSeasonPref,
   page,
   participation,
   pageRevision,
@@ -73,6 +74,15 @@ import {
   campaign,
   campaignRecipient,
   newsletterSubscription,
+  notification,
+  pushSubscription,
+  pageSchedule,
+  seasonClone,
+  reportPref,
+  statCounter,
+  systemProbe,
+  visitDay,
+  testimonial,
 } from '../schema.ts';
 import { SEED_DATA, type SeedData } from './data.ts';
 
@@ -128,7 +138,17 @@ export type SeedTable =
   | 'newsletter_subscription'
   | 'campaign'
   | 'campaign_recipient'
-  | 'announcement';
+  | 'announcement'
+  | 'notification'
+  | 'push_subscription'
+  | 'notification_season_pref'
+  | 'page_schedule'
+  | 'season_clone'
+  | 'stat_counter'
+  | 'visit_day'
+  | 'system_probe'
+  | 'report_pref'
+  | 'testimonial';
 
 /**
  * The tables the seed looks at before it writes: the ones it writes, the two tables of an application it
@@ -212,9 +232,11 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
       ...data.applicantRoles,
       ...data.teams.seasonRoles,
       ...data.teams.teamRoles,
+      ...data.delegations.assignments,
     ].map((row) => row.id),
     page: data.pages.map((row) => row.id),
-    page_revision: data.pageRevisions.map((row) => row.id),
+    // docs/slices/P2-10.md: the scheduled draft is a revision of the seed's too.
+    page_revision: [...data.pageRevisions, ...data.schedule.drafts].map((row) => row.id),
     // Rows of a person: named by the person they belong to.
     person_contact: [...data.contacts, ...data.teams.contacts].map((row) => row.personId),
     notification_pref: [...new Set(data.notificationPrefs.map((row) => row.personId))],
@@ -269,6 +291,24 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     campaign: data.campaigns.campaigns.map((row) => row.id),
     campaign_recipient: [...new Set(data.campaigns.recipients.map((row) => row.campaignId))],
     announcement: data.campaigns.announcements.map((row) => row.id),
+    // docs/slices/P2-09.md: the testimonials by their ids.
+    testimonial: data.testimonials.map((row) => row.id),
+    // docs/slices/P2-12.md: notifications and push devices, rows of a person, named by the person.
+    notification: [...new Set(data.notifications.notifications.map((row) => row.personId))],
+    push_subscription: [...new Set(data.notifications.devices.map((row) => row.personId))],
+    // docs/slices/P2-11.md: a choice of one season's digest, a row of a person, named by the person.
+    notification_season_pref: [...new Set(data.delegations.seasonPrefs.map((row) => row.personId))],
+    // docs/slices/P2-10.md: a schedule named by its page, a clone by the season it made.
+    page_schedule: data.schedule.schedules.map((row) => row.pageId),
+    season_clone: data.schedule.clones.map((row) => row.seasonId),
+    // docs/slices/P2-13.md: counts named by their key (day, kind or country and host), probes by their ids,
+    // a choice of a report by its person.
+    stat_counter: data.reports.donate.map(
+      (row) => `${row.day}:${row.kind}:${row.country}:${row.referrer}`,
+    ),
+    visit_day: data.reports.visits.map((row) => `${row.day}:${row.country}`),
+    system_probe: data.reports.probes.map((row) => row.id),
+    report_pref: [...new Set(data.reports.prefs.map((row) => row.personId))],
   };
 }
 
@@ -345,6 +385,8 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['newsletter_subscription', newsletterSubscription],
       ['campaign', campaign],
       ['announcement', announcement],
+      // A testimonial someone sent or added later says the testimonials have been used (P2-09).
+      ['testimonial', testimonial],
     ] as const;
     // The rows of a person are the seed's when the person is: a choice a person of the seed made later is
     // the demo's own, as their records are.
@@ -357,6 +399,12 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['participation', participation],
       ['checklist_state', checklistState],
       ['rules_ack', rulesAck],
+      // A notification or a device of a person of the seed is the demo's own, however it came.
+      ['notification', notification],
+      ['push_subscription', pushSubscription],
+      ['notification_season_pref', notificationSeasonPref],
+      // A choice of a report email a person of the seed made later is the demo's own (docs/slices/P2-13.md).
+      ['report_pref', reportPref],
     ] as const;
     // The rows of a region or of a season are the seed's when the region or the season is.
     const owned = [
@@ -375,6 +423,9 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['team_publication', teamPublication, teamPublication.seasonId, ids.season],
       // The recipients of a campaign of the seed, those a later schedule of its draft fixed included.
       ['campaign_recipient', campaignRecipient, campaignRecipient.campaignId, ids.campaign],
+      // A schedule of a page of the seed, or the record of a clone that made a season of the seed.
+      ['page_schedule', pageSchedule, pageSchedule.pageId, ids.page],
+      ['season_clone', seasonClone, seasonClone.seasonId, ids.season],
     ] as const;
     // The rows of an application are the seed's when the application is a person's of the seed: its
     // history, its dependents, its files and its guardian's requests.
@@ -470,6 +521,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
     // In the order the foreign keys need: a person names a region, an assignment a person and a season, a
     // revision a page and the person who wrote it, an application a version of its season's questions.
     const inserted: Record<SeedTable, number> = {
+      testimonial: 0,
       person: 0,
       season: 0,
       role_assignment: 0,
@@ -516,6 +568,15 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       campaign: 0,
       campaign_recipient: 0,
       announcement: 0,
+      notification: 0,
+      push_subscription: 0,
+      notification_season_pref: 0,
+      page_schedule: 0,
+      season_clone: 0,
+      stat_counter: 0,
+      visit_day: 0,
+      system_probe: 0,
+      report_pref: 0,
     };
     // Regions first: the person whose application was sent holds the region of their country.
     if (data.regions.length > 0) {
@@ -975,6 +1036,118 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: announcement.id })
         .returning({ id: announcement.id });
       inserted.announcement = written.length;
+    }
+
+    // A person's notifications and push devices (docs/slices/P2-12.md), after the people, the season, the
+    // teams and the announcements they name.
+    if (data.notifications.notifications.length > 0) {
+      const written = await db
+        .insert(notification)
+        .values([...data.notifications.notifications])
+        .onConflictDoNothing({ target: notification.id })
+        .returning({ id: notification.id });
+      inserted.notification = written.length;
+    }
+    if (data.notifications.devices.length > 0) {
+      const written = await db
+        .insert(pushSubscription)
+        .values([...data.notifications.devices])
+        .onConflictDoNothing({ target: pushSubscription.id })
+        .returning({ id: pushSubscription.id });
+      inserted.push_subscription = written.length;
+    }
+
+    // A delegation and one season's digest switched off (docs/slices/P2-11.md), after the assignment the
+    // delegation comes from and the people and seasons they name.
+    if (data.delegations.assignments.length > 0) {
+      const written = await db
+        .insert(roleAssignment)
+        .values([...data.delegations.assignments])
+        .onConflictDoNothing({ target: roleAssignment.id })
+        .returning({ id: roleAssignment.id });
+      inserted.role_assignment += written.length;
+    }
+    if (data.delegations.seasonPrefs.length > 0) {
+      const written = await db
+        .insert(notificationSeasonPref)
+        .values([...data.delegations.seasonPrefs])
+        .onConflictDoNothing()
+        .returning({ id: notificationSeasonPref.personId });
+      inserted.notification_season_pref = written.length;
+    }
+
+    // The scheduled draft of a page, then its schedule, and the record of a clone (docs/slices/P2-10.md),
+    // after the pages, the seasons and the people they name.
+    if (data.schedule.drafts.length > 0) {
+      const written = await db
+        .insert(pageRevision)
+        .values([...data.schedule.drafts])
+        .onConflictDoNothing({ target: pageRevision.id })
+        .returning({ id: pageRevision.id });
+      inserted.page_revision += written.length;
+    }
+    if (data.schedule.schedules.length > 0) {
+      const written = await db
+        .insert(pageSchedule)
+        .values([...data.schedule.schedules])
+        .onConflictDoNothing({ target: pageSchedule.pageId })
+        .returning({ id: pageSchedule.pageId });
+      inserted.page_schedule = written.length;
+    }
+    if (data.schedule.clones.length > 0) {
+      const written = await db
+        .insert(seasonClone)
+        .values([...data.schedule.clones])
+        .onConflictDoNothing({ target: seasonClone.seasonId })
+        .returning({ id: seasonClone.seasonId });
+      inserted.season_clone = written.length;
+    }
+
+    // The figures of the statistics and the system panels and the choices of the report emails
+    // (docs/slices/P2-13.md), after the people the choices name. A count or a probe already there is kept.
+    const reports = data.reports;
+    if (reports.donate.length > 0) {
+      const written = await db
+        .insert(statCounter)
+        .values([...reports.donate])
+        .onConflictDoNothing()
+        .returning({ day: statCounter.day });
+      inserted.stat_counter = written.length;
+    }
+    if (reports.visits.length > 0) {
+      const written = await db
+        .insert(visitDay)
+        .values([...reports.visits])
+        .onConflictDoNothing()
+        .returning({ day: visitDay.day });
+      inserted.visit_day = written.length;
+    }
+    if (reports.probes.length > 0) {
+      const written = await db
+        .insert(systemProbe)
+        .values([...reports.probes])
+        .onConflictDoNothing({ target: systemProbe.id })
+        .returning({ id: systemProbe.id });
+      inserted.system_probe = written.length;
+    }
+    if (reports.prefs.length > 0) {
+      const written = await db
+        .insert(reportPref)
+        .values([...reports.prefs])
+        .onConflictDoNothing()
+        .returning({ id: reportPref.personId });
+      inserted.report_pref = written.length;
+    }
+
+    // The testimonials (docs/slices/P2-09.md), after the seasons and the people they name: the guard of
+    // 0040_showcase.sql lets a superuser with no context write who recorded the consent and who published.
+    if (data.testimonials.length > 0) {
+      const written = await db
+        .insert(testimonial)
+        .values([...data.testimonials])
+        .onConflictDoNothing({ target: testimonial.id })
+        .returning({ id: testimonial.id });
+      inserted.testimonial = written.length;
     }
 
     await client.query('commit');

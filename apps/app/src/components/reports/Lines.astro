@@ -1,0 +1,84 @@
+---
+/**
+ * The season comparison drawn by the server (docs/slices/P2-13.md, choice 3): one line of inline SVG for each
+ * season, the applications sent up to each week since its registration opened. Seasons are told apart by the
+ * colour of a token and by the dash of the line, so the chart does not lean on colour alone; the legend under
+ * it names each line with its last figure. No script, no style attribute.
+ */
+interface Props {
+  caption: string;
+  series: readonly { label: string; values: readonly number[]; total: string }[];
+  /** The words under the axis: week 0 and the last week. */
+  startText: string;
+  endText: string;
+  mostText: string;
+  /** The largest figure of any line. */
+  most: number;
+}
+
+const { caption, series, startText, endText, mostText, most } = Astro.props;
+const width = 520;
+const height = 200;
+const weeks = Math.max(2, ...series.map((line) => line.values.length));
+const top = Math.max(1, most);
+const pointsOf = (values: readonly number[]): string =>
+  values
+    .map((value, week) => {
+      const x = Math.round((week / (weeks - 1)) * width * 10) / 10;
+      const y = Math.round((height - (value / top) * (height - 8)) * 10) / 10;
+      return `${String(x)},${String(y)}`;
+    })
+    .join(' ');
+---
+
+<figure class="rp-lines">
+  <figcaption class="rp-columns-caption">{caption}</figcaption>
+  <div class="rp-columns-plot">
+    <span class="rp-columns-most">{mostText}</span>
+    <svg
+      class="rp-lines-svg"
+      viewBox={`0 0 ${String(width)} ${String(height)}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <line
+        class="rp-axis"
+        x1="0"
+        y1={String(height)}
+        x2={String(width)}
+        y2={String(height)}
+        vector-effect="non-scaling-stroke"
+      />
+      {series.map((line, index) => (
+        <polyline
+          class={`rp-line rp-line--${String((index % 6) + 1)}`}
+          points={pointsOf(line.values)}
+          fill="none"
+          vector-effect="non-scaling-stroke"
+        />
+      ))}
+    </svg>
+  </div>
+  <p class="rp-columns-ends">
+    <span>{startText}</span>
+    <span>{endText}</span>
+  </p>
+  <ul class="rp-legend">
+    {series.map((line, index) => (
+      <li>
+        <svg class="rp-legend-key" viewBox="0 0 24 8" aria-hidden="true" focusable="false">
+          <line
+            class={`rp-line rp-line--${String((index % 6) + 1)}`}
+            x1="0"
+            y1="4"
+            x2="24"
+            y2="4"
+          />
+        </svg>
+        <span>{line.label}</span>
+        <span class="rp-legend-total">{line.total}</span>
+      </li>
+    ))}
+  </ul>
+</figure>

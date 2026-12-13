@@ -18,10 +18,17 @@ function roleKey(role: RoleKey): MessageKey {
 /**
  * A role's name in the language of `t`: `roles.role.<key>`, the one set of role names (ruling 26), used by
  * the roles screen, the second-factor page and the emails `role.waiting` and `role.active`. A key outside
- * the catalogue is drawn as it is stored.
+ * the catalogue is a role a System Admin added (docs/slices/P2-11.md, choice 7): its name in `names`, the
+ * one text it has, or its key as it is stored.
  */
-export function roleName(t: Translate, role: string): string {
-  return isRoleKey(role) ? t(roleKey(role)) : role;
+export function roleName(t: Translate, role: string, names?: ReadonlyMap<string, string>): string {
+  return isRoleKey(role) ? t(roleKey(role)) : (names?.get(role) ?? role);
+}
+
+/** A permission's name in the language of `t` (`roles.permission.<key>`), or its key outside the catalogue. */
+export function permissionName(t: Translate, permission: string): string {
+  const key = `roles.permission.${permission}`;
+  return isMessageKey(key) ? t(key) : permission;
 }
 
 /** A name in three languages, as seasons and regions hold theirs. */

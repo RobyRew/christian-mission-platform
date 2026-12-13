@@ -11,6 +11,7 @@ import {
   type PageSummary,
   type Revision,
 } from '@platform/content/store';
+import { type PageSchedule, readSchedule } from '@platform/content/schedule';
 import { ASSET_COLUMNS, assetOf, type MediaAsset } from '@platform/media/assets';
 import type pg from 'pg';
 
@@ -49,6 +50,8 @@ export interface EditorPage {
   current: { number: number; publishedAt: Date } | null;
   /** The pictures the draft uses, by their id in lower case; an id that names no asset is not here. */
   assets: ReadonlyMap<string, MediaAsset>;
+  /** The page's scheduled publication, or `null` (docs/slices/P2-10.md). */
+  schedule: PageSchedule | null;
 }
 
 /** The assets of these ids, by their id in lower case. */
@@ -69,17 +72,21 @@ async function assetsById(
   );
 }
 
-/** The draft of `key`, its current revision's number and time, and the pictures the draft uses. */
+/**
+ * The draft of `key`, its current revision's number and time, the pictures the draft uses, and its schedule.
+ */
 export async function loadEditor(client: pg.PoolClient, key: PageKey): Promise<EditorPage> {
   const draft = await getDraft(client, key);
   const current = await currentRevision(client, key);
   const assets = await assetsById(client, draft === null ? [] : assetsOf(draft.blocks));
   const publishedAt = current?.publishedAt ?? null;
+  const schedule = await readSchedule(client, key);
   return {
     key,
     draft,
     current:
       current === null || publishedAt === null ? null : { number: current.number, publishedAt },
     assets,
+    schedule,
   };
 }

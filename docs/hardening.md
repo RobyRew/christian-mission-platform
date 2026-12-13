@@ -18,25 +18,30 @@ types, and every unit, integration and browser test that exists.
 
 ## By part
 
-| Part                                                                         | Owed                                                                                                                                                                                                                                      |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1-11 part 2 — the builder of a season's questions                           | Its browser spec (the tests "in the browser" of docs/slices/P1-11.md, part 2) and the design pass of its pages.                                                                                                                           |
-| P1-S2 — key dates page                                                       | `tests/e2e/specs/calendar.spec.ts`: acceptance tests 12 to 17 of docs/slices/P1-S2.md.                                                                                                                                                    |
-| P1-10 part 2 — the donate counter                                            | The browser tests of the counter; a test of the pages that hand `from` on to their blocks.                                                                                                                                                |
-| P1-07 part 3 — the support letter                                            | Its browser test (acceptance test 25).                                                                                                                                                                                                    |
-| P1-12 part 3 — applying                                                      | The second reading of the texts changed after its review; its two lists of mutation checks; browser tests 33 to 38.                                                                                                                       |
-| P1-13 part 1 — staff applications, the data and its functions                | The blind tests of access (tests 6 to 27 of part 1, begun), the two reviews (access; the work), the mutation checks; the seed's five more invented applications; the second reading of `email.notice.c3_reason.*` and the export's words. |
-| P1-13 part 2 — staff applications, the screens                               | Everything: tests of the rules its builder names, review, readings, browser specs (acceptance tests of part 2).                                                                                                                           |
-| P1-18 — the control panel and the language control                           | Browser specs at 390, 820 and 1440 px; a review of the side bar against the permissions of every role; readings.                                                                                                                          |
-| P1-14 part 2c — notices and the template editor                              | Tests of the rules below, its browser spec (acceptance test 38), review, readings.                                                                                                                                                        |
-| P2-01 — people directory, churches, import of earlier years                  | Tests of the rules below, a review of who the directory opens to, the import tried on an invented workbook of every shape the real one has, browser specs, readings.                                                                      |
-| P2-02 — the portal's shell, the dashboard, a person's data requests, install | Tests of the rules below, browser specs at three widths and offline, readings.                                                                                                                                                            |
-| P2-03 — locations, teams, functions, the assignment board, publishing        | Tests of the rules below, a review of the team-scoped roles, browser specs, readings.                                                                                                                                                     |
-| P2-04 — travel, contributions, the T-shirt order                             | Tests of the rules below, a review of who reads travel and contributions (Treasurer and Regional Coordinator were not driven), browser specs, readings.                                                                                   |
-| P2-05 — resources by level, songs, set lists, offline reading                | Tests of the rules below, a review of the level rule in its two SQL functions and of what the offline cache keeps, browser specs online and offline, readings.                                                                            |
-| P2-06 — checklists and the acknowledgement of the rules                      | Tests of the rules below, browser specs, readings.                                                                                                                                                                                        |
-| P2-07 — events, the calendar views, the calendar files and feeds             | Tests of the rules below, a review of the one visibility rule and of the feed token, a limit on `/feeds/[token].ics`, browser specs, readings.                                                                                            |
-| P2-08 — campaigns, starter templates, announcements, the newsletter notice   | Tests of the rules below, a review of the audiences and of the unsubscribe link, a limit on `/unsubscribe`, the browser run of `season-editor.spec.ts` as changed, browser specs, readings.                                               |
+| Part                                                                                        | Owed                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1-11 part 2 — the builder of a season's questions                                          | Its browser spec (the tests "in the browser" of docs/slices/P1-11.md, part 2) and the design pass of its pages.                                                                                                                                                                                                                        |
+| P1-S2 — key dates page                                                                      | `tests/e2e/specs/calendar.spec.ts`: acceptance tests 12 to 17 of docs/slices/P1-S2.md.                                                                                                                                                                                                                                                 |
+| P1-10 part 2 — the donate counter                                                           | The browser tests of the counter; a test of the pages that hand `from` on to their blocks.                                                                                                                                                                                                                                             |
+| P1-07 part 3 — the support letter                                                           | Its browser test (acceptance test 25).                                                                                                                                                                                                                                                                                                 |
+| P1-12 part 3 — applying                                                                     | The second reading of the texts changed after its review; its two lists of mutation checks; browser tests 33 to 38.                                                                                                                                                                                                                    |
+| P1-13 part 1 — staff applications, the data and its functions                               | The blind tests of access (tests 6 to 27 of part 1, begun), the two reviews (access; the work), the mutation checks; the seed's five more invented applications; the second reading of `email.notice.c3_reason.*` and the export's words.                                                                                              |
+| P1-13 part 2 — staff applications, the screens                                              | Everything: tests of the rules its builder names, review, readings, browser specs (acceptance tests of part 2).                                                                                                                                                                                                                        |
+| P1-18 — the control panel and the language control                                          | Browser specs at 390, 820 and 1440 px; a review of the side bar against the permissions of every role; readings.                                                                                                                                                                                                                       |
+| P1-14 part 2c — notices and the template editor                                             | Tests of the rules below, its browser spec (acceptance test 38), review, readings.                                                                                                                                                                                                                                                     |
+| P2-01 — people directory, churches, import of earlier years                                 | Tests of the rules below, a review of who the directory opens to, the import tried on an invented workbook of every shape the real one has, browser specs, readings.                                                                                                                                                                   |
+| P2-02 — the portal's shell, the dashboard, a person's data requests, install                | Tests of the rules below, browser specs at three widths and offline, readings.                                                                                                                                                                                                                                                         |
+| P2-03 — locations, teams, functions, the assignment board, publishing                       | Tests of the rules below, a review of the team-scoped roles, browser specs, readings.                                                                                                                                                                                                                                                  |
+| P2-04 — travel, contributions, the T-shirt order                                            | Tests of the rules below, a review of who reads travel and contributions (Treasurer and Regional Coordinator were not driven), browser specs, readings.                                                                                                                                                                                |
+| P2-05 — resources by level, songs, set lists, offline reading                               | Tests of the rules below, a review of the level rule in its two SQL functions and of what the offline cache keeps, browser specs online and offline, readings.                                                                                                                                                                         |
+| P2-06 — checklists and the acknowledgement of the rules                                     | Tests of the rules below, browser specs, readings.                                                                                                                                                                                                                                                                                     |
+| P2-07 — events, the calendar views, the calendar files and feeds                            | Tests of the rules below, a review of the one visibility rule and of the feed token, a limit on `/feeds/[token].ics`, browser specs, readings.                                                                                                                                                                                         |
+| P2-08 — campaigns, starter templates, announcements, the newsletter notice                  | Tests of the rules below, a review of the audiences and of the unsubscribe link, a limit on `/unsubscribe`, the browser run of `season-editor.spec.ts` as changed, browser specs, readings.                                                                                                                                            |
+| P2-09 — testimonials, the gallery, their public pages, the social sync's frame              | Tests of the rules below, a review of the consent rules and of what the moderation screen shows of a person, browser specs of the public pages and the portal form, readings. The reader of the social accounts is a stand-in until the owner's token exists (I-07).                                                                   |
+| P2-10 — scheduled publication of a page, season clone                                       | Tests of the rules below, a review of the worker's rights on the page tables, browser specs, readings. The two teaser blocks (resources, events) are not built.                                                                                                                                                                        |
+| P2-11 — delegation, the role editor, a season's digest switch                               | **A review of access before anything else**: this part changes how a permission is decided (role_permission rows are edited, a delegation narrows an actor to one permission, SQL functions were re-created with the permission filter). Then tests of the rules below, the three specs that walk the routes, browser specs, readings. |
+| P2-12 — in-app notifications and web push                                                   | Tests of the rules below, a review of the push endpoint allow-list and of what a payload holds, web push tried on an installed iPhone app on staging and against real push services, browser specs, readings.                                                                                                                          |
+| P2-13 — statistics, the audit explorer, the system panels, the health and statistics emails | Tests of the rules below, a review of the fifteen counting functions (each returns counts only and checks the context first) and of the owner's read of the outbox, browser specs, readings. No job copies visit totals from the analytics service yet, and nothing records a backup.                                                  |
 
 ## The rules their builders named
 
@@ -361,3 +366,155 @@ Not built in this part, as its builder listed it:
 - The new unsubscribe route has no rate limit (its key is a 256-bit token); P1-S3 planned limits for its link pages
 - tests/e2e/specs/season-editor.spec.ts was updated for the second status line but the browser suite was not run
 - 03-data-and-permissions.md §2 not updated with mail_unsubscribe and the campaign kind 'newsletter'
+
+### P2-09 — testimonials and the gallery
+
+- Editing the name, the portrait or the words in the original language clears the consent; doing it while published is refused (testimonial_shown) — packages/db/migrations/0040_showcase.sql (testimonial_guard)
+- A guardian's consent is refused (42501 testimonial_guardian_consent) unless the person holds applications.record_consent for the organisation — 0040_showcase.sql (testimonial_guardian_recorder)
+- An author may only send a pending row, change a pending one, and withdraw a pending or published one; a withdrawn testimonial never returns — 0040_showcase.sql (testimonial_guard, testimonial_own_* policies)
+- Publishing a testimonial or a picture of a draft season is refused (testimonial_visible / gallery_item_visible) — 0040_showcase.sql
+- A published testimonial or gallery item cannot be deleted — 0040_showcase.sql
+- One testimonial per author and season; the duplicate maps to the refusal `exists` — 0040_showcase.sql + packages/showcase/src/errors.ts
+- A context for testimonials.moderate held for one season reads only that season's testimonials; staff-added rows have no author — 0040_showcase.sql (testimonial_in_reach, testimonial_moderate_add)
+- An author inserts only for a season within portal_reach('testimonials.submit') — 0040_showcase.sql (testimonial_own_send)
+- testimonial_public and gallery_item_public show published rows only, never consent, author or version, and a picture only while it is public and ready — 0040_showcase.sql
+- asset_in_public_use is true for the portrait of a published testimonial and the picture of a published gallery item, whatever context asks — 0040_showcase.sql (showcase_asset_published)
+- worker_rw (social-sync) may add only unpublished non-upload gallery items; content.manage for the organisation is needed for everything else — 0040_showcase.sql (gallery_item_* policies)
+- Publishing refuses with no_consent, invalid['quote'] (no English), not_visible or not_ready; the picture is made public before the mark and withdrawn again when the mark fails — packages/showcase/src/pictures.ts (publishTestimonial, publishGalleryItem)
+- Staff take a testimonial back to pending, an author withdraws it for good, and the portrait is withdrawn unless still in public use — packages/showcase/src/pictures.ts (takeDown)
+- Setting a portrait is refused while published; the replaced asset is deleted; an author's photo re-records their online consent — packages/showcase/src/pictures.ts (setPhoto)
+- Input limits: name 40, words 220, place 40, alt 160, caption 200; line breaks become spaces; alt and caption need English when translated; a participant's form needs the consent box — packages/showcase/src/input.ts
+- Database errors map to refusals by constraint (23514, 23505, 23503, 42501, 22xxx) — packages/showcase/src/errors.ts (showcaseRefusalOf)
+- Sync: posts are keyed on provider + external id; a picture is stored once with an unpublished gallery item; a re-sync updates caption and counts; bad ids are skipped; captions are cut to 2,200 code points with control characters removed — packages/showcase/src/social.ts
+- Public paging: a page out of range or out of form reads as the first; filter counts per source; previous/next follow the newest-first order — packages/showcase/src/public.ts
+- Panel reads of testimonials and gallery items each write a data_access_event — packages/showcase/src/testimonials.ts, gallery.ts
+- Upload endpoint: the version is checked before storing; the stored asset is deleted when attaching it fails; a participant's portrait needs consent=yes — apps/app/src/components/showcase/pictures.ts, apps/app/src/pages/portal/testimonials/[season]/photo.ts
+- Guards: moderation anywhere('testimonials.moderate'), the gallery content.manage for the organisation, the portal list anywhere('testimonials.submit'), a season's page and portrait testimonials.submit for that season — apps/app/src/routes.ts
+
+Not built in this part, as its builder listed it:
+
+- The home page's voices and gallery blocks, and page keys/blocks for the intros of /testimonials and /gallery (P1-S1 decision 15); the intros come from the messages
+- The script that opens a gallery picture in a modal with swipe (05 §5); opening a picture goes to its own page, with previous/next links
+- A real reader for Instagram/Facebook (waits for I-07); the stand-in returns nothing
+- Synced posts are not published automatically: staff publish them as they publish uploads (choice 5)
+- Uploading several pictures at once
+- The moderation screen shows the first name typed on the testimonial, never the author's person record (an Editor reads no person)
+
+- When the reader of the social accounts exists: the worker's right to add a row of media_asset, for the social-sync job alone, and packages/media/test/schema.integration.test.ts brought to it — 0040_showcase.sql holds the note.
+
+### P2-10 — scheduled publication, season clone
+
+- A schedule needs a moment at least 60 s ahead and at most 366 days ahead, and the database clock is checked again at write: packages/content/src/schedule.ts (scheduleFault, writeSchedule)
+- A posted datetime-local is read as UTC, and a day the calendar lacks (31 April, 24:00) is refused: apps/app/src/components/page-editor/actions.ts (momentOf)
+- Scheduling refuses a draft that fails publish mode or has pictures that are not ready, as publishing does, and makes the draft's pictures public: packages/content/src/schedule.ts (prepareSchedule)
+- writeSchedule refuses a draft whose id or version changed since prepareSchedule (stale/no_draft) and replaces the page's earlier schedule: packages/content/src/schedule.ts
+- The job publishes only a draft still at the scheduled version, in publish mode, with every picture a ready public image; anything else is dropped and recorded as page.schedule.drop: packages/content/src/schedule.ts (publishOne)
+- The job claims a due schedule by deleting it, so two runs never publish the same one, and a failure rolls the claim back: packages/content/src/schedule.ts (publishDueSchedules)
+- Discarding the draft removes its schedule (on delete cascade): packages/db/migrations/0041_page_schedule_season_clone.sql
+- asset_in_public_use counts the pictures of a still-valid scheduled draft, so another page's publication does not withdraw them: 0041 (page_scheduled_asset)
+- page_schedule rows are written only under content.manage and only in the name of ctx_person(); worker_rw reads and deletes only under the page-schedule context: 0041 policies
+- season_clone is written only under seasons.manage for the organisation, only by ctx_person(), and only for a draft season: 0041 (season_clone_write)
+- Team shells can be inserted under seasons.manage only into a draft season recorded in season_clone, and never with an album: 0041 (team_clone_shell)
+- moveDay moves a date by whole years and turns 29 February of a non-leap year into the 28th; moveYears moves four-digit years in names and addresses: packages/season/src/clone.ts
+- The clone refuses years outside 0..10 (invalid/years) and an unknown source (not_found), and copies forms as version 1 drafts (published version preferred over the draft): packages/season/src/clone.ts
+- A clone copies no people, applications, team members, money, messages, events or checklists: packages/season/src/clone.ts (COPY)
+- The clone form refuses a blank English name, a malformed address and years that are not 0..10 before calling the store: apps/app/src/components/season-editor/clone.ts (cloneInputOf)
+- The clone route and its tab are guarded by seasons.manage for the organisation (a season-only Coordinator gets 403 and sees no tab): apps/app/src/routes.ts
+
+Not built in this part, as its builder listed it:
+
+- The two teaser blocks P1-04 left to this slice (resources_teaser, events_teaser) are not built. Each needs the public readers of resources and events passed into three block renderers (home, content pages, preview). The slice doc says they are owed.
+- Dragging blocks or inline editing with script is not built: the editor keeps its move buttons, with no script (P-97)
+- Hidden expense categories (SEA-06) are not copied: no table for them exists yet
+- Testimonials and gallery blocks are left to P2-09 / P1-S1
+- A taken season address on the clone is refused with the generic 'Check this field.', not a message of its own
+
+### P2-11 — delegation and the role editor
+
+- Only Coordinator, Treasurer and Regional Coordinator delegate, only from a standing assignment of their own that is not itself a delegation, and only with a second factor: maySource/checkDelegate, packages/core/src/access/delegation.ts (DB side: delegation_fits in 0042)
+- A delegation is in the source's scope and role; its permission must be one the role holds; its start is not in the past; its end is after the start and not after the source's end; no end means the source's end: checkDelegate, delegation.ts
+- Nobody delegates to themselves; a delegate who already holds the role or that permission there (as far as the delegator can see) is refused: checkDelegate + policy role_assignment_delegate, 0042
+- Only the delegator revokes a delegation as delegator (not-found/revoked/ended): checkRevokeDelegation, delegation.ts; policy role_assignment_delegator_revoke, 0042
+- Revoking a source revokes its delegations; shortening a source caps their ends and revokes those that start after the new end; each writes audit entries: trigger role_assignment_follow_source, 0042
+- The guard allows the follow-up change on a delegate's own row only when it shortens to the source's end or revokes with the source: role_assignment_guard, 0042
+- Ordinary grants must start now and carry no permission: policy role_assignment_grant, 0042
+- A one-permission delegation gives only that permission: actorFrom, packages/core/src/access/authorize.ts; SQL: contact_inbox_people, contact_addressed_to_actor, contact_message_readers, application_opens_sensitive, c3_access_reason_give, event_portal_reader (0042)
+- event_role_holder counts only whole-role assignments: 0042
+- The System Admin's permission set cannot change (invariant 3): checkPermissionsEdit 'fixed', definitions.ts; role_define_grant/role_define_take, 0042
+- Role editor writes only in a plain roles.define context: mayDefine, definitions.ts; role_define_* raise 42501, 0042
+- A permission added to a built-in role must be held by every granter role in GRANT_TABLE (beyond-granter): checkPermissionsEdit, definitions.ts
+- C3 permissions are added with the 'reason' condition, others plain with reach scope: grantOfAdded, definitions.ts
+- An added role's key comes from its name; empty name, over 100 characters, a control character, a taken key, or a scope set that is empty, repeated or outside org/season/region is refused: keyOfName/checkNewRole, definitions.ts; role_define_add, 0042
+- An added role is granted only by someone holding roles.assign plainly and every permission of the role in that scope, under no extra condition; a missing second factor is reported as second-factor: mayGrantAdded, packages/core/src/access/grants.ts
+- The stale-grants list shows standing or waiting assignments of an added role whose granter could not grant it now; built-in roles and delegations are never listed: staleGrants, definitions.ts; readStaleGrants, packages/db/src/role-definitions.ts
+- grantRole decides staff/active from the role table and ignores one-permission rows when checking already-held: packages/db/src/roles.ts
+- A granter cannot change a delegation's end (RoleError 'end'): changeAssignmentEnd, packages/db/src/roles.ts
+- The delegation page refuses a POST without a recent sign-in (NotRecent, 403): actOnDelegation, apps/app/src/components/delegations/delegations.ts
+- The 'what' field accepts only an offered source id, or source:permission with a permission of that source; a first day that has already begun starts now: readDelegate, delegations.ts
+- Per-season digest switches are offered only for non-archived seasons where the person plainly holds applications.read, and only while the digest kind is on; a POST for another season is UnknownAction (400): digestSeasons/choiceOf/switchNotice, apps/app/src/components/notifications/notices.ts
+- readersOf leaves out a person whose digest is switched off for that season: reachable, packages/email/src/notices/recipients.ts
+- notification_season_pref policies: own rows only for app_rw; worker_rw reads only under the digest context: 0042
+
+Not built in this part, as its builder listed it:
+
+- The delegate and delegator are not emailed when a delegation waits for a second factor or becomes active: role.waiting is queued under roles.assign, which a Treasurer does not hold.
+- A delegator's already-held check only sees the delegate's assignments through the delegator's own delegations; under their own context they cannot read anyone else's grants.
+- Conditions and reach cannot be edited in the role editor. Added permissions reach the role's scope with no condition, except C3 permissions, which get 'reason'.
+- Added roles have one name text in every language; they cannot be renamed or removed.
+
+### P2-12 — notifications and web push
+
+- A muted kind writes no notification: notification_add in packages/db/migrations/0043_notifications_push.sql
+- An announcement notifies everyone in the season except its author, and only when the writer's context is made for announcements.write: announcement_notify, 0043
+- An application status change notifies its person only for in_review/accepted/waitlisted/declined and never for their own change: application_status_notify, 0043
+- A team member is notified once, when notified_at goes from null to set: team_member_notify, 0043
+- app_rw cannot insert a notification and can change only read_at, never back to null: grants and policy notification_self_read, 0043
+- A person reads and opens only their own notifications; another's id gives not_found (404): openNotification in packages/email/src/notify/store.ts, apps/app/src/pages/notifications/[notification].ts
+- push_subscribe replaces a row with the same endpoint held by anyone, and refuses a context with a purpose or without a person: 0043
+- A device endpoint must be https on a Google/Mozilla/Apple/Microsoft push host with no port or credentials: pushServiceOf in packages/email/src/notify/webpush.ts (checked on save in devices.ts and on send)
+- encryptPayload matches the RFC 8291 §5 vector, and messages longer than one record are refused: packages/email/src/notify/webpush.ts
+- The VAPID token is ES256 over {aud: endpoint origin, exp ≤ 24 h, sub}: vapidToken in webpush.ts
+- 404/410 → gone and the device is removed; 2xx → sent and failures reset; other answers → failed, and the device is removed at 5 failures: sendPush in webpush.ts, recordPushes in delivery.ts
+- Claiming marks every due notification pushed, does not send ones older than 24 h, and a second claim returns nothing: claimPushes in delivery.ts
+- The payload names no content, only a sentence per kind and /notifications/<id>: pushMessage in delivery.ts
+- Push settings: all three keys or none; a partial set or a mismatched pair is a SettingsError naming the variables: readPushSettings in packages/email/src/notify/settings.ts
+- The service worker follows only addresses under /notifications/: the push handler in apps/app/src/portal/worker.ts
+- The settings accept mute only for WRITTEN_KINDS with muted=true|false; any other post is 400: settingsAction in apps/app/src/components/notifications/actions.ts
+- The bell draws no number and does not fail the page when the count cannot be read: bellCount in apps/app/src/components/notifications/load.ts
+
+Not built in this part, as its builder listed it:
+
+- No live count over server-sent events (02 §8): the count is read again on each page load (choice 11)
+- No panel page for staff: nothing in this slice is done to other people's notifications, and the bell links staff to the portal list
+- Web push on a real installed iPhone, and on real push services, was not tried: Playwright WebKit has no PushManager. 08-phases names a staging check before P2-12 is done
+- No screenshot of the 'push is off' state (no keys)
+
+### P2-13 — statistics, audit, system panels, report emails
+
+- The owner reads every row of email_outbox and email_suppression only where system_reach() holds, and the guardian's and an application's messages otherwise — 0044_reports.sql (email_outbox_figures, email_suppression_figures), 0030, 0031
+- application_mail_states answers only messages of the kinds application.* — 0044_reports.sql
+- application_figures, season_figures and season_curve count only sent applications, and only where application_in_reach('statistics.people') or ctx_system()='digest' (a region coordinator sees their region alone): packages/db/migrations/0044_reports.sql
+- visit_figures and donate_figures return rows only with ctx_has('statistics.visits') or the digest context; stat_counter stays unreadable by app_rw and worker_rw: 0044_reports.sql
+- storage_people answers only under system.manage, never under digest; the other system figures answer system.manage or digest: 0044_reports.sql
+- audit_trail, access_trail and audit_actors return nothing without ctx_has('audit.read'); the prefix filter matches the start of the action or the whole entity: 0044_reports.sql
+- report_pref: a person reads and writes only their own row; the worker reads every row only under digest; statistics cannot be 'daily' (check constraint): 0044_reports.sql
+- age_band bands (under 16, 16–17, 18–24, 25–34, 35–49, 50 and over, unknown) on the season's first day: 0044_reports.sql
+- seasonParameter / periodParameter / auditFilterOf / accessFilterOf refuse malformed values with ReportError('invalid', [field]), and periods come only from SITE_PERIODS / AUDIT_PERIODS: packages/db/src/reports/statistics.ts, audit.ts
+- readAuditTrail and readAccessTrail record a data_access_event read (subject audit_event or data_access_event, filter without the cursor, the number of rows shown); readStoragePeople records storage_by_person: packages/db/src/reports/audit.ts, system.ts
+- filledWeeks fills empty weeks with 0 and keeps the last 104; the season curve is cumulative, capped at 52 weeks, drawn for the 6 latest seasons: packages/db/src/reports/statistics.ts
+- takesReport: health = system.manage plain for the org; statistics = statistics.people plain for the org or a season (a region alone does not count); seesVisits = statistics.visits plain: packages/db/src/reports/prefs.ts
+- setReportPref accepts only the report's cadences (health: daily/weekly/off; statistics: weekly/off) and records report_pref.set with field cadence: packages/db/src/reports/prefs.ts
+- performReportAction refuses an action other than 'cadence' (UnknownAction) and a report the actor does not take (not_taken): apps/app/src/components/reports/actions.ts
+- reportRecipients returns no one outside the digest context, and drops people with cadence off or no verified address: packages/email/src/reports/recipients.ts
+- The health job sends to daily readers every slot and to weekly readers only when the slot falls on a Monday in UTC; the statistics job sends only on Mondays: apps/worker/src/reports/health.ts, weekly.ts, slot.ts
+- weeklyLines lists only the seasons the reader reaches, and visits/donate only for seesVisits; with no line, no message is sent: packages/email/src/reports/weekly.ts
+- The probe marks a certificate ok only when trusted and at least 14 days remain; it deletes non-backup probes older than 40 days: apps/worker/src/reports/probe.ts
+
+Not built in this part, as its builder listed it:
+
+- The job that copies visit totals from the analytics service (Umami) into visit_day is not built; it needs the service's API address and key in the worker settings. Until then production shows 'No visit figures yet' and the seed's rows are the only visits
+- Nothing writes backup rows into system_probe yet (kind 'backup'). The host's backup step has no database role to insert with, so the panel and the email say none is recorded
+- Sign-in anomalies: the platform does not read the identity provider's log; the health email says so in one line
+- The season comparison draws a single line in the seed because only one season has applications; adding a past season's applications would mean touching other builders' seed modules
+- Money statistics (statistics.money, the Treasurer) have no screen; left for P3 as choice 9
+- Storage by person is empty in the seed because the seed has no media_asset rows

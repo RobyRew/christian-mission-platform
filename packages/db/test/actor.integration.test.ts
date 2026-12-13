@@ -80,8 +80,9 @@ async function expectedAssignments(person: string): Promise<Assignment[]> {
       scope_type: string;
       season_id: string | null;
       staff: boolean;
+      permission: string | null;
     }>(
-      `select a.role, a.scope_type, a.season_id, r.staff
+      `select a.role, a.scope_type, a.season_id, r.staff, a.permission
          from role_assignment a join role r on r.key = a.role
         where a.person_id = $1 and a.active and a.revoked_at is null
           and a.starts_at <= now() and (a.ends_at is null or a.ends_at > now())`,
@@ -93,7 +94,12 @@ async function expectedAssignments(person: string): Promise<Assignment[]> {
         permission: string;
         conditions: string[];
         reach: string;
-      }>('select permission, conditions, reach from role_permission where role = $1', [row.role]);
+      }>(
+        // A delegation of one permission gives that permission alone (docs/slices/P2-11.md).
+        `select permission, conditions, reach from role_permission
+          where role = $1 and ($2::text is null or permission = $2)`,
+        [row.role, row.permission],
+      );
       assignments.push({
         role: row.role,
         staff: row.staff,
@@ -227,7 +233,8 @@ describe.each([
 
   test('gives no assignment of another person', async () => {
     const actor = await actorOf(seeded('Dan'));
-    expect(actor?.assignments.map((each) => each.role)).toEqual(['director']);
+    // His Director role, and the permission of the season's Coordinator Sam delegated to him (P2-11).
+    expect(actor?.assignments.map((each) => each.role).sort()).toEqual(['coordinator', 'director']);
     expect(actor?.assignments.map((each) => each.role)).not.toContain('system_admin');
   });
 

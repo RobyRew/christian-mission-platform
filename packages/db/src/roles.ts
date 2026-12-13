@@ -24,7 +24,8 @@ import {
   waiting,
 } from '@platform/core/access/assignments';
 import { type Actor, ownContext, plainContext } from '@platform/core/access/authorize';
-import { isRoleKey, ROLES } from '@platform/core/access/catalogue';
+import { isRoleKey } from '@platform/core/access/catalogue';
+import { type RoleDefinition } from '@platform/core/access/definitions';
 import { mayGrant } from '@platform/core/access/grants';
 import { normalId, type Scope } from '@platform/core/access/scopes';
 
@@ -78,15 +79,18 @@ export type AssignmentView = AssignmentFacts & {
   revokedBy: string | null;
   reason: string | null;
   waiting: boolean;
+  /** The assignment it was delegated from, and the one permission it gives (docs/slices/P2-11.md). */
+  delegatedFrom: string | null;
+  permission: string | null;
 };
 
 /** The columns of an assignment, in the form `factsOf` reads them. */
-const FACT_COLUMNS = `a.id::text as id, a.person_id::text as person_id, a.role, a.scope_type,
+export const FACT_COLUMNS = `a.id::text as id, a.person_id::text as person_id, a.role, a.scope_type,
   a.season_id::text as season_id, a.region_id::text as region_id, a.team_id::text as team_id,
   public.team_season(a.team_id)::text as team_season, a.starts_at, a.ends_at, a.revoked_at,
   a.active`;
 
-interface FactRecord {
+export interface FactRecord {
   id: string;
   person_id: string;
   role: string;
@@ -108,6 +112,8 @@ interface ViewRecord extends FactRecord {
   granted_by: string | null;
   revoked_by: string | null;
   reason: string | null;
+  delegated_from: string | null;
+  permission: string | null;
 }
 
 function rowsOf<R>(result: unknown): R[] {
@@ -139,7 +145,7 @@ function scopeOf(row: FactRecord): Scope {
   throw new TypeError('An assignment has a scope this code does not read');
 }
 
-function factsOf(row: FactRecord): AssignmentFacts {
+export function factsOf(row: FactRecord): AssignmentFacts {
   return {
     id: row.id,
     person: row.person_id,
@@ -162,7 +168,8 @@ function regionOf(scope: Scope): string | null {
   return scope.type === 'region' ? scope.id : null;
 }
 
-async function lock(client: Queryable): Promise<void> {
+/** Takes the lock every change of assignments, and of what a role gives, holds to its commit. */
+export async function lock(client: Queryable): Promise<void> {
   await client.query('select pg_advisory_xact_lock($1::bigint)', [ROLE_ASSIGNMENT_LOCK]);
 }
 
@@ -195,6 +202,67 @@ async function granterNow(client: Queryable, actor: Actor): Promise<Actor> {
   return now ?? { person: actor.person, secondFactor: actor.secondFactor, assignments: [] };
 }
 
+/**
+ * The roles the tables hold, of the keys named or every one, with their kinds of scope and what they give
+ * (docs/slices/P2-11.md). The tables are read by every service; a context changes nothing of what they show.
+ */
+export async function readRoleDefinitions(
+  client: Queryable,
+  keys?: readonly string[],
+): Promise<Map<string, RoleDefinition>> {
+  const only = keys === undefined ? null : [...keys];
+  const roles = rowsOf<{
+    key: string;
+    name: string;
+    system: boolean;
+    automatic: boolean;
+    staff: boolean;
+  }>(
+    await client.query(
+      `select key, name, system, automatic, staff from role
+        where $1::text[] is null or key = any ($1::text[])
+        order by system desc, key`,
+      [only],
+    ),
+  );
+  const scopes = rowsOf<{ role: string; scope_type: string }>(
+    await client.query(
+      `select role, scope_type from role_scope
+        where $1::text[] is null or role = any ($1::text[])
+        order by role, scope_type`,
+      [only],
+    ),
+  );
+  const grants = rowsOf<{ role: string; permission: string; conditions: string[]; reach: string }>(
+    await client.query(
+      `select role, permission, conditions, reach from role_permission
+        where $1::text[] is null or role = any ($1::text[])
+        order by role, permission`,
+      [only],
+    ),
+  );
+  const definitions = new Map<string, RoleDefinition>();
+  for (const role of roles) {
+    definitions.set(role.key, {
+      ...role,
+      scopes: scopes.filter((row) => row.role === role.key).map((row) => row.scope_type),
+      grants: grants
+        .filter((row) => row.role === role.key)
+        .map((row) => ({
+          permission: row.permission,
+          conditions: row.conditions,
+          reach: row.reach,
+        })),
+    });
+  }
+  return definitions;
+}
+
+/** The role `key` as the tables hold it, for the rules that read an added role; nothing for none. */
+async function definedRole(client: Queryable, key: string): Promise<RoleDefinition | undefined> {
+  return (await readRoleDefinitions(client, [key])).get(key);
+}
+
 /** Throws the refusal of a decision, if it is one. */
 function hold(decision: { allowed: true } | { allowed: false; reason: AssignmentRefusal }): void {
   if (!decision.allowed) throw new RoleError(decision.reason);
@@ -221,17 +289,17 @@ export async function grantRole(
   },
   options: { now?: Date } = {},
 ): Promise<{ id: string; active: boolean }> {
-  // Read before anything is sent: a refusal of the table costs no transaction.
+  // Read before anything is sent: a refusal of the table costs no transaction. A role a System Admin added
+  // (docs/slices/P2-11.md) is read in the transaction, as the tables hold it then.
   const person = normalId(request.to);
   if (person === undefined) throw new RoleError('person');
-  hold(mayGrant(actor, { role: request.role, scope: request.scope, to: person }));
-  const role = isRoleKey(request.role) ? ROLES[request.role] : undefined;
-  if (role === undefined) throw new RoleError('unknown-role');
+  if (isRoleKey(request.role)) {
+    hold(mayGrant(actor, { role: request.role, scope: request.scope, to: person }));
+  }
   const endsAt = request.endsAt ?? null;
   // A reason of blanks is none.
   const given = request.reason ?? null;
   const reason = given === null || given.trim() === '' ? null : given;
-  const active = initialActive(role, request.secondFactor);
   const { scope } = request;
   const season = seasonOf(scope);
   const region = regionOf(scope);
@@ -243,17 +311,22 @@ export async function grantRole(
       await lock(client);
       const granter = await granterNow(client, actor);
       const now = await momentOf(client, options.now);
+      // Which roles wait for a second factor is read from the table of roles (P-175).
+      const role = await definedRole(client, request.role);
+      if (role === undefined) throw new RoleError('unknown-role');
+      const active = initialActive(role, request.secondFactor);
       const held = rowsOf<FactRecord>(
         await client.query(
           `select ${FACT_COLUMNS}
            from role_assignment a
            where a.person_id = $1 and a.role = $2 and a.scope_type = $3
              and a.season_id is not distinct from $4::uuid
-             and a.region_id is not distinct from $5::uuid`,
+             and a.region_id is not distinct from $5::uuid
+             and a.permission is null`,
           [person, request.role, scope.type, season, region],
         ),
       ).map(factsOf);
-      hold(checkGrant(granter, { role: request.role, scope, to: person, endsAt }, held, now));
+      hold(checkGrant(granter, { role: request.role, scope, to: person, endsAt }, held, now, role));
 
       let inserted: { id: string; active: boolean } | undefined;
       try {
@@ -313,7 +386,13 @@ async function readForChange(
   actor: Actor,
   id: string,
   given: Date | undefined,
-): Promise<{ granter: Actor; row: AssignmentFacts; systemAdmins: AssignmentFacts[]; now: Date }> {
+): Promise<{
+  granter: Actor;
+  row: AssignmentFacts;
+  systemAdmins: AssignmentFacts[];
+  now: Date;
+  defined: RoleDefinition | undefined;
+}> {
   await lock(client);
   const granter = await granterNow(client, actor);
   const now = await momentOf(client, given);
@@ -330,7 +409,9 @@ async function readForChange(
           ),
         ).map(factsOf)
       : [];
-  return { granter, row, systemAdmins, now };
+  // A role a System Admin added is changed by whoever may grant it, by its definition (P2-11).
+  const defined = isRoleKey(row.role) ? undefined : await definedRole(client, row.role);
+  return { granter, row, systemAdmins, now, defined };
 }
 
 /** Gives the assignment `id` the end `endsAt`, or takes its end away. */
@@ -345,8 +426,22 @@ export async function changeAssignmentEnd(
   if (id === undefined) throw new RoleError('not-found');
   const { endsAt } = request;
   await withContext<undefined, Queryable>(target, granterContext(actor), async (client) => {
-    const { granter, row, systemAdmins, now } = await readForChange(client, actor, id, options.now);
-    hold(checkChangeEnd(granter, row, endsAt, systemAdmins, now));
+    const { granter, row, systemAdmins, now, defined } = await readForChange(
+      client,
+      actor,
+      id,
+      options.now,
+    );
+    hold(checkChangeEnd(granter, row, endsAt, systemAdmins, now, defined));
+    // A delegation follows its source and is revoked, never given another end (docs/slices/P2-11.md,
+    // choice 5): its end is the one its delegator chose or its source's.
+    const [source] = rowsOf<{ delegated: boolean }>(
+      await client.query(
+        'select delegated_from is not null as delegated from role_assignment where id = $1::uuid',
+        [id],
+      ),
+    );
+    if (source?.delegated === true) throw new RoleError('end');
     const result = await client.query(
       'update role_assignment set ends_at = $2 where id = $1::uuid',
       [id, endsAt],
@@ -373,8 +468,13 @@ export async function revokeAssignment(
   const id = normalId(request.id);
   if (id === undefined) throw new RoleError('not-found');
   await withContext<undefined, Queryable>(target, granterContext(actor), async (client) => {
-    const { granter, row, systemAdmins, now } = await readForChange(client, actor, id, options.now);
-    hold(checkRevoke(granter, row, systemAdmins, now));
+    const { granter, row, systemAdmins, now, defined } = await readForChange(
+      client,
+      actor,
+      id,
+      options.now,
+    );
+    hold(checkRevoke(granter, row, systemAdmins, now, defined));
     const result = await client.query(
       'update role_assignment set revoked_at = now(), revoked_by = $2 where id = $1::uuid',
       [id, actor.person],
@@ -449,7 +549,8 @@ export async function listAssignments(
     const records = rowsOf<ViewRecord>(
       await client.query(
         `select ${FACT_COLUMNS}, p.given_name, p.family_name,
-             a.granted_by::text as granted_by, a.revoked_by::text as revoked_by, a.reason
+             a.granted_by::text as granted_by, a.revoked_by::text as revoked_by, a.reason,
+             a.delegated_from::text as delegated_from, a.permission
            from role_assignment a
            left join person p on p.id = a.person_id
            where $1::uuid is null or (a.scope_type = 'season' and a.season_id = $1::uuid)
@@ -472,6 +573,8 @@ export async function listAssignments(
         revokedBy: record.revoked_by,
         reason: record.reason,
         waiting: waits,
+        delegatedFrom: record.delegated_from,
+        permission: record.permission,
       });
     }
     return views;

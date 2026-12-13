@@ -1,0 +1,258 @@
+---
+/**
+ * The statistics of applications (docs/slices/P2-13.md; ADM-06), behind `statistics.people` in any place: the
+ * database counts the sent applications the reader reaches, of the season `?season=` names or of every season.
+ * By status, week of sending, region, age band and country, as charts the server draws; counts only. The
+ * weekly statistics email is chosen here by whoever may take it (COM-10); the post goes through
+ * components/reports/actions.ts and the browser comes back with `?done=`. No script.
+ */
+import { AGE_BANDS, SENT_STATUSES } from '@platform/db/reports/statistics';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../../components/panel/Action.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Section from '../../../components/panel/Section.astro';
+import Stat from '../../../components/panel/Stat.astro';
+import Toolbar from '../../../components/panel/Toolbar.astro';
+import { performReportAction } from '../../../components/reports/actions.ts';
+import Bars from '../../../components/reports/Bars.astro';
+import Cadence from '../../../components/reports/Cadence.astro';
+import Columns from '../../../components/reports/Columns.astro';
+import { loadStatistics, type StatisticsPage } from '../../../components/reports/load.ts';
+import { STATISTICS_PATH } from '../../../components/reports/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/reports/refusal.ts';
+import Status from '../../../components/reports/Status.astro';
+import {
+  ageText,
+  countryText,
+  dateText,
+  dayText,
+  numberText,
+  regionText,
+  statusText,
+} from '../../../components/reports/words.ts';
+import { languageOf, withQuery } from '../../../components/staff/paths.ts';
+import { nameIn } from '../../../components/teams/words.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/reports/reports.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'statistics' };
+const self = withQuery(STATISTICS_PATH, Astro.url, {
+  ...(Astro.url.searchParams.get('season') === null
+    ? {}
+    : { season: Astro.url.searchParams.get('season') ?? '' }),
+});
+
+let refusal: Refusal | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    const done = await asStaff(Astro.locals.services().pool, actor, 'statistics.people', (client) =>
+      performReportAction(client, actor, 'statistics', form),
+    );
+    Astro.locals.seeOther = withQuery(STATISTICS_PATH, Astro.url, { done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: StatisticsPage | undefined;
+if (Astro.locals.seeOther === undefined) {
+  try {
+    page = await loadStatistics(Astro.locals.services().pool, actor, Astro.url);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const language = languageOf(Astro.url);
+const count = (value: number): string => numberText(locale, value);
+const figures = page?.figures;
+const waiting = figures === undefined ? 0 : figures.status.submitted + figures.status.in_review;
+const countries = figures?.countries.slice(0, 15) ?? [];
+const otherCountries =
+  figures === undefined
+    ? 0
+    : figures.countries.slice(15).reduce((sum, bucket) => sum + bucket.count, 0);
+const intro =
+  page?.season === undefined
+    ? t('statistics.introAll')
+    : t('statistics.intro', { scope: nameIn(page.season.name, locale) });
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={
+      page === undefined && refusal?.kind !== 'refused'
+        ? t('error.server.title')
+        : t('panel.page.statistics')
+    }
+    locale={locale}
+  >
+    <Status url={Astro.url} locale={locale} refusal={refusal} />
+    {page === undefined || figures === undefined ? (
+      refusal?.kind === 'refused' ? (
+        <Empty title={t('report.refused.invalid')} icon="filter">
+          <Action href={withQuery(STATISTICS_PATH, Astro.url)}>
+            {t('statistics.filter.clear')}
+          </Action>
+        </Empty>
+      ) : (
+        <Empty title={t('error.server.text')} icon="alert" />
+      )
+    ) : (
+      <>
+        <p class="pk-section-text">{intro}</p>
+
+        {page.seasons.length > 0 && (
+          <Toolbar locale={locale} filtersLabel={t('statistics.filter.title')}>
+            <form
+              slot="filters"
+              method="get"
+              action={STATISTICS_PATH}
+              class="rp-filters"
+              aria-label={t('statistics.filter.title')}
+            >
+              {language !== undefined && (
+                <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+              )}
+              <div class="rp-field">
+                <label for="filter-season">{t('statistics.filter.season')}</label>
+                <select id="filter-season" name="season">
+                  <option value="" selected={page.season === undefined}>
+                    {t('statistics.allSeasons')}
+                  </option>
+                  {page.seasons.map((each) => (
+                    <option value={each.id} selected={each.id === page.season?.id}>
+                      {nameIn(each.name, locale)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div class="rp-buttons">
+                <Action icon="filter">{t('statistics.filter.apply')}</Action>
+              </div>
+            </form>
+          </Toolbar>
+        )}
+
+        {figures.total === 0 ? (
+          <Empty title={t('statistics.empty')} text={t('statistics.emptyText')} icon="activity" />
+        ) : (
+          <>
+            <div class="pk-stats">
+              <Stat label={t('statistics.stat.sent')} value={count(figures.total)} icon="send" />
+              <Stat
+                label={t('statistics.stat.waiting')}
+                value={count(waiting)}
+                detail={[t('statistics.stat.waitingText')]}
+                icon="clock"
+              />
+              <Stat
+                label={t('applications.status.accepted')}
+                value={count(figures.status.accepted)}
+                parts={[
+                  {
+                    label: t('applications.status.waitlisted'),
+                    value: count(figures.status.waitlisted),
+                  },
+                ]}
+                icon="checkCircle"
+              />
+            </div>
+
+            <div class="rp-grid">
+              <Section title={t('statistics.byStatus')} id="by-status">
+                <div class="rp-chart">
+                  <Bars
+                    caption={t('statistics.byStatus')}
+                    labelHead={t('statistics.col.status')}
+                    valueHead={t('statistics.col.count')}
+                    rows={SENT_STATUSES.map((status) => ({
+                      label: statusText(t, status),
+                      value: figures.status[status],
+                      text: count(figures.status[status]),
+                    }))}
+                  />
+                </div>
+              </Section>
+              <Section title={t('statistics.byWeek')} id="by-week">
+                <div class="rp-chart">
+                  <Columns
+                    caption={t('statistics.byWeekText', {
+                      first: dateText(locale, figures.weeks[0]?.key ?? ''),
+                      count: count(figures.total),
+                    })}
+                    points={figures.weeks.map((week) => ({
+                      label: dayText(locale, week.key),
+                      value: week.count,
+                    }))}
+                    mostText={count}
+                  />
+                </div>
+              </Section>
+              <Section title={t('statistics.byRegion')} id="by-region">
+                <div class="rp-chart">
+                  <Bars
+                    caption={t('statistics.byRegion')}
+                    labelHead={t('statistics.col.region')}
+                    valueHead={t('statistics.col.count')}
+                    rows={figures.regions.map((bucket) => ({
+                      label: regionText(t, page.regions, bucket.key, locale),
+                      value: bucket.count,
+                      text: count(bucket.count),
+                    }))}
+                  />
+                </div>
+              </Section>
+              <Section title={t('statistics.byAge')} id="by-age">
+                <div class="rp-chart">
+                  <Bars
+                    caption={t('statistics.byAge')}
+                    labelHead={t('statistics.col.age')}
+                    valueHead={t('statistics.col.count')}
+                    rows={AGE_BANDS.map((band) => ({
+                      label: ageText(t, band),
+                      value: figures.ages[band],
+                      text: count(figures.ages[band]),
+                    }))}
+                  />
+                  <p class="rp-note">{t('statistics.ageNote')}</p>
+                </div>
+              </Section>
+            </div>
+
+            <Section title={t('statistics.byCountry')} id="by-country">
+              <div class="rp-chart">
+                <Bars
+                  caption={t('statistics.byCountry')}
+                  labelHead={t('statistics.col.country')}
+                  valueHead={t('statistics.col.count')}
+                  rows={countries.map((bucket) => ({
+                    label: countryText(t, bucket.key, locale),
+                    value: bucket.count,
+                    text: count(bucket.count),
+                  }))}
+                />
+                {otherCountries > 0 && (
+                  <p class="rp-note">
+                    {t('statistics.otherCountries', { count: count(otherCountries) })}
+                  </p>
+                )}
+              </div>
+            </Section>
+          </>
+        )}
+
+        {page.weekly !== undefined && (
+          <Cadence report="statistics" cadence={page.weekly} action={self} locale={locale} />
+        )}
+      </>
+    )}
+  </Panel>
+)}

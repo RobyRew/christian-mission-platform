@@ -1,0 +1,26 @@
+{
+  "name": "@platform/showcase",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./errors": "./src/errors.ts",
+    "./gallery": "./src/gallery.ts",
+    "./input": "./src/input.ts",
+    "./own": "./src/own.ts",
+    "./pictures": "./src/pictures.ts",
+    "./public": "./src/public.ts",
+    "./social": "./src/social.ts",
+    "./testimonials": "./src/testimonials.ts"
+  },
+  "scripts": {
+    "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@platform/content": "*",
+    "@platform/core": "*",
+    "@platform/db": "*",
+    "@platform/forms": "*",
+    "@platform/media": "*"
+  }
+}

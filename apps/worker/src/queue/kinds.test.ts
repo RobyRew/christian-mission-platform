@@ -20,7 +20,13 @@ const NOTICES: TemplateSettings = {
 };
 
 /** Every setting a handler of this worker asks for. */
-const EVERYTHING = { privateDir: '/srv/files/private', notices: NOTICES };
+// With the keys of web push too (docs/slices/P2-12.md): the handler keeps them and reads nothing else.
+const PUSH = {
+  publicKey: new Uint8Array(65),
+  privateKey: new Uint8Array(32),
+  subject: 'mailto:ops@example.org',
+};
+const EVERYTHING = { privateDir: '/srv/files/private', notices: NOTICES, push: PUSH };
 
 function handlerOfAnotherKind(): JobHandler<unknown> {
   const kind = defineJob({ kind: 'another-kind', runsAs: 'digest', payload: jobPayload({}) });
@@ -29,22 +35,27 @@ function handlerOfAnotherKind(): JobHandler<unknown> {
 }
 
 describe('handlersFor', () => {
-  test('gives the season-advance handler alone without a private directory', () => {
+  test('gives the season-advance and page-schedule handlers alone without a private directory', () => {
     const handlers = handlersFor({ privateDir: undefined });
 
-    expect(handlers.map((handler) => handler.kind.kind)).toEqual(['season-advance']);
+    expect(handlers.map((handler) => handler.kind.kind)).toEqual([
+      'season-advance',
+      'page-schedule',
+    ]);
     expect(handlers[0]?.kind).toBe(SEASON_ADVANCE_JOB);
   });
 
-  test('gives the media handler and the season-advance handler with a private directory', () => {
+  test('gives the media, social sync and season-advance handlers with a private directory', () => {
     const handlers = handlersFor({ privateDir: '/srv/files/private' });
 
     expect(handlers.map((handler) => handler.kind.kind)).toEqual([
       'media-processing',
+      'social-sync',
       'season-advance',
+      'page-schedule',
     ]);
     expect(handlers[0]?.kind).toBe(MEDIA_PROCESSING_JOB);
-    expect(handlers[1]?.kind).toBe(SEASON_ADVANCE_JOB);
+    expect(handlers[2]?.kind).toBe(SEASON_ADVANCE_JOB);
   });
 
   test('gives the handlers of the two staff notices and of campaigns with their settings, and without them none', () => {
@@ -53,11 +64,15 @@ describe('handlersFor', () => {
 
     expect(kinds(NOTICES)).toEqual([
       'season-advance',
+      'page-schedule',
       'application-digest',
       'contact-alerts',
       'campaign-delivery',
+      'system-probe',
+      'health-report',
+      'statistics-report',
     ]);
-    expect(kinds()).toEqual(['season-advance']);
+    expect(kinds()).toEqual(['season-advance', 'page-schedule']);
   });
 
   test('has each kind once', () => {
@@ -126,8 +141,13 @@ describe('schedulesFor', () => {
       'application-digest',
       'contact-alerts',
       'campaign-delivery',
+      'page-schedule',
+      'social-sync',
+      'system-probe',
+      'health-report',
+      'statistics-report',
     ]);
-    expect(names()).toEqual(['media-processing', 'season-advance']);
+    expect(names()).toEqual(['media-processing', 'season-advance', 'page-schedule', 'social-sync']);
   });
 
   test('keeps the schedules whose kind has a handler', () => {

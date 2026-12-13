@@ -379,6 +379,10 @@ beforeEach(() => {
     context: unknown,
     work: (client: unknown) => Promise<unknown>,
   ) => {
+    // The layout's bell reads its count in the person's own context (docs/slices/P2-12.md): none here, and
+    // no transaction of the page's.
+    if ((context as { actor?: { purpose?: string } }).actor?.purpose === '')
+      return Promise.resolve(0);
     contexts.push(context);
     const before = rows;
     standIn.state.inTransaction = true;

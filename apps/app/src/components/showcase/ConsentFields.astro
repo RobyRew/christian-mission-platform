@@ -1,0 +1,59 @@
+---
+/**
+ * The consent staff record (docs/slices/P2-09.md, choice 2; 04 §4.2): who gave it and how. A guardian's
+ * consent is offered only to whoever may record one (`applications.record_consent`); the database refuses it
+ * to anyone else all the same. With `optional`, the first choice is "not yet".
+ */
+import { STAFF_MEANS } from '@platform/showcase/input';
+import { type Locale, translator } from '@platform/i18n';
+
+import FormRow from '../panel/FormRow.astro';
+
+import { GIVER_WORDS, MEANS_WORDS } from './words.ts';
+
+interface Props {
+  id: string;
+  locale: Locale;
+  guardian: boolean;
+  optional?: boolean;
+  faults: readonly string[];
+}
+
+const { id, locale, guardian, optional = false, faults } = Astro.props;
+const t = translator(locale);
+const givers = guardian ? (['self', 'guardian'] as const) : (['self'] as const);
+const fault = (field: string): string | undefined =>
+  faults.includes(field) ? t('showcase.fault.field') : undefined;
+---
+
+<FormRow
+  label={t('showcase.field.givenBy')}
+  for={`${id}-given`}
+  hint={guardian ? t('showcase.hint.guardian') : t('showcase.hint.noGuardian')}
+  hintId={`${id}-given-hint`}
+  fault={fault('givenBy')}
+  faultId={`${id}-given-fault`}
+>
+  <select
+    id={`${id}-given`}
+    name="givenBy"
+    aria-describedby={`${id}-given-hint${fault('givenBy') === undefined ? '' : ` ${id}-given-fault`}`}
+  >
+    {optional && <option value="">{t('showcase.consent.notYet')}</option>}
+    {givers.map((giver) => (
+      <option value={giver}>{t(GIVER_WORDS[giver])}</option>
+    ))}
+  </select>
+</FormRow>
+<FormRow
+  label={t('showcase.field.means')}
+  for={`${id}-means`}
+  fault={fault('means')}
+  faultId={`${id}-means-fault`}
+>
+  <select id={`${id}-means`} name="means">
+    {STAFF_MEANS.map((means) => (
+      <option value={means}>{t(MEANS_WORDS[means])}</option>
+    ))}
+  </select>
+</FormRow>

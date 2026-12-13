@@ -88,3 +88,51 @@ export async function setNotification(
     [id, kind, enabled],
   );
 }
+
+/**
+ * Of `seasons`, those whose daily digest the person's roles would bring them (docs/slices/P2-11.md, choice
+ * 12): where they hold `applications.read` plainly, as `readersOf` chooses the readers of one season.
+ */
+export function digestSeasonsOf(actor: Actor, seasons: readonly string[]): string[] {
+  const reader: Actor = { ...actor, secondFactor: true };
+  return seasons.filter((season) => isPlain(authorize(reader, 'applications.read', { season })));
+}
+
+/**
+ * The seasons whose digest the person switched off or on, by season: a season with no row reads as on.
+ * Under the person's own context, as `notificationsOf`.
+ */
+export async function seasonDigestsOf(
+  client: Queryable,
+  person: string,
+): Promise<Map<string, boolean>> {
+  const id = personId(person);
+  const rows = rowsOf<{ season: string; enabled: boolean }>(
+    await client.query(
+      `select season_id::text as season, enabled from notification_season_pref
+        where person_id = $1 and kind = 'application_digest'`,
+      [id],
+    ),
+  );
+  return new Map(rows.map((row) => [row.season, row.enabled]));
+}
+
+/** Switches the digest of one season on or off for the person: one row, written or changed. */
+export async function setSeasonDigest(
+  client: Queryable,
+  person: string,
+  season: string,
+  enabled: boolean,
+): Promise<void> {
+  const id = personId(person);
+  const seasonId = normalId(season);
+  if (seasonId === undefined) throw new EmailError('invalid', 'season');
+  if (typeof enabled !== 'boolean') throw new EmailError('invalid', 'enabled');
+  await client.query(
+    `insert into notification_season_pref (person_id, season_id, kind, enabled)
+     values ($1, $2, 'application_digest', $3)
+     on conflict (person_id, season_id, kind)
+       do update set enabled = excluded.enabled, updated_at = now()`,
+    [id, seasonId, enabled],
+  );
+}

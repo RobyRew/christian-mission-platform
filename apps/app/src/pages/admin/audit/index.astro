@@ -1,0 +1,192 @@
+---
+/**
+ * The audit explorer's changes (docs/slices/P2-13.md; ADM-05, SYS-03), behind `audit.read` for the
+ * organisation: who did what and when, newest first, 50 a page, narrowed by person, action and period in the
+ * address, so that a link reproduces the view (ADM-07). Each opening of this list is itself recorded as a
+ * read. Changes name the fields and never their values. No script.
+ */
+import { AUDIT_PERIODS } from '@platform/db/reports/audit';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../../components/panel/Action.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
+import Toolbar from '../../../components/panel/Toolbar.astro';
+import { loadAuditTrail } from '../../../components/reports/load.ts';
+import { AUDIT_PATH } from '../../../components/reports/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/reports/refusal.ts';
+import Status from '../../../components/reports/Status.astro';
+import { actorText, filterQuery, numberText } from '../../../components/reports/words.ts';
+import { languageOf, withQuery } from '../../../components/staff/paths.ts';
+import { utcText } from '../../../components/staff/words.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/reports/reports.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'audit' };
+
+let view: Awaited<ReturnType<typeof loadAuditTrail>> | undefined;
+let refusal: Refusal | undefined;
+try {
+  view = await loadAuditTrail(Astro.locals.services().pool, actor, Astro.url, new Date());
+} catch (error) {
+  refusal = refusalOf(error, where);
+  Astro.response.status = refusal.status;
+}
+
+const language = languageOf(Astro.url);
+const kept = view === undefined ? {} : filterQuery(view.filter);
+const next =
+  view?.page.next === undefined
+    ? undefined
+    : withQuery(AUDIT_PATH, Astro.url, { ...kept, before: view.page.next });
+const first =
+  view?.filter.before === undefined ? undefined : withQuery(AUDIT_PATH, Astro.url, kept);
+---
+
+<Panel
+  title={
+    view === undefined && refusal?.kind !== 'refused'
+      ? t('error.server.title')
+      : t('panel.page.audit')
+  }
+  locale={locale}
+>
+  <Status url={Astro.url} locale={locale} refusal={refusal} />
+  {view === undefined ? (
+    refusal?.kind === 'refused' ? (
+      <Empty title={t('report.refused.invalid')} icon="filter">
+        <Action href={withQuery(AUDIT_PATH, Astro.url)}>{t('statistics.filter.clear')}</Action>
+      </Empty>
+    ) : (
+      <Empty title={t('error.server.text')} icon="alert" />
+    )
+  ) : (
+    <>
+      <p class="pk-section-text">{t('audit.intro')}</p>
+      <Toolbar locale={locale} filtersLabel={t('audit.filter.title')}>
+        <form
+          slot="filters"
+          method="get"
+          action={AUDIT_PATH}
+          class="rp-filters"
+          aria-label={t('audit.filter.title')}
+        >
+          {language !== undefined && (
+            <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+          )}
+          <div class="rp-field">
+            <label for="filter-person">{t('audit.filter.person')}</label>
+            <select id="filter-person" name="person">
+              <option value="" selected={view.filter.person === undefined}>
+                {t('audit.filter.everyone')}
+              </option>
+              {view.actors.map((each) => (
+                <option value={each.id} selected={each.id === view.filter.person}>
+                  {`${each.givenName} ${each.familyName}`}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div class="rp-field">
+            <label for="filter-action">{t('audit.filter.action')}</label>
+            <input
+              id="filter-action"
+              name="action"
+              value={view.filter.action ?? ''}
+              autocomplete="off"
+              spellcheck="false"
+              placeholder={t('audit.filter.actionHint')}
+            />
+          </div>
+          <div class="rp-field">
+            <label for="filter-days">{t('audit.filter.days')}</label>
+            <select id="filter-days" name="days">
+              <option value="" selected={view.filter.days === undefined}>
+                {t('audit.filter.always')}
+              </option>
+              {AUDIT_PERIODS.map((days) => (
+                <option value={String(days)} selected={days === view.filter.days}>
+                  {t('statistics.period', { days: numberText(locale, days) })}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div class="rp-buttons">
+            <Action icon="filter">{t('statistics.filter.apply')}</Action>
+          </div>
+        </form>
+      </Toolbar>
+
+      {view.page.rows.length === 0 ? (
+        <Empty title={t('audit.empty')} text={t('audit.emptyText')} icon="history" />
+      ) : (
+        <Table
+          caption={t('panel.page.audit')}
+          captionHidden
+          columns={[
+            { label: t('audit.col.when') },
+            { label: t('audit.col.who') },
+            { label: t('audit.col.action') },
+            { label: t('audit.col.entity') },
+            { label: t('audit.col.fields') },
+          ]}
+        >
+          {view.page.rows.map((row) => (
+            <Row>
+              <Cell label={t('audit.col.when')} head>
+                {utcText(locale, row.at)}
+              </Cell>
+              <Cell label={t('audit.col.who')}>
+                {row.person === null ? (
+                  actorText(t, row)
+                ) : (
+                  <a
+                    class='\"rp-link\"'
+                    href={withQuery(AUDIT_PATH, Astro.url, { ...kept, person: row.person })}
+                  >
+                    {actorText(t, row)}
+                  </a>
+                )}
+              </Cell>
+              <Cell label={t('audit.col.action')}>
+                <span class="rp-code">{row.action}</span>
+              </Cell>
+              <Cell label={t('audit.col.entity')}>
+                <span class="rp-code">
+                  {row.entityId === null ? row.entity : `${row.entity} ${row.entityId}`}
+                </span>
+              </Cell>
+              <Cell label={t('audit.col.fields')}>
+                <span class="rp-code">
+                  {row.fields.length === 0 ? t('audit.noFields') : row.fields.join(', ')}
+                </span>
+              </Cell>
+            </Row>
+          ))}
+        </Table>
+      )}
+      {(first !== undefined || next !== undefined) && (
+        <nav class="rp-pages" aria-label={t('audit.pages')}>
+          {first === undefined ? (
+            <span />
+          ) : (
+            <Action href={first} icon="chevronLeft">
+              {t('audit.newest')}
+            </Action>
+          )}
+          {next !== undefined && (
+            <Action href={next} icon="chevronRight">
+              {t('audit.older')}
+            </Action>
+          )}
+        </nav>
+      )}
+    </>
+  )}
+</Panel>

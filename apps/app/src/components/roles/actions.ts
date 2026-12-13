@@ -35,6 +35,7 @@ import {
   mayChoose,
   onScreen,
   PERMISSION,
+  readAdded,
   readPlaces,
   zoneOf,
 } from './load.ts';
@@ -179,8 +180,11 @@ async function personOfAccount(client: Queryable, sub: string): Promise<string |
 async function grant(form: URLSearchParams, input: ActionInput): Promise<ActionDone> {
   const { pool, actor, screen } = input;
   const now = input.now ?? new Date();
-  const places = await asStaff(pool, actor, PERMISSION, (client) => readPlaces(client, screen));
-  const choices = grantChoices(actor, screen, places.regions);
+  const { places, added } = await asStaff(pool, actor, PERMISSION, async (client) => ({
+    places: await readPlaces(client, screen),
+    added: await readAdded(client),
+  }));
+  const choices = grantChoices(actor, screen, places.regions, added);
   const fields = readGrant(form, choices, places.zones, now);
 
   const taken = (input.takeToken ?? takeLookup)(actor.person);

@@ -1,0 +1,132 @@
+---
+/**
+ * One picture of the gallery (docs/slices/P2-09.md; PUB-08 "opening it shows it large"): the picture whole,
+ * its caption, its season, the post's counts and its link at the network for a synced post, and links to the
+ * previous and next pictures and back to the gallery. No script. An id out of form, unknown or not
+ * published answers the site's 404 page; a failed reading the error page (500).
+ */
+import Picture from '@platform/content/components/Picture.astro';
+import { translator } from '@platform/i18n';
+import { wordsIn } from '@platform/showcase/input';
+import type { PublicGalleryView } from '@platform/showcase/public';
+
+import ErrorMessage from '../../components/ErrorMessage.astro';
+import Site from '../../layouts/Site.astro';
+import { ShowcaseReadError, showcaseReader } from '../../showcase.ts';
+
+export const prerender = false;
+
+const { locale } = Astro.locals;
+const t = translator(locale);
+
+let found: PublicGalleryView | null = null;
+let failed = false;
+try {
+  found = await showcaseReader().galleryItem(Astro.params['item'] ?? '');
+} catch (failure) {
+  if (!(failure instanceof ShowcaseReadError)) throw failure;
+  failed = true;
+}
+if (failed) {
+  Astro.response.status = 500;
+  Astro.response.statusText = 'Internal Server Error';
+} else if (found === null) {
+  Astro.response.status = 404;
+  Astro.response.statusText = 'Not Found';
+}
+const item = found?.item;
+const alt = item?.alt === null || item === undefined ? null : wordsIn(item.alt, locale);
+const caption =
+  item === undefined
+    ? null
+    : item.caption === null
+      ? item.postCaption === null
+        ? null
+        : { text: item.postCaption, lang: undefined }
+      : wordsIn(item.caption, locale);
+const season =
+  item?.season === null || item === undefined ? null : wordsIn(item.season.name, locale);
+const src = (name: string): string => `/files/${name}`;
+const link =
+  'inline-flex min-h-target items-center rounded-full border border-ink px-5 text-small font-semibold text-ink no-underline hover:bg-fill';
+---
+
+{failed ? (
+  <Site title={t('error.server.title')} error>
+    <ErrorMessage kind="server" />
+  </Site>
+) : found === null || item === undefined ? (
+  <Site title={t('error.notFound.title')} error>
+    <ErrorMessage kind="notFound" />
+  </Site>
+) : (
+  <Site title={alt?.text ?? t('nav.gallery')} description={caption?.text ?? undefined}>
+    <div class="frame flex flex-col gap-6 py-section">
+      <h1 class="sr-only">{alt?.text ?? t('nav.gallery')}</h1>
+      <figure class="flex flex-col gap-4">
+        <div class="overflow-hidden rounded-media bg-ground-2">
+          <Picture
+            image={item.image}
+            alt={alt?.text ?? ''}
+            sizes="(min-width: 80rem) 80rem, 100vw"
+            src={src}
+            eager
+            class="mx-auto max-h-svh w-auto object-contain"
+          />
+        </div>
+        {(caption !== null || season !== null) && (
+          <figcaption class="flex max-w-measure flex-col gap-2">
+            {caption !== null && (
+              <p
+                class="text-ink wrap-break-word"
+                lang={caption.lang === locale ? undefined : caption.lang}
+              >
+                {caption.text}
+              </p>
+            )}
+            {season !== null && (
+              <p class="text-small text-ink-2">
+                <span lang={season.lang === locale ? undefined : season.lang}>{season.text}</span>
+                {item.season?.archived === true && (
+                  <span> · {t('showcase.public.pastSeason')}</span>
+                )}
+              </p>
+            )}
+          </figcaption>
+        )}
+        {(item.likes !== null || item.comments !== null || item.permalink !== null) && (
+          <p class="flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-ink-2">
+            {item.likes !== null && (
+              <span>{t('showcase.public.likes', { count: String(item.likes) })}</span>
+            )}
+            {item.comments !== null && (
+              <span>{t('showcase.public.comments', { count: String(item.comments) })}</span>
+            )}
+            {item.permalink !== null && (
+              <a href={item.permalink} rel="noopener noreferrer" class="text-ink">
+                {item.source === 'facebook'
+                  ? t('showcase.public.onFacebook')
+                  : t('showcase.public.onInstagram')}
+              </a>
+            )}
+          </p>
+        )}
+      </figure>
+      <nav aria-label={t('showcase.public.pictures')} class="flex flex-wrap gap-3">
+        {found.previous !== null && (
+          <a href={`/gallery/${found.previous}`} rel="prev" class={link}>
+            {t('showcase.public.previousPicture')}
+          </a>
+        )}
+        <a href="/gallery" class={link}>
+          {t('showcase.public.backToGallery')}
+        </a>
+        {found.next !== null && (
+          <a href={`/gallery/${found.next}`} rel="next" class={link}>
+            {t('showcase.public.nextPicture')}
+          </a>
+        )}
+      </nav>
+    </div>
+  </Site>
+)}

@@ -1,0 +1,124 @@
+/*
+ * What only the pages of testimonials and the gallery draw in `app` (docs/slices/P2-09.md; docs/plan/05-design.md
+ * §4 and §7): a form's groups and its buttons, a portrait in its square frame, the small copies of the
+ * gallery's list, a picture on its page, the consent box, and the words a participant sent. `sc-` names a class
+ * of these pages. Tokens of packages/ui only; no rule here needs a script.
+ */
+
+.sc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* A menu at the theme's target with its arrow of the ink, as the events' form draws it. */
+.sc-form select {
+  padding-inline-end: 2rem;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
+    linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.125rem) 50%,
+    calc(100% - 0.8125rem) 50%;
+  background-size: 0.3125rem 0.3125rem;
+  background-repeat: no-repeat;
+}
+
+.sc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 0.75rem;
+}
+
+/* The words in a row of the list: three lines at most, the rest on the testimonial's page. */
+.sc-quote {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--ink-2);
+}
+
+/* A portrait: square, cropped with the eyes at about 40 % of its height (05 §4). */
+.sc-portrait {
+  display: block;
+  width: 10rem;
+  height: 10rem;
+  margin-block-end: 0.75rem;
+  border-radius: var(--rw-r-card);
+  object-fit: cover;
+  object-position: 50% 40%;
+}
+
+.sc-thumb {
+  display: block;
+  width: 6rem;
+  height: 4.5rem;
+  border-radius: var(--rw-r-ctl);
+  object-fit: cover;
+  background: var(--ground-2);
+}
+
+.sc-thumb--empty {
+  border: 0.0625rem dashed var(--hair);
+}
+
+/* A picture's page: the picture beside its words from a wide screen, one under the other on a phone. */
+.sc-item {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (width >= 64rem) {
+  .sc-item {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.sc-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 32rem;
+  margin-block-end: 0.75rem;
+  border-radius: var(--rw-r-card);
+  object-fit: contain;
+  background: var(--ground-2);
+}
+
+/* The consent box: a box a finger can hit, its sentence beside it. */
+.sc-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
+}
+
+.sc-consent input {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-block-start: 0.0625rem;
+  accent-color: var(--accent);
+}
+
+.sc-consent label {
+  min-height: var(--mp-target);
+  line-height: var(--mp-leading-body);
+}
+
+.sc-consent--fault label {
+  color: var(--rw-danger);
+}
+
+/* What a participant sent, as it reads once it no longer changes. */
+.sc-sent {
+  margin: 0;
+  padding-inline-start: 1rem;
+  border-inline-start: 0.1875rem solid var(--hair);
+  font-size: var(--mp-text-heading);
+  line-height: var(--mp-leading-heading);
+}

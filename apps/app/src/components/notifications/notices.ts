@@ -6,13 +6,18 @@
  * assignments. A post names a kind and the state it asks for; a kind the person does not receive, or a
  * value of another form, is a post the page does not take (`UnknownAction`, 400).
  */
+import { type Actor } from '@platform/core/access/authorize';
+import { normalId } from '@platform/core/access/scopes';
 import { readActor } from '@platform/db/actor';
 import {
+  digestSeasonsOf,
   isNotificationKind,
   type NotificationKind,
   noticesOf,
   notificationsOf,
+  seasonDigestsOf,
   setNotification,
+  setSeasonDigest,
 } from '@platform/email/notifications';
 import type pg from 'pg';
 
@@ -21,42 +26,114 @@ import { UnknownAction } from '../staff/form.ts';
 /** The path of the page. */
 export const NOTIFICATIONS_PATH = '/settings/notifications';
 
-/** What the page draws: each kind the person receives, in the order of the catalogue, and its state. */
-export interface NoticesPage {
-  kinds: { kind: NotificationKind; enabled: boolean }[];
-}
-
-/** The kinds the person's roles bring them, as the jobs read the roles: with a second factor. */
-async function kindsOf(client: pg.PoolClient, person: string): Promise<NotificationKind[]> {
-  const actor = await readActor(client, person, { secondFactor: true });
-  return actor === undefined ? [] : noticesOf(actor);
-}
-
-/** The person's notices and whether each is on. */
-export async function loadNotices(client: pg.PoolClient, person: string): Promise<NoticesPage> {
-  const kinds = await kindsOf(client, person);
-  if (kinds.length === 0) return { kinds: [] };
-  const choices = await notificationsOf(client, person);
-  return { kinds: kinds.map((kind) => ({ kind, enabled: choices[kind] })) };
-}
-
-/** A post of the page: the kind and the state asked for. */
-export interface NoticeChoice {
-  kind: NotificationKind;
+/** A season whose daily digest the person receives, its name, and whether its digest is on. */
+export interface DigestSeason {
+  id: string;
+  name: SeasonName;
   enabled: boolean;
 }
 
-/** The choice a form posts: `kind`, and `enabled` as `true` or `false`. */
+/** A season's name in the languages it has: English always. */
+export interface SeasonName {
+  en: string;
+  ro?: string;
+  es?: string;
+}
+
+/**
+ * What the page draws: each kind the person receives, in the order of the catalogue, and its state; and
+ * the seasons of the digest, each with its own switch (docs/slices/P2-11.md, choice 12).
+ */
+export interface NoticesPage {
+  kinds: { kind: NotificationKind; enabled: boolean }[];
+  seasons: DigestSeason[];
+}
+
+/** The person's actor as the jobs read it: with a second factor. */
+async function actorOf(client: pg.PoolClient, person: string): Promise<Actor | undefined> {
+  return readActor(client, person, { secondFactor: true });
+}
+
+/** The kinds the person's roles bring them, as the jobs read the roles. */
+async function kindsOf(client: pg.PoolClient, person: string): Promise<NotificationKind[]> {
+  const actor = await actorOf(client, person);
+  return actor === undefined ? [] : noticesOf(actor);
+}
+
+function rowsOf<R>(result: unknown): R[] {
+  return (result as { rows: R[] }).rows;
+}
+
+/**
+ * The seasons whose digest the person's roles bring them: the seasons that are not archived, newest first,
+ * where the person reads every application, with their names.
+ */
+async function digestSeasons(
+  client: pg.PoolClient,
+  person: string,
+): Promise<{ id: string; name: SeasonName }[]> {
+  const actor = await actorOf(client, person);
+  if (actor === undefined) return [];
+  const seasons = rowsOf<{ id: string; name: SeasonName }>(
+    await client.query(
+      `select id::text as id, name from season
+        where state <> 'archived'
+        order by starts_on desc nulls last, id`,
+    ),
+  );
+  const open = new Set(
+    digestSeasonsOf(
+      actor,
+      seasons.map((season) => season.id),
+    ),
+  );
+  return seasons.filter((season) => open.has(season.id));
+}
+
+/** The person's notices and whether each is on, and the seasons of the digest. */
+export async function loadNotices(client: pg.PoolClient, person: string): Promise<NoticesPage> {
+  const kinds = await kindsOf(client, person);
+  if (kinds.length === 0) return { kinds: [], seasons: [] };
+  const choices = await notificationsOf(client, person);
+  let seasons: DigestSeason[] = [];
+  if (kinds.includes('application_digest')) {
+    const chosen = await seasonDigestsOf(client, person);
+    seasons = (await digestSeasons(client, person)).map((season) => ({
+      ...season,
+      enabled: chosen.get(season.id) ?? true,
+    }));
+  }
+  return { kinds: kinds.map((kind) => ({ kind, enabled: choices[kind] })), seasons };
+}
+
+/** A post of the page: the kind, the season for one season's digest, and the state asked for. */
+export interface NoticeChoice {
+  kind: NotificationKind;
+  season?: string;
+  enabled: boolean;
+}
+
+/**
+ * The choice a form posts: `kind`, `enabled` as `true` or `false`, and for one season's digest the id of
+ * the season in `season`.
+ */
 export function choiceOf(form: URLSearchParams): NoticeChoice {
   const kind = form.get('kind');
   const enabled = form.get('enabled');
   if (!isNotificationKind(kind) || (enabled !== 'true' && enabled !== 'false')) {
     throw new UnknownAction();
   }
-  return { kind, enabled: enabled === 'true' };
+  const text = form.get('season');
+  if (text === null) return { kind, enabled: enabled === 'true' };
+  const season = normalId(text);
+  if (season === undefined || kind !== 'application_digest') throw new UnknownAction();
+  return { kind, season, enabled: enabled === 'true' };
 }
 
-/** Switches one of the person's notices on or off, and gives the choice made. */
+/**
+ * Switches one of the person's notices, or the digest of one season they receive, on or off, and gives the
+ * choice made.
+ */
 export async function switchNotice(
   client: pg.PoolClient,
   person: string,
@@ -64,6 +141,14 @@ export async function switchNotice(
 ): Promise<NoticeChoice> {
   const choice = choiceOf(form);
   if (!(await kindsOf(client, person)).includes(choice.kind)) throw new UnknownAction();
-  await setNotification(client, person, choice.kind, choice.enabled);
+  if (choice.season === undefined) {
+    await setNotification(client, person, choice.kind, choice.enabled);
+    return choice;
+  }
+  const { season } = choice;
+  if (!(await digestSeasons(client, person)).some((each) => each.id === season)) {
+    throw new UnknownAction();
+  }
+  await setSeasonDigest(client, person, season, choice.enabled);
   return choice;
 }

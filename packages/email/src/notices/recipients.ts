@@ -80,11 +80,15 @@ async function candidates(
   return rows.map((row) => row.person);
 }
 
-/** Of the persons `allowed`, those with a verified address who have not switched `kind` off. */
+/**
+ * Of the persons `allowed`, those with a verified address who have not switched `kind` off, nor, for a
+ * season's digest, that season's (docs/slices/P2-11.md, choice 12).
+ */
 async function reachable(
   client: Queryable,
   allowed: readonly string[],
   kind: NotificationKind,
+  season: string | null = null,
 ): Promise<Recipient[]> {
   if (allowed.length === 0) return [];
   const rows = rowsOf<{ person: string; address: string; locale: string; given_name: string }>(
@@ -97,8 +101,12 @@ async function reachable(
            select from notification_pref n
             where n.person_id = p.id and n.kind = $2 and not n.enabled
          )
+         and not exists (
+           select from notification_season_pref s
+            where s.person_id = p.id and s.kind = $2 and s.season_id = $3::uuid and not s.enabled
+         )
        order by p.id`,
-      [allowed, kind],
+      [allowed, kind, season],
     ),
   );
   return rows.map((row) => ({
@@ -138,7 +146,7 @@ export async function readersOf(client: Queryable, seasonId: string): Promise<Re
   const allowed = await allowedOf(client, await candidates(client, undefined), (actor) =>
     isPlain(authorize(actor, 'applications.read', target)),
   );
-  return reachable(client, allowed, 'application_digest');
+  return reachable(client, allowed, 'application_digest', season);
 }
 
 /**

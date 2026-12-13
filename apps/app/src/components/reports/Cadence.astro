@@ -1,0 +1,50 @@
+---
+/**
+ * The choice of how often a report comes (docs/slices/P2-13.md, choice 8): a grouped form with one menu and its
+ * button, posted to the page itself. `report` names the email, `cadence` the reader's present choice.
+ */
+import type { Cadence, Report } from '@platform/db/reports/prefs';
+import { REPORT_CADENCES } from '@platform/db/reports/prefs';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Card from '../panel/Card.astro';
+import FormGroup from '../panel/FormGroup.astro';
+import FormRow from '../panel/FormRow.astro';
+
+interface Props {
+  report: Report;
+  cadence: Cadence;
+  action: string;
+  locale: Locale;
+}
+
+const { report, cadence, action, locale } = Astro.props;
+const t = translator(locale);
+const id = `cadence-${report}`;
+---
+
+<Card
+  title={t(`report.${report}.title`)}
+  id={`${id}-title`}
+  description={t(`report.${report}.text`)}
+>
+  <form method="post" action={action}>
+    <FormGroup>
+      <FormRow label={t('report.cadence.label')} for={id}>
+        <select id={id} name="cadence" class="rp-select">
+          {REPORT_CADENCES[report].map((each) => (
+            <option value={each} selected={each === cadence}>
+              {t(`report.cadence.${each}`)}
+            </option>
+          ))}
+        </select>
+      </FormRow>
+      <Fragment slot="actions">
+        <Action name="action" value="cadence">
+          {t('report.button.save')}
+        </Action>
+      </Fragment>
+    </FormGroup>
+  </form>
+</Card>

@@ -132,7 +132,7 @@ function notReady(blocks: readonly Block[], passing: (id: string) => boolean): B
 }
 
 /** The draft read and checked in `publish` mode, with the assets it uses: step 1. */
-async function readDraft(
+export async function readDraft(
   client: MediaClient,
   key: PageKey,
   expected: number,

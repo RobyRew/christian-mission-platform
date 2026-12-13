@@ -1,0 +1,95 @@
+---
+/**
+ * One delegation on the delegation page (docs/slices/P2-11.md): the other person, the role and its place,
+ * the whole role or its one permission, its state in a word, its start and its end; for one the person made
+ * that has not ended, the form that revokes it.
+ */
+import type { DelegationView } from '@platform/db/delegations';
+import { type Locale, translator } from '@platform/i18n';
+
+import Badge from '../panel/Badge.astro';
+import { dayText, lastDayOf, momentText, UTC } from '../roles/dates.ts';
+import { zoneOf, type ScreenPlaces } from '../roles/load.ts';
+import { permissionName, personLine, personName, placeName, roleName } from '../roles/words.ts';
+
+interface Props {
+  view: DelegationView;
+  places: ScreenPlaces;
+  now: Date;
+  /** The address of the revocation's form, for a delegation the person made; nothing on the other list. */
+  revokeAction: string | undefined;
+  locale: Locale;
+}
+
+const { view, places, now, revokeAction, locale } = Astro.props;
+const t = translator(locale);
+const zone = view.scope.type === 'season' ? zoneOf(view.scope, places.zones) : UTC;
+const moment = now.getTime();
+const ended = view.endsAt !== null && view.endsAt.getTime() <= moment;
+const later = view.startsAt.getTime() > moment;
+const state =
+  view.revokedAt !== null
+    ? t('roles.state.revoked')
+    : ended
+      ? t('roles.state.ended')
+      : !view.active
+        ? t('roles.state.waiting')
+        : later
+          ? t('delegations.state.later')
+          : t('roles.state.active');
+const tone =
+  view.revokedAt !== null
+    ? 'danger'
+    : ended
+      ? 'neutral'
+      : !view.active
+        ? 'warn'
+        : later
+          ? 'info'
+          : 'ok';
+const lastDay = view.endsAt === null ? undefined : lastDayOf(view.endsAt, zone);
+const endLine =
+  view.endsAt === null
+    ? t('roles.list.noEnd')
+    : lastDay !== undefined
+      ? t('roles.list.lastDay', { day: dayText(locale, lastDay), zone })
+      : t('roles.list.endsAt', { time: momentText(locale, view.endsAt, zone), zone });
+const live = view.revokedAt === null && !ended;
+const prefix = `delegation-${view.id}`;
+---
+
+<li class="rd-item">
+  <h3 id={prefix}>{personLine(t, personName(view))}</h3>
+  <p>
+    {roleName(t, view.role)} · {placeName(t, locale, places.places, view.scope)}
+  </p>
+  <p>
+    {view.permission === null
+      ? t('delegations.field.whole')
+      : t('roles.list.only', { permission: permissionName(t, view.permission) })}
+  </p>
+  <p>
+    <Badge tone={tone}>{state}</Badge>
+  </p>
+  <dl class="rd-facts">
+    <div>
+      <dt>{later ? t('roles.list.starts') : t('roles.list.since')}</dt>
+      <dd>
+        {momentText(locale, view.startsAt, zone)} ({zone})
+      </dd>
+    </div>
+    <div>
+      <dt>{t('roles.list.end')}</dt>
+      <dd>{endLine}</dd>
+    </div>
+  </dl>
+  {revokeAction !== undefined && live && (
+    <form method="post" action={revokeAction} aria-labelledby={prefix}>
+      <input type="hidden" name="action" value="revoke" />
+      <input type="hidden" name="id" value={view.id} />
+      <button type="submit" class="se-button">
+        {t('delegations.button.revoke')}
+      </button>
+    </form>
+  )}
+</li>

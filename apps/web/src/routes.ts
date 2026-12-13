@@ -38,6 +38,10 @@ export const ROUTES: Readonly<Record<string, readonly Method[]>> = {
   '/calendar': ['GET'],
   // The public resources (docs/slices/P1-08.md, part 1).
   '/resources': ['GET'],
+  // Testimonials and the gallery (docs/slices/P2-09.md).
+  '/testimonials': ['GET'],
+  '/gallery': ['GET'],
+  '/gallery/[item]': ['GET'],
   // Contact and location proposals (docs/slices/P1-09.md, part 1): each page takes its form's post.
   '/contact': ['GET', 'POST'],
   '/contact/location': ['GET', 'POST'],

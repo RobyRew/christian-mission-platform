@@ -1,0 +1,69 @@
+---
+/**
+ * A testimonial's card (docs/slices/P2-09.md; 05 §5 row 6): the portrait in a square frame cropped with the
+ * eyes at about 40 % of its height, or the first letter of the name on a tint; the words in the visitor's
+ * language or English, in that language's quotation marks; the first name; the season, marked past once
+ * archived, and the place. What is missing is left out, never drawn as a dash. The portrait's `alt` is
+ * empty: the name beside it says who it is.
+ */
+import Picture from '@platform/content/components/Picture.astro';
+import { type Locale, translator } from '@platform/i18n';
+import type { PublicTestimonial } from '@platform/showcase/public';
+import { wordsIn } from '@platform/showcase/input';
+
+interface Props {
+  testimonial: PublicTestimonial;
+  locale: Locale;
+}
+
+const { testimonial, locale } = Astro.props;
+const t = translator(locale);
+const quote = wordsIn(testimonial.quote, locale);
+const place = testimonial.place === null ? null : wordsIn(testimonial.place, locale);
+const season = testimonial.season === null ? null : wordsIn(testimonial.season.name, locale);
+const initial = [...testimonial.name][0] ?? '';
+const src = (name: string): string => `/files/${name}`;
+---
+
+<figure class="flex h-full min-w-0 flex-col gap-5 rounded-card bg-ground-2 p-5 sm:p-6">
+  <blockquote class="flex-1" lang={quote.lang === locale ? undefined : quote.lang}>
+    <p class="text-heading text-ink wrap-break-word">
+      {t('showcase.public.quoted', { quote: quote.text })}
+    </p>
+  </blockquote>
+  <figcaption class="flex items-center gap-4">
+    {testimonial.photo === null ? (
+      <span
+        aria-hidden="true"
+        class="flex size-14 flex-none items-center justify-center rounded-full bg-ground text-title text-ink-2"
+      >
+        {initial}
+      </span>
+    ) : (
+      <Picture
+        image={testimonial.photo}
+        alt=""
+        sizes="3.5rem"
+        src={src}
+        class="size-14 flex-none rounded-full object-cover object-[50%_40%]"
+      />
+    )}
+    <span class="flex min-w-0 flex-col">
+      <span class="font-semibold text-ink wrap-break-word">{testimonial.name}</span>
+      {(season !== null || place !== null) && (
+        <span class="text-small text-ink-2 wrap-break-word">
+          {season !== null && (
+            <span lang={season.lang === locale ? undefined : season.lang}>{season.text}</span>
+          )}
+          {testimonial.season?.archived === true && (
+            <span> · {t('showcase.public.pastSeason')}</span>
+          )}
+          {season !== null && place !== null && <span> · </span>}
+          {place !== null && (
+            <span lang={place.lang === locale ? undefined : place.lang}>{place.text}</span>
+          )}
+        </span>
+      )}
+    </span>
+  </figcaption>
+</figure>

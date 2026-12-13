@@ -1,0 +1,41 @@
+---
+/**
+ * The lines of a page of reports (docs/slices/P2-13.md): `?done=cadence` after a choice was saved, in a status
+ * region, and a refusal the page was drawn with (a filter of the address, a choice of a form), in an alert.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Notice from '../panel/Notice.astro';
+import type { Refusal } from './refusal.ts';
+
+interface Props {
+  url: URL;
+  locale: Locale;
+  refusal?: Refusal | undefined;
+}
+
+const { url, locale, refusal } = Astro.props;
+const t = translator(locale);
+const done = refusal === undefined && url.searchParams.get('done') === 'cadence';
+const refused =
+  refusal === undefined
+    ? undefined
+    : refusal.kind === 'refused'
+      ? refusal.code === 'not_taken'
+        ? t('report.refused.not_taken')
+        : t('report.refused.invalid')
+      : refusal.kind === 'form'
+        ? t('report.refused.form')
+        : undefined;
+---
+
+{done && (
+  <Notice tone="done">
+    <p>{t('report.done.cadence')}</p>
+  </Notice>
+)}
+{refused !== undefined && (
+  <Notice tone="refused" role="alert">
+    <p>{refused}</p>
+  </Notice>
+)}

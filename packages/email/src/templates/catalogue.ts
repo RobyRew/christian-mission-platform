@@ -41,6 +41,10 @@ const HOLES = {
   // An announcement of a season emailed to everyone in it (docs/slices/P2-08.md, COM-05): `title` is its
   // heading, `body` its paragraphs after the key's own.
   'season.announcement': ['givenName', 'title', 'body', 'season', 'organisation'],
+  // The health email and the weekly statistics email (docs/slices/P2-13.md): built from counts by
+  // `reports/`, so, as the two notices, they declare no hole.
+  'notice.health_report': [],
+  'notice.statistics_report': [],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TemplateKey = keyof typeof HOLES;
@@ -191,6 +195,27 @@ export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.fr
   // An announcement (docs/slices/P2-08.md, choice 9): behind transactional mail and before campaigns, with a
   // button to the portal's home, where the announcement stays.
   'season.announcement': entry('season.announcement', {
+    priority: 'digest',
+    paragraphs: 1,
+    action: 'required',
+    replyTo: false,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
+  // The two reports to staff (docs/slices/P2-13.md): digests of counts, with a button to the panel.
+  'notice.health_report': entry('notice.health_report', {
+    priority: 'digest',
+    paragraphs: 1,
+    action: 'required',
+    replyTo: false,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
+  'notice.statistics_report': entry('notice.statistics_report', {
     priority: 'digest',
     paragraphs: 1,
     action: 'required',

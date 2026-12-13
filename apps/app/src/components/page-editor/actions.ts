@@ -8,7 +8,8 @@
  * `discard`, and `restore` while a draft exists, change nothing at their first post: they answer with the
  * question, and the page draws a form that posts the same action with `confirm=yes` (decision 14, P-97).
  * `open` and `restore` give the blocks the draft did not carry from its source (`notCarried`).
- * `publish` runs outside a transaction (./publish.ts).
+ * `publish` runs outside a transaction (./publish.ts), and so does `schedule` (./schedule.ts); `unschedule`
+ * removes the page's schedule (docs/slices/P2-10.md).
  *
  * The editor reads a post within `PAGE_FORM_MAX_BYTES` (ruling 45), not within the staff pages' 64 KiB: a
  * block the library takes must reach the store through its form.
@@ -22,6 +23,7 @@ import {
   type PageKey,
 } from '@platform/content/blocks';
 import { ContentError } from '@platform/content/errors';
+import { cancelSchedule, scheduleFault } from '@platform/content/schedule';
 import { BLOCKS_MAX_BYTES } from '@platform/content/limits';
 import {
   discardDraft,
@@ -50,6 +52,8 @@ export const PAGE_ACTIONS = [
   'discard',
   'restore',
   'publish',
+  'schedule',
+  'unschedule',
 ] as const;
 
 export type PageAction = (typeof PAGE_ACTIONS)[number];
@@ -80,7 +84,9 @@ export type ParsedAction =
   | { action: 'remove'; expected: number; block: string }
   | { action: 'discard'; expected: number; confirmed: boolean }
   | { action: 'restore'; expected: number | null; number: number; confirmed: boolean }
-  | { action: 'publish'; expected: number };
+  | { action: 'publish'; expected: number }
+  | { action: 'schedule'; expected: number; at: Date }
+  | { action: 'unschedule' };
 
 /** The fields each action's form posts, beyond `action`; `save` posts the block's own fields too. */
 const ACTION_FIELDS: Readonly<Record<PageAction, readonly string[]>> = {
@@ -92,10 +98,36 @@ const ACTION_FIELDS: Readonly<Record<PageAction, readonly string[]>> = {
   discard: ['expected', 'confirm'],
   restore: ['expected', 'number', 'confirm'],
   publish: ['expected'],
+  schedule: ['expected', 'at'],
+  unschedule: [],
 };
 
 /** A revision's number as a form writes it. */
 const NUMBER = /^[1-9][0-9]{0,9}$/;
+
+/** A moment as a `datetime-local` control posts it, read as UTC (the panel writes every time in UTC). */
+const MOMENT = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})$/;
+
+/**
+ * The moment of a schedule, read as UTC; `null` for a text out of its form or a day the calendar lacks.
+ * Seconds are not taken: the control posts minutes.
+ */
+export function momentOf(text: string): Date | null {
+  const match = MOMENT.exec(text);
+  if (match === null) return null;
+  const [, y = '', mo = '', d = '', h = '', mi = ''] = match;
+  const at = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi)));
+  // A day such as 31 April rolls into May: the parts read back differ.
+  if (
+    at.getUTCFullYear() !== Number(y) ||
+    at.getUTCMonth() !== Number(mo) - 1 ||
+    at.getUTCDate() !== Number(d) ||
+    at.getUTCHours() !== Number(h)
+  ) {
+    return null;
+  }
+  return at;
+}
 
 /**
  * The action a form posts. Throws `UnknownAction` for a post that names no action of the page, and
@@ -174,6 +206,19 @@ export function parseAction(form: URLSearchParams): ParsedAction {
     case 'publish':
       parsed = { action, expected };
       break;
+    case 'schedule': {
+      const at = momentOf(value('at'));
+      if (at === null) faults.set('at', 'format');
+      else {
+        const fault = scheduleFault(at, new Date());
+        if (fault !== null) faults.set('at', fault);
+      }
+      parsed = { action, expected, at: at ?? new Date(0) };
+      break;
+    }
+    case 'unschedule':
+      parsed = { action };
+      break;
   }
   if (faults.size > 0) throw new FieldFaults(faults);
   return parsed;
@@ -181,7 +226,7 @@ export function parseAction(form: URLSearchParams): ParsedAction {
 
 /** What an action did: the line to show after the redirect, or the question to ask before it acts. */
 export type Outcome =
-  | { done: Exclude<PageAction, 'publish'>; notCarried: readonly LeftOut[] }
+  | { done: Exclude<PageAction, 'publish' | 'schedule'>; notCarried: readonly LeftOut[] }
   | { confirm: 'discard' }
   | { confirm: 'restore'; number: number };
 
@@ -244,12 +289,12 @@ async function saveBlock(
   }
 }
 
-/** Runs one action but `publish` inside the page's transaction. */
+/** Runs one action but `publish` and `schedule` inside the page's transaction. */
 export async function performAction(
   client: Queryable,
   options: {
     key: PageKey;
-    action: Exclude<ParsedAction, { action: 'publish' }>;
+    action: Exclude<ParsedAction, { action: 'publish' | 'schedule' }>;
     personId: string;
   },
 ): Promise<Outcome> {
@@ -320,5 +365,8 @@ export async function performAction(
       });
       return { done: 'restore', notCarried: draft.notCarried };
     }
+    case 'unschedule':
+      if (!(await cancelSchedule(client, key))) throw new ContentError('not_found');
+      return { done: 'unschedule', notCarried: [] };
   }
 }

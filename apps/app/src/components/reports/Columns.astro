@@ -1,0 +1,62 @@
+---
+/**
+ * A column chart over days or weeks drawn by the server (docs/slices/P2-13.md): one column of inline SVG for
+ * each point, its height the point's share of the largest, with the largest figure on top and the first and
+ * last day under it. The figure's caption says what is counted and the total; each column carries its day and
+ * number as a title. No script, no style attribute.
+ */
+interface Props {
+  caption: string;
+  points: readonly { label: string; value: number }[];
+  /** The largest point, written as the locale writes it. */
+  mostText: (value: number) => string;
+}
+
+const { caption, points, mostText } = Astro.props;
+const most = Math.max(1, ...points.map((point) => point.value));
+const step = 10;
+const viewWidth = Math.max(points.length, 1) * step;
+const heightOf = (value: number): number => Math.round((value / most) * 1000) / 10;
+const first = points[0];
+const last = points.at(-1);
+---
+
+<figure class="rp-columns">
+  <figcaption class="rp-columns-caption">{caption}</figcaption>
+  <div class="rp-columns-plot">
+    <span class="rp-columns-most">{mostText(most)}</span>
+    <svg
+      class="rp-columns-svg"
+      viewBox={`0 0 ${String(viewWidth)} 100`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={caption}
+    >
+      <line
+        class="rp-axis"
+        x1="0"
+        y1="100"
+        x2={String(viewWidth)}
+        y2="100"
+        vector-effect="non-scaling-stroke"
+      />
+      {points.map((point, index) => (
+        <rect
+          class="rp-column"
+          x={String(index * step + 1)}
+          y={String(100 - heightOf(point.value))}
+          width={String(step - 2)}
+          height={String(heightOf(point.value))}
+        >
+          <title>{`${point.label}: ${mostText(point.value)}`}</title>
+        </rect>
+      ))}
+    </svg>
+  </div>
+  {first !== undefined && last !== undefined && (
+    <p class="rp-columns-ends">
+      <span>{first.label}</span>
+      <span>{last.label}</span>
+    </p>
+  )}
+</figure>

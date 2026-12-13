@@ -40,7 +40,7 @@ export const PANEL_TAB_LABELS: Readonly<Record<PanelTab, MessageKey>> = {
 };
 
 /** The sets of sibling pages drawn as tabs under a record's title (decision 6). */
-export type PanelSet = 'season' | 'page' | 'application' | 'campaign';
+export type PanelSet = 'season' | 'page' | 'application' | 'campaign' | 'statistics' | 'audit';
 
 /** One page of the panel in the manifest. */
 export interface PanelPage {
@@ -208,6 +208,12 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin/seasons/[season]',
     set: 'season',
   },
+  // docs/slices/P2-10.md: the clone of a season, its last tab; its guard is the organisation's.
+  '/admin/seasons/[season]/clone': {
+    label: 'panel.page.cloneSeason',
+    parent: '/admin/seasons/[season]',
+    set: 'season',
+  },
   '/admin/locations': {
     label: 'panel.page.locations',
     parent: '/admin',
@@ -255,6 +261,27 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
   },
   '/admin/events/new': { label: 'panel.page.newEvent', parent: '/admin/events' },
   '/admin/events/[event]': { label: 'panel.page.event', parent: '/admin/events' },
+  // docs/slices/P2-09.md: testimonials, a new one and one testimonial; the gallery and one picture.
+  '/admin/testimonials': {
+    label: 'panel.page.testimonials',
+    parent: '/admin',
+    group: 'content',
+    icon: 'message',
+    hint: 'panel.hint.testimonials',
+  },
+  '/admin/testimonials/new': { label: 'panel.page.newTestimonial', parent: '/admin/testimonials' },
+  '/admin/testimonials/[testimonial]': {
+    label: 'panel.page.testimonial',
+    parent: '/admin/testimonials',
+  },
+  '/admin/gallery': {
+    label: 'panel.page.gallery',
+    parent: '/admin',
+    group: 'content',
+    icon: 'image',
+    hint: 'panel.hint.gallery',
+  },
+  '/admin/gallery/[item]': { label: 'panel.page.galleryItem', parent: '/admin/gallery' },
   // docs/slices/P2-05.md: a song's lyrics and audio, and the set lists of the seasons.
   '/admin/resources/[resource]/song': {
     label: 'panel.page.song',
@@ -331,6 +358,25 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     icon: 'users',
     hint: 'panel.hint.roles',
   },
+  // docs/slices/P2-11.md: the role editor, one role of it, and a holder's delegations.
+  '/admin/roles/definitions': {
+    label: 'panel.page.roleDefinitions',
+    parent: '/admin/roles',
+    group: 'system',
+    icon: 'shield',
+    hint: 'panel.hint.roleDefinitions',
+  },
+  '/admin/roles/definitions/[role]': {
+    label: 'panel.page.roleDefinition',
+    parent: '/admin/roles/definitions',
+  },
+  '/admin/delegations': {
+    label: 'panel.page.delegations',
+    parent: '/admin',
+    group: 'people',
+    icon: 'forward',
+    hint: 'panel.hint.delegations',
+  },
   // docs/slices/P2-02.md (decision 8): the requests about personal data.
   '/admin/requests': {
     label: 'panel.page.requests',
@@ -354,6 +400,45 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     group: 'people',
     icon: 'heart',
     hint: 'panel.hint.churches',
+  },
+  // docs/slices/P2-13.md: the statistics of applications, the season comparison and the visits, one set of
+  // tabs; the audit explorer's two lists; the system panels.
+  '/admin/statistics': {
+    label: 'panel.page.statistics',
+    parent: '/admin',
+    group: 'applications',
+    icon: 'activity',
+    hint: 'panel.hint.statistics',
+    set: 'statistics',
+  },
+  '/admin/statistics/seasons': {
+    label: 'panel.page.statisticsSeasons',
+    parent: '/admin/statistics',
+    set: 'statistics',
+  },
+  '/admin/statistics/visits': {
+    label: 'panel.page.visits',
+    parent: '/admin',
+    group: 'content',
+    icon: 'globe',
+    hint: 'panel.hint.visits',
+    set: 'statistics',
+  },
+  '/admin/audit': {
+    label: 'panel.page.audit',
+    parent: '/admin',
+    group: 'system',
+    icon: 'history',
+    hint: 'panel.hint.audit',
+    set: 'audit',
+  },
+  '/admin/audit/access': { label: 'panel.page.auditAccess', parent: '/admin/audit', set: 'audit' },
+  '/admin/system': {
+    label: 'panel.page.system',
+    parent: '/admin',
+    group: 'system',
+    icon: 'server',
+    hint: 'panel.hint.system',
   },
 };
 

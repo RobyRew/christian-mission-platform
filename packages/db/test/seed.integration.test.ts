@@ -18,6 +18,10 @@ import {
 } from '../src/seed/data.ts';
 import { environmentOf, seed, SeedError } from '../src/seed/seed.ts';
 import { NO_CAMPAIGNS } from '../src/seed/campaigns.ts';
+import { NO_DELEGATIONS, SEED_DELEGATIONS } from '../src/seed/delegations.ts';
+import { NO_NOTIFICATIONS } from '../src/seed/notifications.ts';
+import { NO_REPORTS } from '../src/seed/reports.ts';
+import { NO_SCHEDULE, SEED_SCHEDULE } from '../src/seed/schedule.ts';
 import { NO_TEAMS, SEED_TEAMS } from '../src/seed/teams.ts';
 import { NO_TRAVEL, SEED_TRAVEL } from '../src/seed/travel.ts';
 import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
@@ -34,9 +38,11 @@ const COUNTS = {
   season: 2,
   // The four of A-09, the automatic Applicant role of the seven applicants and the Missionary role of the
   // accepted one; the Applicant and Missionary roles of P2-03's twelve and the three roles of its teams.
-  role_assignment: 39,
+  // docs/slices/P2-11.md: and the delegation of Sam to Dan.
+  role_assignment: 40,
   page: 8,
-  page_revision: 8,
+  // docs/slices/P2-10.md: the eight published revisions and the scheduled draft of the mission page.
+  page_revision: 9,
   person_contact: 26,
   notification_pref: 1,
   region: 3,
@@ -87,6 +93,22 @@ const COUNTS = {
   campaign: 4,
   campaign_recipient: 27,
   announcement: 2,
+  // docs/slices/P2-12.md: four notifications of Nadia and her push device.
+  notification: 4,
+  push_subscription: 1,
+  // docs/slices/P2-11.md: Mara's choice of one season's digest.
+  notification_season_pref: 1,
+  // docs/slices/P2-10.md: the schedule of that draft, and the record that the 2027 season is a clone.
+  page_schedule: 1,
+  season_clone: 1,
+  // docs/slices/P2-13.md: twenty days of donate presses, thirty days of visits from four countries,
+  // twenty-eight probes, three choices of the report emails.
+  stat_counter: 20,
+  visit_day: 120,
+  system_probe: 28,
+  report_pref: 3,
+  // docs/slices/P2-09.md: three published testimonials, one waiting, one declined.
+  testimonial: 5,
 };
 const NONE = {
   person: 0,
@@ -135,6 +157,16 @@ const NONE = {
   campaign: 0,
   campaign_recipient: 0,
   announcement: 0,
+  notification: 0,
+  push_subscription: 0,
+  notification_season_pref: 0,
+  page_schedule: 0,
+  season_clone: 0,
+  stat_counter: 0,
+  visit_day: 0,
+  system_probe: 0,
+  report_pref: 0,
+  testimonial: 0,
 };
 
 async function on<T>(url: string, work: (client: pg.Client) => Promise<T>): Promise<T> {
@@ -209,7 +241,17 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from newsletter_subscription) as newsletter_subscription,
               (select count(*) from campaign) as campaign,
               (select count(*) from campaign_recipient) as campaign_recipient,
-              (select count(*) from announcement) as announcement`,
+              (select count(*) from announcement) as announcement,
+              (select count(*) from notification) as notification,
+              (select count(*) from push_subscription) as push_subscription,
+              (select count(*) from notification_season_pref) as notification_season_pref,
+              (select count(*) from page_schedule) as page_schedule,
+              (select count(*) from season_clone) as season_clone,
+              (select count(*) from stat_counter) as stat_counter,
+              (select count(*) from visit_day) as visit_day,
+              (select count(*) from system_probe) as system_probe,
+              (select count(*) from report_pref) as report_pref,
+              (select count(*) from testimonial) as testimonial`,
     );
     const row = found.rows[0];
     return {
@@ -259,6 +301,16 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       campaign: Number(row?.campaign),
       campaign_recipient: Number(row?.campaign_recipient),
       announcement: Number(row?.announcement),
+      notification: Number(row?.notification),
+      push_subscription: Number(row?.push_subscription),
+      notification_season_pref: Number(row?.notification_season_pref),
+      page_schedule: Number(row?.page_schedule),
+      season_clone: Number(row?.season_clone),
+      stat_counter: Number(row?.stat_counter),
+      visit_day: Number(row?.visit_day),
+      system_probe: Number(row?.system_probe),
+      report_pref: Number(row?.report_pref),
+      testimonial: Number(row?.testimonial),
     };
   });
 }
@@ -354,6 +406,16 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'campaign',
       'campaign_recipient',
       'announcement',
+      'notification',
+      'push_subscription',
+      'notification_season_pref',
+      'page_schedule',
+      'season_clone',
+      'stat_counter',
+      'visit_day',
+      'system_probe',
+      'report_pref',
+      'testimonial',
     ]) {
       const found = await client.query<{ row: string }>(
         // In the order of the whole row: the rows of a person have no id of their own.
@@ -402,11 +464,13 @@ const expectedSeasons = [...SEED_SEASONS]
     training_hour: orNull(row.trainingHour),
   }));
 
+// With the delegation of docs/slices/P2-11.md, which has a delegator, a source and an end.
 const expectedAssignments = [
   ...SEED_ASSIGNMENTS,
   ...SEED_APPLICANT_ROLES,
   ...SEED_TEAMS.seasonRoles,
   ...SEED_TEAMS.teamRoles,
+  ...SEED_DELEGATIONS.assignments,
 ]
   .sort((a, b) => a.id.localeCompare(b.id))
   .map((row) => ({
@@ -415,9 +479,9 @@ const expectedAssignments = [
     role: row.role,
     scope_type: row.scopeType,
     season_id: orNull(row.seasonId),
-    ends_at: null,
-    granted_by: null,
-    delegated_from: null,
+    ends_at: orNull(row.endsAt),
+    granted_by: orNull(row.grantedBy),
+    delegated_from: orNull(row.delegatedFrom),
     reason: orNull(row.reason),
     revoked_at: null,
     active: row.active ?? true,
@@ -427,7 +491,8 @@ const expectedPages = [...SEED_PAGES]
   .sort((a, b) => a.id.localeCompare(b.id))
   .map((row) => ({ id: row.id, key: row.key }));
 
-const expectedRevisions = [...SEED_PAGE_REVISIONS]
+// The published revisions and the scheduled draft of docs/slices/P2-10.md, which has no publication.
+const expectedRevisions = [...SEED_PAGE_REVISIONS, ...SEED_SCHEDULE.drafts]
   .sort((a, b) => a.id.localeCompare(b.id))
   .map((row) => ({
     id: row.id,
@@ -437,8 +502,8 @@ const expectedRevisions = [...SEED_PAGE_REVISIONS]
     blocks: row.blocks,
     created_by: row.createdBy,
     version: 1,
-    published_at: row.publishedAt,
-    published_by: row.publishedBy,
+    published_at: row.publishedAt ?? null,
+    published_by: row.publishedBy ?? null,
   }));
 
 function first<T>(list: readonly T[]): T {
@@ -614,18 +679,23 @@ describe('the pages of the seed', () => {
   );
 
   test(
-    'are each one page with one revision, numbered 1, written and published by a person of the seed',
+    'are each one page with one published revision, numbered 1, written and published by a person of the seed',
     async () => {
       await marked('development', async (database) => {
         await seed({ adminUrl: database.urls.admin });
 
         const rows = await rowsOf(database);
         const people = new Set(SEED_PEOPLE.map((row) => row.id));
-        expect(rows.revisions).toHaveLength(rows.pages.length);
-        expect(new Set(rows.revisions.map((row) => row['page_id']))).toEqual(
+        // Beside them, the one scheduled draft of docs/slices/P2-10.md.
+        const published = rows.revisions.filter((row) => row['status'] === 'published');
+        expect(
+          rows.revisions.filter((row) => row['status'] === 'draft').map((row) => row['id']),
+        ).toEqual(SEED_SCHEDULE.drafts.map((row) => row.id));
+        expect(published).toHaveLength(rows.pages.length);
+        expect(new Set(published.map((row) => row['page_id']))).toEqual(
           new Set(rows.pages.map((row) => row['id'])),
         );
-        for (const row of rows.revisions) {
+        for (const row of published) {
           expect(row['number']).toBe(1);
           expect(row['status']).toBe('published');
           expect(people.has(String(row['created_by']))).toBe(true);
@@ -1246,6 +1316,11 @@ describe('a seed that fails', () => {
           events: [],
           travel: NO_TRAVEL,
           campaigns: NO_CAMPAIGNS,
+          notifications: NO_NOTIFICATIONS,
+          delegations: NO_DELEGATIONS,
+          schedule: NO_SCHEDULE,
+          reports: NO_REPORTS,
+          testimonials: [],
         };
 
         const error = await failureOf(seed({ adminUrl: database.urls.admin, data }));
@@ -1317,6 +1392,11 @@ describe('a seed that fails', () => {
           events: [],
           travel: NO_TRAVEL,
           campaigns: NO_CAMPAIGNS,
+          notifications: NO_NOTIFICATIONS,
+          delegations: NO_DELEGATIONS,
+          schedule: NO_SCHEDULE,
+          reports: NO_REPORTS,
+          testimonials: [],
         };
 
         const error = await failureOf(seed({ adminUrl: address, data }));

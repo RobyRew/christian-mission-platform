@@ -86,7 +86,11 @@ export async function run(options: RunOptions): Promise<number> {
     log.info('queue off');
   } else {
     pool = createPool(config.queue.databaseUrl, QUEUE_POOL_SIZE);
-    const handlers = handlersFor({ privateDir: media?.privateDir, notices: config.notices });
+    const handlers = handlersFor({
+      privateDir: media?.privateDir,
+      notices: config.notices,
+      push: config.push,
+    });
     const start = options.startQueue ?? startQueue;
     queue = start({
       pool,

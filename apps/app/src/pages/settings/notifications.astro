@@ -7,7 +7,8 @@
  * new applications and the alert of messages addressed to them. Each switch is a form of its own that posts
  * the kind and the state it asks for; the change is saved under the person's own context and the browser
  * comes back here with `?done=saved` at the switch it pressed. A person whose roles bring no notice, and an
- * account linked to no person, read a sentence saying so.
+ * account linked to no person, read a sentence saying so. While the digest is on, each season it speaks of
+ * has a switch of its own (docs/slices/P2-11.md, choice 12), whose form also posts the season.
  *
  * A post the page does not take (another kind, a value of another form, a form it cannot read) is drawn
  * again with its status and a sentence; any other failure is logged by its name and code and answered 500.
@@ -24,6 +25,7 @@ import Empty from '../../components/panel/Empty.astro';
 import { UnknownAction } from '../../components/staff/form.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import { textIn } from '../../components/staff/words.ts';
 import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
 import '../../components/staff/editor.css';
@@ -42,13 +44,14 @@ if (Astro.request.method === 'POST') {
     if (person === undefined) throw new UnknownAction();
     const { pool } = Astro.locals.services();
     const choice = await asOwn(pool, person, (client) => switchNotice(client, person, form));
-    Astro.locals.seeOther = `${withQuery(NOTIFICATIONS_PATH, Astro.url, { done: 'saved' })}#notice-${choice.kind}`;
+    const anchor = choice.season === undefined ? choice.kind : `season-${choice.season}`;
+    Astro.locals.seeOther = `${withQuery(NOTIFICATIONS_PATH, Astro.url, { done: 'saved' })}#notice-${anchor}`;
   } catch (error) {
     refused = formRefusalOf(error)?.status ?? failure(error, 'notices page failed', where).status;
   }
 }
 
-let page: NoticesPage = { kinds: [] };
+let page: NoticesPage = { kinds: [], seasons: [] };
 if (Astro.locals.seeOther === undefined && refused !== 500 && person !== undefined) {
   try {
     const { pool } = Astro.locals.services();
@@ -62,6 +65,8 @@ if (refused !== undefined) Astro.response.status = refused;
 const title = refused === 500 ? t('error.server.title') : t('settings.notifications.title');
 const self = withQuery(NOTIFICATIONS_PATH, Astro.url);
 const saved = Astro.url.searchParams.get('done') === 'saved' && refused === undefined;
+// The seasons' switches count only while the digest itself is on.
+const digestOn = page.kinds.some(({ kind, enabled }) => kind === 'application_digest' && enabled);
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -116,6 +121,44 @@ const saved = Astro.url.searchParams.get('done') === 'saved' && refused === unde
                 </li>
               ))}
             </ul>
+            {digestOn && page.seasons.length > 0 && (
+              <section class="nt-seasons" aria-labelledby="notice-seasons-title">
+                <h2 class="nt-heading" id="notice-seasons-title">
+                  {t('settings.notifications.seasons.title')}
+                </h2>
+                <p class="se-hint">{t('settings.notifications.seasons.intro')}</p>
+                <ul class="nt-list" aria-labelledby="notice-seasons-title">
+                  {page.seasons.map(({ id, name, enabled }) => (
+                    <li class="nt-row" id={`notice-season-${id}`}>
+                      <div class="nt-text">
+                        <p class="nt-name" id={`notice-season-${id}-name`}>
+                          {textIn(name, locale)}
+                        </p>
+                      </div>
+                      <form method="post" action={self} class="nt-form">
+                        <input type="hidden" name="kind" value="application_digest" />
+                        <input type="hidden" name="season" value={id} />
+                        <input type="hidden" name="enabled" value={enabled ? 'false' : 'true'} />
+                        <button
+                          type="submit"
+                          class="nt-switch"
+                          role="switch"
+                          aria-checked={enabled ? 'true' : 'false'}
+                          aria-labelledby={`notice-season-${id}-name`}
+                        >
+                          <span class="nt-state" aria-hidden="true">
+                            {enabled
+                              ? t('settings.notifications.on')
+                              : t('settings.notifications.off')}
+                          </span>
+                          <span class="nt-track" aria-hidden="true" />
+                        </button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <p class="se-hint">{t('settings.notifications.address')}</p>
           </>
         )}

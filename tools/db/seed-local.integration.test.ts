@@ -23,9 +23,11 @@ const LONG_TIMEOUT = 60_000;
 const COUNTS = {
   person: 26,
   season: 2,
-  role_assignment: 39,
+  // docs/slices/P2-11.md: and the delegation of Sam to Dan.
+  role_assignment: 40,
   page: 8,
-  page_revision: 8,
+  // docs/slices/P2-10.md: the eight published revisions and the scheduled draft of the mission page.
+  page_revision: 9,
   person_contact: 26,
   notification_pref: 1,
   region: 3,
@@ -72,6 +74,22 @@ const COUNTS = {
   campaign_recipient: 27,
   announcement: 2,
   newsletter_subscription: 5,
+  // docs/slices/P2-12.md: four notifications and a push device.
+  notification: 4,
+  push_subscription: 1,
+  // docs/slices/P2-11.md: Mara's choice of one season's digest.
+  notification_season_pref: 1,
+  // docs/slices/P2-10.md: the schedule of that draft, and the record that the 2027 season is a clone.
+  page_schedule: 1,
+  season_clone: 1,
+  // docs/slices/P2-13.md: twenty days of donate presses, thirty days of visits from four countries,
+  // twenty-eight probes, three choices of the report emails.
+  stat_counter: 20,
+  visit_day: 120,
+  system_probe: 28,
+  report_pref: 3,
+  // docs/slices/P2-09.md: three published testimonials, one waiting, one declined.
+  testimonial: 5,
 };
 const NONE = {
   person: 0,
@@ -120,6 +138,16 @@ const NONE = {
   campaign_recipient: 0,
   announcement: 0,
   newsletter_subscription: 0,
+  notification: 0,
+  push_subscription: 0,
+  notification_season_pref: 0,
+  page_schedule: 0,
+  season_clone: 0,
+  stat_counter: 0,
+  visit_day: 0,
+  system_probe: 0,
+  report_pref: 0,
+  testimonial: 0,
 };
 
 // Works in a database named for this test alone, never the one called platform, and drops it at the end
@@ -203,7 +231,17 @@ async function counts(admin: string): Promise<Record<string, number>> {
               (select count(*) from campaign) as campaign,
               (select count(*) from campaign_recipient) as campaign_recipient,
               (select count(*) from announcement) as announcement,
-              (select count(*) from newsletter_subscription) as newsletter_subscription`,
+              (select count(*) from newsletter_subscription) as newsletter_subscription,
+              (select count(*) from notification) as notification,
+              (select count(*) from push_subscription) as push_subscription,
+              (select count(*) from notification_season_pref) as notification_season_pref,
+              (select count(*) from page_schedule) as page_schedule,
+              (select count(*) from season_clone) as season_clone,
+              (select count(*) from stat_counter) as stat_counter,
+              (select count(*) from visit_day) as visit_day,
+              (select count(*) from system_probe) as system_probe,
+              (select count(*) from report_pref) as report_pref,
+              (select count(*) from testimonial) as testimonial`,
     );
     const row = found.rows[0];
     return {
@@ -253,6 +291,16 @@ async function counts(admin: string): Promise<Record<string, number>> {
       campaign_recipient: Number(row?.campaign_recipient),
       announcement: Number(row?.announcement),
       newsletter_subscription: Number(row?.newsletter_subscription),
+      notification: Number(row?.notification),
+      push_subscription: Number(row?.push_subscription),
+      notification_season_pref: Number(row?.notification_season_pref),
+      page_schedule: Number(row?.page_schedule),
+      season_clone: Number(row?.season_clone),
+      stat_counter: Number(row?.stat_counter),
+      visit_day: Number(row?.visit_day),
+      system_probe: Number(row?.system_probe),
+      report_pref: Number(row?.report_pref),
+      testimonial: Number(row?.testimonial),
     };
   });
 }

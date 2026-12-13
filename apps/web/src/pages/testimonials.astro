@@ -1,0 +1,67 @@
+---
+/**
+ * Testimonials (docs/slices/P2-09.md; PUB-07): the published testimonials, newest first, 24 to a page, as
+ * cards with their portrait, words, first name, season and place. The pager's links carry `?page=`; a page
+ * out of form or range is read as the first, never a 404, and the canonical address is `/testimonials`
+ * whatever the query (P-43). A failed reading answers with the error page (500). No script.
+ */
+import { translator } from '@platform/i18n';
+import { pageOf, type PublicPage, type PublicTestimonial } from '@platform/showcase/public';
+import Button from '@platform/ui/components/Button.astro';
+
+import ErrorMessage from '../components/ErrorMessage.astro';
+import Pager from '../components/showcase/Pager.astro';
+import TestimonialCard from '../components/showcase/TestimonialCard.astro';
+import Site from '../layouts/Site.astro';
+import { ShowcaseReadError, showcaseReader } from '../showcase.ts';
+
+export const prerender = false;
+
+const { locale } = Astro.locals;
+const t = translator(locale);
+
+let found: PublicPage<PublicTestimonial> | null = null;
+try {
+  found = await showcaseReader().testimonials(pageOf(Astro.url.searchParams.get('page')));
+} catch (failure) {
+  if (!(failure instanceof ShowcaseReadError)) throw failure;
+  Astro.response.status = 500;
+  Astro.response.statusText = 'Internal Server Error';
+}
+const href = (page: number): string =>
+  page === 1 ? '/testimonials' : `/testimonials?page=${String(page)}`;
+---
+
+{found === null ? (
+  <Site title={t('error.server.title')} error>
+    <ErrorMessage kind="server" />
+  </Site>
+) : (
+  <Site title={t('nav.testimonials')} description={t('showcase.public.testimonialsIntro')}>
+    <div class="frame flex flex-col gap-10 py-section">
+      <header class="flex max-w-measure flex-col gap-4">
+        <h1 class="text-display text-ink wrap-break-word">{t('nav.testimonials')}</h1>
+        <p class="text-ink-2">{t('showcase.public.testimonialsIntro')}</p>
+      </header>
+      {found.items.length === 0 ? (
+        <div class="flex max-w-measure flex-col items-start gap-4">
+          <p class="text-ink-2">{t('showcase.public.noTestimonials')}</p>
+          <Button href="/" variant="secondary">
+            {t('showcase.public.home')}
+          </Button>
+        </div>
+      ) : (
+        <>
+          <ul class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {found.items.map((testimonial) => (
+              <li class="min-w-0">
+                <TestimonialCard testimonial={testimonial} locale={locale} />
+              </li>
+            ))}
+          </ul>
+          <Pager page={found.page} pages={found.pages} href={href} locale={locale} />
+        </>
+      )}
+    </div>
+  </Site>
+)}

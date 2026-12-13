@@ -1,0 +1,123 @@
+---
+/**
+ * The testimonials (docs/slices/P2-09.md; POR-08), behind `testimonials.moderate` held anywhere; the database
+ * gives the testimonials of the reader's reach. A tab for each state with its count, what waits first and
+ * oldest first; each row leads to the testimonial. "Add" writes one staff were given. No script.
+ */
+import { wordsIn, type Status, isStatus } from '@platform/showcase/input';
+
+import Lines from '../../../components/showcase/Lines.astro';
+import { loadTestimonials, type TestimonialList } from '../../../components/showcase/load.ts';
+import {
+  NEW_TESTIMONIAL_PATH,
+  TESTIMONIALS_PATH,
+  testimonialPath,
+} from '../../../components/showcase/paths.ts';
+import { STATUS_WORDS } from '../../../components/showcase/words.ts';
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
+import Tabs from '../../../components/panel/Tabs.astro';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { failure } from '../../../components/staff/refusal.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/showcase/showcase.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const asked = Astro.url.searchParams.get('status');
+const status: Status = isStatus(asked) ? asked : 'pending';
+
+let page: TestimonialList | undefined;
+try {
+  page = await loadTestimonials(Astro.locals.services().pool, actor, status);
+} catch (error) {
+  Astro.response.status = failure(error, 'testimonials failed', {
+    requestId: Astro.locals.requestId,
+    page: 'testimonials',
+  }).status;
+}
+const tabs: readonly Status[] = ['pending', 'published', 'declined', 'withdrawn'];
+const consentText = (row: TestimonialList['rows'][number]): string =>
+  row.consent === null ? t('showcase.consent.none') : t('showcase.consent.given');
+---
+
+<Panel title={t('showcase.testimonials.title')} locale={locale}>
+  <Fragment slot="actions">
+    <Action kind="primary" icon="plus" href={withQuery(NEW_TESTIMONIAL_PATH, Astro.url)}>
+      {t('showcase.button.add')}
+    </Action>
+  </Fragment>
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('showcase.testimonials.intro')}</p>
+      <Lines url={Astro.url} locale={locale} />
+      <Tabs
+        label={t('showcase.field.status')}
+        tabs={tabs.map((each) => ({
+          href: withQuery(TESTIMONIALS_PATH, Astro.url, { status: each }),
+          label: t('showcase.tab', {
+            state: t(STATUS_WORDS[each]),
+            count: String(page.counts[each]),
+          }),
+          current: each === status,
+        }))}
+      />
+      {page.rows.length === 0 ? (
+        <Empty
+          title={t(`showcase.empty.${status}`)}
+          text={status === 'pending' ? t('showcase.empty.pendingText') : undefined}
+          icon="message"
+        />
+      ) : (
+        <Table
+          caption={t('showcase.testimonials.title')}
+          captionHidden
+          columns={[
+            { label: t('showcase.field.name') },
+            { label: t('showcase.field.quote') },
+            { label: t('showcase.field.season') },
+            { label: t('showcase.field.consent') },
+          ]}
+        >
+          {page.rows.map((row) => {
+            const quote = wordsIn(row.quote, locale);
+            return (
+              <Row>
+                <Cell label={t('showcase.field.name')} head id={`testimonial-${row.id}`}>
+                  <a href={withQuery(testimonialPath(row.id), Astro.url)}>{row.name}</a>
+                  {row.fromAuthor && (
+                    <>
+                      {' '}
+                      <Badge tone="info">{t('showcase.fromAuthor')}</Badge>
+                    </>
+                  )}
+                </Cell>
+                <Cell label={t('showcase.field.quote')}>
+                  <span class="sc-quote" lang={quote.lang}>
+                    {quote.text}
+                  </span>
+                </Cell>
+                <Cell label={t('showcase.field.season')}>
+                  {row.season === null
+                    ? t('showcase.noSeason')
+                    : wordsIn(row.season.name, locale).text}
+                </Cell>
+                <Cell label={t('showcase.field.consent')}>
+                  <Badge tone={row.consent === null ? 'warn' : 'ok'}>{consentText(row)}</Badge>
+                </Cell>
+              </Row>
+            );
+          })}
+        </Table>
+      )}
+    </>
+  )}
+</Panel>

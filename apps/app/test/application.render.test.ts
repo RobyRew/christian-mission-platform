@@ -47,11 +47,13 @@ function silentPool(): { pool: unknown; asked: () => number } {
 
 describe('rulings 43 and 53: a database that does not answer', () => {
   test.each([
-    { path: '/apply', page: ApplyPage },
-    { path: '/applications', page: ApplicationsPage },
+    // `/applications` is drawn in the portal, whose bell reads the count of unread notifications too
+    // (docs/slices/P2-12.md); `/apply` keeps its own frame.
+    { path: '/apply', page: ApplyPage, reads: 2 },
+    { path: '/applications', page: ApplicationsPage, reads: 3 },
   ])(
     "$path with a person whose language cannot be read: 503 with the sentence, in the browser's language",
-    async ({ path, page }) => {
+    async ({ path, page, reads }) => {
       const { pool, asked } = silentPool();
       const container = await AstroContainer.create();
       const response = await container.renderToResponse(page, {
@@ -78,8 +80,8 @@ describe('rulings 43 and 53: a database that does not answer', () => {
       expect(response.status).toBe(503);
       expect(body).toContain(translator('ro')('guardian.unavailable.text'));
       expect(body).toMatch(/<html[^>]*\blang="ro"/);
-      // The person's language first, then what the page is for.
-      expect(asked()).toBe(2);
+      // The person's language first, then what the page is for, then, in the portal, the bell's count.
+      expect(asked()).toBe(reads);
     },
   );
 });

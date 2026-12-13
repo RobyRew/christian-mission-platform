@@ -1,0 +1,239 @@
+---
+/**
+ * One picture of the gallery (docs/slices/P2-09.md; PUB-08), behind `content.manage` for the organisation:
+ * the picture (a private copy), its state with publish, withdraw and delete, and its words: the alternative
+ * text (asked before it is published), the caption and the season. A synced post shows its own caption, its
+ * link and its counts. Each form posts `action` here with the version read and comes back with `?done=`; a
+ * deletion goes to the gallery. A refused post is drawn again with its status. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { ALT_MOST, CAPTION_MOST, LANGUAGES, wordsIn } from '@platform/showcase/input';
+
+import Lines from '../../../components/showcase/Lines.astro';
+import { performGalleryAction } from '../../../components/showcase/actions.ts';
+import { type GalleryPage, loadGalleryItem } from '../../../components/showcase/load.ts';
+import {
+  GALLERY_PATH,
+  galleryImagePath,
+  galleryItemPath,
+} from '../../../components/showcase/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/showcase/refusal.ts';
+import { galleryValues } from '../../../components/showcase/values.ts';
+import { LANGUAGE_WORDS, SOURCE_WORDS } from '../../../components/showcase/words.ts';
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Card from '../../../components/panel/Card.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import FormGroup from '../../../components/panel/FormGroup.astro';
+import FormRow from '../../../components/panel/FormRow.astro';
+import List from '../../../components/panel/List.astro';
+import ListRow from '../../../components/panel/ListRow.astro';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/showcase/showcase.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'gallery.item' };
+const id = normalId(Astro.params['item'] ?? '');
+const pool = Astro.locals.services().pool;
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (id !== undefined && Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request);
+    const done = await performGalleryAction(pool, actor, id, form);
+    Astro.locals.seeOther = withQuery(
+      done === 'gallery.delete' ? GALLERY_PATH : galleryItemPath(id),
+      Astro.url,
+      { done },
+    );
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form?.get('action') === 'gallery.save') posted = postedValues(form);
+  }
+}
+
+let page: GalleryPage | undefined;
+let missing = id === undefined;
+if (id !== undefined && Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadGalleryItem(pool, actor, id);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const self = id === undefined ? GALLERY_PATH : withQuery(galleryItemPath(id), Astro.url);
+const faults = refusal?.kind === 'refused' ? refusal.fields : [];
+const item = page?.item;
+const values = posted ?? (item === undefined ? {} : galleryValues(item));
+const value = (field: string): string => values[field] ?? '';
+const fault = (field: string): string | undefined =>
+  faults.includes(field) ? t('showcase.fault.field') : undefined;
+const title = item?.alt === null || item?.alt === undefined ? undefined : wordsIn(item.alt, locale);
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={title?.text ?? (missing ? t('showcase.gallery.missing') : t('panel.page.galleryItem'))}
+    titleLang={title?.lang}
+    documentTitle={t('panel.page.galleryItem')}
+    locale={locale}
+    names={title === undefined ? {} : { '/admin/gallery/[item]': title.text }}
+  >
+    {page === undefined || item === undefined || id === undefined ? (
+      missing ? (
+        <Empty title={t('showcase.gallery.missing')} icon="image">
+          <Action href={withQuery(GALLERY_PATH, Astro.url)}>{t('showcase.gallery.back')}</Action>
+        </Empty>
+      ) : (
+        <Empty title={t('error.server.text')} icon="alert" />
+      )
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <div class="sc-item">
+          <Card title={t('showcase.field.picture')} id="item-picture">
+            {item.asset.state === 'ready' ? (
+              <img
+                class="sc-picture"
+                src={withQuery(galleryImagePath(id), Astro.url)}
+                alt={title?.text ?? ''}
+                width={item.asset.width ?? undefined}
+                height={item.asset.height ?? undefined}
+              />
+            ) : (
+              <p class="pk-section-text">
+                {item.asset.state === 'failed'
+                  ? t('showcase.photo.failed')
+                  : t('showcase.photo.pending')}
+              </p>
+            )}
+            <List>
+              <ListRow label={t('showcase.field.source')} detail={t(SOURCE_WORDS[item.source])} />
+              <ListRow label={t('showcase.field.status')}>
+                <Badge tone={item.publishedAt === null ? 'neutral' : 'ok'}>
+                  {item.publishedAt === null
+                    ? t('showcase.gallery.notShown')
+                    : t('showcase.gallery.shown')}
+                </Badge>
+              </ListRow>
+              {item.post !== null && item.post.likes !== null && (
+                <ListRow label={t('showcase.field.likes')} detail={String(item.post.likes)} />
+              )}
+              {item.post !== null && item.post.comments !== null && (
+                <ListRow label={t('showcase.field.comments')} detail={String(item.post.comments)} />
+              )}
+              {item.post !== null && item.post.permalink !== null && (
+                <ListRow label={t('showcase.field.post')} href={item.post.permalink} />
+              )}
+            </List>
+            <form method="post" action={self} class="sc-actions">
+              <input type="hidden" name="expected" value={String(item.version)} />
+              {item.publishedAt === null ? (
+                <>
+                  <Action kind="primary" name="action" value="gallery.publish" icon="check">
+                    {t('showcase.button.publish')}
+                  </Action>
+                  <Action kind="danger" name="action" value="gallery.delete" icon="trash">
+                    {t('showcase.button.delete')}
+                  </Action>
+                </>
+              ) : (
+                <Action name="action" value="gallery.unpublish" icon="undo">
+                  {t('showcase.button.unpublishPicture')}
+                </Action>
+              )}
+            </form>
+          </Card>
+          <form method="post" action={self}>
+            <input type="hidden" name="expected" value={String(item.version)} />
+            <Card title={t('showcase.gallery.words')} id="item-words">
+              {item.post !== null && item.post.caption !== null && (
+                <p class="pk-section-text">
+                  {t('showcase.gallery.postCaption', { caption: item.post.caption })}
+                </p>
+              )}
+              <FormGroup
+                title={t('showcase.field.alt')}
+                id="item-alt"
+                description={t('showcase.hint.alt')}
+              >
+                {LANGUAGES.map((language) => (
+                  <FormRow
+                    label={t(LANGUAGE_WORDS[language])}
+                    for={`item-alt-${language}`}
+                    fault={language === 'en' ? fault('alt') : undefined}
+                    faultId="item-alt-fault"
+                  >
+                    <input
+                      id={`item-alt-${language}`}
+                      name={`alt.${language}`}
+                      lang={language}
+                      maxlength={String(ALT_MOST)}
+                      value={value(`alt.${language}`)}
+                    />
+                  </FormRow>
+                ))}
+              </FormGroup>
+              <FormGroup
+                title={t('showcase.field.caption')}
+                id="item-caption"
+                description={t('showcase.hint.caption')}
+              >
+                {LANGUAGES.map((language) => (
+                  <FormRow
+                    label={t(LANGUAGE_WORDS[language])}
+                    for={`item-caption-${language}`}
+                    fault={language === 'en' ? fault('caption') : undefined}
+                    faultId="item-caption-fault"
+                  >
+                    <input
+                      id={`item-caption-${language}`}
+                      name={`caption.${language}`}
+                      lang={language}
+                      maxlength={String(CAPTION_MOST)}
+                      value={value(`caption.${language}`)}
+                    />
+                  </FormRow>
+                ))}
+                <FormRow
+                  label={t('showcase.field.season')}
+                  for="item-season"
+                  fault={fault('season')}
+                  faultId="item-season-fault"
+                >
+                  <select id="item-season" name="season">
+                    <option value="" selected={value('season') === ''}>
+                      {t('showcase.noSeason')}
+                    </option>
+                    {page.seasons.map((season) => (
+                      <option value={season.id} selected={value('season') === season.id}>
+                        {wordsIn(season.name, locale).text}
+                      </option>
+                    ))}
+                  </select>
+                </FormRow>
+              </FormGroup>
+              <div class="sc-actions">
+                <Action name="action" value="gallery.save" icon="check">
+                  {t('showcase.button.save')}
+                </Action>
+              </div>
+            </Card>
+          </form>
+        </div>
+      </>
+    )}
+  </Panel>
+)}

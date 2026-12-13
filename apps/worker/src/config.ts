@@ -1,5 +1,7 @@
 import { LOG_LEVELS, type LogLevel } from '@platform/core/log';
 import { type Environment, readSettings, SettingsError } from '@platform/core/settings';
+import { readPushSettings } from '@platform/email/notify/settings';
+import type { PushKeys } from '@platform/email/notify/webpush';
 import { readTemplateSettings, type TemplateSettings } from '@platform/email/settings';
 import { readPrivateDir } from '@platform/media/settings';
 import { z } from 'zod';
@@ -55,6 +57,8 @@ export interface WorkerConfig {
   notices?: TemplateSettings;
   /** Absent when `MAIL_SMTP_HOST` is not set. */
   mail?: MailConfig;
+  /** The keys of web push (docs/slices/P2-12.md); present only with `queue` and the three settings. */
+  push?: PushKeys;
 }
 
 /** A setting left empty, as `NAME=` in an environment file, counts as not set, as `readSettings` counts it. */
@@ -126,6 +130,13 @@ export function loadConfig(env: Environment): WorkerConfig {
     }
   }
 
+  let push: PushKeys | undefined;
+  try {
+    push = readPushSettings(env);
+  } catch (error) {
+    collect(error);
+  }
+
   if (faults.size > 0 || parsed === undefined) throw new SettingsError([...faults].sort());
 
   const config: WorkerConfig = { logLevel: parsed.LOG_LEVEL };
@@ -139,6 +150,7 @@ export function loadConfig(env: Environment): WorkerConfig {
       config.mail = { ...mail, databaseUrl: parsed.DATABASE_WORKER_URL };
       if (notices !== undefined) config.notices = notices;
     }
+    if (push !== undefined) config.push = push;
   }
   return config;
 }

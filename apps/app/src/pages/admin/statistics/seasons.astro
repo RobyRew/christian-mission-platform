@@ -1,0 +1,110 @@
+---
+/**
+ * The season comparison (docs/slices/P2-13.md, choice 3; ADM-06), behind `statistics.people` in any place:
+ * every season with a sent application the reader reaches, its applications by status in a table, and the
+ * applications sent week by week since its registration opened, drawn as one line a season for the latest
+ * six. Each season's name leads to its own statistics. No script.
+ */
+import { SENT_STATUSES, type SeasonFigures } from '@platform/db/reports/statistics';
+
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Row from '../../../components/panel/Row.astro';
+import Section from '../../../components/panel/Section.astro';
+import Table from '../../../components/panel/Table.astro';
+import Lines from '../../../components/reports/Lines.astro';
+import { loadComparison } from '../../../components/reports/load.ts';
+import { STATISTICS_PATH } from '../../../components/reports/paths.ts';
+import { refusalOf } from '../../../components/reports/refusal.ts';
+import { dateText, numberText, statusText } from '../../../components/reports/words.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { nameIn } from '../../../components/teams/words.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/reports/reports.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'statistics-seasons' };
+
+let seasons: SeasonFigures[] | undefined;
+try {
+  seasons = await loadComparison(Astro.locals.services().pool, actor);
+} catch (error) {
+  Astro.response.status = refusalOf(error, where).status;
+}
+
+const count = (value: number): string => numberText(locale, value);
+const drawn = (seasons ?? []).filter((season) => season.curve.length > 0);
+const most = Math.max(0, ...drawn.map((season) => season.curve.at(-1) ?? 0));
+const weeks = Math.max(0, ...drawn.map((season) => season.curve.length));
+---
+
+<Panel
+  title={seasons === undefined ? t('error.server.title') : t('panel.page.statisticsSeasons')}
+  locale={locale}
+>
+  {seasons === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : seasons.length === 0 ? (
+    <Empty title={t('statistics.empty')} text={t('statistics.emptyText')} icon="activity" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('statistics.compare.intro')}</p>
+      {drawn.length > 0 && (
+        <Section title={t('statistics.compare.curve')} id="curve">
+          <div class="rp-chart">
+            <Lines
+              caption={t('statistics.compare.curveText')}
+              series={drawn.map((season) => ({
+                label: nameIn(season.name, locale),
+                values: season.curve,
+                total: count(season.curve.at(-1) ?? 0),
+              }))}
+              most={most}
+              mostText={count(most)}
+              startText={t('statistics.compare.week', { week: count(0) })}
+              endText={t('statistics.compare.week', { week: count(Math.max(weeks - 1, 0)) })}
+            />
+          </div>
+        </Section>
+      )}
+      <Section title={t('statistics.compare.table')} id="seasons">
+        <Table
+          caption={t('statistics.compare.table')}
+          captionHidden
+          columns={[
+            { label: t('statistics.col.season') },
+            { label: t('statistics.col.starts') },
+            { label: t('statistics.stat.sent'), numeric: true },
+            ...SENT_STATUSES.map((status) => ({ label: statusText(t, status), numeric: true })),
+          ]}
+        >
+          {seasons.map((season) => (
+            <Row>
+              <Cell label={t('statistics.col.season')} head>
+                <a href={withQuery(STATISTICS_PATH, Astro.url, { season: season.id })}>
+                  {nameIn(season.name, locale)}
+                </a>
+              </Cell>
+              <Cell label={t('statistics.col.starts')}>
+                {season.startsOn === null
+                  ? t('statistics.noDate')
+                  : dateText(locale, season.startsOn)}
+              </Cell>
+              <Cell label={t('statistics.stat.sent')} numeric>
+                {count(season.total)}
+              </Cell>
+              {SENT_STATUSES.map((status) => (
+                <Cell label={statusText(t, status)} numeric>
+                  {count(season.status[status])}
+                </Cell>
+              ))}
+            </Row>
+          ))}
+        </Table>
+      </Section>
+    </>
+  )}
+</Panel>

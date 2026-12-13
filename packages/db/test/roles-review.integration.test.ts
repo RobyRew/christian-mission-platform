@@ -566,8 +566,11 @@ describe('the rights on assignments', () => {
     });
     expect(columns).toEqual([
       'INSERT active',
+      // docs/slices/P2-11.md: a delegation names its source, its one permission and a later start.
+      'INSERT delegated_from',
       'INSERT ends_at',
       'INSERT granted_by',
+      'INSERT permission',
       'INSERT person_id',
       'INSERT reason',
       // docs/slices/P1-01.md: the region scope.
@@ -575,6 +578,7 @@ describe('the rights on assignments', () => {
       'INSERT role',
       'INSERT scope_type',
       'INSERT season_id',
+      'INSERT starts_at',
       'UPDATE active',
       'UPDATE ends_at',
       'UPDATE revoked_at',

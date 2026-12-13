@@ -13,6 +13,7 @@ import { type Locale, translator } from '@platform/i18n';
 import { faultText } from '../staff/words.ts';
 
 import { controlId } from './fields.ts';
+import { SCHEDULE_AT_ID } from './schedule.ts';
 import type { Refusal } from './refusal.ts';
 import { blockHeading, faultField } from './words.ts';
 
@@ -51,7 +52,16 @@ const lines = faults.map((fault) => {
   const block = blocks[place];
   const what = faultText(t, 'content', fault.code);
   if (block === undefined) {
-    const id = fault.block === '' && fault.field === 'type' ? addControl : undefined;
+    const id =
+      fault.block === '' && fault.field === 'type'
+        ? addControl
+        : fault.block === '' && fault.field === 'at'
+          ? SCHEDULE_AT_ID
+          : undefined;
+    // The moment of a schedule is named by its field (docs/slices/P2-10.md).
+    if (fault.block === '' && fault.field === 'at') {
+      return { text: `${t('content.schedule.label')}: ${what}`, id };
+    }
     return { text: `${t('content.refused.page')} ${what}`, id };
   }
   const named = blockHeading(t, block.type, place + 1);

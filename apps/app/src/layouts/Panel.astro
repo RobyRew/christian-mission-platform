@@ -24,6 +24,7 @@ import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import LanguageMenu from '../components/LanguageMenu.astro';
+import Bell from '../components/notifications/Bell.astro';
 import Tabs from '../components/panel/Tabs.astro';
 import { withQuery } from '../components/staff/paths.ts';
 import {
@@ -196,11 +197,10 @@ const accountHref = withQuery('/account', Astro.url);
           <h1 class="pn-title" lang={titleLang}>
             {title}
           </h1>
-          {Astro.slots.has('actions') && (
-            <div class="pn-actions">
-              <slot name="actions" />
-            </div>
-          )}
+          <div class="pn-actions">
+            <Bell locale={locale} />
+            {Astro.slots.has('actions') && <slot name="actions" />}
+          </div>
         </div>
         {views.length > 0 && <Tabs label={t('panel.views')} tabs={views} />}
         <div class="pn-page">

@@ -1,0 +1,51 @@
+/*
+ * The bell of both layouts (docs/slices/P2-12.md): an icon 44 points square at least, and the count of
+ * unread notifications in a small pill at its upper end. Tokens of packages/ui only. No rule needs a script.
+ */
+.nb-bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--mp-target);
+  min-height: var(--mp-target);
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.nb-bell:hover {
+  background: var(--rw-fill-3);
+}
+
+.nb-bell[aria-current='page'] {
+  color: var(--accent);
+}
+
+.nb-bell:focus-visible {
+  outline: 0.125rem solid var(--rw-focus, var(--accent));
+  outline-offset: 0.125rem;
+}
+
+.nb-count {
+  position: absolute;
+  /* Over the upper end of the icon, which is centred in the target: the pill starts at its middle. */
+  inset-block-start: 0.3125rem;
+  inset-inline-start: 50%;
+  min-inline-size: 1.125rem;
+  block-size: 1.125rem;
+  padding-inline: 0.25rem;
+  border-radius: 0.5625rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: calc(var(--mp-text-small) * 0.8);
+  font-weight: var(--mp-weight-heading);
+  line-height: 1.125rem;
+  text-align: center;
+}
+
+@media (forced-colors: active) {
+  .nb-count {
+    border: 0.0625rem solid CanvasText;
+  }
+}

@@ -21,6 +21,7 @@
     "@platform/media": "*",
     "@platform/resources": "*",
     "@platform/season": "*",
+    "@platform/showcase": "*",
     "@platform/ui": "*",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.13",

@@ -21,6 +21,8 @@ export const LAUNCH_PAGES: readonly LaunchPage[] = [
   { name: 'nav.getInvolved', path: '/get-involved', group: 'site' },
   { name: 'nav.rules', path: '/rules', group: 'site' },
   { name: 'nav.calendar', path: '/calendar', group: 'site' },
+  { name: 'nav.testimonials', path: '/testimonials', group: 'site' },
+  { name: 'nav.gallery', path: '/gallery', group: 'site' },
   { name: 'nav.contact', path: '/contact', group: 'site' },
   { name: 'nav.privacy', path: LEGAL_PATHS.privacy, group: 'legal' },
   { name: 'nav.terms', path: LEGAL_PATHS.terms, group: 'legal' },

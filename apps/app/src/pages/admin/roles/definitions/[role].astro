@@ -1,0 +1,234 @@
+---
+/**
+ * One role of the role editor (docs/slices/P2-11.md, choices 6 to 10; ADM-02), behind `roles.define` for the
+ * organisation: where the role is held, every permission of the catalogue as a box ticked where the role
+ * holds it, and, for a role a System Admin added, the check of its existing grants. The System Admin's set
+ * is drawn and not changed (invariant 3).
+ *
+ * `POST` takes `action=save` with `permission` once per permission held; the guard asks a recent sign-in of
+ * it. A saved set comes back here with `?done=saved`; a refused one is drawn again with its status and the
+ * boxes as they were posted. A key no role has is 404. No script.
+ */
+import { isRoleKey } from '@platform/core/access/catalogue';
+
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import {
+  type DefinitionRefusalView,
+  definitionRefusalOf,
+  loadRole,
+  rolePath,
+  type RolePage,
+  saveAction,
+} from '../../../../components/role-definitions/definitions.ts';
+import { ROLES_PATH, stepUpAddress } from '../../../../components/roles/paths.ts';
+import {
+  permissionName,
+  personLine,
+  personName,
+  placeName,
+  roleName,
+} from '../../../../components/roles/words.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../../../staff.ts';
+import { isRecentSignIn } from '../../../../step-up.ts';
+import '../../../../components/staff/editor.css';
+import '../../../../components/role-definitions/role-definitions.css';
+
+export const prerender = false;
+
+const staff = staffRequest(Astro);
+const { actor, session, locale, t } = staff;
+const key = Astro.params['role'] ?? '';
+const where = { requestId: Astro.locals.requestId, page: 'roles.definition' };
+
+let refusal: DefinitionRefusalView | undefined;
+let posted: Set<string> | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request);
+    const { pool } = Astro.locals.services();
+    await saveAction(form, key, { pool, actor });
+    Astro.locals.seeOther = `${withQuery(rolePath(key), Astro.url, { done: 'saved' })}#permissions`;
+  } catch (error) {
+    refusal = definitionRefusalOf(error, where);
+    if (form !== undefined && refusal.kind === 'sentence')
+      posted = new Set(form.getAll('permission'));
+  }
+}
+
+let page: RolePage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadRole(Astro.locals.services().pool, actor, key);
+    if (page === undefined) refusal = { kind: 'not_found', status: 404 };
+  } catch (error) {
+    refusal = definitionRefusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const recent = isRecentSignIn(session, Date.now());
+const names: ReadonlyMap<string, string> = page?.names ?? new Map();
+const places = page?.places?.places;
+const self = withQuery(rolePath(key), Astro.url);
+const done = refusal === undefined ? Astro.url.searchParams.get('done') : null;
+const title =
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : page === undefined
+      ? t('roleDefs.refused.notFound')
+      : roleName(t, page.role.key, names);
+const kind =
+  page === undefined
+    ? ''
+    : page.role.automatic
+      ? t('roleDefs.kind.automatic')
+      : isRoleKey(page.role.key)
+        ? t('roleDefs.kind.platform')
+        : t('roleDefs.kind.added');
+const heldIn =
+  page === undefined
+    ? ''
+    : page.role.scopes
+        .map((scope) =>
+          scope === 'org' || scope === 'season' || scope === 'region' || scope === 'team'
+            ? t(`roleDefs.scope.${scope}`)
+            : scope,
+        )
+        .join(', ');
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={title} locale={locale} names={{ '/admin/roles/definitions/[role]': title }}>
+    {refusal?.kind === 'failed' ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : page === undefined ? (
+      <Empty title={t('roleDefs.refused.notFound')} icon="alert" />
+    ) : (
+      <div class="se-page rd-page">
+        {done === 'saved' && (
+          <Notice tone="done">
+            <p>{t('roleDefs.done.saved')}</p>
+          </Notice>
+        )}
+        {done === 'added' && (
+          <Notice tone="done">
+            <p>{t('roleDefs.done.added')}</p>
+          </Notice>
+        )}
+        {refusal?.kind === 'sentence' && (
+          <Notice tone="refused" role="alert">
+            <p>{t(refusal.key, { role: roleName(t, refusal.role ?? '', names) })}</p>
+          </Notice>
+        )}
+        {refusal?.kind === 'form' && (
+          <Notice tone="refused" role="alert">
+            <p>{t('roles.refused.form')}</p>
+          </Notice>
+        )}
+        <dl class="rd-facts">
+          <div>
+            <dt>{t('roleDefs.kind.label')}</dt>
+            <dd>{kind}</dd>
+          </div>
+          <div>
+            <dt>{t('roleDefs.heldIn')}</dt>
+            <dd>{heldIn}</dd>
+          </div>
+        </dl>
+        <Card title={t('roleDefs.edit.title')} id="permissions">
+          {page.fixed ? (
+            <p class="se-hint">{t('roleDefs.edit.fixed')}</p>
+          ) : (
+            <p class="se-hint">{t('roleDefs.edit.intro')}</p>
+          )}
+          {page.fixed || !recent ? (
+            <>
+              <ul class="rd-perms">
+                {page.permissions.map((permission) => (
+                  <li class="rd-perm">
+                    <span>{permissionName(t, permission.key)}</span>
+                    <Badge tone={permission.held ? 'ok' : 'neutral'}>
+                      {permission.held ? t('roleDefs.edit.held') : t('roleDefs.edit.notHeld')}
+                    </Badge>
+                    {permission.limited && <Badge tone="info">{t('roleDefs.edit.limited')}</Badge>}
+                  </li>
+                ))}
+              </ul>
+              {!page.fixed && (
+                <>
+                  <p>{t('roles.stepUp.text')}</p>
+                  <p>
+                    <Action icon="lock" href={stepUpAddress(self)}>
+                      {t('roles.stepUp.link')}
+                    </Action>
+                  </p>
+                </>
+              )}
+            </>
+          ) : (
+            <form method="post" action={self}>
+              <fieldset class="se-fieldset">
+                <legend class="rd-hidden">{t('roleDefs.edit.title')}</legend>
+                <ul class="rd-perms">
+                  {page.permissions.map((permission) => (
+                    <li class="rd-perm">
+                      <label class="se-check">
+                        <input
+                          type="checkbox"
+                          name="permission"
+                          value={permission.key}
+                          checked={
+                            posted === undefined ? permission.held : posted.has(permission.key)
+                          }
+                        />
+                        {permissionName(t, permission.key)}
+                      </label>
+                      {permission.limited && (
+                        <Badge tone="info">{t('roleDefs.edit.limited')}</Badge>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+              <p class="rd-actions">
+                <Action kind="primary" icon="check" name="action" value="save">
+                  {t('roleDefs.button.save')}
+                </Action>
+              </p>
+            </form>
+          )}
+        </Card>
+        {!isRoleKey(page.role.key) && (
+          <Card title={t('roleDefs.stale.title')} id="stale">
+            <p class="se-hint">{t('roleDefs.stale.intro')}</p>
+            {page.stale.length === 0 || places === undefined ? (
+              <p>{t('roleDefs.stale.empty')}</p>
+            ) : (
+              <>
+                <ul class="rd-stale">
+                  {page.stale.map((row) => (
+                    <li>
+                      {personLine(t, personName(row))} · {placeName(t, locale, places, row.scope)}
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  <Action href={withQuery(ROLES_PATH, Astro.url)} icon="users">
+                    {t('roleDefs.stale.link')}
+                  </Action>
+                </p>
+              </>
+            )}
+          </Card>
+        )}
+      </div>
+    )}
+  </Panel>
+)}

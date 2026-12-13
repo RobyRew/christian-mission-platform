@@ -270,6 +270,84 @@ export const CAMPAIGN_DELIVERY_JOB: JobKind<Record<string, never>> = defineJob<
   transaction: 'job',
 });
 
+/**
+ * The scheduled publications of pages (docs/slices/P2-10.md): each run publishes the drafts whose moment has
+ * come, each in a transaction of its own; the next slot of its schedule is its retry.
+ */
+export const PAGE_SCHEDULE_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'page-schedule',
+  runsAs: 'page-schedule',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 120,
+  transaction: 'own',
+});
+
+/**
+ * The web push of notifications (docs/slices/P2-12.md): each run sends what is not pushed yet, a batch in a
+ * transaction of its own; the next slot of its schedule is its retry.
+ */
+export const PUSH_DELIVERY_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'push-delivery',
+  runsAs: 'push-delivery',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 120,
+  transaction: 'own',
+});
+
+/**
+ * The sync of the organisation's own social posts (docs/slices/P2-09.md): each run asks the provider's reader
+ * for what is new and keeps it, storing pictures through the media store, which opens its own transactions;
+ * the next slot of its schedule is its retry.
+ */
+export const SOCIAL_SYNC_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'social-sync',
+  runsAs: 'social-sync',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 600,
+  transaction: 'own',
+});
+
+/**
+ * The probes of uptime and certificates (docs/slices/P2-13.md, choice 7): the network is asked before the
+ * transaction that writes what it answered, so each run opens its own; the next slot is its retry.
+ */
+export const SYSTEM_PROBE_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'system-probe',
+  runsAs: 'digest',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 120,
+  transaction: 'own',
+});
+
+/**
+ * The health email (docs/slices/P2-13.md, SYS-02): the messages and the job's `done` commit together, so a
+ * failed attempt sends nothing and a retry sends once.
+ */
+export const HEALTH_REPORT_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'health-report',
+  runsAs: 'digest',
+  payload: jobPayload({}),
+  maxAttempts: 3,
+  leaseSeconds: 300,
+  transaction: 'job',
+});
+
+/** The weekly statistics email (docs/slices/P2-13.md, COM-10), as the health email. */
+export const STATISTICS_REPORT_JOB: JobKind<Record<string, never>> = defineJob<
+  Record<string, never>
+>({
+  kind: 'statistics-report',
+  runsAs: 'digest',
+  payload: jobPayload({}),
+  maxAttempts: 3,
+  leaseSeconds: 300,
+  transaction: 'job',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
 export const JOB_KINDS: readonly JobKind<unknown>[] = [
   MEDIA_PROCESSING_JOB,
@@ -277,6 +355,12 @@ export const JOB_KINDS: readonly JobKind<unknown>[] = [
   APPLICATION_DIGEST_JOB,
   CONTACT_ALERTS_JOB,
   CAMPAIGN_DELIVERY_JOB,
+  PAGE_SCHEDULE_JOB,
+  PUSH_DELIVERY_JOB,
+  SOCIAL_SYNC_JOB,
+  SYSTEM_PROBE_JOB,
+  HEALTH_REPORT_JOB,
+  STATISTICS_REPORT_JOB,
 ];
 
 // --- queueing -----------------------------------------------------------------------------------------

@@ -54,6 +54,8 @@ describe('navigation', () => {
       'nav.getInvolved',
       'nav.rules',
       'nav.calendar',
+      'nav.testimonials',
+      'nav.gallery',
       'nav.contact',
     ]);
     expect(names(found.legal)).toEqual(['nav.privacy', 'nav.terms']);

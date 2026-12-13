@@ -50,9 +50,14 @@ import {
   type SeedData,
 } from '../src/seed/data.ts';
 import { NO_CAMPAIGNS, SEED_CAMPAIGN_ROWS } from '../src/seed/campaigns.ts';
+import { NO_DELEGATIONS, SEED_DELEGATIONS } from '../src/seed/delegations.ts';
+import { NO_NOTIFICATIONS, SEED_NOTIFICATIONS } from '../src/seed/notifications.ts';
+import { NO_REPORTS, SEED_REPORT_ROWS } from '../src/seed/reports.ts';
+import { NO_SCHEDULE, SEED_SCHEDULE } from '../src/seed/schedule.ts';
 import { SEED_CHECKLIST_STATES, SEED_RULES_ACKS } from '../src/seed/checklists.ts';
 import { SEED_EVENTS } from '../src/seed/events.ts';
 import { seedIds } from '../src/seed/seed.ts';
+import { SEED_TESTIMONIALS } from '../src/seed/showcase.ts';
 import { NO_TEAMS, SEED_TEAMS } from '../src/seed/teams.ts';
 import { NO_TRAVEL, SEED_TRAVEL } from '../src/seed/travel.ts';
 
@@ -131,6 +136,12 @@ const allIds = (data: SeedData): string[] => [
   ...data.campaigns.campaigns.map((row) => row.id),
   ...data.campaigns.recipients.map((row) => row.id),
   ...data.campaigns.announcements.map((row) => row.id),
+  ...data.notifications.notifications.map((row) => row.id),
+  ...data.notifications.devices.map((row) => row.id),
+  ...data.delegations.assignments.map((row) => row.id),
+  ...data.schedule.drafts.map((row) => row.id),
+  ...data.reports.probes.map((row) => row.id),
+  ...data.testimonials.map((row) => row.id),
 ];
 
 describe('the ids of the seed', () => {
@@ -149,6 +160,10 @@ describe('the ids of the seed', () => {
     // P2-07 (./src/seed/events.ts). The five readings of the rules of P2-06 (./src/seed/checklists.ts). The
     // two travelling children of P2-04 (./src/seed/travel.ts). Those of P2-08 (./src/seed/campaigns.ts): five
     // subscribers, three campaigns and a newsletter's notice, twenty-seven recipients and two announcements.
+    // Those of P2-12 (./src/seed/notifications.ts): four notifications and a push device. The scheduled draft
+    // of P2-10 (./src/seed/schedule.ts). The delegation of P2-11 (./src/seed/delegations.ts). The five
+    // testimonials of P2-09 (./src/seed/showcase.ts).
+    // The twenty-eight probes of P2-13 (./src/seed/reports.ts).
     expect(ids).toHaveLength(
       8 +
         2 +
@@ -171,7 +186,12 @@ describe('the ids of the seed', () => {
         8 +
         5 +
         2 +
-        (5 + 4 + 27 + 2),
+        (5 + 4 + 27 + 2) +
+        (4 + 1) +
+        1 +
+        1 +
+        5 +
+        28,
     );
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
@@ -186,9 +206,10 @@ describe('the ids of the seed', () => {
         ...SEED_APPLICANT_ROLES,
         ...SEED_TEAMS.seasonRoles,
         ...SEED_TEAMS.teamRoles,
+        ...SEED_DELEGATIONS.assignments,
       ].map((row) => row.id),
       page: SEED_PAGES.map((row) => row.id),
-      page_revision: SEED_PAGE_REVISIONS.map((row) => row.id),
+      page_revision: [...SEED_PAGE_REVISIONS, ...SEED_SCHEDULE.drafts].map((row) => row.id),
       person_contact: [...SEED_PEOPLE, ...SEED_TEAMS.people].map((row) => row.id),
       notification_pref: [first(SEED_PEOPLE.filter((row) => row.givenName === 'Mara')).id],
       region: SEED_DATA.regions.map((row) => row.id),
@@ -230,6 +251,20 @@ describe('the ids of the seed', () => {
       campaign: SEED_CAMPAIGN_ROWS.campaigns.map((row) => row.id),
       campaign_recipient: [...new Set(SEED_CAMPAIGN_ROWS.recipients.map((row) => row.campaignId))],
       announcement: SEED_CAMPAIGN_ROWS.announcements.map((row) => row.id),
+      notification: [...new Set(SEED_NOTIFICATIONS.notifications.map((row) => row.personId))],
+      push_subscription: [...new Set(SEED_NOTIFICATIONS.devices.map((row) => row.personId))],
+      notification_season_pref: [
+        ...new Set(SEED_DELEGATIONS.seasonPrefs.map((row) => row.personId)),
+      ],
+      page_schedule: SEED_SCHEDULE.schedules.map((row) => row.pageId),
+      season_clone: SEED_SCHEDULE.clones.map((row) => row.seasonId),
+      stat_counter: SEED_REPORT_ROWS.donate.map(
+        (row) => `${row.day}:${row.kind}:${row.country}:${row.referrer}`,
+      ),
+      visit_day: SEED_REPORT_ROWS.visits.map((row) => `${row.day}:${row.country}`),
+      system_probe: SEED_REPORT_ROWS.probes.map((row) => row.id),
+      report_pref: [...new Set(SEED_REPORT_ROWS.prefs.map((row) => row.personId))],
+      testimonial: SEED_TESTIMONIALS.map((row) => row.id),
     });
     expect(SEED_DATA.people).toBe(SEED_PEOPLE);
     expect(SEED_DATA.seasons).toBe(SEED_SEASONS);
@@ -259,6 +294,11 @@ describe('the ids of the seed', () => {
     expect(SEED_DATA.events).toBe(SEED_EVENTS);
     expect(SEED_DATA.travel).toBe(SEED_TRAVEL);
     expect(SEED_DATA.campaigns).toBe(SEED_CAMPAIGN_ROWS);
+    expect(SEED_DATA.notifications).toBe(SEED_NOTIFICATIONS);
+    expect(SEED_DATA.delegations).toBe(SEED_DELEGATIONS);
+    expect(SEED_DATA.schedule).toBe(SEED_SCHEDULE);
+    expect(SEED_DATA.reports).toBe(SEED_REPORT_ROWS);
+    expect(SEED_DATA.testimonials).toBe(SEED_TESTIMONIALS);
   });
 
   test('are listed in the order of the data for any data, and a table without rows has none', () => {
@@ -302,6 +342,11 @@ describe('the ids of the seed', () => {
       events: [],
       travel: NO_TRAVEL,
       campaigns: NO_CAMPAIGNS,
+      notifications: NO_NOTIFICATIONS,
+      delegations: NO_DELEGATIONS,
+      schedule: NO_SCHEDULE,
+      reports: NO_REPORTS,
+      testimonials: [],
     };
 
     expect(seedIds(data)).toEqual({
@@ -351,6 +396,16 @@ describe('the ids of the seed', () => {
       campaign: [],
       campaign_recipient: [],
       announcement: [],
+      notification: [],
+      push_subscription: [],
+      notification_season_pref: [],
+      page_schedule: [],
+      season_clone: [],
+      stat_counter: [],
+      visit_day: [],
+      system_probe: [],
+      report_pref: [],
+      testimonial: [],
     });
   });
 });
@@ -981,21 +1036,25 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'contacts',
       'countryRegions',
       'dataRequests',
+      'delegations',
       'emails',
       'events',
       'formDefinitions',
       'locationProposals',
       'notificationPrefs',
+      'notifications',
       'pageRevisions',
       'pages',
       'participations',
       'people',
       'redirects',
       'regions',
+      'reports',
       'resourceItems',
       'resourceSeasons',
       'resources',
       'rulesAcks',
+      'schedule',
       'seasonContacts',
       'seasonCosts',
       'seasonStateTexts',
@@ -1004,6 +1063,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'songLyrics',
       'songs',
       'teams',
+      'testimonials',
       'travel',
     ]);
   });

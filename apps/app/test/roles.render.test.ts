@@ -582,6 +582,8 @@ function assignmentOf(scope: AssignmentView['scope']): AssignmentView {
     revokedBy: null,
     reason: null,
     waiting: false,
+    delegatedFrom: null,
+    permission: null,
   };
 }
 

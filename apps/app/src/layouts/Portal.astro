@@ -29,6 +29,7 @@ import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import LanguageMenu from '../components/LanguageMenu.astro';
+import Bell from '../components/notifications/Bell.astro';
 import {
   hexOf,
   installColours,
@@ -202,11 +203,10 @@ const colours = installColours();
             <span class="pt-top-title" aria-hidden="true" lang={titleLang}>
               {title}
             </span>
-            {Astro.slots.has('actions') && (
-              <div class="pn-actions">
-                <slot name="actions" />
-              </div>
-            )}
+            <div class="pn-actions">
+              <Bell locale={locale} />
+              {Astro.slots.has('actions') && <slot name="actions" />}
+            </div>
           </div>
           <h1 class="pn-title pt-title" lang={titleLang}>
             {title}

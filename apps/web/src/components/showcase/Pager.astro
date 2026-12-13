@@ -1,0 +1,39 @@
+---
+/**
+ * The pager of a public list (docs/slices/P2-09.md): links to the previous and the next page
+ * (`?page=<n>`, the other parameters of the address kept), and which page this is of how many. No script.
+ * Drawn only when there is more than one page.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+interface Props {
+  page: number;
+  pages: number;
+  /** The address of a page of the list. */
+  href: (page: number) => string;
+  locale: Locale;
+}
+
+const { page, pages, href, locale } = Astro.props;
+const t = translator(locale);
+const link =
+  'inline-flex min-h-target items-center rounded-full border border-ink px-5 text-small font-semibold text-ink no-underline hover:bg-fill';
+---
+
+{pages > 1 && (
+  <nav aria-label={t('showcase.public.pages')} class="flex flex-wrap items-center gap-4">
+    {page > 1 && (
+      <a href={href(page - 1)} rel="prev" class={link}>
+        {t('showcase.public.previous')}
+      </a>
+    )}
+    <span class="text-small text-ink-2">
+      {t('showcase.public.pageOf', { page: String(page), pages: String(pages) })}
+    </span>
+    {page < pages && (
+      <a href={href(page + 1)} rel="next" class={link}>
+        {t('showcase.public.next')}
+      </a>
+    )}
+  </nav>
+)}

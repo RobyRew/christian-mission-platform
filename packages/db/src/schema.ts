@@ -168,6 +168,8 @@ export const roleAssignment = pgTable('role_assignment', {
   endsAt: instant('ends_at'),
   grantedBy: uuid('granted_by').references(() => person.id),
   delegatedFrom: uuid('delegated_from').references((): AnyPgColumn => roleAssignment.id),
+  /** A delegation of one permission of its role gives that permission alone (docs/slices/P2-11.md). */
+  permission: text('permission').references(() => permission.key),
   reason: text('reason'),
   revokedAt: instant('revoked_at'),
   active: boolean('active').notNull().default(true),
@@ -409,6 +411,22 @@ export const pageRevisionMedia = pgTable(
   (table) => [primaryKey({ columns: [table.revisionId, table.assetId] })],
 );
 
+/** The scheduled publication of a page's draft (docs/slices/P2-10.md): one per page, at the version scheduled. */
+export const pageSchedule = pgTable('page_schedule', {
+  pageId: uuid('page_id')
+    .primaryKey()
+    .references(() => page.id),
+  revisionId: uuid('revision_id')
+    .notNull()
+    .references(() => pageRevision.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  publishAt: instant('publish_at').notNull(),
+  scheduledBy: uuid('scheduled_by')
+    .notNull()
+    .references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
 /**
  * An override of an email template (docs/slices/P1-14.md, decision 6): the organisation's when `seasonId` is
  * null, a season's otherwise. The defaults are code (packages/email/src/templates).
@@ -441,6 +459,23 @@ export const notificationPref = pgTable(
     updatedAt: instant('updated_at').notNull().defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.personId, table.kind] })],
+);
+
+/** The daily digest of one season a person switched off or on (docs/slices/P2-11.md); no row means on. */
+export const notificationSeasonPref = pgTable(
+  'notification_season_pref',
+  {
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    seasonId: uuid('season_id')
+      .notNull()
+      .references(() => season.id),
+    kind: text('kind').notNull().default('application_digest'),
+    enabled: boolean('enabled').notNull(),
+    updatedAt: instant('updated_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.personId, table.seasonId, table.kind] })],
 );
 
 /** A person's address, and when it was verified (03 §2; docs/slices/P1-14.md, decision 16). */
@@ -535,6 +570,21 @@ export const seasonStateText = pgTable(
   },
   (table) => [primaryKey({ columns: [table.seasonId, table.state] })],
 );
+
+/** That a season was made by cloning another, and by how many years its dates moved (docs/slices/P2-10.md). */
+export const seasonClone = pgTable('season_clone', {
+  seasonId: uuid('season_id')
+    .primaryKey()
+    .references(() => season.id),
+  sourceId: uuid('source_id')
+    .notNull()
+    .references(() => season.id),
+  years: smallint('years').notNull(),
+  clonedBy: uuid('cloned_by')
+    .notNull()
+    .references(() => person.id),
+  clonedAt: instant('cloned_at').notNull().defaultNow(),
+});
 
 /**
  * A public resource (docs/slices/P1-08.md): a lesson, a song, a planning document or a game, published only
@@ -971,6 +1021,45 @@ export const digestRun = pgTable('digest_run', {
   createdAt: instant('created_at').notNull().defaultNow(),
 });
 
+/**
+ * A person's choice of the health email and the weekly statistics email (docs/slices/P2-13.md, choice 8): no
+ * row is daily for the health email and none for the statistics email.
+ */
+export const reportPref = pgTable(
+  'report_pref',
+  {
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    report: text('report').notNull(),
+    cadence: text('cadence').notNull(),
+    updatedAt: instant('updated_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.personId, table.report] })],
+);
+
+/** The daily totals of the analytics service (docs/slices/P2-13.md, choice 4), by day and country. */
+export const visitDay = pgTable(
+  'visit_day',
+  {
+    day: date('day').notNull(),
+    country: text('country').notNull(),
+    visitors: integer('visitors').notNull(),
+    views: integer('views').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.country] })],
+);
+
+/** What a probe of uptime, a certificate or a backup saw (docs/slices/P2-13.md, choice 7). */
+export const systemProbe = pgTable('system_probe', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  kind: text('kind').notNull(),
+  target: text('target').notNull(),
+  ok: boolean('ok').notNull(),
+  value: bigint('value', { mode: 'number' }),
+  observedAt: instant('observed_at').notNull().defaultNow(),
+});
+
 /** A place teams go to, reused across seasons (docs/slices/P2-03.md, TEA-01). */
 export const location = pgTable('location', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -1104,6 +1193,39 @@ export const announcement = pgTable('announcement', {
   emailed: boolean('emailed').notNull().default(false),
   authorId: uuid('author_id').references(() => person.id),
   createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/**
+ * A person's notification (docs/slices/P2-12.md): written by the database's own functions, read and marked
+ * read by its person; `pushedAt` is when the worker handled its push.
+ */
+export const notification = pgTable('notification', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  seasonId: uuid('season_id').references(() => season.id),
+  subjectId: uuid('subject_id'),
+  detail: text('detail'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  readAt: instant('read_at'),
+  pushedAt: instant('pushed_at'),
+});
+
+/** A device a person receives web push on (docs/slices/P2-12.md): its endpoint and keys (RFC 8291). */
+export const pushSubscription = pgTable('push_subscription', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  locale: text('locale').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  sentAt: instant('sent_at'),
+  failures: smallint('failures').notNull().default(0),
 });
 
 /** The token of an unsubscribe link, as its SHA-256, and what it stops. */
@@ -1293,6 +1415,74 @@ export const rulesAck = pgTable('rules_ack', {
   acknowledgedAt: instant('acknowledged_at').notNull().defaultNow(),
 });
 
+/**
+ * A testimonial (docs/slices/P2-09.md): a participant's or one staff added, its words per language, the
+ * consent it is published under and its state. Who recorded the consent and who published it are written
+ * by the database from the context.
+ */
+export const testimonial = pgTable('testimonial', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  authorId: uuid('author_id').references(() => person.id),
+  seasonId: uuid('season_id').references(() => season.id),
+  name: text('name').notNull(),
+  quote: jsonb('quote').$type<Record<string, string>>().notNull(),
+  originalLocale: text('original_locale').notNull(),
+  place: jsonb('place').$type<Record<string, string>>(),
+  photoAssetId: uuid('photo_asset_id')
+    .unique()
+    .references(() => mediaAsset.id),
+  status: text('status').notNull().default('pending'),
+  consentGivenBy: text('consent_given_by'),
+  consentMeans: text('consent_means'),
+  consentRecordedBy: uuid('consent_recorded_by').references(() => person.id),
+  consentRecordedAt: instant('consent_recorded_at'),
+  publishedAt: instant('published_at'),
+  publishedBy: uuid('published_by').references(() => person.id),
+  version: integer('version').notNull().default(1),
+  createdBy: uuid('created_by').references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** A post of the organisation's own social accounts, as the job `social-sync` keeps it (P2-09). */
+export const socialPost = pgTable('social_post', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  // Unique with `external_id` (`social_post_external`).
+  provider: text('provider').notNull(),
+  externalId: text('external_id').notNull(),
+  permalink: text('permalink'),
+  caption: text('caption'),
+  likeCount: integer('like_count'),
+  commentCount: integer('comment_count'),
+  postedAt: instant('posted_at').notNull(),
+  imageAssetId: uuid('image_asset_id')
+    .unique()
+    .references(() => mediaAsset.id),
+  fetchedAt: instant('fetched_at').notNull().defaultNow(),
+});
+
+/** A picture of the gallery (P2-09): an upload, or the copy of a synced post's picture. */
+export const galleryItem = pgTable('gallery_item', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  source: text('source').notNull().default('upload'),
+  socialPostId: uuid('social_post_id')
+    .unique()
+    .references(() => socialPost.id),
+  assetId: uuid('asset_id')
+    .notNull()
+    .unique()
+    .references(() => mediaAsset.id),
+  alt: jsonb('alt').$type<Record<string, string>>(),
+  caption: jsonb('caption').$type<Record<string, string>>(),
+  seasonId: uuid('season_id').references(() => season.id),
+  publishedAt: instant('published_at'),
+  publishedBy: uuid('published_by').references(() => person.id),
+  version: integer('version').notNull().default(1),
+  createdBy: uuid('created_by').references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -1315,8 +1505,12 @@ export const TABLES = {
   page,
   page_revision: pageRevision,
   page_revision_media: pageRevisionMedia,
+  page_schedule: pageSchedule,
   email_template: emailTemplate,
   notification_pref: notificationPref,
+  notification_season_pref: notificationSeasonPref,
+  notification,
+  push_subscription: pushSubscription,
   person_contact: personContact,
   notification_state: notificationState,
   region,
@@ -1325,6 +1519,7 @@ export const TABLES = {
   season_cost: seasonCost,
   season_region_contact: seasonRegionContact,
   season_state_text: seasonStateText,
+  season_clone: seasonClone,
   resource,
   resource_season: resourceSeason,
   resource_item: resourceItem,
@@ -1352,6 +1547,9 @@ export const TABLES = {
   content_load: contentLoad,
   stat_counter: statCounter,
   digest_run: digestRun,
+  report_pref: reportPref,
+  visit_day: visitDay,
+  system_probe: systemProbe,
   location,
   team,
   team_member: teamMember,
@@ -1371,4 +1569,7 @@ export const TABLES = {
   rules_ack: rulesAck,
   travel_details: travelDetails,
   contribution,
+  testimonial,
+  social_post: socialPost,
+  gallery_item: galleryItem,
 } as const;

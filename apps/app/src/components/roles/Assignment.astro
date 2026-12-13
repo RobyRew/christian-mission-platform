@@ -16,6 +16,7 @@
  */
 import { type Actor } from '@platform/core/access/authorize';
 import { mayChange } from '@platform/core/access/assignments';
+import type { DefinedRole } from '@platform/core/access/grants';
 import { type AssignmentView } from '@platform/db/roles';
 import { type Locale, translator } from '@platform/i18n';
 
@@ -29,6 +30,7 @@ import { onScreen, zoneOf } from './load.ts';
 import type { Screen } from './paths.ts';
 import type { Faults } from './refusal.ts';
 import {
+  permissionName,
   personLine,
   personName,
   placeName,
@@ -56,6 +58,9 @@ interface Props {
   values: Values | undefined;
   faults: Faults;
   locale: Locale;
+  /** The roles a System Admin added, and their names (docs/slices/P2-11.md). */
+  added?: ReadonlyMap<string, DefinedRole>;
+  roleNames?: ReadonlyMap<string, string>;
 }
 
 const {
@@ -72,6 +77,8 @@ const {
   values,
   faults,
   locale,
+  added,
+  roleNames,
 } = Astro.props;
 const t = translator(locale);
 const zone = zoneOf(view.scope, zones);
@@ -95,7 +102,13 @@ const endLine =
       ? t('roles.list.lastDay', { day: dayText(locale, lastDay), zone })
       : t('roles.list.endsAt', { time: momentText(locale, view.endsAt, zone), zone });
 const here = onScreen(view.scope, screen);
-const changeable = view.revokedAt === null && !ended && here && mayChange(actor, view).allowed;
+const changeable =
+  view.revokedAt === null &&
+  !ended &&
+  here &&
+  mayChange(actor, view, added?.get(view.role)).allowed;
+// A delegation follows its source and is revoked, never given another end (docs/slices/P2-11.md, choice 5).
+const delegated = view.delegatedFrom !== null;
 const prefix = `assignment-${view.id}`;
 const endDay = view.endsAt === null ? undefined : endDayOf(view.endsAt, zone);
 const endValue = values?.['end'] ?? (endDay === undefined ? '' : dayValue(endDay));
@@ -118,8 +131,11 @@ const endDescribed = [
 <li class="se-part ro-item">
   <h3 id={prefix}>{name}</h3>
   <p>
-    {roleName(t, view.role)} · {placeName(t, locale, places, view.scope)}
+    {roleName(t, view.role, roleNames)} · {placeName(t, locale, places, view.scope)}
   </p>
+  {view.permission !== null && (
+    <p>{t('roles.list.only', { permission: permissionName(t, view.permission) })}</p>
+  )}
   <p>
     <Badge tone={tone} class={view.waiting ? 'ro-waiting' : undefined}>
       {state}
@@ -137,7 +153,7 @@ const endDescribed = [
       <dd>{endLine}</dd>
     </div>
     <div>
-      <dt>{t('roles.list.grantedBy')}</dt>
+      <dt>{delegated ? t('roles.list.delegatedBy') : t('roles.list.grantedBy')}</dt>
       <dd>
         {view.grantedBy === null
           ? t('roles.person.system')
@@ -175,30 +191,32 @@ const endDescribed = [
   )}
   {recent && changeable && (
     <div class="ro-forms">
-      <form method="post" action={action} class="se-inline ro-end" aria-labelledby={prefix}>
-        <input type="hidden" name="action" value="end" />
-        <input type="hidden" name="id" value={view.id} />
-        <div class="se-field">
-          <label class="se-label" for={`${prefix}-end`}>
-            {t('roles.field.end')}
-          </label>
-          <input
-            id={`${prefix}-end`}
-            name="end"
-            type="date"
-            value={endValue}
-            aria-describedby={endDescribed}
-            aria-invalid={endFault === undefined ? undefined : 'true'}
-          />
-          <p id={`${prefix}-end-hint`} class="se-hint">
-            {t('roles.field.endChangeHint', { zone })}
-          </p>
-          <FieldFault id={`${prefix}-end-fault`} code={endFault} locale={locale} />
-        </div>
-        <button type="submit" class="se-button">
-          {t('roles.button.end')}
-        </button>
-      </form>
+      {!delegated && (
+        <form method="post" action={action} class="se-inline ro-end" aria-labelledby={prefix}>
+          <input type="hidden" name="action" value="end" />
+          <input type="hidden" name="id" value={view.id} />
+          <div class="se-field">
+            <label class="se-label" for={`${prefix}-end`}>
+              {t('roles.field.end')}
+            </label>
+            <input
+              id={`${prefix}-end`}
+              name="end"
+              type="date"
+              value={endValue}
+              aria-describedby={endDescribed}
+              aria-invalid={endFault === undefined ? undefined : 'true'}
+            />
+            <p id={`${prefix}-end-hint`} class="se-hint">
+              {t('roles.field.endChangeHint', { zone })}
+            </p>
+            <FieldFault id={`${prefix}-end-fault`} code={endFault} locale={locale} />
+          </div>
+          <button type="submit" class="se-button">
+            {t('roles.button.end')}
+          </button>
+        </form>
+      )}
       <form method="post" action={action} class="se-inline" aria-labelledby={prefix}>
         <input type="hidden" name="action" value="revoke" />
         <input type="hidden" name="id" value={view.id} />

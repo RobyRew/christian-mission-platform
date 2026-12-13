@@ -1,0 +1,135 @@
+---
+/**
+ * A person's notifications (COM-09; docs/slices/P2-12.md), behind the session guard, in the portal. The
+ * newest fifty, unread ones marked "New", each a link that marks it read and opens what it is about
+ * (`/notifications/[notification]`); "Mark all as read" posts and comes back with `?done=read`; the
+ * settings are the page's second action. Read and changed in the person's own context
+ * (components/notifications); a post the page does not take is drawn again with its status and a sentence,
+ * any other failure is logged by its name and code and answered 500. No script.
+ */
+import type { ApplicationStatus } from '@platform/apply/application';
+import type { NotificationRow } from '@platform/email/notify/store';
+
+import { applicantRequest, asOwn } from '../../applicant.ts';
+import { STATUS } from '../../components/application/words.ts';
+import { listAction } from '../../components/notifications/actions.ts';
+import {
+  loadList,
+  NOTIFICATION_SETTINGS_PATH,
+  NOTIFICATIONS_LIST_PATH,
+  openPath,
+} from '../../components/notifications/load.ts';
+import Action from '../../components/panel/Action.astro';
+import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import Notice from '../../components/panel/Notice.astro';
+import { UnknownAction } from '../../components/staff/form.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import Portal from '../../layouts/Portal.astro';
+import { readForm } from '../../staff.ts';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'notifications' };
+
+let refused: 400 | 413 | 415 | 500 | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    if (person === undefined) throw new UnknownAction();
+    const { pool } = Astro.locals.services();
+    const done = await asOwn(pool, person, (client) => listAction(client, form));
+    Astro.locals.seeOther = withQuery(NOTIFICATIONS_LIST_PATH, Astro.url, { done });
+  } catch (error) {
+    refused = formRefusalOf(error)?.status ?? failure(error, 'notifications failed', where).status;
+  }
+}
+
+let rows: NotificationRow[] = [];
+if (Astro.locals.seeOther === undefined && refused !== 500 && person !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    rows = await asOwn(pool, person, loadList);
+  } catch (error) {
+    refused = failure(error, 'notifications failed', where).status;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const STATUSES: ReadonlySet<string> = new Set(Object.keys(STATUS));
+/** The words of a notification: its kind, with the new status of an application. */
+function labelOf(row: NotificationRow): string {
+  if (row.kind === 'application_status' && row.detail !== null && STATUSES.has(row.detail)) {
+    return t('notifications.kind.application_status', {
+      status: t(STATUS[row.detail as ApplicationStatus]),
+    });
+  }
+  return t(`notifications.kind.${row.kind}`);
+}
+// Written in UTC, and the zone named: the reader's own zone is not known to the server.
+const when = new Intl.DateTimeFormat(locale, {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'long',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZoneName: 'short',
+});
+const unread = rows.some((row) => row.readAt === null);
+const read = Astro.url.searchParams.get('done') === 'read' && refused === undefined;
+const title = refused === 500 ? t('error.server.title') : t('notifications.title');
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal title={title} locale={locale}>
+    <Fragment slot="actions">
+      <Action kind="quiet" icon="sliders" href={withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url)}>
+        {t('notifications.settings.title')}
+      </Action>
+    </Fragment>
+    {refused === 500 ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        {read && <Notice tone="done">{t('notifications.readAll.done')}</Notice>}
+        {refused !== undefined && (
+          <Notice tone="refused" role="alert">
+            {t('notifications.refused')}
+          </Notice>
+        )}
+        {rows.length === 0 ? (
+          <Empty
+            title={t('notifications.empty')}
+            text={t('notifications.empty.text')}
+            icon="bell"
+          />
+        ) : (
+          <>
+            <List>
+              {rows.map((row) => (
+                <ListRow
+                  label={labelOf(row)}
+                  href={withQuery(openPath(row.id), Astro.url)}
+                  description={when.format(row.createdAt)}
+                  icon="bell"
+                  badge={row.readAt === null ? t('notifications.new') : undefined}
+                />
+              ))}
+            </List>
+            {unread && (
+              <form method="post" action={withQuery(NOTIFICATIONS_LIST_PATH, Astro.url)}>
+                <input type="hidden" name="action" value="read-all" />
+                <Action kind="secondary" icon="check">
+                  {t('notifications.readAll')}
+                </Action>
+              </form>
+            )}
+          </>
+        )}
+      </>
+    )}
+  </Portal>
+)}

@@ -103,6 +103,13 @@ const ROLES_ORGANISATION: Guard = {
   target: organisation,
 };
 
+/** `roles.define` for the organisation: the role editor (docs/slices/P2-11.md). */
+const ROLES_DEFINE: Guard = {
+  kind: 'permission',
+  permission: 'roles.define',
+  target: organisation,
+};
+
 /** `roles.assign` for the season the address names: the roles screen of one season. */
 const ROLES_OF_SEASON: Guard = {
   kind: 'permission',
@@ -263,6 +270,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/admin/seasons/[season]/feature': { methods: { POST: SEASONS_ORGANISATION } },
+  // docs/slices/P2-10.md: the clone of a season makes a season, as /admin/seasons/new does.
+  '/admin/seasons/[season]/clone': {
+    methods: { GET: SEASONS_ORGANISATION, POST: SEASONS_ORGANISATION },
+    page: true,
+  },
   '/admin/seasons/[season]/hero': { methods: { POST: SEASONS_OF_SEASON } },
   '/admin/seasons/[season]/files/[asset]/[width].[format]': {
     methods: { GET: SEASONS_OF_SEASON },
@@ -316,6 +328,17 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: ROLES_OF_SEASON, POST: { ...ROLES_OF_SEASON, recent: true } },
     page: true,
   },
+  // docs/slices/P2-11.md: the role editor, whose posts ask a recent sign-in, and a holder's delegations,
+  // which belong to no one permission: the page acts only for a recent sign-in itself.
+  '/admin/roles/definitions': {
+    methods: { GET: ROLES_DEFINE, POST: { ...ROLES_DEFINE, recent: true } },
+    page: true,
+  },
+  '/admin/roles/definitions/[role]': {
+    methods: { GET: ROLES_DEFINE, POST: { ...ROLES_DEFINE, recent: true } },
+    page: true,
+  },
+  '/admin/delegations': { methods: { GET: STAFF, POST: STAFF }, page: true },
   // docs/slices/P2-01.md ("Routes and guards"): the people directory, a person's page, a merge, a suspension,
   // and the list of known churches. Each names no season, so each asks its permission for the organisation.
   '/admin/people': {
@@ -357,6 +380,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/more': { methods: { GET: SESSION }, page: true },
   '/account/sessions': { methods: { GET: SESSION, POST: SESSION }, page: true },
   '/account/data': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  // docs/slices/P2-12.md ("Routes and guards"): a person's own notifications, their settings and one
+  // notification opened; the database gives a person their own rows alone.
+  '/notifications': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/notifications/settings': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/notifications/[notification]': { methods: { GET: SESSION }, page: true },
   '/offline': { methods: { GET: PUBLIC } },
   '/manifest.webmanifest': { methods: { GET: PUBLIC } },
   '/sw.js': { methods: { GET: PUBLIC } },
@@ -465,6 +493,85 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/portal/resources/[resource]/offline': { methods: { GET: anywhere('portal.read') }, page: true },
   '/portal/resources/[resource]/files/[locale]': { methods: { GET: anywhere('portal.read') } },
   '/portal/resources/[resource]/audio': { methods: { GET: anywhere('portal.read') } },
+  // docs/slices/P2-13.md ("Routes and guards"): the statistics of applications and the season comparison under
+  // `statistics.people` in any place, the database counting what the reader reaches; the visits and the donate
+  // presses, the audit explorer and the system panels for the organisation.
+  '/admin/statistics': {
+    methods: { GET: anywhere('statistics.people'), POST: anywhere('statistics.people') },
+    page: true,
+  },
+  '/admin/statistics/seasons': { methods: { GET: anywhere('statistics.people') }, page: true },
+  '/admin/statistics/visits': {
+    methods: {
+      GET: { kind: 'permission', permission: 'statistics.visits', target: organisation },
+    },
+    page: true,
+  },
+  '/admin/audit': {
+    methods: { GET: { kind: 'permission', permission: 'audit.read', target: organisation } },
+    page: true,
+  },
+  '/admin/audit/access': {
+    methods: { GET: { kind: 'permission', permission: 'audit.read', target: organisation } },
+    page: true,
+  },
+  '/admin/system': {
+    methods: {
+      GET: { kind: 'permission', permission: 'system.manage', target: organisation },
+      POST: { kind: 'permission', permission: 'system.manage', target: organisation },
+    },
+    page: true,
+  },
+  // docs/slices/P2-09.md ("Routes and guards"): testimonials in the panel under `testimonials.moderate` in any
+  // place, the database giving the rows of the reader's reach; the gallery under `content.manage` for the
+  // organisation; a participant's own testimonials under `testimonials.submit`, in any place for the list and
+  // for the season the address names for its page and portrait.
+  '/admin/testimonials': { methods: { GET: anywhere('testimonials.moderate') }, page: true },
+  '/admin/testimonials/new': {
+    methods: { GET: anywhere('testimonials.moderate'), POST: anywhere('testimonials.moderate') },
+    page: true,
+  },
+  '/admin/testimonials/[testimonial]': {
+    methods: { GET: anywhere('testimonials.moderate'), POST: anywhere('testimonials.moderate') },
+    page: true,
+  },
+  '/admin/testimonials/[testimonial]/photo': {
+    methods: { GET: anywhere('testimonials.moderate'), POST: anywhere('testimonials.moderate') },
+  },
+  '/admin/gallery': { methods: { GET: CONTENT }, page: true },
+  '/admin/gallery/upload': { methods: { POST: CONTENT } },
+  '/admin/gallery/[item]': { methods: { GET: CONTENT, POST: CONTENT }, page: true },
+  '/admin/gallery/[item]/image': { methods: { GET: CONTENT } },
+  '/portal/testimonials': { methods: { GET: anywhere('testimonials.submit') }, page: true },
+  '/portal/testimonials/[season]': {
+    methods: {
+      GET: {
+        kind: 'permission',
+        permission: 'testimonials.submit',
+        target: seasonTarget('season'),
+      },
+      POST: {
+        kind: 'permission',
+        permission: 'testimonials.submit',
+        target: seasonTarget('season'),
+      },
+    },
+    page: true,
+  },
+  '/portal/testimonials/[season]/photo': {
+    methods: {
+      GET: {
+        kind: 'permission',
+        permission: 'testimonials.submit',
+        target: seasonTarget('season'),
+      },
+      POST: {
+        kind: 'permission',
+        permission: 'testimonials.submit',
+        target: seasonTarget('season'),
+      },
+    },
+  },
   [STEP_UP_PATH]: { methods: { GET: PUBLIC } },
   [SIGN_IN_FAILED_PATH]: { methods: { GET: PUBLIC }, page: true },
 };

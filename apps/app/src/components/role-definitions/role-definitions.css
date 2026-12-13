@@ -1,0 +1,115 @@
+/*
+ * The role editor and the delegation page (docs/slices/P2-11.md), imported after the staff editors' sheet
+ * (components/staff/editor.css), in the control panel's kit. `rd-` names a class of these pages. Tokens of
+ * packages/ui only; every box and button is 44 points high at least. No rule needs a script.
+ */
+.rd-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* The facts of a role or a delegation, each a name and its value, side by side where there is room. */
+.rd-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+  font-size: var(--mp-text-small);
+}
+
+.rd-facts dt {
+  color: var(--ink-2);
+  font-weight: var(--mp-weight-heading);
+}
+
+.rd-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The permissions of a role: two columns where the card is wide, one on a phone. */
+.rd-perms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 0 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rd-perm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.rd-perm > .se-check,
+.rd-perm > span:first-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+  font-size: var(--mp-text-small);
+}
+
+.rd-scopes {
+  padding-block: 0.75rem;
+}
+
+.rd-scopes .se-check {
+  display: flex;
+}
+
+.rd-actions {
+  margin-block-start: 1rem;
+}
+
+.rd-stale,
+.rd-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rd-stale li {
+  padding-block: 0.5rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  overflow-wrap: anywhere;
+}
+
+/* One delegation: its people, what it gives and its period, and its revocation under them. */
+.rd-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-block: 1rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.rd-item:last-child {
+  border-block-end: 0;
+}
+
+.rd-item h3 {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  overflow-wrap: anywhere;
+}
+
+.rd-item p {
+  margin: 0;
+}
+
+/* A legend a sighted reader takes from the card's heading, kept for a screen reader. */
+.rd-hidden {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

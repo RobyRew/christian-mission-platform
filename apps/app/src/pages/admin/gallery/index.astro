@@ -1,0 +1,174 @@
+---
+/**
+ * The gallery (docs/slices/P2-09.md; PUB-08), behind `content.manage` for the organisation: an upload of a
+ * picture (to `./upload`, one picture a post), then the pictures by a tab (waiting, published, all), newest
+ * first, each with a small private copy, its alternative text, its source and its state, leading to its page.
+ * The synced posts of the organisation's accounts are listed with their source. No script.
+ */
+import { type GalleryItem, type GalleryView, isGalleryView } from '@platform/showcase/gallery';
+import { wordsIn } from '@platform/showcase/input';
+
+import Lines from '../../../components/showcase/Lines.astro';
+import { loadGallery } from '../../../components/showcase/load.ts';
+import {
+  GALLERY_PATH,
+  GALLERY_UPLOAD_PATH,
+  galleryImagePath,
+  galleryItemPath,
+} from '../../../components/showcase/paths.ts';
+import { SOURCE_WORDS } from '../../../components/showcase/words.ts';
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Card from '../../../components/panel/Card.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import FormGroup from '../../../components/panel/FormGroup.astro';
+import FormRow from '../../../components/panel/FormRow.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
+import Tabs from '../../../components/panel/Tabs.astro';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { failure } from '../../../components/staff/refusal.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/showcase/showcase.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const asked = Astro.url.searchParams.get('view');
+const view: GalleryView = isGalleryView(asked) ? asked : 'all';
+
+let items: GalleryItem[] | undefined;
+try {
+  items = await loadGallery(Astro.locals.services().pool, actor, view);
+} catch (error) {
+  Astro.response.status = failure(error, 'gallery failed', {
+    requestId: Astro.locals.requestId,
+    page: 'gallery',
+  }).status;
+}
+const VIEWS: readonly {
+  view: GalleryView;
+  label: 'showcase.gallery.all' | 'showcase.gallery.waiting' | 'showcase.gallery.published';
+}[] = [
+  { view: 'all', label: 'showcase.gallery.all' },
+  { view: 'waiting', label: 'showcase.gallery.waiting' },
+  { view: 'published', label: 'showcase.gallery.published' },
+];
+const stateText = (item: GalleryItem): string =>
+  item.asset.state === 'failed'
+    ? t('showcase.photo.failed')
+    : item.asset.state !== 'ready'
+      ? t('showcase.photo.pending')
+      : item.publishedAt === null
+        ? t('showcase.gallery.notShown')
+        : t('showcase.gallery.shown');
+---
+
+<Panel title={t('showcase.gallery.title')} locale={locale}>
+  <Fragment slot="actions">
+    <Action kind="primary" icon="upload" href="#gallery-upload">
+      {t('showcase.button.upload')}
+    </Action>
+  </Fragment>
+  {items === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('showcase.gallery.intro')}</p>
+      <Lines url={Astro.url} locale={locale} />
+      <Tabs
+        label={t('showcase.gallery.filter')}
+        tabs={VIEWS.map((each) => ({
+          href: withQuery(GALLERY_PATH, Astro.url, { view: each.view }),
+          label: t(each.label),
+          current: each.view === view,
+        }))}
+      />
+      {items.length === 0 ? (
+        <Empty
+          title={t('showcase.gallery.empty')}
+          text={t('showcase.gallery.emptyText')}
+          icon="image"
+        />
+      ) : (
+        <Table
+          caption={t('showcase.gallery.title')}
+          captionHidden
+          columns={[
+            { label: t('showcase.field.picture') },
+            { label: t('showcase.field.alt') },
+            { label: t('showcase.field.source') },
+            { label: t('showcase.field.status') },
+          ]}
+        >
+          {items.map((item) => {
+            const alt = item.alt === null ? null : wordsIn(item.alt, locale);
+            return (
+              <Row>
+                <Cell label={t('showcase.field.picture')}>
+                  {item.asset.state === 'ready' ? (
+                    <img
+                      class="sc-thumb"
+                      src={withQuery(galleryImagePath(item.id), Astro.url)}
+                      alt=""
+                      width="96"
+                      height="72"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span class="sc-thumb sc-thumb--empty" aria-hidden="true" />
+                  )}
+                </Cell>
+                <Cell label={t('showcase.field.alt')} head id={`item-${item.id}`}>
+                  <a href={withQuery(galleryItemPath(item.id), Astro.url)} lang={alt?.lang}>
+                    {alt === null ? t('showcase.gallery.noAlt') : alt.text}
+                  </a>
+                </Cell>
+                <Cell label={t('showcase.field.source')}>{t(SOURCE_WORDS[item.source])}</Cell>
+                <Cell label={t('showcase.field.status')}>
+                  <Badge tone={item.publishedAt === null ? 'neutral' : 'ok'}>
+                    {stateText(item)}
+                  </Badge>
+                </Cell>
+              </Row>
+            );
+          })}
+        </Table>
+      )}
+      <Card
+        title={t('showcase.gallery.uploadTitle')}
+        id="gallery-upload"
+        description={t('showcase.gallery.uploadText')}
+      >
+        <form
+          method="post"
+          action={withQuery(GALLERY_UPLOAD_PATH, Astro.url)}
+          enctype="multipart/form-data"
+        >
+          <FormGroup>
+            <FormRow
+              label={t('showcase.field.picture')}
+              for="gallery-file"
+              hint={t('showcase.hint.picture')}
+              hintId="gallery-file-hint"
+            >
+              <input
+                id="gallery-file"
+                type="file"
+                name="file"
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                required
+                aria-describedby="gallery-file-hint"
+              />
+            </FormRow>
+            <Fragment slot="actions">
+              <Action icon="upload">{t('showcase.button.upload')}</Action>
+            </Fragment>
+          </FormGroup>
+        </form>
+      </Card>
+    </>
+  )}
+</Panel>

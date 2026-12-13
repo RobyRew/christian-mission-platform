@@ -1,0 +1,108 @@
+---
+/**
+ * The gallery (docs/slices/P2-09.md; PUB-08): the organisation's published pictures and its synced posts,
+ * newest first, 24 to a page, as a grid where every seventh tile is large. A filter of links separates its
+ * own pictures, Instagram and Facebook (`?source=`), each with its count, shown once a second source has a
+ * picture; each tile opens the picture's own page. A filter or page out of form is read as the first, never
+ * a 404; the canonical address is `/gallery` whatever the query (P-43). A failed reading answers with the
+ * error page (500). No script.
+ */
+import { translator } from '@platform/i18n';
+import { filterOf, GALLERY_FILTERS, type GalleryFilter, pageOf } from '@platform/showcase/public';
+import Button from '@platform/ui/components/Button.astro';
+
+import ErrorMessage from '../../components/ErrorMessage.astro';
+import GalleryTile from '../../components/showcase/GalleryTile.astro';
+import Pager from '../../components/showcase/Pager.astro';
+import Site from '../../layouts/Site.astro';
+import { type GalleryPage, ShowcaseReadError, showcaseReader } from '../../showcase.ts';
+
+export const prerender = false;
+
+const { locale } = Astro.locals;
+const t = translator(locale);
+const filter = filterOf(Astro.url.searchParams.get('source'));
+
+let found: GalleryPage | null = null;
+try {
+  found = await showcaseReader().gallery(filter, pageOf(Astro.url.searchParams.get('page')));
+} catch (failure) {
+  if (!(failure instanceof ShowcaseReadError)) throw failure;
+  Astro.response.status = 500;
+  Astro.response.statusText = 'Internal Server Error';
+}
+
+const address = (source: GalleryFilter, page: number): string => {
+  const query = new URLSearchParams();
+  if (source !== 'all') query.set('source', source);
+  if (page > 1) query.set('page', String(page));
+  const text = query.toString();
+  return text === '' ? '/gallery' : `/gallery?${text}`;
+};
+const WORDS = {
+  all: 'showcase.public.filter.all',
+  upload: 'showcase.public.filter.upload',
+  instagram: 'showcase.public.filter.instagram',
+  facebook: 'showcase.public.filter.facebook',
+} as const;
+const counts = found?.counts ?? { upload: 0, instagram: 0, facebook: 0 };
+const total = counts.upload + counts.instagram + counts.facebook;
+const sources = [counts.upload, counts.instagram, counts.facebook].filter(
+  (count) => count > 0,
+).length;
+const countOf = (each: GalleryFilter): number => (each === 'all' ? total : counts[each]);
+---
+
+{found === null ? (
+  <Site title={t('error.server.title')} error>
+    <ErrorMessage kind="server" />
+  </Site>
+) : (
+  <Site title={t('nav.gallery')} description={t('showcase.public.galleryIntro')}>
+    <div class="frame flex flex-col gap-10 py-section">
+      <header class="flex max-w-measure flex-col gap-4">
+        <h1 class="text-display text-ink wrap-break-word">{t('nav.gallery')}</h1>
+        <p class="text-ink-2">{t('showcase.public.galleryIntro')}</p>
+      </header>
+      {sources > 1 && (
+        <nav aria-label={t('showcase.public.filter')}>
+          <ul class="flex flex-wrap gap-2">
+            {GALLERY_FILTERS.filter((each) => countOf(each) > 0).map((each) => (
+              <li>
+                <a
+                  href={address(each, 1)}
+                  aria-current={each === filter ? 'page' : undefined}
+                  class="inline-flex min-h-target items-center rounded-full border border-ink px-4 text-small font-semibold text-ink no-underline hover:bg-fill aria-[current=page]:bg-ink aria-[current=page]:text-ground"
+                >
+                  {t(WORDS[each])} ({String(countOf(each))})
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      {found.items.length === 0 ? (
+        <div class="flex max-w-measure flex-col items-start gap-4">
+          <p class="text-ink-2">{t('showcase.public.noPictures')}</p>
+          <Button href="/" variant="secondary">
+            {t('showcase.public.home')}
+          </Button>
+        </div>
+      ) : (
+        <>
+          <ul class="grid grid-flow-dense grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+            {found.items.map((item, index) => (
+              <GalleryTile item={item} locale={locale} large={index % 7 === 0} eager={index < 3} />
+            ))}
+          </ul>
+          <Pager
+            page={found.page}
+            pages={found.pages}
+            href={(page) => address(filter, page)}
+            locale={locale}
+          />
+        </>
+      )}
+    </div>
+  </Site>
+)}

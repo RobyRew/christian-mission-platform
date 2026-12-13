@@ -13,6 +13,7 @@
  * - Anything else is logged by its name and code, never its message, and answered 500.
  */
 import { ContentError } from '@platform/content/errors';
+import { ScheduleError } from '@platform/content/schedule';
 
 import { FieldFaults } from '../staff/form.ts';
 import { type Failure, failure, formRefusalOf, type FormStatus } from '../staff/refusal.ts';
@@ -70,6 +71,10 @@ export function refusalOf(error: unknown, where: { requestId: string; page: stri
   if (error instanceof FieldFaults) {
     const faults = [...error.faults].map(([field, code]) => ({ block: '', field, code }));
     return { kind: 'invalid', status: 422, faults };
+  }
+  // A moment the database's clock finds past or too far (docs/slices/P2-10.md, choice 1): the field `at`.
+  if (error instanceof ScheduleError) {
+    return { kind: 'invalid', status: 422, faults: [{ block: '', field: 'at', code: error.code }] };
   }
   if (error instanceof ContentError) {
     switch (error.code) {

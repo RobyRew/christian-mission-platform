@@ -1,0 +1,251 @@
+---
+/**
+ * The clone of a season (SEA-06; docs/slices/P2-10.md), a tab of the season, behind `seasons.manage` for the
+ * organisation: a clone makes a season, as `/admin/seasons/new` does. It lists what a clone copies, with how
+ * many rows of each part the season holds, and what it never copies; a form gives the new season's name,
+ * address and the years its dates move; the seasons already cloned from this one are listed last.
+ *
+ * `POST` reads the form (`cloneInputOf`), clones in one transaction (`performClone`) and sends the browser to
+ * the new season's page with `?done=clone`; a refused post draws the page again with each field's fault and
+ * the values posted. A season that is not there is 404. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { CLONE_PARTS } from '@platform/season/clone';
+
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Cell from '../../../../components/panel/Cell.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import FormGroup from '../../../../components/panel/FormGroup.astro';
+import FormRow from '../../../../components/panel/FormRow.astro';
+import List from '../../../../components/panel/List.astro';
+import ListRow from '../../../../components/panel/ListRow.astro';
+import Row from '../../../../components/panel/Row.astro';
+import Section from '../../../../components/panel/Section.astro';
+import Table from '../../../../components/panel/Table.astro';
+import {
+  type ClonePage,
+  cloneInputOf,
+  cloneValues,
+  loadClone,
+  performClone,
+  YEAR_CHOICES,
+} from '../../../../components/season-editor/clone.ts';
+import { NO_FAULTS } from '../../../../components/season-editor/form.ts';
+import { seasonPath, SEASONS_PATH } from '../../../../components/season-editor/paths.ts';
+import RefusalLine from '../../../../components/season-editor/RefusalLine.astro';
+import { type Refusal, refusalOf } from '../../../../components/season-editor/refusal.ts';
+import { stateName } from '../../../../components/season-editor/words.ts';
+import { postedValues } from '../../../../components/staff/form.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import { textIn, utcText } from '../../../../components/staff/words.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/staff/editor.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const seasonId = normalId(Astro.params['season'] ?? '');
+// The guard reads the same parameter: a text that is no id never reaches here.
+if (seasonId === undefined) throw new Error('The clone page was reached without a season id');
+const where = { requestId: Astro.locals.requestId, page: 'season.clone' };
+const { pool } = Astro.locals.services();
+
+let refusal: Refusal | undefined;
+let posted: Record<string, string> | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    form = await readForm(Astro.request);
+    const input = cloneInputOf(form, seasonId);
+    const created = await asStaff(pool, actor, 'seasons.manage', (client) =>
+      performClone(client, { input, personId: actor.person }),
+    );
+    Astro.locals.seeOther = withQuery(seasonPath(created), Astro.url, { done: 'clone' });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (refusal.kind === 'invalid' && form !== undefined) posted = postedValues(form);
+  }
+}
+
+let page: ClonePage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await asStaff(pool, actor, 'seasons.manage', (client) => loadClone(client, seasonId));
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const missing = refusal?.kind === 'not_found' && page === undefined;
+const seasonName = page === undefined ? undefined : textIn(page.season.name, locale);
+const title =
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : seasonName === undefined
+      ? t('season.refused.missing')
+      : t('season.clone.title', { season: seasonName });
+const values: Record<string, string> =
+  posted ?? (page === undefined ? {} : cloneValues(page.season));
+const faults = refusal?.kind === 'invalid' ? refusal.faults : NO_FAULTS;
+/** The id of the control of a field, as the refusal's summary links to it. */
+const fieldId = (name: string): string =>
+  `clone-${(name === 'name' ? 'name.en' : name).replace('.', '-')}`;
+const faultOf = (name: string): string | undefined => {
+  const code = faults.get(name) ?? (name === 'name.en' ? faults.get('name') : undefined);
+  return code === undefined ? undefined : t(`season.fault.${code}`);
+};
+const self = withQuery(Astro.url.pathname, Astro.url);
+const LANGUAGES = ['en', 'ro', 'es'] as const;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={title}
+    locale={locale}
+    names={seasonName === undefined ? {} : { '/admin/seasons/[season]': seasonName }}
+  >
+    {refusal?.kind === 'failed' ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : missing || page === undefined ? (
+      <Empty title={t('season.refused.missing')} icon="calendar">
+        <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+      </Empty>
+    ) : (
+      <div class="se-page">
+        <p class="pk-section-text">{t('season.clone.intro')}</p>
+        <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
+
+        <Card title={t('season.clone.copied')} id="clone-copied">
+          <List id="clone-parts">
+            <ListRow label={t('season.clone.part.dates')} />
+            {CLONE_PARTS.map(({ part }) => (
+              <ListRow label={t(`season.clone.part.${part}`)} detail={String(page.parts[part])} />
+            ))}
+          </List>
+          <p class="se-hint">{t('season.clone.notCopied')}</p>
+        </Card>
+
+        <Card title={t('season.clone.new')} id="clone-new">
+          <form method="post" action={self}>
+            <FormGroup>
+              {LANGUAGES.map((language) => {
+                const name = `name.${language}`;
+                const fault = faultOf(name);
+                return (
+                  <FormRow
+                    label={`${t('season.field.name')} (${t(`season.language.${language}`)})`}
+                    for={fieldId(name)}
+                    fault={fault}
+                    faultId={`${fieldId(name)}-fault`}
+                  >
+                    <input
+                      id={fieldId(name)}
+                      name={name}
+                      lang={language}
+                      value={values[name] ?? ''}
+                      required={language === 'en'}
+                      maxlength={200}
+                      aria-invalid={fault === undefined ? undefined : 'true'}
+                      aria-describedby={fault === undefined ? undefined : `${fieldId(name)}-fault`}
+                    />
+                  </FormRow>
+                );
+              })}
+              <FormRow
+                label={t('season.field.slug')}
+                for={fieldId('slug')}
+                hint={t('season.clone.slugHint')}
+                hintId="clone-slug-hint"
+                fault={faultOf('slug')}
+                faultId="clone-slug-fault"
+              >
+                <input
+                  id={fieldId('slug')}
+                  name="slug"
+                  value={values['slug'] ?? ''}
+                  required
+                  maxlength={60}
+                  autocapitalize="none"
+                  spellcheck="false"
+                  aria-invalid={faultOf('slug') === undefined ? undefined : 'true'}
+                  aria-describedby={
+                    faultOf('slug') === undefined
+                      ? 'clone-slug-hint'
+                      : 'clone-slug-hint clone-slug-fault'
+                  }
+                />
+              </FormRow>
+              <FormRow
+                label={t('season.field.years')}
+                for={fieldId('years')}
+                hint={t('season.clone.yearsHint')}
+                hintId="clone-years-hint"
+                fault={faultOf('years')}
+                faultId="clone-years-fault"
+              >
+                <select
+                  id={fieldId('years')}
+                  name="years"
+                  aria-describedby={
+                    faultOf('years') === undefined
+                      ? 'clone-years-hint'
+                      : 'clone-years-hint clone-years-fault'
+                  }
+                >
+                  {YEAR_CHOICES.map((years) => (
+                    <option value={String(years)} selected={values['years'] === String(years)}>
+                      {String(years)}
+                    </option>
+                  ))}
+                </select>
+              </FormRow>
+              <Fragment slot="actions">
+                <Action kind="primary" icon="plus">
+                  {t('season.clone.button')}
+                </Action>
+              </Fragment>
+            </FormGroup>
+          </form>
+        </Card>
+
+        <Section title={t('season.clone.earlier')} id="clone-earlier">
+          {page.clones.length === 0 ? (
+            <Empty title={t('season.clone.none')} icon="calendar" />
+          ) : (
+            <Table
+              caption={t('season.clone.earlier')}
+              captionHidden
+              columns={[
+                { label: t('season.field.name') },
+                { label: t('season.field.state') },
+                { label: t('season.field.years'), numeric: true },
+                { label: t('season.clone.when') },
+              ]}
+            >
+              {page.clones.map((clone) => (
+                <Row>
+                  <Cell label={t('season.field.name')} head>
+                    <a href={withQuery(seasonPath(clone.id), Astro.url)}>
+                      {textIn(clone.name, locale)}
+                    </a>
+                  </Cell>
+                  <Cell label={t('season.field.state')}>
+                    <Badge>{stateName(t, clone.state)}</Badge>
+                  </Cell>
+                  <Cell label={t('season.field.years')} numeric>
+                    {String(clone.years)}
+                  </Cell>
+                  <Cell label={t('season.clone.when')}>{utcText(locale, clone.clonedAt)}</Cell>
+                </Row>
+              ))}
+            </Table>
+          )}
+        </Section>
+      </div>
+    )}
+  </Panel>
+)}
