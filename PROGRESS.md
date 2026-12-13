@@ -1293,4 +1293,20 @@ in [docs/hardening.md](docs/hardening.md).
   a list that scrolls sideways on a phone and takes no focus (seven accessibility tests), and the resources
   teaser's links carried the season filter, where a link of the home page carries no parameter but the
   language (one test). The voices are stacked on a phone and the links lead to the resources page without
-  a filter, in (this commit); `specs/home.spec.ts` was then run in WebKit: 56 passed.
+  a filter, in `bdf9d9d`; `specs/home.spec.ts` was then run in WebKit: 56 passed.
+- CI run 49159169793 on `bdf9d9d` passed in full (lint, types, unit and integration tests, the browser
+  tests in both browsers, the five images) and staging was brought to its images; the migrations 0053 to
+  0056 ran there and `verify` printed `ok` for its six checks; the logs of the three services held no
+  error line in the fifteen minutes after the start.
+- The seed was then run on staging by hand and refused (`foreign-rows role_assignment`): a role was
+  granted there after the reset of that morning. Staging holds the demo rows of that reset (26 people,
+  19 applications, 3 teams, 8 events, 4 campaigns) and none of the parts built since (no task, expense,
+  survey, testimonial or notification). Loading them takes a reset, which waits for the owner's word.
+
+### Where the build stands on 2026-12-13
+
+Every slice of [docs/plan/08-phases.md](docs/plan/08-phases.md) that needs nothing from the owner is
+built and on staging, under the order of 2026-12-12 (build first, harden after). Not built: part 2 of
+P1-15 (the owner's content), P1-16 and P1-17 (launch readiness and the hardening listed in
+[docs/hardening.md](docs/hardening.md)), the rehearsal P4-04, P4-05 (only if the owner asks), the
+season-wide deletion of ADM-04, and the chat track, which is another repository's.
