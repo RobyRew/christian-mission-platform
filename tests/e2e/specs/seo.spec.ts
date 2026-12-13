@@ -160,12 +160,14 @@ test.describe('a deployment that is indexed and counts its visits', () => {
       '/calendar',
       '/contact',
       '/contact/location',
+      '/gallery',
       '/get-involved',
       '/mission',
       '/privacy',
       '/resources',
       '/rules',
       '/terms',
+      '/testimonials',
     ];
     expect(written.match(/<loc>[^<]*<\/loc>/g)).toEqual(
       paths.map((path) => `<loc>${WEB_LIVE_ORIGIN}${path}</loc>`),

@@ -125,6 +125,8 @@ test.describe('an address without a page', () => {
       'Get involved',
       'Rules & packing',
       'Calendar',
+      'Testimonials',
+      'Gallery',
       'Contact',
       'Privacy',
       'Terms',
@@ -139,6 +141,8 @@ test.describe('an address without a page', () => {
       'Get involved',
       'Rules & packing',
       'Calendar',
+      'Testimonials',
+      'Gallery',
       'Contact',
     ]);
     await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Close' }).click();
@@ -169,6 +173,8 @@ test.describe('an address without a page', () => {
       'Get involved',
       'Rules & packing',
       'Calendar',
+      'Testimonials',
+      'Gallery',
       'Contact',
     ]);
     await expect(
@@ -250,6 +256,8 @@ test.describe('the frame on a phone', () => {
       'Get involved',
       'Rules & packing',
       'Calendar',
+      'Testimonials',
+      'Gallery',
       'Contact',
     ]);
     await expect(
@@ -726,6 +734,8 @@ test.describe('the frame on a wide screen', () => {
       'Get involved',
       'Rules & packing',
       'Calendar',
+      'Testimonials',
+      'Gallery',
       'Contact',
       'Privacy',
       'Terms',

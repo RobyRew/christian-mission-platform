@@ -776,6 +776,8 @@ const SITE_PAGES = [
   'Get involved',
   'Rules & packing',
   'Calendar',
+  'Testimonials',
+  'Gallery',
   'Contact',
 ];
 const BAR_PAGES = ['Mission', 'About', 'Resources', 'Get involved'];
