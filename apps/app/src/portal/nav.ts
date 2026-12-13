@@ -359,12 +359,17 @@ export function portalBackOf(context: PortalNavContext): PortalCrumb | undefined
   return { label: context.t(above.label), href: withQuery(path, context.url) };
 }
 
-/** The lists of "More": every group of the side bar but the season's, nothing marked. */
+/**
+ * The lists of "More": every page of the side bar that no tab leads to, nothing marked. The season's group
+ * holds here the pages a phone has no tab for, as the calendar; a group left with none is left out.
+ */
 export function portalDirectory(context: PortalNavContext): PortalGroupLinks[] {
   return portalSideBar(context)
-    .filter((group) => group.group !== 'season')
     .map((group) => ({
       ...group,
-      items: group.items.map((item) => ({ ...item, current: false })),
-    }));
+      items: group.items
+        .filter((item) => portalPageOf(item.pattern)?.tab === undefined)
+        .map((item) => ({ ...item, current: false })),
+    }))
+    .filter((group) => group.items.length > 0);
 }

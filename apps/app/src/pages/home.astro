@@ -38,6 +38,7 @@ import {
 import { failure } from '../components/staff/refusal.ts';
 import { withQuery } from '../components/staff/paths.ts';
 import Portal from '../layouts/Portal.astro';
+import { portalDirectory, portalPlaceOf } from '../portal/nav.ts';
 
 export const prerender = false;
 
@@ -62,6 +63,27 @@ if (person !== undefined) {
   }
 }
 const seasons = page?.dashboard.seasons ?? [];
+const earlierRow = seasons.length > 0 && (page?.dashboard.earlier ?? 0) > 0;
+/**
+ * The ways on from the home page, drawn on a phone, where no side bar holds them: the pages of the season
+ * and of applying that no tab leads to, as "More" lists them. The person's applications are left to the row
+ * below when it is drawn.
+ */
+const ways =
+  page === undefined
+    ? []
+    : portalDirectory({
+        actor: page.actor,
+        place: portalPlaceOf(Astro.routePattern, Astro.url.pathname, Astro.params),
+        t,
+        url: Astro.url,
+      })
+        .filter((group) => group.group !== 'account')
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => !(earlierRow && item.pattern === '/applications')),
+        }))
+        .filter((group) => group.items.length > 0);
 const announcements = page?.dashboard.announcements ?? [];
 const drawn = new Set(seasons.map((season) => season.season));
 /** The seasons of announcements that no application of the person's draws a section for, in their order. */
@@ -174,9 +196,25 @@ const others = [
           />
         </Section>
       ))}
-      {(seasons.length > 0 && page.dashboard.earlier > 0) || page.panel ? (
+      {ways.length > 0 && (
+        <div class="pt-ways">
+          {ways.map((group) => (
+            <List label={group.label} id={`home-${group.group}`} level={2}>
+              {group.items.map((item) => (
+                <ListRow
+                  label={item.label}
+                  href={item.href}
+                  icon={item.icon}
+                  description={item.hint}
+                />
+              ))}
+            </List>
+          ))}
+        </div>
+      )}
+      {earlierRow || page.panel ? (
         <List>
-          {seasons.length > 0 && page.dashboard.earlier > 0 && (
+          {earlierRow && (
             <ListRow
               label={t('applicationPage.own')}
               href={withQuery('/applications', Astro.url)}
