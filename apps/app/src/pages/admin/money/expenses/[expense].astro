@@ -1,0 +1,91 @@
+---
+/**
+ * One expense (docs/slices/P3-01.md; FIN-05, FIN-06, FIN-09, FIN-10), behind `money.view` in any place: the
+ * database gives it only to a reader who reaches its team or its season. Its values, state, history and the
+ * forms its reader may use are components/finance/ExpenseView.astro; each form posts here under
+ * `expenses.enter` (components/finance/actions.ts) and comes back with `?done=`; a refused one draws the page
+ * again with its status and what was typed. One out of reach is 404. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import Empty from '../../../../components/panel/Empty.astro';
+import { performExpenseAction } from '../../../../components/finance/actions.ts';
+import ExpenseView from '../../../../components/finance/ExpenseView.astro';
+import Lines from '../../../../components/finance/Lines.astro';
+import { type ExpensePage, loadExpensePage } from '../../../../components/finance/load.ts';
+import { expensePath, NEW_EXPENSE_PATH } from '../../../../components/finance/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import { postedValues, type Values } from '../../../../components/staff/form.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['expense'] ?? '') ?? '';
+const where = { requestId: Astro.locals.requestId, page: 'money.expense' };
+const self = withQuery(expensePath(id), Astro.url);
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const { pool } = Astro.locals.services();
+    const done = await asStaff(pool, actor, 'expenses.enter', (client) =>
+      performExpenseAction(client, id, body),
+    );
+    Astro.locals.seeOther = withQuery(expensePath(id), Astro.url, { done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined) posted = postedValues(form);
+  }
+}
+
+let page: ExpensePage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadExpensePage(Astro.locals.services().pool, actor, id);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+const title = page?.expense.current.merchant ?? t('panel.page.expense');
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={title}
+    locale={locale}
+    names={{ '/admin/money/expenses/[expense]': title }}
+    documentTitle={t('panel.page.expense')}
+  >
+    {missing ? (
+      <Empty title={t('finance.refused.not_found')} icon="list" />
+    ) : page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <ExpenseView
+          page={page}
+          locale={locale}
+          action={self}
+          correctHref={withQuery(NEW_EXPENSE_PATH, Astro.url, { corrects: page.expense.id })}
+          hrefOf={(expense) => withQuery(expensePath(expense), Astro.url)}
+          refusal={refusal}
+          posted={posted}
+        />
+      </>
+    )}
+  </Panel>
+)}

@@ -141,6 +141,17 @@ export const ANALYTICS = {
  */
 export const FACTORS_ORIGIN = 'http://127.0.0.1:4411';
 
+/**
+ * The stand-in of the chat service (fake-chat.ts; docs/slices/P2-14.md, "The wire"): an `app` started with
+ * `CHAT_ORIGIN` at this origin and `CHAT_SERVICE_SECRET` set to `secret` draws its Chat tab around it, and a
+ * worker started with both sends it rosters, resets and asks it for unread totals. The secret is invented
+ * and used nowhere else.
+ */
+export const CHAT_STAND_IN = {
+  origin: 'http://127.0.0.1:4412',
+  secret: 'e2e-chat-service-secret-not-for-use-0001',
+} as const;
+
 export const LOCAL_ORIGINS: readonly string[] = [
   WEB_ORIGIN,
   APP_ORIGIN,

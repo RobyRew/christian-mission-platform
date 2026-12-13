@@ -76,6 +76,18 @@ export function seasonTarget(name: string): (params: Params) => Target | undefin
   };
 }
 
+/**
+ * The target of a route that acts on the team one of its parameters names (docs/slices/P3-01.md): the money
+ * of a leader's team. The parameter passes through `normalId`; a text that is no id names no team.
+ */
+export function teamTarget(name: string): (params: Params) => Target | undefined {
+  return (params) => {
+    const value = params[name];
+    const team = value === undefined ? undefined : normalId(value);
+    return team === undefined ? undefined : { team };
+  };
+}
+
 /** `seasons.manage` for the organisation: the list of seasons, a new season, the feature, the regions. */
 const SEASONS_ORGANISATION: Guard = {
   kind: 'permission',
@@ -451,6 +463,18 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/seasons/[season]/tasks/[task]/attachment': {
     methods: { GET: TASKS_OF_SEASON, POST: TASKS_OF_SEASON },
   },
+  // docs/slices/P2-14.md ("Routes and guards"): the Chat tab under `chat.use` in any place, its address
+  // naming no season; the panel's page of the chat under `chat.reset_access` for the organisation; and the
+  // hook where the chat service redeems a ticket, which checks the service's credential itself.
+  '/chat': { methods: { GET: anywhere('chat.use') }, page: true },
+  '/admin/chat': {
+    methods: {
+      GET: { kind: 'permission', permission: 'chat.reset_access', target: organisation },
+      POST: { kind: 'permission', permission: 'chat.reset_access', target: organisation },
+    },
+    page: true,
+  },
+  '/hooks/chat/ticket': { methods: { POST: WEBHOOK } },
   // docs/slices/P2-08.md ("Routes and guards"): the campaigns, one campaign and its preview, each under
   // `campaigns.send` held anywhere, the database giving the rows by the reader's reach; a season's
   // announcements; the newsletter's subscribers; and the page of an unsubscribe link, whose post a mail program
@@ -615,6 +639,97 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
         target: seasonTarget('season'),
       },
     },
+  },
+  // docs/slices/P4-01.md ("Routes and guards"): the past seasons of the portal under `portal.read`, in any
+  // place for the list and for the season the address names for one season's page; a season's thank-you tab
+  // under `seasons.manage` for that season.
+  '/portal/seasons': { methods: { GET: anywhere('portal.read') }, page: true },
+  '/portal/seasons/[season]': {
+    methods: {
+      GET: { kind: 'permission', permission: 'portal.read', target: seasonTarget('season') },
+    },
+    page: true,
+  },
+  '/admin/seasons/[season]/thanks': {
+    methods: { GET: SEASONS_OF_SEASON, POST: SEASONS_OF_SEASON },
+    page: true,
+  },
+  // docs/slices/P3-07.md ("Routes and guards"): the surveys, one survey, its questions, results, respondents,
+  // one respondent's answers and the file, each under `surveys.manage` held anywhere, the database giving the
+  // rows by the reader's reach (the file with a recent sign-in, as an export of personal data); a person's
+  // surveys in the portal under the session, the database giving their own rows alone.
+  '/admin/surveys': {
+    methods: { GET: anywhere('surveys.manage'), POST: anywhere('surveys.manage') },
+    page: true,
+  },
+  '/admin/surveys/[survey]': {
+    methods: { GET: anywhere('surveys.manage'), POST: anywhere('surveys.manage') },
+    page: true,
+  },
+  '/admin/surveys/[survey]/questions': {
+    methods: { GET: anywhere('surveys.manage'), POST: anywhere('surveys.manage') },
+    page: true,
+  },
+  '/admin/surveys/[survey]/results': { methods: { GET: anywhere('surveys.manage') }, page: true },
+  '/admin/surveys/[survey]/responses': {
+    methods: { GET: anywhere('surveys.manage') },
+    page: true,
+  },
+  '/admin/surveys/[survey]/responses/[assignment]': {
+    methods: { GET: anywhere('surveys.manage') },
+    page: true,
+  },
+  '/admin/surveys/[survey]/export': {
+    methods: { GET: { ...anywhere('surveys.manage'), recent: true } },
+  },
+  '/surveys': { methods: { GET: SESSION }, page: true },
+  '/surveys/[survey]': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  // docs/slices/P3-01.md ("Routes and guards"): the money of a season in the panel, each page asking its
+  // permission in any place while the database gives the rows by the reader's reach; a leader's teams in the
+  // portal, and one team's money, new expense and expense under the permission for the team the address names.
+  '/admin/money': { methods: { GET: anywhere('money.view') }, page: true },
+  '/admin/money/budget': {
+    methods: { GET: anywhere('budgets.set'), POST: anywhere('budgets.set') },
+    page: true,
+  },
+  '/admin/money/advances': {
+    methods: { GET: anywhere('money.view'), POST: anywhere('advances.record') },
+    page: true,
+  },
+  '/admin/money/expenses': { methods: { GET: anywhere('money.view') }, page: true },
+  '/admin/money/expenses/new': {
+    methods: { GET: anywhere('expenses.enter'), POST: anywhere('expenses.enter') },
+    page: true,
+  },
+  '/admin/money/expenses/[expense]': {
+    methods: { GET: anywhere('money.view'), POST: anywhere('expenses.enter') },
+    page: true,
+  },
+  '/admin/money/categories': {
+    methods: { GET: anywhere('budgets.set'), POST: anywhere('budgets.set') },
+    page: true,
+  },
+  '/portal/money': { methods: { GET: anywhere('money.view') }, page: true },
+  '/portal/money/[team]': {
+    methods: {
+      GET: { kind: 'permission', permission: 'money.view', target: teamTarget('team') },
+      POST: { kind: 'permission', permission: 'money.view', target: teamTarget('team') },
+    },
+    page: true,
+  },
+  '/portal/money/[team]/new': {
+    methods: {
+      GET: { kind: 'permission', permission: 'expenses.enter', target: teamTarget('team') },
+      POST: { kind: 'permission', permission: 'expenses.enter', target: teamTarget('team') },
+    },
+    page: true,
+  },
+  '/portal/money/[team]/[expense]': {
+    methods: {
+      GET: { kind: 'permission', permission: 'money.view', target: teamTarget('team') },
+      POST: { kind: 'permission', permission: 'expenses.enter', target: teamTarget('team') },
+    },
+    page: true,
   },
   [STEP_UP_PATH]: { methods: { GET: PUBLIC } },
   [SIGN_IN_FAILED_PATH]: { methods: { GET: PUBLIC }, page: true },

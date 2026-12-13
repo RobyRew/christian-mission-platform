@@ -680,8 +680,10 @@ interface Row {
 async function rowsOf(season: string): Promise<Row[]> {
   return withClient(database.urls.admin, async (client) => {
     const result = await client.query<Row>(
+      // The application's questions, which the builder edits here; the seed's survey questions of the same
+      // season (docs/slices/P3-07.md) are a line of their own.
       `select id, kind, version, status, schema, created_by, updated_at::text, published_by
-         from form_definition where season_id = $1 order by kind, version`,
+         from form_definition where season_id = $1 and kind = 'application' order by kind, version`,
       [season],
     );
     return result.rows;

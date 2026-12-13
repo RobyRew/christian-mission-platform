@@ -4,7 +4,8 @@
  * session guard: for each of the person's applications to a season that is not archived, the status, the
  * next step, the days until the start, the season's coming dates and its announcements (docs/slices/P2-08.md;
  * the announcements of a season the person is in without an application of theirs follow in sections of their
- * own); the way to the person's earlier
+ * own); in a season in thanks, its thank-you to those who took part, and a list of the archived seasons they
+ * took part in (docs/slices/P4-01.md); the way to the person's earlier
  * applications; for a person whose roles open it, the way to the control panel. An account without a person,
  * or a person without an application, reads the way to the seasons.
  *
@@ -37,6 +38,10 @@ import {
 } from '../components/portal/words.ts';
 import { failure } from '../components/staff/refusal.ts';
 import { withQuery } from '../components/staff/paths.ts';
+import { ownTestimonialPath } from '../components/showcase/paths.ts';
+import { pastSeasonPath } from '../components/thanks/paths.ts';
+import ThanksText from '../components/thanks/ThanksText.astro';
+import { periodText } from '../components/thanks/words.ts';
 import Portal from '../layouts/Portal.astro';
 import { portalDirectory, portalPlaceOf } from '../portal/nav.ts';
 
@@ -46,6 +51,7 @@ const { person, locale, t } = await applicantRequest(Astro);
 
 let page: HomePage | undefined = {
   dashboard: { seasons: [], earlier: 0, announcements: [] },
+  past: [],
   actor: undefined,
   panel: false,
 };
@@ -85,6 +91,9 @@ const ways =
         }))
         .filter((group) => group.items.length > 0);
 const announcements = page?.dashboard.announcements ?? [];
+/** The seasons the person took part in that say thank you now, and those archived (docs/slices/P4-01.md). */
+const past = page?.past ?? [];
+const archived = past.filter((season) => season.state === 'archived');
 const drawn = new Set(seasons.map((season) => season.season));
 /** The seasons of announcements that no application of the person's draws a section for, in their order. */
 const others = [
@@ -119,6 +128,29 @@ const others = [
         const href = withQuery(seasonPath(season.seasonSlug), Astro.url);
         return (
           <Section title={name} id={id}>
+            {past.map(
+              (thanked) =>
+                thanked.id === season.season &&
+                thanked.state === 'thanks' &&
+                thanked.thanks !== null && (
+                  <ThanksText
+                    title={thanked.thanks.title}
+                    body={thanked.thanks.body}
+                    locale={locale}
+                    id={`${id}-thanks`}
+                  >
+                    <Action href={withQuery(pastSeasonPath(thanked.id), Astro.url)}>
+                      {t('thanks.home.open')}
+                    </Action>
+                    <Action
+                      kind="quiet"
+                      href={withQuery(ownTestimonialPath(thanked.id), Astro.url)}
+                    >
+                      {t('thanks.home.testimonial')}
+                    </Action>
+                  </ThanksText>
+                ),
+            )}
             <div class="pt-season">
               <Card>
                 <div class="pt-next">
@@ -196,6 +228,18 @@ const others = [
           />
         </Section>
       ))}
+      {archived.length > 0 && (
+        <List label={t('thanks.past.title')} id="home-past" level={2}>
+          {archived.map((season) => (
+            <ListRow
+              label={seasonText(season.name, locale)}
+              href={withQuery(pastSeasonPath(season.id), Astro.url)}
+              description={periodText(t, season.startsOn, season.endsOn, locale) ?? undefined}
+              icon="archive"
+            />
+          ))}
+        </List>
+      )}
       {ways.length > 0 && (
         <div class="pt-ways">
           {ways.map((group) => (

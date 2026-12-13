@@ -34,6 +34,9 @@ export const SYSTEM_CONTEXTS = [
   // The job that confirms the newsletter box's addresses, and the page of a confirmation link
   // (docs/slices/P1-S3.md).
   'newsletter-confirm',
+  // The chat service: the worker's provisioning job, and `app` when the service redeems a ticket
+  // (docs/slices/P2-14.md).
+  'chat-service',
 ] as const;
 
 export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];

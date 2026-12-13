@@ -1,0 +1,205 @@
+---
+/**
+ * The money of one team (docs/slices/P3-01.md; FIN-02, FIN-03, FIN-05, FIN-09), in the portal, behind
+ * `money.view` for the team the address names: a leader's own team, drawn for a phone first. Its allocation,
+ * what is accepted and what waits of its expenses, the cash handed to its leaders (the reader confirms what
+ * was handed to them: `advance.confirm`, in their own context), and its expenses, each leading to its page.
+ * For whoever enters the team's expenses, the page's action leads to a new one. A team out of reach is 404.
+ * No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { isCurrency } from '@platform/season/finance/money';
+import { spentBy } from '@platform/season/finance/summary';
+
+import { asOwn } from '../../../../applicant.ts';
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import List from '../../../../components/panel/List.astro';
+import ListRow from '../../../../components/panel/ListRow.astro';
+import Section from '../../../../components/panel/Section.astro';
+import { performTeamAction } from '../../../../components/finance/actions.ts';
+import Lines from '../../../../components/finance/Lines.astro';
+import {
+  leaderRequest,
+  loadTeamMoneyPage,
+  type TeamMoneyPage,
+} from '../../../../components/finance/load.ts';
+import {
+  teamExpensePath,
+  teamMoneyPath,
+  teamNewExpensePath,
+} from '../../../../components/finance/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import {
+  dayText,
+  moneyText,
+  moniesText,
+  personText,
+  stateText,
+} from '../../../../components/finance/words.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import Portal from '../../../../layouts/Portal.astro';
+import { readForm } from '../../../../staff.ts';
+import '../../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, person, locale, t } = await leaderRequest(Astro);
+const team = normalId(Astro.params['team'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (team === undefined) throw new Error('A team page of money was reached without a team id');
+const where = { requestId: Astro.locals.requestId, page: 'portal.money.team' };
+const pool = Astro.locals.services().pool;
+
+let refusal: Refusal | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const body = await readForm(Astro.request);
+    if (person === undefined) throw new Error('A leader posted without a person');
+    const done = await asOwn(pool, person, (client) => performTeamAction(client, body));
+    Astro.locals.seeOther = `${withQuery(teamMoneyPath(team), Astro.url, { done })}#advances`;
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: TeamMoneyPage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadTeamMoneyPage(pool, actor, team);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const currency = page !== undefined && isCurrency(page.currency) ? page.currency : null;
+const accepted = page === undefined ? [] : spentBy(page.figures, ['accepted']);
+const waiting = page === undefined ? [] : spentBy(page.figures, ['submitted', 'queried']);
+const inAllocation = (monies: typeof accepted): number =>
+  monies.find((money) => money.currency === currency)?.amountMinor ?? 0;
+const left =
+  page === undefined || currency === null || page.figures.allocationMinor === null
+    ? null
+    : page.figures.allocationMinor - inAllocation(accepted) - inAllocation(waiting);
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal
+    title={page?.team.name ?? t('portal.page.teamMoney')}
+    locale={locale}
+    actor={actor}
+    documentTitle={t('portal.page.teamMoney')}
+  >
+    {missing ? (
+      <Empty title={t('finance.refused.not_found')} icon="users" />
+    ) : page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        {page.canEnter && (
+          <div class="fi-buttons">
+            <Action
+              kind="primary"
+              icon="plus"
+              href={withQuery(teamNewExpensePath(page.team.id), Astro.url)}
+            >
+              {t('finance.expenses.new')}
+            </Action>
+          </div>
+        )}
+        <List label={t('finance.portal.summary')} id="summary" level={2}>
+          <ListRow
+            label={t('finance.col.allocation')}
+            detail={
+              page.figures.allocationMinor === null || currency === null
+                ? t('finance.notSet')
+                : moneyText(locale, { amountMinor: page.figures.allocationMinor, currency })
+            }
+            icon="layers"
+          />
+          <ListRow
+            label={t('finance.col.accepted')}
+            detail={moniesText(locale, accepted)}
+            icon="checkCircle"
+          />
+          <ListRow
+            label={t('finance.col.waiting')}
+            detail={moniesText(locale, waiting)}
+            icon="clock"
+          />
+          {left !== null && currency !== null && (
+            <ListRow
+              label={t('finance.col.left')}
+              description={t('finance.portal.leftHint', { currency })}
+              detail={moneyText(locale, { amountMinor: left, currency })}
+              icon="tag"
+            />
+          )}
+        </List>
+
+        <Section title={t('finance.portal.advances')} id="advances">
+          {page.advances.length === 0 ? (
+            <p class="fi-note">{t('finance.empty.advances')}</p>
+          ) : (
+            <List>
+              {page.advances.map((advance) => (
+                <ListRow
+                  label={moneyText(locale, {
+                    amountMinor: advance.amountMinor,
+                    currency: advance.currency,
+                  })}
+                  description={t('finance.portal.handed', {
+                    name: personText(t, page.names, advance.handedBy),
+                    to: personText(t, page.names, advance.leader),
+                    day: dayText(locale, advance.handedOn),
+                  })}
+                >
+                  {advance.voidedAt !== null ? (
+                    <Badge tone="neutral">{t('finance.advance.voided')}</Badge>
+                  ) : advance.confirmedAt !== null ? (
+                    <Badge tone="ok">{t('finance.advance.confirmed')}</Badge>
+                  ) : advance.leader === person ? (
+                    <form method="post" action={withQuery(teamMoneyPath(page.team.id), Astro.url)}>
+                      <input type="hidden" name="advance" value={advance.id} />
+                      <Action name="action" value="advance.confirm" icon="check">
+                        {t('finance.advance.confirm')}
+                      </Action>
+                    </form>
+                  ) : (
+                    <Badge tone="warn">{t('finance.advance.unconfirmed')}</Badge>
+                  )}
+                </ListRow>
+              ))}
+            </List>
+          )}
+          <p class="fi-note">
+            {t('finance.advances.total', { amount: moniesText(locale, page.figures.advances) })}
+          </p>
+        </Section>
+
+        <Section title={t('finance.portal.expenses')} id="expenses">
+          {page.expenses.length === 0 ? (
+            <Empty title={t('finance.empty.teamExpenses')} icon="list" />
+          ) : (
+            <List>
+              {page.expenses.map((row) => (
+                <ListRow
+                  label={`${moneyText(locale, row.current.money)} · ${row.current.merchant ?? t('finance.expense.noMerchant')}`}
+                  description={`${stateText(t, row.state)} · ${dayText(locale, row.current.spentOn)}`}
+                  href={withQuery(teamExpensePath(page.team.id, row.id), Astro.url)}
+                />
+              ))}
+            </List>
+          )}
+        </Section>
+      </>
+    )}
+  </Portal>
+)}

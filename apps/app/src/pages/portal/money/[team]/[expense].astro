@@ -1,0 +1,102 @@
+---
+/**
+ * One expense of a team (docs/slices/P3-01.md; FIN-05, FIN-06, FIN-09, FIN-10), in the portal, behind
+ * `money.view` for the team the address names; an expense of another team is 404. Its values, state,
+ * history and the forms its reader may use (answer a query, submit a draft, write a new revision, enter a
+ * correcting entry) are components/finance/ExpenseView.astro; each form posts here under `expenses.enter`
+ * for the team and comes back with `?done=`; a refused one draws the page again with what was typed. No
+ * script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import Empty from '../../../../components/panel/Empty.astro';
+import { performExpenseAction } from '../../../../components/finance/actions.ts';
+import ExpenseView from '../../../../components/finance/ExpenseView.astro';
+import Lines from '../../../../components/finance/Lines.astro';
+import {
+  type ExpensePage,
+  leaderRequest,
+  loadTeamExpense,
+} from '../../../../components/finance/load.ts';
+import { teamExpensePath, teamNewExpensePath } from '../../../../components/finance/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import { postedValues, type Values } from '../../../../components/staff/form.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import Portal from '../../../../layouts/Portal.astro';
+import { asStaff, readForm } from '../../../../staff.ts';
+import '../../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = await leaderRequest(Astro);
+const team = normalId(Astro.params['team'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (team === undefined) throw new Error('A team page of money was reached without a team id');
+const id = normalId(Astro.params['expense'] ?? '') ?? '';
+const where = { requestId: Astro.locals.requestId, page: 'portal.money.expense' };
+const pool = Astro.locals.services().pool;
+const self = withQuery(teamExpensePath(team, id), Astro.url);
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    // The expense must be of the team the guard passed: one of another team is not there for this post.
+    await loadTeamExpense(pool, actor, team, id);
+    const done = await asStaff(pool, actor, 'expenses.enter', (client) =>
+      performExpenseAction(client, id, body),
+    );
+    Astro.locals.seeOther = withQuery(teamExpensePath(team, id), Astro.url, { done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined) posted = postedValues(form);
+  }
+}
+
+let page: ExpensePage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadTeamExpense(pool, actor, team, id);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal
+    title={page?.expense.current.merchant ?? t('portal.page.expense')}
+    locale={locale}
+    actor={actor}
+    documentTitle={t('portal.page.expense')}
+  >
+    {missing ? (
+      <Empty title={t('finance.refused.not_found')} icon="list" />
+    ) : page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <ExpenseView
+          page={page}
+          locale={locale}
+          action={self}
+          correctHref={withQuery(teamNewExpensePath(team), Astro.url, {
+            corrects: page.expense.id,
+          })}
+          hrefOf={(expense) => withQuery(teamExpensePath(team, expense), Astro.url)}
+          refusal={refusal}
+          posted={posted}
+        />
+      </>
+    )}
+  </Portal>
+)}

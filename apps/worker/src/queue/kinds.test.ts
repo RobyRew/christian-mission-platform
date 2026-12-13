@@ -26,7 +26,17 @@ const PUSH = {
   privateKey: new Uint8Array(32),
   subject: 'mailto:ops@example.org',
 };
-const EVERYTHING = { privateDir: '/srv/files/private', notices: NOTICES, push: PUSH };
+// With the chat service too (docs/slices/P2-14.md): the handler keeps it and asks nothing at its making.
+const CHAT = {
+  origin: 'https://chat.example.org',
+  secret: 'a-chat-service-secret-of-the-tests-0001',
+};
+const EVERYTHING = {
+  privateDir: '/srv/files/private',
+  notices: NOTICES,
+  push: PUSH,
+  chat: CHAT,
+};
 
 function handlerOfAnotherKind(): JobHandler<unknown> {
   const kind = defineJob({ kind: 'another-kind', runsAs: 'digest', payload: jobPayload({}) });

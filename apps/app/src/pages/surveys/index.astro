@@ -1,0 +1,81 @@
+---
+/**
+ * A person's surveys in the portal (docs/slices/P3-07.md; SUR-02), behind the session: every survey sent to
+ * them, the ones that take answers first, each with its season, its closing day and where their answers
+ * stand, leading to the survey. The database gives the person's own rows alone. No script.
+ */
+import { seasonText } from '@platform/apply/application';
+import { formatDate } from '@platform/forms/format';
+import type { OwnSurvey } from '@platform/season/surveys/own';
+
+import { applicantRequest } from '../../applicant.ts';
+import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import { failure } from '../../components/staff/refusal.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import Lines from '../../components/surveys/Lines.astro';
+import { loadOwnSurveys } from '../../components/surveys/load.ts';
+import { ownSurveyPath } from '../../components/surveys/paths.ts';
+import { respondentText } from '../../components/surveys/words.ts';
+import Portal from '../../layouts/Portal.astro';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+let rows: OwnSurvey[] | undefined = [];
+if (person !== undefined) {
+  try {
+    rows = await loadOwnSurveys(Astro.locals.services().pool, person);
+  } catch (error) {
+    failure(error, 'surveys failed', { requestId: Astro.locals.requestId, page: 'portal.surveys' });
+    rows = undefined;
+    Astro.response.status = 500;
+  }
+}
+const open = (rows ?? []).filter((row) => row.open && row.state !== 'sent');
+const others = (rows ?? []).filter((row) => !(row.open && row.state !== 'sent'));
+
+function detail(row: OwnSurvey): string {
+  const season = seasonText(row.survey.seasonName, locale);
+  return row.survey.closesOn === null
+    ? season
+    : t('survey.own.until', { season, day: formatDate(row.survey.closesOn, locale) });
+}
+---
+
+<Portal title={t('survey.own.title')} locale={locale}>
+  <Lines url={Astro.url} locale={locale} />
+  {rows === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : rows.length === 0 ? (
+    <Empty title={t('survey.own.empty')} text={t('survey.own.emptyText')} icon="poll" />
+  ) : (
+    <>
+      {open.length > 0 && (
+        <List label={t('survey.own.toAnswer')} id="to-answer" level={2}>
+          {open.map((row) => (
+            <ListRow
+              label={row.survey.title[locale] ?? row.survey.title.en}
+              description={detail(row)}
+              href={withQuery(ownSurveyPath(row.survey.id), Astro.url)}
+              icon="poll"
+            />
+          ))}
+        </List>
+      )}
+      {others.length > 0 && (
+        <List label={t('survey.own.others')} id="others" level={2}>
+          {others.map((row) => (
+            <ListRow
+              label={row.survey.title[locale] ?? row.survey.title.en}
+              description={detail(row)}
+              detail={respondentText(t, row.state)}
+              href={withQuery(ownSurveyPath(row.survey.id), Astro.url)}
+            />
+          ))}
+        </List>
+      )}
+    </>
+  )}
+</Portal>

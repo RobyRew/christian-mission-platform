@@ -1,0 +1,224 @@
+---
+/**
+ * Budget against spending of a season (docs/slices/P3-01.md; FIN-01, FIN-02, the slice's choice 8), behind
+ * `money.view` in any place: the database gives the rows of the seasons and teams the reader reaches. The
+ * address chooses the season (`?season=`, else the featured one). The tiles lead to the budget, the advances
+ * and the expenses; the table gives each team and the season's pot its allocation, its advances, what is
+ * accepted and what waits, and what is left in the budget's currency. Read only. No script.
+ */
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+import { type Figures, leftOf, spentBy } from '@platform/season/finance/summary';
+import type { Currency, Money } from '@platform/season/finance/money';
+
+import Action from '../../../components/panel/Action.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Row from '../../../components/panel/Row.astro';
+import Stat from '../../../components/panel/Stat.astro';
+import Table from '../../../components/panel/Table.astro';
+import Toolbar from '../../../components/panel/Toolbar.astro';
+import { loadOverviewPage, type OverviewPage } from '../../../components/finance/load.ts';
+import {
+  ADVANCES_PATH,
+  BUDGET_PATH,
+  EXPENSES_PATH,
+  MONEY_PATH,
+} from '../../../components/finance/paths.ts';
+import SeasonField from '../../../components/finance/SeasonField.astro';
+import { moneyText, moniesText } from '../../../components/finance/words.ts';
+import { failure } from '../../../components/staff/refusal.ts';
+import { languageOf, withQuery } from '../../../components/staff/paths.ts';
+import { nameIn } from '../../../components/teams/words.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const asked = Astro.url.searchParams.get('season');
+
+let page: OverviewPage | undefined;
+try {
+  page = await loadOverviewPage(Astro.locals.services().pool, actor, asked);
+} catch (error) {
+  failure(error, 'money page failed', { requestId: Astro.locals.requestId, page: 'money' });
+  Astro.response.status = 500;
+}
+
+const season = page?.season;
+const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
+const language = languageOf(Astro.url);
+const bySeason = (path: string): string =>
+  withQuery(path, Astro.url, season === undefined ? {} : { season: season.id });
+const budget = page?.budget?.budget ?? null;
+const currency: Currency | null = budget?.currency ?? null;
+const figures = page?.figures;
+const rows =
+  figures === undefined || page === undefined
+    ? []
+    : [
+        ...figures.teams.map((each, index) => ({
+          name: page?.teams[index]?.name ?? t('finance.team.unknown'),
+          figures: each,
+        })),
+        { name: t('finance.pot'), figures: figures.pot },
+      ];
+const allFigures = rows.map((row) => row.figures);
+/** The sum by currency of what `of` gives for every row, in the order of the currencies' codes. */
+const summed = (of: (figures: Figures) => readonly Money[]): Money[] => {
+  const sums: Money[] = [];
+  for (const each of allFigures) {
+    for (const money of of(each)) {
+      const known = sums.find((sum) => sum.currency === money.currency);
+      if (known === undefined) sums.push({ ...money });
+      else known.amountMinor += money.amountMinor;
+    }
+  }
+  return sums.sort((one, other) => one.currency.localeCompare(other.currency));
+};
+const WAITING = ['submitted', 'queried'] as const;
+const advanced = summed((each) => each.advances);
+const accepted = summed((each) => spentBy(each, ['accepted']));
+const waiting = summed((each) => spentBy(each, WAITING));
+const flagged = allFigures.reduce((sum, each) => sum + each.flagged, 0);
+const otherCurrencies = allFigures.some((each) =>
+  each.spending.some((part) => part.money.currency !== currency),
+);
+---
+
+<Panel title={page === undefined ? t('error.server.title') : t('panel.page.money')} locale={locale}>
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : season === undefined ? (
+    <Empty title={t('finance.empty.seasons')} icon="calendar" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('finance.overview.intro', { season: seasonName ?? '' })}</p>
+      <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
+        <form
+          slot="filters"
+          method="get"
+          action={MONEY_PATH}
+          class="fi-filters"
+          aria-label={t('finance.filter.title')}
+        >
+          {language !== undefined && (
+            <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+          )}
+          <SeasonField locale={locale} seasons={page.seasons} season={season} />
+          <div class="fi-buttons">
+            <Action icon="filter">{t('finance.filter.apply')}</Action>
+          </div>
+        </form>
+      </Toolbar>
+
+      <div class="pk-stats">
+        <Stat
+          label={t('finance.stat.budget')}
+          value={
+            budget === null
+              ? t('finance.budget.none')
+              : moneyText(locale, { amountMinor: budget.totalMinor, currency: budget.currency })
+          }
+          detail={budget === null ? [t('finance.budget.noneText')] : undefined}
+          href={bySeason(BUDGET_PATH)}
+          icon="sliders"
+        />
+        {budget !== null && page.budget !== undefined && (
+          <Stat
+            label={t('finance.stat.allocated')}
+            value={moneyText(locale, {
+              amountMinor: page.budget.allocatedMinor,
+              currency: budget.currency,
+            })}
+            parts={[
+              {
+                label: t('finance.stat.unallocated'),
+                value: moneyText(locale, {
+                  amountMinor: budget.totalMinor - page.budget.allocatedMinor,
+                  currency: budget.currency,
+                }),
+              },
+            ]}
+            href={bySeason(BUDGET_PATH)}
+            icon="layers"
+          />
+        )}
+        <Stat
+          label={t('finance.stat.advances')}
+          value={moniesText(locale, advanced)}
+          href={bySeason(ADVANCES_PATH)}
+          icon="swap"
+        />
+        <Stat
+          label={t('finance.stat.accepted')}
+          value={moniesText(locale, accepted)}
+          parts={[
+            { label: t('finance.stat.waiting'), value: moniesText(locale, waiting) },
+            { label: t('finance.stat.flagged'), value: String(flagged) },
+          ]}
+          href={bySeason(EXPENSES_PATH)}
+          icon="list"
+        />
+      </div>
+
+      {
+        <Table
+          caption={t('finance.overview.table')}
+          columns={[
+            { label: t('finance.col.team') },
+            { label: t('finance.col.allocation'), numeric: true },
+            { label: t('finance.col.advances'), numeric: true },
+            { label: t('finance.col.accepted'), numeric: true },
+            { label: t('finance.col.waiting'), numeric: true },
+            { label: t('finance.col.left'), numeric: true },
+          ]}
+        >
+          {rows.map((row) => {
+            const left = currency === null ? null : leftOf(row.figures, currency);
+            return (
+              <Row>
+                <Cell label={t('finance.col.team')} head>
+                  {row.name}
+                  {row.figures.flagged > 0 && (
+                    <span class="fi-sub">
+                      {t('finance.flaggedCount', { count: String(row.figures.flagged) })}
+                    </span>
+                  )}
+                </Cell>
+                <Cell label={t('finance.col.allocation')} numeric>
+                  {row.figures.allocationMinor === null || currency === null
+                    ? '—'
+                    : moneyText(locale, { amountMinor: row.figures.allocationMinor, currency })}
+                </Cell>
+                <Cell label={t('finance.col.advances')} numeric>
+                  {moniesText(locale, row.figures.advances)}
+                  {row.figures.unconfirmed > 0 && (
+                    <span class="fi-sub">
+                      {t('finance.unconfirmedCount', { count: String(row.figures.unconfirmed) })}
+                    </span>
+                  )}
+                </Cell>
+                <Cell label={t('finance.col.accepted')} numeric>
+                  {moniesText(locale, spentBy(row.figures, ['accepted']))}
+                </Cell>
+                <Cell label={t('finance.col.waiting')} numeric>
+                  {moniesText(locale, spentBy(row.figures, WAITING))}
+                </Cell>
+                <Cell label={t('finance.col.left')} numeric>
+                  {left === null || currency === null
+                    ? '—'
+                    : moneyText(locale, { amountMinor: left, currency })}
+                </Cell>
+              </Row>
+            );
+          })}
+        </Table>
+      }
+      {otherCurrencies && (
+        <p class="fi-note">{t('finance.overview.otherCurrencies', { currency: currency ?? '' })}</p>
+      )}
+    </>
+  )}
+</Panel>

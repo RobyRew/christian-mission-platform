@@ -225,6 +225,12 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'showcase.public.filter.instagram': 'A network is named by its own name (P2-09).',
     'showcase.public.filter.facebook': 'A network is named by its own name (P2-09).',
     'showcase.consent.online': 'Romanian says "online", as English does.',
+    'portal.tab.chat': 'Romanian names the chat "Chat", as English does (P2-14).',
+    'chat.portal.title': 'Romanian names the chat "Chat", as English does (P2-14).',
+    'panel.page.chat': 'Romanian names the chat "Chat", as English does (P2-14).',
+    'email.survey.invitation.heading': "The heading is the survey's own title, a hole (P3-07).",
+    'email.survey.reminder.heading': "The heading is the survey's own title, a hole (P3-07).",
+    'survey.results.question': 'The text holds only its holes, a number and a question (P3-07).',
   },
   es: {
     'season.itemPart.variable': 'The Spanish word for a variable is "Variable", as in English.',
@@ -258,6 +264,14 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'showcase.source.facebook': 'A network is named by its own name (P2-09).',
     'showcase.public.filter.instagram': 'A network is named by its own name (P2-09).',
     'showcase.public.filter.facebook': 'A network is named by its own name (P2-09).',
+    'portal.tab.chat': 'Spanish names the chat "Chat", as English does (P2-14).',
+    'chat.portal.title': 'Spanish names the chat "Chat", as English does (P2-14).',
+    'panel.page.chat': 'Spanish names the chat "Chat", as English does (P2-14).',
+    'email.survey.invitation.heading': "The heading is the survey's own title, a hole (P3-07).",
+    'email.survey.reminder.heading': "The heading is the survey's own title, a hole (P3-07).",
+    'survey.results.question': 'The text holds only its holes, a number and a question (P3-07).',
+    'survey.page.no': 'The Spanish answer "No" is written as the English one (P3-07).',
+    'survey.results.no': 'The Spanish answer "No" is written as the English one (P3-07).',
   },
 };
 

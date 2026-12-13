@@ -1,0 +1,290 @@
+---
+/**
+ * The editor of a season's questions (docs/slices/P1-11.md, part 2, rulings 31 to 36 and 40), drawn inside the
+ * panel's layout by the page of the application's questions and by the page of a survey's
+ * (docs/slices/P3-07.md): the versions, and the draft's editor, or "Edit questions" without a draft. With a
+ * draft each question is a card, and the last card adds one: its first step is `?add=<type>`.
+ *
+ * Each action is a form of its own that posts `action` to `base`, with the draft's id and the time it was
+ * last saved for every action but `open-draft`. `discard` and `publish` ask first: the screen is drawn with
+ * the question and a form that posts the action again with `confirm=yes`. The questions of an archived
+ * season are read only: no form is drawn. Without `links` (a survey's questions) the versions and the draft
+ * have no page and no preview of their own. No script.
+ */
+import type { FormKind, Question, QuestionType } from '@platform/forms/definition';
+import { MAX_QUESTIONS } from '@platform/forms/limits';
+import { LOCALES, type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Card from '../panel/Card.astro';
+import List from '../panel/List.astro';
+import ListRow from '../panel/ListRow.astro';
+import Section from '../panel/Section.astro';
+import type { Values } from '../staff/form.ts';
+import { withQuery } from '../staff/paths.ts';
+import StatusLine from '../staff/StatusLine.astro';
+import { languageLabel, utcText } from '../staff/words.ts';
+
+import { expectedOf, isQuestionType } from './actions.ts';
+import AddQuestion from './AddQuestion.astro';
+import { questionValues } from './form.ts';
+import type { QuestionsPage } from './load.ts';
+import { ADD_ID, ADD_PARAMETER, previewPathIn, versionPathIn } from './paths.ts';
+import QuestionEditor from './QuestionEditor.astro';
+import QuestionIndex from './QuestionIndex.astro';
+import RefusalLine from './RefusalLine.astro';
+import { faultsOf, type Refusal } from './refusal.ts';
+import type { Posted } from './request.ts';
+import VersionList from './VersionList.astro';
+import { missingCounts, missingLines } from './words.ts';
+
+interface Props {
+  page: QuestionsPage;
+  refusal: Refusal | undefined;
+  posted: Posted | undefined;
+  confirm: 'discard' | 'publish' | undefined;
+  /** The address of the page, where each form posts. */
+  base: string;
+  /** Whether the versions have a page and a preview of their own. */
+  links: boolean;
+  /** Whose questions these are: the sentences that name who answers them follow it. */
+  kind: FormKind;
+  locale: Locale;
+  url: URL;
+}
+
+const { page, refusal, posted, confirm, base, links, kind, locale, url } = Astro.props;
+const t = translator(locale);
+/** The sentences that name who answers the questions: an application's applicants, or a survey's people. */
+const survey = kind === 'survey';
+const words = {
+  firstText: survey ? t('survey.questions.openFirstText') : t('questions.open.firstText'),
+  text: survey ? t('survey.questions.openText') : t('questions.open.text'),
+  unchangedFirst: survey
+    ? t('survey.questions.unchangedFirst')
+    : t('questions.draft.unchangedFirst'),
+  saved: (time: string) =>
+    survey ? t('survey.questions.saved', { time }) : t('questions.draft.saved', { time }),
+};
+
+/** No route's refusal comes back here as `?error=`. */
+const ERROR_SOURCES: ReadonlySet<string> = new Set();
+
+const season = page.season;
+const archived = page.archived;
+const draft = archived ? null : page.draft;
+const expected = draft === null ? '' : expectedOf(draft);
+const questions: readonly Question[] = draft?.definition.questions ?? [];
+const self = withQuery(url.pathname, url);
+const missing = draft === null ? { ro: 0, es: 0 } : missingCounts(draft.definition);
+const untranslated =
+  confirm === 'publish' && draft !== null ? missingLines(t, draft.definition) : [];
+
+/** The type of the question being added: of the refused post, or the one the first step chose. */
+const addType = ((): QuestionType | undefined => {
+  const type =
+    posted?.question === ADD_ID
+      ? (posted.values['type'] ?? null)
+      : url.searchParams.get(ADD_PARAMETER);
+  return draft !== null && isQuestionType(type) ? type : undefined;
+})();
+
+/** The values a question's form is drawn with: what was posted, for the one whose save was refused. */
+function valuesOf(question: Question): Values {
+  return posted !== undefined && posted.question === question.key
+    ? posted.values
+    : questionValues(question, locale);
+}
+
+const current = page.current;
+---
+
+<div class="se-page fb-page">
+  {draft !== null && (
+    <p class="fb-to-versions">
+      <a href="#versions">{t('questions.versions.title')}</a>
+    </p>
+  )}
+  <div class="fb-columns">
+    <div class="fb-main">
+      <StatusLine url={url} locale={locale} prefix="questions" sources={ERROR_SOURCES} />
+      <RefusalLine refusal={refusal} questions={questions} locale={locale} adding={addType} />
+      {archived && refusal?.kind !== 'archived' && <p>{t('questions.refused.archived')}</p>}
+
+      {confirm !== undefined && draft !== null && (
+        <section class="se-alert" role="alert" aria-labelledby="confirm-heading">
+          <h2 id="confirm-heading">
+            {confirm === 'publish'
+              ? t('questions.confirm.publish', { number: String(draft.version) })
+              : t('questions.confirm.discard')}
+          </h2>
+          <p>
+            {confirm === 'publish'
+              ? t('questions.confirm.publishText')
+              : current === null
+                ? t('questions.confirm.discardFirst')
+                : t('questions.confirm.discardText', { number: String(current.version) })}
+          </p>
+          {untranslated.length > 0 && (
+            <>
+              <p>{t('questions.confirm.missing')}</p>
+              <ul>
+                {untranslated.map((line) => (
+                  <li>
+                    <a href={`#${line.key}`}>{line.heading}</a>
+                    {line.texts.map((text) => (
+                      <p>{text}</p>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <form method="post" action={self} class="se-inline">
+            <input type="hidden" name="action" value={confirm} />
+            <input type="hidden" name="draft" value={draft.id} />
+            <input type="hidden" name="expected" value={expected} />
+            <input type="hidden" name="confirm" value="yes" />
+            <Action kind={confirm === 'publish' ? 'primary' : 'danger'}>
+              {confirm === 'publish'
+                ? t('questions.button.publish')
+                : t('questions.button.discard')}
+            </Action>
+            <a class="se-link" href={self}>
+              {t('questions.confirm.keep')}
+            </a>
+          </form>
+        </section>
+      )}
+
+      {draft === null && !archived && (
+        <Card
+          title={
+            current === null
+              ? t('questions.open.first')
+              : t('questions.open.title', { number: String(current.version) })
+          }
+          id="open-heading"
+          description={current === null ? words.firstText : words.text}
+        >
+          {current !== null && links && (
+            <p>
+              <a class="se-link" href={withQuery(versionPathIn(base, current.version), url)}>
+                {t('questions.open.read', {
+                  number: String(current.version),
+                  count: String(current.definition.questions.length),
+                })}
+              </a>
+            </p>
+          )}
+          <form method="post" action={self} class="se-inline">
+            <input type="hidden" name="action" value="open-draft" />
+            <Action kind="primary" icon="pencil">
+              {t('questions.button.open-draft')}
+            </Action>
+          </form>
+        </Card>
+      )}
+
+      {draft !== null && (
+        <>
+          <Card
+            title={t('questions.draft.title', { number: String(draft.version) })}
+            id="draft-heading"
+            description={words.saved(utcText(locale, draft.updatedAt))}
+          >
+            {!page.changed && (
+              <p>
+                {current === null
+                  ? words.unchangedFirst
+                  : t('questions.draft.unchanged', { number: String(current.version) })}
+              </p>
+            )}
+            {questions.length > 0 && (
+              <p>
+                {missing.ro + missing.es === 0
+                  ? t('questions.draft.noneMissing')
+                  : t('questions.draft.missing', {
+                      ro: String(missing.ro),
+                      es: String(missing.es),
+                    })}
+              </p>
+            )}
+            {links && (
+              <List label={t('questions.draft.previews')} id="previews-heading" level={3}>
+                {LOCALES.map((language) => (
+                  <ListRow
+                    icon="eye"
+                    label={t('questions.draft.preview', {
+                      language: languageLabel(t, 'questions', language),
+                    })}
+                    href={previewPathIn(base, draft.version, language, locale)}
+                  />
+                ))}
+              </List>
+            )}
+            {confirm === undefined && (
+              <div class="se-actions">
+                <form method="post" action={self} class="se-inline">
+                  <input type="hidden" name="action" value="publish" />
+                  <input type="hidden" name="draft" value={draft.id} />
+                  <input type="hidden" name="expected" value={expected} />
+                  <Action kind={page.changed ? 'primary' : 'secondary'} icon="upload">
+                    {t('questions.button.publish')}
+                  </Action>
+                </form>
+                <form method="post" action={self} class="se-inline">
+                  <input type="hidden" name="action" value="discard" />
+                  <input type="hidden" name="draft" value={draft.id} />
+                  <input type="hidden" name="expected" value={expected} />
+                  <Action kind="danger" icon="trash">
+                    {t('questions.button.discard')}
+                  </Action>
+                </form>
+              </div>
+            )}
+          </Card>
+
+          <Section title={t('questions.draft.questions')} id="questions-heading">
+            {questions.length === 0 && <p>{t('questions.draft.empty')}</p>}
+            {questions.length > 1 && (
+              <QuestionIndex questions={questions} locale={locale} labelledby="questions-heading" />
+            )}
+            {questions.map((question, index) => (
+              <QuestionEditor
+                question={question}
+                place={index + 1}
+                last={index === questions.length - 1}
+                draft={draft.id}
+                expected={expected}
+                values={valuesOf(question)}
+                faults={faultsOf(refusal, question.key)}
+                locale={locale}
+                self={self}
+              />
+            ))}
+            <AddQuestion
+              type={addType}
+              room={questions.length < MAX_QUESTIONS}
+              draft={draft.id}
+              expected={expected}
+              values={posted?.question === ADD_ID ? posted.values : {}}
+              faults={faultsOf(refusal, ADD_ID)}
+              locale={locale}
+              url={url}
+              self={self}
+            />
+          </Section>
+        </>
+      )}
+    </div>
+    <VersionList
+      season={season.id}
+      versions={page.versions}
+      locale={locale}
+      url={url}
+      base={base}
+      links={links}
+    />
+  </div>
+</div>

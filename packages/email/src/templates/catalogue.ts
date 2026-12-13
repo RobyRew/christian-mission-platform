@@ -45,6 +45,10 @@ const HOLES = {
   // `reports/`, so, as the two notices, they declare no hole.
   'notice.health_report': [],
   'notice.statistics_report': [],
+  // A survey sent to a person, and the reminder of one they have not answered (docs/slices/P3-07.md, choice
+  // 6): `survey` is its title in the reader's language, `due` its closing day as their language writes it.
+  'survey.invitation': ['givenName', 'survey', 'due', 'season', 'organisation'],
+  'survey.reminder': ['givenName', 'survey', 'due', 'season', 'organisation'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TemplateKey = keyof typeof HOLES;
@@ -120,6 +124,28 @@ function entry(key: TemplateKey, shape: Shape): TemplateEntry {
 }
 
 export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.freeze({
+  // A survey's invitation and reminder (docs/slices/P3-07.md, choice 6): as the code writes them, with a
+  // button to the survey's page in the portal.
+  'survey.invitation': entry('survey.invitation', {
+    priority: 'transactional',
+    paragraphs: 2,
+    action: 'required',
+    replyTo: false,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
+  'survey.reminder': entry('survey.reminder', {
+    priority: 'transactional',
+    paragraphs: 2,
+    action: 'required',
+    replyTo: false,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
   'application.received': entry('application.received', APPLICATION),
   'application.in_review': entry('application.in_review', APPLICATION),
   'application.accepted': entry('application.accepted', APPLICATION),

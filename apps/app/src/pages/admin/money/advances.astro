@@ -1,0 +1,343 @@
+---
+/**
+ * The cash advances of a season (docs/slices/P3-01.md; FIN-03), behind `money.view` in any place: the
+ * database gives the rows of the seasons and teams the reader reaches. The address chooses the season. Each
+ * advance says who handed how much, in which currency, to which leader of which team, on which day, and
+ * whether the leader confirmed it. For whoever records advances in the season (`advances.record`), a form
+ * records one (`advance.record`) and each one not yet confirmed can be voided (`advance.void`). After a post
+ * the browser comes back with `?done=`; a refused one draws the page again with its status. No script.
+ */
+import { advanceTotals } from '@platform/season/finance/advances';
+import { CURRENCIES, leadersOf } from '@platform/season/finance/money';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Card from '../../../components/panel/Card.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import FormGroup from '../../../components/panel/FormGroup.astro';
+import FormRow from '../../../components/panel/FormRow.astro';
+import Row from '../../../components/panel/Row.astro';
+import Stat from '../../../components/panel/Stat.astro';
+import Table from '../../../components/panel/Table.astro';
+import Toolbar from '../../../components/panel/Toolbar.astro';
+import { performAdvanceAction } from '../../../components/finance/actions.ts';
+import Lines from '../../../components/finance/Lines.astro';
+import { type AdvancesPage, loadAdvancesPage } from '../../../components/finance/load.ts';
+import { ADVANCES_PATH } from '../../../components/finance/paths.ts';
+import { faultsOf, type Refusal, refusalOf } from '../../../components/finance/refusal.ts';
+import SeasonField from '../../../components/finance/SeasonField.astro';
+import { dayText, faultText, moneyText, personText } from '../../../components/finance/words.ts';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { languageOf, withQuery } from '../../../components/staff/paths.ts';
+import { utcText } from '../../../components/staff/words.ts';
+import { nameIn } from '../../../components/teams/words.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'money.advances' };
+const asked = Astro.url.searchParams.get('season');
+const view = (extra: Record<string, string> = {}): string =>
+  withQuery(ADVANCES_PATH, Astro.url, { ...(asked === null ? {} : { season: asked }), ...extra });
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const { pool } = Astro.locals.services();
+    const done = await asStaff(pool, actor, 'advances.record', (client) =>
+      performAdvanceAction(client, body),
+    );
+    Astro.locals.seeOther = view({ done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined) posted = postedValues(form);
+  }
+}
+
+let page: AdvancesPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadAdvancesPage(Astro.locals.services().pool, actor, asked);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const season = page?.season;
+const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
+const language = languageOf(Astro.url);
+const faults = posted?.['action'] === 'advance.record' ? faultsOf(refusal) : new Set<string>();
+const typed = posted?.['action'] === 'advance.record' ? posted : undefined;
+const teamName = (team: string): string =>
+  page?.teams.find((each) => each.id === team)?.name ?? t('finance.team.unknown');
+const recipients =
+  page === undefined
+    ? []
+    : page.teams.flatMap((team) =>
+        leadersOf(page?.names ?? new Map(), team.id).map((leader) => ({
+          value: `${team.id}:${leader.id}`,
+          label: `${leader.givenName} ${leader.familyName} · ${team.name}`,
+        })),
+      );
+const today = new Date().toISOString().slice(0, 10);
+const describe = (field: string, hint: boolean): string | undefined =>
+  [hint ? `advance-${field}-hint` : '', faults.has(field) ? `advance-${field}-fault` : '']
+    .filter((each) => each !== '')
+    .join(' ') || undefined;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={t('panel.page.advances')} locale={locale}>
+    {page !== undefined && page.canRecord && (
+      <Fragment slot="actions">
+        <Action kind="primary" icon="plus" href="#advance-new">
+          {t('finance.advances.new')}
+        </Action>
+      </Fragment>
+    )}
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : season === undefined ? (
+      <Empty title={t('finance.empty.seasons')} icon="calendar" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('finance.advances.intro', { season: seasonName ?? '' })}</p>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
+          <form
+            slot="filters"
+            method="get"
+            action={ADVANCES_PATH}
+            class="fi-filters"
+            aria-label={t('finance.filter.title')}
+          >
+            {language !== undefined && (
+              <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+            )}
+            <SeasonField locale={locale} seasons={page.seasons} season={season} />
+            <div class="fi-buttons">
+              <Action icon="filter">{t('finance.filter.apply')}</Action>
+            </div>
+          </form>
+        </Toolbar>
+        <div class="pk-stats">
+          {advanceTotals(page.advances).map((total) => (
+            <Stat
+              label={t('finance.advances.totalIn', { currency: total.currency })}
+              value={moneyText(locale, total)}
+              icon="swap"
+            />
+          ))}
+          <Stat
+            label={t('finance.advances.count')}
+            value={String(page.advances.filter((each) => each.voidedAt === null).length)}
+            parts={[
+              {
+                label: t('finance.advance.unconfirmed'),
+                value: String(
+                  page.advances.filter(
+                    (each) => each.voidedAt === null && each.confirmedAt === null,
+                  ).length,
+                ),
+              },
+            ]}
+            icon="list"
+          />
+        </div>
+
+        {page.advances.length === 0 ? (
+          <Empty title={t('finance.empty.advances')} icon="swap" />
+        ) : (
+          <Table
+            caption={t('panel.page.advances')}
+            captionHidden
+            columns={[
+              { label: t('finance.col.leader') },
+              { label: t('finance.col.amount'), numeric: true },
+              { label: t('finance.col.handedOn') },
+              { label: t('finance.col.handedBy') },
+              { label: t('finance.col.state') },
+              ...(page.canRecord ? [{ label: t('finance.col.change') }] : []),
+            ]}
+          >
+            {page.advances.map((advance) => (
+              <Row>
+                <Cell label={t('finance.col.leader')} head id={`advance-${advance.id}`}>
+                  {personText(t, page.names, advance.leader)}
+                  <span class="fi-sub">{teamName(advance.team)}</span>
+                </Cell>
+                <Cell label={t('finance.col.amount')} numeric>
+                  {moneyText(locale, {
+                    amountMinor: advance.amountMinor,
+                    currency: advance.currency,
+                  })}
+                </Cell>
+                <Cell label={t('finance.col.handedOn')}>
+                  {dayText(locale, advance.handedOn)}
+                  {advance.note !== null && <span class="fi-sub">{advance.note}</span>}
+                </Cell>
+                <Cell label={t('finance.col.handedBy')}>
+                  {personText(t, page.names, advance.handedBy)}
+                  <span class="fi-sub">{utcText(locale, advance.recordedAt)}</span>
+                </Cell>
+                <Cell label={t('finance.col.state')}>
+                  {advance.voidedAt !== null ? (
+                    <Badge tone="neutral">{t('finance.advance.voided')}</Badge>
+                  ) : advance.confirmedAt !== null ? (
+                    <>
+                      <Badge tone="ok">{t('finance.advance.confirmed')}</Badge>
+                      <span class="fi-sub">{utcText(locale, advance.confirmedAt)}</span>
+                    </>
+                  ) : (
+                    <Badge tone="warn">{t('finance.advance.unconfirmed')}</Badge>
+                  )}
+                </Cell>
+                {page.canRecord && (
+                  <Cell label={t('finance.col.change')}>
+                    {advance.voidedAt === null && advance.confirmedAt === null ? (
+                      <form method="post" action={view()} class="fi-buttons">
+                        <input type="hidden" name="advance" value={advance.id} />
+                        <input type="hidden" name="expected" value={String(advance.version)} />
+                        <Action
+                          kind="quiet"
+                          name="action"
+                          value="advance.void"
+                          icon="xCircle"
+                          describedby={`advance-${advance.id}`}
+                        >
+                          {t('finance.advance.void')}
+                        </Action>
+                      </form>
+                    ) : (
+                      <span class="fi-sub">—</span>
+                    )}
+                  </Cell>
+                )}
+              </Row>
+            ))}
+          </Table>
+        )}
+
+        {page.canRecord && (
+          <Card
+            title={t('finance.advances.new')}
+            id="advance-new"
+            description={t('finance.advances.newText')}
+          >
+            {recipients.length === 0 ? (
+              <p class="fi-note">{t('finance.advances.noLeaders')}</p>
+            ) : (
+              <form method="post" action={view()} class="fi-form">
+                <FormGroup>
+                  <FormRow
+                    label={t('finance.field.leader')}
+                    for="advance-recipient"
+                    fault={faultText(t, faults, 'leader')}
+                    faultId="advance-leader-fault"
+                  >
+                    <span class="fi-menu">
+                      <select
+                        id="advance-recipient"
+                        name="recipient"
+                        required
+                        aria-describedby={describe('leader', false)}
+                      >
+                        {recipients.map((recipient) => (
+                          <option
+                            value={recipient.value}
+                            selected={typed?.['recipient'] === recipient.value}
+                          >
+                            {recipient.label}
+                          </option>
+                        ))}
+                      </select>
+                    </span>
+                  </FormRow>
+                  <FormRow
+                    label={t('finance.field.amount')}
+                    for="advance-amount"
+                    hint={t('finance.hint.amount')}
+                    hintId="advance-amount-hint"
+                    fault={faultText(t, faults, 'amount')}
+                    faultId="advance-amount-fault"
+                  >
+                    <input
+                      id="advance-amount"
+                      name="amount"
+                      inputmode="decimal"
+                      maxlength="18"
+                      required
+                      value={typed?.['amount'] ?? ''}
+                      aria-describedby={describe('amount', true)}
+                      aria-invalid={faults.has('amount') ? 'true' : undefined}
+                    />
+                  </FormRow>
+                  <FormRow
+                    label={t('finance.field.currency')}
+                    for="advance-currency"
+                    fault={faultText(t, faults, 'currency')}
+                    faultId="advance-currency-fault"
+                  >
+                    <span class="fi-menu">
+                      <select id="advance-currency" name="currency">
+                        {CURRENCIES.map((code) => (
+                          <option value={code} selected={(typed?.['currency'] ?? 'MDL') === code}>
+                            {code}
+                          </option>
+                        ))}
+                      </select>
+                    </span>
+                  </FormRow>
+                  <FormRow
+                    label={t('finance.field.handedOn')}
+                    for="advance-handedOn"
+                    fault={faultText(t, faults, 'handedOn')}
+                    faultId="advance-handedOn-fault"
+                  >
+                    <input
+                      id="advance-handedOn"
+                      name="handedOn"
+                      type="date"
+                      required
+                      value={typed?.['handedOn'] ?? today}
+                      aria-describedby={describe('handedOn', false)}
+                      aria-invalid={faults.has('handedOn') ? 'true' : undefined}
+                    />
+                  </FormRow>
+                  <FormRow
+                    label={t('finance.field.note')}
+                    for="advance-note"
+                    fault={faultText(t, faults, 'note')}
+                    faultId="advance-note-fault"
+                  >
+                    <textarea
+                      id="advance-note"
+                      name="note"
+                      rows="2"
+                      maxlength="500"
+                    >{typed?.['note'] ?? ''}</textarea>
+                  </FormRow>
+                  <Fragment slot="actions">
+                    <Action name="action" value="advance.record" icon="check">
+                      {t('finance.advances.record')}
+                    </Action>
+                  </Fragment>
+                </FormGroup>
+              </form>
+            )}
+          </Card>
+        )}
+      </>
+    )}
+  </Panel>
+)}

@@ -1,0 +1,61 @@
+/*
+ * The chat in the portal (docs/slices/P2-14.md): the frame of the chat service, as tall as the screen leaves
+ * under the page's head, and the unread total on the Chat tab and its item of the side bar, as the bell
+ * draws its count (components/notifications/bell.css). Tokens of packages/ui only. No rule needs a script.
+ */
+.ch-frame {
+  display: block;
+  inline-size: 100%;
+  /* On a phone, the screen's height under the large title and above the tab bar, so that the chat's own
+     composer stays in sight and the footer is below the fold. */
+  block-size: max(20rem, calc(100dvh - 12.5rem - env(safe-area-inset-bottom)));
+  border: 0.0625rem solid var(--hair);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+.ch-gates {
+  margin-block-end: 1rem;
+}
+
+/* From 768 px there is no tab bar: the screen's height under the trail and the title, less a margin. */
+@media (min-width: 48rem) {
+  .ch-frame {
+    block-size: max(26rem, calc(100dvh - 13rem));
+  }
+}
+
+/* The tab and the item that carry a count hold it over the upper end of their icon. */
+.ch-counted {
+  position: relative;
+}
+
+.ch-count {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-start: calc(50% + 0.25rem);
+  min-inline-size: 1.125rem;
+  block-size: 1.125rem;
+  padding-inline: 0.25rem;
+  border-radius: 0.5625rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: calc(var(--mp-text-small) * 0.8);
+  font-weight: var(--mp-weight-heading);
+  line-height: 1.125rem;
+  text-align: center;
+}
+
+/* On the side bar from 1024 px the item is a row: the count stands at its end. */
+@media (min-width: 64rem) {
+  .pn-item .ch-count {
+    position: static;
+    margin-inline-start: auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .ch-count {
+    border: 0.0625rem solid CanvasText;
+  }
+}

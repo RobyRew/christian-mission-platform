@@ -22,7 +22,12 @@ export function questionsPath(season: string): string {
 
 /** A version of the questions, read only, by its number. */
 export function versionPath(season: string, version: number): string {
-  return `${questionsPath(season)}/${String(version)}`;
+  return versionPathIn(questionsPath(season), version);
+}
+
+/** A version of the questions edited at `base`, by its number. */
+export function versionPathIn(base: string, version: number): string {
+  return `${base}/${String(version)}`;
 }
 
 /** The preview of a version in one of the three languages, with the language to come back to. */
@@ -32,9 +37,19 @@ export function previewPath(
   locale: Locale,
   editor: Locale | undefined,
 ): string {
+  return previewPathIn(questionsPath(season), version, locale, editor);
+}
+
+/** The preview of a version of the questions edited at `base`. */
+export function previewPathIn(
+  base: string,
+  version: number,
+  locale: Locale,
+  editor: Locale | undefined,
+): string {
   const query = new URLSearchParams({ lang: locale });
   if (editor !== undefined) query.set(EDITOR_LANGUAGE_PARAMETER, editor);
-  return `${versionPath(season, version)}/preview?${query.toString()}`;
+  return `${versionPathIn(base, version)}/preview?${query.toString()}`;
 }
 
 /** The number of a version in an address: 1 to 10 digits that the column holds, or `undefined`. */

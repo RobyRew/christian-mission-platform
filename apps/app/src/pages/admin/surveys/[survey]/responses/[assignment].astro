@@ -1,0 +1,122 @@
+---
+/**
+ * One respondent's answers to a survey (docs/slices/P3-07.md; SUR-01, SUR-03), behind `surveys.manage` held
+ * anywhere, by the id of their assignment: every question with its answer, and their note of each mission
+ * day. A survey or a respondent the database does not give is 404; a response not yet sent shows nothing of
+ * it (choice 7). Recorded as a read (choice 9). No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import AnswerList from '@platform/forms/components/AnswerList.astro';
+import { textIn } from '@platform/forms/definition';
+import { formatDate } from '@platform/forms/format';
+import type { RespondentAnswers } from '@platform/season/surveys/results';
+
+import Action from '../../../../../components/panel/Action.astro';
+import Badge from '../../../../../components/panel/Badge.astro';
+import Card from '../../../../../components/panel/Card.astro';
+import Empty from '../../../../../components/panel/Empty.astro';
+import List from '../../../../../components/panel/List.astro';
+import ListRow from '../../../../../components/panel/ListRow.astro';
+import { withQuery } from '../../../../../components/staff/paths.ts';
+import { utcText } from '../../../../../components/staff/words.ts';
+import { loadRespondent } from '../../../../../components/surveys/load.ts';
+import { responsesPath } from '../../../../../components/surveys/paths.ts';
+import { isMissing, type Refusal, refusalOf } from '../../../../../components/surveys/refusal.ts';
+import { respondentText, respondentTone } from '../../../../../components/surveys/words.ts';
+import Panel from '../../../../../layouts/Panel.astro';
+import { staffRequest } from '../../../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['survey'] ?? '') ?? '';
+const assignment = normalId(Astro.params['assignment'] ?? '') ?? '';
+const where = { requestId: Astro.locals.requestId, page: 'survey.response' };
+
+let page: RespondentAnswers | undefined;
+let refusal: Refusal | undefined;
+let missing = false;
+try {
+  page = await loadRespondent(Astro.locals.services().pool, actor, id, assignment);
+} catch (error) {
+  const read = refusalOf(error, where);
+  if (isMissing(read)) missing = true;
+  else refusal = read;
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const respondent = page?.respondent;
+const person =
+  respondent === undefined ? undefined : `${respondent.givenName} ${respondent.familyName}`;
+const surveyName = page === undefined ? undefined : textIn(page.survey.title, locale);
+const title = person ?? (missing ? t('survey.response.missing') : t('error.server.title'));
+const notes = Object.entries(page?.response?.days ?? {}).sort(([a], [b]) => a.localeCompare(b));
+---
+
+<Panel
+  title={title}
+  locale={locale}
+  documentTitle={t('survey.response.document')}
+  names={surveyName === undefined ? {} : { '/admin/surveys/[survey]': surveyName }}
+>
+  {missing ? (
+    <Empty title={t('survey.response.missing')} icon="poll">
+      <Action href={withQuery(responsesPath(id), Astro.url)}>{t('survey.responses.title')}</Action>
+    </Empty>
+  ) : page === undefined || respondent === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <>
+      <List label={surveyName} id="respondent" level={2}>
+        <ListRow label={t('survey.list.state')}>
+          <Badge tone={respondentTone(respondent.state)}>
+            {respondentText(t, respondent.state)}
+          </Badge>
+        </ListRow>
+        <ListRow
+          label={t('survey.results.team')}
+          detail={respondent.teamName ?? t('survey.page.noTeam')}
+        />
+        {respondent.sentAt !== null && (
+          <ListRow
+            label={t('survey.response.sentAt')}
+            detail={utcText(locale, respondent.sentAt)}
+          />
+        )}
+      </List>
+      {page.response === null || page.definition === null ? (
+        <Empty title={t('survey.response.notSent')} icon="clock" />
+      ) : (
+        <>
+          <Card title={t('survey.response.answers')} id="answers">
+            <AnswerList
+              definition={page.definition}
+              answers={page.response.answers}
+              locale={locale}
+            />
+          </Card>
+          {notes.length > 0 && (
+            <Card title={t('survey.response.notes')} id="notes">
+              <dl>
+                {notes.map(([day, note]) => (
+                  <div>
+                    <dt>{formatDate(day, locale)}</dt>
+                    <dd>
+                      {note.split('\n').map((line, place) => (
+                        <>
+                          {place > 0 && <br />}
+                          {line}
+                        </>
+                      ))}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
+          )}
+        </>
+      )}
+    </>
+  )}
+</Panel>

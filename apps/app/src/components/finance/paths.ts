@@ -1,0 +1,45 @@
+/**
+ * The addresses of the money pages (docs/slices/P3-01.md, "Routes and guards"). A page keeps `?lang=` through
+ * `withQuery` of components/staff/paths.ts.
+ */
+
+/** Budget against spending of a season, in the control panel. */
+export const MONEY_PATH = '/admin/money';
+
+/** The budget, its lines and its allocations. */
+export const BUDGET_PATH = '/admin/money/budget';
+
+/** The cash advances of a season. */
+export const ADVANCES_PATH = '/admin/money/advances';
+
+/** The expenses of a season. */
+export const EXPENSES_PATH = '/admin/money/expenses';
+
+/** A new expense of any team or of the season's pot. */
+export const NEW_EXPENSE_PATH = '/admin/money/expenses/new';
+
+/** The expense categories and the ones a season hides. */
+export const CATEGORIES_PATH = '/admin/money/categories';
+
+/** One expense, in the control panel. */
+export function expensePath(expense: string): string {
+  return `${EXPENSES_PATH}/${encodeURIComponent(expense)}`;
+}
+
+/** A leader's teams and their money, in the portal. */
+export const PORTAL_MONEY_PATH = '/portal/money';
+
+/** The money of one team, in the portal. */
+export function teamMoneyPath(team: string): string {
+  return `${PORTAL_MONEY_PATH}/${encodeURIComponent(team)}`;
+}
+
+/** A new expense of one team, in the portal. */
+export function teamNewExpensePath(team: string): string {
+  return `${teamMoneyPath(team)}/new`;
+}
+
+/** One expense of a team, in the portal. */
+export function teamExpensePath(team: string, expense: string): string {
+  return `${teamMoneyPath(team)}/${encodeURIComponent(expense)}`;
+}

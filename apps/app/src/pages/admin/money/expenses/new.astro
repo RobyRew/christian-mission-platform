@@ -1,0 +1,209 @@
+---
+/**
+ * A new expense of any team or of the season's pot (docs/slices/P3-01.md; FIN-05, FIN-06, FIN-10), behind
+ * `expenses.enter` in any place: the database takes it only for a team or a season the reader reaches. The
+ * address chooses the season; with `?corrects=<expense>` the form enters a correcting entry of that accepted
+ * expense, for its team and in its currency, with a signed difference. The post (`expense.draft` or
+ * `expense.submit`, components/finance/actions.ts) leads to the new expense with `?done=`; a refused one
+ * draws the form again with what was typed. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { categoryName } from '@platform/season/finance/categories';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../../../components/panel/Action.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import FormGroup from '../../../../components/panel/FormGroup.astro';
+import FormRow from '../../../../components/panel/FormRow.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import Toolbar from '../../../../components/panel/Toolbar.astro';
+import { performNewExpense, POT_FIELD } from '../../../../components/finance/actions.ts';
+import ExpenseFields from '../../../../components/finance/ExpenseFields.astro';
+import Lines from '../../../../components/finance/Lines.astro';
+import { loadNewExpensePage, type NewExpensePage } from '../../../../components/finance/load.ts';
+import { expensePath, NEW_EXPENSE_PATH } from '../../../../components/finance/paths.ts';
+import { faultsOf, type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import SeasonField from '../../../../components/finance/SeasonField.astro';
+import { faultText, moneyText } from '../../../../components/finance/words.ts';
+import { postedValues, type Values } from '../../../../components/staff/form.ts';
+import { languageOf, withQuery } from '../../../../components/staff/paths.ts';
+import { nameIn } from '../../../../components/teams/words.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'money.expense.new' };
+const asked = Astro.url.searchParams.get('season');
+const correctsAsked = normalId(Astro.url.searchParams.get('corrects') ?? '') ?? null;
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const season = normalId(body.get('season') ?? '') ?? '';
+    const { pool } = Astro.locals.services();
+    const { done, id } = await asStaff(pool, actor, 'expenses.enter', (client) =>
+      performNewExpense(client, { season }, body),
+    );
+    Astro.locals.seeOther = withQuery(expensePath(id), Astro.url, { done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined) posted = postedValues(form);
+  }
+}
+
+let page: NewExpensePage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadNewExpensePage(
+      Astro.locals.services().pool,
+      actor,
+      posted?.['season'] ?? asked,
+      normalId(posted?.['corrects'] ?? '') ?? correctsAsked,
+    );
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const season = page?.season;
+const original = page?.original;
+const language = languageOf(Astro.url);
+const faults = faultsOf(refusal);
+const values: Values = posted ?? {};
+const teamChoice = posted?.['team'] ?? '';
+const originalCategory =
+  original === undefined
+    ? undefined
+    : page?.categories.find((each) => each.id === original.current.category);
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={original === undefined ? t('panel.page.newExpense') : t('finance.correction.title')}
+    locale={locale}
+  >
+    {page === undefined ? (
+      <Empty
+        title={
+          refusal?.kind === 'refused' && refusal.code === 'not_found'
+            ? t('finance.refused.not_found')
+            : t('error.server.text')
+        }
+        icon="alert"
+      />
+    ) : season === undefined ? (
+      <Empty title={t('finance.empty.seasons')} icon="calendar" />
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        {original === undefined ? (
+          <>
+            <p class="pk-section-text">
+              {t('finance.new.intro', { season: nameIn(season.name, locale) })}
+            </p>
+            <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
+              <form
+                slot="filters"
+                method="get"
+                action={NEW_EXPENSE_PATH}
+                class="fi-filters"
+                aria-label={t('finance.filter.title')}
+              >
+                {language !== undefined && (
+                  <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+                )}
+                <SeasonField locale={locale} seasons={page.seasons} season={season} />
+                <div class="fi-buttons">
+                  <Action icon="filter">{t('finance.filter.apply')}</Action>
+                </div>
+              </form>
+            </Toolbar>
+          </>
+        ) : (
+          <Notice tone="info">
+            <p>
+              {t('finance.correction.intro', {
+                amount: moneyText(locale, original.current.money),
+                category:
+                  originalCategory === undefined ? '—' : categoryName(originalCategory, locale),
+              })}
+            </p>
+          </Notice>
+        )}
+        {season.state === 'archived' ? (
+          <Notice>
+            <p>{t('finance.archived')}</p>
+          </Notice>
+        ) : (
+          <Card>
+            <form method="post" action={withQuery(NEW_EXPENSE_PATH, Astro.url)} class="fi-form">
+              <input type="hidden" name="season" value={season.id} />
+              {original !== undefined && (
+                <input type="hidden" name="corrects" value={original.id} />
+              )}
+              {original === undefined ? (
+                <FormGroup title={t('finance.expense.forWhom')} id="new-whom">
+                  <FormRow
+                    label={t('finance.field.team')}
+                    for="new-team"
+                    fault={faultText(t, faults, 'team')}
+                    faultId="new-team-fault"
+                  >
+                    <span class="fi-menu">
+                      <select id="new-team" name="team" required>
+                        {page.teams.map((team) => (
+                          <option value={team.id} selected={teamChoice === team.id}>
+                            {team.name}
+                          </option>
+                        ))}
+                        {page.pot && (
+                          <option value={POT_FIELD} selected={teamChoice === POT_FIELD}>
+                            {t('finance.pot')}
+                          </option>
+                        )}
+                      </select>
+                    </span>
+                  </FormRow>
+                </FormGroup>
+              ) : (
+                <input type="hidden" name="team" value={original.team ?? POT_FIELD} />
+              )}
+              <ExpenseFields
+                prefix="new"
+                locale={locale}
+                categories={page.categories}
+                values={
+                  posted === undefined && original !== undefined
+                    ? {
+                        category: original.current.category,
+                        currency: original.current.money.currency,
+                      }
+                    : values
+                }
+                faults={faults}
+                correction={original?.current.money.currency}
+              />
+              <div class="fi-buttons">
+                <Action kind="primary" name="action" value="expense.submit" icon="send">
+                  {t('finance.expense.submitNew')}
+                </Action>
+                <Action name="action" value="expense.draft" icon="check">
+                  {t('finance.expense.saveDraft')}
+                </Action>
+              </div>
+            </form>
+          </Card>
+        )}
+      </>
+    )}
+  </Panel>
+)}

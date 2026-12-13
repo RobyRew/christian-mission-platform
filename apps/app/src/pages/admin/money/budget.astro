@@ -1,0 +1,490 @@
+---
+/**
+ * The budget of a season, its lines per category and its allocations (docs/slices/P3-01.md; FIN-01, FIN-02),
+ * behind `budgets.set` in any place: the database gives and takes the rows of the seasons the reader reaches.
+ * The address chooses the season. Three kinds of form post here: `budget.set`, `line.set` and
+ * `allocation.set` (components/finance/actions.ts), each against the version read; allocations that pass the
+ * budget need a reason. After a post the browser comes back with `?done=`; a refused one draws the page again
+ * with its status and what was typed. An archived season's budget is read only. No script.
+ */
+import { categoryName } from '@platform/season/finance/categories';
+import { amountInput, CURRENCIES } from '@platform/season/finance/money';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../../components/panel/Action.astro';
+import Card from '../../../components/panel/Card.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import FormGroup from '../../../components/panel/FormGroup.astro';
+import FormRow from '../../../components/panel/FormRow.astro';
+import Notice from '../../../components/panel/Notice.astro';
+import Row from '../../../components/panel/Row.astro';
+import Section from '../../../components/panel/Section.astro';
+import Table from '../../../components/panel/Table.astro';
+import Toolbar from '../../../components/panel/Toolbar.astro';
+import { performBudgetAction, POT_FIELD } from '../../../components/finance/actions.ts';
+import Lines from '../../../components/finance/Lines.astro';
+import { type BudgetPage, loadBudgetPage } from '../../../components/finance/load.ts';
+import { BUDGET_PATH } from '../../../components/finance/paths.ts';
+import { faultsOf, type Refusal, refusalOf } from '../../../components/finance/refusal.ts';
+import SeasonField from '../../../components/finance/SeasonField.astro';
+import { faultText, moneyText, personText } from '../../../components/finance/words.ts';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { languageOf, withQuery } from '../../../components/staff/paths.ts';
+import { utcText } from '../../../components/staff/words.ts';
+import { nameIn } from '../../../components/teams/words.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'money.budget' };
+const asked = Astro.url.searchParams.get('season');
+const view = (extra: Record<string, string> = {}): string =>
+  withQuery(BUDGET_PATH, Astro.url, { ...(asked === null ? {} : { season: asked }), ...extra });
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const season = body.get('season') ?? '';
+    const { pool } = Astro.locals.services();
+    const done = await asStaff(pool, actor, 'budgets.set', (client) =>
+      performBudgetAction(client, season, body),
+    );
+    const anchor = body.get('anchor') ?? 'budget';
+    Astro.locals.seeOther = `${withQuery(BUDGET_PATH, Astro.url, { season, done })}#${encodeURIComponent(anchor)}`;
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined) posted = postedValues(form);
+  }
+}
+
+let page: BudgetPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadBudgetPage(Astro.locals.services().pool, actor, posted?.['season'] ?? asked);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const season = page?.season;
+const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
+const budget = page?.view?.budget ?? null;
+const language = languageOf(Astro.url);
+const faults = faultsOf(refusal);
+/** What a form drew again after a refusal holds: what was typed, for the form that was posted. */
+const again = (anchor: string): Values | undefined =>
+  posted?.['anchor'] === anchor ? posted : undefined;
+const faultFor = (anchor: string, field: string): string | undefined =>
+  again(anchor) === undefined ? undefined : faultText(t, faults, field);
+const budgetValues = again('budget');
+const teamRows =
+  page === undefined
+    ? []
+    : [
+        ...page.teams.map((team) => ({ key: team.id, name: team.name })),
+        { key: POT_FIELD, name: t('finance.pot') },
+      ];
+const allocationOf = (key: string) =>
+  page?.view?.allocations.find((each) =>
+    key === POT_FIELD ? each.team === null : each.team === key,
+  );
+const lineOf = (category: string) => page?.view?.lines.find((each) => each.category === category);
+const action = view();
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={t('panel.page.budget')} locale={locale}>
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : season === undefined ? (
+      <Empty title={t('finance.empty.seasons')} icon="calendar" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('finance.budget.intro', { season: seasonName ?? '' })}</p>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
+          <form
+            slot="filters"
+            method="get"
+            action={BUDGET_PATH}
+            class="fi-filters"
+            aria-label={t('finance.filter.title')}
+          >
+            {language !== undefined && (
+              <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+            )}
+            <SeasonField locale={locale} seasons={page.seasons} season={season} />
+            <div class="fi-buttons">
+              <Action icon="filter">{t('finance.filter.apply')}</Action>
+            </div>
+          </form>
+        </Toolbar>
+        {!page.open && (
+          <Notice>
+            <p>{t('finance.archived')}</p>
+          </Notice>
+        )}
+
+        <Card
+          title={t('finance.budget.title')}
+          id="budget"
+          description={
+            budget === null
+              ? t('finance.budget.noneText')
+              : t('finance.budget.setBy', {
+                  name: personText(t, page.names, budget.setBy),
+                  at: utcText(locale, budget.setAt),
+                })
+          }
+        >
+          {page.open ? (
+            <form method="post" action={action} class="fi-form">
+              <input type="hidden" name="season" value={season.id} />
+              <input type="hidden" name="anchor" value="budget" />
+              {budget !== null && (
+                <input type="hidden" name="expected" value={String(budget.version)} />
+              )}
+              <FormGroup>
+                <FormRow
+                  label={t('finance.field.total')}
+                  for="budget-total"
+                  hint={t('finance.hint.total')}
+                  hintId="budget-total-hint"
+                  fault={faultFor('budget', 'total')}
+                  faultId="budget-total-fault"
+                >
+                  <input
+                    id="budget-total"
+                    name="total"
+                    inputmode="decimal"
+                    maxlength="18"
+                    required
+                    value={
+                      budgetValues?.['total'] ??
+                      (budget === null ? '' : amountInput(budget.totalMinor))
+                    }
+                    aria-describedby="budget-total-hint"
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('finance.field.currency')}
+                  for="budget-currency"
+                  hint={t('finance.hint.baseCurrency')}
+                  hintId="budget-currency-hint"
+                  fault={faultFor('budget', 'currency')}
+                  faultId="budget-currency-fault"
+                >
+                  <span class="fi-menu">
+                    <select
+                      id="budget-currency"
+                      name="currency"
+                      aria-describedby="budget-currency-hint"
+                    >
+                      {CURRENCIES.map((code) => (
+                        <option
+                          value={code}
+                          selected={
+                            (budgetValues?.['currency'] ?? budget?.currency ?? 'USD') === code
+                          }
+                        >
+                          {code}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
+                </FormRow>
+                <FormRow
+                  label={t('finance.field.budgetNote')}
+                  for="budget-note"
+                  fault={faultFor('budget', 'note')}
+                  faultId="budget-note-fault"
+                >
+                  <textarea
+                    id="budget-note"
+                    name="note"
+                    rows="2"
+                    maxlength="500"
+                  >{budgetValues?.['note'] ?? budget?.note ?? ''}</textarea>
+                </FormRow>
+                <FormRow
+                  label={t('finance.field.reason')}
+                  for="budget-reason"
+                  hint={t('finance.hint.budgetReason')}
+                  hintId="budget-reason-hint"
+                  fault={faultFor('budget', 'reason')}
+                  faultId="budget-reason-fault"
+                >
+                  <textarea
+                    id="budget-reason"
+                    name="reason"
+                    rows="2"
+                    maxlength="500"
+                    aria-describedby="budget-reason-hint"
+                  >{budgetValues?.['reason'] ?? budget?.reason ?? ''}</textarea>
+                </FormRow>
+                <Fragment slot="actions">
+                  <Action kind="primary" name="action" value="budget.set" icon="check">
+                    {t('finance.budget.save')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          ) : budget === null ? (
+            <p class="fi-note">{t('finance.budget.none')}</p>
+          ) : (
+            <p>
+              {moneyText(locale, { amountMinor: budget.totalMinor, currency: budget.currency })}
+            </p>
+          )}
+        </Card>
+
+        {budget !== null && page.view !== undefined && (
+          <Section
+            title={t('finance.allocations.title')}
+            id="allocations"
+            description={t('finance.allocations.text', {
+              allocated: moneyText(locale, {
+                amountMinor: page.view.allocatedMinor,
+                currency: budget.currency,
+              }),
+              total: moneyText(locale, {
+                amountMinor: budget.totalMinor,
+                currency: budget.currency,
+              }),
+            })}
+          >
+            <Table
+              caption={t('finance.allocations.title')}
+              captionHidden
+              columns={[
+                { label: t('finance.col.team') },
+                { label: t('finance.col.allocation'), numeric: true },
+                { label: t('finance.col.setBy') },
+                ...(page.open ? [{ label: t('finance.col.change') }] : []),
+              ]}
+            >
+              {teamRows.map((row) => {
+                const allocation = allocationOf(row.key);
+                const anchor = `allocation-${row.key}`;
+                const typed = again(anchor);
+                return (
+                  <Row>
+                    <Cell label={t('finance.col.team')} head id={anchor}>
+                      {row.name}
+                      {allocation !== undefined && allocation.note !== null && (
+                        <span class="fi-sub">{allocation.note}</span>
+                      )}
+                      {allocation !== undefined && allocation.reason !== null && (
+                        <span class="fi-sub">
+                          {t('finance.allocations.reasonGiven', { reason: allocation.reason })}
+                        </span>
+                      )}
+                    </Cell>
+                    <Cell label={t('finance.col.allocation')} numeric>
+                      {allocation === undefined
+                        ? '—'
+                        : moneyText(locale, {
+                            amountMinor: allocation.amountMinor,
+                            currency: allocation.currency,
+                          })}
+                    </Cell>
+                    <Cell label={t('finance.col.setBy')}>
+                      {allocation === undefined ? (
+                        <span class="fi-sub">{t('finance.notSet')}</span>
+                      ) : (
+                        <>
+                          {personText(t, page.names, allocation.setBy)}
+                          <span class="fi-sub">{utcText(locale, allocation.setAt)}</span>
+                        </>
+                      )}
+                    </Cell>
+                    {page.open && (
+                      <Cell label={t('finance.col.change')}>
+                        <form
+                          method="post"
+                          action={action}
+                          class="fi-inline"
+                          aria-labelledby={anchor}
+                        >
+                          <input type="hidden" name="season" value={season.id} />
+                          <input type="hidden" name="anchor" value={anchor} />
+                          <input type="hidden" name="team" value={row.key} />
+                          {allocation !== undefined && (
+                            <input
+                              type="hidden"
+                              name="expected"
+                              value={String(allocation.version)}
+                            />
+                          )}
+                          <div class="fi-field">
+                            <label for={`${anchor}-amount`}>
+                              {t('finance.field.amountIn', { currency: budget.currency })}
+                            </label>
+                            <input
+                              id={`${anchor}-amount`}
+                              name="amount"
+                              inputmode="decimal"
+                              maxlength="18"
+                              required
+                              value={
+                                typed?.['amount'] ??
+                                (allocation === undefined
+                                  ? ''
+                                  : amountInput(allocation.amountMinor))
+                              }
+                              aria-invalid={
+                                typed !== undefined && faults.has('amount') ? 'true' : undefined
+                              }
+                            />
+                          </div>
+                          <div class="fi-field">
+                            <label for={`${anchor}-note`}>
+                              {t('finance.field.allocationNote')}
+                            </label>
+                            <input
+                              id={`${anchor}-note`}
+                              name="note"
+                              maxlength="500"
+                              value={typed?.['note'] ?? allocation?.note ?? ''}
+                            />
+                          </div>
+                          <div class="fi-field">
+                            <label for={`${anchor}-reason`}>{t('finance.field.reasonOver')}</label>
+                            <input
+                              id={`${anchor}-reason`}
+                              name="reason"
+                              maxlength="500"
+                              value={typed?.['reason'] ?? ''}
+                              aria-invalid={
+                                typed !== undefined && faults.has('reason') ? 'true' : undefined
+                              }
+                            />
+                          </div>
+                          <div class="fi-buttons">
+                            <Action
+                              name="action"
+                              value="allocation.set"
+                              icon="check"
+                              describedby={anchor}
+                            >
+                              {t('finance.allocations.save')}
+                            </Action>
+                          </div>
+                        </form>
+                      </Cell>
+                    )}
+                  </Row>
+                );
+              })}
+            </Table>
+            <p class="fi-note">{t('finance.allocations.audited')}</p>
+          </Section>
+        )}
+
+        {budget !== null && page.view !== undefined && (
+          <Section
+            title={t('finance.lines.title')}
+            id="lines"
+            description={t('finance.lines.text', {
+              lined: moneyText(locale, {
+                amountMinor: page.view.linedMinor,
+                currency: budget.currency,
+              }),
+            })}
+          >
+            <Table
+              caption={t('finance.lines.title')}
+              captionHidden
+              columns={[
+                { label: t('finance.col.category') },
+                { label: t('finance.col.line'), numeric: true },
+                ...(page.open ? [{ label: t('finance.col.change') }] : []),
+              ]}
+            >
+              {page.categories
+                .filter((category) => !category.archived || lineOf(category.id) !== undefined)
+                .map((category) => {
+                  const line = lineOf(category.id);
+                  const anchor = `line-${category.id}`;
+                  const typed = again(anchor);
+                  return (
+                    <Row>
+                      <Cell label={t('finance.col.category')} head id={anchor}>
+                        {categoryName(category, locale)}
+                        {category.hidden && (
+                          <span class="fi-sub">{t('finance.categories.hiddenHere')}</span>
+                        )}
+                      </Cell>
+                      <Cell label={t('finance.col.line')} numeric>
+                        {line === undefined
+                          ? '—'
+                          : moneyText(locale, {
+                              amountMinor: line.amountMinor,
+                              currency: budget.currency,
+                            })}
+                      </Cell>
+                      {page.open && (
+                        <Cell label={t('finance.col.change')}>
+                          <form
+                            method="post"
+                            action={action}
+                            class="fi-inline"
+                            aria-labelledby={anchor}
+                          >
+                            <input type="hidden" name="season" value={season.id} />
+                            <input type="hidden" name="anchor" value={anchor} />
+                            <input type="hidden" name="category" value={category.id} />
+                            {line !== undefined && (
+                              <input type="hidden" name="expected" value={String(line.version)} />
+                            )}
+                            <div class="fi-field">
+                              <label for={`${anchor}-amount`}>
+                                {t('finance.field.amountIn', { currency: budget.currency })}
+                              </label>
+                              <input
+                                id={`${anchor}-amount`}
+                                name="amount"
+                                inputmode="decimal"
+                                maxlength="18"
+                                value={
+                                  typed?.['amount'] ??
+                                  (line === undefined ? '' : amountInput(line.amountMinor))
+                                }
+                                aria-invalid={
+                                  typed !== undefined && faults.has('amount') ? 'true' : undefined
+                                }
+                              />
+                            </div>
+                            <div class="fi-buttons">
+                              <Action
+                                name="action"
+                                value="line.set"
+                                icon="check"
+                                describedby={anchor}
+                              >
+                                {t('finance.lines.save')}
+                              </Action>
+                            </div>
+                          </form>
+                        </Cell>
+                      )}
+                    </Row>
+                  );
+                })}
+            </Table>
+            <p class="fi-note">{t('finance.lines.hint')}</p>
+          </Section>
+        )}
+      </>
+    )}
+  </Panel>
+)}

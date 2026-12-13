@@ -1,0 +1,50 @@
+---
+/**
+ * A season's thank-you to its participants (docs/slices/P4-01.md), in a card: a small line that says what it
+ * is, its title and its paragraphs, in the reader's language or English, marked with the language it is in.
+ * The slot holds the actions under it.
+ */
+import { paragraphsOf } from '@platform/email/campaigns/texts';
+import type { Translated } from '@platform/season/thanks/thanks';
+import { type Locale, translator } from '@platform/i18n';
+
+import Card from '../panel/Card.astro';
+import { textIn } from '../staff/words.ts';
+import './thanks.css';
+
+interface Props {
+  title: Translated;
+  body: Translated;
+  locale: Locale;
+  /** The id of the title, unique on the page. */
+  id: string;
+  /** The level of the title: 3 inside a section, 2 on its own. */
+  level?: 2 | 3;
+}
+
+const { title, body, locale, id, level = 3 } = Astro.props;
+const t = translator(locale);
+const Title = level === 2 ? 'h2' : 'h3';
+const language = title[locale] === undefined || body[locale] === undefined ? 'en' : locale;
+/** The language of the words, named when it is not the page's. */
+const lang = language === locale ? undefined : language;
+---
+
+<Card>
+  <article class="th-thanks" aria-labelledby={id}>
+    <p class="th-thanks-label">{t('thanks.label')}</p>
+    <Title class="th-thanks-title" id={id} lang={lang}>
+      {textIn(title, language)}
+    </Title>
+    <div class="th-thanks-body" lang={lang}>
+      {paragraphsOf(textIn(body, language)).map((paragraph) => (
+        <p>{paragraph}</p>
+      ))}
+    </div>
+    {Astro.slots.has('default') && (
+      <div class="th-actions">
+        <slot />
+      </div>
+    )}
+  </article>
+</Card>

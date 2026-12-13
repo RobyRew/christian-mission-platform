@@ -4,6 +4,7 @@
  * not exist gives `null`, which the page answers 404. A version is found among the season's own by its
  * number, never by an id of the address.
  */
+import type { FormKind } from '@platform/forms/definition';
 import {
   currentPublished,
   getDefinition,
@@ -32,11 +33,12 @@ export interface QuestionsPage {
 export async function loadQuestions(
   client: pg.PoolClient,
   id: string,
+  kind: FormKind = KIND,
 ): Promise<QuestionsPage | null> {
   const season = await getSeason(client, id);
   if (season === null) return null;
-  const versions = await listVersions(client, id, KIND);
-  const current = await currentPublished(client, id, KIND);
+  const versions = await listVersions(client, id, kind);
+  const current = await currentPublished(client, id, kind);
   const drafted = versions.find((version) => version.status === 'draft');
   const draft = drafted === undefined ? null : await getDefinition(client, drafted.id);
   const published = JSON.stringify(current?.definition ?? { questions: [] });

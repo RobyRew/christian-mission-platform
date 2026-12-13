@@ -29,6 +29,8 @@ import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import LanguageMenu from '../components/LanguageMenu.astro';
+import ChatCount from '../components/chat/ChatCount.astro';
+import { CHAT_PATH, chatBadgeCount, chatServiceFor } from '../components/chat/load.ts';
 import Bell from '../components/notifications/Bell.astro';
 import {
   hexOf,
@@ -86,6 +88,19 @@ const tabs = portalTabBar(context);
 const trail = portalTrailOf(context);
 const backLink = portalBackOf(context);
 const colours = installColours();
+// The unread total of the chat (docs/slices/P2-14.md), read once for the Chat tab and its side-bar item,
+// which are drawn only for a person whose roles open the chat; none while the deployment has no chat, whose
+// last totals would be stale.
+let chatPool;
+try {
+  chatPool = Astro.locals.services().pool;
+} catch {
+  chatPool = undefined;
+}
+const chatUnread =
+  tabs.some((tab) => tab.pattern === CHAT_PATH) && chatServiceFor(settings.chatOrigin) !== undefined
+    ? await chatBadgeCount(chatPool, Astro.locals.access.person)
+    : undefined;
 ---
 
 <!doctype html>
@@ -135,12 +150,15 @@ const colours = installColours();
                 {group.items.map((item) => (
                   <li>
                     <a
-                      class="pn-item"
+                      class:list={['pn-item', item.pattern === CHAT_PATH && 'ch-counted']}
                       href={item.href}
                       aria-current={item.current ? 'page' : undefined}
                     >
                       {item.icon !== undefined && <Icon name={item.icon} size={20} />}
                       <span class="pn-item-label">{item.label}</span>
+                      {item.pattern === CHAT_PATH && (
+                        <ChatCount count={chatUnread} locale={locale} />
+                      )}
                     </a>
                   </li>
                 ))}
@@ -238,9 +256,14 @@ const colours = installColours();
       <ul>
         {tabs.map((tab) => (
           <li>
-            <a class="pn-tab" href={tab.href} aria-current={tab.current ? 'page' : undefined}>
+            <a
+              class:list={['pn-tab', tab.pattern === CHAT_PATH && 'ch-counted']}
+              href={tab.href}
+              aria-current={tab.current ? 'page' : undefined}
+            >
               {tab.icon !== undefined && <Icon name={tab.icon} size={24} />}
               <span>{tab.label}</span>
+              {tab.pattern === CHAT_PATH && <ChatCount count={chatUnread} locale={locale} />}
             </a>
           </li>
         ))}

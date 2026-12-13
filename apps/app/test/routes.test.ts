@@ -453,6 +453,10 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { GET: 'permission', POST: 'permission' },
       page: true,
     },
+    // docs/slices/P2-14.md ("Routes and guards"): the Chat tab, the panel's page of the chat, the hook.
+    { path: '/chat', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/chat', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    { path: '/hooks/chat/ticket', methods: { POST: 'webhook' }, page: false },
     { path: '/portal/resources', methods: { GET: 'permission' }, page: true },
     { path: '/portal/resources/offline', methods: { GET: 'permission' }, page: true },
     { path: '/portal/resources/[resource]', methods: { GET: 'permission' }, page: true },
@@ -475,6 +479,29 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/audit', methods: { GET: 'permission' }, page: true },
     { path: '/admin/audit/access', methods: { GET: 'permission' }, page: true },
     { path: '/admin/system', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    // docs/slices/P3-07.md ("Routes and guards"): the surveys, one survey, its questions, results,
+    // respondents, one respondent's answers and the file; a person's surveys in the portal.
+    { path: '/admin/surveys', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    {
+      path: '/admin/surveys/[survey]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/surveys/[survey]/questions',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/surveys/[survey]/results', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/surveys/[survey]/responses', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/surveys/[survey]/responses/[assignment]',
+      methods: { GET: 'permission' },
+      page: true,
+    },
+    { path: '/admin/surveys/[survey]/export', methods: { GET: 'permission' }, page: false },
+    { path: '/surveys', methods: { GET: 'session' }, page: true },
+    { path: '/surveys/[survey]', methods: { GET: 'session', POST: 'session' }, page: true },
     // docs/slices/P2-08.md ("Routes and guards"): the campaigns, one campaign, its preview, a season's
     // announcements, the newsletter, and the page of an unsubscribe link.
     { path: '/admin/campaigns', methods: { GET: 'permission', POST: 'permission' }, page: true },
@@ -568,6 +595,55 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       path: '/portal/testimonials/[season]/photo',
       methods: { GET: 'permission', POST: 'permission' },
       page: false,
+    },
+    // docs/slices/P4-01.md ("Routes and guards"): the past seasons of the portal and a season's thank-you tab.
+    { path: '/portal/seasons', methods: { GET: 'permission' }, page: true },
+    { path: '/portal/seasons/[season]', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/seasons/[season]/thanks',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    // docs/slices/P3-01.md ("Routes and guards"): the money of a season in the panel, a leader's teams and
+    // one team's money, new expense and expense in the portal.
+    { path: '/admin/money', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/money/budget', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    {
+      path: '/admin/money/advances',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/money/expenses', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/money/expenses/new',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/money/expenses/[expense]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/money/categories',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/portal/money', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/portal/money/[team]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/portal/money/[team]/new',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/portal/money/[team]/[expense]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
     },
   ] as const;
 

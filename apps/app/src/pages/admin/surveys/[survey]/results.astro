@@ -1,0 +1,272 @@
+---
+/**
+ * The results of a survey (docs/slices/P3-07.md; SUR-03), behind `surveys.manage` held anywhere; a survey the
+ * database does not give is 404. Tiles of who was asked and who answered; the teams as tabs (`?team=`, an id
+ * of a team of the survey or `none`), which narrow every question; each question in the order asked: a
+ * rating's average and a bar for each value, a choice's and a yes or no's counts as bars, a number's
+ * average and range, the texts with who wrote them; and a table of the teams with each rating's average. The
+ * charts are drawn by the server (components/reports/Bars.astro). Every read is recorded (choice 9). No
+ * script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { type Question, textIn } from '@platform/forms/definition';
+import type { QuestionResult, SurveyResults } from '@platform/season/surveys/results';
+
+import Action from '../../../../components/panel/Action.astro';
+import Cell from '../../../../components/panel/Cell.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import List from '../../../../components/panel/List.astro';
+import ListRow from '../../../../components/panel/ListRow.astro';
+import Row from '../../../../components/panel/Row.astro';
+import Section from '../../../../components/panel/Section.astro';
+import Stat from '../../../../components/panel/Stat.astro';
+import Table from '../../../../components/panel/Table.astro';
+import Tabs from '../../../../components/panel/Tabs.astro';
+import Bars from '../../../../components/reports/Bars.astro';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import { loadResults } from '../../../../components/surveys/load.ts';
+import {
+  exportPath,
+  responsePath,
+  resultsPath,
+  SURVEYS_PATH,
+} from '../../../../components/surveys/paths.ts';
+import { isMissing, type Refusal, refusalOf } from '../../../../components/surveys/refusal.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { staffRequest } from '../../../../staff.ts';
+import '../../../../components/reports/reports.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['survey'] ?? '') ?? '';
+const where = { requestId: Astro.locals.requestId, page: 'survey.results' };
+const asked = Astro.url.searchParams.get('team');
+const team = asked === 'none' ? 'none' : (normalId(asked ?? '') ?? null);
+
+let results: SurveyResults | undefined;
+let refusal: Refusal | undefined;
+let missing = false;
+try {
+  results = await loadResults(Astro.locals.services().pool, actor, id, { team, locale });
+} catch (error) {
+  const read = refusalOf(error, where);
+  if (isMissing(read)) missing = true;
+  else refusal = read;
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const survey = results?.survey;
+const name = survey === undefined ? undefined : textIn(survey.title, locale);
+const title = name ?? (missing ? t('survey.page.missing') : t('error.server.title'));
+const names = new Map(
+  (results?.respondents ?? []).map((each) => [
+    each.assignment,
+    `${each.givenName} ${each.familyName}`,
+  ]),
+);
+const number = (value: number | null, digits = 1): string =>
+  value === null
+    ? '–'
+    : new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
+const teamTabs =
+  results === undefined
+    ? []
+    : [
+        {
+          href: withQuery(resultsPath(id), Astro.url),
+          label: t('survey.results.allTeams'),
+          current: results.team === null,
+        },
+        ...results.teams.map((each) => ({
+          href: withQuery(resultsPath(id), Astro.url, { team: each.team ?? 'none' }),
+          label: each.name ?? t('survey.page.noTeam'),
+          current: results?.team === (each.team ?? 'none'),
+        })),
+      ];
+const questions = results?.definition?.questions ?? [];
+/** The number of each rating question in the order asked: the columns of the table of teams. */
+const ratingNumbers = questions
+  .map((question, index) => ({ question, number: String(index + 1) }))
+  .filter((entry) => entry.question.type === 'rating')
+  .map((entry) => entry.number);
+
+/** An option's label in the reader's language, or its key for one the question lacks. */
+function optionLabel(question: Question, key: string): string {
+  if (question.type !== 'single_choice' && question.type !== 'multiple_choice') return key;
+  const option = question.options.find((each) => each.key === key);
+  return option === undefined ? key : textIn(option.label, locale);
+}
+
+function bars(result: QuestionResult) {
+  if (result.kind === 'rating') {
+    return result.tallies.map((tally) => ({
+      label: tally.value,
+      value: tally.count,
+      text: number(tally.count, 0),
+    }));
+  }
+  if (result.kind !== 'choice') return [];
+  return result.tallies.map((tally) => ({
+    label:
+      result.question.type === 'yes_no'
+        ? t(tally.value === 'yes' ? 'survey.results.yes' : 'survey.results.no')
+        : optionLabel(result.question, tally.value),
+    value: tally.count,
+    text: number(tally.count, 0),
+  }));
+}
+---
+
+<Panel
+  title={title}
+  locale={locale}
+  documentTitle={name === undefined ? undefined : t('survey.results.document', { name })}
+  names={name === undefined ? {} : { '/admin/surveys/[survey]': name }}
+>
+  {survey !== undefined && survey.state !== 'draft' && (
+    <Fragment slot="actions">
+      <Action kind="quiet" icon="download" href={withQuery(exportPath(survey.id), Astro.url)}>
+        {t('survey.button.export')}
+      </Action>
+    </Fragment>
+  )}
+  {missing ? (
+    <Empty title={t('survey.page.missing')} icon="poll">
+      <Action href={withQuery(SURVEYS_PATH, Astro.url)}>{t('survey.list.title')}</Action>
+    </Empty>
+  ) : results === undefined || survey === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : results.definition === null ? (
+    <Empty title={t('survey.results.notSent')} text={t('survey.results.notSentText')} icon="poll" />
+  ) : (
+    <>
+      <div class="pk-stats">
+        <Stat label={t('survey.results.people')} value={number(survey.people, 0)} icon="users" />
+        <Stat
+          label={t('survey.results.sent')}
+          value={number(survey.sent, 0)}
+          detail={[
+            t('survey.results.share', {
+              share: number(survey.people === 0 ? 0 : (survey.sent / survey.people) * 100, 0),
+            }),
+          ]}
+          icon="checkCircle"
+        />
+      </div>
+
+      {results.teams.length > 1 && <Tabs label={t('survey.results.teams')} tabs={teamTabs} />}
+      <p class="pk-section-text">
+        {t('survey.results.counted', { count: number(results.sent, 0) })}
+      </p>
+
+      {results.questions.map((result, index) => (
+        <Section
+          title={t('survey.results.question', {
+            number: String(index + 1),
+            label: textIn(result.question.label, locale),
+          })}
+          id={`question-${result.question.key}`}
+          description={t('survey.results.answered', { count: number(result.answered, 0) })}
+        >
+          {result.kind === 'rating' && (
+            <div class="rp-chart">
+              <p class="rp-note">
+                {t('survey.results.average', {
+                  average: number(result.average),
+                  scale: String(result.question.scale),
+                })}
+              </p>
+              <Bars
+                caption={textIn(result.question.label, locale)}
+                labelHead={t('survey.results.value')}
+                valueHead={t('survey.results.count')}
+                rows={bars(result)}
+              />
+            </div>
+          )}
+          {result.kind === 'choice' && (
+            <div class="rp-chart">
+              <Bars
+                caption={textIn(result.question.label, locale)}
+                labelHead={t('survey.results.option')}
+                valueHead={t('survey.results.count')}
+                rows={bars(result)}
+              />
+            </div>
+          )}
+          {result.kind === 'number' && (
+            <p>
+              {t('survey.results.range', {
+                average: number(result.average),
+                least: number(result.least),
+                most: number(result.most),
+              })}
+            </p>
+          )}
+          {result.kind === 'text' &&
+            (result.texts.length === 0 ? (
+              <p>{t('survey.results.noText')}</p>
+            ) : (
+              <List>
+                {result.texts.map((entry) => (
+                  <ListRow
+                    label={entry.text}
+                    description={names.get(entry.assignment)}
+                    href={withQuery(responsePath(id, entry.assignment), Astro.url)}
+                  />
+                ))}
+              </List>
+            ))}
+        </Section>
+      ))}
+
+      {results.teams.length > 0 && (
+        <Section
+          title={t('survey.results.byTeam')}
+          id="by-team"
+          description={t('survey.results.byTeamHint')}
+        >
+          <Table
+            caption={t('survey.results.byTeam')}
+            captionHidden
+            columns={[
+              { label: t('survey.results.team') },
+              { label: t('survey.results.people'), numeric: true },
+              { label: t('survey.results.sent'), numeric: true },
+              ...ratingNumbers.map((each) => ({
+                label: t('survey.results.questionNumber', { number: each }),
+                numeric: true,
+              })),
+            ]}
+          >
+            {results.teams.map((each) => (
+              <Row>
+                <Cell label={t('survey.results.team')} head>
+                  {each.name ?? t('survey.page.noTeam')}
+                </Cell>
+                <Cell label={t('survey.results.people')} numeric>
+                  {number(each.people, 0)}
+                </Cell>
+                <Cell label={t('survey.results.sent')} numeric>
+                  {number(each.sent, 0)}
+                </Cell>
+                {each.averages.map((average, place) => (
+                  <Cell
+                    label={t('survey.results.questionNumber', {
+                      number: ratingNumbers[place] ?? '',
+                    })}
+                    numeric
+                  >
+                    {number(average)}
+                  </Cell>
+                ))}
+              </Row>
+            ))}
+          </Table>
+        </Section>
+      )}
+    </>
+  )}
+</Panel>

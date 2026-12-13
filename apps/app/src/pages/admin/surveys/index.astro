@@ -1,0 +1,187 @@
+---
+/**
+ * The surveys (docs/slices/P3-07.md; SUR-01, SUR-02), behind `surveys.manage` held anywhere: the surveys the
+ * database gives the reader, the newest first, each with its season, its state, its closing day and how many
+ * of its people sent their answers; and a form that starts a new draft, blank or as the leader evaluation,
+ * whose button is the screen's one primary. The post goes to the new draft's page; a refused one draws this
+ * page again with its status. No script.
+ */
+import { seasonText } from '@platform/apply/application';
+import { formatDate } from '@platform/forms/format';
+import type { Survey } from '@platform/season/surveys/surveys';
+
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Card from '../../../components/panel/Card.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import FormGroup from '../../../components/panel/FormGroup.astro';
+import FormRow from '../../../components/panel/FormRow.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { performSurveysAction } from '../../../components/surveys/actions.ts';
+import Lines from '../../../components/surveys/Lines.astro';
+import { loadSurveys, type SurveysPage } from '../../../components/surveys/load.ts';
+import { SURVEYS_PATH, surveyPath } from '../../../components/surveys/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/surveys/refusal.ts';
+import { stateText, stateTone } from '../../../components/surveys/words.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/campaigns/campaigns.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'surveys' };
+
+let refusal: Refusal | undefined;
+let posted: Values = {};
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    posted = postedValues(form);
+    const result = await asStaff(Astro.locals.services().pool, actor, 'surveys.manage', (client) =>
+      performSurveysAction(client, form, actor.person),
+    );
+    if ('path' in result) {
+      Astro.locals.seeOther = withQuery(result.path, Astro.url, { done: result.done });
+    }
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: SurveysPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadSurveys(Astro.locals.services().pool, actor);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const self = withQuery(SURVEYS_PATH, Astro.url);
+
+function counts(survey: Survey): string {
+  return survey.state === 'draft'
+    ? t('survey.list.notSent')
+    : t('survey.list.counts', { sent: String(survey.sent), people: String(survey.people) });
+}
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={page === undefined ? t('error.server.title') : t('survey.list.title')}
+    locale={locale}
+  >
+    {page !== undefined && page.seasons.length > 0 && (
+      <Fragment slot="actions">
+        <Action kind="quiet" icon="plus" href="#survey-new">
+          {t('survey.list.new')}
+        </Action>
+      </Fragment>
+    )}
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('survey.list.intro')}</p>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        {page.surveys.length === 0 ? (
+          <Empty title={t('survey.list.empty')} text={t('survey.list.emptyText')} icon="poll" />
+        ) : (
+          <Table
+            caption={t('survey.list.title')}
+            captionHidden
+            columns={[
+              { label: t('survey.field.title') },
+              { label: t('survey.field.season') },
+              { label: t('survey.list.state') },
+              { label: t('survey.field.closesOn') },
+              { label: t('survey.list.answers') },
+            ]}
+          >
+            {page.surveys.map((survey) => (
+              <Row>
+                <Cell label={t('survey.field.title')} head id={`survey-${survey.id}`}>
+                  <a href={withQuery(surveyPath(survey.id), Astro.url)}>
+                    {survey.title[locale] ?? survey.title.en}
+                  </a>
+                </Cell>
+                <Cell label={t('survey.field.season')}>
+                  {seasonText(survey.seasonName, locale)}
+                </Cell>
+                <Cell label={t('survey.list.state')}>
+                  <Badge tone={stateTone(survey)}>{stateText(t, survey)}</Badge>
+                </Cell>
+                <Cell label={t('survey.field.closesOn')}>
+                  {survey.closesOn === null
+                    ? t('survey.list.noClosing')
+                    : formatDate(survey.closesOn, locale)}
+                </Cell>
+                <Cell label={t('survey.list.answers')}>{counts(survey)}</Cell>
+              </Row>
+            ))}
+          </Table>
+        )}
+
+        {page.seasons.length > 0 && (
+          <Card title={t('survey.list.new')} id="survey-new" description={t('survey.list.newHint')}>
+            <form method="post" action={self} class="cm-form">
+              <FormGroup>
+                <FormRow
+                  label={t('survey.field.title')}
+                  for="new-title"
+                  hint={t('survey.field.titleHint')}
+                  hintId="new-title-hint"
+                >
+                  <input
+                    id="new-title"
+                    name="title"
+                    required
+                    maxlength="120"
+                    value={posted['title'] ?? ''}
+                    aria-describedby="new-title-hint"
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('survey.field.starter')}
+                  for="new-starter"
+                  hint={t('survey.field.starterHint')}
+                  hintId="new-starter-hint"
+                >
+                  <select id="new-starter" name="starter" aria-describedby="new-starter-hint">
+                    <option value="leader" selected={(posted['starter'] ?? 'leader') === 'leader'}>
+                      {t('survey.starter.leader')}
+                    </option>
+                    <option value="blank" selected={posted['starter'] === 'blank'}>
+                      {t('survey.starter.blank')}
+                    </option>
+                  </select>
+                </FormRow>
+                <FormRow label={t('survey.field.season')} for="new-season">
+                  <select id="new-season" name="season">
+                    {page.seasons.map((season) => (
+                      <option value={season.id} selected={posted['season'] === season.id}>
+                        {seasonText(season.name, locale)}
+                      </option>
+                    ))}
+                  </select>
+                </FormRow>
+                <input type="hidden" name="action" value="survey.create" />
+                <Fragment slot="actions">
+                  <Action kind="primary" icon="plus">
+                    {t('survey.button.create')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          </Card>
+        )}
+      </>
+    )}
+  </Panel>
+)}

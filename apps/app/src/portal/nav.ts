@@ -29,6 +29,8 @@ export const PORTAL_TAB_LABELS: Readonly<Partial<Record<PortalTab, MessageKey>>>
   // docs/slices/P2-03.md and P2-05.md: the tabs of the team's page and of the resources.
   team: 'portal.tab.team',
   resources: 'portal.tab.resources',
+  // docs/slices/P2-14.md: the chat's tab.
+  chat: 'portal.tab.chat',
 };
 
 /**
@@ -113,6 +115,23 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
     icon: 'checklist',
     hint: 'tasks.mine.hint',
   },
+  // docs/slices/P2-14.md: the chat service in a frame, the root of the tab Chat.
+  '/chat': {
+    label: 'chat.portal.title',
+    parent: '/home',
+    group: 'season',
+    icon: 'message',
+    tab: 'chat',
+  },
+  // docs/slices/P3-07.md: the surveys sent to the person, and one of them to answer.
+  '/surveys': {
+    label: 'survey.own.title',
+    parent: '/home',
+    group: 'season',
+    icon: 'poll',
+    hint: 'survey.own.hint',
+  },
+  '/surveys/[survey]': { label: 'survey.own.page', parent: '/surveys' },
   // docs/slices/P2-09.md: the person's testimonials, and their testimonial of one season.
   '/portal/testimonials': {
     label: 'showcase.own.title',
@@ -122,6 +141,15 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
     hint: 'portal.hint.testimonials',
   },
   '/portal/testimonials/[season]': { label: 'showcase.own.page', parent: '/portal/testimonials' },
+  // docs/slices/P4-01.md: the seasons the person took part in that say thank you or are archived, and one.
+  '/portal/seasons': {
+    label: 'thanks.past.title',
+    parent: '/home',
+    group: 'season',
+    icon: 'archive',
+    hint: 'thanks.past.hint',
+  },
+  '/portal/seasons/[season]': { label: 'thanks.past.page', parent: '/portal/seasons' },
   // docs/slices/P2-05.md: the resources of the person's seasons, and one resource. The copies a device keeps
   // (`/portal/resources/offline`, `/portal/resources/[resource]/offline`) are drawn without this frame.
   '/portal/resources': {
@@ -134,6 +162,20 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   '/portal/resources/[resource]': {
     label: 'portal.page.resource',
     parent: '/portal/resources',
+  },
+  // docs/slices/P3-01.md: a leader's teams and their money, one team's, a new expense and one expense.
+  '/portal/money': {
+    label: 'portal.page.money',
+    parent: '/home',
+    group: 'season',
+    icon: 'tag',
+    hint: 'portal.hint.money',
+  },
+  '/portal/money/[team]': { label: 'portal.page.teamMoney', parent: '/portal/money' },
+  '/portal/money/[team]/new': { label: 'portal.page.newExpense', parent: '/portal/money/[team]' },
+  '/portal/money/[team]/[expense]': {
+    label: 'portal.page.expense',
+    parent: '/portal/money/[team]',
   },
   '/applications': {
     label: 'applicationPage.own',

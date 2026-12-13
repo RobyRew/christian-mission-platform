@@ -1,0 +1,243 @@
+---
+/**
+ * The expenses of a season (docs/slices/P3-01.md; FIN-05, FIN-09), behind `money.view` in any place: the
+ * database gives the rows of the seasons and teams the reader reaches. The address chooses the season and
+ * narrows the list by team (or the season's pot), state and category; the tiles total what the list keeps by
+ * currency, accepted and waiting. Each row leads to its expense. For whoever enters expenses, the page's
+ * action leads to a new one. The reading is recorded. Read only. No script.
+ */
+import { categoryName } from '@platform/season/finance/categories';
+import { EXPENSE_STATES, expenseFilterOf, isFlagged, POT } from '@platform/season/finance/expenses';
+import { CURRENCIES } from '@platform/season/finance/money';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Cell from '../../../../components/panel/Cell.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import Row from '../../../../components/panel/Row.astro';
+import Stat from '../../../../components/panel/Stat.astro';
+import Table from '../../../../components/panel/Table.astro';
+import Toolbar from '../../../../components/panel/Toolbar.astro';
+import { type ExpensesPage, loadExpensesPage } from '../../../../components/finance/load.ts';
+import Lines from '../../../../components/finance/Lines.astro';
+import {
+  EXPENSES_PATH,
+  expensePath,
+  NEW_EXPENSE_PATH,
+} from '../../../../components/finance/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import SeasonField from '../../../../components/finance/SeasonField.astro';
+import {
+  dayText,
+  moneyText,
+  personText,
+  stateText,
+  stateTone,
+} from '../../../../components/finance/words.ts';
+import { languageOf, withQuery } from '../../../../components/staff/paths.ts';
+import { nameIn } from '../../../../components/teams/words.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { staffRequest } from '../../../../staff.ts';
+import '../../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'money.expenses' };
+const asked = Astro.url.searchParams.get('season');
+const filter = expenseFilterOf(Astro.url.searchParams);
+
+let refusal: Refusal | undefined;
+let page: ExpensesPage | undefined;
+try {
+  page = await loadExpensesPage(Astro.locals.services().pool, actor, asked, filter);
+} catch (error) {
+  refusal = refusalOf(error, where);
+  Astro.response.status = refusal.status;
+}
+
+const season = page?.season;
+const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
+const language = languageOf(Astro.url);
+const filtered =
+  filter.team !== undefined || filter.state !== undefined || filter.category !== undefined;
+const teamName = (team: string | null): string =>
+  team === null
+    ? t('finance.pot')
+    : (page?.teams.find((each) => each.id === team)?.name ?? t('finance.team.unknown'));
+const categoryOf = (id: string): string => {
+  const found = page?.categories.find((each) => each.id === id);
+  return found === undefined ? '—' : categoryName(found, locale);
+};
+const currencies = CURRENCIES.filter((currency) =>
+  (page?.totals ?? []).some((total) => total.currency === currency),
+);
+const sumOf = (currency: string, states: readonly string[]): number =>
+  (page?.totals ?? [])
+    .filter((total) => total.currency === currency && states.includes(total.state))
+    .reduce((sum, total) => sum + total.amountMinor, 0);
+---
+
+<Panel title={t('panel.page.expenses')} locale={locale}>
+  {page !== undefined && page.canEnter && season !== undefined && (
+    <Fragment slot="actions">
+      <Action
+        kind="primary"
+        icon="plus"
+        href={withQuery(NEW_EXPENSE_PATH, Astro.url, { season: season.id })}
+      >
+        {t('finance.expenses.new')}
+      </Action>
+    </Fragment>
+  )}
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : season === undefined ? (
+    <Empty title={t('finance.empty.seasons')} icon="calendar" />
+  ) : (
+    <>
+      <p class="pk-section-text">{t('finance.expenses.intro', { season: seasonName ?? '' })}</p>
+      <Lines url={Astro.url} locale={locale} refusal={refusal} />
+      <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
+        <form
+          slot="filters"
+          method="get"
+          action={EXPENSES_PATH}
+          class="fi-filters"
+          aria-label={t('finance.filter.title')}
+        >
+          {language !== undefined && (
+            <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+          )}
+          <SeasonField locale={locale} seasons={page.seasons} season={season} />
+          <div class="fi-field">
+            <label for="filter-team">{t('finance.filter.team')}</label>
+            <select id="filter-team" name="team">
+              <option value="" selected={filter.team === undefined}>
+                {t('finance.filter.any')}
+              </option>
+              {page.teams.map((team) => (
+                <option value={team.id} selected={filter.team === team.id}>
+                  {team.name}
+                </option>
+              ))}
+              <option value={POT} selected={filter.team === POT}>
+                {t('finance.pot')}
+              </option>
+            </select>
+          </div>
+          <div class="fi-field">
+            <label for="filter-state">{t('finance.filter.state')}</label>
+            <select id="filter-state" name="state">
+              <option value="" selected={filter.state === undefined}>
+                {t('finance.filter.any')}
+              </option>
+              {EXPENSE_STATES.map((state) => (
+                <option value={state} selected={filter.state === state}>
+                  {stateText(t, state)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div class="fi-field">
+            <label for="filter-category">{t('finance.filter.category')}</label>
+            <select id="filter-category" name="category">
+              <option value="" selected={filter.category === undefined}>
+                {t('finance.filter.any')}
+              </option>
+              {page.categories.map((category) => (
+                <option value={category.id} selected={filter.category === category.id}>
+                  {categoryName(category, locale)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div class="fi-buttons">
+            <Action icon="filter">{t('finance.filter.apply')}</Action>
+          </div>
+        </form>
+        {filtered && (
+          <Fragment slot="actions">
+            <Action
+              kind="quiet"
+              icon="x"
+              href={withQuery(EXPENSES_PATH, Astro.url, { season: season.id })}
+            >
+              {t('finance.filter.clear')}
+            </Action>
+          </Fragment>
+        )}
+      </Toolbar>
+
+      {currencies.length > 0 && (
+        <div class="pk-stats">
+          {currencies.map((currency) => (
+            <Stat
+              label={t('finance.expenses.totalIn', { currency })}
+              value={moneyText(locale, { amountMinor: sumOf(currency, ['accepted']), currency })}
+              parts={[
+                {
+                  label: t('finance.stat.waiting'),
+                  value: moneyText(locale, {
+                    amountMinor: sumOf(currency, ['submitted', 'queried']),
+                    currency,
+                  }),
+                },
+                {
+                  label: stateText(t, 'draft'),
+                  value: moneyText(locale, { amountMinor: sumOf(currency, ['draft']), currency }),
+                },
+              ]}
+              icon="list"
+            />
+          ))}
+        </div>
+      )}
+
+      {page.rows.length === 0 ? (
+        <Empty
+          title={filtered ? t('finance.empty.filtered') : t('finance.empty.expenses')}
+          icon={filtered ? 'filter' : 'list'}
+        />
+      ) : (
+        <Table
+          caption={t('panel.page.expenses')}
+          captionHidden
+          columns={[
+            { label: t('finance.col.expense') },
+            { label: t('finance.col.team') },
+            { label: t('finance.col.category') },
+            { label: t('finance.col.amount'), numeric: true },
+            { label: t('finance.col.state') },
+            { label: t('finance.col.author') },
+          ]}
+        >
+          {page.rows.map((row) => (
+            <Row>
+              <Cell label={t('finance.col.expense')} head>
+                <a href={withQuery(expensePath(row.id), Astro.url)}>
+                  {row.current.merchant ?? t('finance.expense.noMerchant')}
+                </a>
+                <span class="fi-sub">{dayText(locale, row.current.spentOn)}</span>
+              </Cell>
+              <Cell label={t('finance.col.team')}>{teamName(row.team)}</Cell>
+              <Cell label={t('finance.col.category')}>{categoryOf(row.current.category)}</Cell>
+              <Cell label={t('finance.col.amount')} numeric>
+                {moneyText(locale, row.current.money)}
+                {row.corrects !== null && (
+                  <span class="fi-sub">{t('finance.expense.isCorrection')}</span>
+                )}
+              </Cell>
+              <Cell label={t('finance.col.state')}>
+                <Badge tone={stateTone(row.state)}>{stateText(t, row.state)}</Badge>
+                {isFlagged(row) && <span class="fi-sub">{t('finance.flagged')}</span>}
+              </Cell>
+              <Cell label={t('finance.col.author')}>{personText(t, page.names, row.author)}</Cell>
+            </Row>
+          ))}
+        </Table>
+      )}
+    </>
+  )}
+</Panel>

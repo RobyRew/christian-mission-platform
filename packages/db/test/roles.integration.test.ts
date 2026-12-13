@@ -348,7 +348,8 @@ async function seed(url: string): Promise<void> {
       [applicationId],
     );
     await client.query(
-      `INSERT INTO team_member (team_id, season_id, person_id, function) VALUES ($1, $2, $3, 'helper')`,
+      // docs/slices/P3-01.md: the person leads the team, so that an advance can be handed to them below.
+      `INSERT INTO team_member (team_id, season_id, person_id, function) VALUES ($1, $2, $3, 'leader')`,
       [must(placed.rows[0]).id, seasonId, personId],
     );
     await client.query(
@@ -427,6 +428,12 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO saved_view (owner_id, screen, query, name) VALUES ($1, 'applications', 'status=submitted', 'Example view')`,
       [personId],
     );
+    // docs/slices/P4-01.md: the season's thank-you to its participants.
+    await client.query(
+      `INSERT INTO season_thanks (season_id, title, body)
+       VALUES ($1, '{"en":"Example thanks"}', '{"en":"Example text."}')`,
+      [seasonId],
+    );
     // docs/slices/P2-12.md: a notification of the person and a device they receive push on.
     await client.query(
       `INSERT INTO notification (person_id, kind, season_id, detail) VALUES ($1, 'application_status', $2, 'accepted')`,
@@ -437,6 +444,19 @@ async function seed(url: string): Promise<void> {
        VALUES ($1, 'https://fcm.googleapis.com/fcm/send/example', $2, 'AAAAAAAAAAAAAAAAAAAAAA', 'en')`,
       [personId, `B${'A'.repeat(86)}`],
     );
+    // docs/slices/P2-14.md: a ticket of the chat's hand-off, the season's roster as sent, an unread total and
+    // a request to reset the person's chat access.
+    await client.query(`INSERT INTO chat_ticket (person_id, digest) VALUES ($1, $2)`, [
+      personId,
+      Buffer.alloc(32, 9),
+    ]);
+    await client.query(`INSERT INTO chat_roster_sync (season_id, people) VALUES ($1, 3)`, [
+      seasonId,
+    ]);
+    await client.query(`INSERT INTO chat_unread (person_id, unread) VALUES ($1, 2)`, [personId]);
+    await client.query(`INSERT INTO chat_reset_request (person_id, requested_by) VALUES ($1, $1)`, [
+      personId,
+    ]);
     // docs/slices/P2-09.md: a testimonial of the season waiting for moderation, and a synced post whose
     // picture is an item of the gallery.
     await client.query(
@@ -458,6 +478,34 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO gallery_item (source, social_post_id, asset_id) VALUES ('instagram', $1, $2)`,
       [must(posted.rows[0]).id, must(pictured.rows[0]).id],
     );
+    // docs/slices/P3-07.md: an open survey asking a published version of the season's survey questions, the
+    // person it was sent to and their sent answers.
+    const asked = await client.query<{ id: string }>(
+      `INSERT INTO form_definition (season_id, kind, version, status, schema, created_by, published_at, published_by)
+       VALUES ($1, 'survey', 1, 'published', '{"questions":[]}', $2, now(), $2) RETURNING id`,
+      [seasonId, personId],
+    );
+    const surveyed = await client.query<{ id: string }>(
+      `INSERT INTO survey (season_id, title, state, form_definition_id, closes_on, opened_at)
+       VALUES ($1, '{"en":"Example survey"}', 'open', $2, '2027-08-20', now()) RETURNING id`,
+      [seasonId, must(asked.rows[0]).id],
+    );
+    const assigned = await client.query<{ id: string }>(
+      `INSERT INTO survey_assignment (survey_id, season_id, person_id) VALUES ($1, $2, $3) RETURNING id`,
+      [must(surveyed.rows[0]).id, seasonId, personId],
+    );
+    await client.query(
+      `INSERT INTO survey_response (survey_id, season_id, assignment_id, person_id, form_definition_id, state,
+                                    sent_at)
+       VALUES ($1, $2, $3, $4, $5, 'sent', now())`,
+      [
+        must(surveyed.rows[0]).id,
+        seasonId,
+        must(assigned.rows[0]).id,
+        personId,
+        must(asked.rows[0]).id,
+      ],
+    );
     // docs/slices/P2-11.md: the digest of one season switched off.
     await client.query(
       `INSERT INTO notification_season_pref (person_id, season_id, enabled) VALUES ($1, $2, false)`,
@@ -473,6 +521,51 @@ async function seed(url: string): Promise<void> {
     await client.query(
       `INSERT INTO contribution (application_id, season_id, set_by) VALUES ($1, $2, $3)`,
       [applicationId, seasonId, personId],
+    );
+    // docs/slices/P3-01.md: a hidden category, the season's budget, a line and the team's allocation; cash a
+    // second person handed to the leader; an expense of the team with its revision and its submission.
+    const teamId = must(placed.rows[0]).id;
+    const food = 'ca7e0000-0000-4000-8000-000000000001';
+    await client.query(
+      `INSERT INTO expense_category_hidden (season_id, category_id)
+       VALUES ($1, 'ca7e0000-0000-4000-8000-000000000008')`,
+      [seasonId],
+    );
+    await client.query(
+      `INSERT INTO budget (season_id, total_minor, set_by) VALUES ($1, 100000, $2)`,
+      [seasonId, personId],
+    );
+    await client.query(
+      `INSERT INTO budget_line (season_id, category_id, amount_minor, set_by) VALUES ($1, $2, 50000, $3)`,
+      [seasonId, food, personId],
+    );
+    await client.query(
+      `INSERT INTO allocation (season_id, team_id, amount_minor, currency, set_by)
+       VALUES ($1, $2, 60000, 'USD', $3)`,
+      [seasonId, teamId, personId],
+    );
+    const hander = await client.query<{ id: string }>(
+      `INSERT INTO person (given_name, family_name, source) VALUES ('Bea', 'Seed', 'staff') RETURNING id`,
+    );
+    await client.query(
+      `INSERT INTO cash_advance (season_id, team_id, leader_id, amount_minor, currency, handed_on, handed_by)
+       VALUES ($1, $2, $3, 5000, 'MDL', '2026-12-01', $4)`,
+      [seasonId, teamId, personId, must(hander.rows[0]).id],
+    );
+    const spentRow = await client.query<{ id: string }>(
+      `INSERT INTO expense (season_id, team_id, author_id) VALUES ($1, $2, $3) RETURNING id`,
+      [seasonId, teamId, personId],
+    );
+    const expenseId = must(spentRow.rows[0]).id;
+    await client.query(
+      `INSERT INTO expense_revision (expense_id, number, amount_minor, currency, spent_on, category_id, document,
+                                     paid_from, written_by)
+       VALUES ($1, 1, 1500, 'MDL', '2026-12-01', $2, 'fiscal_receipt', 'advance', $3)`,
+      [expenseId, food, personId],
+    );
+    await client.query(
+      `INSERT INTO expense_event (expense_id, kind, person_id) VALUES ($1, 'submitted', $2)`,
+      [expenseId, personId],
     );
     // docs/slices/P2-05.md: a song with a text, in the season's set list.
     const sung = await client.query<{ id: string }>(

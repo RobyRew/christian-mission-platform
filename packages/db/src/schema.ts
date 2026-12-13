@@ -587,6 +587,20 @@ export const seasonClone = pgTable('season_clone', {
 });
 
 /**
+ * A season's private thank-you to the people who took part (docs/slices/P4-01.md): read by them once the
+ * season is in thanks or archived, written by staff who manage the season.
+ */
+export const seasonThanks = pgTable('season_thanks', {
+  seasonId: uuid('season_id')
+    .primaryKey()
+    .references(() => season.id),
+  title: jsonb('title').$type<Record<string, string>>().notNull(),
+  body: jsonb('body').$type<Record<string, string>>().notNull(),
+  version: integer('version').notNull().default(1),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/**
  * A public resource (docs/slices/P1-08.md): a lesson, a song, a planning document or a game, published only
  * while it is visible.
  */
@@ -1318,6 +1332,59 @@ export const mailUnsubscribe = pgTable('mail_unsubscribe', {
   usedAt: instant('used_at'),
 });
 
+/** A ticket of the chat's sign-in hand-off, as its SHA-256 (docs/slices/P2-14.md). */
+export const chatTicket = pgTable('chat_ticket', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id, { onDelete: 'cascade' }),
+  digest: bytes('digest').notNull().unique(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  expiresAt: instant('expires_at').notNull(),
+  usedAt: instant('used_at'),
+});
+
+/** A season's roster as last sent to the chat service, and its counts (docs/slices/P2-14.md). */
+export const chatRosterSync = pgTable('chat_roster_sync', {
+  seasonId: uuid('season_id')
+    .primaryKey()
+    .references(() => season.id, { onDelete: 'cascade' }),
+  digest: text('digest'),
+  people: integer('people').notNull().default(0),
+  conversations: integer('conversations').notNull().default(0),
+  closed: integer('closed').notNull().default(0),
+  gated: integer('gated').notNull().default(0),
+  supervised: integer('supervised').notNull().default(0),
+  triedAt: instant('tried_at').notNull().defaultNow(),
+  sentAt: instant('sent_at'),
+  failure: text('failure'),
+});
+
+/** A person's unread total in the chat, as the service returns it; a row only above 0. */
+export const chatUnread = pgTable('chat_unread', {
+  personId: uuid('person_id')
+    .primaryKey()
+    .references(() => person.id, { onDelete: 'cascade' }),
+  unread: integer('unread').notNull(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** A request to reset a person's chat access, and what the service answered (CHT-12). */
+export const chatResetRequest = pgTable('chat_reset_request', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  requestedBy: uuid('requested_by')
+    .notNull()
+    .references(() => person.id),
+  requestedAt: instant('requested_at').notNull().defaultNow(),
+  sentAt: instant('sent_at'),
+  effectiveAt: instant('effective_at'),
+  failure: text('failure'),
+  tries: smallint('tries').notNull().default(0),
+});
+
 /** A known church (docs/slices/P2-01.md, APL-22); `folded` is written by the database. */
 export const church = pgTable('church', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -1563,6 +1630,237 @@ export const galleryItem = pgTable('gallery_item', {
   updatedAt: instant('updated_at').notNull().defaultNow(),
 });
 
+/** A survey of a season (docs/slices/P3-07.md, SUR-01, SUR-02): its words, audience and the version it asks. */
+export const survey = pgTable('survey', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  title: jsonb('title').$type<Record<string, string>>().notNull(),
+  intro: jsonb('intro').$type<Record<string, string>>().notNull().default({}),
+  audience: jsonb('audience').$type<Record<string, string[]>>().notNull().default({}),
+  dailyNotes: boolean('daily_notes').notNull().default(false),
+  closesOn: date('closes_on'),
+  state: text('state').notNull().default('draft'),
+  formDefinitionId: uuid('form_definition_id').references(() => formDefinition.id),
+  openedAt: instant('opened_at'),
+  openedBy: uuid('opened_by').references(() => person.id),
+  closedAt: instant('closed_at'),
+  remindedAt: instant('reminded_at'),
+  reminders: smallint('reminders').notNull().default(0),
+  createdBy: uuid('created_by').references(() => person.id),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** Someone a survey was sent to when it opened, with their team then (docs/slices/P3-07.md). */
+export const surveyAssignment = pgTable('survey_assignment', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  surveyId: uuid('survey_id').notNull(),
+  seasonId: uuid('season_id').notNull(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  teamId: uuid('team_id').references(() => team.id, { onDelete: 'set null' }),
+  invitedAt: instant('invited_at'),
+  remindedAt: instant('reminded_at'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** A person's named answers to a survey and their notes per mission day (docs/slices/P3-07.md, SUR-01). */
+export const surveyResponse = pgTable('survey_response', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  surveyId: uuid('survey_id').notNull(),
+  seasonId: uuid('season_id').notNull(),
+  assignmentId: uuid('assignment_id').notNull().unique(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  formDefinitionId: uuid('form_definition_id')
+    .notNull()
+    .references(() => formDefinition.id),
+  answers: jsonb('answers').$type<Record<string, unknown>>().notNull().default({}),
+  days: jsonb('days').$type<Record<string, string>>().notNull().default({}),
+  state: text('state').notNull().default('draft'),
+  sentAt: instant('sent_at'),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/**
+ * The organisation's expense categories (docs/slices/P3-01.md, FIN-04): the ten built-in ones carry a key;
+ * a name per language, English always.
+ */
+export const expenseCategory = pgTable('expense_category', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  key: text('key').unique(),
+  name: jsonb('name').$type<Record<string, string>>().notNull(),
+  position: integer('position').notNull().default(100),
+  archived: boolean('archived').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** A category a season hides (docs/slices/P3-01.md, FIN-04). */
+export const expenseCategoryHidden = pgTable(
+  'expense_category_hidden',
+  {
+    seasonId: uuid('season_id')
+      .notNull()
+      .references(() => season.id),
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => expenseCategory.id),
+    createdAt: instant('created_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.seasonId, table.categoryId] })],
+);
+
+/** A season's budget in its base currency (docs/slices/P3-01.md, FIN-01); who set it is the database's. */
+export const budget = pgTable('budget', {
+  seasonId: uuid('season_id')
+    .primaryKey()
+    .references(() => season.id),
+  currency: text('currency').notNull().default('USD'),
+  totalMinor: bigint('total_minor', { mode: 'number' }).notNull(),
+  note: text('note'),
+  reason: text('reason'),
+  setBy: uuid('set_by')
+    .notNull()
+    .references(() => person.id),
+  setAt: instant('set_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** A line of a budget for one category, in the budget's currency (docs/slices/P3-01.md, FIN-01). */
+export const budgetLine = pgTable(
+  'budget_line',
+  {
+    seasonId: uuid('season_id')
+      .notNull()
+      .references(() => budget.seasonId),
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => expenseCategory.id),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    setBy: uuid('set_by')
+      .notNull()
+      .references(() => person.id),
+    setAt: instant('set_at').notNull().defaultNow(),
+    version: integer('version').notNull().default(1),
+    createdAt: instant('created_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.seasonId, table.categoryId] })],
+);
+
+/** A part of a budget for a team, or for the season's pot without one (docs/slices/P3-01.md, FIN-02). */
+export const allocation = pgTable('allocation', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => budget.seasonId),
+  teamId: uuid('team_id'),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  note: text('note'),
+  reason: text('reason'),
+  setBy: uuid('set_by')
+    .notNull()
+    .references(() => person.id),
+  setAt: instant('set_at').notNull().defaultNow(),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** Cash handed to a team's leader (docs/slices/P3-01.md, FIN-03); the leader confirms it. */
+export const cashAdvance = pgTable('cash_advance', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  teamId: uuid('team_id').notNull(),
+  leaderId: uuid('leader_id')
+    .notNull()
+    .references(() => person.id),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  handedOn: date('handed_on').notNull(),
+  note: text('note'),
+  handedBy: uuid('handed_by')
+    .notNull()
+    .references(() => person.id),
+  recordedAt: instant('recorded_at').notNull().defaultNow(),
+  confirmedAt: instant('confirmed_at'),
+  voidedAt: instant('voided_at'),
+  voidedBy: uuid('voided_by').references(() => person.id),
+  version: integer('version').notNull().default(1),
+});
+
+/**
+ * An expense of a team or of the season's pot (docs/slices/P3-01.md, FIN-05, FIN-09): its values are its
+ * revisions, its state follows its events.
+ */
+export const expense = pgTable('expense', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  teamId: uuid('team_id'),
+  authorId: uuid('author_id')
+    .notNull()
+    .references(() => person.id),
+  state: text('state').notNull().default('draft'),
+  corrects: uuid('corrects').references((): AnyPgColumn => expense.id),
+  enteredByTreasurer: boolean('entered_by_treasurer').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** One revision of an expense's values, kept as written (docs/slices/P3-01.md, FIN-10). */
+export const expenseRevision = pgTable(
+  'expense_revision',
+  {
+    expenseId: uuid('expense_id')
+      .notNull()
+      .references(() => expense.id),
+    number: integer('number').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    spentOn: date('spent_on').notNull(),
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => expenseCategory.id),
+    merchant: text('merchant'),
+    document: text('document').notNull(),
+    paidFrom: text('paid_from').notNull(),
+    note: text('note'),
+    writtenBy: uuid('written_by')
+      .notNull()
+      .references(() => person.id),
+    writtenAt: instant('written_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.expenseId, table.number] })],
+);
+
+/** A move of an expense's state, kept as written (docs/slices/P3-01.md, FIN-09). */
+export const expenseEvent = pgTable('expense_event', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  expenseId: uuid('expense_id')
+    .notNull()
+    .references(() => expense.id),
+  kind: text('kind').notNull(),
+  note: text('note'),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  at: instant('at').notNull().defaultNow(),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -1600,6 +1898,7 @@ export const TABLES = {
   season_region_contact: seasonRegionContact,
   season_state_text: seasonStateText,
   season_clone: seasonClone,
+  season_thanks: seasonThanks,
   resource,
   resource_season: resourceSeason,
   resource_item: resourceItem,
@@ -1644,6 +1943,10 @@ export const TABLES = {
   campaign_recipient: campaignRecipient,
   announcement,
   mail_unsubscribe: mailUnsubscribe,
+  chat_ticket: chatTicket,
+  chat_roster_sync: chatRosterSync,
+  chat_unread: chatUnread,
+  chat_reset_request: chatResetRequest,
   data_request: dataRequest,
   event,
   calendar_feed_token: calendarFeedToken,
@@ -1654,7 +1957,20 @@ export const TABLES = {
   rules_ack: rulesAck,
   travel_details: travelDetails,
   contribution,
+  // docs/slices/P3-01.md: categories, budgets, allocations, advances and expenses.
+  expense_category: expenseCategory,
+  expense_category_hidden: expenseCategoryHidden,
+  budget,
+  budget_line: budgetLine,
+  allocation,
+  cash_advance: cashAdvance,
+  expense,
+  expense_revision: expenseRevision,
+  expense_event: expenseEvent,
   testimonial,
+  survey,
+  survey_assignment: surveyAssignment,
+  survey_response: surveyResponse,
   social_post: socialPost,
   gallery_item: galleryItem,
 } as const;

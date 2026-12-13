@@ -1,0 +1,90 @@
+---
+/**
+ * The questions of a survey (docs/slices/P3-07.md; SUR-01), behind `surveys.manage` held anywhere: the survey
+ * questions of the survey's season, a `form_definition` of the kind `survey`, edited with the builder of
+ * docs/slices/P1-11.md as the season's application questions are (components/form-builder/request.ts and
+ * QuestionsScreen.astro). The season is read through the survey's row in each transaction, so a survey the
+ * reader does not reach is 404. Every survey of the season opened later asks the version published last
+ * (choice 1); the versions are listed without pages of their own (choice 11). No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { getSurvey, type Survey } from '@platform/season/surveys/surveys';
+
+import QuestionsScreen from '../../../../components/form-builder/QuestionsScreen.astro';
+import { questionsRequest } from '../../../../components/form-builder/request.ts';
+import Action from '../../../../components/panel/Action.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import { textIn } from '../../../../components/staff/words.ts';
+import { SURVEYS_PATH, surveyQuestionsPath } from '../../../../components/surveys/paths.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { staffRequest } from '../../../../staff.ts';
+import '../../../../components/staff/editor.css';
+import '../../../../components/form-builder/builder.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['survey'] ?? '') ?? '';
+
+let survey: Survey | null = null;
+const { refusal, posted, confirm, page, seeOther, status } = await questionsRequest({
+  request: Astro.request,
+  url: Astro.url,
+  pool: Astro.locals.services().pool,
+  actor,
+  permission: 'surveys.manage',
+  kind: 'survey',
+  base: surveyQuestionsPath(id),
+  where: { requestId: Astro.locals.requestId, page: 'survey.questions' },
+  season: async (client) => {
+    survey = await getSurvey(client, id);
+    return survey?.season ?? null;
+  },
+});
+if (seeOther !== undefined) Astro.locals.seeOther = seeOther;
+if (status !== undefined) Astro.response.status = status;
+
+const found = survey as Survey | null;
+const name = found === null ? undefined : textIn(found.title, locale);
+const title =
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : name === undefined
+      ? t('survey.page.missing')
+      : t('survey.questions.page', { name });
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={title}
+    locale={locale}
+    names={name === undefined ? {} : { '/admin/surveys/[survey]': name }}
+  >
+    {refusal?.kind === 'failed' ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : page === null || found === null ? (
+      <Empty title={title} icon="poll">
+        <Action href={withQuery(SURVEYS_PATH, Astro.url)}>{t('survey.list.title')}</Action>
+      </Empty>
+    ) : (
+      <>
+        <Notice tone="info">
+          <p>{t('survey.questions.shared', { season: textIn(page.season.name, locale) })}</p>
+        </Notice>
+        <QuestionsScreen
+          page={page}
+          refusal={refusal}
+          posted={posted}
+          confirm={confirm}
+          base={surveyQuestionsPath(found.id)}
+          links={false}
+          kind="survey"
+          locale={locale}
+          url={Astro.url}
+        />
+      </>
+    )}
+  </Panel>
+)}

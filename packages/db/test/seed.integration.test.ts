@@ -17,9 +17,13 @@ import {
   type SeedData,
 } from '../src/seed/data.ts';
 import { environmentOf, seed, SeedError } from '../src/seed/seed.ts';
+import { NO_ALUMNI, SEED_ALUMNI } from '../src/seed/alumni.ts';
+import { NO_SURVEYS } from '../src/seed/surveys.ts';
+import { NO_FINANCE } from '../src/seed/finance.ts';
 import { NO_CAMPAIGNS } from '../src/seed/campaigns.ts';
 import { NO_DELEGATIONS, SEED_DELEGATIONS } from '../src/seed/delegations.ts';
 import { NO_NOTIFICATIONS } from '../src/seed/notifications.ts';
+import { NO_CHAT } from '../src/seed/chat.ts';
 import { NO_REPORTS } from '../src/seed/reports.ts';
 import { NO_SCHEDULE, SEED_SCHEDULE } from '../src/seed/schedule.ts';
 import { NO_TASKS } from '../src/seed/tasks.ts';
@@ -39,8 +43,8 @@ const COUNTS = {
   season: 2,
   // The four of A-09, the automatic Applicant role of the seven applicants and the Missionary role of the
   // accepted one; the Applicant and Missionary roles of P2-03's twelve and the three roles of its teams.
-  // docs/slices/P2-11.md: and the delegation of Sam to Dan.
-  role_assignment: 40,
+  // docs/slices/P2-11.md: and the delegation of Sam to Dan; docs/slices/P4-01.md: and Nadia's Alumni role.
+  role_assignment: 41,
   page: 8,
   // docs/slices/P2-10.md: the eight published revisions and the scheduled draft of the mission page.
   page_revision: 9,
@@ -65,7 +69,8 @@ const COUNTS = {
   contact_message: 4,
   location_proposal: 1,
   contact_reply: 1,
-  form_definition: 1,
+  // The application's questions, and the two versions of the survey questions of P3-07.
+  form_definition: 3,
   application: 19,
   consent: 4,
   application_event: 21,
@@ -102,6 +107,10 @@ const COUNTS = {
   // docs/slices/P2-12.md: four notifications of Nadia and her push device.
   notification: 4,
   push_subscription: 1,
+  // docs/slices/P2-14.md: the featured season's roster as sent, two unread totals, two reset requests.
+  chat_roster_sync: 1,
+  chat_unread: 2,
+  chat_reset_request: 2,
   // docs/slices/P2-11.md: Mara's choice of one season's digest.
   notification_season_pref: 1,
   // docs/slices/P2-10.md: the schedule of that draft, and the record that the 2027 season is a clone.
@@ -117,6 +126,23 @@ const COUNTS = {
   testimonial: 5,
   // docs/slices/P1-S4.md: Sam's two saved views (one shared) and Ana's shared one.
   saved_view: 3,
+  // docs/slices/P3-01.md: the featured season's hidden category, budget, three lines and four allocations;
+  // three advances; eight expenses with nine revisions and eleven events.
+  expense_category_hidden: 1,
+  budget: 1,
+  budget_line: 3,
+  allocation: 4,
+  cash_advance: 3,
+  expense: 8,
+  expense_revision: 9,
+  expense_event: 11,
+  // docs/slices/P4-01.md: the thank-you of the archived season and the draft of the featured one.
+  season_thanks: 2,
+  // docs/slices/P3-07.md: a closed check-in, the open leader evaluation and a draft; the fourteen people they
+  // were sent to; eight answers to the check-in, Radu's sent evaluation and Nadia's draft.
+  survey: 3,
+  survey_assignment: 14,
+  survey_response: 10,
 };
 const NONE = {
   person: 0,
@@ -170,6 +196,9 @@ const NONE = {
   announcement: 0,
   notification: 0,
   push_subscription: 0,
+  chat_roster_sync: 0,
+  chat_unread: 0,
+  chat_reset_request: 0,
   notification_season_pref: 0,
   page_schedule: 0,
   season_clone: 0,
@@ -179,6 +208,18 @@ const NONE = {
   report_pref: 0,
   testimonial: 0,
   saved_view: 0,
+  expense_category_hidden: 0,
+  budget: 0,
+  budget_line: 0,
+  allocation: 0,
+  cash_advance: 0,
+  expense: 0,
+  expense_revision: 0,
+  expense_event: 0,
+  season_thanks: 0,
+  survey: 0,
+  survey_assignment: 0,
+  survey_response: 0,
 };
 
 async function on<T>(url: string, work: (client: pg.Client) => Promise<T>): Promise<T> {
@@ -259,6 +300,9 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from announcement) as announcement,
               (select count(*) from notification) as notification,
               (select count(*) from push_subscription) as push_subscription,
+              (select count(*) from chat_roster_sync) as chat_roster_sync,
+              (select count(*) from chat_unread) as chat_unread,
+              (select count(*) from chat_reset_request) as chat_reset_request,
               (select count(*) from notification_season_pref) as notification_season_pref,
               (select count(*) from page_schedule) as page_schedule,
               (select count(*) from season_clone) as season_clone,
@@ -267,7 +311,19 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from system_probe) as system_probe,
               (select count(*) from report_pref) as report_pref,
               (select count(*) from testimonial) as testimonial,
-              (select count(*) from saved_view) as saved_view`,
+              (select count(*) from saved_view) as saved_view,
+              (select count(*) from expense_category_hidden) as expense_category_hidden,
+              (select count(*) from budget) as budget,
+              (select count(*) from budget_line) as budget_line,
+              (select count(*) from allocation) as allocation,
+              (select count(*) from cash_advance) as cash_advance,
+              (select count(*) from expense) as expense,
+              (select count(*) from expense_revision) as expense_revision,
+              (select count(*) from expense_event) as expense_event,
+              (select count(*) from season_thanks) as season_thanks,
+              (select count(*) from survey) as survey,
+              (select count(*) from survey_assignment) as survey_assignment,
+              (select count(*) from survey_response) as survey_response`,
     );
     const row = found.rows[0];
     return {
@@ -322,6 +378,9 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       announcement: Number(row?.announcement),
       notification: Number(row?.notification),
       push_subscription: Number(row?.push_subscription),
+      chat_roster_sync: Number(row?.chat_roster_sync),
+      chat_unread: Number(row?.chat_unread),
+      chat_reset_request: Number(row?.chat_reset_request),
       notification_season_pref: Number(row?.notification_season_pref),
       page_schedule: Number(row?.page_schedule),
       season_clone: Number(row?.season_clone),
@@ -331,6 +390,18 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       report_pref: Number(row?.report_pref),
       testimonial: Number(row?.testimonial),
       saved_view: Number(row?.saved_view),
+      expense_category_hidden: Number(row?.expense_category_hidden),
+      budget: Number(row?.budget),
+      budget_line: Number(row?.budget_line),
+      allocation: Number(row?.allocation),
+      cash_advance: Number(row?.cash_advance),
+      expense: Number(row?.expense),
+      expense_revision: Number(row?.expense_revision),
+      expense_event: Number(row?.expense_event),
+      season_thanks: Number(row?.season_thanks),
+      survey: Number(row?.survey),
+      survey_assignment: Number(row?.survey_assignment),
+      survey_response: Number(row?.survey_response),
     };
   });
 }
@@ -431,6 +502,9 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'announcement',
       'notification',
       'push_subscription',
+      'chat_roster_sync',
+      'chat_unread',
+      'chat_reset_request',
       'notification_season_pref',
       'page_schedule',
       'season_clone',
@@ -440,6 +514,18 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'report_pref',
       'testimonial',
       'saved_view',
+      'expense_category_hidden',
+      'budget',
+      'budget_line',
+      'allocation',
+      'cash_advance',
+      'expense',
+      'expense_revision',
+      'expense_event',
+      'season_thanks',
+      'survey',
+      'survey_assignment',
+      'survey_response',
     ]) {
       const found = await client.query<{ row: string }>(
         // In the order of the whole row: the rows of a person have no id of their own.
@@ -488,13 +574,15 @@ const expectedSeasons = [...SEED_SEASONS]
     training_hour: orNull(row.trainingHour),
   }));
 
-// With the delegation of docs/slices/P2-11.md, which has a delegator, a source and an end.
+// With the delegation of docs/slices/P2-11.md, which has a delegator, a source and an end, and the Alumni role
+// of docs/slices/P4-01.md.
 const expectedAssignments = [
   ...SEED_ASSIGNMENTS,
   ...SEED_APPLICANT_ROLES,
   ...SEED_TEAMS.seasonRoles,
   ...SEED_TEAMS.teamRoles,
   ...SEED_DELEGATIONS.assignments,
+  ...SEED_ALUMNI.roles,
 ]
   .sort((a, b) => a.id.localeCompare(b.id))
   .map((row) => ({
@@ -1342,11 +1430,15 @@ describe('a seed that fails', () => {
           travel: NO_TRAVEL,
           campaigns: NO_CAMPAIGNS,
           notifications: NO_NOTIFICATIONS,
+          chat: NO_CHAT,
           delegations: NO_DELEGATIONS,
           schedule: NO_SCHEDULE,
           reports: NO_REPORTS,
           testimonials: [],
           savedViews: [],
+          finance: NO_FINANCE,
+          alumni: NO_ALUMNI,
+          surveys: NO_SURVEYS,
         };
 
         const error = await failureOf(seed({ adminUrl: database.urls.admin, data }));
@@ -1420,11 +1512,15 @@ describe('a seed that fails', () => {
           travel: NO_TRAVEL,
           campaigns: NO_CAMPAIGNS,
           notifications: NO_NOTIFICATIONS,
+          chat: NO_CHAT,
           delegations: NO_DELEGATIONS,
           schedule: NO_SCHEDULE,
           reports: NO_REPORTS,
           testimonials: [],
           savedViews: [],
+          finance: NO_FINANCE,
+          alumni: NO_ALUMNI,
+          surveys: NO_SURVEYS,
         };
 
         const error = await failureOf(seed({ adminUrl: address, data }));
@@ -1568,7 +1664,8 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
           ).rows,
           form: (
             await client.query<{ status: string; questions: number }>(
-              `select status, jsonb_array_length(schema -> 'questions') as questions from form_definition`,
+              `select status, jsonb_array_length(schema -> 'questions') as questions from form_definition
+                where kind = 'application'`,
             )
           ).rows,
         }));

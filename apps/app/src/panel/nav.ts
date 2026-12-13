@@ -19,6 +19,8 @@ export const PANEL_GROUPS = [
   'overview',
   'applications',
   'seasons',
+  // docs/slices/P3-01.md: the money of a season, a group of its own.
+  'money',
   'content',
   'messages',
   'people',
@@ -40,7 +42,8 @@ export const PANEL_TAB_LABELS: Readonly<Record<PanelTab, MessageKey>> = {
 };
 
 /** The sets of sibling pages drawn as tabs under a record's title (decision 6). */
-export type PanelSet = 'season' | 'page' | 'application' | 'campaign' | 'statistics' | 'audit';
+export type PanelSet =
+  'season' | 'page' | 'application' | 'campaign' | 'statistics' | 'audit' | 'survey';
 
 /** One page of the panel in the manifest. */
 export interface PanelPage {
@@ -128,6 +131,49 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     group: 'applications',
     icon: 'tag',
     hint: 'panel.hint.contributions',
+  },
+
+  // Money (docs/slices/P3-01.md): budget against spending, the budget, the advances, the expenses and one
+  // expense, the categories.
+  '/admin/money': {
+    label: 'panel.page.money',
+    parent: '/admin',
+    group: 'money',
+    icon: 'activity',
+    hint: 'panel.hint.money',
+  },
+  '/admin/money/budget': {
+    label: 'panel.page.budget',
+    parent: '/admin/money',
+    group: 'money',
+    icon: 'sliders',
+    hint: 'panel.hint.budget',
+  },
+  '/admin/money/advances': {
+    label: 'panel.page.advances',
+    parent: '/admin/money',
+    group: 'money',
+    icon: 'swap',
+    hint: 'panel.hint.advances',
+  },
+  '/admin/money/expenses': {
+    label: 'panel.page.expenses',
+    parent: '/admin/money',
+    group: 'money',
+    icon: 'list',
+    hint: 'panel.hint.expenses',
+  },
+  '/admin/money/expenses/new': { label: 'panel.page.newExpense', parent: '/admin/money/expenses' },
+  '/admin/money/expenses/[expense]': {
+    label: 'panel.page.expense',
+    parent: '/admin/money/expenses',
+  },
+  '/admin/money/categories': {
+    label: 'panel.page.categories',
+    parent: '/admin/money',
+    group: 'money',
+    icon: 'hash',
+    hint: 'panel.hint.categories',
   },
 
   // Seasons (docs/slices/P1-01.md, P1-11.md, P1-02.md): the seasons, one season and its pages, the regions.
@@ -223,6 +269,12 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
   // docs/slices/P2-06.md: where the people of a season stand with the rules and the checklists, a tab of it.
   '/admin/seasons/[season]/checklists': {
     label: 'checklists.title',
+    parent: '/admin/seasons/[season]',
+    set: 'season',
+  },
+  // docs/slices/P4-01.md: a season's thank-you to its participants and what archiving does, a tab of it.
+  '/admin/seasons/[season]/thanks': {
+    label: 'panel.page.thanks',
     parent: '/admin/seasons/[season]',
     set: 'season',
   },
@@ -367,6 +419,38 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     icon: 'bell',
     hint: 'panel.hint.newsletter',
   },
+  // docs/slices/P3-07.md: the surveys, one survey as a record of four tabs, one respondent's answers.
+  '/admin/surveys': {
+    label: 'panel.page.surveys',
+    parent: '/admin',
+    group: 'messages',
+    icon: 'poll',
+    hint: 'panel.hint.surveys',
+  },
+  '/admin/surveys/[survey]': {
+    label: 'panel.page.survey',
+    parent: '/admin/surveys',
+    set: 'survey',
+  },
+  '/admin/surveys/[survey]/questions': {
+    label: 'panel.page.surveyQuestions',
+    parent: '/admin/surveys/[survey]',
+    set: 'survey',
+  },
+  '/admin/surveys/[survey]/results': {
+    label: 'panel.page.surveyResults',
+    parent: '/admin/surveys/[survey]',
+    set: 'survey',
+  },
+  '/admin/surveys/[survey]/responses': {
+    label: 'panel.page.surveyResponses',
+    parent: '/admin/surveys/[survey]',
+    set: 'survey',
+  },
+  '/admin/surveys/[survey]/responses/[assignment]': {
+    label: 'panel.page.surveyResponse',
+    parent: '/admin/surveys/[survey]/responses',
+  },
 
   // People and access (docs/slices/P1-02.md).
   '/admin/roles': {
@@ -412,6 +496,14 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     hint: 'panel.hint.people',
   },
   '/admin/people/[person]': { label: 'panel.page.person', parent: '/admin/people' },
+  // docs/slices/P2-14.md: the chat's rosters as sent, and the requests to reset a person's chat access.
+  '/admin/chat': {
+    label: 'panel.page.chat',
+    parent: '/admin',
+    group: 'people',
+    icon: 'message',
+    hint: 'panel.hint.chat',
+  },
   '/admin/churches': {
     label: 'panel.page.churches',
     parent: '/admin',
@@ -465,6 +557,7 @@ export const GROUP_LABELS: Readonly<Record<PanelGroup, MessageKey>> = {
   overview: 'panel.group.overview',
   applications: 'panel.group.applications',
   seasons: 'panel.group.seasons',
+  money: 'panel.group.money',
   content: 'panel.group.content',
   messages: 'panel.group.messages',
   people: 'panel.group.people',

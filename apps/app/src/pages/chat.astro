@@ -1,0 +1,64 @@
+---
+/**
+ * `/chat` (docs/slices/P2-14.md; CHT-11, 06 §3.1), behind `chat.use` in any place: the chat service drawn in
+ * a frame, the root of the tab Chat. Each drawing issues a ticket in the person's own context, valid 60
+ * seconds and used once, which the frame's address carries in its fragment; the service exchanges it for a
+ * session of its own origin. A season whose chat waits for the guardian's consent is named above the frame.
+ * Without the chat service's settings the page says the chat is not available yet. A failure is logged by
+ * its name and code and answered 500 with the sentence of a failed read. No script.
+ */
+import { applicantRequest } from '../applicant.ts';
+import { type ChatPage, chatServiceFor, loadChatPage } from '../components/chat/load.ts';
+import '../components/chat/chat.css';
+import Empty from '../components/panel/Empty.astro';
+import Notice from '../components/panel/Notice.astro';
+import { failure } from '../components/staff/refusal.ts';
+import { textIn } from '../components/staff/words.ts';
+import Portal from '../layouts/Portal.astro';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const { actor } = Astro.locals.access;
+if (actor === undefined) throw new Error('The chat was reached without an actor');
+
+let page: ChatPage | undefined;
+try {
+  page = await loadChatPage(
+    Astro.locals.services().pool,
+    person,
+    chatServiceFor(Astro.locals.settings.chatOrigin),
+    locale,
+  );
+} catch (error) {
+  failure(error, 'chat page failed', { requestId: Astro.locals.requestId, page: 'chat' });
+  Astro.response.status = 500;
+}
+---
+
+<Portal title={t('chat.portal.title')} locale={locale} actor={actor}>
+  {page === undefined && <Empty title={t('error.server.text')} icon="alert" />}
+  {(page?.kind === 'off' || page?.kind === 'nobody') && (
+    <Empty title={t('chat.off.title')} text={t('chat.off.text')} icon="message" />
+  )}
+  {page?.kind === 'frame' && (
+    <>
+      {page.gates.length > 0 && (
+        <div class="ch-gates">
+          <Notice tone="info">
+            {page.gates.map((gate) => (
+              <p>{t('chat.gate.guardian', { season: textIn(gate.name, locale) })}</p>
+            ))}
+          </Notice>
+        </div>
+      )}
+      <iframe
+        class="ch-frame"
+        src={page.src}
+        title={t('chat.frame.title')}
+        referrerpolicy="no-referrer"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
+      />
+    </>
+  )}
+</Portal>

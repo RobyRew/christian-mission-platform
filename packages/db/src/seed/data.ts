@@ -58,16 +58,20 @@ import {
   type SeedRulesAck,
 } from './checklists.ts';
 import { SEED_CAMPAIGN_ROWS, type SeedCampaigns } from './campaigns.ts';
+import { SEED_ALUMNI, type SeedAlumni } from './alumni.ts';
 import { SEED_TESTIMONIALS, type SeedTestimonial } from './showcase.ts';
 import { SEED_REPORT_ROWS, type SeedReports } from './reports.ts';
 import { SEED_SAVED_VIEWS, type SeedSavedView } from './views.ts';
 import { SEED_DELEGATIONS, type SeedDelegations } from './delegations.ts';
 import { SEED_NOTIFICATIONS, type SeedNotifications } from './notifications.ts';
+import { SEED_CHAT, type SeedChat } from './chat.ts';
 import { SEED_SCHEDULE, type SeedSchedule } from './schedule.ts';
 import { SEED_EVENTS, type SeedEvent } from './events.ts';
 import { SEED_TASKS, type SeedTasks } from './tasks.ts';
 import { SEED_TEAMS, type SeedTeams } from './teams.ts';
 import { SEED_TRAVEL, type SeedTravel } from './travel.ts';
+import { SEED_FINANCE, type SeedFinance } from './finance.ts';
+import { SEED_SURVEYS, type SeedSurveys } from './surveys.ts';
 
 export { SEED_PAGES, type SeedPage, type SeedPageRevision };
 
@@ -168,6 +172,11 @@ export interface SeedData {
   /** Testimonials of each state (docs/slices/P2-09.md; ./showcase.ts), written after the people they name. */
   testimonials: readonly SeedTestimonial[];
   /**
+   * The money of the featured season: its budget, lines, allocations, advances and expenses
+   * (docs/slices/P3-01.md; ./finance.ts), written after the teams, their members and the people they name.
+   */
+  finance: SeedFinance;
+  /**
    * The figures of the statistics and the system panels and three choices of the report emails
    * (docs/slices/P2-13.md; ./reports.ts), written after the people they name.
    */
@@ -177,6 +186,11 @@ export interface SeedData {
    * announcements and the teams they name.
    */
   notifications: SeedNotifications;
+  /**
+   * The chat's roster as sent, two unread totals and two reset requests (docs/slices/P2-14.md; ./chat.ts),
+   * written after the seasons and the people they name.
+   */
+  chat: SeedChat;
   /**
    * A delegation and the choice of one season's digest (docs/slices/P2-11.md; ./delegations.ts), written
    * after the assignment it comes from and the people and seasons it names.
@@ -192,6 +206,16 @@ export interface SeedData {
    * people who own them.
    */
   savedViews: readonly SeedSavedView[];
+  /**
+   * The surveys of the featured season, the people they were sent to and their answers
+   * (docs/slices/P3-07.md; ./surveys.ts), written after the teams with the two versions of questions they ask.
+   */
+  surveys: SeedSurveys;
+  /**
+   * The thank-you of two seasons and an Alumni role of the archived one (docs/slices/P4-01.md; ./alumni.ts),
+   * written after the seasons and the people they name.
+   */
+  alumni: SeedAlumni;
 }
 
 const ANA = '5eed0001-0000-4000-8000-000000000001';
@@ -1519,9 +1543,13 @@ export const SEED_DATA: SeedData = {
   tasks: SEED_TASKS,
   campaigns: SEED_CAMPAIGN_ROWS,
   testimonials: SEED_TESTIMONIALS,
+  finance: SEED_FINANCE,
+  alumni: SEED_ALUMNI,
   reports: SEED_REPORT_ROWS,
   notifications: SEED_NOTIFICATIONS,
+  chat: SEED_CHAT,
   delegations: SEED_DELEGATIONS,
   schedule: SEED_SCHEDULE,
   savedViews: SEED_SAVED_VIEWS,
+  surveys: SEED_SURVEYS,
 };

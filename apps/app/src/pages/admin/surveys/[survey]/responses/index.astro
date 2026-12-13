@@ -1,0 +1,104 @@
+---
+/**
+ * The people a survey was sent to (docs/slices/P3-07.md; SUR-03), behind `surveys.manage` held anywhere; a
+ * survey the database does not give is 404: each with their team, whether they were told and reminded, and
+ * where their answers stand, a sent one leading to its answers. Recorded as a read (choice 9). No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { textIn } from '@platform/forms/definition';
+
+import Action from '../../../../../components/panel/Action.astro';
+import Badge from '../../../../../components/panel/Badge.astro';
+import Cell from '../../../../../components/panel/Cell.astro';
+import Empty from '../../../../../components/panel/Empty.astro';
+import Row from '../../../../../components/panel/Row.astro';
+import Table from '../../../../../components/panel/Table.astro';
+import { withQuery } from '../../../../../components/staff/paths.ts';
+import { utcText } from '../../../../../components/staff/words.ts';
+import { loadRespondents, type RespondentsPage } from '../../../../../components/surveys/load.ts';
+import { responsePath, SURVEYS_PATH } from '../../../../../components/surveys/paths.ts';
+import { isMissing, type Refusal, refusalOf } from '../../../../../components/surveys/refusal.ts';
+import { respondentText, respondentTone } from '../../../../../components/surveys/words.ts';
+import Panel from '../../../../../layouts/Panel.astro';
+import { staffRequest } from '../../../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['survey'] ?? '') ?? '';
+const where = { requestId: Astro.locals.requestId, page: 'survey.responses' };
+
+let page: RespondentsPage | undefined;
+let refusal: Refusal | undefined;
+let missing = false;
+try {
+  page = await loadRespondents(Astro.locals.services().pool, actor, id);
+} catch (error) {
+  const read = refusalOf(error, where);
+  if (isMissing(read)) missing = true;
+  else refusal = read;
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const name = page === undefined ? undefined : textIn(page.survey.title, locale);
+const title = name ?? (missing ? t('survey.page.missing') : t('error.server.title'));
+---
+
+<Panel
+  title={title}
+  locale={locale}
+  documentTitle={name === undefined ? undefined : t('survey.responses.document', { name })}
+  names={name === undefined ? {} : { '/admin/surveys/[survey]': name }}
+>
+  {missing ? (
+    <Empty title={t('survey.page.missing')} icon="poll">
+      <Action href={withQuery(SURVEYS_PATH, Astro.url)}>{t('survey.list.title')}</Action>
+    </Empty>
+  ) : page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : page.respondents.length === 0 ? (
+    <Empty
+      title={t('survey.responses.empty')}
+      text={t('survey.results.notSentText')}
+      icon="users"
+    />
+  ) : (
+    <Table
+      caption={t('survey.responses.title')}
+      captionHidden
+      columns={[
+        { label: t('survey.responses.person') },
+        { label: t('survey.results.team') },
+        { label: t('survey.list.state') },
+        { label: t('survey.responses.told') },
+      ]}
+    >
+      {page.respondents.map((each) => (
+        <Row>
+          <Cell label={t('survey.responses.person')} head id={`respondent-${each.assignment}`}>
+            {each.state === 'sent' ? (
+              <a href={withQuery(responsePath(page.survey.id, each.assignment), Astro.url)}>
+                {`${each.givenName} ${each.familyName}`}
+              </a>
+            ) : (
+              `${each.givenName} ${each.familyName}`
+            )}
+          </Cell>
+          <Cell label={t('survey.results.team')}>{each.teamName ?? t('survey.page.noTeam')}</Cell>
+          <Cell label={t('survey.list.state')}>
+            <Badge tone={respondentTone(each.state)}>{respondentText(t, each.state)}</Badge>
+            {each.sentAt !== null && <span> {utcText(locale, each.sentAt)}</span>}
+          </Cell>
+          <Cell label={t('survey.responses.told')}>
+            {each.invitedAt === null
+              ? t('survey.page.noAddress')
+              : each.remindedAt === null
+                ? t('survey.responses.invited', { time: utcText(locale, each.invitedAt) })
+                : t('survey.responses.reminded', { time: utcText(locale, each.remindedAt) })}
+          </Cell>
+        </Row>
+      ))}
+    </Table>
+  )}
+</Panel>

@@ -378,6 +378,22 @@ export const TASK_DUE_JOB: JobKind<Record<string, never>> = defineJob<Record<str
   transaction: 'job',
 });
 
+/**
+ * The provisioning of the chat service (docs/slices/P2-14.md): each run sends the rosters that changed and
+ * the reset requests, and fetches the unread totals; the network is asked between two transactions of its
+ * own, and the next slot of its schedule is its retry.
+ */
+export const CHAT_PROVISIONING_JOB: JobKind<Record<string, never>> = defineJob<
+  Record<string, never>
+>({
+  kind: 'chat-provisioning',
+  runsAs: 'chat-service',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 120,
+  transaction: 'own',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
 export const JOB_KINDS: readonly JobKind<unknown>[] = [
   MEDIA_PROCESSING_JOB,
@@ -393,6 +409,7 @@ export const JOB_KINDS: readonly JobKind<unknown>[] = [
   HEALTH_REPORT_JOB,
   STATISTICS_REPORT_JOB,
   NEWSLETTER_CONFIRM_JOB,
+  CHAT_PROVISIONING_JOB,
 ];
 
 // --- queueing -----------------------------------------------------------------------------------------

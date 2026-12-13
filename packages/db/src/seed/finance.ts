@@ -1,0 +1,388 @@
+/**
+ * The invented money of the featured season (docs/slices/P3-01.md), so that every money screen shows
+ * something: a budget of 12,000 USD with three lines, allocations to the three teams and the season's pot,
+ * one category the season hides, three advances (Radu's confirmed, Nadia's waiting for her, one voided), and
+ * eight expenses in every state: Nadia's team's accepted, submitted, queried (no document), draft and a
+ * correcting entry of the accepted one; Radu's team's accepted and rejected; one of the pot that Sam entered.
+ * Ana, a System Admin, reviewed them; Sam, the season's Coordinator, set the budget and handed the cash.
+ *
+ * The ids of the season, the teams, the people and the ten categories are the ones data.ts, teams.ts and
+ * 0048_finance.sql give them; this module repeats them as text so that it imports nothing of either. The rows
+ * carry fixed moments of November and December 2026: a history has an order. Every place is invented.
+ */
+import type {
+  allocation,
+  budget,
+  budgetLine,
+  cashAdvance,
+  expense,
+  expenseCategoryHidden,
+  expenseEvent,
+  expenseRevision,
+} from '../schema.ts';
+
+export type SeedBudget = typeof budget.$inferInsert;
+export type SeedBudgetLine = typeof budgetLine.$inferInsert;
+export type SeedAllocation = typeof allocation.$inferInsert & { id: string };
+export type SeedCategoryHidden = typeof expenseCategoryHidden.$inferInsert;
+export type SeedAdvance = typeof cashAdvance.$inferInsert & { id: string };
+export type SeedExpense = typeof expense.$inferInsert & { id: string };
+export type SeedExpenseRevision = typeof expenseRevision.$inferInsert;
+export type SeedExpenseEvent = typeof expenseEvent.$inferInsert & { id: string };
+
+/** What the money of the seed adds, in the order `seed.ts` writes it. */
+export interface SeedFinance {
+  hidden: readonly SeedCategoryHidden[];
+  budgets: readonly SeedBudget[];
+  lines: readonly SeedBudgetLine[];
+  allocations: readonly SeedAllocation[];
+  advances: readonly SeedAdvance[];
+  /** Originals before the entries that correct them. */
+  expenses: readonly SeedExpense[];
+  /** Each expense's revisions in their order, an original's before its correcting entry's. */
+  revisions: readonly SeedExpenseRevision[];
+  events: readonly SeedExpenseEvent[];
+}
+
+const SUMMER_CAMPS = '5eed0002-0000-4000-8000-000000000001';
+const ANA = '5eed0001-0000-4000-8000-000000000001';
+const SAM = '5eed0001-0000-4000-8000-000000000004';
+/** Nadia leads the first team, Radu the second (teams.ts). */
+const NADIA = '5eed0203-0001-4000-8000-000000000001';
+const RADU = '5eed0203-0001-4000-8000-000000000006';
+const TEAM_NORTH = '5eed0203-0021-4000-8000-000000000001';
+const TEAM_RIVERSIDE = '5eed0203-0021-4000-8000-000000000002';
+const TEAM_HILL = '5eed0203-0021-4000-8000-000000000003';
+
+/** The built-in categories of 0048_finance.sql, by their key. */
+function category(number: number): string {
+  return `ca7e0000-0000-4000-8000-${String(number).padStart(12, '0')}`;
+}
+const FOOD = category(1);
+const TRANSPORT = category(2);
+const ACCOMMODATION = category(3);
+const MATERIALS = category(4);
+const PRINTING = category(6);
+const HEALTH = category(8);
+const COMMUNICATIONS = category(9);
+const OTHER = category(10);
+
+/** An id of this module: `5eed0301` (the slice), the kind of row, and its number. */
+function id(kind: string, number: number): string {
+  return `5eed0301-${kind}-4000-8000-${String(number).padStart(12, '0')}`;
+}
+
+const SET_AT = new Date('2026-11-20T09:00:00.000Z');
+const HANDED_AT = new Date('2026-11-28T16:00:00.000Z');
+
+export const SEED_CATEGORIES_HIDDEN: readonly SeedCategoryHidden[] = [
+  { seasonId: SUMMER_CAMPS, categoryId: HEALTH, createdAt: SET_AT },
+];
+
+export const SEED_BUDGETS: readonly SeedBudget[] = [
+  {
+    seasonId: SUMMER_CAMPS,
+    currency: 'USD',
+    totalMinor: 1_200_000,
+    note: 'Agreed at the planning meeting of November.',
+    setBy: SAM,
+    setAt: SET_AT,
+    createdAt: SET_AT,
+  },
+];
+
+function line(categoryId: string, amountMinor: number): SeedBudgetLine {
+  return {
+    seasonId: SUMMER_CAMPS,
+    categoryId,
+    amountMinor,
+    setBy: SAM,
+    setAt: SET_AT,
+    createdAt: SET_AT,
+  };
+}
+
+export const SEED_BUDGET_LINES: readonly SeedBudgetLine[] = [
+  line(FOOD, 400_000),
+  line(TRANSPORT, 250_000),
+  line(MATERIALS, 150_000),
+];
+
+function allocated(
+  number: number,
+  teamId: string | null,
+  amountMinor: number,
+  note?: string,
+): SeedAllocation {
+  return {
+    id: id('0001', number),
+    seasonId: SUMMER_CAMPS,
+    teamId,
+    amountMinor,
+    currency: 'USD',
+    ...(note === undefined ? {} : { note }),
+    setBy: SAM,
+    setAt: SET_AT,
+    createdAt: SET_AT,
+  };
+}
+
+export const SEED_ALLOCATIONS: readonly SeedAllocation[] = [
+  allocated(1, TEAM_NORTH, 350_000, 'The largest group of children.'),
+  allocated(2, TEAM_RIVERSIDE, 300_000),
+  allocated(3, TEAM_HILL, 250_000),
+  allocated(4, null, 200_000, 'Shared transport and the closing day.'),
+];
+
+export const SEED_ADVANCES: readonly SeedAdvance[] = [
+  {
+    id: id('0002', 1),
+    seasonId: SUMMER_CAMPS,
+    teamId: TEAM_RIVERSIDE,
+    leaderId: RADU,
+    amountMinor: 500_000,
+    currency: 'MDL',
+    handedOn: '2026-11-28',
+    handedBy: SAM,
+    recordedAt: HANDED_AT,
+    confirmedAt: new Date('2026-11-28T18:30:00.000Z'),
+  },
+  {
+    id: id('0002', 2),
+    seasonId: SUMMER_CAMPS,
+    teamId: TEAM_NORTH,
+    leaderId: NADIA,
+    amountMinor: 800_000,
+    currency: 'MDL',
+    handedOn: '2026-11-28',
+    note: 'In an envelope, counted together.',
+    handedBy: SAM,
+    recordedAt: HANDED_AT,
+  },
+  {
+    id: id('0002', 3),
+    seasonId: SUMMER_CAMPS,
+    teamId: TEAM_NORTH,
+    leaderId: NADIA,
+    amountMinor: 10_000,
+    currency: 'EUR',
+    handedOn: '2026-11-27',
+    note: 'Recorded twice by mistake.',
+    handedBy: SAM,
+    recordedAt: new Date('2026-11-27T10:00:00.000Z'),
+    voidedAt: new Date('2026-11-27T10:05:00.000Z'),
+    voidedBy: SAM,
+    version: 2,
+  },
+];
+
+/** Expenses by their number, as the comments of the module name them. */
+const ACCEPTED_FOOD = id('0003', 1);
+const SUBMITTED_FUEL = id('0003', 2);
+const QUERIED_STALL = id('0003', 3);
+const DRAFT_PRINTING = id('0003', 4);
+const RIVERSIDE_ROOMS = id('0003', 5);
+const RIVERSIDE_REJECTED = id('0003', 6);
+const POT_PHONES = id('0003', 7);
+const CORRECTION = id('0003', 8);
+
+function spent(
+  number: number,
+  teamId: string | null,
+  authorId: string,
+  state: NonNullable<SeedExpense['state']>,
+  at: string,
+  extra: Partial<SeedExpense> = {},
+): SeedExpense {
+  return {
+    id: id('0003', number),
+    seasonId: SUMMER_CAMPS,
+    teamId,
+    authorId,
+    state,
+    createdAt: new Date(at),
+    updatedAt: new Date(at),
+    ...extra,
+  };
+}
+
+export const SEED_EXPENSES: readonly SeedExpense[] = [
+  spent(1, TEAM_NORTH, NADIA, 'accepted', '2026-12-01T12:00:00.000Z', { version: 3 }),
+  spent(2, TEAM_NORTH, NADIA, 'submitted', '2026-12-02T09:00:00.000Z', { version: 3 }),
+  spent(3, TEAM_NORTH, NADIA, 'queried', '2026-12-03T15:00:00.000Z', { version: 3 }),
+  spent(4, TEAM_NORTH, NADIA, 'draft', '2026-12-05T11:00:00.000Z'),
+  spent(5, TEAM_RIVERSIDE, RADU, 'accepted', '2026-12-01T17:00:00.000Z', { version: 3 }),
+  spent(6, TEAM_RIVERSIDE, RADU, 'rejected', '2026-12-02T17:00:00.000Z', { version: 3 }),
+  spent(7, null, SAM, 'submitted', '2026-12-04T10:00:00.000Z', { version: 2 }),
+  spent(8, TEAM_NORTH, NADIA, 'submitted', '2026-12-06T08:00:00.000Z', {
+    corrects: ACCEPTED_FOOD,
+    version: 2,
+  }),
+];
+
+function revision(
+  expenseId: string,
+  number: number,
+  writtenBy: string,
+  at: string,
+  values: Omit<SeedExpenseRevision, 'expenseId' | 'number' | 'writtenBy' | 'writtenAt'>,
+): SeedExpenseRevision {
+  return { expenseId, number, writtenBy, writtenAt: new Date(at), ...values };
+}
+
+export const SEED_EXPENSE_REVISIONS: readonly SeedExpenseRevision[] = [
+  revision(ACCEPTED_FOOD, 1, NADIA, '2026-12-01T12:00:00.000Z', {
+    amountMinor: 125_050,
+    currency: 'MDL',
+    spentOn: '2026-12-01',
+    categoryId: FOOD,
+    merchant: 'Example Market',
+    document: 'fiscal_receipt',
+    paidFrom: 'advance',
+  }),
+  revision(SUBMITTED_FUEL, 1, NADIA, '2026-12-02T09:00:00.000Z', {
+    amountMinor: 80_000,
+    currency: 'MDL',
+    spentOn: '2026-12-02',
+    categoryId: TRANSPORT,
+    merchant: 'Example Fuel Station',
+    document: 'invoice',
+    paidFrom: 'advance',
+  }),
+  revision(SUBMITTED_FUEL, 2, NADIA, '2026-12-02T09:20:00.000Z', {
+    amountMinor: 84_000,
+    currency: 'MDL',
+    spentOn: '2026-12-02',
+    categoryId: TRANSPORT,
+    merchant: 'Example Fuel Station',
+    document: 'invoice',
+    paidFrom: 'advance',
+    note: 'The invoice adds the washer fluid.',
+  }),
+  revision(QUERIED_STALL, 1, NADIA, '2026-12-03T15:00:00.000Z', {
+    amountMinor: 31_200,
+    currency: 'MDL',
+    spentOn: '2026-12-03',
+    categoryId: MATERIALS,
+    merchant: 'Example Craft Stall',
+    document: 'none',
+    paidFrom: 'own',
+    note: 'Paper and glue bought at a market stall; no receipt was given.',
+  }),
+  revision(DRAFT_PRINTING, 1, NADIA, '2026-12-05T11:00:00.000Z', {
+    amountMinor: 15_000,
+    currency: 'MDL',
+    spentOn: '2026-12-05',
+    categoryId: PRINTING,
+    merchant: 'Example Print Shop',
+    document: 'fiscal_receipt',
+    paidFrom: 'advance',
+  }),
+  revision(RIVERSIDE_ROOMS, 1, RADU, '2026-12-01T17:00:00.000Z', {
+    amountMinor: 240_000,
+    currency: 'MDL',
+    spentOn: '2026-11-30',
+    categoryId: ACCOMMODATION,
+    merchant: 'Example Guest House',
+    document: 'invoice',
+    paidFrom: 'advance',
+  }),
+  revision(RIVERSIDE_REJECTED, 1, RADU, '2026-12-02T17:00:00.000Z', {
+    amountMinor: 9_000,
+    currency: 'MDL',
+    spentOn: '2026-12-02',
+    categoryId: OTHER,
+    merchant: 'Example Kiosk',
+    document: 'fiscal_receipt',
+    paidFrom: 'advance',
+  }),
+  revision(POT_PHONES, 1, SAM, '2026-12-04T10:00:00.000Z', {
+    amountMinor: 4_500,
+    currency: 'USD',
+    spentOn: '2026-12-04',
+    categoryId: COMMUNICATIONS,
+    merchant: 'Example Telecom',
+    document: 'invoice',
+    paidFrom: 'other',
+    note: 'Prepaid cards for the team phones.',
+  }),
+  revision(CORRECTION, 1, NADIA, '2026-12-06T08:00:00.000Z', {
+    amountMinor: -5_050,
+    currency: 'MDL',
+    spentOn: '2026-12-01',
+    categoryId: FOOD,
+    merchant: 'Example Market',
+    document: 'fiscal_receipt',
+    paidFrom: 'advance',
+    note: 'The market gave back the money for one crate.',
+  }),
+];
+
+function moved(
+  number: number,
+  expenseId: string,
+  kind: SeedExpenseEvent['kind'],
+  personId: string,
+  at: string,
+  note?: string,
+): SeedExpenseEvent {
+  return {
+    id: id('0004', number),
+    expenseId,
+    kind,
+    personId,
+    at: new Date(at),
+    ...(note === undefined ? {} : { note }),
+  };
+}
+
+export const SEED_EXPENSE_EVENTS: readonly SeedExpenseEvent[] = [
+  moved(1, ACCEPTED_FOOD, 'submitted', NADIA, '2026-12-01T12:00:00.000Z'),
+  moved(2, ACCEPTED_FOOD, 'accepted', ANA, '2026-12-02T08:00:00.000Z'),
+  moved(3, SUBMITTED_FUEL, 'submitted', NADIA, '2026-12-02T09:20:00.000Z'),
+  moved(4, QUERIED_STALL, 'submitted', NADIA, '2026-12-03T15:00:00.000Z'),
+  moved(
+    5,
+    QUERIED_STALL,
+    'queried',
+    ANA,
+    '2026-12-04T09:00:00.000Z',
+    'Which stall was it, and what did the paper and glue go to?',
+  ),
+  moved(6, RIVERSIDE_ROOMS, 'submitted', RADU, '2026-12-01T17:00:00.000Z'),
+  moved(7, RIVERSIDE_ROOMS, 'accepted', ANA, '2026-12-02T08:05:00.000Z'),
+  moved(8, RIVERSIDE_REJECTED, 'submitted', RADU, '2026-12-02T17:00:00.000Z'),
+  moved(
+    9,
+    RIVERSIDE_REJECTED,
+    'rejected',
+    ANA,
+    '2026-12-03T08:00:00.000Z',
+    'Snacks for the drive home are not a team expense.',
+  ),
+  moved(10, POT_PHONES, 'submitted', SAM, '2026-12-04T10:00:00.000Z'),
+  moved(11, CORRECTION, 'submitted', NADIA, '2026-12-06T08:00:00.000Z'),
+];
+
+export const SEED_FINANCE: SeedFinance = {
+  hidden: SEED_CATEGORIES_HIDDEN,
+  budgets: SEED_BUDGETS,
+  lines: SEED_BUDGET_LINES,
+  allocations: SEED_ALLOCATIONS,
+  advances: SEED_ADVANCES,
+  expenses: SEED_EXPENSES,
+  revisions: SEED_EXPENSE_REVISIONS,
+  events: SEED_EXPENSE_EVENTS,
+};
+
+/** No money: for data that leaves it out, such as a test's few rows. */
+export const NO_FINANCE: SeedFinance = {
+  hidden: [],
+  budgets: [],
+  lines: [],
+  allocations: [],
+  advances: [],
+  expenses: [],
+  revisions: [],
+  events: [],
+};

@@ -1,0 +1,284 @@
+---
+/**
+ * `/admin/chat` (docs/slices/P2-14.md; CHT-11, CHT-12), in the control panel, behind `chat.reset_access` for
+ * the organisation: the rosters sent to the chat service, one row a season it serves (its people, its
+ * conversations, the groups still closed, those waiting for a guardian's consent, those under 18, when the
+ * service took it and the last failure); a search of the people the chat serves, each with a button that asks
+ * for a reset of their chat access; and the reset requests with their state. Without the chat service's
+ * settings the page says nothing is sent.
+ *
+ * The post acts in a context made for that permission and comes back with `?done=reset`; a refusal of the
+ * rules is drawn again with its status and its sentence. No script.
+ */
+import type { ChatErrorCode } from '@platform/season/chat/errors';
+import type { ResetState } from '@platform/season/chat/store';
+import type { WireFailure } from '@platform/season/chat/wire';
+import type { MessageKey } from '@platform/i18n';
+
+import { isChatError, performReset, RESET_REFUSAL_STATUS } from '../../components/chat/actions.ts';
+import {
+  CHAT_PANEL_PATH,
+  type ChatPanel,
+  chatServiceFor,
+  loadChatPanel,
+} from '../../components/chat/load.ts';
+import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
+import Cell from '../../components/panel/Cell.astro';
+import Empty from '../../components/panel/Empty.astro';
+import FormGroup from '../../components/panel/FormGroup.astro';
+import FormRow from '../../components/panel/FormRow.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import Notice from '../../components/panel/Notice.astro';
+import Row from '../../components/panel/Row.astro';
+import Section from '../../components/panel/Section.astro';
+import Table from '../../components/panel/Table.astro';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import { textIn, utcText } from '../../components/staff/words.ts';
+import Panel from '../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'admin.chat' };
+
+const REFUSAL_WORDS: Readonly<Record<ChatErrorCode, MessageKey>> = {
+  invalid: 'chat.panel.refused.invalid',
+  outside_chat: 'chat.panel.refused.outside_chat',
+  waiting: 'chat.panel.refused.waiting',
+};
+const FAILURE_WORDS: Readonly<Record<WireFailure, MessageKey>> = {
+  refused: 'chat.panel.failure.refused',
+  unreachable: 'chat.panel.failure.unreachable',
+  answer: 'chat.panel.failure.answer',
+};
+const RESET_WORDS: Readonly<Record<ResetState, MessageKey>> = {
+  waiting: 'chat.panel.reset.waiting',
+  sent: 'chat.panel.reset.sent',
+  given_up: 'chat.panel.reset.given_up',
+};
+const RESET_TONE: Readonly<Record<ResetState, 'neutral' | 'ok' | 'danger'>> = {
+  waiting: 'neutral',
+  sent: 'ok',
+  given_up: 'danger',
+};
+
+let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
+let code: ChatErrorCode | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    await performReset(Astro.locals.services().pool, actor, form);
+    Astro.locals.seeOther = withQuery(CHAT_PANEL_PATH, Astro.url, { done: 'reset' });
+  } catch (error) {
+    if (isChatError(error)) {
+      code = error.code;
+      refused = RESET_REFUSAL_STATUS[error.code];
+    } else {
+      refused = formRefusalOf(error)?.status ?? failure(error, 'chat panel failed', where).status;
+    }
+  }
+}
+
+let panel: ChatPanel | undefined;
+if (Astro.locals.seeOther === undefined && refused !== 500) {
+  try {
+    panel = await loadChatPanel(
+      Astro.locals.services().pool,
+      actor,
+      Astro.url.searchParams.get('q'),
+    );
+  } catch (error) {
+    refused = failure(error, 'chat panel failed', where).status;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const configured = chatServiceFor(Astro.locals.settings.chatOrigin) !== undefined;
+const done = refused === undefined && Astro.url.searchParams.get('done') === 'reset';
+const self = withQuery(CHAT_PANEL_PATH, Astro.url);
+const language = Astro.url.searchParams.get('lang') ?? undefined;
+const rosterColumns = [
+  { label: t('chat.panel.column.season') },
+  { label: t('chat.panel.column.people'), numeric: true },
+  { label: t('chat.panel.column.conversations'), numeric: true },
+  { label: t('chat.panel.column.gated'), numeric: true },
+  { label: t('chat.panel.column.supervised'), numeric: true },
+  { label: t('chat.panel.column.state') },
+];
+const resetColumns = [
+  { label: t('chat.panel.column.person') },
+  { label: t('chat.panel.column.askedBy') },
+  { label: t('chat.panel.column.asked') },
+  { label: t('chat.panel.column.state') },
+];
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={panel === undefined ? t('error.server.title') : t('panel.page.chat')}
+    locale={locale}
+  >
+    {panel === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('chat.panel.intro')}</p>
+        {!configured && (
+          <Notice tone="info">
+            <p>{t('chat.panel.off')}</p>
+          </Notice>
+        )}
+        {done && (
+          <Notice tone="done">
+            <p>{t('chat.panel.done.reset')}</p>
+          </Notice>
+        )}
+        {refused !== undefined && (
+          <Notice tone="refused" role="alert">
+            <p>{t(code === undefined ? 'chat.panel.refused.invalid' : REFUSAL_WORDS[code])}</p>
+          </Notice>
+        )}
+
+        <Section
+          title={t('chat.panel.rosters')}
+          id="chat-rosters"
+          description={t('chat.panel.rosters.text')}
+        >
+          {panel.rosters.length === 0 ? (
+            <Empty title={t('chat.panel.rosters.empty')} icon="users" />
+          ) : (
+            <Table caption={t('chat.panel.rosters')} captionHidden columns={rosterColumns}>
+              {panel.rosters.map((roster) => (
+                <Row>
+                  <Cell label={t('chat.panel.column.season')} head>
+                    {textIn(roster.name, locale)}
+                    {roster.counts !== null && roster.counts.closed > 0 && (
+                      <p class="pk-section-text">
+                        {t('chat.panel.closed', { count: String(roster.counts.closed) })}
+                      </p>
+                    )}
+                  </Cell>
+                  <Cell label={t('chat.panel.column.people')} numeric>
+                    {roster.counts === null ? '–' : String(roster.counts.people)}
+                  </Cell>
+                  <Cell label={t('chat.panel.column.conversations')} numeric>
+                    {roster.counts === null ? '–' : String(roster.counts.conversations)}
+                  </Cell>
+                  <Cell label={t('chat.panel.column.gated')} numeric>
+                    {roster.counts === null ? '–' : String(roster.counts.gated)}
+                  </Cell>
+                  <Cell label={t('chat.panel.column.supervised')} numeric>
+                    {roster.counts === null ? '–' : String(roster.counts.supervised)}
+                  </Cell>
+                  <Cell label={t('chat.panel.column.state')}>
+                    {roster.failure !== null ? (
+                      <Badge tone="danger">{t(FAILURE_WORDS[roster.failure])}</Badge>
+                    ) : roster.sentAt !== null ? (
+                      <Badge tone="ok">{t('chat.panel.sent')}</Badge>
+                    ) : (
+                      <Badge>{t('chat.panel.notSent')}</Badge>
+                    )}
+                    {roster.sentAt !== null && (
+                      <p class="pk-section-text">
+                        {t('chat.panel.sentAt', { date: utcText(locale, roster.sentAt) })}
+                      </p>
+                    )}
+                  </Cell>
+                </Row>
+              ))}
+            </Table>
+          )}
+        </Section>
+
+        <Section
+          title={t('chat.panel.reset')}
+          id="chat-reset"
+          description={t('chat.panel.reset.text')}
+        >
+          <form method="get" action={CHAT_PANEL_PATH} role="search">
+            {language !== undefined && <input type="hidden" name="lang" value={language} />}
+            <FormGroup>
+              <FormRow
+                label={t('chat.panel.search')}
+                for="chat-search"
+                hint={t('chat.panel.search.hint')}
+                hintId="chat-search-hint"
+              >
+                <input
+                  id="chat-search"
+                  type="search"
+                  name="q"
+                  value={panel.query ?? ''}
+                  minlength={2}
+                  maxlength={100}
+                  autocomplete="off"
+                  aria-describedby="chat-search-hint"
+                />
+              </FormRow>
+              <Fragment slot="actions">
+                <Action kind="secondary" icon="search">
+                  {t('chat.panel.search.button')}
+                </Action>
+              </Fragment>
+            </FormGroup>
+          </form>
+          {panel.query !== undefined &&
+            (panel.found.length === 0 ? (
+              <Empty title={t('chat.panel.search.none')} icon="search" />
+            ) : (
+              <List label={t('chat.panel.search.found')}>
+                {panel.found.map((found) => (
+                  <ListRow label={`${found.givenName} ${found.familyName}`} icon="userCircle">
+                    <form method="post" action={self}>
+                      <input type="hidden" name="action" value="reset" />
+                      <input type="hidden" name="person" value={found.person} />
+                      <Action kind="danger" icon="refresh">
+                        {t('chat.panel.reset.button')}
+                      </Action>
+                    </form>
+                  </ListRow>
+                ))}
+              </List>
+            ))}
+        </Section>
+
+        <Section title={t('chat.panel.requests')} id="chat-requests">
+          {panel.resets.length === 0 ? (
+            <Empty title={t('chat.panel.requests.empty')} icon="history" />
+          ) : (
+            <Table caption={t('chat.panel.requests')} captionHidden columns={resetColumns}>
+              {panel.resets.map((reset) => (
+                <Row>
+                  <Cell label={t('chat.panel.column.person')} head>
+                    {reset.name}
+                  </Cell>
+                  <Cell label={t('chat.panel.column.askedBy')}>{reset.requestedBy}</Cell>
+                  <Cell label={t('chat.panel.column.asked')}>
+                    {utcText(locale, reset.requestedAt)}
+                  </Cell>
+                  <Cell label={t('chat.panel.column.state')}>
+                    <Badge tone={RESET_TONE[reset.state]}>{t(RESET_WORDS[reset.state])}</Badge>
+                    {reset.effectiveAt !== null && (
+                      <p class="pk-section-text">
+                        {t('chat.panel.reset.effective', {
+                          date: utcText(locale, reset.effectiveAt),
+                        })}
+                      </p>
+                    )}
+                    {reset.state !== 'sent' && reset.failure !== null && (
+                      <p class="pk-section-text">{t(FAILURE_WORDS[reset.failure])}</p>
+                    )}
+                  </Cell>
+                </Row>
+              ))}
+            </Table>
+          )}
+        </Section>
+      </>
+    )}
+  </Panel>
+)}

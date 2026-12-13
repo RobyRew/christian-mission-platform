@@ -1,0 +1,294 @@
+---
+/**
+ * The expense categories (docs/slices/P3-01.md; FIN-04), behind `budgets.set` in any place. The catalogue
+ * is the organisation's: whoever holds `budgets.set` for the organisation adds a category, renames one in
+ * the three languages, archives it or brings it back (`category.add`, `category.change`). A season hides the
+ * ones it does not use (`category.hide`, `category.show`), for whoever sets that season's budget; the address
+ * chooses the season. After a post the browser comes back with `?done=`; a refused one draws the page again
+ * with its status and what was typed. No script.
+ */
+import { CATEGORY_NAME_MOST, categoryName } from '@platform/season/finance/categories';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Card from '../../../components/panel/Card.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import FormGroup from '../../../components/panel/FormGroup.astro';
+import FormRow from '../../../components/panel/FormRow.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
+import Toolbar from '../../../components/panel/Toolbar.astro';
+import { performCategoryAction } from '../../../components/finance/actions.ts';
+import Lines from '../../../components/finance/Lines.astro';
+import { type CategoriesPage, loadCategoriesPage } from '../../../components/finance/load.ts';
+import { CATEGORIES_PATH } from '../../../components/finance/paths.ts';
+import { faultsOf, type Refusal, refusalOf } from '../../../components/finance/refusal.ts';
+import SeasonField from '../../../components/finance/SeasonField.astro';
+import { faultText } from '../../../components/finance/words.ts';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { languageOf, withQuery } from '../../../components/staff/paths.ts';
+import { nameIn } from '../../../components/teams/words.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'money.categories' };
+const asked = Astro.url.searchParams.get('season');
+const view = (extra: Record<string, string> = {}): string =>
+  withQuery(CATEGORIES_PATH, Astro.url, { ...(asked === null ? {} : { season: asked }), ...extra });
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const season = body.get('season');
+    const { pool } = Astro.locals.services();
+    const done = await asStaff(pool, actor, 'budgets.set', (client) =>
+      performCategoryAction(client, season === '' ? null : season, body),
+    );
+    const category = body.get('category');
+    const anchor = category === null ? 'category-new' : `category-${category}`;
+    Astro.locals.seeOther = `${view({ done })}#${encodeURIComponent(anchor)}`;
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined) posted = postedValues(form);
+  }
+}
+
+let page: CategoriesPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadCategoriesPage(Astro.locals.services().pool, actor, asked);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const season = page?.season;
+const language = languageOf(Astro.url);
+const faults = faultsOf(refusal);
+const typed = (category: string): Values | undefined =>
+  posted !== undefined && (posted['category'] ?? 'new') === category ? posted : undefined;
+const newTyped = typed('new');
+/** The three names of a category, each a field of its form. */
+const names = [
+  { field: 'nameEn', language: 'en', label: t('finance.field.nameEn') },
+  { field: 'nameRo', language: 'ro', label: t('finance.field.nameRo') },
+  { field: 'nameEs', language: 'es', label: t('finance.field.nameEs') },
+] as const;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={t('panel.page.categories')} locale={locale}>
+    {page !== undefined && page.canEditCatalogue && (
+      <Fragment slot="actions">
+        <Action kind="primary" icon="plus" href="#category-new">
+          {t('finance.categories.add')}
+        </Action>
+      </Fragment>
+    )}
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <p class="pk-section-text">
+          {season === undefined
+            ? t('finance.categories.intro')
+            : t('finance.categories.introSeason', { season: nameIn(season.name, locale) })}
+        </p>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        {season !== undefined && (
+          <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
+            <form
+              slot="filters"
+              method="get"
+              action={CATEGORIES_PATH}
+              class="fi-filters"
+              aria-label={t('finance.filter.title')}
+            >
+              {language !== undefined && (
+                <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+              )}
+              <SeasonField locale={locale} seasons={page.seasons} season={season} />
+              <div class="fi-buttons">
+                <Action icon="filter">{t('finance.filter.apply')}</Action>
+              </div>
+            </form>
+          </Toolbar>
+        )}
+        <Table
+          caption={t('panel.page.categories')}
+          captionHidden
+          columns={[
+            { label: t('finance.col.category') },
+            { label: t('finance.col.season') },
+            ...(page.canEditCatalogue ? [{ label: t('finance.col.change') }] : []),
+          ]}
+        >
+          {page.categories.map((category) => {
+            const anchor = `category-${category.id}`;
+            const again = typed(category.id);
+            return (
+              <Row>
+                <Cell label={t('finance.col.category')} head id={anchor}>
+                  {categoryName(category, locale)}
+                  {category.archived && (
+                    <span class="fi-sub">{t('finance.categories.archived')}</span>
+                  )}
+                </Cell>
+                <Cell label={t('finance.col.season')}>
+                  {category.archived ? (
+                    <span class="fi-sub">—</span>
+                  ) : (
+                    <div class="fi-buttons fi-buttons--line">
+                      <Badge tone={category.hidden ? 'neutral' : 'ok'}>
+                        {category.hidden
+                          ? t('finance.categories.hidden')
+                          : t('finance.categories.used')}
+                      </Badge>
+                      {season !== undefined && page.open && (
+                        <form method="post" action={view()} class="fi-buttons">
+                          <input type="hidden" name="season" value={season.id} />
+                          <input type="hidden" name="category" value={category.id} />
+                          <Action
+                            kind="quiet"
+                            name="action"
+                            value={category.hidden ? 'category.show' : 'category.hide'}
+                            icon={category.hidden ? 'eye' : 'minusCircle'}
+                            describedby={anchor}
+                          >
+                            {category.hidden
+                              ? t('finance.categories.show')
+                              : t('finance.categories.hide')}
+                          </Action>
+                        </form>
+                      )}
+                    </div>
+                  )}
+                </Cell>
+                {page.canEditCatalogue && (
+                  <Cell label={t('finance.col.change')}>
+                    <details class="fi-sub" open={again !== undefined}>
+                      <summary>{t('finance.categories.rename')}</summary>
+                      <form
+                        method="post"
+                        action={view()}
+                        class="fi-inline"
+                        aria-labelledby={anchor}
+                      >
+                        <input type="hidden" name="category" value={category.id} />
+                        <input type="hidden" name="season" value={season?.id ?? ''} />
+                        <input type="hidden" name="expected" value={String(category.version)} />
+                        {names.map(({ field, language, label }) => (
+                          <div class="fi-field">
+                            <label for={`${anchor}-${field}`}>{label}</label>
+                            <input
+                              id={`${anchor}-${field}`}
+                              name={field}
+                              maxlength={String(CATEGORY_NAME_MOST)}
+                              required={language === 'en'}
+                              value={again?.[field] ?? category.name[language] ?? ''}
+                              aria-invalid={
+                                again !== undefined && faults.has(field) ? 'true' : undefined
+                              }
+                            />
+                          </div>
+                        ))}
+                        <div class="fi-field fi-field--short">
+                          <label for={`${anchor}-archived`}>{t('finance.field.archived')}</label>
+                          <select id={`${anchor}-archived`} name="archived">
+                            <option value="no" selected={!category.archived}>
+                              {t('finance.categories.used')}
+                            </option>
+                            <option value="yes" selected={category.archived}>
+                              {t('finance.categories.archived')}
+                            </option>
+                          </select>
+                        </div>
+                        <div class="fi-buttons">
+                          <Action
+                            name="action"
+                            value="category.change"
+                            icon="check"
+                            describedby={anchor}
+                          >
+                            {t('finance.categories.save')}
+                          </Action>
+                        </div>
+                      </form>
+                    </details>
+                  </Cell>
+                )}
+              </Row>
+            );
+          })}
+        </Table>
+        <p class="fi-note">{t('finance.categories.note')}</p>
+
+        {page.canEditCatalogue && (
+          <Card title={t('finance.categories.add')} id="category-new">
+            <form method="post" action={view()} class="fi-form">
+              <input type="hidden" name="season" value={season?.id ?? ''} />
+              <FormGroup>
+                <FormRow
+                  label={t('finance.field.nameEn')}
+                  for="category-new-nameEn"
+                  fault={newTyped === undefined ? undefined : faultText(t, faults, 'nameEn')}
+                  faultId="category-new-nameEn-fault"
+                >
+                  <input
+                    id="category-new-nameEn"
+                    name="nameEn"
+                    maxlength={String(CATEGORY_NAME_MOST)}
+                    required
+                    value={newTyped?.['nameEn'] ?? ''}
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('finance.field.nameRo')}
+                  for="category-new-nameRo"
+                  fault={newTyped === undefined ? undefined : faultText(t, faults, 'nameRo')}
+                  faultId="category-new-nameRo-fault"
+                >
+                  <input
+                    id="category-new-nameRo"
+                    name="nameRo"
+                    maxlength={String(CATEGORY_NAME_MOST)}
+                    value={newTyped?.['nameRo'] ?? ''}
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('finance.field.nameEs')}
+                  for="category-new-nameEs"
+                  fault={newTyped === undefined ? undefined : faultText(t, faults, 'nameEs')}
+                  faultId="category-new-nameEs-fault"
+                >
+                  <input
+                    id="category-new-nameEs"
+                    name="nameEs"
+                    maxlength={String(CATEGORY_NAME_MOST)}
+                    value={newTyped?.['nameEs'] ?? ''}
+                  />
+                </FormRow>
+                <Fragment slot="actions">
+                  <Action name="action" value="category.add" icon="plus">
+                    {t('finance.categories.addButton')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          </Card>
+        )}
+      </>
+    )}
+  </Panel>
+)}

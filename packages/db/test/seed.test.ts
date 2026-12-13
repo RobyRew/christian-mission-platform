@@ -49,9 +49,11 @@ import {
   SEED_SEASONS,
   type SeedData,
 } from '../src/seed/data.ts';
+import { NO_ALUMNI, SEED_ALUMNI } from '../src/seed/alumni.ts';
 import { NO_CAMPAIGNS, SEED_CAMPAIGN_ROWS } from '../src/seed/campaigns.ts';
 import { NO_DELEGATIONS, SEED_DELEGATIONS } from '../src/seed/delegations.ts';
 import { NO_NOTIFICATIONS, SEED_NOTIFICATIONS } from '../src/seed/notifications.ts';
+import { NO_CHAT, SEED_CHAT } from '../src/seed/chat.ts';
 import { NO_REPORTS, SEED_REPORT_ROWS } from '../src/seed/reports.ts';
 import { NO_SCHEDULE, SEED_SCHEDULE } from '../src/seed/schedule.ts';
 import { SEED_CHECKLIST_STATES, SEED_RULES_ACKS } from '../src/seed/checklists.ts';
@@ -60,8 +62,10 @@ import { seedIds } from '../src/seed/seed.ts';
 import { SEED_TESTIMONIALS } from '../src/seed/showcase.ts';
 import { SEED_SAVED_VIEWS } from '../src/seed/views.ts';
 import { NO_TASKS, SEED_TASKS } from '../src/seed/tasks.ts';
+import { NO_FINANCE, SEED_FINANCE } from '../src/seed/finance.ts';
 import { NO_TEAMS, SEED_TEAMS } from '../src/seed/teams.ts';
 import { NO_TRAVEL, SEED_TRAVEL } from '../src/seed/travel.ts';
+import { NO_SURVEYS, SEED_SURVEYS } from '../src/seed/surveys.ts';
 
 // docs/slices/P0-03b.md, acceptance tests 1 to 5. Nothing here connects to a database. Tests 6 to 9, which
 // read the tool and the workflow of CI, are in tools/db/seed-local.test.ts.
@@ -147,6 +151,15 @@ const allIds = (data: SeedData): string[] => [
   ...data.reports.probes.map((row) => row.id),
   ...data.testimonials.map((row) => row.id),
   ...data.savedViews.map((row) => row.id),
+  ...data.finance.allocations.map((row) => row.id),
+  ...data.finance.advances.map((row) => row.id),
+  ...data.finance.expenses.map((row) => row.id),
+  ...data.finance.events.map((row) => row.id),
+  ...data.alumni.roles.map((row) => row.id),
+  ...data.surveys.forms.map((row) => row.id),
+  ...data.surveys.surveys.map((row) => row.id),
+  ...data.surveys.assignments.map((row) => row.id),
+  ...data.surveys.responses.map((row) => row.id),
 ];
 
 describe('the ids of the seed', () => {
@@ -171,6 +184,10 @@ describe('the ids of the seed', () => {
     // The twenty-eight probes of P2-13 (./src/seed/reports.ts). The subscriber of P1-S3 who has not
     // confirmed (./src/seed/campaigns.ts) and the three saved views of P1-S4 (./src/seed/views.ts). The six
     // tasks and five checklist items of P3-05 (./src/seed/tasks.ts).
+    // The twenty-eight probes of P2-13 (./src/seed/reports.ts). The Alumni role of P4-01
+    // (./src/seed/alumni.ts). Those of P3-07 (./src/seed/surveys.ts): two versions of survey questions,
+    // three surveys, fourteen people they were sent to and ten responses. Those of P3-01
+    // (./src/seed/finance.ts): four allocations, three advances, eight expenses and eleven events.
     expect(ids).toHaveLength(
       6 +
         5 +
@@ -201,7 +218,10 @@ describe('the ids of the seed', () => {
         1 +
         5 +
         28 +
-        3,
+        3 +
+        1 +
+        (2 + 3 + 14 + 10) +
+        (4 + 3 + 8 + 11),
     );
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
@@ -217,6 +237,7 @@ describe('the ids of the seed', () => {
         ...SEED_TEAMS.seasonRoles,
         ...SEED_TEAMS.teamRoles,
         ...SEED_DELEGATIONS.assignments,
+        ...SEED_ALUMNI.roles,
       ].map((row) => row.id),
       page: SEED_PAGES.map((row) => row.id),
       page_revision: [...SEED_PAGE_REVISIONS, ...SEED_SCHEDULE.drafts].map((row) => row.id),
@@ -266,6 +287,9 @@ describe('the ids of the seed', () => {
       announcement: SEED_CAMPAIGN_ROWS.announcements.map((row) => row.id),
       notification: [...new Set(SEED_NOTIFICATIONS.notifications.map((row) => row.personId))],
       push_subscription: [...new Set(SEED_NOTIFICATIONS.devices.map((row) => row.personId))],
+      chat_roster_sync: SEED_CHAT.syncs.map((row) => row.seasonId),
+      chat_unread: SEED_CHAT.unread.map((row) => row.personId),
+      chat_reset_request: SEED_CHAT.resets.map((row) => row.id),
       notification_season_pref: [
         ...new Set(SEED_DELEGATIONS.seasonPrefs.map((row) => row.personId)),
       ],
@@ -279,6 +303,18 @@ describe('the ids of the seed', () => {
       report_pref: [...new Set(SEED_REPORT_ROWS.prefs.map((row) => row.personId))],
       testimonial: SEED_TESTIMONIALS.map((row) => row.id),
       saved_view: SEED_SAVED_VIEWS.map((row) => row.id),
+      expense_category_hidden: [...new Set(SEED_FINANCE.hidden.map((row) => row.seasonId))],
+      budget: SEED_FINANCE.budgets.map((row) => row.seasonId),
+      budget_line: [...new Set(SEED_FINANCE.lines.map((row) => row.seasonId))],
+      allocation: SEED_FINANCE.allocations.map((row) => row.id),
+      cash_advance: SEED_FINANCE.advances.map((row) => row.id),
+      expense: SEED_FINANCE.expenses.map((row) => row.id),
+      expense_revision: [...new Set(SEED_FINANCE.revisions.map((row) => row.expenseId))],
+      expense_event: SEED_FINANCE.events.map((row) => row.id),
+      season_thanks: SEED_ALUMNI.thanks.map((row) => row.seasonId),
+      survey: SEED_SURVEYS.surveys.map((row) => row.id),
+      survey_assignment: SEED_SURVEYS.assignments.map((row) => row.id),
+      survey_response: SEED_SURVEYS.responses.map((row) => row.id),
     });
     expect(SEED_DATA.people).toBe(SEED_PEOPLE);
     expect(SEED_DATA.seasons).toBe(SEED_SEASONS);
@@ -310,11 +346,15 @@ describe('the ids of the seed', () => {
     expect(SEED_DATA.travel).toBe(SEED_TRAVEL);
     expect(SEED_DATA.campaigns).toBe(SEED_CAMPAIGN_ROWS);
     expect(SEED_DATA.notifications).toBe(SEED_NOTIFICATIONS);
+    expect(SEED_DATA.chat).toBe(SEED_CHAT);
     expect(SEED_DATA.delegations).toBe(SEED_DELEGATIONS);
     expect(SEED_DATA.schedule).toBe(SEED_SCHEDULE);
     expect(SEED_DATA.reports).toBe(SEED_REPORT_ROWS);
     expect(SEED_DATA.testimonials).toBe(SEED_TESTIMONIALS);
     expect(SEED_DATA.savedViews).toBe(SEED_SAVED_VIEWS);
+    expect(SEED_DATA.finance).toBe(SEED_FINANCE);
+    expect(SEED_DATA.alumni).toBe(SEED_ALUMNI);
+    expect(SEED_DATA.surveys).toBe(SEED_SURVEYS);
   });
 
   test('are listed in the order of the data for any data, and a table without rows has none', () => {
@@ -360,11 +400,15 @@ describe('the ids of the seed', () => {
       travel: NO_TRAVEL,
       campaigns: NO_CAMPAIGNS,
       notifications: NO_NOTIFICATIONS,
+      chat: NO_CHAT,
       delegations: NO_DELEGATIONS,
       schedule: NO_SCHEDULE,
       reports: NO_REPORTS,
       testimonials: [],
       savedViews: [],
+      finance: NO_FINANCE,
+      alumni: NO_ALUMNI,
+      surveys: NO_SURVEYS,
     };
 
     expect(seedIds(data)).toEqual({
@@ -419,6 +463,9 @@ describe('the ids of the seed', () => {
       announcement: [],
       notification: [],
       push_subscription: [],
+      chat_roster_sync: [],
+      chat_unread: [],
+      chat_reset_request: [],
       notification_season_pref: [],
       page_schedule: [],
       season_clone: [],
@@ -428,6 +475,18 @@ describe('the ids of the seed', () => {
       report_pref: [],
       testimonial: [],
       saved_view: [],
+      expense_category_hidden: [],
+      budget: [],
+      budget_line: [],
+      allocation: [],
+      cash_advance: [],
+      expense: [],
+      expense_revision: [],
+      expense_event: [],
+      season_thanks: [],
+      survey: [],
+      survey_assignment: [],
+      survey_response: [],
     });
   });
 });
@@ -1043,11 +1102,13 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
 
   test('hold no sealed row and no request to a guardian: the data has no list for either', () => {
     expect(Object.keys(SEED_DATA).sort()).toEqual([
+      'alumni',
       'applicantRoles',
       'applicationEvents',
       'applications',
       'assignments',
       'campaigns',
+      'chat',
       'checklistStates',
       'churchAliases',
       'churches',
@@ -1061,6 +1122,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'delegations',
       'emails',
       'events',
+      'finance',
       'formDefinitions',
       'locationProposals',
       'notificationPrefs',
@@ -1085,6 +1147,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'setlists',
       'songLyrics',
       'songs',
+      'surveys',
       'tasks',
       'teams',
       'testimonials',

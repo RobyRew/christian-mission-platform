@@ -120,7 +120,7 @@ function textsOf(key: TemplateKey, locale: Locale): Record<string, string | unde
 const encoder = new TextEncoder();
 
 describe('1. every key has its words in en, ro and es', () => {
-  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13), the assignment of a team (P2-03), the announcement of a season (P2-08) and the two reports (P2-13)', () => {
+  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13), the assignment of a team (P2-03), the announcement of a season (P2-08), the two reports (P2-13) and the invitation and reminder of a survey (P3-07)', () => {
     expect([...KEYS].sort()).toEqual(
       [
         'application.received',
@@ -141,6 +141,8 @@ describe('1. every key has its words in en, ro and es', () => {
         'season.announcement',
         'notice.health_report',
         'notice.statistics_report',
+        'survey.invitation',
+        'survey.reminder',
       ].sort(),
     );
     for (const key of KEYS) {

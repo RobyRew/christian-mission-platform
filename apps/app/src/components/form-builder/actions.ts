@@ -44,7 +44,10 @@ import { postedField, type PostedQuestion, readNew, readPatch } from './form.ts'
 import { ADD_ID } from './paths.ts';
 import { ArchivedSeason, codeOf, type Fault, type Issue, QuestionFaults } from './refusal.ts';
 
-/** The form of a season this page edits (ruling 32): the others come with their own slices. */
+/**
+ * The form of a season the builder edits by default (ruling 32). A survey's questions are the kind `survey`
+ * of the same builder (docs/slices/P3-07.md): its page names that kind.
+ */
 export const KIND: FormKind = 'application';
 
 type ActionName = BuilderAction['action'];
@@ -104,9 +107,10 @@ async function draftOf(
   client: pg.PoolClient,
   season: string,
   form: URLSearchParams,
+  kind: FormKind,
 ): Promise<StoredDefinition> {
   const draft = await getDefinition(client, form.get('draft') ?? '');
-  if (draft?.kind !== KIND || draft.seasonId.toLowerCase() !== season) {
+  if (draft?.kind !== kind || draft.seasonId.toLowerCase() !== season) {
     throw new FormError('not-found');
   }
   if (draft.status !== 'draft') throw new FormError('not-a-draft');
@@ -307,12 +311,15 @@ async function publish(
   }
 }
 
-/** Runs the action a form posts on the questions of `season`, inside the page's transaction. */
+/**
+ * Runs the action a form posts on the questions of `season` of `kind` (the application's when left out),
+ * inside the page's transaction.
+ */
 export async function performPost(
   client: pg.PoolClient,
-  options: { season: string; form: URLSearchParams; personId: string },
+  options: { season: string; form: URLSearchParams; personId: string; kind?: FormKind },
 ): Promise<Outcome> {
-  const { season: id, form, personId } = options;
+  const { season: id, form, personId, kind = KIND } = options;
   const season = await getSeason(client, id);
   if (season === null) throw new FormError('not-found');
   if (season.state === 'archived') throw new ArchivedSeason();
@@ -320,10 +327,10 @@ export async function performPost(
   if (!isActionName(name)) throw new UnknownAction();
   checkFields(form, name);
   if (name === 'open-draft') {
-    await openDraft(client, { seasonId: id, kind: KIND, personId });
+    await openDraft(client, { seasonId: id, kind, personId });
     return { done: name };
   }
-  const draft = await draftOf(client, id, form);
+  const draft = await draftOf(client, id, form, kind);
   if (name === 'discard' || name === 'publish') {
     if (form.get('confirm') !== 'yes') return { confirm: name };
     if (name === 'publish') return publish(client, draft, personId);

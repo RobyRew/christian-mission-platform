@@ -1,0 +1,49 @@
+/*
+ * What only the thanks and the past seasons draw (docs/slices/P4-01.md): the words of a thank-you in a card,
+ * and the row of its actions. `th-` names a class of these pages. Tokens of packages/ui only
+ * (docs/plan/05-design.md §2). No rule here needs a script.
+ */
+
+.th-thanks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.th-thanks-label {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.th-thanks-title {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+}
+
+/* Inside a card, whose sheet takes the margins of its paragraphs away: the name of both holds them. */
+.th-thanks .th-thanks-body p {
+  max-width: var(--mp-measure);
+  margin: 0 0 0.75rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.th-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/*
+ * The cards and lists of a page, one under the other with the page's gap between them, in the column the
+ * staff editors keep (staff/editor.css, `.se-page`).
+ */
+.th-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+  max-width: 52rem;
+}

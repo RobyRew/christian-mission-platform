@@ -1,0 +1,203 @@
+---
+/**
+ * One survey sent to the person (docs/slices/P3-07.md; SUR-01, SUR-02), in the portal, behind the session:
+ * the database gives the survey only to someone it was sent to, so any other is 404. While it takes answers,
+ * its questions (FormFields of the form engine), a note for each mission day when it takes them, and two
+ * buttons: "Save draft" keeps what is written, as often as wanted, and "Send" sends it whole (choice 7). A
+ * refused post draws the form again with what was typed and each fault at its question. A sent response,
+ * or one of a survey that takes no answers now, is drawn read only. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import AnswerList from '@platform/forms/components/AnswerList.astro';
+import FormFields from '@platform/forms/components/FormFields.astro';
+import { formatDate } from '@platform/forms/format';
+import { SurveyError } from '@platform/season/surveys/errors';
+import { NOTE_LONGEST, type OwnSurveyPage } from '@platform/season/surveys/own';
+
+import { applicantRequest, asOwn } from '../../applicant.ts';
+import Action from '../../components/panel/Action.astro';
+import Card from '../../components/panel/Card.astro';
+import Empty from '../../components/panel/Empty.astro';
+import FormGroup from '../../components/panel/FormGroup.astro';
+import FormRow from '../../components/panel/FormRow.astro';
+import Notice from '../../components/panel/Notice.astro';
+import { withQuery } from '../../components/staff/paths.ts';
+import { utcText } from '../../components/staff/words.ts';
+import { performOwnSurveyAction, postedResponse } from '../../components/surveys/actions.ts';
+import Lines from '../../components/surveys/Lines.astro';
+import { loadOwnSurvey } from '../../components/surveys/load.ts';
+import { OWN_SURVEYS_PATH } from '../../components/surveys/paths.ts';
+import { isMissing, type Refusal, refusalOf } from '../../components/surveys/refusal.ts';
+import Portal from '../../layouts/Portal.astro';
+import { readForm } from '../../staff.ts';
+// The sheet of Tailwind, for the classes `FormFields` and `AnswerList` are written with.
+import '../../styles/site.css';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const id = normalId(Astro.params['survey'] ?? '') ?? '';
+const where = { requestId: Astro.locals.requestId, page: 'portal.survey' };
+
+let refusal: Refusal | undefined;
+let form: URLSearchParams | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    // A survey of 40 long answers and a note for each mission day is larger than a staff form.
+    const body = await readForm(Astro.request, 262_144);
+    form = body;
+    if (person === undefined) throw new SurveyError('not_found');
+    const result = await asOwn(Astro.locals.services().pool, person, (client) =>
+      performOwnSurveyAction(client, { person, id, form: body }),
+    );
+    if ('path' in result) {
+      Astro.locals.seeOther = withQuery(result.path, Astro.url, { done: result.done });
+    }
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: OwnSurveyPage | undefined;
+let missing = person === undefined || isMissing(refusal);
+if (Astro.locals.seeOther === undefined && person !== undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadOwnSurvey(Astro.locals.services().pool, person, id);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (isMissing(read)) missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+/** What the form holds: what was posted and refused, else what was saved. */
+const drawn =
+  page !== undefined && form !== undefined && refusal !== undefined
+    ? postedResponse(form, page.definition, page.days)
+    : { answers: page?.answers ?? {}, notes: page?.notes ?? {} };
+const errors = refusal?.kind === 'refused' ? [...refusal.answers] : [];
+const dayFaults = new Set(
+  refusal?.kind === 'refused'
+    ? refusal.fields.filter((field) => field.startsWith('day.')).map((field) => field.slice(4))
+    : [],
+);
+const survey = page?.survey;
+const name = survey === undefined ? undefined : (survey.title[locale] ?? survey.title.en);
+const intro = survey === undefined ? undefined : (survey.intro[locale] ?? survey.intro.en);
+const editable = page !== undefined && page.open && page.state !== 'sent';
+const notes = Object.entries(page?.notes ?? {}).sort(([a], [b]) => a.localeCompare(b));
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal title={name ?? t('survey.own.title')} locale={locale}>
+    {missing ? (
+      <Empty title={t('survey.own.missing')} text={t('survey.own.missingText')} icon="poll">
+        <Action href={withQuery(OWN_SURVEYS_PATH, Astro.url)}>{t('survey.own.title')}</Action>
+      </Empty>
+    ) : page === undefined || survey === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        {intro !== undefined && <p class="pk-section-text whitespace-pre-line">{intro}</p>}
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        {page.state === 'sent' ? (
+          <Notice tone="done">
+            <p>
+              {t('survey.own.sent', {
+                time: page.sentAt === null ? '' : utcText(locale, page.sentAt),
+              })}
+            </p>
+          </Notice>
+        ) : !page.open ? (
+          <Notice>
+            <p>{t('survey.own.closed')}</p>
+          </Notice>
+        ) : (
+          survey.closesOn !== null && (
+            <p class="pk-section-text">
+              {t('survey.own.closesOn', { day: formatDate(survey.closesOn, locale) })}
+            </p>
+          )
+        )}
+
+        {editable ? (
+          <form
+            method="post"
+            action={withQuery(Astro.url.pathname, Astro.url)}
+            class="flex flex-col gap-6"
+          >
+            <input
+              type="hidden"
+              name="expected"
+              value={page.version === null ? '' : String(page.version)}
+            />
+            <Card title={t('survey.own.questions')} id="questions">
+              <FormFields
+                definition={page.definition}
+                locale={locale}
+                values={drawn.answers}
+                errors={errors}
+                mode="draft"
+                focus={errors[0]?.key}
+              />
+            </Card>
+            {page.days.length > 0 && (
+              <FormGroup
+                title={t('survey.own.days')}
+                id="days"
+                description={t('survey.own.daysHint')}
+              >
+                {page.days.map((day) => (
+                  <FormRow
+                    label={formatDate(day, locale)}
+                    for={`day-${day}`}
+                    fault={dayFaults.has(day) ? t('survey.own.dayFault') : undefined}
+                    faultId={`day-${day}-fault`}
+                  >
+                    <textarea
+                      id={`day-${day}`}
+                      name={`day.${day}`}
+                      rows="3"
+                      maxlength={String(NOTE_LONGEST)}
+                      aria-invalid={dayFaults.has(day) ? 'true' : undefined}
+                      aria-describedby={dayFaults.has(day) ? `day-${day}-fault` : undefined}
+                    >{`\n${drawn.notes[day] ?? ''}`}</textarea>
+                  </FormRow>
+                ))}
+              </FormGroup>
+            )}
+            <div class="se-actions">
+              <Action kind="secondary" name="action" value="response.save" icon="check">
+                {t('survey.own.save')}
+              </Action>
+              <Action kind="primary" name="action" value="response.send" icon="send">
+                {t('survey.own.send')}
+              </Action>
+            </div>
+            <p class="pk-section-text">{t('survey.own.sendHint')}</p>
+          </form>
+        ) : (
+          <>
+            <Card title={t('survey.own.answers')} id="answers">
+              <AnswerList definition={page.definition} answers={page.answers} locale={locale} />
+            </Card>
+            {notes.length > 0 && (
+              <Card title={t('survey.own.days')} id="days">
+                <dl class="flex flex-col gap-4">
+                  {notes.map(([day, note]) => (
+                    <div class="flex flex-col gap-1">
+                      <dt class="text-small font-semibold text-ink-2">{formatDate(day, locale)}</dt>
+                      <dd class="whitespace-pre-line">{note}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
+            )}
+          </>
+        )}
+      </>
+    )}
+  </Portal>
+)}

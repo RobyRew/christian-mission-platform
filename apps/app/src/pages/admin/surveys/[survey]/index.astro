@@ -1,0 +1,537 @@
+---
+/**
+ * One survey (docs/slices/P3-07.md; SUR-01, SUR-02), behind `surveys.manage` held anywhere; the database gives
+ * the row by the reader's reach, and one it does not give is 404. The first tab of the survey's record: its
+ * facts and the questions it asks; while a draft, its words in the three languages, its audience (as a
+ * campaign's, with the people it reaches now), its closing day and its notes per day, and the opening that
+ * sends it; while open, the reminder, a later closing day and the closing. Opening, closing and removing ask
+ * first. A refused post draws the page again with its status. No script.
+ */
+import { seasonText } from '@platform/apply/application';
+import { normalId } from '@platform/core/access/scopes';
+import { AUDIENCE_ROLES, AUDIENCE_STATUSES } from '@platform/email/campaigns/campaigns';
+import { textIn } from '@platform/forms/definition';
+import { formatDate } from '@platform/forms/format';
+import { LOCALES, type Locale } from '@platform/i18n';
+
+import { STATUS } from '../../../../components/application/words.ts';
+import { roleText } from '../../../../components/campaigns/words.ts';
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import FormGroup from '../../../../components/panel/FormGroup.astro';
+import FormRow from '../../../../components/panel/FormRow.astro';
+import List from '../../../../components/panel/List.astro';
+import ListRow from '../../../../components/panel/ListRow.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import { postedValues, type Values } from '../../../../components/staff/form.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import { languageLabel, utcText } from '../../../../components/staff/words.ts';
+import { type Outcome, performSurveyAction } from '../../../../components/surveys/actions.ts';
+import Lines from '../../../../components/surveys/Lines.astro';
+import { loadSurvey, type SurveyPage } from '../../../../components/surveys/load.ts';
+import {
+  exportPath,
+  ownSurveyPath,
+  resultsPath,
+  SURVEYS_PATH,
+  surveyPath,
+  surveyQuestionsPath,
+} from '../../../../components/surveys/paths.ts';
+import { isMissing, type Refusal, refusalOf } from '../../../../components/surveys/refusal.ts';
+import { stateText, stateTone } from '../../../../components/surveys/words.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { templateSettings } from '../../../../mail.ts';
+import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/staff/editor.css';
+import '../../../../components/campaigns/campaigns.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const id = normalId(Astro.params['survey'] ?? '') ?? '';
+const where = { requestId: Astro.locals.requestId, page: 'survey' };
+const self = withQuery(surveyPath(id), Astro.url);
+
+let refusal: Refusal | undefined;
+let posted: URLSearchParams | undefined;
+let confirm: Extract<Outcome, { confirm: string }>['confirm'] | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    posted = form;
+    const { pool } = Astro.locals.services();
+    const { settings } = Astro.locals;
+    const result = await asStaff(pool, actor, 'surveys.manage', (client) =>
+      performSurveyAction(client, {
+        id,
+        form,
+        href: new URL(ownSurveyPath(id), settings.origin).href,
+        settings: templateSettings(settings),
+      }),
+    );
+    if ('confirm' in result) {
+      confirm = result.confirm;
+    } else {
+      const counts =
+        result.counts === undefined
+          ? {}
+          : { people: String(result.counts.people), emailed: String(result.counts.emailed) };
+      Astro.locals.seeOther = withQuery(result.path, Astro.url, { done: result.done, ...counts });
+    }
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: SurveyPage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadSurvey(Astro.locals.services().pool, actor, id);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (isMissing(read)) missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const survey = page?.survey;
+const draft = survey?.state === 'draft';
+const open = survey?.state === 'open';
+const title =
+  survey === undefined
+    ? missing
+      ? t('survey.page.missing')
+      : t('error.server.title')
+    : (survey.title[locale] ?? survey.title.en);
+
+/** What a field of the draft's form holds: what was posted and refused, else what is saved. */
+const values: Values = posted !== undefined && refusal !== undefined ? postedValues(posted) : {};
+function text(field: 'title' | 'intro', language: Locale): string {
+  if (posted !== undefined && refusal !== undefined) return values[`${field}.${language}`] ?? '';
+  return survey?.[field][language] ?? '';
+}
+function ticked(field: 'statuses' | 'teams' | 'regions' | 'roles' | 'people', value: string) {
+  if (posted !== undefined && refusal !== undefined) return posted.getAll(field).includes(value);
+  return (survey?.audience[field] as readonly string[] | undefined)?.includes(value) ?? false;
+}
+const closesOn =
+  posted !== undefined && refusal !== undefined
+    ? (values['closesOn'] ?? '')
+    : (survey?.closesOn ?? '');
+const dailyNotes =
+  posted !== undefined && refusal !== undefined
+    ? values['dailyNotes'] === 'yes'
+    : survey?.dailyNotes === true;
+const version = String(survey?.version ?? '');
+const asked = page?.questions.asked ?? null;
+const reachable = page?.audience.filter((member) => member.reachable).length ?? 0;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={title}
+    locale={locale}
+    names={survey === undefined ? {} : { '/admin/surveys/[survey]': title }}
+  >
+    {survey !== undefined && survey.state !== 'draft' && (
+      <Fragment slot="actions">
+        <Action kind="quiet" icon="download" href={withQuery(exportPath(survey.id), Astro.url)}>
+          {t('survey.button.export')}
+        </Action>
+      </Fragment>
+    )}
+    {missing ? (
+      <Empty title={t('survey.page.missing')} icon="poll">
+        <Action href={withQuery(SURVEYS_PATH, Astro.url)}>{t('survey.list.title')}</Action>
+      </Empty>
+    ) : survey === undefined || page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <div class="cm-stack">
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+
+        {confirm !== undefined && (
+          <section class="se-alert" role="alert" aria-labelledby="confirm-heading">
+            <h2 id="confirm-heading">{t(`survey.confirm.${confirm}`)}</h2>
+            <p>
+              {confirm === 'open'
+                ? t('survey.confirm.openText', {
+                    people: String(page.audience.length),
+                    emailed: String(reachable),
+                  })
+                : t(`survey.confirm.${confirm}Text`)}
+            </p>
+            <form method="post" action={self} class="se-inline">
+              <input type="hidden" name="action" value={`survey.${confirm}`} />
+              <input type="hidden" name="expected" value={version} />
+              <input type="hidden" name="confirm" value="yes" />
+              <Action kind={confirm === 'open' ? 'primary' : 'danger'}>
+                {t(`survey.button.${confirm}`)}
+              </Action>
+              <a class="se-link" href={self}>
+                {t('survey.confirm.keep')}
+              </a>
+            </form>
+          </section>
+        )}
+
+        <List label={t('survey.page.facts')} id="facts" level={2}>
+          <ListRow label={t('survey.list.state')}>
+            <Badge tone={stateTone(survey)}>{stateText(t, survey)}</Badge>
+          </ListRow>
+          <ListRow
+            label={t('survey.field.season')}
+            detail={seasonText(survey.seasonName, locale)}
+          />
+          <ListRow
+            label={t('survey.field.closesOn')}
+            detail={
+              survey.closesOn === null
+                ? t('survey.list.noClosing')
+                : formatDate(survey.closesOn, locale)
+            }
+          />
+          <ListRow
+            label={t('survey.field.dailyNotes')}
+            detail={survey.dailyNotes ? t('survey.page.yes') : t('survey.page.no')}
+          />
+          {!draft && (
+            <ListRow
+              label={t('survey.list.answers')}
+              detail={t('survey.list.counts', {
+                sent: String(survey.sent),
+                people: String(survey.people),
+              })}
+              href={withQuery(resultsPath(survey.id), Astro.url)}
+            />
+          )}
+          {survey.openedAt !== null && (
+            <ListRow label={t('survey.page.openedAt')} detail={utcText(locale, survey.openedAt)} />
+          )}
+          {survey.remindedAt !== null && (
+            <ListRow
+              label={t('survey.page.remindedAt')}
+              detail={t('survey.page.reminders', {
+                time: utcText(locale, survey.remindedAt),
+                count: String(survey.reminders),
+              })}
+            />
+          )}
+        </List>
+
+        <Card
+          title={
+            asked === null
+              ? t('survey.questions.none')
+              : t('survey.questions.title', {
+                  number: String(asked.version),
+                  count: String(asked.definition.questions.length),
+                })
+          }
+          id="questions"
+          description={draft ? t('survey.questions.draftHint') : t('survey.questions.fixedHint')}
+        >
+          <Fragment slot="actions">
+            <Action
+              kind="quiet"
+              icon="pencil"
+              href={withQuery(surveyQuestionsPath(survey.id), Astro.url)}
+            >
+              {t('survey.button.questions')}
+            </Action>
+          </Fragment>
+          {draft && page.questions.drafted && (
+            <Notice tone="info">
+              <p>{t('survey.questions.drafted')}</p>
+            </Notice>
+          )}
+          {page.unsupported.length > 0 && (
+            <Notice tone="refused">
+              <p>{t('survey.refused.unsupported_question')}</p>
+            </Notice>
+          )}
+          {asked !== null && (
+            <ol>
+              {asked.definition.questions.map((question) => (
+                <li>
+                  {textIn(question.label, locale)}{' '}
+                  <Badge>{t(`questions.type.${question.type}`)}</Badge>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+
+        {draft && (
+          <>
+            <form method="post" action={self} class="cm-form cm-stack" id="survey-form">
+              <input type="hidden" name="action" value="survey.save" />
+              <input type="hidden" name="expected" value={version} />
+              <FormGroup title={t('survey.page.words')} id="words">
+                {LOCALES.map((language) => (
+                  <FormRow
+                    label={t('survey.field.titleIn', {
+                      language: languageLabel(t, 'questions', language),
+                    })}
+                    for={`title-${language}`}
+                  >
+                    <input
+                      id={`title-${language}`}
+                      name={`title.${language}`}
+                      lang={language}
+                      maxlength="120"
+                      required={language === 'en'}
+                      value={text('title', language)}
+                    />
+                  </FormRow>
+                ))}
+                {LOCALES.map((language) => (
+                  <FormRow
+                    label={t('survey.field.introIn', {
+                      language: languageLabel(t, 'questions', language),
+                    })}
+                    for={`intro-${language}`}
+                  >
+                    <textarea
+                      id={`intro-${language}`}
+                      name={`intro.${language}`}
+                      lang={language}
+                      rows="3"
+                      maxlength="1000"
+                    >{`\n${text('intro', language)}`}</textarea>
+                  </FormRow>
+                ))}
+                <FormRow
+                  label={t('survey.field.closesOn')}
+                  for="closes-on"
+                  hint={t('survey.field.closesOnHint')}
+                  hintId="closes-on-hint"
+                >
+                  <input
+                    id="closes-on"
+                    name="closesOn"
+                    type="date"
+                    value={closesOn}
+                    aria-describedby="closes-on-hint"
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('survey.field.dailyNotes')}
+                  for="daily-notes"
+                  hint={t('survey.field.dailyNotesHint')}
+                  hintId="daily-notes-hint"
+                >
+                  <input
+                    id="daily-notes"
+                    name="dailyNotes"
+                    type="checkbox"
+                    value="yes"
+                    checked={dailyNotes}
+                    aria-describedby="daily-notes-hint"
+                  />
+                </FormRow>
+              </FormGroup>
+
+              <Card
+                title={t('campaign.page.audience')}
+                id="audience"
+                description={t('survey.page.audienceHint')}
+              >
+                <fieldset class="cm-checks">
+                  <legend>{t('campaign.audience.roles')}</legend>
+                  <ul class="cm-check-list">
+                    {AUDIENCE_ROLES.filter((role) => role !== 'applicant').map((role) => (
+                      <li>
+                        <label class="cm-check">
+                          <input
+                            type="checkbox"
+                            name="roles"
+                            value={role}
+                            checked={ticked('roles', role)}
+                          />
+                          <span>{roleText(t, role)}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
+                <fieldset class="cm-checks">
+                  <legend>{t('campaign.audience.statuses')}</legend>
+                  <ul class="cm-check-list">
+                    {AUDIENCE_STATUSES.map((status) => (
+                      <li>
+                        <label class="cm-check">
+                          <input
+                            type="checkbox"
+                            name="statuses"
+                            value={status}
+                            checked={ticked('statuses', status)}
+                          />
+                          <span>{t(STATUS[status])}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
+                {page.teams.length > 0 && (
+                  <fieldset class="cm-checks">
+                    <legend>{t('campaign.audience.teams')}</legend>
+                    <ul class="cm-check-list">
+                      {page.teams.map((team) => (
+                        <li>
+                          <label class="cm-check">
+                            <input
+                              type="checkbox"
+                              name="teams"
+                              value={team.id}
+                              checked={ticked('teams', team.id)}
+                            />
+                            <span>{team.name}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  </fieldset>
+                )}
+                <fieldset class="cm-checks">
+                  <legend>{t('campaign.audience.regions')}</legend>
+                  <ul class="cm-check-list">
+                    {page.regions.map((region) => (
+                      <li>
+                        <label class="cm-check">
+                          <input
+                            type="checkbox"
+                            name="regions"
+                            value={region.id}
+                            checked={ticked('regions', region.id)}
+                          />
+                          <span>{seasonText(region.name, locale)}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
+                {page.people.length > 0 && (
+                  <fieldset class="cm-checks">
+                    <legend>{t('campaign.audience.people')}</legend>
+                    <ul class="cm-check-list">
+                      {page.people.map((person) => (
+                        <li>
+                          <label class="cm-check">
+                            <input
+                              type="checkbox"
+                              name="people"
+                              value={person.id}
+                              checked={ticked('people', person.id)}
+                            />
+                            <span>{person.name}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  </fieldset>
+                )}
+              </Card>
+              <div class="se-actions">
+                <Action kind="secondary" icon="check">
+                  {t('survey.button.save')}
+                </Action>
+              </div>
+            </form>
+
+            <Card
+              title={t('survey.page.reach', { count: String(page.audience.length) })}
+              id="reach"
+              description={t('survey.page.reachHint', { emailed: String(reachable) })}
+            >
+              {page.audience.length === 0 ? (
+                <p>{t('survey.page.reachNone')}</p>
+              ) : (
+                <List>
+                  {page.audience.map((member) => (
+                    <ListRow
+                      label={`${member.givenName} ${member.familyName}`}
+                      detail={member.teamName ?? t('survey.page.noTeam')}
+                      description={member.reachable ? undefined : t('survey.page.noAddress')}
+                    />
+                  ))}
+                </List>
+              )}
+            </Card>
+
+            <Card title={t('survey.page.open')} id="open" description={t('survey.page.openHint')}>
+              <form method="post" action={self} class="se-inline">
+                <input type="hidden" name="action" value="survey.open" />
+                <input type="hidden" name="expected" value={version} />
+                <Action kind="primary" icon="send">
+                  {t('survey.button.open')}
+                </Action>
+              </form>
+              <form method="post" action={self} class="se-inline">
+                <input type="hidden" name="action" value="survey.remove" />
+                <input type="hidden" name="expected" value={version} />
+                <Action kind="danger" icon="trash">
+                  {t('survey.button.remove')}
+                </Action>
+              </form>
+            </Card>
+          </>
+        )}
+
+        {open && (
+          <>
+            <Card
+              title={t('survey.page.remind')}
+              id="remind"
+              description={t('survey.page.remindHint')}
+            >
+              <form method="post" action={self} class="se-inline">
+                <input type="hidden" name="action" value="survey.remind" />
+                <input type="hidden" name="expected" value={version} />
+                <Action kind="primary" icon="bell">
+                  {t('survey.button.remind')}
+                </Action>
+              </form>
+            </Card>
+            <Card
+              title={t('survey.page.closing')}
+              id="closing"
+              description={t('survey.page.closingHint')}
+            >
+              <form method="post" action={self} class="cm-form">
+                <input type="hidden" name="action" value="survey.extend" />
+                <input type="hidden" name="expected" value={version} />
+                <FormGroup>
+                  <FormRow label={t('survey.field.closesOn')} for="extend-on">
+                    <input
+                      id="extend-on"
+                      name="closesOn"
+                      type="date"
+                      required
+                      value={posted?.get('closesOn') ?? survey.closesOn ?? ''}
+                    />
+                  </FormRow>
+                  <Fragment slot="actions">
+                    <Action kind="secondary">{t('survey.button.extend')}</Action>
+                  </Fragment>
+                </FormGroup>
+              </form>
+              <form method="post" action={self} class="se-inline">
+                <input type="hidden" name="action" value="survey.close" />
+                <input type="hidden" name="expected" value={version} />
+                <Action kind="danger" icon="lock">
+                  {t('survey.button.close')}
+                </Action>
+              </form>
+            </Card>
+          </>
+        )}
+      </div>
+    )}
+  </Panel>
+)}

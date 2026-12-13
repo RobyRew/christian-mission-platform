@@ -79,14 +79,29 @@ import {
   newsletterSubscription,
   notification,
   pushSubscription,
+  chatResetRequest,
+  chatRosterSync,
+  chatUnread,
   pageSchedule,
   seasonClone,
+  seasonThanks,
   reportPref,
   savedView,
   statCounter,
   systemProbe,
   visitDay,
   testimonial,
+  allocation,
+  budget,
+  budgetLine,
+  cashAdvance,
+  expense,
+  expenseCategoryHidden,
+  expenseEvent,
+  expenseRevision,
+  survey,
+  surveyAssignment,
+  surveyResponse,
 } from '../schema.ts';
 import { SEED_DATA, type SeedData } from './data.ts';
 
@@ -148,6 +163,9 @@ export type SeedTable =
   | 'announcement'
   | 'notification'
   | 'push_subscription'
+  | 'chat_roster_sync'
+  | 'chat_unread'
+  | 'chat_reset_request'
   | 'notification_season_pref'
   | 'page_schedule'
   | 'season_clone'
@@ -156,7 +174,19 @@ export type SeedTable =
   | 'system_probe'
   | 'report_pref'
   | 'testimonial'
-  | 'saved_view';
+  | 'saved_view'
+  | 'expense_category_hidden'
+  | 'budget'
+  | 'budget_line'
+  | 'allocation'
+  | 'cash_advance'
+  | 'expense'
+  | 'expense_revision'
+  | 'expense_event'
+  | 'survey'
+  | 'survey_assignment'
+  | 'survey_response'
+  | 'season_thanks';
 
 /**
  * The tables the seed looks at before it writes: the ones it writes, the two tables of an application it
@@ -241,6 +271,7 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
       ...data.teams.seasonRoles,
       ...data.teams.teamRoles,
       ...data.delegations.assignments,
+      ...data.alumni.roles,
     ].map((row) => row.id),
     page: data.pages.map((row) => row.id),
     // docs/slices/P2-10.md: the scheduled draft is a revision of the seed's too.
@@ -305,9 +336,26 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     announcement: data.campaigns.announcements.map((row) => row.id),
     // docs/slices/P2-09.md: the testimonials by their ids.
     testimonial: data.testimonials.map((row) => row.id),
+    // docs/slices/P3-01.md: a season's hidden categories, budget and lines named by the season; allocations,
+    // advances, expenses and events by their ids; revisions named by their expense.
+    expense_category_hidden: [...new Set(data.finance.hidden.map((row) => row.seasonId))],
+    budget: data.finance.budgets.map((row) => row.seasonId),
+    budget_line: [...new Set(data.finance.lines.map((row) => row.seasonId))],
+    allocation: data.finance.allocations.map((row) => row.id),
+    cash_advance: data.finance.advances.map((row) => row.id),
+    expense: data.finance.expenses.map((row) => row.id),
+    expense_revision: [...new Set(data.finance.revisions.map((row) => row.expenseId))],
+    expense_event: data.finance.events.map((row) => row.id),
+    // docs/slices/P4-01.md: a season's thank-you, named by its season.
+    season_thanks: data.alumni.thanks.map((row) => row.seasonId),
     // docs/slices/P2-12.md: notifications and push devices, rows of a person, named by the person.
     notification: [...new Set(data.notifications.notifications.map((row) => row.personId))],
     push_subscription: [...new Set(data.notifications.devices.map((row) => row.personId))],
+    // docs/slices/P2-14.md: a roster's state named by its season, an unread total by its person, a reset
+    // request by its id.
+    chat_roster_sync: data.chat.syncs.map((row) => row.seasonId),
+    chat_unread: data.chat.unread.map((row) => row.personId),
+    chat_reset_request: data.chat.resets.map((row) => row.id),
     // docs/slices/P2-11.md: a choice of one season's digest, a row of a person, named by the person.
     notification_season_pref: [...new Set(data.delegations.seasonPrefs.map((row) => row.personId))],
     // docs/slices/P2-10.md: a schedule named by its page, a clone by the season it made.
@@ -323,6 +371,10 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     report_pref: [...new Set(data.reports.prefs.map((row) => row.personId))],
     // docs/slices/P1-S4.md: the saved views by their ids.
     saved_view: data.savedViews.map((row) => row.id),
+    // docs/slices/P3-07.md: surveys, the people they were sent to and their responses, by their ids.
+    survey: data.surveys.surveys.map((row) => row.id),
+    survey_assignment: data.surveys.assignments.map((row) => row.id),
+    survey_response: data.surveys.responses.map((row) => row.id),
   };
 }
 
@@ -404,6 +456,14 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['announcement', announcement],
       // A testimonial someone sent or added later says the testimonials have been used (P2-09).
       ['testimonial', testimonial],
+      // An allocation, an advance, an expense or its event someone added later says the money has been used
+      // (docs/slices/P3-01.md).
+      ['allocation', allocation],
+      ['cash_advance', cashAdvance],
+      ['expense', expense],
+      ['expense_event', expenseEvent],
+      // A survey someone added later says the surveys have been used (docs/slices/P3-07.md).
+      ['survey', survey],
     ] as const;
     // The rows of a person are the seed's when the person is: a choice a person of the seed made later is
     // the demo's own, as their records are.
@@ -420,8 +480,14 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['notification', notification],
       ['push_subscription', pushSubscription],
       ['notification_season_pref', notificationSeasonPref],
+      // An unread total or a reset request about a person of the seed is the demo's own (P2-14).
+      ['chat_unread', chatUnread],
+      ['chat_reset_request', chatResetRequest],
       // A choice of a report email a person of the seed made later is the demo's own (docs/slices/P2-13.md).
       ['report_pref', reportPref],
+      // A survey sent to a person of the seed, or their answers, is the demo's own (docs/slices/P3-07.md).
+      ['survey_assignment', surveyAssignment],
+      ['survey_response', surveyResponse],
     ] as const;
     // The rows of a region or of a season are the seed's when the region or the season is.
     const owned = [
@@ -447,6 +513,21 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['season_clone', seasonClone, seasonClone.seasonId, ids.season],
       // A saved view of a person of the seed is the demo's own, however it came (docs/slices/P1-S4.md).
       ['saved_view', savedView, savedView.ownerId, ids.person],
+      // A season's budget, its lines and the categories it hides; a revision of an expense of the seed
+      // (docs/slices/P3-01.md).
+      ['budget', budget, budget.seasonId, ids.season],
+      ['budget_line', budgetLine, budgetLine.seasonId, ids.season],
+      [
+        'expense_category_hidden',
+        expenseCategoryHidden,
+        expenseCategoryHidden.seasonId,
+        ids.season,
+      ],
+      ['expense_revision', expenseRevision, expenseRevision.expenseId, ids.expense],
+      // What was sent of a season of the seed to the chat, however it came (docs/slices/P2-14.md).
+      ['chat_roster_sync', chatRosterSync, chatRosterSync.seasonId, ids.season],
+      // A season's thank-you, one a Coordinator of the seed wrote later included (docs/slices/P4-01.md).
+      ['season_thanks', seasonThanks, seasonThanks.seasonId, ids.season],
     ] as const;
     // The rows of an application are the seed's when the application is a person's of the seed: its
     // history, its dependents, its files and its guardian's requests.
@@ -544,6 +625,14 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
     const inserted: Record<SeedTable, number> = {
       testimonial: 0,
       saved_view: 0,
+      expense_category_hidden: 0,
+      budget: 0,
+      budget_line: 0,
+      allocation: 0,
+      cash_advance: 0,
+      expense: 0,
+      expense_revision: 0,
+      expense_event: 0,
       person: 0,
       season: 0,
       role_assignment: 0,
@@ -595,6 +684,9 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       announcement: 0,
       notification: 0,
       push_subscription: 0,
+      chat_roster_sync: 0,
+      chat_unread: 0,
+      chat_reset_request: 0,
       notification_season_pref: 0,
       page_schedule: 0,
       season_clone: 0,
@@ -602,6 +694,10 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       visit_day: 0,
       system_probe: 0,
       report_pref: 0,
+      survey: 0,
+      survey_assignment: 0,
+      survey_response: 0,
+      season_thanks: 0,
     };
     // Regions first: the person whose application was sent holds the region of their country.
     if (data.regions.length > 0) {
@@ -1110,6 +1206,33 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       inserted.push_subscription = written.length;
     }
 
+    // The chat's roster as sent, two unread totals and two reset requests (docs/slices/P2-14.md), after the
+    // seasons and the people they name.
+    if (data.chat.syncs.length > 0) {
+      const written = await db
+        .insert(chatRosterSync)
+        .values([...data.chat.syncs])
+        .onConflictDoNothing({ target: chatRosterSync.seasonId })
+        .returning({ id: chatRosterSync.seasonId });
+      inserted.chat_roster_sync = written.length;
+    }
+    if (data.chat.unread.length > 0) {
+      const written = await db
+        .insert(chatUnread)
+        .values([...data.chat.unread])
+        .onConflictDoNothing({ target: chatUnread.personId })
+        .returning({ id: chatUnread.personId });
+      inserted.chat_unread = written.length;
+    }
+    if (data.chat.resets.length > 0) {
+      const written = await db
+        .insert(chatResetRequest)
+        .values([...data.chat.resets])
+        .onConflictDoNothing({ target: chatResetRequest.id })
+        .returning({ id: chatResetRequest.id });
+      inserted.chat_reset_request = written.length;
+    }
+
     // A delegation and one season's digest switched off (docs/slices/P2-11.md), after the assignment the
     // delegation comes from and the people and seasons they name.
     if (data.delegations.assignments.length > 0) {
@@ -1211,6 +1334,133 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: testimonial.id })
         .returning({ id: testimonial.id });
       inserted.testimonial = written.length;
+    }
+
+    // The money of the featured season (docs/slices/P3-01.md), after the teams and their members: an advance
+    // goes to a leader of its team. With no context the guards of 0048_finance.sql keep who set, handed and
+    // wrote each row, and the states as given. Expenses and their revisions go in one by one, an original
+    // before the entry that corrects it; the revisions and events of an expense written before are not
+    // written again, since a revision's number follows the last one.
+    const money = data.finance;
+    if (money.hidden.length > 0) {
+      const written = await db
+        .insert(expenseCategoryHidden)
+        .values([...money.hidden])
+        .onConflictDoNothing()
+        .returning({ id: expenseCategoryHidden.seasonId });
+      inserted.expense_category_hidden = written.length;
+    }
+    if (money.budgets.length > 0) {
+      const written = await db
+        .insert(budget)
+        .values([...money.budgets])
+        .onConflictDoNothing({ target: budget.seasonId })
+        .returning({ id: budget.seasonId });
+      inserted.budget = written.length;
+    }
+    if (money.lines.length > 0) {
+      const written = await db
+        .insert(budgetLine)
+        .values([...money.lines])
+        .onConflictDoNothing()
+        .returning({ id: budgetLine.seasonId });
+      inserted.budget_line = written.length;
+    }
+    for (const row of money.allocations) {
+      const written = await db
+        .insert(allocation)
+        .values(row)
+        .onConflictDoNothing({ target: allocation.id })
+        .returning({ id: allocation.id });
+      inserted.allocation += written.length;
+    }
+    if (money.advances.length > 0) {
+      const written = await db
+        .insert(cashAdvance)
+        .values([...money.advances])
+        .onConflictDoNothing({ target: cashAdvance.id })
+        .returning({ id: cashAdvance.id });
+      inserted.cash_advance = written.length;
+    }
+    const newExpenses = new Set<string>();
+    for (const row of money.expenses) {
+      const written = await db
+        .insert(expense)
+        .values(row)
+        .onConflictDoNothing({ target: expense.id })
+        .returning({ id: expense.id });
+      for (const each of written) newExpenses.add(each.id);
+    }
+    inserted.expense = newExpenses.size;
+    for (const row of money.revisions) {
+      if (!newExpenses.has(row.expenseId)) continue;
+      await db.insert(expenseRevision).values(row);
+      inserted.expense_revision += 1;
+    }
+    const events = money.events.filter((row) => newExpenses.has(row.expenseId));
+    if (events.length > 0) {
+      const written = await db
+        .insert(expenseEvent)
+        .values(events)
+        .onConflictDoNothing({ target: expenseEvent.id })
+        .returning({ id: expenseEvent.id });
+      inserted.expense_event = written.length;
+    }
+
+    // The thank-you of two seasons and Nadia's Alumni role of the archived one (docs/slices/P4-01.md), after
+    // the seasons and the people of the teams they name.
+    if (data.alumni.roles.length > 0) {
+      const written = await db
+        .insert(roleAssignment)
+        .values([...data.alumni.roles])
+        .onConflictDoNothing({ target: roleAssignment.id })
+        .returning({ id: roleAssignment.id });
+      inserted.role_assignment += written.length;
+    }
+    if (data.alumni.thanks.length > 0) {
+      const written = await db
+        .insert(seasonThanks)
+        .values([...data.alumni.thanks])
+        .onConflictDoNothing({ target: seasonThanks.seasonId })
+        .returning({ id: seasonThanks.seasonId });
+      inserted.season_thanks = written.length;
+    }
+
+    // The surveys (docs/slices/P3-07.md), after the teams and the people they name and the questions they
+    // ask: the guards of 0049_surveys.sql let a superuser with no context write a survey that is open or
+    // closed, its people and their sent answers as they stand.
+    const surveys = data.surveys;
+    if (surveys.forms.length > 0) {
+      const written = await db
+        .insert(formDefinition)
+        .values([...surveys.forms])
+        .onConflictDoNothing({ target: formDefinition.id })
+        .returning({ id: formDefinition.id });
+      inserted.form_definition += written.length;
+    }
+    if (surveys.surveys.length > 0) {
+      const written = await db
+        .insert(survey)
+        .values([...surveys.surveys])
+        .onConflictDoNothing({ target: survey.id })
+        .returning({ id: survey.id });
+      inserted.survey = written.length;
+    }
+    if (surveys.assignments.length > 0) {
+      const written = await db
+        .insert(surveyAssignment)
+        .values([...surveys.assignments])
+        .onConflictDoNothing({ target: surveyAssignment.id })
+        .returning({ id: surveyAssignment.id });
+      inserted.survey_assignment = written.length;
+    }
+    if (surveys.responses.length > 0) {
+      const written = await db
+        .insert(surveyResponse)
+        .values([...surveys.responses])
+        .onConflictDoNothing({ target: surveyResponse.id })
+        .returning({ id: surveyResponse.id });
+      inserted.survey_response = written.length;
     }
 
     await client.query('commit');

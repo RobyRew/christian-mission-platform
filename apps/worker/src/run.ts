@@ -90,6 +90,7 @@ export async function run(options: RunOptions): Promise<number> {
       privateDir: media?.privateDir,
       notices: config.notices,
       push: config.push,
+      chat: config.chat,
     });
     const start = options.startQueue ?? startQueue;
     queue = start({

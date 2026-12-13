@@ -11,16 +11,20 @@ import Badge from '../panel/Badge.astro';
 import { withQuery } from '../staff/paths.ts';
 import { utcText } from '../staff/words.ts';
 
-import { previewPath, versionPath } from './paths.ts';
+import { previewPathIn, questionsPath, versionPathIn } from './paths.ts';
 
 interface Props {
   season: string;
   versions: readonly VersionSummary[];
   locale: Locale;
   url: URL;
+  /** The address the questions are edited at; the season's application questions without one. */
+  base?: string | undefined;
+  /** Whether each version links to its page and its preview. */
+  links?: boolean | undefined;
 }
 
-const { season, versions, locale, url } = Astro.props;
+const { season, versions, locale, url, base = questionsPath(season), links = true } = Astro.props;
 const t = translator(locale);
 const current = versions.find((version) => version.status === 'published')?.version;
 ---
@@ -38,9 +42,13 @@ const current = versions.find((version) => version.status === 'published')?.vers
         return (
           <li>
             <p>
-              <a class="se-link" href={withQuery(versionPath(season, version), url)}>
-                {t('questions.versions.number', { number })}
-              </a>{' '}
+              {links ? (
+                <a class="se-link" href={withQuery(versionPathIn(base, version), url)}>
+                  {t('questions.versions.number', { number })}
+                </a>
+              ) : (
+                t('questions.versions.number', { number })
+              )}{' '}
               {publishedAt === null && <Badge tone="info">{t('questions.versions.draft')}</Badge>}
               {version === current && <Badge tone="ok">{t('questions.versions.current')}</Badge>}
             </p>
@@ -49,11 +57,13 @@ const current = versions.find((version) => version.status === 'published')?.vers
                 {t('questions.versions.published', { time: utcText(locale, publishedAt) })}
               </p>
             )}
-            <p>
-              <a class="se-link" href={previewPath(season, version, locale, locale)}>
-                {t('questions.versions.preview', { number })}
-              </a>
-            </p>
+            {links && (
+              <p>
+                <a class="se-link" href={previewPathIn(base, version, locale, locale)}>
+                  {t('questions.versions.preview', { number })}
+                </a>
+              </p>
+            )}
           </li>
         );
       })}

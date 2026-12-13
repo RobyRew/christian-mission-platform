@@ -65,6 +65,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // That a season was cloned from another (docs/slices/P2-10.md): ids, years and the staff member who
   // cloned it, a person tied to a role, read under its row security.
   season_clone: 'C2',
+  // A season's private thank-you to its participants (docs/slices/P4-01.md): words meant for those who took
+  // part alone, read by its row security, as an announcement is.
+  season_thanks: 'C2',
   // A person tied to a region of a season.
   season_region_contact: 'C2',
   // Public resources, their season tags and their file or link per language: the organisation's material.
@@ -140,6 +143,12 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // (docs/slices/P1-S4.md): addresses, and a view that names its owner.
   newsletter_request: 'C2',
   saved_view: 'C2',
+  // The chat's tickets, unread totals and reset requests are a person's; the state of a season's roster as
+  // sent holds counts alone (docs/slices/P2-14.md).
+  chat_ticket: 'C2',
+  chat_roster_sync: 'C1',
+  chat_unread: 'C2',
+  chat_reset_request: 'C2',
   // A person's request to export or erase their data, and who closed it (docs/slices/P2-02.md).
   data_request: 'C2',
   // Events and the personal feed links (docs/slices/P2-07.md): an event may name a team, a role, a region
@@ -163,6 +172,23 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // How an accepted person travels, and the state of their contribution (docs/slices/P2-04.md).
   travel_details: 'C2',
   contribution: 'C2',
+  // The money of a season (docs/slices/P3-01.md): the categories are the organisation's catalogue, no
+  // person; a budget, its lines and allocations name who set them, an advance its leader, an expense its
+  // author. Each is read by its row security.
+  expense_category: 'C1',
+  expense_category_hidden: 'C1',
+  budget: 'C2',
+  budget_line: 'C2',
+  allocation: 'C2',
+  cash_advance: 'C2',
+  expense: 'C2',
+  expense_revision: 'C2',
+  expense_event: 'C2',
+  // A survey, the people it was sent to and their named answers (docs/slices/P3-07.md): an audience may
+  // name people, and a response is a person's. Each is read by its row security.
+  survey: 'C2',
+  survey_assignment: 'C2',
+  survey_response: 'C2',
 };
 
 /**

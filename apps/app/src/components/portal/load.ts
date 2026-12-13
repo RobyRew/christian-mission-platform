@@ -14,6 +14,7 @@ import {
 } from '@platform/apply/portal/requests';
 import type { Actor } from '@platform/core/access/authorize';
 import { readActor } from '@platform/db/actor';
+import { type PastSeason, readPastSeasons } from '@platform/season/thanks/past';
 import type pg from 'pg';
 
 import { opensPanel } from '../../portal/nav.ts';
@@ -23,9 +24,13 @@ async function actorOf(client: pg.PoolClient, person: string): Promise<Actor | u
   return readActor(client, person, { secondFactor: true });
 }
 
-/** What the dashboard draws: the seasons of the person's applications, and whether the panel opens. */
+/**
+ * What the dashboard draws: the seasons of the person's applications, the seasons they took part in that are
+ * in thanks or archived with their thank-you (docs/slices/P4-01.md), and whether the panel opens.
+ */
 export interface HomePage {
   dashboard: Dashboard;
+  past: PastSeason[];
   actor: Actor | undefined;
   panel: boolean;
 }
@@ -37,7 +42,8 @@ export async function loadHome(
 ): Promise<HomePage> {
   const actor = await actorOf(client, person);
   const dashboard = await readDashboard(client, person, now);
-  return { dashboard, actor, panel: opensPanel(actor) };
+  const past = await readPastSeasons(client, person);
+  return { dashboard, past, actor, panel: opensPanel(actor) };
 }
 
 /** What "More" needs beyond the manifest: the actor, and whether the control panel opens to it. */

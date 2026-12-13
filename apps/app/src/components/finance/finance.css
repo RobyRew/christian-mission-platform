@@ -1,0 +1,191 @@
+/*
+ * What only the money pages draw (docs/slices/P3-01.md): the filters and small forms of a list, a second
+ * line in the second ink, a figure and its parts, an expense's history. `fi-` names a class of these pages.
+ * Tokens of packages/ui only (docs/plan/05-design.md §2); every control is a target of the theme's size. No
+ * rule here needs a script.
+ */
+
+/* The filters of a list and the small forms of a row: fields in a row that wraps, the buttons at the end. */
+.fi-filters,
+.fi-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.fi-inline {
+  min-width: min(100%, 14rem);
+}
+
+.fi-field {
+  display: flex;
+  flex: 1 1 9rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: var(--mp-text-small);
+  text-align: start;
+}
+
+.fi-field--short {
+  flex: 0 1 6rem;
+}
+
+.fi-field label {
+  color: var(--ink-2);
+}
+
+/*
+ * A menu and a field a finger can hit: WebKit draws its own menu at the height of its text, so the menus of
+ * these pages are drawn plainly at the theme's target, the arrow made of two triangles of the ink.
+ */
+.fi-field select,
+.fi-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.375rem 0.75rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background-color: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.fi-field select {
+  padding-inline-end: 2rem;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
+    linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.125rem) 50%,
+    calc(100% - 0.8125rem) 50%;
+  background-size: 0.3125rem 0.3125rem;
+  background-repeat: no-repeat;
+}
+
+/*
+ * A menu of a grouped form: drawn plainly at the kit's height, its arrow drawn by its frame, since the kit
+ * paints the menu's own background.
+ */
+.fi-menu {
+  position: relative;
+  display: block;
+}
+
+.fi-menu select {
+  padding-inline-end: 2.25rem;
+  appearance: none;
+}
+
+.fi-menu::after {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 1rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-block-end: 0.125rem solid var(--ink-2);
+  border-inline-end: 0.125rem solid var(--ink-2);
+  content: '';
+  pointer-events: none;
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.fi-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* A word of state and its button on one line. */
+.fi-buttons--line {
+  align-items: center;
+}
+
+/* A form of several groups, one under the other. */
+.fi-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* A second line in a cell or a row: when, by whom, a hint. */
+.fi-sub {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: normal;
+  white-space: normal;
+}
+
+/* A sentence under a table or a card, in the second ink. */
+.fi-note {
+  max-width: var(--mp-measure);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+/* A free text a person wrote, kept with its line breaks. */
+.fi-text {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* An expense's facts: a name above its value, two columns from a tablet's width. */
+.fi-facts {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+@media (width >= 48rem) {
+  .fi-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fi-facts div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.fi-facts dt {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.fi-facts dd {
+  margin: 0;
+  font-weight: var(--mp-weight-heading);
+  overflow-wrap: anywhere;
+}
+
+/* The history of an expense: its revisions and its events, the newest last. */
+.fi-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fi-history li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding-block-end: 0.75rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+}
+
+.fi-history li:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
