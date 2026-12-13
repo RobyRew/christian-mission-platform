@@ -1,0 +1,70 @@
+---
+/**
+ * A guardian's consent recorded by staff after a call or on paper (docs/slices/P1-13.md, decision 20), behind
+ * `applications.record_consent` in any place. The ring of keys is loaded before the transaction, since the
+ * evidence is sealed. Done, 303 to the detail with `?done=consent`; refused, the detail is drawn again here
+ * with the status and the form as it was posted.
+ */
+import { parseConsent, recordConsent } from '../../../../components/applications/actions.ts';
+import { postedValues, type Values } from '../../../../components/staff/form.ts';
+import Detail, { type DetailForm } from '../../../../components/applications/Detail.astro';
+import { detailStatus, readDetailScreen } from '../../../../components/applications/load.ts';
+import {
+  applicationPath,
+  viewAddress,
+  viewOfUrl,
+} from '../../../../components/applications/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/applications/refusal.ts';
+import { appKeyRing } from '../../../../keys.ts';
+import { readForm, staffRequest } from '../../../../staff.ts';
+
+export const prerender = false;
+
+const FORM: DetailForm = 'consent';
+const { actor, locale } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'applications.consent' };
+const id = Astro.params['application'] ?? '';
+const view = viewOfUrl(Astro.url);
+const { pool } = Astro.locals.services();
+const holder = appKeyRing(Astro.locals.settings);
+
+let refusal: Refusal | undefined;
+let values: Values | undefined;
+try {
+  const form = await readForm(Astro.request);
+  values = postedValues(form);
+  const consent = parseConsent(form);
+  if (holder === undefined) throw new Error('The deployment holds no master key');
+  await recordConsent(pool, actor, { application: id, consent, ring: holder });
+  Astro.locals.seeOther = viewAddress(applicationPath(id), view, Astro.url, { done: 'consent' });
+} catch (error) {
+  refusal = refusalOf(error, where);
+}
+
+const screen =
+  Astro.locals.seeOther === undefined
+    ? await readDetailScreen(pool, actor, {
+        id,
+        opened: new Set(),
+        ring: holder === undefined ? undefined : () => holder.ring(),
+        where,
+      })
+    : undefined;
+if (screen !== undefined) {
+  Astro.response.status =
+    detailStatus(screen) === 200 ? (refusal?.status ?? 200) : detailStatus(screen);
+}
+---
+
+{screen !== undefined && (
+  <Detail
+    page={screen.page}
+    rights={screen.rights}
+    groups={screen.groups}
+    view={view}
+    url={Astro.url}
+    locale={locale}
+    refusal={refusal === undefined ? undefined : { form: FORM, refusal }}
+    kept={values === undefined ? {} : { consent: values }}
+  />
+)}

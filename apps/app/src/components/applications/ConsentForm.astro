@@ -1,0 +1,126 @@
+---
+/**
+ * A guardian's consent given by phone or on paper (docs/slices/P1-13.md, decision 20): how it was given, the
+ * language the texts were read in, the four answers with the texts of `consent.*` (each "yes" or "no": the
+ * same form records a consent taken back), and a note of 10 to 2,000 characters on who was spoken to and when,
+ * or where the signed form is kept. No scan is stored. The form carries the version the page was drawn with;
+ * a refused form keeps what was chosen and typed.
+ */
+import { NOTE_LEAST, NOTE_LIMIT } from '@platform/apply/guardian';
+import type { View } from '@platform/apply/staff/view';
+import { type Locale, LOCALE_NAMES, LOCALES, translator } from '@platform/i18n';
+
+import FormGroup from '../panel/FormGroup.astro';
+import FormRow from '../panel/FormRow.astro';
+import type { Faults, Values } from '../staff/form.ts';
+import { GUARDIAN_QUESTIONS } from './actions.ts';
+import { detailRoutePath, viewAddress } from './paths.ts';
+
+interface Props {
+  application: string;
+  version: number;
+  view: View;
+  url: URL;
+  locale: Locale;
+  values?: Values | undefined;
+  faults?: Faults | undefined;
+}
+
+const { application, version, view, url, locale, values = {}, faults = new Map() } = Astro.props;
+const t = translator(locale);
+const TEXTS = {
+  processing: 'consent.guardian_processing.text',
+  rules: 'consent.guardian_rules.text',
+  photo: 'consent.guardian_photo.text',
+  chat: 'consent.guardian_chat.text',
+} as const;
+const chosenLocale = values['locale'] ?? locale;
+---
+
+<form
+  method="post"
+  action={viewAddress(detailRoutePath(application, 'consent'), view, url)}
+  id="consent-record"
+  class="ap-form"
+>
+  <input type="hidden" name="expected" value={String(version)} />
+  <FormGroup
+    title={t('applications.consent.recordTitle')}
+    id="ap-consent-title"
+    description={t('applications.consent.recordText')}
+  >
+    <fieldset class="ap-choice" aria-invalid={faults.has('method') ? 'true' : undefined}>
+      <legend>{t('applications.consent.method')}</legend>
+      {(['phone', 'paper'] as const).map((method) => (
+        <label class="ap-check">
+          <input
+            type="radio"
+            name="method"
+            value={method}
+            required
+            checked={values['method'] === method}
+          />
+          <span>
+            {t(method === 'phone' ? 'applications.evidence.phone' : 'applications.evidence.paper')}
+          </span>
+        </label>
+      ))}
+      {faults.has('method') && <p class="ap-fault">{t('applications.consent.faultChoice')}</p>}
+    </fieldset>
+    <FormRow label={t('applications.consent.locale')} for="ap-consent-locale">
+      <select id="ap-consent-locale" name="locale">
+        {LOCALES.map((code) => (
+          <option value={code} selected={chosenLocale === code} lang={code}>
+            {LOCALE_NAMES[code]}
+          </option>
+        ))}
+      </select>
+    </FormRow>
+    {GUARDIAN_QUESTIONS.map((question) => (
+      <fieldset class="ap-choice" aria-invalid={faults.has(question) ? 'true' : undefined}>
+        <legend>{t(TEXTS[question])}</legend>
+        <div class="ap-choice-row">
+          {(['yes', 'no'] as const).map((answer) => (
+            <label class="ap-check">
+              <input
+                type="radio"
+                name={question}
+                value={answer}
+                required
+                checked={values[question] === answer}
+              />
+              <span>{t(answer === 'yes' ? 'forms.yes' : 'forms.no')}</span>
+            </label>
+          ))}
+        </div>
+        {faults.has(question) && <p class="ap-fault">{t('applications.consent.faultChoice')}</p>}
+      </fieldset>
+    ))}
+    <FormRow
+      label={t('applications.consent.note')}
+      for="ap-consent-note"
+      hint={t('applications.consent.noteHint')}
+      hintId="ap-consent-note-hint"
+      fault={faults.has('note') ? t('applications.consent.faultNote') : undefined}
+      faultId="ap-consent-note-fault"
+    >
+      <textarea
+        id="ap-consent-note"
+        name="note"
+        rows="3"
+        required
+        minlength={NOTE_LEAST}
+        maxlength={NOTE_LIMIT}
+        aria-invalid={faults.has('note') ? 'true' : undefined}
+        aria-describedby={
+          faults.has('note') ? 'ap-consent-note-hint ap-consent-note-fault' : 'ap-consent-note-hint'
+        }
+      >{values['note'] ?? ''}</textarea>
+    </FormRow>
+    <Fragment slot="actions">
+      <button type="submit" class="se-button pk-button pk-button--secondary">
+        {t('applications.consent.save')}
+      </button>
+    </Fragment>
+  </FormGroup>
+</form>

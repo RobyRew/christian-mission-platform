@@ -4,13 +4,22 @@
  * seasons, a draft marked "not shown until announced", the languages it has an item in, whether it is
  * published, and the buttons that move it. A button posts the list's own address, so that the redirect keeps
  * the filters; the first has no "up" and the last no "down", and none has either where `movable` says that
- * a neighbour may be missing from the page. Below 600 pixels each resource is a card (../staff/editor.css).
+ * a neighbour may be missing from the page.
+ *
+ * Drawn with the control panel's kit (docs/panel.md): a card named by the kind, holding a table whose rows
+ * are cards below 768 pixels, each cell under the name of its column; the state is a badge.
  */
 import { fallbackLang } from '@platform/content/values';
 import { type Locale, translator } from '@platform/i18n';
 import type { ResourceKind } from '@platform/resources/input';
 import type { Resource } from '@platform/resources/store';
 
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import Card from '../panel/Card.astro';
+import Cell from '../panel/Cell.astro';
+import Row from '../panel/Row.astro';
+import Table from '../panel/Table.astro';
 import { withQuery } from '../staff/paths.ts';
 import { languageLabel, textIn } from '../staff/words.ts';
 
@@ -39,97 +48,81 @@ function movesAt(index: number): ('up' | 'down')[] {
 }
 // A kind of one resource has no neighbour to swap with, and no column of moves.
 const ordered = movable && resources.length > 1;
+const columns = [
+  { label: t('resources.admin.list.resource') },
+  { label: t('resources.admin.field.seasons') },
+  { label: t('resources.admin.list.languages') },
+  { label: t('resources.admin.filter.published') },
+  ...(ordered ? [{ label: t('resources.admin.list.order') }] : []),
+];
 ---
 
-<section class="se-card" aria-labelledby={heading}>
-  <h2 id={heading}>{t(`resources.public.kind.${kind}`)}</h2>
-  <div class="se-table-wrap">
-    <table class="se-table se-table--cards re-table" role="table" aria-labelledby={heading}>
-      <thead role="rowgroup">
-        <tr role="row">
-          <th scope="col" role="columnheader">
-            {t('resources.admin.list.resource')}
-          </th>
-          <th scope="col" role="columnheader">
-            {t('resources.admin.field.seasons')}
-          </th>
-          <th scope="col" role="columnheader">
-            {t('resources.admin.list.languages')}
-          </th>
-          <th scope="col" role="columnheader">
-            {t('resources.admin.filter.published')}
-          </th>
+<Card title={t(`resources.public.kind.${kind}`)} id={heading}>
+  <Table
+    caption={t(`resources.public.kind.${kind}`)}
+    captionHidden
+    columns={columns}
+    class="re-table"
+  >
+    {resources.map((resource, index) => {
+      const title = `resource-${resource.id}`;
+      return (
+        <Row>
+          <Cell label={t('resources.admin.list.resource')} head id={title}>
+            <a
+              class="se-link"
+              href={withQuery(resourcePath(resource.id), Astro.url)}
+              lang={fallbackLang(resource.title, locale)}
+            >
+              {textIn(resource.title, locale)}
+            </a>
+          </Cell>
+          <Cell label={t('resources.admin.field.seasons')}>
+            {resource.seasons.length === 0 && <p>{t('resources.admin.season.none')}</p>}
+            {resource.seasons.map((season) => (
+              <p>
+                <span lang={fallbackLang(season.name, locale)}>{textIn(season.name, locale)}</span>
+                {/* Written out: the space between the two elements is not kept. */}
+                {season.state === 'draft' && ' '}
+                {season.state === 'draft' && (
+                  <span class="se-hint">({t('resources.admin.season.draft')})</span>
+                )}
+              </p>
+            ))}
+          </Cell>
+          <Cell label={t('resources.admin.list.languages')}>
+            {resource.items.length === 0
+              ? t('resources.admin.list.noItem')
+              : resource.items
+                  .map((item) => languageLabel(t, 'resources.admin', item.locale))
+                  .join(', ')}
+          </Cell>
+          <Cell label={t('resources.admin.filter.published')}>
+            {resource.publishedAt === null ? (
+              <Badge>{t('resources.admin.state.unpublished')}</Badge>
+            ) : (
+              <Badge tone="ok">{t('resources.admin.state.published')}</Badge>
+            )}
+          </Cell>
           {ordered && (
-            <th scope="col" role="columnheader">
-              {t('resources.admin.list.order')}
-            </th>
-          )}
-        </tr>
-      </thead>
-      <tbody role="rowgroup">
-        {resources.map((resource, index) => {
-          const title = `resource-${resource.id}`;
-          return (
-            <tr role="row">
-              <th scope="row" role="rowheader" id={title}>
-                <a
-                  class="se-link"
-                  href={withQuery(resourcePath(resource.id), Astro.url)}
-                  lang={fallbackLang(resource.title, locale)}
-                >
-                  {textIn(resource.title, locale)}
-                </a>
-              </th>
-              <td role="cell" data-label={t('resources.admin.field.seasons')}>
-                {resource.seasons.length === 0 && <p>{t('resources.admin.season.none')}</p>}
-                {resource.seasons.map((season) => (
-                  <p>
-                    <span lang={fallbackLang(season.name, locale)}>
-                      {textIn(season.name, locale)}
-                    </span>
-                    {/* Written out: the space between the two elements is not kept. */}
-                    {season.state === 'draft' && ' '}
-                    {season.state === 'draft' && (
-                      <span class="se-hint">({t('resources.admin.season.draft')})</span>
-                    )}
-                  </p>
+            <Cell label={t('resources.admin.list.order')}>
+              <div class="re-moves">
+                {movesAt(index).map((direction) => (
+                  <form method="post" action={action} class="se-inline">
+                    <input type="hidden" name="action" value="move" />
+                    <input type="hidden" name="id" value={resource.id} />
+                    <input type="hidden" name="direction" value={direction} />
+                    <input type="hidden" name="expected" value={String(resource.version)} />
+                    <Action kind="quiet" describedby={title}>
+                      {t(`resources.admin.button.${direction}`)}
+                    </Action>
+                  </form>
                 ))}
-              </td>
-              <td role="cell" data-label={t('resources.admin.list.languages')}>
-                {resource.items.length === 0
-                  ? t('resources.admin.list.noItem')
-                  : resource.items
-                      .map((item) => languageLabel(t, 'resources.admin', item.locale))
-                      .join(', ')}
-              </td>
-              <td role="cell" data-label={t('resources.admin.filter.published')}>
-                <span class="se-tag">
-                  {resource.publishedAt === null
-                    ? t('resources.admin.state.unpublished')
-                    : t('resources.admin.state.published')}
-                </span>
-              </td>
-              {ordered && (
-                <td role="cell" data-label={t('resources.admin.list.order')}>
-                  <div class="re-moves">
-                    {movesAt(index).map((direction) => (
-                      <form method="post" action={action} class="se-inline">
-                        <input type="hidden" name="action" value="move" />
-                        <input type="hidden" name="id" value={resource.id} />
-                        <input type="hidden" name="direction" value={direction} />
-                        <input type="hidden" name="expected" value={String(resource.version)} />
-                        <button type="submit" class="se-button" aria-describedby={title}>
-                          {t(`resources.admin.button.${direction}`)}
-                        </button>
-                      </form>
-                    ))}
-                  </div>
-                </td>
-              )}
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  </div>
-</section>
+              </div>
+            </Cell>
+          )}
+        </Row>
+      );
+    })}
+  </Table>
+</Card>

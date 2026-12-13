@@ -9,31 +9,36 @@
  * back with `?done=<action>`; a refused one draws the page again with its status, the form with a field at
  * fault holding what was posted. `remove` changes nothing at its first post: the page is drawn with the
  * question and a form that posts it again with `confirm=yes`. No script.
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md): the link to the form that adds a route is the page's
+ * action, each route and the new one a card of the kit.
  */
 import type { Route } from '@platform/contact/routes';
 
 import { routeFieldId } from '../../../components/inbox/fields.ts';
 import { asKeeper, loadRoutes, type RoutesPage } from '../../../components/inbox/load.ts';
-import { INBOX_PATH, ROUTES_PATH } from '../../../components/inbox/paths.ts';
+import { ROUTES_PATH } from '../../../components/inbox/paths.ts';
 import { faultsOfRefusal, type Refusal, refusalOf } from '../../../components/inbox/refusal.ts';
 import RefusalLine from '../../../components/inbox/RefusalLine.astro';
 import { addresseeValue, performRouteAction } from '../../../components/inbox/route-actions.ts';
 import RouteCard from '../../../components/inbox/RouteCard.astro';
 import RouteForm from '../../../components/inbox/RouteForm.astro';
 import { routeText } from '../../../components/inbox/words.ts';
-import Failed from '../../../components/staff/Failed.astro';
+import Action from '../../../components/panel/Action.astro';
+import Card from '../../../components/panel/Card.astro';
+import Empty from '../../../components/panel/Empty.astro';
 import { type Faults, postedValues, type Values } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import StatusLine from '../../../components/staff/StatusLine.astro';
 import { languageLabel, LANGUAGES } from '../../../components/staff/words.ts';
-import App from '../../../layouts/App.astro';
+import Panel from '../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/staff/editor.css';
 import '../../../components/inbox/inbox.css';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'inbox.routes' };
 
 let refusal: Refusal | undefined;
@@ -132,23 +137,24 @@ function fieldLabel(name: string): string {
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <App title={t('inbox.routes.title')} locale={locale} handle={session.handle}>
+  <Panel
+    title={page === undefined ? t('error.server.title') : t('inbox.routes.title')}
+    locale={locale}
+  >
+    {page !== undefined && (
+      <Fragment slot="actions">
+        {/* The form that adds a route stands after every route's card. */}
+        <Action kind="quiet" icon="plus" href="#add">
+          {t('inbox.routes.add')}
+        </Action>
+      </Fragment>
+    )}
     {page === undefined ? (
-      <Failed locale={locale} />
+      <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <div class="se-page">
-        <ul class="se-links">
-          <li>
-            <a href={withQuery(INBOX_PATH, Astro.url)}>{t('inbox.back')}</a>
-          </li>
-          {/* The form that adds a route stands after every route's card. */}
-          <li>
-            <a href="#add">{t('inbox.routes.add')}</a>
-          </li>
-        </ul>
-        <h1>{t('inbox.routes.title')}</h1>
-        <p class="se-lead">{t('inbox.routes.intro')}</p>
-        <p class="se-lead">{t('inbox.routes.later')}</p>
+        <p class="pk-section-text">{t('inbox.routes.intro')}</p>
+        <p class="pk-section-text">{t('inbox.routes.later')}</p>
         <StatusLine url={Astro.url} locale={locale} prefix="inbox" sources={NO_SOURCES} />
         <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} fieldLabel={fieldLabel} />
         {confirm !== undefined && (
@@ -163,9 +169,9 @@ function fieldLabel(name: string): string {
               <input type="hidden" name="key" value={confirm.key} />
               <input type="hidden" name="expected" value={String(confirm.version)} />
               <input type="hidden" name="confirm" value="yes" />
-              <button type="submit" class="se-button">
+              <Action kind="danger" icon="trash">
                 {t('inbox.button.removeRoute')}
-              </button>
+              </Action>
               <a class="se-link" href={self}>
                 {t('inbox.routes.keep')}
               </a>
@@ -182,8 +188,7 @@ function fieldLabel(name: string): string {
             locale={locale}
           />
         ))}
-        <section class="se-card" aria-labelledby="add">
-          <h2 id="add">{t('inbox.routes.add')}</h2>
+        <Card title={t('inbox.routes.add')} id="add">
           <RouteForm
             page={page}
             action={self}
@@ -191,8 +196,8 @@ function fieldLabel(name: string): string {
             faults={added.faults}
             locale={locale}
           />
-        </section>
+        </Card>
       </div>
     )}
-  </App>
+  </Panel>
 )}

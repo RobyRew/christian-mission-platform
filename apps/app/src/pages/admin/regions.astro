@@ -10,16 +10,18 @@
  * that differs is 422 on the key, and a `form` that names no region is 404. After the change the browser
  * comes back here with `?done=region.save`; a refused post draws the page again with its status, the
  * faults beside the fields of the form posted (ruling 26). The add form's button is the screen's one
- * primary; each region's own save is secondary (ruling 48). No script.
+ * primary; each region's own save is secondary (ruling 48). Drawn in the control panel
+ * (docs/slices/P1-18.md), each region and the new one a card of its kit. No script.
  */
 import { countryNames } from '@platform/i18n';
 import { SeasonError } from '@platform/season/errors';
 import { addRegion, listRegions, type Region, saveRegion } from '@platform/season/store';
 
-import Failed from '../../components/staff/Failed.astro';
+import Card from '../../components/panel/Card.astro';
+import Empty from '../../components/panel/Empty.astro';
 import Field from '../../components/staff/Field.astro';
 import { type Faults, NO_FAULTS } from '../../components/season-editor/form.ts';
-import { REGIONS_PATH, SEASONS_PATH } from '../../components/season-editor/paths.ts';
+import { REGIONS_PATH } from '../../components/season-editor/paths.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import RefusalLine from '../../components/season-editor/RefusalLine.astro';
 import { NEW_REGION, parseRegion, regionFormOf } from '../../components/season-editor/region.ts';
@@ -29,7 +31,7 @@ import Translated from '../../components/staff/Translated.astro';
 import { regionValues, type Values } from '../../components/season-editor/values.ts';
 import { postedValues } from '../../components/staff/form.ts';
 import { ERROR_SOURCES } from '../../components/season-editor/words.ts';
-import App from '../../layouts/App.astro';
+import Panel from '../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../staff.ts';
 import '../../components/staff/editor.css';
 import '../../components/season-editor/editor.css';
@@ -42,7 +44,7 @@ const REGION_NAME_MAX = 60;
 /** The form of a new region, whose fields' ids start with this in place of a key. */
 const NEW = NEW_REGION;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'regions' };
 
 let refusal: Refusal | undefined;
@@ -112,32 +114,35 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <App title={t('region.title')} locale={locale} handle={session.handle}>
+  <Panel
+    title={
+      refusal?.kind === 'failed' || regions === undefined
+        ? t('error.server.title')
+        : t('region.title')
+    }
+    locale={locale}
+  >
     {refusal?.kind === 'failed' || regions === undefined ? (
-      <Failed locale={locale} />
+      <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <div class="se-page">
-        <ul class="se-links">
-          <li>
-            <a href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</a>
-          </li>
-        </ul>
-        <h1>{t('region.title')}</h1>
         <p class="se-lead">{t('region.intro')}</p>
         <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
         <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
-        {regions.length === 0 && <p>{t('region.empty')}</p>}
+        {regions.length === 0 && <Empty title={t('region.empty')} icon="pin" />}
 
         {forms.map(({ region, values, faults }) => {
           const prefix = `region-${region.key}`;
           return (
-            <section class="se-card" aria-labelledby={prefix}>
-              <h2 id={prefix}>{textIn(region.name, locale)}</h2>
-              <p class="se-hint">
-                {region.countries.length === 0
+            <Card
+              title={textIn(region.name, locale)}
+              id={prefix}
+              description={
+                region.countries.length === 0
                   ? t('region.noCountries')
-                  : region.countries.map((code) => countries.get(code) ?? code).join(', ')}
-              </p>
+                  : region.countries.map((code) => countries.get(code) ?? code).join(', ')
+              }
+            >
               <form method="post" action={self} class="se-form" aria-labelledby={prefix}>
                 <input type="hidden" name="action" value="region.save" />
                 <input type="hidden" name="form" value={region.key} />
@@ -194,12 +199,11 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
                   </button>
                 </div>
               </form>
-            </section>
+            </Card>
           );
         })}
 
-        <section class="se-card" aria-labelledby="region-new">
-          <h2 id="region-new">{t('region.add')}</h2>
+        <Card title={t('region.add')} id="region-new">
           <form method="post" action={self} class="se-form" aria-labelledby="region-new">
             <input type="hidden" name="action" value="region.save" />
             <input type="hidden" name="form" value={NEW} />
@@ -257,8 +261,8 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
               </button>
             </div>
           </form>
-        </section>
+        </Card>
       </div>
     )}
-  </App>
+  </Panel>
 )}

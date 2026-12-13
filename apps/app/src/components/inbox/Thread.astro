@@ -7,6 +7,7 @@ import type { Reply } from '@platform/contact/inbox';
 import { type Locale, translator } from '@platform/i18n';
 
 import { type Names, personText } from './words.ts';
+import Card from '../panel/Card.astro';
 import { utcText } from '../staff/words.ts';
 
 interface Props {
@@ -21,8 +22,7 @@ const { replies, names, language, locale } = Astro.props;
 const t = translator(locale);
 ---
 
-<section class="se-card" aria-labelledby="thread">
-  <h2 id="thread">{t('inbox.thread.title')}</h2>
+<Card title={t('inbox.thread.title')} id="thread">
   {replies.length === 0 ? (
     <p>{t('inbox.thread.empty')}</p>
   ) : (
@@ -36,4 +36,4 @@ const t = translator(locale);
       ))}
     </ol>
   )}
-</section>
+</Card>

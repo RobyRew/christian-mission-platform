@@ -5,7 +5,8 @@
  * write their own rows and nobody else's, so a call for another person reads nothing and its write is
  * refused by the database. Every value is bound.
  */
-import { normalId } from '@platform/core/access/scopes';
+import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
+import { normalId, ORGANISATION, type Target } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
 
 import { EmailError } from './errors.ts';
@@ -17,6 +18,27 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export function isNotificationKind(value: unknown): value is NotificationKind {
   return typeof value === 'string' && (NOTIFICATION_KINDS as readonly string[]).includes(value);
+}
+
+/**
+ * The kinds of notice a person's roles would bring them, in the order of `NOTIFICATION_KINDS`, as the two
+ * jobs choose their recipients (docs/slices/P1-14.md, decisions 17 and 19; notices/recipients.ts): the
+ * digest to whoever holds `applications.read` plainly for the organisation or for a season they hold a
+ * role in, the alert to whoever holds `inbox.manage` for the organisation in any way. The actor is read as
+ * the jobs read it, with a second factor: a staff role is stored inactive until a factor exists. What the
+ * person receives also needs a verified address, which this does not ask.
+ */
+export function noticesOf(actor: Actor): NotificationKind[] {
+  const reader: Actor = { ...actor, secondFactor: true };
+  const seasons = new Set<string>();
+  for (const assignment of reader.assignments) {
+    if (assignment.scope.type === 'season') seasons.add(assignment.scope.id);
+    if (assignment.scope.type === 'team') seasons.add(assignment.scope.season);
+  }
+  const targets: Target[] = [ORGANISATION, ...[...seasons].map((season) => ({ season }))];
+  const digest = targets.some((target) => isPlain(authorize(reader, 'applications.read', target)));
+  const alert = authorize(reader, 'inbox.manage', ORGANISATION).allowed;
+  return NOTIFICATION_KINDS.filter((kind) => (kind === 'application_digest' ? digest : alert));
 }
 
 function rowsOf<R>(result: unknown): R[] {

@@ -1,0 +1,29 @@
+---
+/**
+ * One cell of a Table's Row (docs/panel.md). `label` is the name of its column, which a phone shows above
+ * the cell when the row is a card. The cell that names the row is its `head` (a row header, the card's
+ * title on a phone, with `id` for the controls of the row to point at). A cell of `actions` holds the
+ * row's buttons and links, without a name on a phone.
+ */
+interface Props {
+  /** The name of the cell's column. */
+  label: string;
+  head?: boolean;
+  id?: string | undefined;
+  numeric?: boolean;
+  actions?: boolean;
+}
+
+const { label, head = false, id, numeric = false, actions = false } = Astro.props;
+const classes = ['pk-td', numeric && 'pk-num', actions && 'pk-td-actions'];
+---
+
+{head ? (
+  <th scope="row" role="rowheader" id={id} class:list={[...classes, 'pk-th']}>
+    <slot />
+  </th>
+) : (
+  <td role="cell" id={id} data-label={actions ? undefined : label} class:list={classes}>
+    <slot />
+  </td>
+)}

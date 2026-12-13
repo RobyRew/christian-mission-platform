@@ -1,0 +1,63 @@
+/**
+ * What the template editor answers when an action is refused (docs/slices/P1-14.md, decision 26; drawn as
+ * the season editor draws its refusals, docs/slices/P1-01.md, part 2, ruling 26): the page is drawn again,
+ * without a redirect, with the status of the refusal. `invalid` is 422 with each field's fault beside it and
+ * the values posted kept; `stale` is 409 with the page read again and nothing of the post kept; a key or a
+ * season that does not exist is 404. A form the page does not read keeps the status `readForm` gave it
+ * (400, 413 or 415), and a post that names no action of the page is 400. Anything else is logged by its
+ * name and code, never its message, and answered 500.
+ */
+import { EmailError } from '@platform/email/errors';
+
+import { FieldFaults, type Faults } from '../staff/form.ts';
+import { failure, formRefusalOf } from '../staff/refusal.ts';
+
+/** How a refused action is drawn. */
+export type Refusal =
+  | { kind: 'invalid'; status: 422; faults: Faults }
+  | { kind: 'stale'; status: 409 }
+  | { kind: 'not_found'; status: 404 }
+  | { kind: 'form'; status: 400 | 413 | 415 }
+  | { kind: 'failed'; status: 500 };
+
+/** A key, or a season, the address names and that does not exist: the route's 404. */
+export class TemplateNotFound extends Error {
+  constructor() {
+    super('The address names no template that may be edited here');
+    this.name = 'TemplateNotFound';
+  }
+}
+
+/** No faults: the form of a page read without a refusal. */
+export const NO_FAULTS: Faults = new Map();
+
+/**
+ * How `error`, thrown by an action or a reading, is drawn. A failure that is no refusal is logged here,
+ * with the id of the request and the page it happened on.
+ */
+export function refusalOf(error: unknown, where: { requestId: string; page: string }): Refusal {
+  const form = formRefusalOf(error);
+  if (form !== undefined) return form;
+  if (error instanceof TemplateNotFound) return { kind: 'not_found', status: 404 };
+  if (error instanceof FieldFaults) return { kind: 'invalid', status: 422, faults: error.faults };
+  if (error instanceof EmailError && error.code === 'invalid') {
+    switch (error.field) {
+      case 'stale':
+        return { kind: 'stale', status: 409 };
+      case 'key':
+      case 'seasonId':
+        return { kind: 'not_found', status: 404 };
+      case undefined:
+        break;
+      default:
+        // A part the store refused after the page's own check found nothing: named beside its field.
+        return { kind: 'invalid', status: 422, faults: new Map([[error.field, 'invalid']]) };
+    }
+  }
+  return failure(error, 'template editor failure', where);
+}
+
+/** The faults of a refusal, or none. */
+export function faultsOf(refusal: Refusal | undefined): Faults {
+  return refusal?.kind === 'invalid' ? refusal.faults : NO_FAULTS;
+}

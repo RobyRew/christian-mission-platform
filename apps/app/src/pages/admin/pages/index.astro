@@ -4,18 +4,25 @@
  * organisation: every page key in the order of `PAGE_KEYS`, each with its current revision's number and
  * time, whether it has a draft, and the count of Romanian and Spanish texts missing from the draft, or from
  * the current revision when there is none. A page's name leads to its editor. Times are written in the
- * page's language in UTC, with the zone named. Below 600 pixels each page is drawn as a card, each cell
- * under the name of its column (ruling 37). A refusal is answered with its status and its own sentence: 403
- * for a context that may not act, as the history and the preview answer it; only a failure that is no
- * refusal gets the frame's 500 sentence (ruling 49). No script.
+ * page's language in UTC, with the zone named. A refusal is answered with its status and its own sentence:
+ * 403 for a context that may not act, as the history and the preview answer it; only a failure that is no
+ * refusal gets the frame's 500 sentence (ruling 49).
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md) with its kit: a table whose header stays at the top on
+ * a wide screen and whose rows are cards below 768 pixels, each cell under the name of its column; a page's
+ * state is a badge. No script.
  */
+import Badge from '../../../components/panel/Badge.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
 import { type ListedPage, loadPageList } from '../../../components/page-editor/load.ts';
 import { pagePath } from '../../../components/page-editor/paths.ts';
 import { type Refusal, refusalOf } from '../../../components/page-editor/refusal.ts';
 import { pageName } from '../../../components/page-editor/words.ts';
-import Failed from '../../../components/staff/Failed.astro';
 import { withQuery } from '../../../components/staff/paths.ts';
-import App from '../../../layouts/App.astro';
+import Panel from '../../../layouts/Panel.astro';
 import { asStaff, staffRequest } from '../../../staff.ts';
 import '../../../components/staff/editor.css';
 import '../../../components/page-editor/editor.css';
@@ -23,7 +30,7 @@ import { utcText } from '../../../components/staff/words.ts';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 
 let pages: ListedPage[] | undefined;
 let refusal: Refusal | undefined;
@@ -39,76 +46,66 @@ const refusedText =
   refusal?.kind === 'not_allowed'
     ? t('content.refused.not_allowed')
     : t('content.refused.not_found');
+const title =
+  refusal === undefined
+    ? t('content.list.title')
+    : refusal.kind === 'failed'
+      ? t('error.server.title')
+      : refusedText;
+const columns = [
+  { label: t('content.list.page') },
+  { label: t('content.list.current') },
+  { label: t('content.list.draft') },
+  { label: t('content.list.missing') },
+];
 ---
 
-<App
-  title={refusal === undefined || refusal.kind === 'failed' ? t('content.list.title') : refusedText}
-  locale={locale}
-  handle={session.handle}
->
+<Panel title={title} locale={locale}>
   {refusal?.kind === 'failed' ? (
-    <Failed locale={locale} />
+    <Empty title={t('error.server.text')} icon="alert" />
   ) : pages === undefined ? (
-    <div class="se-page">
-      <h1>{refusedText}</h1>
-    </div>
+    <Empty title={refusedText} icon="alert" />
   ) : (
-    <div class="se-page">
-      <h1>{t('content.list.title')}</h1>
-      <p class="se-lead">{t('content.list.intro')}</p>
-      <div class="se-table-wrap">
-        <table class="se-table se-table--cards" role="table">
-          <caption>{t('content.list.caption')}</caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th scope="col" role="columnheader">
-                {t('content.list.page')}
-              </th>
-              <th scope="col" role="columnheader">
-                {t('content.list.current')}
-              </th>
-              <th scope="col" role="columnheader">
-                {t('content.list.draft')}
-              </th>
-              <th scope="col" role="columnheader">
-                {t('content.list.missing')}
-              </th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {pages.map((page) => (
-              <tr role="row">
-                <th scope="row" role="rowheader">
-                  <a class="se-link" href={withQuery(pagePath(page.key), Astro.url)}>
-                    {pageName(t, page.key)}
-                  </a>
-                </th>
-                <td role="cell" data-label={t('content.list.current')}>
-                  {page.current === null
-                    ? t('content.list.notPublished')
-                    : t('content.list.revision', {
-                        number: String(page.current.number),
-                        time: utcText(locale, page.current.publishedAt),
-                      })}
-                </td>
-                <td role="cell" data-label={t('content.list.draft')}>
-                  {page.draft === null
-                    ? t('content.list.noDraft')
-                    : t('content.list.hasDraft', { time: utcText(locale, page.draft.updatedAt) })}
-                </td>
-                <td role="cell" data-label={t('content.list.missing')}>
-                  {page.missing.ro + page.missing.es === 0
-                    ? t('content.list.noneMissing')
-                    : t('content.list.missingCounts', {
-                        ro: String(page.missing.ro),
-                        es: String(page.missing.es),
-                      })}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <>
+      <p class="pk-section-text">{t('content.list.intro')}</p>
+      <Table caption={t('content.list.caption')} captionHidden columns={columns}>
+        {pages.map((page) => (
+          <Row>
+            <Cell label={t('content.list.page')} head id={`page-${page.key}`}>
+              <a class="se-link" href={withQuery(pagePath(page.key), Astro.url)}>
+                {pageName(t, page.key)}
+              </a>
+            </Cell>
+            <Cell label={t('content.list.current')}>
+              {page.current === null ? (
+                <Badge>{t('content.list.notPublished')}</Badge>
+              ) : (
+                t('content.list.revision', {
+                  number: String(page.current.number),
+                  time: utcText(locale, page.current.publishedAt),
+                })
+              )}
+            </Cell>
+            <Cell label={t('content.list.draft')}>
+              {page.draft === null
+                ? t('content.list.noDraft')
+                : t('content.list.hasDraft', { time: utcText(locale, page.draft.updatedAt) })}
+            </Cell>
+            <Cell label={t('content.list.missing')}>
+              {page.missing.ro + page.missing.es === 0 ? (
+                t('content.list.noneMissing')
+              ) : (
+                <Badge tone="warn">
+                  {t('content.list.missingCounts', {
+                    ro: String(page.missing.ro),
+                    es: String(page.missing.es),
+                  })}
+                </Badge>
+              )}
+            </Cell>
+          </Row>
+        ))}
+      </Table>
+    </>
   )}
-</App>
+</Panel>

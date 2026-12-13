@@ -1,0 +1,26 @@
+---
+/**
+ * A row of tabs (docs/panel.md; docs/slices/P1-18.md, decision 6): links to the sibling pages of one
+ * record, the current one marked by its underline, its weight and `aria-current`, so not by a colour
+ * alone. The panel's layout draws a record's tabs from the manifest; a page draws none of its own.
+ */
+interface Props {
+  /** What the tabs are, for a screen reader. */
+  label: string;
+  tabs: readonly { href: string; label: string; current: boolean }[];
+}
+
+const { label, tabs } = Astro.props;
+---
+
+<nav class="pk-tabs" aria-label={label}>
+  <ul>
+    {tabs.map((tab) => (
+      <li>
+        <a class="pk-tab" href={tab.href} aria-current={tab.current ? 'page' : undefined}>
+          {tab.label}
+        </a>
+      </li>
+    ))}
+  </ul>
+</nav>

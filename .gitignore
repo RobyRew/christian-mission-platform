@@ -17,3 +17,6 @@ dist/
 # Browser test output.
 test-results/
 playwright-report/
+
+# Screenshots a builder leaves for the lead to look at.
+/shots/

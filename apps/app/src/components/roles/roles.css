@@ -1,6 +1,6 @@
 /*
  * The roles screen (docs/slices/P1-02.md, part 2, ruling 21), imported after the staff editors' sheet
- * (components/staff/editor.css), whose `se-` classes it draws with. `ro-` names a class of this screen.
+ * (components/staff/editor.css), whose `se-` classes it draws with, in the control panel's kit. `ro-` names a class of this screen.
  * Tokens of packages/ui only (docs/plan/05-design.md §2). The list is one column of parts at every width,
  * so a phone reads each assignment whole; no rule here needs a script.
  */
@@ -38,17 +38,23 @@
 
 /*
  * A role waiting for its person's second factor: the word says it, and the border marks it beside. The
- * word is long in Romanian and Spanish, so this mark, unlike the staff editors' `se-tag`, wraps within the
- * card on a phone (ruling 36 after the review of part 2), with the corners of a control, which a pill of
- * two lines would cut into. Both classes are named, so the rule holds whichever sheet comes first.
+ * word is long in Romanian and Spanish, so this mark, unlike the other badges of the panel, wraps within
+ * the card on a phone (ruling 36 after the review of part 2), with the corners of a control, which a pill
+ * of two lines would cut into. Both classes are named, so the rule holds whichever sheet comes first.
  */
-.se-tag.ro-waiting {
+.pk-badge.ro-waiting {
   max-width: 100%;
   border-color: var(--rw-warn);
   border-width: 0.125rem;
   border-radius: var(--rw-r-ctl);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* The link between the list's two views, at the end of its card's heading. */
+.ro-switch {
+  font-size: var(--mp-text-small);
+  font-weight: 590;
 }
 
 .ro-forms {

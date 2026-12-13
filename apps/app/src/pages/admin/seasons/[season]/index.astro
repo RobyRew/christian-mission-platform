@@ -10,6 +10,9 @@
  * After an action the browser is sent back here with `?done=<action>`; a refused action draws the page
  * again with its status (ruling 26). A hero the season stops using is withdrawn after the change has
  * committed, unless something else in public use names it (decision 16). No script (ruling 29).
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md): the season's name on the trail, its pages (details,
+ * state, questions, roles) as the tabs under the title, each section a card of the panel's kit.
  */
 import { ALT_MAX } from '@platform/content/limits';
 import { PUBLIC_STATES } from '@platform/core/season/states';
@@ -22,8 +25,13 @@ import {
   parseAction,
   performAction,
 } from '../../../../components/season-editor/actions.ts';
-import { questionsPath } from '../../../../components/form-builder/paths.ts';
-import Failed from '../../../../components/staff/Failed.astro';
+// docs/slices/P1-13.md, decision 7: the season's applications, under the view that names it.
+import { mayUse } from '../../../../components/applications/load.ts';
+import { APPLICATIONS_PATH } from '../../../../components/applications/paths.ts';
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
 import Field from '../../../../components/staff/Field.astro';
 import { type Faults, NO_FAULTS } from '../../../../components/season-editor/form.ts';
 import { loadSeasonPage, type SeasonPage } from '../../../../components/season-editor/load.ts';
@@ -34,7 +42,6 @@ import {
   REGIONS_PATH,
   seasonPath,
   SEASONS_PATH,
-  statePath,
 } from '../../../../components/season-editor/paths.ts';
 import { postedValues } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
@@ -54,9 +61,10 @@ import {
   amountText,
   fieldName,
   stateName,
+  stateTone,
   ERROR_SOURCES,
 } from '../../../../components/season-editor/words.ts';
-import App from '../../../../layouts/App.astro';
+import Panel from '../../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
 import '../../../../components/season-editor/editor.css';
@@ -64,7 +72,7 @@ import { textIn } from '../../../../components/staff/words.ts';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const id = normalId(Astro.params['season'] ?? '');
 const where = { requestId: Astro.locals.requestId, page: 'season' };
 
@@ -161,6 +169,13 @@ const season = page?.season;
 const isPublic = season !== undefined && PUBLIC_STATES.includes(season.state);
 const expected = season === undefined ? '' : String(season.version);
 const self = withQuery(Astro.url.pathname, Astro.url);
+const name = season === undefined ? undefined : textIn(season.name, locale);
+const title =
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : name === undefined
+      ? t('season.refused.missing')
+      : t('season.page.title', { name });
 
 /**
  * The preview of the hero: its WebP variant nearest to 640 pixels wide, through the private route, with
@@ -186,51 +201,40 @@ const preview = (() => {
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <App
-    title={
-      season === undefined
-        ? t('season.refused.missing')
-        : t('season.page.title', { name: textIn(season.name, locale) })
-    }
+  <Panel
+    title={title}
     locale={locale}
-    handle={session.handle}
+    names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
   >
+    {season !== undefined && mayUse(actor, 'applications.read', { season: season.id }) && (
+      <Fragment slot="actions">
+        <Action
+          kind="secondary"
+          icon="fileText"
+          href={withQuery(APPLICATIONS_PATH, Astro.url, { season: season.id })}
+        >
+          {t('panel.page.applications')}
+        </Action>
+      </Fragment>
+    )}
     {refusal?.kind === 'failed' ? (
-      <Failed locale={locale} />
+      <Empty title={t('error.server.text')} icon="alert" />
     ) : page === null || season === undefined ? (
-      <div class="se-page">
-        <h1>{t('season.refused.missing')}</h1>
-        <p>
-          <a class="se-link" href={withQuery(SEASONS_PATH, Astro.url)}>
-            {t('season.page.back')}
-          </a>
-        </p>
-      </div>
+      <Empty title={t('season.refused.missing')} icon="calendar">
+        <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+      </Empty>
     ) : (
       <div class="se-page">
-        <ul class="se-links">
-          <li>
-            <a href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</a>
-          </li>
-          <li>
-            <a href={withQuery(statePath(season.id), Astro.url)}>{t('season.page.toState')}</a>
-          </li>
-          <li>
-            <a href={withQuery(questionsPath(season.id), Astro.url)}>{t('questions.page.link')}</a>
-          </li>
-        </ul>
-        <h1>{t('season.page.title', { name: textIn(season.name, locale) })}</h1>
-        <p>
-          <span class="se-tag">
+        <p class="pk-badges">
+          <Badge tone={stateTone(season.state)}>
             {t('season.page.inState', { state: stateName(t, season.state) })}
-          </span>
-          {season.featured && <span class="se-tag">{t('season.list.isFeatured')}</span>}
+          </Badge>
+          {season.featured && <Badge tone="info">{t('season.list.isFeatured')}</Badge>}
         </p>
         <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
         <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
 
-        <section class="se-card" aria-labelledby="identity">
-          <h2 id="identity">{t('season.section.season')}</h2>
+        <Card title={t('season.section.season')} id="identity">
           <form method="post" action={self} class="se-form">
             <input type="hidden" name="action" value="save" />
             <input type="hidden" name="expected" value={expected} />
@@ -246,10 +250,9 @@ const preview = (() => {
               </button>
             </div>
           </form>
-        </section>
+        </Card>
 
-        <section class="se-card" aria-labelledby="advance">
-          <h2 id="advance">{t('season.section.advance')}</h2>
+        <Card title={t('season.section.advance')} id="advance">
           <form method="post" action={self} class="se-form">
             <input type="hidden" name="action" value="auto_advance" />
             <input type="hidden" name="expected" value={expected} />
@@ -265,10 +268,9 @@ const preview = (() => {
               </button>
             </div>
           </form>
-        </section>
+        </Card>
 
-        <section class="se-card" aria-labelledby="costs">
-          <h2 id="costs">{t('season.section.costs')}</h2>
+        <Card title={t('season.section.costs')} id="costs">
           {page.regions.length === 0 && (
             <p>
               {t('region.empty')}{' '}
@@ -358,10 +360,9 @@ const preview = (() => {
               </div>
             );
           })}
-        </section>
+        </Card>
 
-        <section class="se-card" aria-labelledby="contacts">
-          <h2 id="contacts">{t('season.section.contacts')}</h2>
+        <Card title={t('season.section.contacts')} id="contacts">
           {page.regions.length === 0 && <p>{t('region.empty')}</p>}
           {page.regions.map(({ region, contact, candidates }) => {
             const prefix = `region-${region.key}`;
@@ -439,10 +440,9 @@ const preview = (() => {
               </div>
             );
           })}
-        </section>
+        </Card>
 
-        <section class="se-card" aria-labelledby="words">
-          <h2 id="words">{t('season.section.words')}</h2>
+        <Card title={t('season.section.words')} id="words">
           <p class="se-lead">{t('season.words.intro')}</p>
           {PUBLIC_STATES.map((state) => {
             const prefix = `words-${state}`;
@@ -491,10 +491,9 @@ const preview = (() => {
               </div>
             );
           })}
-        </section>
+        </Card>
 
-        <section class="se-card" aria-labelledby="hero">
-          <h2 id="hero">{t('season.section.hero')}</h2>
+        <Card title={t('season.section.hero')} id="hero">
           {season.hero === null ? (
             <p>{t('season.hero.none')}</p>
           ) : (
@@ -643,8 +642,8 @@ const preview = (() => {
               )}
             </div>
           )}
-        </section>
+        </Card>
       </div>
     )}
-  </App>
+  </Panel>
 )}

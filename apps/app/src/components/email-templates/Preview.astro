@@ -1,0 +1,70 @@
+---
+/**
+ * The preview of one language (docs/slices/P1-14.md, decision 26): the subject and the preview line a mail
+ * program lists, then the email drawn as the base template of packages/email lays it out (layout.ts: the
+ * organisation's name as a wordmark, the heading, the paragraphs, one button, the footer), from the parts
+ * `renderPreview` gave that template, and the plain text part as it is sent.
+ *
+ * The HTML of the email itself is not put in the page: it carries its styles in `style` attributes, which
+ * this service's policy refuses, and a frame of it would take the page's policy. The page's sheet
+ * (templates.css) draws the same column from the theme's tokens, which are the values the email writes out
+ * (`LAYOUT_COLOURS`).
+ */
+import type { Preview } from '@platform/email/templates/render';
+import { type Locale, translate, translator } from '@platform/i18n';
+
+import { languageName } from './words.ts';
+
+interface Props {
+  preview: Preview;
+  /** The language of the email. */
+  language: Locale;
+  /** The page's language. */
+  locale: Locale;
+  /** Whether the preview is open when the page is drawn. */
+  open?: boolean;
+}
+
+const { preview, language, locale, open = false } = Astro.props;
+const t = translator(locale);
+const { message, layout } = preview;
+const footer = translate(language, 'email.footer.automatic', { organisation: layout.orgName });
+const id = `preview-${language}`;
+---
+
+<details class="et-preview" open={open}>
+  <summary class="et-preview-summary" id={id}>
+    {t('templates.editor.preview.language', { language: languageName(t, language) })}
+  </summary>
+  <div class="et-preview-body">
+    <dl class="et-envelope">
+      <div>
+        <dt>{t('templates.editor.preview.subject')}</dt>
+        <dd lang={language}>{message.subject}</dd>
+      </div>
+      {layout.preheader !== undefined && (
+        <div>
+          <dt>{t('templates.editor.preview.preheader')}</dt>
+          <dd lang={language}>{layout.preheader}</dd>
+        </div>
+      )}
+    </dl>
+    <div class="et-mail" lang={language} role="group" aria-labelledby={id}>
+      <p class="et-mail-mark">{layout.orgName}</p>
+      <p class="et-mail-heading">{layout.heading}</p>
+      {layout.paragraphs.map((paragraph) => (
+        <p class="et-mail-text">{paragraph}</p>
+      ))}
+      {layout.action !== undefined && (
+        <p class="et-mail-action">
+          <span class="et-mail-button">{layout.action.label}</span>
+        </p>
+      )}
+      <p class="et-mail-foot">{footer}</p>
+    </div>
+    <details class="et-plain">
+      <summary>{t('templates.editor.preview.plain')}</summary>
+      <pre lang={language}>{message.text}</pre>
+    </details>
+  </div>
+</details>

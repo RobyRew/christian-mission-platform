@@ -1,0 +1,100 @@
+---
+/**
+ * The export's page (docs/slices/P1-13.md, decisions 21 to 23), behind `exports.people` in any place: what an
+ * export of the view of the address would hold, the columns and the formats, and the button that posts to the
+ * file. A selection of the table is posted here with the action `choose`, which writes nothing and draws the
+ * same page with the ticked ids in its form. An address with a parameter out of its form is refused (400):
+ * an ignored filter would export more than was meant. The file's refusals come back with `?error=`.
+ */
+import { strictViewOf } from '@platform/apply/staff/view';
+
+import { chosenIds } from '../../../../components/applications/actions.ts';
+import ExportForm from '../../../../components/applications/ExportForm.astro';
+import { type ExportPage, readExportPage } from '../../../../components/applications/load.ts';
+import {
+  APPLICATIONS_PATH,
+  EXPORT_PATH,
+  tableAddress,
+  viewAddress,
+} from '../../../../components/applications/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/applications/refusal.ts';
+import Action from '../../../../components/panel/Action.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import { UnknownAction } from '../../../../components/staff/form.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../../../staff.ts';
+import { isRecentSignIn } from '../../../../step-up.ts';
+import '../../../../components/applications/applications.css';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'applications.export' };
+const view = strictViewOf(Astro.url.searchParams);
+const error = Astro.url.searchParams.get('error');
+
+let page: ExportPage | undefined;
+let refusal: Refusal | undefined;
+if (view === undefined) {
+  Astro.response.status = 400;
+} else {
+  try {
+    let ids: string[] | undefined;
+    if (Astro.request.method === 'POST') {
+      const form = await readForm(Astro.request);
+      if (form.get('action') !== 'choose') throw new UnknownAction();
+      ids = chosenIds(form);
+    }
+    page = await readExportPage(Astro.locals.services().pool, actor, { view, ids, locale });
+  } catch (caught) {
+    refusal = refusalOf(caught, where);
+    Astro.response.status = refusal.status;
+  }
+}
+const back =
+  view === undefined
+    ? withQuery(APPLICATIONS_PATH, Astro.url)
+    : tableAddress(Astro.url, { ...view, page: 1 });
+const here =
+  view === undefined ? EXPORT_PATH : viewAddress(EXPORT_PATH, { ...view, page: 1 }, Astro.url);
+---
+
+<Panel title={t('panel.page.export')} locale={locale} back={back}>
+  <div class="ap ap-export">
+    <a class="ap-back se-link" href={back}>
+      {t('applications.detail.back')}
+    </a>
+    <p class="pk-section-text">{t('applications.export.intro')}</p>
+    {error === 'too_many' && (
+      <Notice tone="refused" role="alert">
+        <p>{t('applications.export.tooMany')}</p>
+      </Notice>
+    )}
+    {error === 'columns' && (
+      <Notice tone="refused" role="alert">
+        <p>{t('applications.export.columnsFault')}</p>
+      </Notice>
+    )}
+    {view === undefined ? (
+      <Empty title={t('applications.export.bad')} icon="alert">
+        <Action href={back}>{t('applications.detail.back')}</Action>
+      </Empty>
+    ) : refusal !== undefined && refusal.kind === 'invalid' ? (
+      <Empty title={t('applications.refused.selection')} icon="alert">
+        <Action href={back}>{t('applications.detail.back')}</Action>
+      </Empty>
+    ) : page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <ExportForm
+        page={page}
+        url={Astro.url}
+        locale={locale}
+        recent={isRecentSignIn(session, Date.now())}
+        here={here}
+      />
+    )}
+  </div>
+</Panel>

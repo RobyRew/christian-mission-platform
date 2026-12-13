@@ -19,6 +19,8 @@ import { mayChange } from '@platform/core/access/assignments';
 import { type AssignmentView } from '@platform/db/roles';
 import { type Locale, translator } from '@platform/i18n';
 
+import Badge from '../panel/Badge.astro';
+
 import type { Values } from '../staff/form.ts';
 
 import { dayText, dayValue, endDayOf, lastDayOf, momentText } from './dates.ts';
@@ -82,6 +84,8 @@ const state =
       : view.waiting
         ? t('roles.state.waiting')
         : t('roles.state.active');
+// The word says the state; the badge's tone only adds to it (components/panel/Badge.astro).
+const tone = view.revokedAt !== null ? 'danger' : ended ? 'neutral' : view.waiting ? 'warn' : 'ok';
 const name = personLine(t, personName({ givenName: view.givenName, familyName: view.familyName }));
 const lastDay = view.endsAt === null ? undefined : lastDayOf(view.endsAt, zone);
 const endLine =
@@ -117,7 +121,9 @@ const endDescribed = [
     {roleName(t, view.role)} · {placeName(t, locale, places, view.scope)}
   </p>
   <p>
-    <span class={view.waiting ? 'se-tag ro-waiting' : 'se-tag'}>{state}</span>
+    <Badge tone={tone} class={view.waiting ? 'ro-waiting' : undefined}>
+      {state}
+    </Badge>
   </p>
   <dl class="ro-facts">
     <div>

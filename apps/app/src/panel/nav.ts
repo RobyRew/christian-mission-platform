@@ -1,0 +1,544 @@
+/**
+ * The navigation of the control panel as data (docs/slices/P1-18.md, decisions 3 to 7): one manifest,
+ * `PANEL_PAGES`, keyed by the route pattern of src/routes.ts, and the readers that draw from it the side
+ * bar, the phone's tab bar, the list of "More", the trail, the link back on a phone, the tabs of a record
+ * and the tiles of the overview. Nothing else names a navigation link of the panel.
+ *
+ * Who sees an item is asked of the guard of the item's route (`sees`), never decided by a page: an item
+ * whose route the person cannot open is not drawn, and a group left with no item is not drawn either.
+ */
+import { type Actor, authorize, authorizeAnywhere } from '@platform/core/access/authorize';
+import type { MessageKey, Translate } from '@platform/i18n';
+import type { IconName } from '@robyrew/ui/icons';
+
+import { withQuery } from '../components/staff/paths.ts';
+import { type Params, routeOf } from '../routes.ts';
+
+/** The groups of the side bar, in their order (decision 5). */
+export const PANEL_GROUPS = [
+  'overview',
+  'applications',
+  'seasons',
+  'content',
+  'messages',
+  'people',
+  'system',
+] as const;
+export type PanelGroup = (typeof PANEL_GROUPS)[number];
+
+/** The tabs of the phone's tab bar, in their order (decision 9). `more` is always drawn. */
+export const PANEL_TABS = ['overview', 'applications', 'inbox', 'content', 'more'] as const;
+export type PanelTab = (typeof PANEL_TABS)[number];
+
+/** The short names of the tabs, which share a phone's width five ways. */
+export const PANEL_TAB_LABELS: Readonly<Record<PanelTab, MessageKey>> = {
+  overview: 'panel.tab.overview',
+  applications: 'panel.tab.applications',
+  inbox: 'panel.tab.inbox',
+  content: 'panel.tab.content',
+  more: 'panel.tab.more',
+};
+
+/** The sets of sibling pages drawn as tabs under a record's title (decision 6). */
+export type PanelSet = 'season' | 'page' | 'application';
+
+/** One page of the panel in the manifest. */
+export interface PanelPage {
+  /** Its name: in the side bar, the trail, a tab, "More" and the overview. */
+  label: MessageKey;
+  /** The pattern of the page above it on the trail; only the overview has none. */
+  parent?: string;
+  /** The group of the side bar it is an item of; a page without one is reached from another page. */
+  group?: PanelGroup;
+  /** Its icon in the side bar, the rail, the tab bar, "More" and the overview. */
+  icon?: IconName;
+  /** One line on what it holds, under its name in "More" and on its tile of the overview. */
+  hint?: MessageKey;
+  /** The tab of the phone's tab bar it is the root of. */
+  tab?: PanelTab;
+  /** The set of a record's pages it is a tab of, in the order of this manifest. */
+  set?: PanelSet;
+}
+
+/** The overview of the panel, the root of every trail. */
+export const PANEL_HOME = '/admin';
+/** The page "More": the whole manifest as grouped lists, the last tab on a phone. */
+export const PANEL_MORE = '/admin/more';
+
+/**
+ * Every page route under `/admin` of src/routes.ts, by its pattern (decision 3). The order is the order of
+ * the side bar's items within a group, of a set's tabs and of the overview's tiles.
+ */
+export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
+  '/admin': {
+    label: 'panel.page.overview',
+    group: 'overview',
+    icon: 'layers',
+    tab: 'overview',
+  },
+  '/admin/more': { label: 'panel.page.more', parent: '/admin', icon: 'more', tab: 'more' },
+
+  // Applications (docs/slices/P1-13.md): the list, the export, the reasons of the reads, one application.
+  '/admin/applications': {
+    label: 'panel.page.applications',
+    parent: '/admin',
+    group: 'applications',
+    icon: 'fileText',
+    hint: 'panel.hint.applications',
+    tab: 'applications',
+  },
+  '/admin/applications/export': {
+    label: 'panel.page.export',
+    parent: '/admin/applications',
+    group: 'applications',
+    icon: 'download',
+    hint: 'panel.hint.export',
+  },
+  '/admin/applications/reasons': {
+    label: 'panel.page.reasons',
+    parent: '/admin/applications',
+    group: 'applications',
+    icon: 'eye',
+    hint: 'panel.hint.reasons',
+  },
+  '/admin/applications/[application]': {
+    label: 'panel.page.application',
+    parent: '/admin/applications',
+    set: 'application',
+  },
+
+  // Seasons (docs/slices/P1-01.md, P1-11.md, P1-02.md): the seasons, one season and its pages, the regions.
+  '/admin/seasons': {
+    label: 'panel.page.seasons',
+    parent: '/admin',
+    group: 'seasons',
+    icon: 'calendar',
+    hint: 'panel.hint.seasons',
+  },
+  '/admin/seasons/new': { label: 'panel.page.newSeason', parent: '/admin/seasons' },
+  '/admin/seasons/[season]': {
+    label: 'panel.page.season',
+    parent: '/admin/seasons',
+    set: 'season',
+  },
+  '/admin/seasons/[season]/state': {
+    label: 'panel.page.seasonState',
+    parent: '/admin/seasons/[season]',
+    set: 'season',
+  },
+  '/admin/seasons/[season]/questions': {
+    label: 'panel.page.questions',
+    parent: '/admin/seasons/[season]',
+    set: 'season',
+  },
+  '/admin/seasons/[season]/questions/[version]': {
+    label: 'panel.page.questionsVersion',
+    parent: '/admin/seasons/[season]/questions',
+  },
+  '/admin/seasons/[season]/questions/[version]/preview': {
+    label: 'panel.page.preview',
+    parent: '/admin/seasons/[season]/questions/[version]',
+  },
+  '/admin/seasons/[season]/roles': {
+    label: 'roles.title',
+    parent: '/admin/seasons/[season]',
+    set: 'season',
+  },
+  // docs/slices/P1-14.md, part 2c (ruling 21): a season's own words of its emails, a tab of the season.
+  '/admin/seasons/[season]/email-templates': {
+    label: 'templates.editor.nav.season',
+    parent: '/admin/seasons/[season]',
+    set: 'season',
+  },
+  '/admin/seasons/[season]/email-templates/[key]': {
+    label: 'templates.editor.nav.key',
+    parent: '/admin/seasons/[season]/email-templates',
+  },
+  '/admin/regions': {
+    label: 'panel.page.regions',
+    parent: '/admin',
+    group: 'seasons',
+    icon: 'pin',
+    hint: 'panel.hint.regions',
+  },
+
+  // Content (docs/slices/P1-04.md, P1-08.md): the pages of the public site and its resources.
+  '/admin/pages': {
+    label: 'panel.page.pages',
+    parent: '/admin',
+    group: 'content',
+    icon: 'file',
+    hint: 'panel.hint.pages',
+    tab: 'content',
+  },
+  '/admin/pages/[key]': { label: 'panel.page.pageEdit', parent: '/admin/pages', set: 'page' },
+  '/admin/pages/[key]/preview': {
+    label: 'panel.page.preview',
+    parent: '/admin/pages/[key]',
+    set: 'page',
+  },
+  '/admin/pages/[key]/history': {
+    label: 'panel.page.history',
+    parent: '/admin/pages/[key]',
+    set: 'page',
+  },
+  '/admin/resources': {
+    label: 'panel.page.resources',
+    parent: '/admin',
+    group: 'content',
+    icon: 'book',
+    hint: 'panel.hint.resources',
+  },
+  '/admin/resources/new': { label: 'panel.page.newResource', parent: '/admin/resources' },
+  '/admin/resources/[resource]': { label: 'panel.page.resource', parent: '/admin/resources' },
+
+  // Messages (docs/slices/P1-09.md): the inbox, one message, the routes a visitor chooses among.
+  '/admin/inbox': {
+    label: 'panel.page.inbox',
+    parent: '/admin',
+    group: 'messages',
+    icon: 'message',
+    hint: 'panel.hint.inbox',
+    tab: 'inbox',
+  },
+  '/admin/inbox/[id]': { label: 'panel.page.message', parent: '/admin/inbox' },
+  '/admin/inbox/routes': {
+    label: 'panel.page.inboxRoutes',
+    parent: '/admin/inbox',
+    group: 'messages',
+    icon: 'send',
+    hint: 'panel.hint.inboxRoutes',
+  },
+  // docs/slices/P1-14.md, part 2c (ruling 21): the organisation's words of its emails.
+  '/admin/email-templates': {
+    label: 'templates.editor.nav.list',
+    parent: '/admin',
+    group: 'messages',
+    icon: 'pencil',
+    hint: 'templates.editor.nav.hint',
+  },
+  '/admin/email-templates/[key]': {
+    label: 'templates.editor.nav.key',
+    parent: '/admin/email-templates',
+  },
+
+  // People and access (docs/slices/P1-02.md).
+  '/admin/roles': {
+    label: 'roles.title',
+    parent: '/admin',
+    group: 'people',
+    icon: 'users',
+    hint: 'panel.hint.roles',
+  },
+};
+
+/** The names of the groups, by group. */
+export const GROUP_LABELS: Readonly<Record<PanelGroup, MessageKey>> = {
+  overview: 'panel.group.overview',
+  applications: 'panel.group.applications',
+  seasons: 'panel.group.seasons',
+  content: 'panel.group.content',
+  messages: 'panel.group.messages',
+  people: 'panel.group.people',
+  system: 'panel.group.system',
+};
+
+/** The entry of a pattern, when the manifest has one of its own. */
+export function panelPageOf(pattern: string): PanelPage | undefined {
+  return Object.hasOwn(PANEL_PAGES, pattern) ? PANEL_PAGES[pattern] : undefined;
+}
+
+/** Where a page stands: its pattern in the manifest and the parameters of its address. */
+export interface Place {
+  pattern: string;
+  params: Params;
+}
+
+/** The segments of a pattern or a path, without the empty ones. */
+function segmentsOf(text: string): string[] {
+  return text.split('/').filter((segment) => segment !== '');
+}
+
+/** The name of a segment of a pattern that is one parameter (`[season]`), or nothing. */
+function parameterOf(segment: string): string | undefined {
+  return /^\[(\w+)\]$/.exec(segment)?.[1];
+}
+
+/**
+ * The page of the manifest an address names, with its parameters, for a page drawn without the router's
+ * pattern (a page drawn alone, as the rendering tests draw one). A pattern whose segments are written out
+ * wins over one that takes a parameter in their place: `/admin/seasons/new` is not a season.
+ */
+export function placeOfPath(pathname: string): Place | undefined {
+  const path = segmentsOf(pathname);
+  let best: { place: Place; fixed: number } | undefined;
+  for (const pattern of Object.keys(PANEL_PAGES)) {
+    const segments = segmentsOf(pattern);
+    if (segments.length !== path.length) continue;
+    const params: Record<string, string> = {};
+    let fixed = 0;
+    const matches = segments.every((segment, index) => {
+      const value = path[index] ?? '';
+      const name = parameterOf(segment);
+      if (name === undefined) {
+        fixed += 1;
+        return segment === value;
+      }
+      params[name] = decodeURIComponent(value);
+      return true;
+    });
+    if (matches && (best === undefined || fixed > best.fixed)) {
+      best = { place: { pattern, params }, fixed };
+    }
+  }
+  return best?.place;
+}
+
+/**
+ * The place a page of the panel stands at: the router's pattern when the manifest has it, the address's
+ * otherwise.
+ */
+export function placeOf(routePattern: string | undefined, pathname: string, params: Params): Place {
+  if (routePattern !== undefined && panelPageOf(routePattern) !== undefined) {
+    return { pattern: routePattern, params };
+  }
+  return placeOfPath(pathname) ?? { pattern: PANEL_HOME, params: {} };
+}
+
+/** The path of a pattern with `params` in its parameters, or nothing when one of them is missing. */
+export function pathOf(pattern: string, params: Params): string | undefined {
+  const parts: string[] = [];
+  for (const segment of segmentsOf(pattern)) {
+    const name = parameterOf(segment);
+    if (name === undefined) {
+      parts.push(segment);
+      continue;
+    }
+    const value = params[name];
+    if (value === undefined || value === '') return undefined;
+    parts.push(encodeURIComponent(value));
+  }
+  return `/${parts.join('/')}`;
+}
+
+/**
+ * Whether `actor` may open the page of `pattern` (decision 4), by the guard of its `GET` in src/routes.ts:
+ * `authorize` for the target `params` name, `authorizeAnywhere` when the page's target needs a parameter
+ * `params` do not give or the guard asks for the permission in any place. As the guard itself does, a way
+ * held under a condition the route does not hold counts as closed. A pattern that is no route is seen by
+ * no one.
+ */
+export function sees(actor: Actor, pattern: string, params: Params): boolean {
+  const guard = routeOf(pattern)?.methods.GET;
+  if (guard === undefined) return false;
+  switch (guard.kind) {
+    case 'public':
+    case 'session':
+      return true;
+    case 'webhook':
+      return false;
+    case 'staff':
+      return actor.secondFactor && actor.assignments.some((assignment) => assignment.staff);
+    case 'permission': {
+      const target = guard.anywhere === true ? undefined : guard.target(params);
+      const decision =
+        target === undefined
+          ? authorizeAnywhere(actor, guard.permission)
+          : authorize(actor, guard.permission, target);
+      if (!decision.allowed) return false;
+      const holds: readonly string[] = guard.holds ?? [];
+      return decision.alternatives.some((way) =>
+        way.conditions.every((condition) => holds.includes(condition)),
+      );
+    }
+  }
+}
+
+/** The chain of patterns from the overview to `pattern`, both included; a loop or a gap ends it. */
+export function chainOf(pattern: string): string[] {
+  const chain: string[] = [];
+  let current: string | undefined = pattern;
+  while (current !== undefined && !chain.includes(current)) {
+    const page = panelPageOf(current);
+    if (page === undefined) break;
+    chain.unshift(current);
+    current = page.parent;
+  }
+  return chain;
+}
+
+/** The nearest page of the chain of `pattern`, itself included, that `has` holds for. */
+function nearest(pattern: string, has: (page: PanelPage) => boolean): string | undefined {
+  return chainOf(pattern)
+    .reverse()
+    .find((candidate) => {
+      const page = panelPageOf(candidate);
+      return page !== undefined && has(page);
+    });
+}
+
+/** What the readers below need to draw a link: the words, the page's address and where it stands. */
+export interface NavContext {
+  actor: Actor;
+  place: Place;
+  t: Translate;
+  /** The page's own address, whose `?lang=` every link keeps. */
+  url: URL;
+}
+
+/** One link of the panel's navigation. */
+export interface NavLink {
+  pattern: string;
+  href: string;
+  label: string;
+  icon: IconName | undefined;
+  hint: string | undefined;
+  /** Whether it leads to the page drawn, or to the item that holds it. */
+  current: boolean;
+}
+
+/** A group of the side bar, of "More" or of the overview, with the items the person sees. */
+export interface NavGroup {
+  group: PanelGroup;
+  label: string;
+  items: NavLink[];
+}
+
+function linkOf(context: NavContext, pattern: string, current: boolean): NavLink | undefined {
+  const page = panelPageOf(pattern);
+  const path = pathOf(pattern, context.place.params);
+  if (page === undefined || path === undefined) return undefined;
+  return {
+    pattern,
+    href: withQuery(path, context.url),
+    label: context.t(page.label),
+    icon: page.icon,
+    hint: page.hint === undefined ? undefined : context.t(page.hint),
+    current,
+  };
+}
+
+/**
+ * The groups of the side bar (decision 5): each group in its order with the items of the manifest that
+ * belong to it and that the person sees, the item that holds the page drawn marked; a group with none is
+ * left out.
+ */
+export function sideBar(context: NavContext): NavGroup[] {
+  const holder = nearest(context.place.pattern, (page) => page.group !== undefined);
+  const groups: NavGroup[] = [];
+  for (const group of PANEL_GROUPS) {
+    const items: NavLink[] = [];
+    for (const [pattern, page] of Object.entries(PANEL_PAGES)) {
+      if (page.group !== group || !sees(context.actor, pattern, {})) continue;
+      const link = linkOf({ ...context, place: { ...context.place, params: {} } }, pattern, false);
+      if (link !== undefined) items.push({ ...link, current: pattern === holder });
+    }
+    if (items.length > 0) groups.push({ group, label: context.t(GROUP_LABELS[group]), items });
+  }
+  return groups;
+}
+
+/**
+ * The tabs of the phone's tab bar (decision 9): each tab of `PANEL_TABS` whose page the person sees, "More"
+ * always; the tab that holds the page drawn marked, and "More" for a page that no other tab holds.
+ */
+export function tabBar(context: NavContext): NavLink[] {
+  const holder = nearest(context.place.pattern, (page) => page.tab !== undefined);
+  // A page under the overview that no other tab holds is one of the side bar's, reached from "More".
+  const marked =
+    holder === undefined || (holder === PANEL_HOME && context.place.pattern !== PANEL_HOME)
+      ? PANEL_MORE
+      : holder;
+  const tabs: NavLink[] = [];
+  for (const tab of PANEL_TABS) {
+    const entry = Object.entries(PANEL_PAGES).find(([, page]) => page.tab === tab);
+    if (entry === undefined) continue;
+    const [pattern] = entry;
+    if (tab !== 'more' && !sees(context.actor, pattern, {})) continue;
+    const link = linkOf(context, pattern, pattern === marked);
+    if (link !== undefined) tabs.push({ ...link, label: context.t(PANEL_TAB_LABELS[tab]) });
+  }
+  return tabs;
+}
+
+/** One step of the trail: a name, and the address of a page above the one drawn. */
+export interface Crumb {
+  label: string;
+  /** Nothing for the page drawn, the last step. */
+  href: string | undefined;
+}
+
+/** The name of a page on the trail: the record's name the page gave, or the manifest's. */
+function nameOf(context: NavContext, pattern: string, names: Readonly<Record<string, string>>) {
+  const given = Object.hasOwn(names, pattern) ? names[pattern] : undefined;
+  if (given !== undefined) return given;
+  const page = panelPageOf(pattern);
+  return page === undefined ? '' : context.t(page.label);
+}
+
+/**
+ * The trail of the page drawn (decision 7): the overview, each page above, and the page itself last, a
+ * record's page by the name `names` gives it.
+ */
+export function trailOf(context: NavContext, names: Readonly<Record<string, string>>): Crumb[] {
+  const chain = chainOf(context.place.pattern);
+  return chain.map((pattern, index) => {
+    const path = pathOf(pattern, context.place.params);
+    return {
+      label: nameOf(context, pattern, names),
+      href:
+        index === chain.length - 1 || path === undefined ? undefined : withQuery(path, context.url),
+    };
+  });
+}
+
+/**
+ * The link back on a phone (decision 7): to the parent, by its name. A page that is the root of a tab has
+ * none. An item of the side bar whose parent is the overview is reached on a phone from "More", so its link
+ * back leads there. `back`, given by a page that is a step of another page's flow, leads elsewhere, under
+ * the plain word.
+ */
+export function backOf(
+  context: NavContext,
+  names: Readonly<Record<string, string>>,
+  back: string | undefined,
+): Crumb | undefined {
+  const page = panelPageOf(context.place.pattern);
+  if (page === undefined || page.tab !== undefined || page.parent === undefined) return undefined;
+  if (back !== undefined) return { label: context.t('panel.back'), href: back };
+  const parent = page.parent === PANEL_HOME && page.group !== undefined ? PANEL_MORE : page.parent;
+  const path = pathOf(parent, context.place.params);
+  if (path === undefined) return undefined;
+  return { label: nameOf(context, parent, names), href: withQuery(path, context.url) };
+}
+
+/**
+ * The tabs of the record the page drawn belongs to (decision 6): the pages of the set of the nearest page
+ * of its chain that is in one, in the manifest's order, each the person sees for the record its address
+ * names; the one that holds the page drawn marked. Nothing for a page in no set, or a set of one tab.
+ */
+export function setTabs(context: NavContext): NavLink[] {
+  const holder = nearest(context.place.pattern, (page) => page.set !== undefined);
+  const set = holder === undefined ? undefined : panelPageOf(holder)?.set;
+  if (set === undefined) return [];
+  const tabs: NavLink[] = [];
+  for (const [pattern, page] of Object.entries(PANEL_PAGES)) {
+    if (page.set !== set || !sees(context.actor, pattern, context.place.params)) continue;
+    const link = linkOf(context, pattern, pattern === holder);
+    if (link !== undefined) tabs.push(link);
+  }
+  return tabs.length > 1 ? tabs : [];
+}
+
+/**
+ * The tiles of the overview (decision 10) and the lists of "More" (decision 9): every group of the side bar
+ * with the items the person sees, the overview's own group left out.
+ */
+export function directory(context: NavContext): NavGroup[] {
+  return sideBar(context)
+    .filter((group) => group.group !== 'overview')
+    .map((group) => ({
+      ...group,
+      items: group.items.map((item) => ({ ...item, current: false })),
+    }));
+}

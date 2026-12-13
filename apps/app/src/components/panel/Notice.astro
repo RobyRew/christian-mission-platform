@@ -1,0 +1,30 @@
+---
+/**
+ * A line of what was done or refused (docs/panel.md), in a status region. `done` for a change that was
+ * made, `refused` for one that was not, `info` for a fact the page states. The line after a redirect
+ * (`?done=`, `?error=`) is drawn by components/staff/StatusLine.astro, which the panel's sheet gives the same
+ * look; this is the line a page writes itself.
+ */
+import type { IconName } from '@robyrew/ui/icons';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  tone?: 'done' | 'refused' | 'info';
+  /** `alert` for a refusal the reader must see at once; `status` otherwise. */
+  role?: 'status' | 'alert';
+}
+
+const { tone = 'info', role = 'status' } = Astro.props;
+const ICONS: Readonly<Record<'done' | 'refused' | 'info', IconName>> = {
+  done: 'checkCircle',
+  refused: 'alert',
+  info: 'info',
+};
+---
+
+<div class:list={['pk-notice', `pk-notice--${tone}`]} role={role}>
+  <Icon name={ICONS[tone]} size={20} class="pk-notice-icon" />
+  <div class="pk-notice-body">
+    <slot />
+  </div>
+</div>

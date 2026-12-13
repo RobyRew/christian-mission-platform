@@ -449,12 +449,24 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
         for (const [width, height] of WIDTHS) {
           const at = `${screen} at ${String(width)}`;
           await page.setViewportSize({ width, height });
+          // Below 768 pixels the panel's toolbar holds the filters in a sheet behind its button: it is
+          // opened, so that its selects are measured as a person sees them.
+          const opener = page.locator('main .pk-toolbar-open');
+          const sheet = page.locator('main .pk-filters');
+          if (
+            (await opener.isVisible()) &&
+            !(await sheet.evaluate((element) => element.matches(':popover-open')))
+          ) {
+            await opener.click();
+          }
           const measured = await page.evaluate(() => {
             const controls = document.querySelectorAll(
-              'main :is(a, button, select, textarea, .se-check, input:not([type="hidden"], [type="checkbox"]))',
+              // The page's own controls: the panel's frame around it (its trail, its tabs) is the panel's.
+              'main .pn-page :is(a, button, select, textarea, .se-check, input:not([type="hidden"], [type="checkbox"]))',
             );
             const cells = [...document.querySelectorAll('main :is(th, td)')];
-            // The words of a select's chosen option, measured in a probe set as the select is.
+            // The words of a select's chosen option, measured in a probe set as the select is; the filters'
+            // sheet of a phone is opened before (below).
             const cut = [...document.querySelectorAll<HTMLSelectElement>('main select')].filter(
               (select) => {
                 const style = getComputedStyle(select);
@@ -487,7 +499,10 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
                 })
                 .map((cell) => cell.outerHTML.slice(0, 160)),
               overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+              // A control that is not drawn, as the closed sheet's button beside the filters' row of a
+              // wide screen, is no target.
               small: [...controls]
+                .filter((control) => control.getClientRects().length > 0)
                 .filter((control) => control.getBoundingClientRect().height < 43.5)
                 .map((control) => control.outerHTML.slice(0, 160)),
             };

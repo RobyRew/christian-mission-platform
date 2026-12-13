@@ -147,3 +147,15 @@ export function expectedAccess(
   }
   return reached ? { allowed: true, conditions: cell.conditions } : NO;
 }
+
+/**
+ * What the plan's matrix says of a persona and a permission in the persona's own scope: for a route whose
+ * guard asks for the permission anywhere (docs/slices/P1-13.md, decision 3).
+ */
+export function expectedAnywhere(who: Persona, permission: PermissionKey): Expectation {
+  const cell = cellOf(who, permission);
+  if (who.role === undefined || who.scope === undefined) return NO;
+  if (cell?.via !== 'grant' || !cell.permissions.includes(permission)) return NO;
+  if (ROLES[who.role].staff && !who.secondFactor) return NO;
+  return { allowed: true, conditions: cell.conditions };
+}

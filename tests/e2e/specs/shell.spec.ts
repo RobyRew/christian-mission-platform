@@ -142,7 +142,13 @@ test.describe('an address without a page', () => {
       'Contact',
     ]);
     await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Close' }).click();
-    await expect(footer.getByRole('list', { name: 'Language' }).getByRole('link')).toHaveText([
+    // One control for the languages, however many there are: its list opens from it.
+    const languages = footer.locator('[data-language-menu]');
+    await expect(languages.locator('summary')).toHaveAccessibleName(/^Language:\s?English$/);
+    await expect(languages.locator('a')).toHaveCount(3);
+    await expect(languages.locator('a').first()).toBeHidden();
+    await languages.locator('summary').click();
+    await expect(languages.getByRole('list', { name: 'Language' }).getByRole('link')).toHaveText([
       'English',
       'Română',
       'Español',
@@ -249,7 +255,13 @@ test.describe('the frame on a phone', () => {
     await expect(
       menu.getByRole('navigation').getByRole('button', { name: 'Donate' }),
     ).toBeVisible();
-    await expect(menu.getByRole('list', { name: 'Language' }).getByRole('link')).toHaveText([
+    // The languages are one row of the sheet that opens their list in place, not a link for each.
+    const languages = menu.locator('[data-language-menu]');
+    await expect(languages).toHaveCount(1);
+    await expect(languages.locator('summary')).toHaveAccessibleName(/^Language\s?English$/);
+    await expect(languages.locator('a').first()).toBeHidden();
+    await languages.locator('summary').click();
+    await expect(languages.getByRole('list', { name: 'Language' }).getByRole('link')).toHaveText([
       'English',
       'Română',
       'Español',
@@ -327,21 +339,17 @@ test.describe('the frame on a phone', () => {
   }) => {
     await page.goto(PREVIEW);
     await page.getByRole('button', { name: 'Menu' }).click();
-    const languages = page
-      .getByRole('dialog', { name: 'Menu' })
-      .getByRole('list', { name: 'Language' });
+    const control = page.getByRole('dialog', { name: 'Menu' }).locator('[data-language-menu]');
+    await control.locator('summary').click();
+    const languages = control.getByRole('list', { name: 'Language' });
     const english = languages.getByRole('link', { name: 'English' });
     await expect(english).toHaveAttribute('aria-current', 'true');
-    // A check mark and an outline in ink; no fill, which is kept for actions, and no heavier line, which
-    // is the focus ring's.
+    await expect(english).toHaveAttribute('lang', 'en');
+    // A check mark and the ink; the others in a quieter ink and without a mark.
     await expect(english.locator('svg')).toHaveCount(1);
-    await expect(english).toHaveCSS('border-top-width', '1px');
-    await expect(english).toHaveCSS('border-top-color', INK);
-    await expect(languages.getByRole('link', { name: 'Română' })).not.toHaveCSS(
-      'border-top-color',
-      INK,
-    );
-    await expect(english).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(english).toHaveCSS('color', INK);
+    await expect(languages.getByRole('link', { name: 'Română' })).not.toHaveCSS('color', INK);
+    await expect(languages.getByRole('link', { name: 'Română' })).toHaveAttribute('lang', 'ro');
     await expect(languages.getByRole('link', { name: 'Română' }).locator('svg')).toHaveCount(0);
 
     await languages.getByRole('link', { name: 'Română' }).click();
@@ -350,6 +358,10 @@ test.describe('the frame on a phone', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
     await page.getByRole('button', { name: 'Meniu' }).click();
     const menu = page.getByRole('dialog', { name: 'Meniu' });
+    await expect(menu.locator('[data-language-menu] summary')).toHaveAccessibleName(
+      /^Limbă\s?Română$/,
+    );
+    await menu.locator('[data-language-menu] summary').click();
     await expect(menu.getByRole('link', { name: 'Română' })).toHaveAttribute(
       'aria-current',
       'true',
@@ -582,7 +594,7 @@ test.describe('the frame on a wide screen', () => {
     const width = page.viewportSize()?.width ?? 0;
     const wordmark = bar.locator('[data-wordmark]');
     const pages = bar.getByRole('navigation', { name: 'Main menu' });
-    const chevron = bar.locator('[data-language-menu] summary svg');
+    const chevron = bar.locator('[data-language-menu] summary svg:last-child');
     const edge = width - (await box(wordmark)).x;
 
     await expect(bar.locator('[data-bar-apply]')).toBeHidden();
@@ -599,7 +611,9 @@ test.describe('the frame on a wide screen', () => {
 
   test('changes the language from the bar', async ({ page }) => {
     await page.goto(PREVIEW);
-    const languages = page.locator('[data-language-menu]');
+    const languages = page.getByRole('banner').locator('[data-language-menu]');
+    await expect(languages.locator('summary')).toHaveAccessibleName(/^Language:\s?English$/);
+    await expect(languages.locator('summary svg')).toHaveCount(2);
 
     await languages.locator('summary').click();
     const english = languages.getByRole('link', { name: 'English' });
@@ -622,7 +636,7 @@ test.describe('the frame on a wide screen', () => {
     const edge = width - (await box(bar.locator('[data-wordmark]'))).x;
 
     await expect(bar.locator('[data-bar-apply]')).toHaveCount(0);
-    const end = await strokesEnd(bar.locator('[data-language-menu] summary svg'));
+    const end = await strokesEnd(bar.locator('[data-language-menu] summary svg:last-child'));
     expect(Math.abs(end - edge)).toBeLessThanOrEqual(0.5);
   });
 
@@ -632,7 +646,7 @@ test.describe('the frame on a wide screen', () => {
   }) => {
     await page.goto(PREVIEW);
     await settled(page);
-    const menu = page.locator('[data-language-menu]');
+    const menu = page.getByRole('banner').locator('[data-language-menu]');
     await menu.locator('summary').click();
 
     const trigger = await box(menu.locator('summary'));
@@ -654,15 +668,17 @@ test.describe('the frame on a wide screen', () => {
         return icon.getBoundingClientRect().right;
       };
       return {
-        trigger: leftOfText(element.querySelector('summary span:not(.sr-only)')),
+        trigger: leftOfText(
+          element.querySelector('summary span:not(.sr-only) span:not(.invisible)'),
+        ),
         rows: [...element.querySelectorAll('li a')].map((row) =>
           leftOfText([...row.childNodes].find((child) => child.nodeType === Node.TEXT_NODE)),
         ),
-        chevron: rightOfIcon(element.querySelector('summary svg')),
+        chevron: rightOfIcon(element.querySelector('summary svg:last-child')),
         check: rightOfIcon(element.querySelector('li a[aria-current] svg')),
       };
     });
-    // A row's name stands under the trigger's name, and the mark of the current row under the chevron.
+    // A row's name stands under the trigger's name, past the globe, and the mark of the current row under the chevron.
     expect(marks.rows).toHaveLength(3);
     for (const row of marks.rows) expect(row).toBeCloseTo(marks.trigger, 0);
     expect(marks.check).toBeCloseTo(marks.chevron, 0);
@@ -673,7 +689,9 @@ test.describe('the frame on a wide screen', () => {
     const widths: number[] = [];
     for (const locale of ['en', 'ro', 'es']) {
       await page.goto(`${PREVIEW}?lang=${locale}`);
-      widths.push((await box(page.locator('[data-language-menu] summary'))).width);
+      widths.push(
+        (await box(page.getByRole('banner').locator('[data-language-menu] summary'))).width,
+      );
     }
 
     expect(new Set(widths.map((width) => Math.round(width))).size).toBe(1);
@@ -681,7 +699,7 @@ test.describe('the frame on a wide screen', () => {
 
   test('closes the language list on Escape and on a click elsewhere', async ({ page }) => {
     await page.goto(PREVIEW);
-    const languages = page.locator('[data-language-menu]');
+    const languages = page.getByRole('banner').locator('[data-language-menu]');
     const summary = languages.locator('summary');
 
     await summary.click();
@@ -752,7 +770,7 @@ test.describe('accessibility of the frame', () => {
 
     test('the preview page with the language list open', async ({ page }) => {
       await page.goto(PREVIEW);
-      await page.locator('[data-language-menu] summary').click();
+      await page.getByRole('banner').locator('[data-language-menu] summary').click();
 
       expect(await a11yViolations(page)).toEqual([]);
     });

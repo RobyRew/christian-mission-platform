@@ -2,7 +2,8 @@
 /**
  * The frame of every page of `app` (docs/slices/P1-12.md, part 2): the instance theme of packages/ui, the
  * light theme declared on the root element, the link that skips to the main region, a bar with the mark
- * and the language switch, the main region, and a footer with the legal links of the public site. What it
+ * and the one language control (components/LanguageMenu.astro, docs/slices/P1-18.md decision 1), the main
+ * region, and a footer with the legal links of the public site. What it
  * shows is made by `frameOf` (./frame.ts) from the settings of the request (`WEB_ORIGIN`, `ORG_NAME`); the
  * page that the session's callback writes itself draws the same frame through `frameDocument`.
  *
@@ -10,7 +11,8 @@
  * the sign-out. The handle is shown, never trusted (docs/slices/P0-02c.md, decision 20). The sign-out is a
  * form that posts to the sign-out route: the helper answers `POST` only, from a page of this service.
  *
- * The frame draws no heading: each page writes its own `h1` in the main region. It loads no script.
+ * The frame draws no heading: each page writes its own `h1` in the main region. It loads no script. It is
+ * the frame of what a person does for themselves; the pages under `/admin` are drawn in Panel.astro.
  *
  * The platform's font (P-33) comes in as the public site has it, through packages/ui's font faces, before
  * the tokens, in the order of packages/ui's theme.css: the system font on Apple devices, Inter on the
@@ -26,6 +28,7 @@ import './frame.css';
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import { type Locale, translator } from '@platform/i18n';
 
+import LanguageMenu from '../components/LanguageMenu.astro';
 import { frameOf } from './frame.ts';
 
 interface Props {
@@ -78,23 +81,7 @@ const frame = frameOf({
         {(frame.languages !== undefined || handle !== undefined) && (
           <div class="app-tools">
             {frame.languages !== undefined && (
-              <nav class="app-languages" aria-label={frame.languages.label}>
-                <ul>
-                  {frame.languages.links.map((link) => (
-                    <li>
-                      <a
-                        class="app-language"
-                        href={link.href}
-                        hreflang={link.locale}
-                        lang={link.locale}
-                        aria-current={link.current ? 'true' : undefined}
-                      >
-                        {link.name}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
+              <LanguageMenu languages={frame.languages} locale={locale} at="bar" />
             )}
             {handle !== undefined && (
               <div class="app-account">

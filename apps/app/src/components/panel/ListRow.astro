@@ -1,0 +1,65 @@
+---
+/**
+ * One row of a List (docs/panel.md). With `href` the whole row is a link, a chevron at its end, 44 points
+ * high at least; without, the row holds its slot at its end (a button, a form, a Badge). `detail` is a value
+ * at the end, `description` a line under the name, `badge` a count beside the chevron.
+ */
+import type { IconName } from '@robyrew/ui/icons';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  label: string;
+  href?: string | undefined;
+  description?: string | undefined;
+  detail?: string | undefined;
+  icon?: IconName | undefined;
+  badge?: string | undefined;
+  /** The row leads to the page drawn. */
+  current?: boolean;
+  /** The language of the row's name, when it is not the page's. */
+  lang?: string | undefined;
+}
+
+const { label, href, description, detail, icon, badge, current = false, lang } = Astro.props;
+---
+
+<li class="pk-li">
+  {href !== undefined ? (
+    <a class="pk-row" href={href} aria-current={current ? 'page' : undefined}>
+      {icon !== undefined && (
+        <span class="pk-row-icon">
+          <Icon name={icon} size={18} />
+        </span>
+      )}
+      <span class="pk-row-text">
+        <span class="pk-row-label" lang={lang}>
+          {label}
+        </span>
+        {description !== undefined && <span class="pk-row-description">{description}</span>}
+      </span>
+      {detail !== undefined && <span class="pk-row-detail">{detail}</span>}
+      {badge !== undefined && <span class="pk-count">{badge}</span>}
+      <Icon name="chevronRight" size={16} class="pk-row-chevron" />
+    </a>
+  ) : (
+    <div class="pk-row pk-row--static">
+      {icon !== undefined && (
+        <span class="pk-row-icon">
+          <Icon name={icon} size={18} />
+        </span>
+      )}
+      <span class="pk-row-text">
+        <span class="pk-row-label" lang={lang}>
+          {label}
+        </span>
+        {description !== undefined && <span class="pk-row-description">{description}</span>}
+      </span>
+      {detail !== undefined && <span class="pk-row-detail">{detail}</span>}
+      {Astro.slots.has('default') && (
+        <span class="pk-row-end">
+          <slot />
+        </span>
+      )}
+    </div>
+  )}
+</li>

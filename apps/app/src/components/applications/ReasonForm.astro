@@ -1,0 +1,67 @@
+---
+/**
+ * The reason a System Admin gives before the sensitive groups of one application open to them
+ * (docs/slices/P1-13.md, decision 15): one form in place of every group their way to which asks for it. A
+ * text of 10 to 500 characters, with the sentence that it is kept, that the Director is told and reads it,
+ * and that it should hold no health detail. A refused reason keeps its text (P-246).
+ */
+import { REASON_LEAST, REASON_LONGEST } from '@platform/apply/staff/reason';
+import type { View } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+
+import Card from '../panel/Card.astro';
+import FormGroup from '../panel/FormGroup.astro';
+import FormRow from '../panel/FormRow.astro';
+import { detailRoutePath, viewAddress } from './paths.ts';
+
+interface Props {
+  application: string;
+  view: View;
+  url: URL;
+  locale: Locale;
+  text?: string | undefined;
+  /** The code of the refused text. */
+  fault?: string | undefined;
+}
+
+const { application, view, url, locale, text, fault } = Astro.props;
+const t = translator(locale);
+---
+
+<Card
+  title={t('applications.reason.title')}
+  id="ap-reason"
+  level={3}
+  description={t('applications.reason.text')}
+>
+  <form method="post" action={viewAddress(detailRoutePath(application, 'reason'), view, url)}>
+    <FormGroup>
+      <FormRow
+        label={t('applications.reason.label')}
+        for="ap-reason-text"
+        hint={t('applications.reason.hint')}
+        hintId="ap-reason-hint"
+        fault={fault === undefined ? undefined : t('applications.reason.fault')}
+        faultId="ap-reason-fault"
+      >
+        <textarea
+          id="ap-reason-text"
+          name="reason"
+          rows="3"
+          required
+          minlength={REASON_LEAST}
+          maxlength={REASON_LONGEST}
+          aria-invalid={fault === undefined ? undefined : 'true'}
+          aria-describedby={
+            fault === undefined ? 'ap-reason-hint' : 'ap-reason-hint ap-reason-fault'
+          }
+        >{text ?? ''}</textarea>
+      </FormRow>
+      <Fragment slot="actions">
+        <button type="submit" class="se-button pk-button pk-button--secondary">
+          {t('applications.reason.button')}
+        </button>
+      </Fragment>
+    </FormGroup>
+  </form>
+</Card>

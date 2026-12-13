@@ -212,6 +212,27 @@ async function enterDate(page: Page, field: Locator, iso: string): Promise<void>
 }
 
 /** Reaches a link or a button with the keyboard, presses Enter and waits for the page it leads to. */
+/**
+ * The tabs of a season's pages in the control panel (docs/slices/P1-18.md, decision 6): its details and its
+ * state, each a link named as the manifest names it.
+ */
+function detailsTab(page: Page): Locator {
+  return page
+    .getByRole('navigation', { name: en['panel.views'] })
+    .getByRole('link', { name: en['panel.page.season'], exact: true });
+}
+
+function stateTab(page: Page): Locator {
+  return page
+    .getByRole('navigation', { name: en['panel.views'] })
+    .getByRole('link', { name: en['panel.page.seasonState'], exact: true });
+}
+
+/** The panel's link back to the parent page, named by the parent: on a phone, the bar's (decision 7). */
+function backLink(page: Page, parent: string): Locator {
+  return page.locator('main .pn-back').filter({ hasText: parent });
+}
+
 async function press(page: Page, control: Locator, path: string | RegExp): Promise<void> {
   await keyTo(page, control);
   await page.keyboard.press('Enter');
@@ -320,7 +341,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await expectNoScript(page);
 
     // The readiness before the announcement: the three public dates are missing and block it.
-    await press(page, page.getByRole('link', { name: en['season.page.toState'] }), statePath);
+    await press(page, stateTab(page), statePath);
     await expectNoScript(page);
     const announce = step(page, en['season.state.announced']);
     await expect(
@@ -340,7 +361,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await expect(page.getByText(en['season.statePage.noHistory'])).toBeVisible();
 
     // The dates.
-    await press(page, page.getByRole('link', { name: en['season.statePage.back'] }), seasonPath);
+    await press(page, detailsTab(page), seasonPath);
     const identity = page.getByRole('region', { name: en['season.section.season'] });
     await enterDate(
       page,
@@ -408,7 +429,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     ).toHaveValue('Example camps are coming');
 
     // The readiness now: nothing blocks; the warnings are listed, and the announcement is offered.
-    await press(page, page.getByRole('link', { name: en['season.page.toState'] }), statePath);
+    await press(page, stateTab(page), statePath);
     const ready = step(page, en['season.state.announced']);
     await expect(
       ready.getByRole('heading', { level: 4, name: en['season.statePage.blocking'] }),
@@ -440,16 +461,17 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     ).toBeVisible();
     await expect(page.getByRole('region', { name: en['season.statePage.changed'] })).toBeVisible();
     const history = page.getByRole('region', { name: en['season.statePage.history'] });
-    const rows = history.getByRole('row');
-    await expect(rows).toHaveCount(2);
-    const cells = rows.nth(1).getByRole('cell');
+    // The rows of the history; the row of the columns' names is not drawn on a phone, where each row is a card.
+    const rows = history.getByRole('row').filter({ has: page.getByRole('cell') });
+    await expect(rows).toHaveCount(1);
+    const cells = rows.first().getByRole('cell');
     await expect(cells.nth(0)).toHaveText(en['season.state.draft']);
     await expect(cells.nth(1)).toHaveText(en['season.state.announced']);
     await expect(cells.nth(2)).toHaveText(en['season.statePage.person']);
 
     // The list shows the season in its new state.
-    await press(page, page.getByRole('link', { name: en['season.statePage.back'] }), seasonPath);
-    await press(page, page.getByRole('link', { name: en['season.page.back'] }), SEASONS_PATH);
+    await press(page, detailsTab(page), seasonPath);
+    await press(page, backLink(page, en['panel.page.seasons']), SEASONS_PATH);
     const row = page.getByRole('row').filter({ has: page.getByRole('link', { name }) });
     await expect(row.getByRole('cell').first()).toHaveText(en['season.state.announced']);
     expect(blockedRequests).toEqual([]);

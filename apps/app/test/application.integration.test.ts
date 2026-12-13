@@ -1728,14 +1728,24 @@ describe("ruling 47: the guardian's part of a minor", () => {
 
   /** Staff's record of what the guardian said by phone. */
   async function recorded(who: Applying, yes: boolean): Promise<void> {
+    // The form staff record from carries the application's version and a note (docs/slices/P1-13.md).
+    const [row] = await asAdmin(world, async (client) => {
+      const found = await client.query<{ version: number }>(
+        `select version from application where id = $1`,
+        [who.application.id],
+      );
+      return found.rows;
+    });
     await asApp(
       world,
       madeFor(world.staff, 'applications.record_consent', [who.season.id]),
       (client) =>
         recordGuardianConsent(client, world.ring, {
           application: who.application.id,
+          expected: row?.version ?? 0,
           answers: { processing: yes, rules: yes, photo: false, chat: false },
           method: 'phone',
+          note: 'Spoken to by phone, an example note',
         }),
     );
   }

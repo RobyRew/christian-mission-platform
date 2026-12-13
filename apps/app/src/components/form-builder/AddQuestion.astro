@@ -49,8 +49,10 @@ const rows = Math.max(FIRST_ROWS, ...posted);
 const refused = Object.keys(values).length > 0;
 ---
 
-<section class="se-card" id={ADD_ID} aria-labelledby={heading}>
-  <h3 id={heading}>{t('questions.add.title')}</h3>
+<section class="pk-card" id={ADD_ID} aria-labelledby={heading}>
+  <h3 class="pk-card-title" id={heading}>
+    {t('questions.add.title')}
+  </h3>
   {!room && <p>{t('questions.add.full', { max: String(MAX_QUESTIONS) })}</p>}
   {!room && !refused ? null : type === undefined ? (
     <form method="get" action={`${url.pathname}#${ADD_ID}`} class="se-inline fb-choose">

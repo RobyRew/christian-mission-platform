@@ -1,0 +1,56 @@
+---
+/**
+ * The filters and actions of a list (docs/panel.md; docs/plan/05-design.md §7). On a wide screen the
+ * filters stand in a row beside the actions; below 768 px a button opens them in a sheet from the bottom of
+ * the screen, a popover the browser opens and closes without a script (Escape and a tap outside close it).
+ * The filters are the slot `filters` (the fields of the list's GET form), the actions the slot `actions`.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  locale: Locale;
+  /** The id of the sheet, unique on the page. */
+  id?: string;
+  /** The name of the button and of the sheet; "Filters" unless given. */
+  filtersLabel?: string | undefined;
+}
+
+const { locale, id = 'pk-filters', filtersLabel } = Astro.props;
+const t = translator(locale);
+const name = filtersLabel ?? t('panel.filters');
+const hasFilters = Astro.slots.has('filters');
+---
+
+<div class="pk-toolbar">
+  {hasFilters && (
+    <>
+      <button type="button" class="se-button pk-button pk-toolbar-open" popovertarget={id}>
+        <Icon name="filter" size={18} />
+        <span>{name}</span>
+      </button>
+      <div class="pk-filters" id={id} popover="auto" aria-label={name}>
+        <div class="pk-sheet-head">
+          <p class="pk-sheet-title">{name}</p>
+          <button
+            type="button"
+            class="pk-sheet-close"
+            popovertarget={id}
+            popovertargetaction="hide"
+          >
+            <Icon name="x" size={18} />
+            <span class="app-sr">{t('panel.close')}</span>
+          </button>
+        </div>
+        <div class="pk-filters-body">
+          <slot name="filters" />
+        </div>
+      </div>
+    </>
+  )}
+  {Astro.slots.has('actions') && (
+    <div class="pk-toolbar-actions">
+      <slot name="actions" />
+    </div>
+  )}
+</div>

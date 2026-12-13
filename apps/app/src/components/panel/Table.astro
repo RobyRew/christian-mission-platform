@@ -1,0 +1,45 @@
+---
+/**
+ * A table of the control panel (docs/panel.md; docs/plan/05-design.md §7): on a wide screen its header
+ * stays at the top while its rows scroll by; below 768 px each row is a card, each cell under the name of
+ * its column, which the cell carries (Cell's `label`). The rows are the slot, each a Row of Cells. The
+ * table's elements carry their roles in the markup, since WebKit drops a table's roles once its display is
+ * changed.
+ */
+export interface Column {
+  label: string;
+  /** A column of numbers: set at the end of its cell, in tabular figures. */
+  numeric?: boolean;
+  /** A column whose name is read but not shown, such as the one of a row's actions. */
+  hidden?: boolean;
+}
+
+interface Props {
+  /** The table's name, read first by a screen reader. */
+  caption: string;
+  /** Whether the caption is read but not shown, when a heading above already says it. */
+  captionHidden?: boolean;
+  columns: readonly Column[];
+  class?: string | undefined;
+}
+
+const { caption, captionHidden = false, columns, class: extra } = Astro.props;
+---
+
+<div class:list={['pk-table-wrap', extra]}>
+  <table class="pk-table" role="table">
+    <caption class:list={['pk-table-caption', captionHidden && 'app-sr']}>{caption}</caption>
+    <thead role="rowgroup">
+      <tr role="row">
+        {columns.map((column) => (
+          <th scope="col" role="columnheader" class:list={[column.numeric === true && 'pk-num']}>
+            {column.hidden === true ? <span class="app-sr">{column.label}</span> : column.label}
+          </th>
+        ))}
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      <slot />
+    </tbody>
+  </table>
+</div>

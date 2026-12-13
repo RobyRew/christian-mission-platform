@@ -13,18 +13,28 @@
  * change into the state the season is now in (acceptance test 28); a refused change draws the page again
  * with its status (ruling 26). The step forward is the page's one primary button and archiving is
  * secondary; the items of each step are grouped by their code under one heading each (ruling 48). No script.
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md): a tab of the season's pages, the season's name on the
+ * trail, the steps and the history in cards of the panel's kit, the history a table of the kit.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { createLogger } from '@platform/core/log';
 import { isSeasonState } from '@platform/core/season/states';
 import { changeState } from '@platform/season/change';
 
-import Failed from '../../../../components/staff/Failed.astro';
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Cell from '../../../../components/panel/Cell.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import Row from '../../../../components/panel/Row.astro';
+import Section from '../../../../components/panel/Section.astro';
+import Table from '../../../../components/panel/Table.astro';
 import { UnknownAction, versionOf } from '../../../../components/staff/form.ts';
 import ItemList from '../../../../components/season-editor/ItemList.astro';
 import { loadStatePage, type StatePage } from '../../../../components/season-editor/load.ts';
 import { appStores } from '../../../../stores.ts';
-import { seasonPath, SEASONS_PATH, statePath } from '../../../../components/season-editor/paths.ts';
+import { SEASONS_PATH, statePath } from '../../../../components/season-editor/paths.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import RefusalLine from '../../../../components/season-editor/RefusalLine.astro';
 import { type Refusal, refusalOf } from '../../../../components/season-editor/refusal.ts';
@@ -33,9 +43,10 @@ import {
   instantText,
   moveLabel,
   stateName,
+  stateTone,
   ERROR_SOURCES,
 } from '../../../../components/season-editor/words.ts';
-import App from '../../../../layouts/App.astro';
+import Panel from '../../../../layouts/Panel.astro';
 import { asStaff, readForm, staffContext, staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
 import '../../../../components/season-editor/editor.css';
@@ -43,7 +54,7 @@ import { textIn } from '../../../../components/staff/words.ts';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const id = normalId(Astro.params['season'] ?? '');
 const where = { requestId: Astro.locals.requestId, page: 'season.state' };
 const log = createLogger({ service: 'app' });
@@ -100,50 +111,44 @@ if (Astro.locals.seeOther === undefined && page === null && refusal?.kind !== 'f
 
 const season = page?.season;
 const self = withQuery(Astro.url.pathname, Astro.url);
+const name = season === undefined ? undefined : textIn(season.name, locale);
 const title =
-  season === undefined
-    ? t('season.refused.missing')
-    : t('season.statePage.title', { name: textIn(season.name, locale) });
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : name === undefined
+      ? t('season.refused.missing')
+      : t('season.statePage.title', { name });
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <App title={title} locale={locale} handle={session.handle}>
+  <Panel
+    title={title}
+    locale={locale}
+    names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
+  >
     {refusal?.kind === 'failed' ? (
-      <Failed locale={locale} />
+      <Empty title={t('error.server.text')} icon="alert" />
     ) : page === null || season === undefined ? (
-      <div class="se-page">
-        <h1>{t('season.refused.missing')}</h1>
-        <p>
-          <a class="se-link" href={withQuery(SEASONS_PATH, Astro.url)}>
-            {t('season.page.back')}
-          </a>
-        </p>
-      </div>
+      <Empty title={t('season.refused.missing')} icon="calendar">
+        <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+      </Empty>
     ) : (
       <div class="se-page">
-        <ul class="se-links">
-          <li>
-            <a href={withQuery(seasonPath(season.id), Astro.url)}>{t('season.statePage.back')}</a>
-          </li>
-        </ul>
-        <h1>{title}</h1>
-        <p>
-          <span class="se-tag">
+        <p class="pk-badges">
+          <Badge tone={stateTone(season.state)}>
             {t('season.statePage.current', { state: stateName(t, season.state) })}
-          </span>
+          </Badge>
         </p>
         <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
         <RefusalLine refusal={refusal} locale={locale} fieldId={() => undefined} />
 
         {page.warnings.length > 0 && (
-          <section class="se-card" aria-labelledby="changed">
-            <h2 id="changed">{t('season.statePage.changed')}</h2>
+          <Card title={t('season.statePage.changed')} id="changed">
             <ItemList items={page.warnings} locale={locale} names={page.names} level={3} />
-          </section>
+          </Card>
         )}
 
-        <section class="se-card" aria-labelledby="next">
-          <h2 id="next">{t('season.statePage.next')}</h2>
+        <Card title={t('season.statePage.next')} id="next">
           {page.steps.length === 0 && <p>{t('season.statePage.none')}</p>}
           {page.steps.map((step) => {
             const blocking = step.items.filter((item) => item.weight === 'blocking');
@@ -183,42 +188,38 @@ const title =
               </div>
             );
           })}
-        </section>
+        </Card>
 
-        <section class="se-card" aria-labelledby="history">
-          <h2 id="history">{t('season.statePage.history')}</h2>
+        <Section title={t('season.statePage.history')} id="history">
           {page.history.length === 0 ? (
-            <p>{t('season.statePage.noHistory')}</p>
+            <Empty title={t('season.statePage.noHistory')} icon="history" />
           ) : (
-            <div class="se-table-wrap">
-              <table class="se-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('season.statePage.from')}</th>
-                    <th scope="col">{t('season.statePage.to')}</th>
-                    <th scope="col">{t('season.statePage.by')}</th>
-                    <th scope="col">{t('season.statePage.when')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {page.history.map((row) => (
-                    <tr>
-                      <td>{stateName(t, row.from)}</td>
-                      <td>{stateName(t, row.to)}</td>
-                      <td>
-                        {row.automatic
-                          ? t('season.statePage.automatic')
-                          : t('season.statePage.person')}
-                      </td>
-                      <td>{instantText(locale, row.at, season.timeZone)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table
+              caption={t('season.statePage.history')}
+              captionHidden
+              columns={[
+                { label: t('season.statePage.from') },
+                { label: t('season.statePage.to') },
+                { label: t('season.statePage.by') },
+                { label: t('season.statePage.when') },
+              ]}
+            >
+              {page.history.map((row) => (
+                <Row>
+                  <Cell label={t('season.statePage.from')}>{stateName(t, row.from)}</Cell>
+                  <Cell label={t('season.statePage.to')}>{stateName(t, row.to)}</Cell>
+                  <Cell label={t('season.statePage.by')}>
+                    {row.automatic ? t('season.statePage.automatic') : t('season.statePage.person')}
+                  </Cell>
+                  <Cell label={t('season.statePage.when')}>
+                    {instantText(locale, row.at, season.timeZone)}
+                  </Cell>
+                </Row>
+              ))}
+            </Table>
           )}
-        </section>
+        </Section>
       </div>
     )}
-  </App>
+  </Panel>
 )}

@@ -713,6 +713,9 @@ export const applicationEvent = pgTable('application_event', {
   actorPerson: uuid('actor_person').references(() => person.id),
   actorSystem: text('actor_system'),
   createdAt: instant('created_at').notNull().defaultNow(),
+  /** For a change of status: the message it queued (no key), or that its sender held it back. */
+  outboxId: uuid('outbox_id'),
+  mailHeld: boolean('mail_held').notNull().default(false),
 });
 
 /** A child travelling with the applicant. */
@@ -733,7 +736,8 @@ export const document = pgTable('document', {
   applicationId: uuid('application_id')
     .notNull()
     .references(() => application.id),
-  questionKey: text('question_key').notNull(),
+  /** Null for a file staff added, which answers no question and has a name. */
+  questionKey: text('question_key'),
   assetId: uuid('asset_id')
     .notNull()
     .references(() => mediaAsset.id),
@@ -805,6 +809,36 @@ export const applicationSensitiveAnswer = pgTable('application_sensitive_answer'
   sealed: bytes('sealed').notNull(),
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** An internal note of an application: sealed, its author and its moment in clear (docs/slices/P1-13.md). */
+export const applicationNote = pgTable('application_note', {
+  id: uuid('id').primaryKey(),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id),
+  author: uuid('author')
+    .notNull()
+    .references(() => person.id),
+  keyId: uuid('key_id')
+    .notNull()
+    .references(() => c3Key.id),
+  sealed: bytes('sealed').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** Why a System Admin opened the sensitive data of an application, for thirty minutes (decision 15). */
+export const c3AccessReason = pgTable('c3_access_reason', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  applicationId: uuid('application_id')
+    .notNull()
+    .references(() => application.id),
+  reason: text('reason').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  expiresAt: instant('expires_at').notNull(),
 });
 
 /** A link sent to a guardian: the digest of its token, never the token. */
@@ -933,6 +967,8 @@ export const TABLES = {
   application_pastor: applicationPastor,
   application_guardian: applicationGuardian,
   application_sensitive_answer: applicationSensitiveAnswer,
+  application_note: applicationNote,
+  c3_access_reason: c3AccessReason,
   guardian_consent_request: guardianConsentRequest,
   app_session: appSession,
   redirect,

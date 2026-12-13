@@ -1,0 +1,65 @@
+---
+/**
+ * A button or a link drawn as one (docs/panel.md): `primary` for the one main action of a screen (filled
+ * with the organisation's orange; a screen has one), `secondary` (an ink outline), `quiet` (text), `danger`
+ * (an outline of the danger colour, for what removes or revokes). With `href` it is a link; otherwise a
+ * button, `submit` unless `type` says otherwise. 44 points high at least.
+ */
+import type { IconName } from '@robyrew/ui/icons';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  kind?: 'primary' | 'secondary' | 'quiet' | 'danger';
+  href?: string | undefined;
+  type?: 'submit' | 'button';
+  icon?: IconName | undefined;
+  name?: string | undefined;
+  value?: string | undefined;
+  /** The id of the form the button posts, when it stands outside it. */
+  form?: string | undefined;
+  /** The ids of what names the record the action is for (`aria-describedby`). */
+  describedby?: string | undefined;
+}
+
+const {
+  kind = 'secondary',
+  href,
+  type = 'submit',
+  icon,
+  name,
+  value,
+  form,
+  describedby,
+} = Astro.props;
+// `se-button` and `rw-btn--primary` are the names the staff screens' checks read a button and its rank by
+// (components/staff/editor.css); the panel's sheet draws `pk-button`.
+const classes = [
+  'se-button',
+  'pk-button',
+  `pk-button--${kind}`,
+  kind === 'primary' && 'rw-btn--primary',
+];
+---
+
+{href !== undefined ? (
+  <a class:list={classes} href={href} aria-describedby={describedby}>
+    {icon !== undefined && <Icon name={icon} size={18} />}
+    <span>
+      <slot />
+    </span>
+  </a>
+) : (
+  <button
+    class:list={classes}
+    type={type}
+    name={name}
+    value={value}
+    form={form}
+    aria-describedby={describedby}
+  >
+    {icon !== undefined && <Icon name={icon} size={18} />}
+    <span>
+      <slot />
+    </span>
+  </button>
+)}

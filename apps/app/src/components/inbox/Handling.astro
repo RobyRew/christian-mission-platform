@@ -11,6 +11,7 @@ import { type Locale, type MessageKey, translator } from '@platform/i18n';
 import { ASSIGNEE_ID } from './fields.ts';
 import { NOBODY } from './filter.ts';
 import type { MessagePage } from './load.ts';
+import Card from '../panel/Card.astro';
 import type { Faults } from '../staff/form.ts';
 import { faultText } from '../staff/words.ts';
 
@@ -49,8 +50,7 @@ const described = [`${ASSIGNEE_ID}-hint`, fault === undefined ? undefined : `${A
   .join(' ');
 ---
 
-<section class="se-card" aria-labelledby="handle">
-  <h2 id="handle">{t('inbox.handle.title')}</h2>
+<Card title={t('inbox.handle.title')} id="handle">
   <div class="se-part">
     <h3 id="handle-status">{t('inbox.handle.status')}</h3>
     {message.spam ? (
@@ -122,4 +122,4 @@ const described = [`${ASSIGNEE_ID}-hint`, fault === undefined ? undefined : `${A
       </div>
     </form>
   </div>
-</section>
+</Card>

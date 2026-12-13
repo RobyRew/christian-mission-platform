@@ -9,12 +9,12 @@
  * assignment's `id`, and `action=revoke` with the assignment's `id`; the guard asks a recent sign-in of each
  * (`recent: true`). A post naming an assignment of a season is 404. After a change the browser comes back
  * here with `?done=<action>` and the assignment's id; a refused post draws the screen again with its
- * status (ruling 20). No script.
+ * status (ruling 20). Drawn in the control panel (docs/slices/P1-18.md). No script.
  */
-import Failed from '../../../components/staff/Failed.astro';
+import Empty from '../../../components/panel/Empty.astro';
 import { rolesPage } from '../../../components/roles/page.ts';
 import Screen from '../../../components/roles/Screen.astro';
-import App from '../../../layouts/App.astro';
+import Panel from '../../../layouts/Panel.astro';
 import { staffRequest } from '../../../staff.ts';
 import '../../../components/staff/editor.css';
 import '../../../components/roles/roles.css';
@@ -22,16 +22,17 @@ import '../../../components/roles/roles.css';
 export const prerender = false;
 
 const staff = staffRequest(Astro);
-const { session, actor, locale, t } = staff;
+const { actor, locale, t } = staff;
 const page = await rolesPage(Astro, staff, { kind: 'org' }, 'roles');
 if (page.kind === 'answer') return page.response;
-const title = t('roles.title');
+const title =
+  page.kind === 'draw' && page.data === undefined ? t('error.server.title') : t('roles.title');
 ---
 
 {page.kind === 'draw' && (
-  <App title={title} locale={locale} handle={session.handle}>
+  <Panel title={title} locale={locale}>
     {page.data === undefined ? (
-      <Failed locale={locale} />
+      <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <Screen
         screen={{ kind: 'org' }}
@@ -39,7 +40,6 @@ const title = t('roles.title');
         actor={actor}
         url={Astro.url}
         locale={locale}
-        title={title}
         intro={t('roles.intro')}
         recent={page.recent}
         now={page.now}
@@ -48,5 +48,5 @@ const title = t('roles.title');
         values={page.values}
       />
     )}
-  </App>
+  </Panel>
 )}

@@ -1,0 +1,117 @@
+---
+/**
+ * One part of a key's words in the three languages (docs/slices/P1-14.md, decision 6): a group with its
+ * legend and a field per language, named `<part>.en`, `<part>.ro` and `<part>.es` as the editor's actions
+ * read them. English is required where the part is; a Romanian or Spanish text that is missing carries a
+ * marker that says the English one is sent there (I18N-01). A fault of a language is drawn under its field,
+ * a fault of the part as a whole under the legend. Drawn in the fields of the staff editors
+ * (components/staff/editor.css).
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import type { Faults, Values } from '../staff/form.ts';
+
+import { faultText, languageName } from './words.ts';
+
+interface Props {
+  /** The part as the store names it: `subject`, `heading`, `paragraphs.0` and so on. */
+  part: string;
+  legend: string;
+  values: Values;
+  faults: Faults;
+  locale: Locale;
+  max: number;
+  multiline?: boolean;
+  /** Whether the English text is required. */
+  required?: boolean;
+  hint?: string | undefined;
+}
+
+const {
+  part,
+  legend,
+  values,
+  faults,
+  locale,
+  max,
+  multiline = false,
+  required = false,
+  hint,
+} = Astro.props;
+const t = translator(locale);
+const base = `tpl-${part.replace('.', '-')}`;
+const english = (values[`${part}.en`] ?? '').trim();
+const whole = faults.get(part);
+const LANGUAGES = ['en', 'ro', 'es'] as const;
+---
+
+<fieldset class="se-fieldset" aria-describedby={hint === undefined ? undefined : `${base}-hint`}>
+  <legend>{legend}</legend>
+  {hint !== undefined && (
+    <p class="se-hint" id={`${base}-hint`}>
+      {hint}
+    </p>
+  )}
+  {whole !== undefined && (
+    <p class="se-fault" id={`${base}-fault`}>
+      {faultText(t, part, whole)}
+    </p>
+  )}
+  <div class="se-grid">
+    {LANGUAGES.map((language) => {
+      const name = `${part}.${language}`;
+      const id = `${base}-${language}`;
+      const value = values[name] ?? '';
+      const fault = faults.get(name);
+      // A marker where the English text is given and this translation is not.
+      const missing = language !== 'en' && english !== '' && value.trim() === '';
+      const described =
+        [missing ? `${id}-missing` : undefined, fault === undefined ? undefined : `${id}-fault`]
+          .filter((item) => item !== undefined)
+          .join(' ') || undefined;
+      return (
+        <div class="se-field">
+          <label class="se-label" for={id} lang={language}>
+            {languageName(translator(language), language)}
+          </label>
+          {multiline ? (
+            <textarea
+              id={id}
+              name={name}
+              lang={language}
+              required={required && language === 'en'}
+              maxlength={max}
+              rows={4}
+              aria-describedby={described}
+              aria-invalid={fault === undefined ? undefined : 'true'}
+              set:text={value}
+            />
+          ) : (
+            <input
+              id={id}
+              name={name}
+              type="text"
+              value={value}
+              lang={language}
+              required={required && language === 'en'}
+              maxlength={max}
+              autocomplete="off"
+              aria-describedby={described}
+              aria-invalid={fault === undefined ? undefined : 'true'}
+            />
+          )}
+          {missing && (
+            <p class="se-marker" id={`${id}-missing`}>
+              {t('templates.editor.marker.missing', { language: languageName(t, language) })}
+            </p>
+          )}
+          {fault !== undefined && (
+            <p class="se-fault" id={`${id}-fault`}>
+              {faultText(t, name, fault)}
+            </p>
+          )}
+        </div>
+      );
+    })}
+  </div>
+</fieldset>

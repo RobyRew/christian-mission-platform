@@ -6,9 +6,11 @@
  * relationship, phone, email and language, as the applicant typed them) and any number of `evidence` rows,
  * each the evidence of one consent, kept as written (docs/slices/P1-12.md, decisions 7 and 22).
  *
- * The applicant writes the details and never reads them back (03 §5 row 9; P1-12, decision 7). The one
- * query here that selects the details is `openGuardianForRequest`, through the definer function
- * `guardian_request_details`, under the context `guardian-consent`. Staff's reader is P1-13's.
+ * The applicant writes the details and never reads them back (03 §5 row 9; P1-12, decision 7): no policy
+ * shows their own context a row, so the two readers below find none there and record nothing. Staff read the
+ * details and the evidence in a context made for `applications.read_guardian` (docs/slices/P1-13.md,
+ * decision 14). `openGuardianForRequest` opens the details for the guardian's email, through the definer
+ * function `guardian_request_details`, under the context `guardian-consent`.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -134,4 +136,72 @@ export async function insertGuardianEvidence(
     [id, evidence.applicationId, keyId, sealed],
   );
   return id;
+}
+
+/**
+ * The guardian's details of an application, opened; null when none were given or the context sees none. The
+ * opening is recorded first, in the caller's transaction (P-161). Nothing opened, nothing recorded.
+ */
+export async function readGuardianDetails(
+  client: Queryable,
+  ring: KeyRing,
+  applicationId: string,
+): Promise<GuardianDetails | null> {
+  const [row] = rowsOf<{ id: string; key_id: string; sealed: Uint8Array }>(
+    await client.query(
+      `select id::text as id, key_id::text as key_id, sealed
+         from application_guardian
+        where application_id = $1 and part = 'details'`,
+      [applicationId],
+    ),
+  );
+  if (row === undefined) return null;
+  const value = await guardian.open(client, ring, {
+    id: row.id,
+    keyId: row.key_id,
+    sealed: row.sealed,
+  });
+  if (!isDetails(value)) throw new C3Error('value');
+  return value;
+}
+
+/** The evidence of one consent, opened: how it was given, and for one staff recorded their note. */
+export interface GuardianEvidence {
+  id: string;
+  value: GuardianDetails;
+  createdAt: Date;
+}
+
+/**
+ * Every evidence of a guardian's consent for an application, opened, the newest first; none when none was
+ * recorded or the context sees none. All are opened under one record, which names the application; with no
+ * row nothing is opened and nothing recorded.
+ */
+export async function readGuardianEvidence(
+  client: Queryable,
+  ring: KeyRing,
+  applicationId: string,
+): Promise<GuardianEvidence[]> {
+  const rows = rowsOf<{ id: string; key_id: string; sealed: Uint8Array; created_at: Date }>(
+    await client.query(
+      `select id::text as id, key_id::text as key_id, sealed, created_at
+         from application_guardian
+        where application_id = $1 and part = 'evidence'
+        order by created_at desc, id desc`,
+      [applicationId],
+    ),
+  );
+  if (rows.length === 0) return [];
+  const values = await guardian.openMany(
+    client,
+    ring,
+    rows.map((row) => ({ id: row.id, keyId: row.key_id, sealed: row.sealed })),
+    'read',
+    { application_id: applicationId },
+  );
+  return rows.map((row, index) => {
+    const value = values[index];
+    if (value === undefined || !isDetails(value)) throw new C3Error('value');
+    return { id: row.id, value, createdAt: row.created_at };
+  });
 }

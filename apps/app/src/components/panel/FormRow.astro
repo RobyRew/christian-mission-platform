@@ -1,0 +1,38 @@
+---
+/**
+ * One row of a grouped form (docs/panel.md): the label and the control, side by side from 768 px and one
+ * under the other on a phone, the hint and the fault under the control. The control is the slot; it
+ * carries `id` = `for`, and `aria-describedby` naming `hintId` and `faultId` when they are drawn. A fault
+ * is a sentence as well as the control's border, so it does not rest on colour alone.
+ */
+interface Props {
+  label: string;
+  /** The id of the control. */
+  for: string;
+  hint?: string | undefined;
+  hintId?: string | undefined;
+  fault?: string | undefined;
+  faultId?: string | undefined;
+}
+
+const { label, for: control, hint, hintId, fault, faultId } = Astro.props;
+---
+
+<div class:list={['pk-frow', fault !== undefined && 'pk-frow--fault']}>
+  <label class="pk-frow-label" for={control}>
+    {label}
+  </label>
+  <div class="pk-frow-control">
+    <slot />
+    {hint !== undefined && (
+      <p class="pk-frow-hint" id={hintId}>
+        {hint}
+      </p>
+    )}
+    {fault !== undefined && (
+      <p class="pk-frow-fault" id={faultId}>
+        {fault}
+      </p>
+    )}
+  </div>
+</div>

@@ -1,0 +1,141 @@
+---
+/**
+ * A person's own choice of notices (docs/slices/P1-14.md, decisions 15 and 25; ruling 21 before part 2c),
+ * behind the session guard, in the frame of the pages a person uses for themselves. One switch for each
+ * kind of notice the person's roles bring them (components/notifications/notices.ts): the daily digest of
+ * new applications and the alert of messages addressed to them. Each switch is a form of its own that posts
+ * the kind and the state it asks for; the change is saved under the person's own context and the browser
+ * comes back here with `?done=saved` at the switch it pressed. A person whose roles bring no notice, and an
+ * account linked to no person, read a sentence saying so.
+ *
+ * A post the page does not take (another kind, a value of another form, a form it cannot read) is drawn
+ * again with its status and a sentence; any other failure is logged by its name and code and answered 500.
+ * No script.
+ */
+import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
+
+import { asOwn } from '../../applicant.ts';
+import {
+  loadNotices,
+  NOTIFICATIONS_PATH,
+  type NoticesPage,
+  switchNotice,
+} from '../../components/notifications/notices.ts';
+import Failed from '../../components/staff/Failed.astro';
+import { UnknownAction } from '../../components/staff/form.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import App from '../../layouts/App.astro';
+import { readForm } from '../../staff.ts';
+import '../../components/staff/editor.css';
+import '../../components/notifications/notifications.css';
+
+export const prerender = false;
+
+const { session, person } = Astro.locals.access;
+// The guard passed with a session; a request without one never reaches this page.
+if (session === undefined) throw new Error('The notices page was reached without a session');
+const locale = resolveLocale({
+  parameter: Astro.url.searchParams.get('lang'),
+  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
+  acceptLanguage: Astro.request.headers.get('accept-language'),
+});
+const t = translator(locale);
+// A person's choices are theirs alone: stored by no cache.
+Astro.response.headers.set('Cache-Control', 'no-store');
+const where = { requestId: Astro.locals.requestId, page: 'settings.notifications' };
+
+let refused: 400 | 413 | 415 | 500 | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    if (person === undefined) throw new UnknownAction();
+    const { pool } = Astro.locals.services();
+    const choice = await asOwn(pool, person, (client) => switchNotice(client, person, form));
+    Astro.locals.seeOther = `${withQuery(NOTIFICATIONS_PATH, Astro.url, { done: 'saved' })}#notice-${choice.kind}`;
+  } catch (error) {
+    refused = formRefusalOf(error)?.status ?? failure(error, 'notices page failed', where).status;
+  }
+}
+
+let page: NoticesPage = { kinds: [] };
+if (Astro.locals.seeOther === undefined && refused !== 500 && person !== undefined) {
+  try {
+    const { pool } = Astro.locals.services();
+    page = await asOwn(pool, person, (client) => loadNotices(client, person));
+  } catch (error) {
+    refused = failure(error, 'notices page failed', where).status;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const title = t('settings.notifications.title');
+const self = withQuery(NOTIFICATIONS_PATH, Astro.url);
+const saved = Astro.url.searchParams.get('done') === 'saved' && refused === undefined;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <App title={title} locale={locale} handle={session.handle}>
+    {refused === 500 ? (
+      <Failed locale={locale} />
+    ) : (
+      <div class="se-page">
+        <ul class="se-links">
+          <li>
+            <a href={withQuery('/account', Astro.url)}>{t('settings.notifications.back')}</a>
+          </li>
+        </ul>
+        <h1>{title}</h1>
+        {saved && (
+          <div class="se-status" role="status">
+            <p>{t('settings.notifications.saved')}</p>
+          </div>
+        )}
+        {refused !== undefined && (
+          <div class="se-alert" role="alert">
+            <p>{t('settings.notifications.refused')}</p>
+          </div>
+        )}
+        {page.kinds.length === 0 ? (
+          <p class="se-lead">{t('settings.notifications.none')}</p>
+        ) : (
+          <>
+            <p class="se-lead">{t('settings.notifications.intro')}</p>
+            <ul class="nt-list" aria-label={title}>
+              {page.kinds.map(({ kind, enabled }) => (
+                <li class="nt-row" id={`notice-${kind}`}>
+                  <div class="nt-text">
+                    <p class="nt-name" id={`notice-${kind}-name`}>
+                      {t(`settings.notifications.kind.${kind}.name`)}
+                    </p>
+                    <p class="se-hint" id={`notice-${kind}-text`}>
+                      {t(`settings.notifications.kind.${kind}.text`)}
+                    </p>
+                  </div>
+                  <form method="post" action={self} class="nt-form">
+                    <input type="hidden" name="kind" value={kind} />
+                    <input type="hidden" name="enabled" value={enabled ? 'false' : 'true'} />
+                    <button
+                      type="submit"
+                      class="nt-switch"
+                      role="switch"
+                      aria-checked={enabled ? 'true' : 'false'}
+                      aria-labelledby={`notice-${kind}-name`}
+                      aria-describedby={`notice-${kind}-text`}
+                    >
+                      <span class="nt-state" aria-hidden="true">
+                        {enabled ? t('settings.notifications.on') : t('settings.notifications.off')}
+                      </span>
+                      <span class="nt-track" aria-hidden="true" />
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+            <p class="se-hint">{t('settings.notifications.address')}</p>
+          </>
+        )}
+      </div>
+    )}
+  </App>
+)}

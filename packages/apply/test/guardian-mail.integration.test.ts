@@ -765,7 +765,7 @@ describe('0030: the rights on the outbox and on the requests', () => {
   );
 
   test(
-    "the owner of the functions reads the guardian's messages of the outbox and no other",
+    "the owner of the functions reads the guardian's messages of the outbox and those of an application (0031), and no other",
     async () => {
       const minor = await applicant();
       await ask(minor);
@@ -773,16 +773,24 @@ describe('0030: the rights on the outbox and on the requests', () => {
       await asAdmin(world, (client) =>
         client.query(
           `insert into email_outbox (id, priority, kind, recipient, locale, subject, body_text, body_html)
-           values ($1, 0, 'application.received', 'someone@example.org', 'en', 'Example', 'Example', '<p>Example</p>')`,
+           values ($1, 0, 'application.received', 'someone@example.org', 'en', 'Example', 'Example', '<p>Example</p>'),
+                  (gen_random_uuid(), 0, 'contact.reply', 'someone@example.org', 'en', 'Example', 'Example', '<p>Example</p>')`,
           [other],
         ),
       );
       const kinds = await withClient(
         world.database.urls.migrator,
         async (client) =>
-          (await client.query<{ kind: string }>(`select distinct kind from email_outbox`)).rows,
+          (
+            await client.query<{ kind: string }>(
+              `select distinct kind from email_outbox order by kind`,
+            )
+          ).rows,
       );
-      expect(kinds).toEqual([{ kind: 'guardian.consent_request' }]);
+      expect(kinds).toEqual([
+        { kind: 'application.received' },
+        { kind: 'guardian.consent_request' },
+      ]);
     },
     LONG_TIMEOUT,
   );
@@ -1065,14 +1073,26 @@ describe('ruling 47: canAsk of readOwnApplication', () => {
     'ruling 75: a no that staff record is a refusal, with a request out, with none, and after a yes by the link; one asked after it is waited for',
     async () => {
       const coordinator = await seedPerson(world, { givenName: 'Coordinator', source: 'staff' });
-      const recorded = (of: Applicant, yes: boolean): Promise<void> =>
-        asApp(world, madeFor(coordinator, 'applications.record_consent', [season.id]), (client) =>
-          recordGuardianConsent(client, world.ring, {
-            application: of.application,
-            answers: { processing: yes, rules: yes, photo: false, chat: false },
-            method: 'phone',
-          }),
+      const recorded = async (of: Applicant, yes: boolean): Promise<void> => {
+        // The form staff record from carries the application's version and a note (docs/slices/P1-13.md).
+        const { version } = await adminRow<{ version: number }>(
+          world,
+          `select version from application where id = $1`,
+          [of.application],
         );
+        await asApp(
+          world,
+          madeFor(coordinator, 'applications.record_consent', [season.id]),
+          (client) =>
+            recordGuardianConsent(client, world.ring, {
+              application: of.application,
+              expected: version,
+              answers: { processing: yes, rules: yes, photo: false, chat: false },
+              method: 'phone',
+              note: 'Spoken to by phone, an example note',
+            }),
+        );
+      };
       const refused = async (of: Applicant): Promise<boolean> => (await view(of)).guardian.refused;
 
       const asked = await applicant();

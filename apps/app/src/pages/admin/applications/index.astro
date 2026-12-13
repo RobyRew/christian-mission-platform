@@ -1,0 +1,56 @@
+---
+/**
+ * The table of applications (docs/slices/P1-13.md, decisions 2 to 8 and part 2), behind `applications.read`
+ * in any place: each reader sees the applications of their own reach under the view of the address. `POST` is
+ * the text search, whose text is posted and never written into an address (decision 8); its answer is drawn
+ * here with 200, and a text out of form with 422 and the text kept in its field.
+ *
+ * What it reads and does is in components/applications (`load.ts`, `actions.ts`); the screen is
+ * `TableScreen.astro`. No script.
+ */
+import { parseSearch } from '../../../components/applications/actions.ts';
+import { readTable, tableRights, type TablePage } from '../../../components/applications/load.ts';
+import { viewOfUrl } from '../../../components/applications/paths.ts';
+import { refusalOf } from '../../../components/applications/refusal.ts';
+import TableScreen from '../../../components/applications/TableScreen.astro';
+import { readForm, staffRequest } from '../../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'applications.list' };
+const view = viewOfUrl(Astro.url);
+const { pool } = Astro.locals.services();
+
+let page: TablePage | undefined;
+let fault: 'search' | undefined;
+let searchText: string | undefined;
+try {
+  if (Astro.request.method === 'POST') {
+    searchText = parseSearch(await readForm(Astro.request));
+    try {
+      page = await readTable(pool, actor, { view, locale, search: searchText });
+    } catch (error) {
+      const refusal = refusalOf(error, where);
+      if (refusal.kind !== 'invalid') throw error;
+      fault = 'search';
+      Astro.response.status = 422;
+      page = await readTable(pool, actor, { view, locale });
+    }
+  } else {
+    page = await readTable(pool, actor, { view, locale });
+  }
+} catch (error) {
+  Astro.response.status = refusalOf(error, where).status;
+  page = undefined;
+}
+---
+
+<TableScreen
+  page={page}
+  rights={tableRights(actor)}
+  url={Astro.url}
+  locale={locale}
+  fault={fault}
+  searchText={searchText}
+/>

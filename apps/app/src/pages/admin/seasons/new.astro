@@ -4,28 +4,29 @@
  * `seasons.manage` for the organisation. `POST` checks the fields with the store's schema, creates the
  * season as a draft (`createSeason`) and sends the browser to its page with `?done=create`; a post the
  * schema or the database refuses draws the form again with each field's fault and the values posted
- * (ruling 26). No script.
+ * (ruling 26). Drawn in the control panel (docs/slices/P1-18.md): the trail and, on a phone, the link back
+ * lead to the seasons. No script.
  */
 import { createSeason } from '@platform/season/store';
 
-import Failed from '../../../components/staff/Failed.astro';
+import Empty from '../../../components/panel/Empty.astro';
 import { NO_FAULTS, seasonFaults, seasonInputOf } from '../../../components/season-editor/form.ts';
 import { FieldFaults } from '../../../components/staff/form.ts';
-import { seasonPath, SEASONS_PATH } from '../../../components/season-editor/paths.ts';
+import { seasonPath } from '../../../components/season-editor/paths.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import RefusalLine from '../../../components/season-editor/RefusalLine.astro';
 import { type Refusal, refusalOf } from '../../../components/season-editor/refusal.ts';
 import SeasonFields from '../../../components/season-editor/SeasonFields.astro';
 import { newSeasonValues, type Values } from '../../../components/season-editor/values.ts';
 import { postedValues } from '../../../components/staff/form.ts';
-import App from '../../../layouts/App.astro';
+import Panel from '../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/staff/editor.css';
 import '../../../components/season-editor/editor.css';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 
 let refusal: Refusal | undefined;
 let values: Values = newSeasonValues();
@@ -54,17 +55,14 @@ const fieldId = (name: string): string =>
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <App title={t('season.new.title')} locale={locale} handle={session.handle}>
+  <Panel
+    title={refusal?.kind === 'failed' ? t('error.server.title') : t('season.new.title')}
+    locale={locale}
+  >
     {refusal?.kind === 'failed' ? (
-      <Failed locale={locale} />
+      <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <div class="se-page">
-        <ul class="se-links">
-          <li>
-            <a href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</a>
-          </li>
-        </ul>
-        <h1>{t('season.new.title')}</h1>
         <p class="se-lead">{t('season.new.intro')}</p>
         <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
         <form
@@ -81,5 +79,5 @@ const fieldId = (name: string): string =>
         </form>
       </div>
     )}
-  </App>
+  </Panel>
 )}

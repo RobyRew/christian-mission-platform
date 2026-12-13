@@ -213,8 +213,14 @@ test.describe(`the session of app ${HOME_TAG}`, () => {
     await signIn(page, ANA, ADMIN_PATH);
     const admin = await page.request.get(`${APP_ORIGIN}${ADMIN_PATH}`, { maxRedirects: 0 });
     expect(admin.status()).toBe(200);
-    await expect(page.getByRole('heading', { name: en['admin.title'] })).toBeVisible();
-    await expect(page.getByText(`@${ANA.username}`)).toBeVisible();
+    // The overview of the control panel (docs/slices/P1-18.md); on a phone the account is under "More".
+    await expect(
+      page.getByRole('heading', { level: 1, name: en['panel.page.overview'] }),
+    ).toBeVisible();
+    await page.goto(`${APP_ORIGIN}/admin/more`);
+    await expect(
+      page.getByText(en['panel.more.signedIn'].replace('{handle}', ANA.username)),
+    ).toBeVisible();
     expect(blockedRequests).toEqual([]);
   });
 

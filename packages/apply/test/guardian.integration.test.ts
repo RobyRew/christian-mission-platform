@@ -305,6 +305,16 @@ function liveRequestCount(application: string): Promise<number> {
   );
 }
 
+/** The version of an application, as a page that records a consent was drawn with. */
+async function versionOf(application: string): Promise<number> {
+  const row = await adminRow<{ version: number }>(
+    world,
+    `select version from application where id = $1`,
+    [application],
+  );
+  return row.version;
+}
+
 function eventCount(application: string, kind: string): Promise<number> {
   return adminCount(
     world,
@@ -1273,9 +1283,10 @@ describe('20: the guardian definer functions', () => {
         await asApp(
           world,
           madeFor(coordinator, 'applications.record_consent', [season.id]),
-          (client) =>
+          async (client) =>
             recordGuardianConsent(client, world.ring, {
               application: minor.application,
+              expected: await versionOf(minor.application),
               answers: { processing: true, rules: true, photo: false, chat: false },
               method: 'phone',
               note: 'An example note',
@@ -1382,10 +1393,12 @@ describe("21: staff's record of a guardian's consent", () => {
       const note = `Example note ${randomBytes(4).toString('hex')}: consent given by phone`;
       // The four answers as staff heard them; the specification leaves the shape of `answers` open.
       const answers = { processing: true, rules: true, photo: false, chat: true };
+      const expected = await versionOf(minor.application);
       const record = (context: Context): Promise<void> =>
         asApp(world, context, (client) =>
           recordGuardianConsent(client, world.ring, {
             application: minor.application,
+            expected,
             answers,
             method: 'phone',
             note,
@@ -1458,12 +1471,15 @@ describe("21: staff's record of a guardian's consent", () => {
       });
       expect(seen).toEqual([{ id: minor.application }]);
 
+      const expected = await versionOf(minor.application);
       const refusal = await databaseRefusalOf(
         asApp(world, context, (client) =>
           recordGuardianConsent(client, world.ring, {
             application: minor.application,
+            expected,
             answers: { processing: true, rules: true, photo: true, chat: true },
             method: 'paper',
+            note: 'An example note',
           }),
         ),
       );

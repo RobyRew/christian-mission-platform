@@ -1,0 +1,106 @@
+---
+/**
+ * The consents of an application (docs/slices/P1-13.md, decisions 13, 14 and 20): the applicant's answers as
+ * they stand (the newest of each kind), and for a minor whether the guardian's consent is in force, the last
+ * link sent to the guardian, and the guardian's answers with who recorded them. For someone who records
+ * consents, a minor's application that was sent and is neither declined nor withdrawn has the form that
+ * records a consent heard by phone or on paper (`ConsentForm.astro`).
+ */
+import { APPLICANT_CONSENTS, type ConsentKind, GUARDIAN_CONSENTS } from '@platform/apply/consents';
+import type { ConsentRecord, Detail } from '@platform/apply/staff/detail';
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
+
+import Badge from '../panel/Badge.astro';
+import { utcText } from '../staff/words.ts';
+
+interface Props {
+  detail: Detail;
+  locale: Locale;
+}
+
+const { detail, locale } = Astro.props;
+const t = translator(locale);
+
+/** The newest answer of each kind; the list comes newest first. */
+const latest = new Map<ConsentKind, ConsentRecord>();
+for (const record of detail.consents) if (!latest.has(record.kind)) latest.set(record.kind, record);
+
+const LABELS: Readonly<Record<ConsentKind, MessageKey>> = {
+  privacy: 'apply.field.consents.privacy.label',
+  conduct: 'apply.field.consents.conduct.label',
+  photo: 'apply.field.consents.photo.label',
+  newsletter: 'apply.field.consents.newsletter.label',
+  guardian_processing: 'applications.consent.processing',
+  guardian_rules: 'applications.consent.rules',
+  guardian_photo: 'applications.consent.photo',
+  guardian_chat: 'applications.consent.chat',
+};
+
+function answerOf(kind: ConsentKind): {
+  text: string;
+  detail: string | undefined;
+  given: boolean | undefined;
+} {
+  const record = latest.get(kind);
+  if (record === undefined)
+    return { text: t('forms.notAnswered'), detail: undefined, given: undefined };
+  const when = utcText(locale, record.at);
+  return {
+    text: t(record.given ? 'forms.yes' : 'forms.no'),
+    detail:
+      record.recordedBy === null
+        ? when
+        : `${t('applications.consent.recordedBy', { name: record.recordedBy })} · ${when}`,
+    given: record.given,
+  };
+}
+const request = detail.guardian.request;
+---
+
+<dl class="ap-dl">
+  {APPLICANT_CONSENTS.map((kind) => {
+    const answer = answerOf(kind);
+    return (
+      <div class="ap-dl-row">
+        <dt>{t(LABELS[kind])}</dt>
+        <dd>
+          {answer.text}
+          {answer.detail !== undefined && <span class="ap-hint"> · {answer.detail}</span>}
+        </dd>
+      </div>
+    );
+  })}
+</dl>
+{detail.minor && (
+  <>
+    <h4 class="ap-sub">{t('applications.consent.guardian')}</h4>
+    <p class="pk-badges">
+      <Badge tone={detail.guardian.consentGiven ? 'ok' : 'danger'}>
+        {detail.guardian.consentGiven
+          ? t('applications.consent.inForce')
+          : t('applications.flag.consent_missing')}
+      </Badge>
+    </p>
+    {request !== null && (
+      <p class="ap-hint">
+        {t('applications.consent.request', { time: utcText(locale, request.at) })}
+        {request.outcome !== null &&
+          ` · ${t(request.outcome === 'given' ? 'applications.evidence.given' : 'applications.evidence.declined')}`}
+      </p>
+    )}
+    <dl class="ap-dl">
+      {GUARDIAN_CONSENTS.map((kind) => {
+        const answer = answerOf(kind);
+        return (
+          <div class="ap-dl-row">
+            <dt>{t(LABELS[kind])}</dt>
+            <dd>
+              {answer.text}
+              {answer.detail !== undefined && <span class="ap-hint"> · {answer.detail}</span>}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  </>
+)}

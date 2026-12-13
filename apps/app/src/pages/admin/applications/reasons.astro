@@ -1,0 +1,125 @@
+---
+/**
+ * The reasons given to open sensitive data (docs/slices/P1-13.md, decision 16), behind `audit.read` for the
+ * organisation (System Admin and Director): who gave each, when, until when it opened the application, why,
+ * and a link to the application; the newest first, 50 a page (`page`). The reading is one record. The email
+ * that tells the Director of a reason leads here. No script.
+ */
+import { PAGE_SIZE } from '@platform/apply/staff/view';
+import type { ReasonRow } from '@platform/apply/staff/reason';
+
+import { readReasons } from '../../../components/applications/load.ts';
+import { applicationPath, REASONS_PATH } from '../../../components/applications/paths.ts';
+import { refusalOf } from '../../../components/applications/refusal.ts';
+import { countText } from '../../../components/applications/words.ts';
+import Action from '../../../components/panel/Action.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { utcText } from '../../../components/staff/words.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/applications/applications.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'applications.reasons' };
+const asked = Number(Astro.url.searchParams.get('page') ?? '1');
+const at = Number.isInteger(asked) && asked >= 1 && asked <= 9999 ? asked : 1;
+
+let list: { rows: ReasonRow[]; total: number } | undefined;
+try {
+  list = await readReasons(Astro.locals.services().pool, actor, at);
+} catch (error) {
+  Astro.response.status = refusalOf(error, where).status;
+}
+const pages = list === undefined ? 1 : Math.max(1, Math.ceil(list.total / PAGE_SIZE));
+const columns = [
+  { label: t('applications.reasons.who') },
+  { label: t('applications.reasons.when') },
+  { label: t('applications.reasons.until') },
+  { label: t('applications.reasons.why') },
+  { label: t('applications.reasons.application'), hidden: true },
+];
+---
+
+<Panel
+  title={list === undefined ? t('error.server.title') : t('panel.page.reasons')}
+  locale={locale}
+>
+  {list === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="ap">
+      <p class="pk-section-text">{t('applications.reasons.intro')}</p>
+      {list.rows.length === 0 ? (
+        <Empty title={t('applications.reasons.empty')} icon="eye" />
+      ) : (
+        <>
+          <Table caption={t('panel.page.reasons')} captionHidden columns={columns}>
+            {list.rows.map((row) => {
+              const name = [row.person.givenName, row.person.familyName]
+                .filter((part) => part !== null)
+                .join(' ');
+              const head = `ap-reason-${row.id}`;
+              return (
+                <Row>
+                  <Cell label={t('applications.reasons.who')} head id={head}>
+                    {name === '' ? t('applications.reasons.gone') : name}
+                  </Cell>
+                  <Cell label={t('applications.reasons.when')}>{utcText(locale, row.at)}</Cell>
+                  <Cell label={t('applications.reasons.until')}>{utcText(locale, row.until)}</Cell>
+                  <Cell label={t('applications.reasons.why')}>
+                    <p class="ap-note-text">{row.reason}</p>
+                  </Cell>
+                  <Cell label={t('applications.reasons.application')} actions>
+                    <Action
+                      kind="quiet"
+                      href={withQuery(applicationPath(row.application), Astro.url)}
+                      describedby={head}
+                    >
+                      {t('applications.reasons.open')}
+                    </Action>
+                  </Cell>
+                </Row>
+              );
+            })}
+          </Table>
+          {pages > 1 && (
+            <nav class="ap-pager" aria-label={t('applications.pages.label')}>
+              {at > 1 ? (
+                <a
+                  class="se-button pk-button pk-button--secondary"
+                  href={withQuery(REASONS_PATH, Astro.url, { page: String(at - 1) })}
+                >
+                  {t('applications.pages.previous')}
+                </a>
+              ) : (
+                <span />
+              )}
+              <span class="ap-pager-text">
+                {t('applications.pages.of', {
+                  page: countText(locale, at),
+                  pages: countText(locale, pages),
+                })}
+              </span>
+              {at < pages ? (
+                <a
+                  class="se-button pk-button pk-button--secondary"
+                  href={withQuery(REASONS_PATH, Astro.url, { page: String(at + 1) })}
+                >
+                  {t('applications.pages.next')}
+                </a>
+              ) : (
+                <span />
+              )}
+            </nav>
+          )}
+        </>
+      )}
+    </div>
+  )}
+</Panel>

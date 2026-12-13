@@ -22,8 +22,10 @@ const heading = `${question.key}-heading`;
 const settings = settingLines(t, question, locale);
 ---
 
-<section class="se-card" id={question.key} aria-labelledby={heading}>
-  <h2 id={heading}>{questionHeading(t, question.type, place)}</h2>
+<section class="pk-card" id={question.key} aria-labelledby={heading}>
+  <h2 class="pk-card-title" id={heading}>
+    {questionHeading(t, question.type, place)}
+  </h2>
   <p class="fb-tags">
     <span class="se-tag">
       {question.required ? t('questions.fact.required') : t('questions.fact.optional')}

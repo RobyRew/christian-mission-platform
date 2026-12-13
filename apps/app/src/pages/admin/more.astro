@@ -1,0 +1,81 @@
+---
+/**
+ * "More" (docs/slices/P1-18.md, decision 9), the last tab of a phone: the whole manifest of the panel as
+ * inset grouped lists, as the settings of a phone are, each group with the pages the person sees; then the
+ * account: the handle, the account's page, the language control and the sign-out. On a wide screen the side
+ * bar holds the same. Opened by anyone who holds a staff role (guard `staff`). No script.
+ */
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import LanguageMenu from '../../components/LanguageMenu.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import { withQuery } from '../../components/staff/paths.ts';
+import { frameOf } from '../../layouts/frame.ts';
+import Panel from '../../layouts/Panel.astro';
+import { directory, placeOf } from '../../panel/nav.ts';
+import { staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { session, actor, locale, t } = staffRequest(Astro);
+const groups = directory({
+  actor,
+  place: placeOf(Astro.routePattern, Astro.url.pathname, Astro.params),
+  t,
+  url: Astro.url,
+});
+const { settings } = Astro.locals;
+const languages = frameOf({
+  locale,
+  webOrigin: settings.webOrigin,
+  organisation: settings.organisation,
+  url: Astro.url,
+}).languages;
+---
+
+<Panel title={t('panel.page.more')} locale={locale}>
+  {groups.map((group) => (
+    <List label={group.label} id={`more-${group.group}`} level={2}>
+      {group.items.map((item) => (
+        <ListRow label={item.label} href={item.href} icon={item.icon} description={item.hint} />
+      ))}
+    </List>
+  ))}
+  <div class="pk-list-group">
+    <h2 class="pk-list-label" id="more-account">
+      {t('panel.more.account')}
+    </h2>
+    <ul class="pk-list" aria-labelledby="more-account">
+      <ListRow
+        label={t('panel.more.signedIn', { handle: session.handle })}
+        href={withQuery('/account', Astro.url)}
+        icon="userCircle"
+        description={t('account.title')}
+      />
+      <ListRow
+        label={t('settings.notifications.link')}
+        href={withQuery('/settings/notifications', Astro.url)}
+        icon="bell"
+      />
+      {languages !== undefined && (
+        <li class="pk-li pk-li--language">
+          <LanguageMenu languages={languages} locale={locale} at="menu" />
+        </li>
+      )}
+      <li class="pk-li">
+        <form method="post" action={IDENTITY_PATHS.signOut} class="pk-row-form">
+          <button type="submit" class="pk-row pk-row--button">
+            <span class="pk-row-icon">
+              <Icon name="logOut" size={18} />
+            </span>
+            <span class="pk-row-text">
+              <span class="pk-row-label">{t('account.signOut')}</span>
+            </span>
+          </button>
+        </form>
+      </li>
+    </ul>
+  </div>
+</Panel>

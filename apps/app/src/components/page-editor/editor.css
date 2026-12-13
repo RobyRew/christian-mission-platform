@@ -15,9 +15,10 @@
 
 /*
  * A block's heading, a step of the type scale above the legends of its fields (P1-04 ruling 50), which are
- * set at the size of the text. The shared sheet sets an h3 at that size too, for the season editor's parts.
+ * set at the size of the text. The shared sheet sets an h3 at that size too, for the season editor's parts,
+ * and the panel's sheet sets a card's title at that size inside a staff column (layouts/panel.css).
  */
-.pe-block > h3 {
+.pn .se-page .pe-block > h3 {
   font-size: var(--mp-text-heading);
   line-height: var(--mp-leading-heading);
   letter-spacing: var(--mp-tracking-heading);

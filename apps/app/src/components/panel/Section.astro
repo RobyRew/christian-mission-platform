@@ -1,0 +1,36 @@
+---
+/**
+ * A titled group of a page of the control panel (docs/panel.md): its heading and an optional sentence
+ * above what it holds (cards, a list, a table, tiles), as a group of the settings of a phone stands under
+ * its name. Its actions, when it has some, stand at the heading's end.
+ */
+interface Props {
+  title: string;
+  /** The id of the heading, which names the region. */
+  id: string;
+  description?: string | undefined;
+  /** The heading's level: 2 unless the section stands inside another. */
+  level?: 2 | 3;
+  class?: string | undefined;
+}
+
+const { title, id, description, level = 2, class: extra } = Astro.props;
+const Heading = level === 3 ? 'h3' : 'h2';
+---
+
+<section class:list={['pk-section', extra]} aria-labelledby={id}>
+  <header class="pk-section-head">
+    <div class="pk-section-titles">
+      <Heading class="pk-section-title" id={id}>
+        {title}
+      </Heading>
+      {description !== undefined && <p class="pk-section-text">{description}</p>}
+    </div>
+    {Astro.slots.has('actions') && (
+      <div class="pk-section-actions">
+        <slot name="actions" />
+      </div>
+    )}
+  </header>
+  <slot />
+</section>

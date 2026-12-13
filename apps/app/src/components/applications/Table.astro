@@ -1,0 +1,234 @@
+---
+/**
+ * The table of applications (docs/slices/P1-13.md, decisions 6, 9, 10 and 28): the name first, a link to the
+ * application with the view in its address, then the columns of the view. A column that sorts has its name as
+ * a link that sorts by it, and again the other way once it is the order; `aria-sort` says the order. The
+ * header stays at the top on a wide screen; below 768 px each row is a card with the box, the name, the
+ * status and the flags first.
+ *
+ * Every row has a box with its id and version for the selection's form (`form="ap-selection"`, which stands
+ * after the table), ticked when the page was drawn with `select=page`. The status opens to its moves for
+ * someone who decides. The address and the phone are text, not links. Names and answers are drawn as text.
+ */
+import { COLUMNS, type ColumnKey } from '@platform/apply/staff/columns';
+import type { Row } from '@platform/apply/staff/list';
+import { FLAGS, type Flag } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Badge from '../panel/Badge.astro';
+import type { TablePage, TableRights } from './load.ts';
+import { applicationPath, tableAddress, viewAddress } from './paths.ts';
+import StatusForm from './StatusForm.astro';
+import {
+  columnName,
+  countryName,
+  dayText,
+  flagName,
+  languagesText,
+  nameIn,
+  personName,
+  tshirtText,
+} from './words.ts';
+
+interface Props {
+  page: TablePage;
+  rights: TableRights;
+  url: URL;
+  locale: Locale;
+  /** The boxes of every row are ticked (`select=page`). */
+  ticked: boolean;
+}
+
+const { page, rights, url, locale, ticked } = Astro.props;
+const t = translator(locale);
+const { view } = page;
+const selectable = rights.decide || rights.export;
+const seasons = new Map(page.choices.seasons.map((season) => [season.id, season]));
+const regions = new Map(page.choices.regions.map((region) => [region.id, region]));
+const columns = view.columns.filter((key) => key !== 'name');
+const sorts = (key: ColumnKey): boolean =>
+  COLUMNS.some((column) => column.key === key && column.sorts);
+
+/** The link of a column's name: by it ascending, or the other way when it is the order already. */
+function sortLink(key: ColumnKey): string {
+  const current = view.sort.column === key;
+  return tableAddress(url, view, {
+    sort: {
+      column: key as typeof view.sort.column,
+      descending: current ? !view.sort.descending : false,
+    },
+  });
+}
+
+function ariaSort(key: ColumnKey): 'ascending' | 'descending' | undefined {
+  if (view.sort.column !== key) return undefined;
+  return view.sort.descending ? 'descending' : 'ascending';
+}
+
+function flagsOf(row: Row): Flag[] {
+  return FLAGS.filter((flag) => {
+    switch (flag) {
+      case 'minor':
+        return row.minor;
+      case 'consent_missing':
+        return row.consentMissing;
+      case 'returning':
+        return row.returning;
+      case 'dependents':
+        return row.dependents > 0;
+    }
+  });
+}
+
+function textOf(row: Row, key: ColumnKey): string | undefined {
+  switch (key) {
+    case 'season': {
+      const season = seasons.get(row.season);
+      return season === undefined ? undefined : nameIn(season.name, locale);
+    }
+    case 'region': {
+      if (row.region === null) return t('applications.noRegion');
+      const region = regions.get(row.region);
+      return region === undefined ? undefined : nameIn(region.name, locale);
+    }
+    case 'country':
+      return countryName(locale, row.country);
+    case 'city':
+      return row.city ?? undefined;
+    case 'church':
+      return row.church ?? undefined;
+    case 'age':
+      return row.age === null ? undefined : String(row.age);
+    case 'submitted':
+      return dayText(locale, row.submittedAt);
+    case 'changed':
+      return dayText(locale, row.updatedAt);
+    case 'languages':
+      return row.languages === undefined ? undefined : languagesText(t, row.languages);
+    case 'tshirt':
+      return row.tshirt === undefined ? undefined : tshirtText(t, row.tshirt);
+    case 'email':
+      return row.email ?? undefined;
+    case 'phone':
+      return row.phone ?? undefined;
+    default:
+      return undefined;
+  }
+}
+---
+
+<div class="pk-table-wrap ap-table-wrap">
+  <table class="pk-table ap-table" role="table">
+    <caption class="app-sr">{t('applications.caption')}</caption>
+    <thead role="rowgroup">
+      <tr role="row">
+        {selectable && (
+          <th scope="col" role="columnheader" class="ap-select">
+            <span class="app-sr">{t('applications.select.label')}</span>
+          </th>
+        )}
+        {['name' as const, ...columns].map((key) => (
+          <th
+            scope="col"
+            role="columnheader"
+            aria-sort={ariaSort(key)}
+            class:list={[`ap-col-${key}`]}
+          >
+            {sorts(key) ? (
+              <a class="ap-sort" href={sortLink(key)}>
+                <span>{columnName(t, key)}</span>
+                {view.sort.column === key && (
+                  <Icon name={view.sort.descending ? 'chevronDown' : 'chevronUp'} size={14} />
+                )}
+              </a>
+            ) : (
+              columnName(t, key)
+            )}
+          </th>
+        ))}
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {page.rows.map((row) => {
+        const head = `ap-row-${row.id}`;
+        const name = personName(row);
+        const season = seasons.get(row.season);
+        return (
+          <tr role="row" class:list={['pk-tr', 'ap-tr', row.own && 'ap-tr--own']}>
+            {selectable && (
+              <td role="cell" class="pk-td ap-select">
+                <input
+                  type="checkbox"
+                  form="ap-selection"
+                  name="item"
+                  value={`${row.id}:${String(row.version)}`}
+                  checked={ticked}
+                  aria-label={t('applications.select.row', { name })}
+                />
+              </td>
+            )}
+            <th scope="row" role="rowheader" id={head} class="pk-td pk-th ap-name">
+              <a href={viewAddress(applicationPath(row.id), view, url)}>{name}</a>
+              {row.own && <Badge tone="info">{t('applications.own')}</Badge>}
+            </th>
+            {columns.map((key) => (
+              <td
+                role="cell"
+                data-label={columnName(t, key)}
+                class:list={['pk-td', `ap-col-${key}`, key === 'age' && 'pk-num']}
+              >
+                {key === 'status' ? (
+                  rights.decide ? (
+                    <StatusForm
+                      application={row.id}
+                      version={row.version}
+                      facts={{
+                        status: row.status,
+                        own: row.own,
+                        archived: season?.state === 'archived',
+                        consentMissing: row.consentMissing,
+                      }}
+                      view={view}
+                      url={url}
+                      locale={locale}
+                      place="row"
+                      describedby={head}
+                    />
+                  ) : (
+                    <StatusForm
+                      application={row.id}
+                      version={row.version}
+                      facts={{
+                        status: row.status,
+                        own: true,
+                        archived: true,
+                        consentMissing: false,
+                      }}
+                      view={view}
+                      url={url}
+                      locale={locale}
+                      place="row"
+                    />
+                  )
+                ) : key === 'flags' ? (
+                  <span class="pk-badges">
+                    {flagsOf(row).map((flag) => (
+                      <Badge tone={flag === 'consent_missing' ? 'danger' : 'neutral'}>
+                        {flagName(t, flag)}
+                      </Badge>
+                    ))}
+                  </span>
+                ) : (
+                  <span class:list={[textOf(row, key) === undefined && 'ap-none']}>
+                    {textOf(row, key) ?? '—'}
+                  </span>
+                )}
+              </td>
+            ))}
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+</div>

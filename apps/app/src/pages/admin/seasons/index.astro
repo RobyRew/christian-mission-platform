@@ -5,12 +5,20 @@
  * it with what holds it there (decision 8). A season in a public state is featured or unfeatured by a form
  * of its own that posts to the feature route with the version it was drawn with (decision 10); that route
  * comes back here with `?done=feature` or `?error=feature.<code>`, which the status line says (ruling 26).
- * Below 600 pixels each season is drawn as a card, each cell under the name of its column, and a season's
- * name breaks only between words (ruling 48). No script.
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md) with its kit: a table whose header stays at the top on
+ * a wide screen and whose rows are cards below 768 pixels, each cell under the name of its column; a
+ * season's name breaks only between words (ruling 48). The new season and the regions are the page's
+ * actions. No script.
  */
 import { PUBLIC_STATES } from '@platform/core/season/states';
 
-import Failed from '../../../components/staff/Failed.astro';
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
 import ItemList from '../../../components/season-editor/ItemList.astro';
 import { type ListPage, loadListPage } from '../../../components/season-editor/load.ts';
 import {
@@ -22,8 +30,13 @@ import {
 import { withQuery } from '../../../components/staff/paths.ts';
 import { refusalOf } from '../../../components/season-editor/refusal.ts';
 import StatusLine from '../../../components/staff/StatusLine.astro';
-import { dayText, stateName, ERROR_SOURCES } from '../../../components/season-editor/words.ts';
-import App from '../../../layouts/App.astro';
+import {
+  dayText,
+  stateName,
+  stateTone,
+  ERROR_SOURCES,
+} from '../../../components/season-editor/words.ts';
+import Panel from '../../../layouts/Panel.astro';
 import { asStaff, staffRequest } from '../../../staff.ts';
 import '../../../components/staff/editor.css';
 import '../../../components/season-editor/editor.css';
@@ -31,7 +44,7 @@ import { textIn } from '../../../components/staff/words.ts';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 
 let page: ListPage | undefined;
 try {
@@ -60,120 +73,104 @@ function datesOf(season: ListPage['seasons'][number]): string[] {
   }
   return lines.length === 0 ? [t('season.list.noDates')] : lines;
 }
+
+const columns = [
+  { label: t('season.list.name') },
+  { label: t('season.list.state') },
+  { label: t('season.list.dates') },
+  { label: t('season.list.due') },
+  { label: t('season.list.featured') },
+];
 ---
 
-<App title={t('season.list.title')} locale={locale} handle={session.handle}>
+<Panel
+  title={page === undefined ? t('error.server.title') : t('season.list.title')}
+  locale={locale}
+>
+  {page !== undefined && (
+    <Fragment slot="actions">
+      <Action kind="quiet" icon="pin" href={withQuery(REGIONS_PATH, Astro.url)}>
+        {t('panel.page.regions')}
+      </Action>
+      <Action kind="primary" icon="plus" href={withQuery(NEW_SEASON_PATH, Astro.url)}>
+        {t('season.button.new')}
+      </Action>
+    </Fragment>
+  )}
   {page === undefined ? (
-    <Failed locale={locale} />
+    <Empty title={t('error.server.text')} icon="alert" />
   ) : (
-    <div class="se-page">
-      <h1>{t('season.list.title')}</h1>
-      <p class="se-lead">{t('season.list.intro')}</p>
-      <ul class="se-links">
-        <li>
-          <a class="se-button rw-btn--primary" href={withQuery(NEW_SEASON_PATH, Astro.url)}>
-            {t('season.button.new')}
-          </a>
-        </li>
-        <li>
-          <a href={withQuery(REGIONS_PATH, Astro.url)}>{t('season.list.regions')}</a>
-        </li>
-      </ul>
+    <>
+      <p class="pk-section-text">{t('season.list.intro')}</p>
       <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
       {page.seasons.length === 0 ? (
-        <p>{t('season.list.empty')}</p>
+        <Empty title={t('season.list.empty')} icon="calendar" />
       ) : (
-        <div class="se-table-wrap">
-          <table class="se-table se-table--cards" role="table">
-            <caption>{t('season.list.caption')}</caption>
-            <thead role="rowgroup">
-              <tr role="row">
-                <th scope="col" role="columnheader">
-                  {t('season.list.name')}
-                </th>
-                <th scope="col" role="columnheader">
-                  {t('season.list.state')}
-                </th>
-                <th scope="col" role="columnheader">
-                  {t('season.list.dates')}
-                </th>
-                <th scope="col" role="columnheader">
-                  {t('season.list.due')}
-                </th>
-                <th scope="col" role="columnheader">
-                  {t('season.list.featured')}
-                </th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              {page.seasons.map((season) => {
-                const due = page.due.get(season.id) ?? { kind: 'current' };
-                const heading = `season-${season.id}`;
-                return (
-                  <tr role="row">
-                    <th scope="row" id={heading} role="rowheader">
-                      <a class="se-link se-name" href={withQuery(seasonPath(season.id), Astro.url)}>
-                        {textIn(season.name, locale)}
-                      </a>
-                    </th>
-                    <td role="cell" data-label={t('season.list.state')}>
-                      {stateName(t, season.state)}
-                    </td>
-                    <td role="cell" data-label={t('season.list.dates')}>
-                      {datesOf(season).map((line) => (
-                        <p>{line}</p>
-                      ))}
-                    </td>
-                    <td role="cell" data-label={t('season.list.due')}>
-                      {due.kind === 'current' && <p>{t('season.due.current')}</p>}
-                      {due.kind === 'draft' && <p>{t('season.due.draft')}</p>}
-                      {due.kind === 'final' && <p>{t('season.due.final')}</p>}
-                      {(due.kind === 'pending' || due.kind === 'off' || due.kind === 'held') && (
-                        <p>{t('season.due.ahead', { state: stateName(t, due.due) })}</p>
-                      )}
-                      {due.kind === 'pending' && <p>{t('season.due.pending')}</p>}
-                      {due.kind === 'off' && <p>{t('season.due.off')}</p>}
-                      {due.kind === 'held' && (
-                        <>
-                          <p>{t('season.due.held')}</p>
-                          <ItemList items={due.items} locale={locale} names={page.names} />
-                        </>
-                      )}
-                    </td>
-                    <td role="cell" data-label={t('season.list.featured')}>
-                      <p>
+        <Table caption={t('season.list.caption')} captionHidden columns={columns}>
+          {page.seasons.map((season) => {
+            const due = page.due.get(season.id) ?? { kind: 'current' };
+            const heading = `season-${season.id}`;
+            return (
+              <Row>
+                <Cell label={t('season.list.name')} head id={heading}>
+                  <a class="se-name" href={withQuery(seasonPath(season.id), Astro.url)}>
+                    {textIn(season.name, locale)}
+                  </a>
+                </Cell>
+                <Cell label={t('season.list.state')}>
+                  <Badge tone={stateTone(season.state)}>{stateName(t, season.state)}</Badge>
+                </Cell>
+                <Cell label={t('season.list.dates')}>
+                  {datesOf(season).map((line) => (
+                    <p>{line}</p>
+                  ))}
+                </Cell>
+                <Cell label={t('season.list.due')}>
+                  {due.kind === 'current' && <p>{t('season.due.current')}</p>}
+                  {due.kind === 'draft' && <p>{t('season.due.draft')}</p>}
+                  {due.kind === 'final' && <p>{t('season.due.final')}</p>}
+                  {(due.kind === 'pending' || due.kind === 'off' || due.kind === 'held') && (
+                    <p>{t('season.due.ahead', { state: stateName(t, due.due) })}</p>
+                  )}
+                  {due.kind === 'pending' && <p>{t('season.due.pending')}</p>}
+                  {due.kind === 'off' && <p>{t('season.due.off')}</p>}
+                  {due.kind === 'held' && (
+                    <>
+                      <p>{t('season.due.held')}</p>
+                      <ItemList items={due.items} locale={locale} names={page.names} />
+                    </>
+                  )}
+                </Cell>
+                <Cell label={t('season.list.featured')}>
+                  <p>
+                    {season.featured ? t('season.list.isFeatured') : t('season.list.notFeatured')}
+                  </p>
+                  {(season.featured || PUBLIC_STATES.includes(season.state)) && (
+                    <form
+                      method="post"
+                      action={withQuery(featurePath(season.id), Astro.url)}
+                      class="se-inline"
+                    >
+                      <input type="hidden" name="season" value={season.id} />
+                      <input
+                        type="hidden"
+                        name="featured"
+                        value={season.featured ? 'false' : 'true'}
+                      />
+                      <input type="hidden" name="expected" value={String(season.version)} />
+                      <button type="submit" class="se-button" aria-describedby={heading}>
                         {season.featured
-                          ? t('season.list.isFeatured')
-                          : t('season.list.notFeatured')}
-                      </p>
-                      {(season.featured || PUBLIC_STATES.includes(season.state)) && (
-                        <form
-                          method="post"
-                          action={withQuery(featurePath(season.id), Astro.url)}
-                          class="se-inline"
-                        >
-                          <input type="hidden" name="season" value={season.id} />
-                          <input
-                            type="hidden"
-                            name="featured"
-                            value={season.featured ? 'false' : 'true'}
-                          />
-                          <input type="hidden" name="expected" value={String(season.version)} />
-                          <button type="submit" class="se-button" aria-describedby={heading}>
-                            {season.featured
-                              ? t('season.button.unfeature')
-                              : t('season.button.feature')}
-                          </button>
-                        </form>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                          ? t('season.button.unfeature')
+                          : t('season.button.feature')}
+                      </button>
+                    </form>
+                  )}
+                </Cell>
+              </Row>
+            );
+          })}
+        </Table>
       )}
-    </div>
+    </>
   )}
-</App>
+</Panel>

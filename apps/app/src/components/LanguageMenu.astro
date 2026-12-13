@@ -1,0 +1,59 @@
+---
+/**
+ * The one language control of `app` (docs/slices/P1-18.md, decision 1): a button with a globe and the
+ * language in use, in its own name, that opens the list of the languages, each in its own name and marked
+ * with its `lang`, the one in use with a check and `aria-current`; never a link per language in a bar. The
+ * frame's bar (layouts/App.astro), the control panel's account menu (layouts/Panel.astro) and "More" draw
+ * it. The page the session's callback writes itself draws the same elements with the same classes through
+ * `languageMenu` of layouts/frame.ts. The links come from `frameOf`, so they keep the page's parameters
+ * (docs/slices/P1-12.md, ruling 60). It is a `details` element: it opens without a script, and its list
+ * scrolls past eight rows (layouts/frame.css).
+ */
+import { type Locale, LOCALE_NAMES } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { Frame, LanguagePlace } from '../layouts/frame.ts';
+
+interface Props {
+  /** The frame's language switch: its label and the page in each language. */
+  languages: NonNullable<Frame['languages']>;
+  /** The language the page is drawn in. */
+  locale: Locale;
+  /** `bar`: the list floats under the button. `menu`: inside another menu, the list opens in place. */
+  at: LanguagePlace;
+}
+
+const { languages, locale, at } = Astro.props;
+---
+
+<details class={`app-language-menu app-language-menu--${at}`}>
+  <summary class="app-language-button">
+    <Icon name="globe" size={18} />
+    <span class="app-sr">
+      {languages.label}
+      <span class="app-language-colon">:</span>{' '}
+    </span>
+    <span class="app-language-current" lang={locale}>
+      {LOCALE_NAMES[locale]}
+    </span>
+    <Icon name="chevronDown" size={14} class="app-language-chevron" />
+  </summary>
+  <nav class="app-languages" aria-label={languages.label}>
+    <ul>
+      {languages.links.map((link) => (
+        <li>
+          <a
+            class="app-language"
+            href={link.href}
+            hreflang={link.locale}
+            lang={link.locale}
+            aria-current={link.current ? 'true' : undefined}
+          >
+            <span>{link.name}</span>
+            {link.current && <Icon name="check" size={16} />}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+</details>

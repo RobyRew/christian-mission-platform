@@ -1,0 +1,12 @@
+---
+/** One row of a Table (docs/panel.md): its Cells are the slot. On a phone the row is a card. */
+interface Props {
+  class?: string | undefined;
+}
+
+const { class: extra } = Astro.props;
+---
+
+<tr role="row" class:list={['pk-tr', extra]}>
+  <slot />
+</tr>

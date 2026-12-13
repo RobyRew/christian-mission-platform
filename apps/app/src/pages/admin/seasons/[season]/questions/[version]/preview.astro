@@ -4,14 +4,19 @@
  * `seasons.manage` for the season the address names: the questions drawn through `FormFields` of
  * packages/forms in the language of `?lang=` (without one of the three, the language the request resolves
  * to), under a band that says "Preview", the version and the language, with links to the others. The frame
- * is drawn in the same language; its own language switch, which would drop the band's `editor`, is left
- * out. The links back carry the language the page it was opened from was drawn in.
+ * is drawn in the same language. The links back carry the language the page it was opened from was drawn
+ * in.
  *
  * Nothing is sent. The fields are held by a form of the method `dialog`, which outside a dialog submits
  * nowhere, with the script or without it: no answer reaches an address or a request. "Check the answers"
  * makes the script of packages/forms check them as a sending would, and the page says when nothing is
  * missing, until an answer changes (ruling 48). It is the one staff page with a script; Astro writes its hash
  * into the page's policy. The sheet of Tailwind is imported for the classes `FormFields` is written with.
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md): the season's name and the version on the trail, the
+ * band above the form, which keeps its own canvas, the questions as an applicant has them. The panel's one
+ * language control keeps the address's other parameters, so it changes the preview's language and keeps
+ * `editor`; the phone's link back leads to the version in the language it was left in.
  */
 import { normalId } from '@platform/core/access/scopes';
 import FormFields from '@platform/forms/components/FormFields.astro';
@@ -28,9 +33,10 @@ import { type Refusal, refusalOf } from '../../../../../../components/form-build
 import { missingCounts, versionText } from '../../../../../../components/form-builder/words.ts';
 import { backPath, editorLanguageOf } from '../../../../../../components/staff/paths.ts';
 import { SEASONS_PATH } from '../../../../../../components/season-editor/paths.ts';
-import Failed from '../../../../../../components/staff/Failed.astro';
+import Action from '../../../../../../components/panel/Action.astro';
+import Empty from '../../../../../../components/panel/Empty.astro';
 import { languageLabel, textIn } from '../../../../../../components/staff/words.ts';
-import App from '../../../../../../layouts/App.astro';
+import Panel from '../../../../../../layouts/Panel.astro';
 import { asStaff, staffRequest } from '../../../../../../staff.ts';
 import '../../../../../../styles/site.css';
 import '../../../../../../components/staff/editor.css';
@@ -38,7 +44,7 @@ import '../../../../../../components/form-builder/builder.css';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const id = normalId(Astro.params['season'] ?? '');
 const number = versionNumberOf(Astro.params['version']);
 
@@ -63,31 +69,46 @@ const editor = editorLanguageOf(Astro.url);
 const missing =
   page === null ? { en: 0, ro: 0, es: 0 } : { en: 0, ...missingCounts(page.version.definition) };
 const empty = page?.version.definition.questions.length === 0;
+const name = page === null ? undefined : textIn(page.season.name, locale);
 const title =
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : page === null || name === undefined
+      ? refusal?.kind === 'not_allowed'
+        ? t('questions.refused.not_allowed')
+        : t('questions.version.notFound')
+      : t('questions.preview.title', { name });
+const version =
   page === null
-    ? refusal?.kind === 'not_allowed'
-      ? t('questions.refused.not_allowed')
-      : t('questions.version.notFound')
-    : t('questions.preview.title', { name: textIn(page.season.name, locale) });
+    ? undefined
+    : backPath(versionPath(page.season.id, page.version.version), Astro.url);
 ---
 
-<App title={title} locale={locale} handle={session.handle} languages={false}>
+<Panel
+  title={title}
+  locale={locale}
+  names={
+    page === null || name === undefined
+      ? {}
+      : {
+          '/admin/seasons/[season]': name,
+          '/admin/seasons/[season]/questions/[version]': t('questions.versions.number', {
+            number: String(page.version.version),
+          }),
+        }
+  }
+  back={version}
+>
   {refusal?.kind === 'failed' ? (
-    <Failed locale={locale} />
+    <Empty title={t('error.server.text')} icon="alert" />
   ) : page === null ? (
-    <div class="se-page">
-      <h1>{title}</h1>
-      <p>
-        <a class="se-link" href={backPath(SEASONS_PATH, Astro.url)}>
-          {t('season.page.back')}
-        </a>
-      </p>
-    </div>
+    <Empty title={title} icon="checklist">
+      <Action href={backPath(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+    </Empty>
   ) : (
     <>
-      <section class="fb-band" aria-labelledby="preview-title">
+      <section class="fb-band" aria-label={t('questions.preview.tag')}>
         <p class="fb-tag">{t('questions.preview.tag')}</p>
-        <h1 id="preview-title">{title}</h1>
         <p>{versionText(t, page.version, locale)}</p>
         <p>
           {t('questions.preview.language', { language: languageLabel(t, 'questions', locale) })}
@@ -95,11 +116,12 @@ const title =
         {missing[locale] > 0 && (
           <p>{t('questions.preview.missing', { count: String(missing[locale]) })}</p>
         )}
-        <nav aria-label={t('questions.preview.languages')}>
-          <ul class="se-links">
+        <nav class="pk-tabs" aria-label={t('questions.preview.languages')}>
+          <ul>
             {LOCALES.map((language) => (
               <li>
                 <a
+                  class="pk-tab"
                   href={previewPath(page.season.id, page.version.version, language, editor)}
                   hreflang={language}
                   aria-current={language === locale ? 'true' : undefined}
@@ -110,18 +132,18 @@ const title =
             ))}
           </ul>
         </nav>
-        <ul class="se-links">
-          <li>
-            <a href={backPath(questionsPath(page.season.id), Astro.url)}>
-              {t('questions.version.back')}
-            </a>
-          </li>
-          <li>
-            <a href={backPath(versionPath(page.season.id, page.version.version), Astro.url)}>
-              {t('questions.preview.toVersion')}
-            </a>
-          </li>
-        </ul>
+        <div class="se-actions">
+          <Action
+            kind="quiet"
+            icon="chevronLeft"
+            href={backPath(questionsPath(page.season.id), Astro.url)}
+          >
+            {t('questions.version.back')}
+          </Action>
+          <Action kind="quiet" icon="fileText" href={version}>
+            {t('questions.preview.toVersion')}
+          </Action>
+        </div>
       </section>
       {empty ? (
         <p class="fb-form">{t('questions.version.empty')}</p>
@@ -134,16 +156,14 @@ const title =
         >
           <FormFields definition={page.version.definition} locale={locale} />
           <div class="se-actions">
-            <button type="submit" class="se-button rw-btn--primary">
-              {t('questions.button.check')}
-            </button>
+            <Action kind="primary">{t('questions.button.check')}</Action>
           </div>
           <p role="status" data-result data-words={t('questions.preview.complete')}></p>
         </form>
       )}
     </>
   )}
-</App>
+</Panel>
 
 <script>
   // The check of the answers, on leaving a field and on submitting.

@@ -1665,9 +1665,19 @@ function linksOf(markup: string): URL[] {
     .map((href) => new URL(href, app.origin));
 }
 
-/** The one link of `markup` whose address `where` picks; fails unless there is exactly one. */
+/**
+ * The page's own part of `markup`, under the panel's frame: the frame's links (the side bar, the trail,
+ * a record's tabs) keep the page's own `?lang=`, as every link of the panel does (docs/panel.md), and are
+ * not the page's links back.
+ */
+function pageOf(markup: string): string {
+  const start = markup.indexOf('<div class="pn-page">');
+  return start === -1 ? markup : markup.slice(start);
+}
+
+/** The one link of the page's own part of `markup` whose address `where` picks; fails unless there is one. */
 function linkTo(markup: string, what: string, where: (url: URL) => boolean): URL {
-  const found = linksOf(markup).filter(where);
+  const found = linksOf(pageOf(markup)).filter(where);
   expect(found, `${what}: ${found.map((url) => url.href).join(', ')}`).toHaveLength(1);
   const [url] = found;
   if (url === undefined) throw new Error(`No link to ${what}`);

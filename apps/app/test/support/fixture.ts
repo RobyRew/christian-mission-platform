@@ -45,6 +45,19 @@ export const FIXTURE: Readonly<Record<string, RouteEntry>> = {
       },
     },
   },
+  // A permission asked for anywhere: a Coordinator of one season and a Regional Coordinator pass beside those
+  // who hold it for the organisation, and a Team Leader's way stays closed by its condition.
+  '/applications-anywhere': {
+    methods: {
+      GET: {
+        kind: 'permission',
+        permission: 'applications.read',
+        target: organisation,
+        anywhere: true,
+      },
+    },
+    page: true,
+  },
   '/inbox-closed': {
     methods: {
       GET: { kind: 'permission', permission: 'inbox.manage', target: organisation },

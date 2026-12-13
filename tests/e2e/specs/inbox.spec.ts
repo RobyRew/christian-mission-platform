@@ -248,13 +248,16 @@ function senders(page: Page): Promise<string[]> {
   return page.getByRole('table').getByRole('rowheader').allInnerTexts();
 }
 
-/** Opens the filters with the keyboard when they are closed. */
+/**
+ * Opens the filters with the keyboard where they are a sheet: below 768 pixels the panel's toolbar holds
+ * them behind its button (docs/panel.md); on a wider screen they are a row of the page, in sight.
+ */
 async function openFilters(page: Page): Promise<void> {
-  const filters = page.locator('details.in-filters');
-  if ((await filters.getAttribute('open')) !== null) return;
-  await keyTo(page, filters.locator('summary'));
+  const filters = page.locator('form.in-filters');
+  if (await filters.isVisible()) return;
+  await keyTo(page, page.locator('main .pk-toolbar-open'));
   await page.keyboard.press('Space');
-  await expect(filters).toHaveAttribute('open', '');
+  await expect(filters).toBeVisible();
 }
 
 /** Presses "Apply filters" with the keyboard and waits for the list it opens; gives the filters on. */
@@ -270,12 +273,12 @@ async function applyFilters(page: Page): Promise<Record<string, string>> {
 
 /** A menu of the filters, by its label. */
 function filter(page: Page, label: string): Locator {
-  return page.locator('details.in-filters').getByLabel(label, { exact: true });
+  return page.locator('form.in-filters').getByLabel(label, { exact: true });
 }
 
 /** The state words under the heading of a message. */
 function states(page: Page): Locator {
-  return page.locator('main .in-tags .se-tag');
+  return page.locator('main .in-tags .pk-badge');
 }
 
 /**
@@ -370,12 +373,13 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       // The proposal, with what was sent; opening it changes nothing of it.
       const path = `${LIST_PATH}/${proposal}`;
       await follow(page, sender(page, PROPOSAL.name), path);
+      // The panel's heading names the kind, as the document's title does; the line under it, the visitor.
       await expect(
-        page.getByRole('heading', {
-          level: 1,
-          name: fill(en['inbox.message.titleLocation'], { name: PROPOSAL.name }),
-        }),
+        page.getByRole('heading', { level: 1, name: en['inbox.kind.location'], exact: true }),
       ).toBeVisible();
+      await expect(page.locator('main .in-title')).toHaveText(
+        fill(en['inbox.message.titleLocation'], { name: PROPOSAL.name }),
+      );
       await expectNoScript(page);
       await expect(states(page)).toHaveText([en['inbox.status.new']]);
       const sent = page.getByRole('region', { name: en['inbox.message.sent'] });
@@ -423,7 +427,11 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       ]);
 
       // Back on the list, which shows it open, assigned and answered once, and no longer among the new.
-      await follow(page, page.getByRole('link', { name: en['inbox.back'] }), LIST_PATH);
+      await follow(
+        page,
+        page.getByRole('main').getByRole('link', { name: en['panel.page.inbox'], exact: true }),
+        LIST_PATH,
+      );
       const answered = row(page, PROPOSAL.name);
       await expect(answered).toContainText(en['inbox.status.open']);
       await expect(answered).toContainText(SAM_NAME);
@@ -442,7 +450,11 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await expect(page.getByRole('button', { name: en['inbox.button.reply'] })).toHaveCount(0);
 
       // It left the list and the closed messages, and the spam filter alone shows it.
-      await follow(page, page.getByRole('link', { name: en['inbox.back'] }), LIST_PATH);
+      await follow(
+        page,
+        page.getByRole('main').getByRole('link', { name: en['panel.page.inbox'], exact: true }),
+        LIST_PATH,
+      );
       await expect(sender(page, PROPOSAL.name)).toHaveCount(1);
       await expect(sender(page, UNWANTED.name)).toHaveCount(0);
       await page.goto(`${APP_ORIGIN}${LIST_PATH}?status=closed`);
@@ -456,6 +468,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       expect(await applyFilters(page)).toEqual({ spam: 'yes' });
       await expect(sender(page, UNWANTED.name)).toHaveCount(1);
       await expect(sender(page, PROPOSAL.name)).toHaveCount(0);
+      await openFilters(page);
       await expect(page.getByRole('checkbox', { name: en['inbox.filter.spam'] })).toBeChecked();
 
       // One entry per action, each by Sam; and what the two messages hold now.
@@ -616,7 +629,8 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
           await page.setViewportSize({ width, height });
           const measured = await page.evaluate(() => {
             const controls = document.querySelectorAll(
-              'main :is(a, button, summary, select, textarea, .se-check, input:not([type="hidden"], [type="checkbox"]))',
+              // The page's own controls: the panel's frame around it (its trail, its tabs) is the panel's.
+              'main .pn-page :is(a, button, summary, select, textarea, .se-check, input:not([type="hidden"], [type="checkbox"]))',
             );
             const drawn = [...controls].filter((control) => control.getClientRects().length > 0);
             // The words of a select's chosen option, measured in a probe set as the select is.
@@ -653,7 +667,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
                 })
                 .map((cell) => cell.outerHTML.slice(0, 160)),
               // A table that scrolls inside its card hides its last columns, whatever the page's width.
-              scrolls: [...document.querySelectorAll('main .se-table-wrap')].map(
+              scrolls: [...document.querySelectorAll('main .pk-table-wrap')].map(
                 (wrap) => wrap.scrollWidth - wrap.clientWidth,
               ),
               overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -771,7 +785,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await expect(page.getByRole('status')).toHaveText(words['inbox.done.add']);
       await review('routes-added', 1);
       const added = page
-        .locator('main .se-card')
+        .locator('main .pk-card')
         .filter({ has: page.locator(`[id="route-${ROUTE_KEY}-key"]`) });
       const remove = added.getByRole('button', { name: words['inbox.button.removeRoute'] });
       expect((await submit(page, remove)).status()).toBe(200);

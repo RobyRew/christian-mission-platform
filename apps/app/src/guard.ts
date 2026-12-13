@@ -7,6 +7,7 @@ import {
   type Actor,
   type Alternative,
   authorize,
+  authorizeAnywhere,
   type Decision,
 } from '@platform/core/access/authorize';
 import { isId, type Target } from '@platform/core/access/scopes';
@@ -132,13 +133,16 @@ function namesOnlyIds(target: Target): boolean {
   );
 }
 
-/** The ways the actor holds the permission for the target under conditions the route holds. */
+/** The ways the actor holds the permission, for the target or in any place, under conditions the route holds. */
 function heldWays(
   actor: Actor,
   guard: Extract<Guard, { kind: 'permission' }>,
-  target: Target,
+  target: Target | 'anywhere',
 ): Alternative[] {
-  const decision = authorize(actor, guard.permission, target);
+  const decision =
+    target === 'anywhere'
+      ? authorizeAnywhere(actor, guard.permission)
+      : authorize(actor, guard.permission, target);
   if (!decision.allowed) return [];
   const holds: readonly string[] = guard.holds ?? [];
   return decision.alternatives.filter((way) =>
@@ -197,8 +201,30 @@ export async function guard(input: {
     return { pass: true, access: { session, person, actor: undefined, decision: undefined } };
   }
 
-  const target = taken.target(params);
-  if (target === undefined || !namesOnlyIds(target)) return refuse(404, 'not-found');
+  if (taken.kind === 'staff') {
+    // The control panel's own pages: a person who holds a staff role, in a session with a second factor.
+    const person = await loaders.person(session.sub);
+    if (person === undefined) return refuse(403, 'forbidden');
+    const loaded = await loaders.actor(person);
+    if (!loaded?.assignments.some((assignment) => assignment.staff)) {
+      return refuse(403, 'forbidden');
+    }
+    const factor = await loaders.secondFactor(session);
+    if (factor !== true) {
+      return factor === 'unknown'
+        ? refuse(503, 'identity-provider-unavailable')
+        : refuse(403, 'second-factor');
+    }
+    return {
+      pass: true,
+      access: { session, person, actor: { ...loaded, secondFactor: true }, decision: undefined },
+    };
+  }
+
+  const target = taken.anywhere === true ? 'anywhere' : taken.target(params);
+  if (target === undefined || (target !== 'anywhere' && !namesOnlyIds(target))) {
+    return refuse(404, 'not-found');
+  }
   // An account linked to no person is a session without an actor: it holds no permission.
   const person = await loaders.person(session.sub);
   if (person === undefined) return refuse(403, 'forbidden');

@@ -106,6 +106,18 @@ export function authorize(actor: Actor, permission: string, target: Target): Dec
   return { allowed: false, reason: shutOut ? 'second-factor' : 'no-permission' };
 }
 
+/**
+ * Whether the actor may use the permission in some place: every way they hold it, whatever its scope
+ * (docs/slices/P1-13.md, decision 3). For the guard of a page whose address names no target and whose rows the
+ * database gives by the reader's own reach; nothing else asks it, since a yes here says nothing of a season, a
+ * region or the organisation.
+ */
+export function authorizeAnywhere(actor: Actor, permission: string): Decision {
+  const { ways, shutOut } = waysOf(actor, permission, undefined);
+  if (ways.length > 0) return { allowed: true, alternatives: ways };
+  return { allowed: false, reason: shutOut ? 'second-factor' : 'no-permission' };
+}
+
 /** Whether a decision is a plain yes: allowed through a way that carries no condition. */
 export function isPlain(decision: Decision): boolean {
   return decision.allowed && decision.alternatives.some((way) => way.conditions.length === 0);

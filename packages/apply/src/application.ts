@@ -1317,16 +1317,28 @@ export async function withdrawApplication(
   await sendToApplicant(client, row, 'application.withdrawn', a.settings);
 }
 
+/** The applicant's messages: that their application arrived, and one for each status staff move it to. */
+export type ApplicantMessage =
+  | 'application.received'
+  | 'application.in_review'
+  | 'application.accepted'
+  | 'application.waitlisted'
+  | 'application.declined'
+  | 'application.withdrawn';
+
 /**
  * Queues one of the applicant's messages to their verified address in their language, with the season's
- * override. No verified address is refused as `not-found`: the session that calls this carries one.
+ * override, and gives the id of the queued message. `href`, when given, makes its button. No verified address
+ * is refused as `not-found`: the applicant's own session carries one, and staff who change a status are told
+ * (docs/slices/P1-13.md, decision 11).
  */
 export async function sendToApplicant(
   client: Client,
   row: ApplicationRow,
-  key: 'application.received' | 'application.withdrawn',
+  key: ApplicantMessage,
   settings: TemplateSettings,
-): Promise<void> {
+  href?: string,
+): Promise<string> {
   const { rows } = await client.query(
     `select c.email, p.locale, p.given_name
        from person p join person_contact c on c.person_id = p.id
@@ -1341,7 +1353,7 @@ export async function sendToApplicant(
   ]);
   const [season] = seasons as { name: unknown }[];
   const givenName = row.core['givenName'];
-  await sendTemplate(
+  return sendTemplate(
     client,
     {
       key,
@@ -1354,6 +1366,7 @@ export async function sendToApplicant(
         season: seasonText(season?.name, locale),
         organisation: settings.orgName,
       },
+      ...(href === undefined ? {} : { action: { href } }),
     },
     settings,
   );

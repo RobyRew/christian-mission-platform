@@ -20,6 +20,10 @@
  *
  * The upload of a picture posts to `/admin/pages/<key>/upload`, which comes back here with `?done=upload`
  * or `?error=upload.<code>`; the status line says either.
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md): the page's name on the trail, its editor, preview and
+ * history as the tabs under the title, the draft a card whose heading holds its publish and discard, the
+ * previews an inset list, and each block a card of the panel's kit.
  */
 import {
   type Block,
@@ -38,15 +42,16 @@ import {
   performAction,
 } from '../../../../components/page-editor/actions.ts';
 import BlockCard from '../../../../components/page-editor/BlockCard.astro';
+import Action from '../../../../components/panel/Action.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import List from '../../../../components/panel/List.astro';
+import ListRow from '../../../../components/panel/ListRow.astro';
+import Section from '../../../../components/panel/Section.astro';
 import { addTypeId } from '../../../../components/page-editor/fields.ts';
 import { blockValues, type Values } from '../../../../components/page-editor/form.ts';
 import { type EditorPage, loadEditor } from '../../../../components/page-editor/load.ts';
-import {
-  historyPath,
-  pagePath,
-  PAGES_PATH,
-  previewPath,
-} from '../../../../components/page-editor/paths.ts';
+import { pagePath, PAGES_PATH, previewPath } from '../../../../components/page-editor/paths.ts';
 import { publishDraft } from '../../../../components/page-editor/publish.ts';
 import RefusalLine from '../../../../components/page-editor/RefusalLine.astro';
 import {
@@ -62,19 +67,18 @@ import {
   pageName,
   typeName,
 } from '../../../../components/page-editor/words.ts';
-import Failed from '../../../../components/staff/Failed.astro';
 import { postedValues } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import StatusLine from '../../../../components/staff/StatusLine.astro';
 import { faultText, languageLabel, utcText } from '../../../../components/staff/words.ts';
-import App from '../../../../layouts/App.astro';
+import Panel from '../../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
 import '../../../../components/page-editor/editor.css';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const raw = Astro.params['key'];
 const key: PageKey | undefined = isPageKey(raw) ? raw : undefined;
 const where = { requestId: Astro.locals.requestId, page: 'content.page' };
@@ -175,41 +179,30 @@ const addControl = addControlOf(addFault);
 function valuesOf(block: Block): Values {
   return posted !== undefined && posted.block === block.key ? posted.values : blockValues(block);
 }
+const name = key === undefined ? undefined : pageName(t, key);
+const title =
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : name === undefined || page === undefined
+      ? t('content.refused.not_found')
+      : t('content.editor.title', { page: name });
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <App
-    title={
-      key === undefined
-        ? t('content.refused.not_found')
-        : t('content.editor.title', { page: pageName(t, key) })
-    }
+  <Panel
+    title={title}
     locale={locale}
-    handle={session.handle}
+    names={name === undefined ? {} : { '/admin/pages/[key]': name }}
   >
     {refusal?.kind === 'failed' ? (
-      <Failed locale={locale} />
+      <Empty title={t('error.server.text')} icon="alert" />
     ) : key === undefined || page === undefined ? (
-      <div class="se-page">
-        <h1>{t('content.refused.not_found')}</h1>
-        <p>
-          <a class="se-link" href={withQuery(PAGES_PATH, Astro.url)}>
-            {t('content.editor.back')}
-          </a>
-        </p>
-      </div>
+      <Empty title={t('content.refused.not_found')} icon="file">
+        <Action href={withQuery(PAGES_PATH, Astro.url)}>{t('content.editor.back')}</Action>
+      </Empty>
     ) : (
       <div class="se-page">
-        <ul class="se-links">
-          <li>
-            <a href={withQuery(PAGES_PATH, Astro.url)}>{t('content.editor.back')}</a>
-          </li>
-          <li>
-            <a href={withQuery(historyPath(page.key), Astro.url)}>{t('content.editor.history')}</a>
-          </li>
-        </ul>
-        <h1>{t('content.editor.title', { page: pageName(t, page.key) })}</h1>
-        <p>
+        <p class="pk-section-text">
           {page.current === null
             ? t('content.editor.notPublished')
             : t('content.editor.current', {
@@ -243,11 +236,11 @@ function valuesOf(block: Block): Values {
                 <input type="hidden" name="number" value={String(confirm.number)} />
               )}
               <input type="hidden" name="confirm" value="yes" />
-              <button type="submit" class="se-button">
+              <Action kind="danger">
                 {confirm.action === 'discard'
                   ? t('content.button.discard')
                   : t('content.button.replace')}
-              </button>
+              </Action>
               <a class="se-link" href={self}>
                 {t('content.confirm.keep')}
               </a>
@@ -256,21 +249,25 @@ function valuesOf(block: Block): Values {
         )}
 
         {draft === null ? (
-          <section class="se-card" aria-labelledby="open-heading">
-            <h2 id="open-heading">{t('content.editor.noDraftTitle')}</h2>
-            <p>{t('content.editor.noDraft')}</p>
+          <Card
+            title={t('content.editor.noDraftTitle')}
+            id="open-heading"
+            description={t('content.editor.noDraft')}
+          >
             <form method="post" action={self} class="se-inline">
               <input type="hidden" name="action" value="open" />
-              <button type="submit" class="se-button rw-btn--primary">
+              <Action kind="primary" icon="pencil">
                 {t('content.button.open')}
-              </button>
+              </Action>
             </form>
-          </section>
+          </Card>
         ) : (
           <>
-            <section class="se-card" aria-labelledby="draft-heading">
-              <h2 id="draft-heading">{t('content.editor.draftTitle')}</h2>
-              <p>{t('content.editor.draft', { time: utcText(locale, draft.updatedAt) })}</p>
+            <Card
+              title={t('content.editor.draftTitle')}
+              id="draft-heading"
+              description={t('content.editor.draft', { time: utcText(locale, draft.updatedAt) })}
+            >
               <p>
                 {missing.ro + missing.es === 0
                   ? t('content.editor.noneMissing')
@@ -279,17 +276,17 @@ function valuesOf(block: Block): Values {
                       es: String(missing.es),
                     })}
               </p>
-              <ul class="se-links" aria-label={t('content.editor.previews')}>
+              <List label={t('content.editor.previews')} id="previews-heading" level={3}>
                 {LOCALES.map((language) => (
-                  <li>
-                    <a href={previewPath(page.key, 'draft', language, locale)}>
-                      {t('content.editor.preview', {
-                        language: languageLabel(t, 'content', language),
-                      })}
-                    </a>
-                  </li>
+                  <ListRow
+                    icon="eye"
+                    label={t('content.editor.preview', {
+                      language: languageLabel(t, 'content', language),
+                    })}
+                    href={previewPath(page.key, 'draft', language, locale)}
+                  />
                 ))}
-              </ul>
+              </List>
               {draft.leftOut.length > 0 && (
                 <div class="se-alert" role="status">
                   <p>{t('content.left.leftOut')}</p>
@@ -305,22 +302,21 @@ function valuesOf(block: Block): Values {
                 <form method="post" action={self} class="se-inline">
                   <input type="hidden" name="action" value="publish" />
                   <input type="hidden" name="expected" value={expected} />
-                  <button type="submit" class="se-button rw-btn--primary">
+                  <Action kind="primary" icon="upload">
                     {t('content.button.publish')}
-                  </button>
+                  </Action>
                 </form>
                 <form method="post" action={self} class="se-inline">
                   <input type="hidden" name="action" value="discard" />
                   <input type="hidden" name="expected" value={expected} />
-                  <button type="submit" class="se-button">
+                  <Action kind="danger" icon="trash">
                     {t('content.button.discard')}
-                  </button>
+                  </Action>
                 </form>
               </div>
-            </section>
+            </Card>
 
-            <section class="pe-blocks" aria-labelledby="blocks-heading">
-              <h2 id="blocks-heading">{t('content.editor.blocks')}</h2>
+            <Section title={t('content.editor.blocks')} id="blocks-heading" class="pe-blocks">
               {blocks.length === 0 && <p>{t('content.editor.empty')}</p>}
               {!room && (
                 <p class="se-hint">{t('content.editor.full', { max: String(MAX_BLOCKS) })}</p>
@@ -352,9 +348,7 @@ function valuesOf(block: Block): Values {
                       </p>
                     )}
                   </div>
-                  <button type="submit" class="se-button">
-                    {t('content.button.add')}
-                  </button>
+                  <Action icon="plus">{t('content.button.add')}</Action>
                 </form>
               )}
               {blocks.map((block, index) => (
@@ -375,10 +369,10 @@ function valuesOf(block: Block): Values {
                   self={self}
                 />
               ))}
-            </section>
+            </Section>
           </>
         )}
       </div>
     )}
-  </App>
+  </Panel>
 )}

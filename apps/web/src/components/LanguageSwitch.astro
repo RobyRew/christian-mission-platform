@@ -1,34 +1,69 @@
 ---
 /**
- * The language switch (PUB-12): one link per language, each the page it is on with `?lang=`. The server
- * sets the language cookie when it answers the link, so the switch needs no script. The language in use
- * carries a check mark, so it is told from the others by more than a colour, and its outline is the ink's;
- * a heavier outline is the focus ring's alone.
+ * The language control (PUB-12, docs/slices/P1-18.md decision 1): one control wherever the language is
+ * changed, however many languages the site has. A button shows a globe and the language in use, in its own
+ * name, and opens the list of the languages, each in its own name and marked with its `lang`. A row of the
+ * list is the page it is on with `?lang=`; the server sets the language cookie when it answers the link.
  *
- * `menu` is a disclosure for the bar; `pills` a row for the menu sheet and the footer.
+ * It is a `details` element, so it opens without a script; the script below only closes it on a click
+ * outside and on Escape. The language in use carries a check mark, so it is told from the others by more
+ * than a colour. The list scrolls once it holds more than eight rows.
+ *
+ * `at` says where it stands, which decides only where the list opens:
+ * - `bar`: under the trigger and as wide as it, a row's name under the trigger's, the check under the
+ *   chevron;
+ * - `sheet`: a row of the menu sheet ("Language" and the language in use) that opens the list in place;
+ * - `footer`: above the trigger, as the footer ends the page.
  */
 import { LOCALE_NAMES, LOCALES, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
+import { MENU_ROW } from './looks.ts';
+
 interface Props {
-  form: 'menu' | 'pills';
+  at: 'bar' | 'sheet' | 'footer';
   class?: string;
 }
 
-const { form, class: extra } = Astro.props;
+const { at, class: extra } = Astro.props;
 const { locale } = Astro.locals;
 const t = translator(locale);
+
+// Eight rows of a finger's height and the list's padding; a ninth row scrolls.
+const LIST =
+  'max-h-[calc(var(--spacing-target)_*_8_+_var(--spacing)_*_2)] overflow-y-auto overscroll-contain rounded-card border border-hair bg-ground p-1';
+const PLACE = {
+  bar: 'absolute -inset-x-px top-full z-10 mt-1 shadow-e3',
+  sheet: 'mt-2',
+  footer: 'absolute start-0 bottom-full z-10 mb-1 w-max min-w-full shadow-e3',
+} as const;
 ---
 
-{form === 'menu' ? (
-  <details class:list={['relative', extra]} data-language-menu>
+<details
+  class:list={['relative', at === 'footer' && 'justify-self-start', extra]}
+  data-language-menu
+>
+  {at === 'sheet' ? (
+    <summary
+      class:list={[MENU_ROW, 'cursor-pointer list-none gap-3 [&::-webkit-details-marker]:hidden']}
+    >
+      <Icon name="globe" size={20} />
+      {t('shell.language')}
+      <span class="ms-auto text-body text-ink-2" lang={locale}>
+        {LOCALE_NAMES[locale]}
+      </span>
+      <Icon name="chevronDown" size={16} class="text-ink-2" />
+    </summary>
+  ) : (
     <summary class="flex min-h-target cursor-pointer list-none items-center gap-2 rounded-full px-3 text-small font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+      <Icon name="globe" size={16} />
       <span class="sr-only">{t('shell.language')}:</span>
       {/* Every name is laid in the same place and one is shown: the trigger is as wide as the longest. */}
       <span class="grid">
         {LOCALES.map((other) => (
           <span
             class:list={['col-start-1 row-start-1', other !== locale && 'invisible']}
+            lang={other}
             aria-hidden={other === locale ? undefined : 'true'}
           >
             {LOCALE_NAMES[other]}
@@ -37,26 +72,9 @@ const t = translator(locale);
       </span>
       <Icon name="chevronDown" size={14} />
     </summary>
-    {/* As wide as the trigger, its line outside it: a row's name stands under the trigger's, its mark under the chevron. */}
-    <ul class="absolute -inset-x-px top-full z-10 mt-1 rounded-card border border-hair bg-ground p-1 shadow-e3">
-      {LOCALES.map((other) => (
-        <li>
-          <a
-            href={`?lang=${other}`}
-            hreflang={other}
-            lang={other}
-            aria-current={other === locale ? 'true' : undefined}
-            class="flex min-h-target items-center justify-between gap-2 rounded-ctl px-2 text-small font-semibold text-ink-2 no-underline hover:bg-fill aria-[current=true]:text-ink"
-          >
-            {LOCALE_NAMES[other]}
-            {other === locale && <Icon name="check" size={14} />}
-          </a>
-        </li>
-      ))}
-    </ul>
-  </details>
-) : (
-  <ul class:list={['flex flex-wrap gap-2', extra]} aria-label={t('shell.language')}>
+  )}
+  {/* A row's name starts where the trigger's does, past the globe; its mark ends under the chevron. */}
+  <ul class:list={[LIST, PLACE[at]]} aria-label={t('shell.language')}>
     {LOCALES.map((other) => (
       <li>
         <a
@@ -64,12 +82,29 @@ const t = translator(locale);
           hreflang={other}
           lang={other}
           aria-current={other === locale ? 'true' : undefined}
-          class="inline-flex min-h-target items-center gap-2 rounded-full border border-ink-3 px-4 text-small font-semibold text-ink no-underline aria-[current=true]:border-ink"
+          class="flex min-h-target items-center justify-between gap-2 rounded-ctl ps-8 pe-2 text-small font-semibold text-ink-2 no-underline hover:bg-fill aria-[current=true]:text-ink"
         >
-          {other === locale && <Icon name="check" size={16} />}
           {LOCALE_NAMES[other]}
+          {other === locale && <Icon name="check" size={14} />}
         </a>
       </li>
     ))}
   </ul>
-)}
+</details>
+
+<script>
+  // Each language list closes on a click outside it and on Escape; Escape then goes no further, so a sheet
+  // the list stands in stays open.
+  for (const languages of document.querySelectorAll<HTMLDetailsElement>('[data-language-menu]')) {
+    document.addEventListener('click', (event) => {
+      if (event.target instanceof Node && !languages.contains(event.target)) languages.open = false;
+    });
+    languages.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !languages.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      languages.open = false;
+      languages.querySelector('summary')?.focus();
+    });
+  }
+</script>

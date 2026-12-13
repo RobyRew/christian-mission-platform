@@ -9,6 +9,7 @@ import type { Question } from '@platform/forms/definition';
 import { HINT_MAX, LABEL_MAX } from '@platform/forms/limits';
 import { type Locale, translator } from '@platform/i18n';
 
+import Action from '../panel/Action.astro';
 import type { Faults, Values } from '../staff/form.ts';
 import Translated from '../staff/Translated.astro';
 
@@ -46,8 +47,10 @@ const moves = [
 ].filter((move) => move.drawn);
 ---
 
-<section class="se-card fb-question" id={key} aria-labelledby={heading}>
-  <h3 id={heading}>{questionHeading(t, type, place)}</h3>
+<section class="pk-card fb-question" id={key} aria-labelledby={heading}>
+  <h3 class="pk-card-title" id={heading}>
+    {questionHeading(t, type, place)}
+  </h3>
   <form method="post" action={self} class="se-form" aria-labelledby={heading}>
     <input type="hidden" name="action" value="update" />
     <input type="hidden" name="draft" value={draft} />
@@ -133,9 +136,9 @@ const moves = [
       <input type="hidden" name="draft" value={draft} />
       <input type="hidden" name="expected" value={expected} />
       <input type="hidden" name="key" value={key} />
-      <button type="submit" class="se-button" aria-describedby={heading}>
+      <Action kind="danger" icon="trash" describedby={heading}>
         {t('questions.button.remove')}
-      </button>
+      </Action>
     </form>
   </div>
 </section>

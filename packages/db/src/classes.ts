@@ -82,6 +82,10 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   application_pastor: 'C3',
   application_guardian: 'C3',
   application_sensitive_answer: 'C3',
+  // Internal notes about a person, sealed, with their author and moment in clear.
+  application_note: 'C3',
+  // Why a System Admin opened the sensitive data of an application, and when.
+  c3_access_reason: 'C2',
   // Sessions: a blob sealed under the session secret and two keyed digests; nothing opens without it.
   app_session: 'C1',
   // The map of the old site's addresses, and the content tool's ledger of what it loaded: no person's data.

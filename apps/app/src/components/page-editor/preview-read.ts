@@ -19,7 +19,7 @@
  */
 import { assetsOf, type Block, type PageKey } from '@platform/content/blocks';
 import type { PublicImage } from '@platform/content/public';
-import { getDraft, getRevision, type Revision } from '@platform/content/store';
+import { currentRevision, getDraft, getRevision, type Revision } from '@platform/content/store';
 import { pageValues, type Values } from '@platform/content/values';
 import { applyPath } from '@platform/core/identity';
 import type { Locale } from '@platform/i18n';
@@ -42,6 +42,21 @@ export function previewRevisionOf(value: string | null): PreviewRevision | undef
   if (value === null || !/^[1-9][0-9]{0,9}$/.test(value)) return undefined;
   const number = Number(value);
   return number <= 2_147_483_647 ? number : undefined;
+}
+
+/**
+ * The revision a preview opened without `?revision=` shows, as the tab "Preview" of a page opens it
+ * (docs/slices/P1-18.md): the draft when the page has one, its current revision otherwise; nothing for a
+ * page with neither, which the page answers 404. A `?revision=` given but out of form stays 404
+ * (`previewRevisionOf`).
+ */
+export async function defaultRevisionOf(
+  client: pg.PoolClient,
+  key: PageKey,
+): Promise<PreviewRevision | undefined> {
+  if ((await getDraft(client, key)) !== null) return 'draft';
+  const current = await currentRevision(client, key);
+  return current === null ? undefined : current.number;
 }
 
 /** What the preview draws. */

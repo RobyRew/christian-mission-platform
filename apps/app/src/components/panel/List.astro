@@ -1,0 +1,31 @@
+---
+/**
+ * An inset grouped list (docs/panel.md; docs/plan/05-design.md §7), as the settings of a phone draw one:
+ * rows on one rounded surface, a hairline between them, a name above in small capitals and a sentence
+ * under. The rows are ListRows, the slot.
+ */
+interface Props {
+  /** The name above the list; with `level`, a heading of that level, named by `id`. */
+  label?: string | undefined;
+  id?: string | undefined;
+  level?: 2 | 3 | undefined;
+  /** A sentence under the list. */
+  footer?: string | undefined;
+  class?: string | undefined;
+}
+
+const { label, id, level, footer, class: extra } = Astro.props;
+const Label = level === 2 ? 'h2' : level === 3 ? 'h3' : 'p';
+---
+
+<div class:list={['pk-list-group', extra]}>
+  {label !== undefined && (
+    <Label class="pk-list-label" id={id}>
+      {label}
+    </Label>
+  )}
+  <ul class="pk-list" aria-labelledby={label !== undefined && id !== undefined ? id : undefined}>
+    <slot />
+  </ul>
+  {footer !== undefined && <p class="pk-list-footer">{footer}</p>}
+</div>

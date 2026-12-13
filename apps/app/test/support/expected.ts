@@ -6,7 +6,12 @@
  */
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import { ROLES } from '@platform/core/access/catalogue';
-import { expectedAccess, type Persona } from '@platform/core/access/harness';
+import {
+  expectedAccess,
+  expectedAnywhere,
+  type Expectation,
+  type Persona,
+} from '@platform/core/access/harness';
 import { type Target } from '@platform/core/access/scopes';
 
 import { type Outcome } from '../../src/guard.ts';
@@ -60,11 +65,21 @@ export function expectedOutcome(
     return { status: 401, error: 'unauthenticated' };
   }
   if (guard.kind === 'session') return { pass: true };
+  // The control panel's own pages (docs/slices/P1-18.md): a staff role, and the session's second factor.
+  if (guard.kind === 'staff') {
+    if (!isStaff(who)) return { status: 403, error: 'forbidden' };
+    return who.secondFactor ? { pass: true } : { status: 403, error: 'second-factor' };
+  }
 
   const aimed = guard.target(paramsOf(target));
   if (aimed === undefined) return { status: 404, error: 'not-found' };
   const held = guard.holds ?? [];
-  const access = expectedAccess(who, guard.permission, aimed);
+  // A guard that asks for the permission anywhere is read in the persona's own scope (P1-13, decision 3).
+  const expected = (persona: Persona): Expectation =>
+    guard.anywhere === true
+      ? expectedAnywhere(persona, guard.permission)
+      : expectedAccess(persona, guard.permission, aimed);
+  const access = expected(who);
   if (access.allowed) {
     if (!access.conditions.every((condition) => held.includes(condition))) {
       return { status: 403, error: 'forbidden' };
@@ -77,7 +92,7 @@ export function expectedOutcome(
   // pass. A way that stays closed with the factor, because the route does not hold its conditions, is a
   // plain refusal: enrolling a factor would change nothing.
   if (isStaff(who) && !who.secondFactor) {
-    const withFactor = expectedAccess({ ...who, secondFactor: true }, guard.permission, aimed);
+    const withFactor = expected({ ...who, secondFactor: true });
     if (
       withFactor.allowed &&
       withFactor.conditions.every((condition) => held.includes(condition))

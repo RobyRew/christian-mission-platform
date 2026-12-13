@@ -6,6 +6,7 @@
  */
 import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
 
+import { withQuery } from '../components/staff/paths.ts';
 import App from '../layouts/App.astro';
 
 export const prerender = false;
@@ -26,4 +27,7 @@ Astro.response.headers.set('cache-control', 'no-store');
 <App title={t('account.title')} locale={locale} handle={session.handle}>
   <h1>{t('account.title')}</h1>
   <p>{t('account.text')}</p>
+  <p>
+    <a href={withQuery('/settings/notifications', Astro.url)}>{t('settings.notifications.link')}</a>
+  </p>
 </App>

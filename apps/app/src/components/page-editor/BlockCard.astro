@@ -8,11 +8,16 @@
  *
  * A hero is only ever the first block (decision 6): it has no move buttons, the block after it does not
  * move up past it, and no block can add a hero after itself.
+ *
+ * Drawn as a card of the control panel's kit (docs/panel.md): its own `id` is the block's key, the anchor
+ * the editor's actions come back to, so it carries the card's classes on its own element, its heading a
+ * child of it.
  */
 import { BLOCK_TYPES, type Block, type BlockType, type PageKey } from '@platform/content/blocks';
 import type { MediaAsset } from '@platform/media/assets';
 import { type Locale, translator } from '@platform/i18n';
 
+import Action from '../panel/Action.astro';
 import { withQuery } from '../staff/paths.ts';
 import { faultText } from '../staff/words.ts';
 
@@ -74,8 +79,10 @@ const addable = BLOCK_TYPES.filter((type) => type !== 'hero');
 const addType = addTypeId(block.key);
 ---
 
-<section class="se-card pe-block" id={block.key} aria-labelledby={heading}>
-  <h3 id={heading}>{blockHeading(t, block.type, place)}</h3>
+<section class="pk-card pe-block" id={block.key} aria-labelledby={heading}>
+  <h3 class="pk-card-title" id={heading}>
+    {blockHeading(t, block.type, place)}
+  </h3>
   <form
     method="post"
     action={self}
@@ -98,9 +105,9 @@ const addType = addTypeId(block.key);
       uploadForm={(path: string) => uploads.get(path)}
     />
     <div class="se-actions">
-      <button type="submit" class="se-button" aria-describedby={heading}>
+      <Action icon="check" describedby={heading}>
         {t('content.button.save')}
-      </button>
+      </Action>
     </div>
   </form>
   {[...uploads].map(([path, id]) => (
@@ -123,9 +130,9 @@ const addType = addTypeId(block.key);
         <input type="hidden" name="expected" value={version} />
         <input type="hidden" name="block" value={block.key} />
         <input type="hidden" name="direction" value="up" />
-        <button type="submit" class="se-button" aria-describedby={heading}>
+        <Action kind="quiet" icon="chevronUp" describedby={heading}>
           {t('content.button.up')}
-        </button>
+        </Action>
       </form>
     )}
     {canDown && (
@@ -134,18 +141,18 @@ const addType = addTypeId(block.key);
         <input type="hidden" name="expected" value={version} />
         <input type="hidden" name="block" value={block.key} />
         <input type="hidden" name="direction" value="down" />
-        <button type="submit" class="se-button" aria-describedby={heading}>
+        <Action kind="quiet" icon="chevronDown" describedby={heading}>
           {t('content.button.down')}
-        </button>
+        </Action>
       </form>
     )}
     <form method="post" action={self} class="se-inline">
       <input type="hidden" name="action" value="remove" />
       <input type="hidden" name="expected" value={version} />
       <input type="hidden" name="block" value={block.key} />
-      <button type="submit" class="se-button" aria-describedby={heading}>
+      <Action kind="danger" icon="trash" describedby={heading}>
         {t('content.button.remove')}
-      </button>
+      </Action>
     </form>
   </div>
   {room && (
@@ -173,9 +180,9 @@ const addType = addTypeId(block.key);
           </p>
         )}
       </div>
-      <button type="submit" class="se-button" aria-describedby={heading}>
+      <Action icon="plus" describedby={heading}>
         {t('content.button.add')}
-      </button>
+      </Action>
     </form>
   )}
 </section>

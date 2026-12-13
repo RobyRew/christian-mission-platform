@@ -1106,7 +1106,7 @@ describe('26. a message, over the database', () => {
     expect(main).not.toMatch(/<img\b/i);
   });
 
-  test('39. the title of the document names the kind alone, and the heading the sender', async () => {
+  test("39. the title of the document and the panel's heading name the kind alone, and the line under it the sender", async () => {
     for (const [written, kind] of [
       [{ name: 'Titus Example' }, 'message'],
       [{ name: 'Titus Example', route: 'location', place: 'Example Village' }, 'location'],
@@ -1115,8 +1115,11 @@ describe('26. a message, over the database', () => {
       const title = textOf(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(body)?.[1] ?? '');
       expect(title).toContain(t(`inbox.kind.${kind}`));
       expect(title).not.toContain('Titus');
+      // The panel writes its one title as the document's title and the page's `h1` (docs/panel.md).
       const heading = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(mainOf(body))?.[1] ?? '';
-      expect(textOf(heading)).toContain('Titus Example');
+      expect(textOf(heading)).toBe(t(`inbox.kind.${kind}`));
+      const line = /<p class="in-title"[^>]*>([\s\S]*?)<\/p>/i.exec(mainOf(body))?.[1] ?? '';
+      expect(textOf(line)).toContain('Titus Example');
     }
   });
 

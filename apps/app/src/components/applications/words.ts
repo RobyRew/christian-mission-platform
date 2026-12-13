@@ -1,0 +1,168 @@
+/**
+ * The words of the staff screens of applications (docs/slices/P1-13.md, part 2, "Messages"), each a key of
+ * `applications.*`: a status as staff say it, a column, a flag, a move, a group, a line of the history. One
+ * word for one thing: the table, the detail, the export's page and the selection read them from here.
+ */
+import type { ColumnKey } from '@platform/apply/staff/columns';
+import type { ChangeMail, HistoryEvent } from '@platform/apply/staff/detail';
+import type { SensitiveGroup } from '@platform/apply/staff/sensitive';
+import type { AgeBand, Flag, Status } from '@platform/apply/staff/view';
+import { fieldSpec } from '@platform/apply/fields';
+import { isOption, LANGUAGES, TSHIRT_FITS, TSHIRT_SIZES } from '@platform/apply/options';
+import { countryNames, type Locale, type MessageKey, type Translate } from '@platform/i18n';
+
+import type { StaffReason } from './refusal.ts';
+
+export function statusName(t: Translate, status: Status): string {
+  return t(`applications.status.${status}`);
+}
+
+/** The tone of a status's badge; the word says the status, the tone only adds a dot. */
+export function statusTone(status: Status): 'neutral' | 'ok' | 'warn' | 'danger' | 'info' {
+  switch (status) {
+    case 'submitted':
+      return 'info';
+    case 'in_review':
+      return 'warn';
+    case 'accepted':
+      return 'ok';
+    case 'waitlisted':
+      return 'neutral';
+    case 'declined':
+    case 'withdrawn':
+      return 'danger';
+  }
+}
+
+export function columnName(t: Translate, column: ColumnKey): string {
+  return t(`applications.column.${column}`);
+}
+
+export function flagName(t: Translate, flag: Flag): string {
+  return t(`applications.flag.${flag}`);
+}
+
+export function ageBandName(t: Translate, band: AgeBand): string {
+  return t(`applications.filter.age.${band}`);
+}
+
+/**
+ * The words of a button that moves an application to `to` from `from`: back to review is reopening, except
+ * from `submitted`, where it is the start of the review.
+ */
+export function moveName(t: Translate, from: Status, to: Status): string {
+  const key: Readonly<Record<Status, MessageKey>> = {
+    submitted: 'applications.move.review',
+    in_review: from === 'submitted' ? 'applications.move.review' : 'applications.move.reopen',
+    accepted: 'applications.move.accept',
+    waitlisted: 'applications.move.waitlist',
+    declined: 'applications.move.decline',
+    withdrawn: 'applications.move.withdraw',
+  };
+  return t(key[to]);
+}
+
+export function groupName(t: Translate, group: SensitiveGroup | 'notes'): string {
+  return t(`applications.group.${group}`);
+}
+
+/** The name of a country in the page's language, or its code when the list does not hold it. */
+export function countryName(locale: Locale, code: string | null): string | undefined {
+  if (code === null) return undefined;
+  return countryNames(locale).find((country) => country.code === code)?.name ?? code;
+}
+
+/** A day of an instant, in the page's language, in UTC as the staff screens write times. */
+export function dayText(locale: Locale, at: Date): string {
+  return new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(at);
+}
+
+/**
+ * A name kept in each language it has, in the page's language, else in English, else in the first it has: a
+ * season's or a region's name as the database holds it.
+ */
+export function nameIn(name: Readonly<Record<string, string>>, locale: Locale): string {
+  return name[locale] ?? name['en'] ?? Object.values(name)[0] ?? '';
+}
+
+/** A whole number in the page's language. */
+export function countText(locale: Locale, count: number): string {
+  return new Intl.NumberFormat(locale).format(count);
+}
+
+/** What one line of the history says happened. */
+export function eventText(t: Translate, event: HistoryEvent, fields: string): string {
+  switch (event.kind) {
+    case 'status':
+      return t('applications.history.status', {
+        from: event.from === null || event.from === 'draft' ? '—' : statusName(t, event.from),
+        to: event.to === null || event.to === 'draft' ? '—' : statusName(t, event.to),
+      });
+    case 'edited':
+      return fields === ''
+        ? t('applications.history.editedAll')
+        : t('applications.history.edited', { fields });
+    default:
+      return t(`applications.history.${event.kind}`);
+  }
+}
+
+/** Who did what a line of the history says. */
+export function actorText(t: Translate, actor: HistoryEvent['actor']): string {
+  switch (actor.by) {
+    case 'staff':
+      return actor.name ?? t('applications.history.byFormer');
+    case 'applicant':
+      return t('applications.history.byApplicant');
+    case 'guardian':
+      return t('applications.history.byGuardian');
+    case 'platform':
+      return t('applications.history.byPlatform');
+  }
+}
+
+export function mailText(t: Translate, mail: ChangeMail): string {
+  return t(`applications.history.mail.${mail}`);
+}
+
+/** The short phrase of why one application of a selection was left as it was. */
+export function itemRefusalText(t: Translate, reason: StaffReason): string {
+  return t(`applications.item.${reason}`);
+}
+
+/** The languages a person speaks, in the words of the form; one no longer in the list as it is stored. */
+export function languagesText(t: Translate, keys: readonly string[]): string {
+  return keys
+    .map((key) =>
+      isOption(LANGUAGES, key) ? t(`apply.option.languages.${key}` as MessageKey) : key,
+    )
+    .join(', ');
+}
+
+/** A T-shirt's size and cut in the words of the form. */
+export function tshirtText(t: Translate, [size, fit]: readonly [string, string]): string {
+  const parts = [
+    isOption(TSHIRT_SIZES, size) ? t(`apply.option.tshirtSizes.${size}` as MessageKey) : size,
+    isOption(TSHIRT_FITS, fit) ? t(`apply.option.tshirtFits.${fit}` as MessageKey) : fit,
+  ];
+  return parts.filter((part) => part !== '').join(', ');
+}
+
+/** The names of the fields an edit changed, in the words of the form (decision 17). */
+export function fieldsText(t: Translate, fields: readonly string[]): string {
+  const names = fields.map((field) => {
+    const spec = fieldSpec(field);
+    return spec === undefined ? field : t(spec.labelKey);
+  });
+  return [...new Set(names)].join(', ');
+}
+
+/** The name of a person as the table writes it: the family name, then the given name. */
+export function personName(row: { givenName: string; familyName: string }): string {
+  return [row.familyName, row.givenName].filter((part) => part !== '').join(', ');
+}

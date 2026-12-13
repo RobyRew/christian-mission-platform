@@ -9,6 +9,9 @@
  * filters with `?done=move`; a refused move draws the list again with its status. The buttons are drawn only
  * while neither the season nor the published filter is on, since the neighbour might not be on the page; a
  * sentence says so. A deletion on a resource's page ends here with `?done=delete`. No script.
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md): the new resource is the page's action, the filters are
+ * the toolbar's (a row on a wide screen, a sheet on a phone), and each kind a card with a table of the kit.
  */
 import { moveResource } from '@platform/resources/store';
 
@@ -25,17 +28,19 @@ import { NEW_RESOURCE_PATH, RESOURCES_PATH } from '../../../components/resource-
 import RefusalLine from '../../../components/resource-editor/RefusalLine.astro';
 import { type Refusal, refusalOf } from '../../../components/resource-editor/refusal.ts';
 import ResourceTable from '../../../components/resource-editor/ResourceTable.astro';
-import Failed from '../../../components/staff/Failed.astro';
+import Action from '../../../components/panel/Action.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import Toolbar from '../../../components/panel/Toolbar.astro';
 import { withQuery } from '../../../components/staff/paths.ts';
 import StatusLine from '../../../components/staff/StatusLine.astro';
-import App from '../../../layouts/App.astro';
+import Panel from '../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/staff/editor.css';
 import '../../../components/resource-editor/editor.css';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'resource.list' };
 const asked = filterOf(Astro.url.searchParams);
 /** No route comes back to the list with `?error=`: a move is refused on the list itself. */
@@ -74,13 +79,22 @@ const self = withQuery(RESOURCES_PATH, Astro.url, filterParameters(filter));
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <App title={t('resources.admin.list.title')} locale={locale} handle={session.handle}>
+  <Panel
+    title={refusal?.kind === 'failed' ? t('error.server.title') : t('resources.admin.list.title')}
+    locale={locale}
+  >
+    {refusal?.kind !== 'failed' && page !== undefined && (
+      <Fragment slot="actions">
+        <Action kind="primary" icon="plus" href={withQuery(NEW_RESOURCE_PATH, Astro.url)}>
+          {t('resources.admin.button.new')}
+        </Action>
+      </Fragment>
+    )}
     {refusal?.kind === 'failed' ? (
-      <Failed locale={locale} />
+      <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <div class="se-page">
-        <h1>{t('resources.admin.list.title')}</h1>
-        <p class="se-lead">{t('resources.admin.list.intro')}</p>
+        <p class="pk-section-text">{t('resources.admin.list.intro')}</p>
         <StatusLine
           url={Astro.url}
           locale={locale}
@@ -90,17 +104,21 @@ const self = withQuery(RESOURCES_PATH, Astro.url, filterParameters(filter));
         <RefusalLine refusal={refusal} locale={locale} />
         {page !== undefined && (
           <>
-            <div class="se-actions">
-              <a class="se-button rw-btn--primary" href={withQuery(NEW_RESOURCE_PATH, Astro.url)}>
-                {t('resources.admin.button.new')}
-              </a>
-            </div>
             {page.groups.length === 0 && !filtered ? (
-              <p>{t('resources.admin.list.empty')}</p>
+              <Empty title={t('resources.admin.list.empty')} icon="book" />
             ) : (
-              <ListFilters filter={filter} seasons={page.seasons} locale={locale} />
+              <Toolbar locale={locale} filtersLabel={t('resources.admin.filter.name')}>
+                <ListFilters
+                  slot="filters"
+                  filter={filter}
+                  seasons={page.seasons}
+                  locale={locale}
+                />
+              </Toolbar>
             )}
-            {page.groups.length === 0 && filtered && <p>{t('resources.admin.list.nothing')}</p>}
+            {page.groups.length === 0 && filtered && (
+              <Empty title={t('resources.admin.list.nothing')} icon="filter" />
+            )}
             {page.groups.length > 0 && !movable && (
               <p class="se-hint">{t('resources.admin.list.noMoves')}</p>
             )}
@@ -117,5 +135,5 @@ const self = withQuery(RESOURCES_PATH, Astro.url, filterParameters(filter));
         )}
       </div>
     )}
-  </App>
+  </Panel>
 )}

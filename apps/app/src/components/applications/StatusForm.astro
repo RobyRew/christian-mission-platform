@@ -1,0 +1,136 @@
+---
+/**
+ * The change of one application's status (docs/slices/P1-13.md, decisions 9, 11 and 13): a button for each
+ * move it may make, with the box "Email the applicant" ticked above them, and the version the page was drawn
+ * with. In a row of the table it posts to the selection's route as one ticked row and opens from the status
+ * badge as a `<details>`; on the detail it posts to the application's own route, and the page's primary
+ * action at the title submits the same form (`id`).
+ *
+ * Without a move it says why: one's own application is a colleague's to decide, an archived season keeps its
+ * statuses, and a minor without a guardian's consent is not accepted, with a link to the form that records
+ * one.
+ */
+import type { Status, View } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+
+import Badge from '../panel/Badge.astro';
+import { type MoveFacts, movesOf } from './moves.ts';
+import { detailRoutePath, SELECTION_STATUS_PATH, viewAddress } from './paths.ts';
+import { moveName, statusName, statusTone } from './words.ts';
+
+interface Props {
+  application: string;
+  version: number;
+  facts: MoveFacts;
+  view: View;
+  url: URL;
+  locale: Locale;
+  place: 'row' | 'detail';
+  /** The form's id, for a button outside it. */
+  id?: string | undefined;
+  /** The id of what names the application, for the buttons of a row. */
+  describedby?: string | undefined;
+  /** Whether a consent form stands on the page for a link to it. */
+  consentForm?: boolean;
+}
+
+const {
+  application,
+  version,
+  facts,
+  view,
+  url,
+  locale,
+  place,
+  id,
+  describedby,
+  consentForm = false,
+} = Astro.props;
+const t = translator(locale);
+const moves = movesOf(facts);
+const action =
+  place === 'row'
+    ? viewAddress(SELECTION_STATUS_PATH, view, url)
+    : viewAddress(detailRoutePath(application, 'status'), view, url);
+const emailId = `${id ?? `ap-move-${application}`}-email`;
+const blocked =
+  facts.consentMissing && facts.status !== 'accepted' && !facts.own && !facts.archived;
+const badge = statusName(t, facts.status);
+---
+
+{place === 'row' ? (
+  moves.length === 0 ? (
+    <Badge tone={statusTone(facts.status)}>{badge}</Badge>
+  ) : (
+    <details class="ap-status">
+      <summary aria-describedby={describedby}>
+        <Badge tone={statusTone(facts.status)}>{badge}</Badge>
+        <span class="app-sr">{t('applications.move.open')}</span>
+      </summary>
+      <form method="post" action={action} class="ap-moves">
+        <input type="hidden" name="item" value={`${application}:${String(version)}`} />
+        <label class="ap-check" for={emailId}>
+          <input type="checkbox" name="email" id={emailId} checked />
+          <span>{t('applications.move.email')}</span>
+        </label>
+        {moves.map((to) => (
+          <button
+            type="submit"
+            name="to"
+            value={to}
+            class="se-button pk-button pk-button--secondary"
+            aria-describedby={describedby}
+          >
+            {moveName(t, facts.status, to as Status)}
+          </button>
+        ))}
+        {blocked && <p class="ap-hint">{t('applications.move.consent')}</p>}
+      </form>
+    </details>
+  )
+) : (
+  <>
+    {facts.own && <p>{t('applications.move.own')}</p>}
+    {!facts.own && facts.archived && <p>{t('applications.move.archived')}</p>}
+    {moves.length > 0 && (
+      <form method="post" action={action} class="ap-moves ap-moves--detail" id={id}>
+        <input type="hidden" name="expected" value={String(version)} />
+        <label class="ap-check" for={emailId}>
+          <input type="checkbox" name="email" id={emailId} checked />
+          <span>{t('applications.move.email')}</span>
+        </label>
+        <div class="ap-moves-buttons">
+          {moves.map((to) => (
+            <button
+              type="submit"
+              name="to"
+              value={to}
+              class:list={[
+                'se-button',
+                'pk-button',
+                to === 'declined' || to === 'withdrawn'
+                  ? 'pk-button--danger'
+                  : 'pk-button--secondary',
+              ]}
+            >
+              {moveName(t, facts.status, to as Status)}
+            </button>
+          ))}
+        </div>
+      </form>
+    )}
+    {blocked && (
+      <p>
+        {t('applications.move.consent')}
+        {consentForm && (
+          <>
+            {' '}
+            <a class="se-link" href="#consent-record">
+              {t('applications.move.toConsent')}
+            </a>
+          </>
+        )}
+      </p>
+    )}
+  </>
+)}

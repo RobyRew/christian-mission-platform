@@ -1,0 +1,28 @@
+---
+/**
+ * The email templates of one season (docs/slices/P1-14.md, decision 26; the lead's ruling 21 before part
+ * 2c), behind `seasons.manage` for the season the address names, a tab of the season's pages: each key a
+ * season may have words of its own for, with the level whose words apply and the translations they lack
+ * (components/email-templates/). A season that does not exist is 404. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import ListScreen from '../../../../../components/email-templates/ListScreen.astro';
+import { templateListPage } from '../../../../../components/email-templates/page.ts';
+import type { Level } from '../../../../../components/email-templates/paths.ts';
+import { staffRequest } from '../../../../../staff.ts';
+import '../../../../../components/staff/editor.css';
+import '../../../../../components/email-templates/templates.css';
+
+export const prerender = false;
+
+const staff = staffRequest(Astro);
+const season = normalId(Astro.params['season'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (season === undefined)
+  throw new Error('A season templates page was reached without a season id');
+const level: Level = { kind: 'season', season };
+const result = await templateListPage(Astro, staff, level, 'templates.seasonList');
+---
+
+<ListScreen level={level} result={result} locale={staff.locale} url={Astro.url} />

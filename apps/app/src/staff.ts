@@ -102,6 +102,40 @@ export async function asStaffHolding<T>(
   );
 }
 
+/**
+ * Runs `work` in one transaction acting for `actor` with a permission of a sensitive group of an application
+ * (docs/slices/P1-13.md, part 2, decisions 14 and 15): under the first context of `contextsFor` whose
+ * conditions `holds` names, made without the reason when one opens that way, else with `reason`, the id of
+ * the person's live reason; with neither, under a context that opens nothing. It commits; whatever `work`
+ * throws rolls it back and is thrown on.
+ *
+ * The ring of keys a group is opened with is the caller's to load before this is called (P1-12 ruling 31):
+ * nothing here waits on the key holder while a connection is held.
+ */
+export async function asStaffSensitive<T>(
+  pool: pg.Pool,
+  actor: Actor,
+  permission: PermissionKey,
+  options: { holds: readonly Condition[]; reason?: string | undefined },
+  work: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  const held: readonly string[] = options.holds;
+  const fits = (candidate: ReturnType<typeof contextsFor>[number]): boolean =>
+    candidate.conditions.every((condition) => held.includes(condition));
+  const context =
+    contextsFor(actor, permission).find(fits) ??
+    (options.reason === undefined
+      ? undefined
+      : contextsFor(actor, permission, { reason: options.reason }).find(
+          (candidate) => candidate.reason !== undefined && fits(candidate),
+        ));
+  return withContext<T, pg.PoolClient>(
+    pool,
+    { actor: context ?? plainContext({ ...actor, assignments: [] }, permission) },
+    work,
+  );
+}
+
 /** A body a staff page does not read: its status says why. */
 export class FormRefusal extends Error {
   readonly status: 400 | 413 | 415;

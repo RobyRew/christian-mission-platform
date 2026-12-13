@@ -33,6 +33,8 @@ const HOLES = {
   'role.activated': ['givenName', 'personName', 'role', 'scope'],
   'notice.application_digest': [],
   'notice.contact_alert': [],
+  // `givenName` is the reader's; `personName` is who gave the reason. No applicant and no reason is a hole.
+  'notice.c3_reason': ['givenName', 'personName', 'organisation'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TemplateKey = keyof typeof HOLES;
@@ -148,6 +150,18 @@ export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.fr
   'notice.contact_alert': entry('notice.contact_alert', {
     priority: 'transactional',
     paragraphs: 1,
+    action: 'required',
+    replyTo: false,
+    editable: false,
+    seasonBound: false,
+    sharedSubject: false,
+    recipient: 'C2',
+  }),
+  // Told to the Director when a System Admin gives a reason to open sensitive data (docs/slices/P1-13.md,
+  // decision 16).
+  'notice.c3_reason': entry('notice.c3_reason', {
+    priority: 'transactional',
+    paragraphs: 2,
     action: 'required',
     replyTo: false,
     editable: false,

@@ -21,6 +21,9 @@ export type Params = Readonly<Record<string, string | undefined>>;
  * - `webhook`: no session; the route itself checks the sender's signature.
  * - `session`: a signed-in account, whether or not a person is linked to it. A route that serves what is a
  *   person's own is of this kind.
+ * - `staff`: a signed-in person who holds a staff role, in a session with a second factor. For the pages of
+ *   the control panel that belong to no one permission (the overview, the list of everything): what they
+ *   draw is decided item by item, by the guard of the route each item opens (docs/slices/P1-18.md).
  * - `permission`: the permission, for the target the route's parameters name. `holds` lists the conditions
  *   the route finds true itself; a way held under any other condition counts as closed.
  */
@@ -28,11 +31,17 @@ export type Guard =
   | { kind: 'public' }
   | { kind: 'webhook' }
   | { kind: 'session' }
+  | { kind: 'staff' }
   | {
       kind: 'permission';
       permission: PermissionKey;
       /** The target the parameters name, or nothing when they name none: the route then answers 404. */
       target: (params: Params) => Target | undefined;
+      /**
+       * The permission held in any place is enough, and `target` is not read: for a page whose address names
+       * none and whose rows the database gives by the reader's own reach (docs/slices/P1-13.md, decision 3).
+       */
+      anywhere?: true;
       holds?: readonly Condition[];
       /** A recent sign-in with a second factor is required (docs/slices/P1-02.md, part 2, ruling 15). */
       recent?: true;
@@ -48,6 +57,7 @@ export interface RouteEntry {
 export const PUBLIC: Guard = { kind: 'public' };
 export const SESSION: Guard = { kind: 'session' };
 export const WEBHOOK: Guard = { kind: 'webhook' };
+export const STAFF: Guard = { kind: 'staff' };
 
 /** The target of a route that acts on the organisation itself. */
 export function organisation(): Target {
@@ -119,6 +129,14 @@ const INBOX_KEEPERS: Guard = {
   target: organisation,
 };
 
+/**
+ * The permission held in any place (docs/slices/P1-13.md, decision 3): the guard of a route whose address
+ * names no target. `target` is never read under `anywhere`.
+ */
+function anywhere(permission: PermissionKey): Extract<Guard, { kind: 'permission' }> {
+  return { kind: 'permission', permission, target: organisation, anywhere: true };
+}
+
 /** The routes, each under the pattern the router matches it by. */
 export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/healthz': { methods: { GET: PUBLIC } },
@@ -144,9 +162,48 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // The page the middleware draws a browser's refused read with (ruling 51). Opened by its own address it is
   // the page of an address that names nothing.
   '/refused': { methods: { GET: PUBLIC } },
-  '/admin': {
-    methods: { GET: { kind: 'permission', permission: 'system.manage', target: organisation } },
+  // docs/slices/P1-18.md (decisions 9 and 10): the overview of the control panel and the list of all of it.
+  '/admin': { methods: { GET: STAFF }, page: true },
+  '/admin/more': { methods: { GET: STAFF }, page: true },
+  // docs/slices/P1-13.md, part 2 (the route table of "Routes and guards"): what staff do with applications.
+  // Each asks its permission in any place; the database gives the rows by the reader's own reach.
+  '/admin/applications': {
+    methods: { GET: anywhere('applications.read'), POST: anywhere('applications.read') },
     page: true,
+  },
+  '/admin/applications/status': { methods: { POST: anywhere('applications.decide') } },
+  '/admin/applications/export': {
+    methods: { GET: anywhere('exports.people'), POST: anywhere('exports.people') },
+    page: true,
+  },
+  '/admin/applications/export/file': {
+    methods: { POST: { ...anywhere('exports.people'), recent: true } },
+  },
+  '/admin/applications/reasons': {
+    methods: { GET: { kind: 'permission', permission: 'audit.read', target: organisation } },
+    page: true,
+  },
+  '/admin/applications/[application]': {
+    methods: { GET: anywhere('applications.read') },
+    page: true,
+  },
+  '/admin/applications/[application]/status': {
+    methods: { POST: anywhere('applications.decide') },
+  },
+  '/admin/applications/[application]/notes': {
+    methods: { POST: { ...anywhere('applications.notes'), holds: ['reason'] } },
+  },
+  '/admin/applications/[application]/consent': {
+    methods: { POST: anywhere('applications.record_consent') },
+  },
+  '/admin/applications/[application]/reason': {
+    methods: { POST: anywhere('applications.read') },
+  },
+  '/admin/applications/[application]/documents': {
+    methods: { POST: anywhere('applications.decide') },
+  },
+  '/admin/applications/[application]/documents/[document]': {
+    methods: { GET: anywhere('applications.read') },
   },
   // docs/slices/P1-01.md, part 2: the season editor (the route table of "The pieces") and the regions
   // (ruling 24). The feature names its season in the body, so its guard is the organisation's.
@@ -213,6 +270,19 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/account/second-factor': { methods: { GET: SESSION }, page: true },
+  // docs/slices/P1-14.md, part 2c (decisions 25 and 26, ruling 21): a person's own choice of notices, and
+  // the editor of the email templates at the organisation's level and at a season's.
+  '/settings/notifications': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/admin/email-templates': { methods: { GET: SEASONS_ORGANISATION }, page: true },
+  '/admin/email-templates/[key]': {
+    methods: { GET: SEASONS_ORGANISATION, POST: SEASONS_ORGANISATION },
+    page: true,
+  },
+  '/admin/seasons/[season]/email-templates': { methods: { GET: SEASONS_OF_SEASON }, page: true },
+  '/admin/seasons/[season]/email-templates/[key]': {
+    methods: { GET: SEASONS_OF_SEASON, POST: SEASONS_OF_SEASON },
+    page: true,
+  },
   [STEP_UP_PATH]: { methods: { GET: PUBLIC } },
   [SIGN_IN_FAILED_PATH]: { methods: { GET: PUBLIC }, page: true },
 };

@@ -254,6 +254,8 @@ async function seed(url: string): Promise<void> {
       ['application_pastor', 'pastor', '', ''],
       ['application_guardian', 'guardian', ', part', `, 'details'`],
       ['application_sensitive_answer', 'sensitive_answer', ', question_key', `, 'qaaaaaaaaaa'`],
+      // The author of a note is the context's person; here there is none.
+      ['application_note', 'note', ', author', `, '${personId}'`],
     ] as const) {
       // One key of a kind is current at a time; the medical one is written above.
       const current = await client.query<{ id: string }>(
@@ -285,6 +287,10 @@ async function seed(url: string): Promise<void> {
        VALUES ('seed-session', 'sealed', 1, 2, 'seed-user')`,
     );
     // docs/slices/P1-15.md, part 1: an old address and a row of the content tool's ledger.
+    await client.query(
+      `INSERT INTO c3_access_reason (person_id, application_id, reason) VALUES ($1, $2, 'An invented reason')`,
+      [personId, applicationId],
+    );
     await client.query(`INSERT INTO redirect (source, target) VALUES ('/old', '/about')`);
     await client.query(
       `INSERT INTO content_load (item, entity, entity_id, digest)

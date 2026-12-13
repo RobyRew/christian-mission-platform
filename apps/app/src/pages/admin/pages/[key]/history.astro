@@ -9,25 +9,32 @@
  * A restore form posts `action=restore`, `number` and `expected` (the draft's version, or empty when the
  * page has none) to the editor, which restores the revision into the draft, or, over a draft, asks first
  * (ruling 31). The preview links are in the page's language, which they also name as the language of their
- * way back (ruling 48). A key that is not one of `PAGE_KEYS` is 404. Below 600 pixels each revision is
- * drawn as a card, each cell under the name of its column (ruling 37). A failure is logged by its name and
+ * way back (ruling 48). A key that is not one of `PAGE_KEYS` is 404. A failure is logged by its name and
  * code and answered 500 with the frame's sentence. No script.
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md): the page's name on the trail, the history a tab of
+ * the page beside its editor and preview, the revisions a table of the kit whose rows are cards below 768
+ * pixels, each cell under the name of its column (ruling 37).
  */
 import { history, getDraft, isPageKey } from '@platform/content/store';
 
 import { pagePath, PAGES_PATH, previewPath } from '../../../../components/page-editor/paths.ts';
+import Action from '../../../../components/panel/Action.astro';
+import Cell from '../../../../components/panel/Cell.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import Row from '../../../../components/panel/Row.astro';
+import Table from '../../../../components/panel/Table.astro';
 import { type Refusal, refusalOf } from '../../../../components/page-editor/refusal.ts';
 import { pageName } from '../../../../components/page-editor/words.ts';
-import Failed from '../../../../components/staff/Failed.astro';
 import { withQuery } from '../../../../components/staff/paths.ts';
-import App from '../../../../layouts/App.astro';
+import Panel from '../../../../layouts/Panel.astro';
 import { asStaff, staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
 import { utcText } from '../../../../components/staff/words.ts';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const raw = Astro.params['key'];
 const key = isPageKey(raw) ? raw : undefined;
 
@@ -59,42 +66,38 @@ const refusedText =
   refusal?.kind === 'not_allowed'
     ? t('content.refused.not_allowed')
     : t('content.refused.not_found');
+const name = key === undefined ? undefined : pageName(t, key);
+const title =
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : name === undefined || read === undefined
+      ? refusedText
+      : t('content.history.title', { page: name });
+const columns = [
+  { label: t('content.history.revision') },
+  { label: t('content.history.published') },
+  { label: t('content.history.actions'), hidden: true },
+];
 ---
 
-<App
-  title={
-    key === undefined || read === undefined
-      ? refusedText
-      : t('content.history.title', { page: pageName(t, key) })
-  }
+<Panel
+  title={title}
   locale={locale}
-  handle={session.handle}
+  names={name === undefined ? {} : { '/admin/pages/[key]': name }}
 >
   {refusal?.kind === 'failed' ? (
-    <Failed locale={locale} />
+    <Empty title={t('error.server.text')} icon="alert" />
   ) : key === undefined || read === undefined ? (
-    <div class="se-page">
-      <h1>{refusedText}</h1>
-      <p>
-        <a class="se-link" href={withQuery(PAGES_PATH, Astro.url)}>
-          {t('content.editor.back')}
-        </a>
-      </p>
-    </div>
+    <Empty title={refusedText} icon="history">
+      <Action href={withQuery(PAGES_PATH, Astro.url)}>{t('content.editor.back')}</Action>
+    </Empty>
   ) : (
     <div class="se-page">
-      <ul class="se-links">
-        <li>
-          <a href={withQuery(PAGES_PATH, Astro.url)}>{t('content.editor.back')}</a>
-        </li>
-        <li>
-          <a href={editor}>{t('content.back.editor')}</a>
-        </li>
-      </ul>
-      <h1>{t('content.history.title', { page: pageName(t, key) })}</h1>
-      <p class="se-lead">{t('content.history.intro')}</p>
+      <p class="pk-section-text">{t('content.history.intro')}</p>
       {read.revisions.length === 0 ? (
-        <p>{t('content.history.none')}</p>
+        <Empty title={t('content.history.none')} icon="history">
+          <Action href={editor}>{t('content.back.editor')}</Action>
+        </Empty>
       ) : (
         <>
           <p class="se-hint">
@@ -102,63 +105,43 @@ const refusedText =
               ? t('content.history.restoreHint')
               : t('content.history.restoreAsks')}
           </p>
-          <div class="se-table-wrap">
-            <table class="se-table se-table--cards" role="table">
-              <caption>{t('content.history.caption')}</caption>
-              <thead role="rowgroup">
-                <tr role="row">
-                  <th scope="col" role="columnheader">
-                    {t('content.history.revision')}
-                  </th>
-                  <th scope="col" role="columnheader">
-                    {t('content.history.published')}
-                  </th>
-                  <th scope="col" role="columnheader">
-                    {t('content.history.actions')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody role="rowgroup">
-                {read.revisions.map((revision, index) => (
-                  <tr role="row">
-                    <th scope="row" role="rowheader" id={`revision-${String(revision.number)}`}>
-                      {index === 0
-                        ? t('content.history.currentNumber', { number: String(revision.number) })
-                        : t('content.history.number', { number: String(revision.number) })}
-                    </th>
-                    <td role="cell" data-label={t('content.history.published')}>
-                      {utcText(locale, revision.publishedAt)}
-                    </td>
-                    <td role="cell" data-label={t('content.history.actions')}>
-                      <div class="se-actions">
-                        <a
-                          class="se-link"
-                          href={previewPath(key, revision.number, locale, locale)}
-                          aria-describedby={`revision-${String(revision.number)}`}
-                        >
-                          {t('content.history.preview')}
-                        </a>
-                        <form method="post" action={editor} class="se-inline">
-                          <input type="hidden" name="action" value="restore" />
-                          <input type="hidden" name="number" value={String(revision.number)} />
-                          <input type="hidden" name="expected" value={read.expected} />
-                          <button
-                            type="submit"
-                            class="se-button"
-                            aria-describedby={`revision-${String(revision.number)}`}
-                          >
-                            {t('content.button.restore')}
-                          </button>
-                        </form>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table caption={t('content.history.caption')} captionHidden columns={columns}>
+            {read.revisions.map((revision, index) => {
+              const heading = `revision-${String(revision.number)}`;
+              return (
+                <Row>
+                  <Cell label={t('content.history.revision')} head id={heading}>
+                    {index === 0
+                      ? t('content.history.currentNumber', { number: String(revision.number) })
+                      : t('content.history.number', { number: String(revision.number) })}
+                  </Cell>
+                  <Cell label={t('content.history.published')}>
+                    {utcText(locale, revision.publishedAt)}
+                  </Cell>
+                  <Cell label={t('content.history.actions')} actions>
+                    <Action
+                      kind="quiet"
+                      icon="eye"
+                      href={previewPath(key, revision.number, locale, locale)}
+                      describedby={heading}
+                    >
+                      {t('content.history.preview')}
+                    </Action>
+                    <form method="post" action={editor} class="se-inline">
+                      <input type="hidden" name="action" value="restore" />
+                      <input type="hidden" name="number" value={String(revision.number)} />
+                      <input type="hidden" name="expected" value={read.expected} />
+                      <Action icon="undo" describedby={heading}>
+                        {t('content.button.restore')}
+                      </Action>
+                    </form>
+                  </Cell>
+                </Row>
+              );
+            })}
+          </Table>
         </>
       )}
     </div>
   )}
-</App>
+</Panel>

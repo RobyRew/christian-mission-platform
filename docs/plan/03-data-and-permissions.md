@@ -44,11 +44,18 @@ Key columns and constraints only.
 - `form_definition` — kind (application, survey, testimonial, travel), season, version, schema (JSON; each
   question carries its data class), status. A published row is immutable.
 - `application` — season, person, status, flags (minor, returning), form version, core snapshot and extra
-  answers (JSON, C2 only), submitted time, decision (who, when). **Unique (season, person).**
-  `idempotency_key` unique.
+  answers (JSON, C2 only), submitted time. **Unique (season, person).** `idempotency_key` unique. Who decided
+  it and when is its last `status` event, not a column *(docs/slices/P1-13.md)*.
 - `application_medical`, `application_guardian`, `application_pastor`, `application_note`,
   `application_sensitive_answer` — the C3 kinds, each in its own table.
-- `application_event` — history. `document` — a file attached to an application or a team.
+- `application_note` — an internal note: application, author and moment in clear, the text sealed. Never
+  changed; removed by its author or by whoever holds `applications.notes` for the organisation; at most a
+  hundred for an application.
+- `application_event` — history: kind, the statuses from and to, the names of the fields changed, who, when.
+  A change of status by staff (kind `status`) also holds the message it queued (`outbox_id`, no foreign key,
+  as the outbox's rows are later removed) or that its sender held it back (`mail_held`): exactly one of the
+  two. `document` — a file of an application, later of a team: one that answers a question (`question_key`) or
+  one staff added, which has no question and has a `name`.
 - `travel_details`, `contribution` (expected amount and currency, state, who set it).
 - `survey_assignment`, `survey_response` — named responses, optional per-day entries.
 
@@ -59,7 +66,9 @@ Key columns and constraints only.
 - `role_assignment` — person, role, scope type (org, region, season, team) with the id of that scope in a
   column of its own kind (`season_id`, and the columns for a region and a team when their tables arrive; P-52),
   starts, ends, granted by, delegated from, reason, revoked at, revoked by, active *(P-168)*.
-- `c3_access_reason` — who, why, when; referenced by the access context of §3.
+- `c3_access_reason` — who, which application, why, when, until when (thirty minutes later); referenced by the
+  access context of §3. Class C2. Never changed; removed by `retention` alone. The reasons for supervised
+  conversations come with the slice that reads them.
 - `saved_view` — owner, screen, the view's URL state, name.
 
 **Content**
@@ -133,6 +142,30 @@ service's own database.
   those conditions is answered as if the context opened nothing *(P-111)*.
 - The medical policy also tests the season's state; the policies on C3 tables admit a System Admin only when
   the context carries a reason id.
+- Which applications a context opens to staff is written once, in functions the policies ask
+  (`0031_staff_applications.sql`, docs/slices/P1-13.md):
+  - `application_in_reach(permission, season, region, held)`: the context holds the permission for the
+    organisation, or was made for it and names the application's season or its region.
+  - `application_opens(application, permission, held)`: the same for an application by its id, one that was
+    sent. A draft is nobody's but its person's. `person_application_open(person)`: the person has one that the
+    context opens for reading, deciding or exporting, which opens their names and their address.
+  - `application_opens_sensitive(application, permission, held)`: as `application_opens`, and the application
+    is not the context's person's own; with a reason in the context, the reason is this person's, for this
+    application, and live; without one, the person holds the permission by a live assignment that asks for
+    none. Every staff policy on a C3 table asks it.
+  - `application_takes_consent(application)`: whether staff may record a guardian's consent there: a minor's
+    application, sent, neither declined nor withdrawn, in reach, and not their own.
+  - What staff read of rows their context does not open comes from functions that give no key, no sealed value
+    and no reason: `application_people` and `application_note_authors` (the names in a history, and of its
+    notes' authors), `application_mail_states` (the state of a status email, never its address),
+    `c3_reason_people` (the names of those who gave a reason) and `c3_reason_recipients` (whom a reason is
+    told to, with their addresses, only in the transaction that gave one).
+  - `fold_text` and `church_key` compare names without case, accents or repeated spaces, and name a church in
+    an address by the digest of its folded name.
+- The moves of an application's status, the refusal of one's own, the consent a minor's acceptance needs and
+  the season that is not archived are held by the trigger `application_guard`; the trigger
+  `application_missionary_role` gives the Missionary role at an acceptance and revokes it when the application
+  stops being accepted.
 - A job that acts for a person (an export, a campaign someone sent) runs under that person's context.
 - A job with no person behind it runs under a named system context with its own narrow policy and its own
   audit entries: `digest`, `campaign-delivery`, `reminders` (events, surveys, tasks due), `season-advance`,
@@ -260,3 +293,7 @@ Notes:
 5. **Chat** follows season end plus 12 months, not the role (CHT-09), and opens for a minor only after the
    guardian's consent (CHT-11).
 6. Every C2 or C3 detail read, by anyone, produces a `data_access_event`.
+7. **Guardian details, pastor's contact, internal notes** — the row has a fourth kind: the answers to the
+   questions an author marked sensitive, under a permission of their own (`applications.read_sensitive`) held
+   as its neighbours are. Read as medical details they would reach the Team Leaders, whatever the question was
+   about. Nobody reads as staff what any of the five kinds holds about themselves. *(docs/slices/P1-13.md)*

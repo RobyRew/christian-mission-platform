@@ -498,7 +498,7 @@ test.describe(`the roles screen (roles) ${HOME_TAG}`, () => {
         await expect(mark, at).toHaveText(messages['roles.state.waiting']);
         // The mark, its item and its card each within the one that holds it, and none wider than itself.
         const sizes = await mark.evaluate((element) => {
-          const card = element.closest('.se-card');
+          const card = element.closest('.pk-card');
           const item = element.closest('li');
           if (card === null || item === null) return undefined;
           const box = (node: Element): { left: number; right: number } => {

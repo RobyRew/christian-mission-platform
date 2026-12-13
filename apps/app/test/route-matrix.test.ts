@@ -104,7 +104,7 @@ describe('the route matrix over the manifest of app', () => {
 
 describe('the route matrix over the fixture manifest', () => {
   test('holds one entry of each kind of guard and a route that holds a condition', () => {
-    expect(Object.keys(FIXTURE)).toHaveLength(7);
+    expect(Object.keys(FIXTURE)).toHaveLength(8);
     const kinds = new Set(
       Object.values(FIXTURE).flatMap((entry) =>
         Object.values(entry.methods).map((each) => each.kind),
@@ -115,7 +115,7 @@ describe('the route matrix over the fixture manifest', () => {
 
   test('gives every entry, method, persona and target the outcome the plan gives', async () => {
     const compared = await compare(FIXTURE);
-    expect(compared).toBe(7 * 6 * PERSONAS.length * 2);
+    expect(compared).toBe(8 * 6 * PERSONAS.length * 2);
     expect(compared).toBe(perCall(FIXTURE));
   });
 });

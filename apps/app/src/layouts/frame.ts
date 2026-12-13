@@ -7,9 +7,14 @@
  *
  * The mark and the legal links lead to the public site (`WEB_ORIGIN`) with `?lang=` of the page's
  * language, so the site opens in the language the reader was reading (D-08, PUB-12).
+ *
+ * The language switch is one control however many languages there are (docs/slices/P1-18.md, decision 1):
+ * components/LanguageMenu.astro draws it for the pages of the framework, and `languageMenu` writes the same
+ * elements with the same classes for `frameDocument`.
  */
 import { LEGAL_PATHS } from '@platform/core/identity';
 import { LANGUAGE_PARAMETER, LOCALE_NAMES, LOCALES, type Locale, translator } from '@platform/i18n';
+import { iconSvg } from '@robyrew/ui/icons';
 
 export interface FrameOptions {
   locale: Locale;
@@ -135,6 +140,42 @@ export function frameOf(options: FrameOptions): Frame {
   };
 }
 
+/** Where the language control stands, which decides only where its list opens (frame.css). */
+export type LanguagePlace = 'bar' | 'menu';
+
+/**
+ * The language control (docs/slices/P1-18.md, decision 1), as markup: a `details` element, so that it opens
+ * without a script, whose button shows a globe and the language in use in its own name, and whose list
+ * holds every language in its own name, marked with its `lang`, the one in use with a check and
+ * `aria-current`. Each row is the page it is on in that language (`FrameLanguage.href`). In `bar` the list
+ * opens under the button as a floating menu; in `menu`, inside another menu, it opens in place.
+ */
+export function languageMenu(
+  languages: NonNullable<Frame['languages']>,
+  locale: Locale,
+  at: LanguagePlace,
+): string {
+  const label = escapeHtml(languages.label);
+  const rows = languages.links.map(
+    (link) =>
+      `<li><a class="app-language" href="${escapeHtml(link.href)}" hreflang="${link.locale}" ` +
+      `lang="${link.locale}"${link.current ? ' aria-current="true"' : ''}>` +
+      `<span>${escapeHtml(link.name)}</span>` +
+      `${link.current ? iconSvg('check', { size: 16 }) : ''}</a></li>`,
+  );
+  return [
+    `<details class="app-language-menu app-language-menu--${at}">`,
+    '<summary class="app-language-button">',
+    iconSvg('globe', { size: 18 }),
+    `<span class="app-sr">${label}<span class="app-language-colon">:</span> </span>`,
+    `<span class="app-language-current" lang="${locale}">${escapeHtml(LOCALE_NAMES[locale])}</span>`,
+    iconSvg('chevronDown', { size: 14, class: 'app-language-chevron' }),
+    '</summary>',
+    `<nav class="app-languages" aria-label="${label}"><ul>${rows.join('')}</ul></nav>`,
+    '</details>',
+  ].join('');
+}
+
 /** Text written into markup, with the characters of markup escaped. */
 export function escapeHtml(text: string): string {
   return text
@@ -162,18 +203,7 @@ export interface FrameDocument {
 export function frameDocument(document: FrameDocument): string {
   const { frame, title, style, main } = document;
   const languages =
-    frame.languages === undefined
-      ? ''
-      : [
-          `<nav class="app-languages" aria-label="${escapeHtml(frame.languages.label)}"><ul>`,
-          ...frame.languages.links.map(
-            (link) =>
-              `<li><a class="app-language" href="${escapeHtml(link.href)}" hreflang="${link.locale}" ` +
-              `lang="${link.locale}"${link.current ? ' aria-current="true"' : ''}>` +
-              `${escapeHtml(link.name)}</a></li>`,
-          ),
-          '</ul></nav>',
-        ].join('');
+    frame.languages === undefined ? '' : languageMenu(frame.languages, frame.locale, 'bar');
   const legal = frame.legal.links
     .map(
       (link) =>

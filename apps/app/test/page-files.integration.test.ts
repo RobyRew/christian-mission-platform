@@ -2162,18 +2162,22 @@ describe('the preview: the rules the mutation check found no test to hold', () =
     ]);
   }, LONG_TIMEOUT);
 
-  test('34. the band says Preview, then the page, the revision and the language: a draft and a published revision', async () => {
+  test("34. the page's title names the page, and the band says Preview, then the revision and the language: a draft and a published revision", async () => {
     const language = t('content.preview.language', { language: t('content.language.en') });
+    // The panel writes the page's title as its one `h1` (docs/panel.md); the band under it says the rest.
+    const headingOf = (markup: string): string =>
+      textOf(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(markup)?.[1] ?? '');
 
     const draft = await view(ana, previewPath(BAND_PAGE, 'draft', 'en'));
     expect(draft.status, draft.text.slice(0, 300)).toBe(200);
     const { updatedAt } = await timesOf(BAND_PAGE, 'draft');
     const draftTitle = t('content.preview.title', { page: t(`content.page.${BAND_PAGE}`) });
     const draftLine = t('content.preview.draft', { time: utcText('en', updatedAt) });
+    expect(headingOf(draft.text)).toBe(draftTitle);
     expect(bandOf(draft.text)).toMatch(
-      new RegExp(`^${escaped(t('content.preview.tag'))} ${escaped(draftTitle)} `),
+      new RegExp(`^${escaped(t('content.preview.tag'))} ${escaped(draftLine)} `),
     );
-    expect(bandOf(draft.text)).toContain(`${draftTitle} ${draftLine} ${language}`);
+    expect(bandOf(draft.text)).toContain(`${draftLine} ${language}`);
 
     const published = await view(ana, previewPath('home', '1', 'en'));
     expect(published.status).toBe(200);
@@ -2184,10 +2188,11 @@ describe('the preview: the rules the mutation check found no test to hold', () =
       number: '1',
       time: utcText('en', publishedAt),
     });
+    expect(headingOf(published.text)).toBe(title);
     expect(bandOf(published.text)).toMatch(
-      new RegExp(`^${escaped(t('content.preview.tag'))} ${escaped(title)} `),
+      new RegExp(`^${escaped(t('content.preview.tag'))} ${escaped(line)} `),
     );
-    expect(bandOf(published.text)).toContain(`${title} ${line} ${language}`);
+    expect(bandOf(published.text)).toContain(`${line} ${language}`);
   });
 
   test("41. a draft's preview carries the note on what a draft does not show; a published revision's does not", async () => {

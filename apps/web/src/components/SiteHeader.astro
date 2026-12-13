@@ -2,9 +2,9 @@
 /**
  * The navigation bar and its menu (docs/plan/05-design.md §5, row 0).
  *
- * On a wide screen: the wordmark, at most four links, donate as a quiet link, the language switch and, last,
+ * On a wide screen: the wordmark, at most four links, donate as a quiet link, the language control and, last,
  * the apply pill. On a phone: the wordmark, the apply pill and a menu button that opens a sheet with the
- * pages of the site, donate and the languages. The bar is clear at the top of a page and takes the glass
+ * pages of the site, donate and the language control. The bar is clear at the top of a page and takes the glass
  * material once the page has scrolled: the dense glass, because photographs pass under it.
  *
  * The apply pill is hidden while the page shows an apply action of its own (the `pill-hidden` variant of
@@ -38,7 +38,7 @@ const { navigation, organisation, apply, donateButtonId, from } = Astro.props;
 const t = translator(Astro.locals.locale);
 const here = Astro.locals.path;
 const MENU = 'site-menu';
-// Without a page and without donate the menu would hold the languages alone, which the footer shows.
+// Without a page and without donate the menu would hold the language control alone, which the footer shows.
 const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
 ---
 
@@ -78,7 +78,7 @@ const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
     <div class="ms-auto flex flex-none items-center gap-1">
       {/*
         The last control of the bar ends on the edge by what is drawn of it: these move out by the padding
-        of the language switch and by the margin its chevron keeps inside its own box, while no pill stands
+        of the language control and by the margin its chevron keeps inside its own box, while no pill stands
         after them.
       */}
       <div
@@ -89,7 +89,7 @@ const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
         data-bar-links
       >
         {donateButtonId && <Donate buttonId={donateButtonId} look="quiet" from={from} />}
-        <LanguageSwitch form="menu" />
+        <LanguageSwitch at="bar" />
       </div>
       {apply && (
         <Button
@@ -137,7 +137,7 @@ const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
       ))}
       {donateButtonId && <Donate buttonId={donateButtonId} look="row" from={from} />}
     </nav>
-    <LanguageSwitch form="pills" class="mt-6" />
+    <LanguageSwitch at="sheet" />
   </GlassSheet>
 )}
 
@@ -194,19 +194,6 @@ const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
     }).observe(menu, { attributes: true, attributeFilter: ['open'] });
     menu.addEventListener('click', (event) => {
       if (event.target instanceof Element && event.target.closest('a')) menu.close();
-    });
-  }
-
-  // The language menu of the bar closes on a click outside it and on Escape.
-  const languages = document.querySelector<HTMLDetailsElement>('[data-language-menu]');
-  if (languages) {
-    document.addEventListener('click', (event) => {
-      if (event.target instanceof Node && !languages.contains(event.target)) languages.open = false;
-    });
-    languages.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !languages.open) return;
-      languages.open = false;
-      languages.querySelector('summary')?.focus();
     });
   }
 </script>

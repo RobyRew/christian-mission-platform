@@ -17,7 +17,18 @@
     "./phone": "./src/phone.ts",
     "./steps": "./src/steps.ts",
     "./submit": "./src/submit.ts",
-    "./token": "./src/token.ts"
+    "./token": "./src/token.ts",
+    "./staff/columns": "./src/staff/columns.ts",
+    "./staff/decide": "./src/staff/decide.ts",
+    "./staff/detail": "./src/staff/detail.ts",
+    "./staff/documents": "./src/staff/documents.ts",
+    "./staff/errors": "./src/staff/errors.ts",
+    "./staff/export": "./src/staff/export.ts",
+    "./staff/list": "./src/staff/list.ts",
+    "./staff/notes": "./src/staff/notes.ts",
+    "./staff/reason": "./src/staff/reason.ts",
+    "./staff/sensitive": "./src/staff/sensitive.ts",
+    "./staff/view": "./src/staff/view.ts"
   },
   "scripts": {
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
@@ -28,6 +39,8 @@
     "@platform/email": "*",
     "@platform/forms": "*",
     "@platform/i18n": "*",
+    "@platform/media": "*",
+    "@platform/sheet": "*",
     "zod": "^4.6.7"
   }
 }

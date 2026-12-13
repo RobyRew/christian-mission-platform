@@ -5,27 +5,29 @@
  * inside its card or its cell. No rule here needs a script.
  */
 
-/* The filters: the name of the group opens and closes them, a target of 44 points. */
+/* The filters, in the toolbar's row on a wide screen and its sheet on a phone: the form takes the row. */
 .in-filters {
-  gap: 0;
-  padding-block: 0.25rem;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.in-filters > summary {
-  display: list-item;
-  align-content: center;
-  min-height: var(--mp-target);
-  font-weight: var(--mp-weight-heading);
-  cursor: pointer;
+/*
+ * The toolbar's button that opens the filters' sheet is for a phone: from 768 pixels the filters are a row of
+ * the page. The panel's sheet hides it there by its own class, which its rule for every staff button
+ * (`.pn .se-button`) outweighs, so the list hides it here by a heavier one.
+ */
+@media (width >= 48rem) {
+  .pn .pk-toolbar .pk-toolbar-open {
+    display: none;
+  }
 }
 
-.in-filters > summary:focus-visible {
-  outline: 0.125rem solid var(--rw-focus);
-  outline-offset: 0.125rem;
-}
-
-.in-filters > form {
-  padding-block: 0.75rem 1rem;
+/* The links to the previous and the next page of the list, under it. */
+.in-pages {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .in-list :is(tbody th, .in-excerpt) {
@@ -35,16 +37,6 @@
 .in-kind {
   display: block;
   color: var(--ink-2);
-}
-
-/* A message nobody has opened yet is marked by its border and its weight beside the word. */
-.se-tag.in-new {
-  border-color: var(--ink);
-  font-weight: var(--mp-weight-heading);
-}
-
-.se-tag.in-spam {
-  border-color: var(--rw-warn);
 }
 
 .in-replies {
@@ -61,9 +53,10 @@
 /*
  * What a visitor typed breaks anywhere, so it asks no width of its own: the two columns that hold it have a
  * least width here, and the others keep their words whole. The time takes two lines, its day and its hour,
- * and the number of replies one.
+ * and the number of replies one. Six columns need the width the panel has beside its full side bar, from
+ * 1024 pixels; beside the rail of 768 to 1023 pixels they would be wider than the page.
  */
-@media (width >= 37.5rem) {
+@media (width >= 64rem) {
   .in-list tbody th {
     min-width: 6rem;
   }
@@ -81,16 +74,64 @@
   }
 }
 
-/* A message's card on a phone: the sender and the excerpt across it, the short facts two to a line. */
-@media (width < 37.5rem) {
-  .in-list tbody tr {
+/*
+ * A message's card below 1024 pixels: the sender and the excerpt across it, the short facts two to a line,
+ * each under the name of its column, as the panel's table draws its rows below 768 pixels (layouts/panel.css).
+ */
+@media (width < 64rem) {
+  .in-list .pk-table,
+  .in-list .pk-table caption,
+  .in-list .pk-table tbody,
+  .in-list .pk-table tr,
+  .in-list .pk-table th,
+  .in-list .pk-table td {
+    display: block;
+  }
+
+  .in-list .pk-table {
+    border: 0;
+  }
+
+  .in-list .pk-table thead {
+    display: none;
+  }
+
+  .in-list .pk-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .in-list .pk-table tbody tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem 1rem;
+    padding: 1rem;
+    border: 0.0625rem solid var(--hair-soft);
+    border-radius: var(--rw-r-card);
+    background: var(--panel);
   }
 
-  .in-list tbody :is(th, .in-excerpt) {
+  .in-list .pk-table :is(th, td),
+  .in-list .pk-table tbody tr:last-child > * {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    text-align: start;
+  }
+
+  .in-list .pk-table tbody :is(th, .in-excerpt) {
     grid-column: 1 / -1;
+  }
+
+  .in-list .pk-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-block-end: 0.125rem;
+    color: var(--ink-3);
+    font-size: var(--mp-text-small);
+    font-weight: var(--mp-weight-heading);
   }
 }
 
@@ -100,11 +141,18 @@
   gap: 0.5rem;
 }
 
+/* The line that names the visitor under the page's title: a visitor's long word breaks inside it. */
 .in-title {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin: 0;
   overflow-wrap: anywhere;
+  font-size: calc((var(--mp-text-body) + var(--mp-text-heading)) / 2);
+  line-height: var(--mp-leading-heading);
+  font-weight: var(--mp-weight-heading);
 }
 
-/* The state of a message and whom it is assigned to, on one line under the heading where they fit. */
+/* The state of a message and whom it is assigned to, on one line under the visitor's name where they fit. */
 .in-state {
   display: flex;
   flex-wrap: wrap;

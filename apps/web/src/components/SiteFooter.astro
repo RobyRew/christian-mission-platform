@@ -1,7 +1,7 @@
 ---
 /**
  * The footer (docs/plan/05-design.md §5, row 11): the pages of the site with the donate action at their
- * end, the legal pages, the organisation's pages on the networks, the language switch and the
+ * end, the legal pages, the organisation's pages on the networks, the language control and the
  * organisation's name. A group without an entry is not shown.
  *
  * The networks' links come from the settings `SOCIAL_INSTAGRAM_URL` and `SOCIAL_FACEBOOK_URL`
@@ -69,7 +69,7 @@ const groups = [
         ))}
       </nav>
     )}
-    <LanguageSwitch form="pills" />
+    <LanguageSwitch at="footer" class="-ms-3" />
     <p class="text-small text-ink-3">
       © {year} {organisation}
     </p>

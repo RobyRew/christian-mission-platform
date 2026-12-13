@@ -12,6 +12,11 @@
  * and its email are written in one transaction, so neither is left without the other. It is not kept where
  * the message is no longer the reader's to read, the plain 404 (ruling 40), nor for a body that is no form.
  * No script.
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md). The panel's layout writes one title as both the
+ * document's title and the page's `h1`, and the document's title names the kind alone (ruling 39), so the
+ * `h1` is the kind and the line under it names the visitor; the state and the assignee are badges beside
+ * it, each part a card of the kit.
  */
 import { normalId } from '@platform/core/access/scopes';
 
@@ -31,18 +36,20 @@ import Sent from '../../../components/inbox/Sent.astro';
 import Thread from '../../../components/inbox/Thread.astro';
 import Unsent from '../../../components/inbox/Unsent.astro';
 import { assignedText } from '../../../components/inbox/words.ts';
-import Failed from '../../../components/staff/Failed.astro';
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Empty from '../../../components/panel/Empty.astro';
 import { versionOf } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import StatusLine from '../../../components/staff/StatusLine.astro';
-import App from '../../../layouts/App.astro';
+import Panel from '../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/staff/editor.css';
 import '../../../components/inbox/inbox.css';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const id = normalId(Astro.params['id'] ?? '');
 const where = { requestId: Astro.locals.requestId, page: 'inbox.message' };
 
@@ -102,8 +109,9 @@ const unsure = posted !== undefined && message !== undefined && message.version 
 const self = id === undefined ? INBOX_PATH : withQuery(messagePath(id), Astro.url);
 const faults = faultsOfRefusal(refusal);
 /**
- * The title of the document names the kind alone: a browser keeps titles in its history and its list of
- * tabs, where a visitor's name has no place. The heading of the page names the visitor.
+ * The title of the document, and the page's `h1` with it, names the kind alone: a browser keeps titles in
+ * its history and its list of tabs, where a visitor's name has no place. The line under it names the
+ * visitor.
  */
 const title =
   message === undefined
@@ -122,11 +130,11 @@ const NO_SOURCES: ReadonlySet<string> = new Set();
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <App title={title} locale={locale} handle={session.handle}>
+  <Panel title={title} locale={locale}>
     {page === undefined || message === undefined ? (
       refusal?.kind === 'failed' ? (
         <>
-          <Failed locale={locale} />
+          <Empty title={t('error.server.text')} icon="alert" />
           {typed !== undefined && typed !== '' && (
             <div class="se-page">
               <Unsent text={typed} locale={locale} />
@@ -134,30 +142,19 @@ const NO_SOURCES: ReadonlySet<string> = new Set();
           )}
         </>
       ) : (
-        <div class="se-page">
-          <h1>{t('inbox.notFound.title')}</h1>
-          <p>{t('inbox.notFound.text')}</p>
-          <p>
-            <a class="se-link" href={withQuery(INBOX_PATH, Astro.url)}>
-              {t('inbox.back')}
-            </a>
-          </p>
-        </div>
+        <Empty title={t('inbox.notFound.title')} text={t('inbox.notFound.text')} icon="message">
+          <Action href={withQuery(INBOX_PATH, Astro.url)}>{t('inbox.back')}</Action>
+        </Empty>
       )
     ) : (
       <div class="se-page">
-        <ul class="se-links">
-          <li>
-            <a href={withQuery(INBOX_PATH, Astro.url)}>{t('inbox.back')}</a>
-          </li>
-        </ul>
-        <h1 class="in-title">{heading}</h1>
         <div class="in-state">
+          <p class="in-title">{heading}</p>
           <p class="in-tags">
-            <span class={message.status === 'new' ? 'se-tag in-new' : 'se-tag'}>
+            <Badge tone={message.status === 'new' ? 'info' : 'neutral'}>
               {t(`inbox.status.${message.status}`)}
-            </span>
-            {message.spam && <span class="se-tag in-spam">{t('inbox.status.spam')}</span>}
+            </Badge>
+            {message.spam && <Badge tone="warn">{t('inbox.status.spam')}</Badge>}
           </p>
           <p class="in-break">{assignedText(t, page.names, message.assignee)}</p>
         </div>
@@ -189,5 +186,5 @@ const NO_SOURCES: ReadonlySet<string> = new Set();
         <Handling page={page} action={self} faults={faults} posted={assignee} locale={locale} />
       </div>
     )}
-  </App>
+  </Panel>
 )}

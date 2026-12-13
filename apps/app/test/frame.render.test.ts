@@ -4,7 +4,9 @@
 // and the settings part 2 adds: `ORG_NAME` (required, as `web` requires it: ruling 30 after the review of
 // part 2), the C3 master key and its id (optional for `app`'s start, read through `readKeySettings`), each
 // refused when out of form by its name and never its value. Ruling 37 draws the frame through `/admin` and
-// through the page of a refused sign-in as well; ruling 35 has the frame serve the platform's font.
+// through the page of a refused sign-in as well; ruling 35 has the frame serve the platform's font. Since
+// docs/slices/P1-18.md `/admin` is drawn in the control panel's layout (Panel.astro), not in this frame, and
+// the language switch is the one control of decision 1, a menu of the languages.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -13,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { describe, expect, test } from 'vitest';
 
+import { actorOf, PERSONAS } from '@platform/core/access/harness';
 import { IDENTITY_PATHS, LEGAL_PATHS } from '@platform/core/identity';
 import { SettingsError } from '@platform/core/settings';
 import { type Locale, LOCALE_NAMES, LOCALES, translator } from '@platform/i18n';
@@ -158,6 +161,32 @@ const SIGNED_IN: Access = {
   decision: undefined,
 };
 
+/** The seeded System Admin of the access harness, in a session with a second factor: a staff role. */
+const ADMIN = PERSONAS.find((persona) => persona.role === 'system_admin');
+const ADMIN_ACTOR = ADMIN === undefined ? undefined : actorOf(ADMIN);
+const STAFF_SIGNED_IN: Access = {
+  session: SESSION,
+  person: ADMIN_ACTOR?.person,
+  actor: ADMIN_ACTOR === undefined ? undefined : { ...ADMIN_ACTOR, secondFactor: true },
+  decision: undefined,
+};
+
+/**
+ * A pool whose every statement answers no row, and every count none: the overview's numbers read through it
+ * (src/panel/overview.ts) as an empty database.
+ */
+const EMPTY_POOL = (() => {
+  const client = {
+    query: (): Promise<{ rows: never[]; rowCount: number }> =>
+      Promise.resolve({ rows: [], rowCount: 0 }),
+    release: (): void => undefined,
+  };
+  return {
+    connect: (): Promise<typeof client> => Promise.resolve(client),
+    query: client.query,
+  };
+})();
+
 interface Drawn {
   status: number;
   body: string;
@@ -165,21 +194,25 @@ interface Drawn {
   page: string;
 }
 
-/** A page of `app` at `path`, signed in, on a deployment with `env`. */
+/**
+ * A page of `app` at `path`, signed in, on a deployment with `env`; a page of the control panel signed in
+ * with a staff role, on a database that holds nothing.
+ */
 async function drawPage(
   component: typeof AccountPage,
   path: string,
   env: Readonly<Record<string, string>> = FULL,
 ): Promise<Drawn> {
   const page = new URL(path, APP_ORIGIN).href;
+  const panel = new URL(page).pathname.startsWith('/admin');
   const container = await AstroContainer.create();
   const response = await container.renderToResponse(component, {
     request: new Request(page),
     locals: {
       settings: loadSettings(env),
       requestId: 'example-request-id',
-      access: SIGNED_IN,
-      services: () => ({}) as unknown as AppServices,
+      access: panel ? STAFF_SIGNED_IN : SIGNED_IN,
+      services: () => ({ pool: EMPTY_POOL }) as unknown as AppServices,
     },
     partial: false,
   });
@@ -340,10 +373,13 @@ describe('test 26: the frame of app', () => {
     'in %s, the language switch links each language by its own name',
     async (locale) => {
       const drawn = await drawAccount(`/account?lang=${locale}`);
-      // The switch's links are this service's, each naming a language: a legal link may carry the
-      // language to the public site, and a link within the page keeps the page's own address.
+      // The switch's links are this service's, each naming a language by `hreflang`: a legal link may
+      // carry the language to the public site, a link within the page keeps the page's own address, and
+      // a link to another page of this service keeps the page's language (the account's link to its
+      // notices, docs/slices/P1-14.md, ruling 21) without naming another.
       const switches = elements(drawn.body, 'a')
         .filter((link) => !(link.attributes.get('href') ?? '').startsWith('#'))
+        .filter((link) => link.attributes.has('hreflang'))
         .map((link) => ({ link, target: targetOf(link, drawn.page) }))
         .filter(({ target }) => target.origin === APP_ORIGIN && target.searchParams.has('lang'));
       expect(switches.map(({ target }) => target.searchParams.get('lang')).sort()).toEqual(
@@ -505,17 +541,53 @@ describe('ruling 37: the frame through every hand that draws it', () => {
     expectFrame(drawn, locale);
   });
 
-  test.each(LOCALES)('through /admin in %s, around its own words', async (locale) => {
-    const drawn = await drawPage(AdminPage, `/admin?lang=${locale}`);
-    expect(drawn.status).toBe(200);
-    expectFrame(drawn, locale);
-    const t = translator(locale);
-    const [main] = elements(drawn.body, 'main');
-    expect(main?.text).toContain(t('admin.title'));
-    expect(main?.text).toContain(t('admin.text'));
-    expect(drawn.body).not.toMatch(/<script\b/i);
-    expect(drawn.body).not.toMatch(/<[^>]+\sstyle\s*=/i);
-  });
+  test.each(LOCALES)(
+    'through /admin in %s: the control panel, with its own title and the one language control (P1-18)',
+    async (locale) => {
+      const drawn = await drawPage(AdminPage, `/admin?lang=${locale}`);
+      expect(drawn.status).toBe(200);
+      const t = translator(locale);
+      const [html] = elements(drawn.body, 'html');
+      expect(html?.attributes.get('lang')).toBe(locale);
+      expect(html?.attributes.get('data-theme')).toBe('light');
+      const [skip] = elements(drawn.body, 'a');
+      expect(skip?.attributes.get('href')).toBe('#main');
+      expect(skip?.text).toBe(t('app.frame.skip'));
+      const [main] = elements(drawn.body, 'main');
+      expect(main?.attributes.get('id')).toBe('main');
+      // The layout draws the page's one title.
+      expect(elements(main?.inner ?? '', 'h1').map((heading) => heading.text)).toEqual([
+        t('panel.page.overview'),
+      ]);
+      // The mark names the organisation and leads to the public site in the page's language.
+      const [mark] = elements(drawn.body, 'a').filter(
+        (link) => link.attributes.get('class') === 'pn-mark',
+      );
+      expect(mark?.text).toContain(ORG_NAME);
+      const home = mark === undefined ? undefined : targetOf(mark, drawn.page);
+      expect(home?.origin).toBe(WEB_ORIGIN);
+      expect(home?.searchParams.get('lang')).toBe(locale);
+      // One language control, each language a link to this page in it, the one in use marked.
+      const [languages, ...others] = languageSwitches(drawn.body);
+      expect(others).toEqual([]);
+      const links = elements(languages?.inner ?? '', 'a');
+      expect(links.map((link) => link.attributes.get('hreflang')).sort()).toEqual(
+        [...LOCALES].sort(),
+      );
+      expect(
+        links
+          .filter((link) => link.attributes.get('aria-current') === 'true')
+          .map((link) => link.attributes.get('hreflang')),
+      ).toEqual([locale]);
+      // The sign-out is a form that posts to the sign-out route.
+      const signOut = elements(drawn.body, 'form').filter(
+        (form) => form.attributes.get('action') === IDENTITY_PATHS.signOut,
+      );
+      expect(signOut.map((form) => form.attributes.get('method'))).toEqual(['post']);
+      expect(drawn.body).not.toMatch(/<script\b/i);
+      expect(drawn.body).not.toMatch(/<[^>]+\sstyle\s*=/i);
+    },
+  );
 
   test.each(LOCALES)(
     'through the page of a refused sign-in in %s, with its status and its words (P0-02c)',
@@ -559,10 +631,12 @@ describe('ruling 37: the frame through every hand that draws it', () => {
       await drawPage(AdminPage, '/admin?lang=en', env),
       await drawRefusal('en', env),
     ]) {
-      const [mark] = elements(drawn.body, 'a').filter(
-        (link) => link.attributes.get('class') === 'app-mark',
+      // The frame's mark, or the control panel's, which says under the name that it is the panel.
+      const [mark] = elements(drawn.body, 'a').filter((link) =>
+        ['app-mark', 'pn-mark'].includes(link.attributes.get('class') ?? ''),
       );
-      expect(mark?.text).toBe(name);
+      const [markName] = elements(mark?.inner ?? '', 'span');
+      expect(markName?.text ?? mark?.text).toBe(name);
       expect(textOf(drawn.body)).not.toContain(new URL(WEB_ORIGIN).host + ' ');
     }
   });

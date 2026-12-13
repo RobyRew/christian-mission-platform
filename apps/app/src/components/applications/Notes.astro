@@ -1,0 +1,125 @@
+---
+/**
+ * The internal notes of an application (docs/slices/P1-13.md, decision 18): the newest first, each with its
+ * author and its moment; one's own, or any for someone who holds the notes for the organisation, has
+ * "Remove", which asks first (P-247) in a `<details>` and posts `confirm=yes`. Under the field the sentence
+ * that a person may ask to read what is written of them. A refused note keeps its text (P-246).
+ *
+ * Closed, the group is its heading and the link "Show"; a System Admin without a live reason sees the
+ * reason's form in its place (decision 15).
+ */
+import { NOTE_LONGEST, type Note } from '@platform/apply/staff/notes';
+import type { View } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import FormGroup from '../panel/FormGroup.astro';
+import FormRow from '../panel/FormRow.astro';
+import { utcText } from '../staff/words.ts';
+import type { GroupState } from './load.ts';
+import { applicationPath, detailRoutePath, viewAddress } from './paths.ts';
+import { groupName } from './words.ts';
+
+interface Props {
+  application: string;
+  state: GroupState<'notes'>;
+  view: View;
+  opened: ReadonlySet<string>;
+  url: URL;
+  locale: Locale;
+  text?: string | undefined;
+  fault?: string | undefined;
+}
+
+const { application, state, view, opened, url, locale, text, fault } = Astro.props;
+const t = translator(locale);
+const action = viewAddress(detailRoutePath(application, 'notes'), view, url);
+const show =
+  viewAddress(applicationPath(application), view, url, { open: [...opened, 'notes'] }) +
+  '#ap-group-notes';
+const notes: Note[] = state.state === 'open' ? state.values : [];
+---
+
+<section class="ap-group" aria-labelledby="ap-group-notes" id="ap-notes">
+  <header class="ap-group-head">
+    <h3 class="ap-group-title" id="ap-group-notes">
+      <Icon name="message" size={16} />
+      <span>{groupName(t, 'notes')}</span>
+    </h3>
+    {state.state === 'closed' && (
+      <a class="se-button pk-button pk-button--secondary" href={show}>
+        {t('applications.group.show')}
+      </a>
+    )}
+  </header>
+  {state.state === 'closed' && <p class="ap-hint">{t('applications.group.closed')}</p>}
+  {state.state === 'failed' && <p class="ap-hint">{t('applications.group.failed')}</p>}
+  {state.state === 'open' && (
+    <>
+      {notes.length === 0 ? (
+        <p class="ap-hint">{t('applications.note.empty')}</p>
+      ) : (
+        <ul class="ap-lines">
+          {notes.map((note) => (
+            <li class="ap-note">
+              <p class="ap-note-meta">
+                <strong>{note.author.name ?? t('applications.history.byFormer')}</strong>
+                {' · '}
+                {utcText(locale, note.at)}
+              </p>
+              <p class="ap-note-text">{note.text}</p>
+              {note.removable && (
+                <details class="ap-confirm">
+                  <summary class="se-button pk-button pk-button--quiet">
+                    {t('applications.note.remove')}
+                  </summary>
+                  <form method="post" action={action}>
+                    <input type="hidden" name="action" value="remove" />
+                    <input type="hidden" name="note" value={note.id} />
+                    <p>{t('applications.note.removeQuestion')}</p>
+                    <button
+                      type="submit"
+                      name="confirm"
+                      value="yes"
+                      class="se-button pk-button pk-button--danger"
+                    >
+                      {t('applications.note.confirm')}
+                    </button>
+                  </form>
+                </details>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <form method="post" action={action}>
+        <input type="hidden" name="action" value="write" />
+        <FormGroup>
+          <FormRow
+            label={t('applications.note.label')}
+            for="ap-note-text"
+            hint={t('applications.note.hint')}
+            hintId="ap-note-hint"
+            fault={fault === undefined ? undefined : t('applications.note.fault')}
+            faultId="ap-note-fault"
+          >
+            <textarea
+              id="ap-note-text"
+              name="text"
+              rows="3"
+              required
+              maxlength={NOTE_LONGEST}
+              aria-invalid={fault === undefined ? undefined : 'true'}
+              aria-describedby={fault === undefined ? 'ap-note-hint' : 'ap-note-hint ap-note-fault'}
+            >{text ?? ''}</textarea>
+          </FormRow>
+          <Fragment slot="actions">
+            <button type="submit" class="se-button pk-button pk-button--secondary">
+              {t('applications.note.add')}
+            </button>
+          </Fragment>
+        </FormGroup>
+      </form>
+    </>
+  )}
+</section>

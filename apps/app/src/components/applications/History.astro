@@ -1,0 +1,50 @@
+---
+/**
+ * The history of an application (docs/slices/P1-13.md, decision 17): its events, the newest first, each with
+ * what happened, who did it (a name, the applicant, the guardian's link, the platform), when, in UTC, and for
+ * a change of status what became of its email. No line says that a note or a sensitive group exists or was
+ * read.
+ */
+import type { HistoryEvent } from '@platform/apply/staff/detail';
+import { type Locale, translator } from '@platform/i18n';
+
+import Cell from '../panel/Cell.astro';
+import Empty from '../panel/Empty.astro';
+import Row from '../panel/Row.astro';
+import Table from '../panel/Table.astro';
+import { utcText } from '../staff/words.ts';
+import { actorText, eventText, fieldsText, mailText } from './words.ts';
+
+interface Props {
+  history: readonly HistoryEvent[];
+  locale: Locale;
+}
+
+const { history, locale } = Astro.props;
+const t = translator(locale);
+---
+
+{history.length === 0 ? (
+  <Empty title={t('applications.history.empty')} icon="history" />
+) : (
+  <Table
+    caption={t('applications.history.title')}
+    captionHidden
+    columns={[
+      { label: t('applications.history.what') },
+      { label: t('applications.history.who') },
+      { label: t('applications.history.when') },
+    ]}
+  >
+    {history.map((event) => (
+      <Row>
+        <Cell label={t('applications.history.what')} head>
+          <p>{eventText(t, event, fieldsText(t, event.fields))}</p>
+          {event.mail !== null && <p class="ap-hint">{mailText(t, event.mail)}</p>}
+        </Cell>
+        <Cell label={t('applications.history.who')}>{actorText(t, event.actor)}</Cell>
+        <Cell label={t('applications.history.when')}>{utcText(locale, event.at)}</Cell>
+      </Row>
+    ))}
+  </Table>
+)}

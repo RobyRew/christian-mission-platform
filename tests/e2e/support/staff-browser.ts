@@ -181,7 +181,7 @@ export interface ScreenRules {
   fieldLegends: number[];
   /** In each row of a text's languages that has a marker: the label with one, and one without. */
   markedLabels: { marked: number; plain: number }[];
-  /** The `vertical-align` of each cell of a table. */
+  /** The `vertical-align` of each cell of a table, the staff sheet's and the control panel's kit's. */
   cells: string[];
   /** The font size of each check box's label, and of the labels of the screen's other fields. */
   checks: number[];
@@ -240,7 +240,9 @@ export async function screenRules(page: Page): Promise<ScreenRules> {
         fontSize,
       ),
       markedLabels,
-      cells: all('.se-table th, .se-table td').map((cell) => getComputedStyle(cell).verticalAlign),
+      cells: all('.se-table th, .se-table td, .pk-table th, .pk-table td').map(
+        (cell) => getComputedStyle(cell).verticalAlign,
+      ),
       checks: all('.se-check').map(fontSize),
       labels: all('.se-label').map(fontSize),
     };

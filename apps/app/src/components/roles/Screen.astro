@@ -8,12 +8,16 @@
  * The forms are drawn only for a recent sign-in with a second factor. Otherwise a sentence and a link to
  * the step-up, which comes back to this screen, stand where the grant form would be; the list is drawn
  * the same. No script; one primary button, the grant's.
+ *
+ * It is drawn in the control panel (docs/slices/P1-18.md), whose layout draws the title, the trail and, for
+ * a season, the season's tabs; the screen draws its two parts as cards of the panel's kit.
  */
 import { type Actor } from '@platform/core/access/authorize';
 import { type Locale, translator } from '@platform/i18n';
 
 import type { Values } from '../staff/form.ts';
-import { seasonPath } from '../season-editor/paths.ts';
+import Action from '../panel/Action.astro';
+import Card from '../panel/Card.astro';
 import { withQuery } from '../staff/paths.ts';
 
 import Assignment from './Assignment.astro';
@@ -39,7 +43,6 @@ interface Props {
   actor: Actor;
   url: URL;
   locale: Locale;
-  title: string;
   intro: string;
   recent: boolean;
   now: Date;
@@ -48,7 +51,7 @@ interface Props {
   values: Values;
 }
 
-const { screen, data, actor, url, locale, title, intro, recent, now, refusal, posted, values } =
+const { screen, data, actor, url, locale, intro, recent, now, refusal, posted, values } =
   Astro.props;
 const t = translator(locale);
 const all = showsAll(url);
@@ -85,14 +88,6 @@ const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAM
 ---
 
 <div class="se-page ro-page">
-  {screen.kind === 'season' && (
-    <ul class="se-links">
-      <li>
-        <a href={withQuery(seasonPath(screen.season), url)}>{t('roles.back.season')}</a>
-      </li>
-    </ul>
-  )}
-  <h1>{title}</h1>
   <p class="se-lead">{intro}</p>
   {done !== undefined && (
     <div class="se-status" role="status">
@@ -101,15 +96,14 @@ const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAM
   )}
   <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} fieldLabel={fieldLabel} />
 
-  <section class="se-card" aria-labelledby="grant">
-    <h2 id="grant">{t('roles.grant.title')}</h2>
+  <Card title={t('roles.grant.title')} id="grant">
     {!recent ? (
       <>
         <p>{t('roles.stepUp.text')}</p>
         <p>
-          <a class="se-link" href={stepUpAddress(screenAddress(screen, url))}>
+          <Action icon="lock" href={stepUpAddress(screenAddress(screen, url))}>
             {t('roles.stepUp.link')}
-          </a>
+          </Action>
         </p>
       </>
     ) : data.choices.length === 0 ? (
@@ -128,15 +122,12 @@ const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAM
         />
       </>
     )}
-  </section>
+  </Card>
 
-  <section class="se-card" aria-labelledby="assignments">
-    <h2 id="assignments">{all ? t('roles.list.allTitle') : t('roles.list.title')}</h2>
-    <p>
-      <a class="se-link" href={switchAddress}>
-        {all ? t('roles.list.showStanding') : t('roles.list.showAll')}
-      </a>
-    </p>
+  <Card title={all ? t('roles.list.allTitle') : t('roles.list.title')} id="assignments">
+    <a slot="actions" class="se-link ro-switch" href={switchAddress}>
+      {all ? t('roles.list.showStanding') : t('roles.list.showAll')}
+    </a>
     {data.assignments.length === 0 ? (
       <p>{t('roles.list.empty')}</p>
     ) : (
@@ -160,5 +151,5 @@ const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAM
         ))}
       </ul>
     )}
-  </section>
+  </Card>
 </div>

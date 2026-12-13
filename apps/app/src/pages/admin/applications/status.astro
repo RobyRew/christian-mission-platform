@@ -1,0 +1,97 @@
+---
+/**
+ * The change of status of a selection, or of one row of the table (docs/slices/P1-13.md, decisions 9 and 10),
+ * behind `applications.decide` in any place. Each ticked application is changed on its own; when all were,
+ * the answer is 303 to the view with `?done=status&count=<n>`. When some were not, the table of the view is
+ * drawn again here with 409, the number changed and the others by name with their reasons. A post with no
+ * row, more than 50, a row twice or no status is 422 and changes nothing.
+ */
+import {
+  changeSelection,
+  parseSelection,
+  type SelectionOutcome,
+} from '../../../components/applications/actions.ts';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import {
+  loadTable,
+  namesOf,
+  tableRights,
+  type TablePage,
+} from '../../../components/applications/load.ts';
+import { tableAddress, viewOfUrl } from '../../../components/applications/paths.ts';
+import { refusalOf, type StaffReason } from '../../../components/applications/refusal.ts';
+import TableScreen from '../../../components/applications/TableScreen.astro';
+import { personName } from '../../../components/applications/words.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'applications.status' };
+const view = viewOfUrl(Astro.url);
+const { pool } = Astro.locals.services();
+
+let outcome: SelectionOutcome | undefined;
+let fault: 'selection' | undefined;
+let failed = false;
+try {
+  const change = parseSelection(await readForm(Astro.request));
+  outcome = await changeSelection(pool, actor, Astro.locals.settings, change);
+  if (outcome.refused.length === 0) {
+    Astro.locals.seeOther = tableAddress(
+      Astro.url,
+      view,
+      {},
+      {
+        done: 'status',
+        count: String(outcome.changed),
+      },
+    );
+  }
+} catch (error) {
+  const refusal = refusalOf(error, where);
+  Astro.response.status = refusal.status;
+  if (refusal.kind === 'invalid') fault = 'selection';
+  else failed = true;
+}
+
+let page: TablePage | undefined;
+let partial: { changed: number; refused: { name: string; reason: StaffReason }[] } | undefined;
+if (Astro.locals.seeOther === undefined && !failed) {
+  try {
+    const refused = outcome?.refused ?? [];
+    const read = await asStaff(pool, actor, 'applications.read', async (client) => {
+      const table = await loadTable(client, { view, locale });
+      const shown = new Map(table.rows.map((row) => [row.id, personName(row)]));
+      const others = await namesOf(
+        client,
+        refused.map((item) => item.id).filter((id) => !shown.has(id)),
+      );
+      return { table, names: new Map([...others, ...shown]) };
+    });
+    page = read.table;
+    if (outcome !== undefined && refused.length > 0) {
+      Astro.response.status = 409;
+      partial = {
+        changed: outcome.changed,
+        refused: refused.map((item) => ({
+          name: read.names.get(item.id) ?? t('applications.item.unseen'),
+          reason: item.reason,
+        })),
+      };
+    }
+  } catch (error) {
+    Astro.response.status = refusalOf(error, where).status;
+  }
+}
+---
+
+{Astro.locals.seeOther === undefined && (
+  <TableScreen
+    page={page}
+    rights={tableRights(actor)}
+    url={Astro.url}
+    locale={locale}
+    partial={partial}
+    fault={fault}
+  />
+)}

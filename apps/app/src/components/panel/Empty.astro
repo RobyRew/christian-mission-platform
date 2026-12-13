@@ -1,0 +1,29 @@
+---
+/**
+ * An empty state (docs/panel.md; docs/plan/05-design.md §7): what is not there yet, and what to do next.
+ * The slot holds the action that fills it, when the person may take it.
+ */
+import type { IconName } from '@robyrew/ui/icons';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  title: string;
+  text?: string | undefined;
+  icon?: IconName | undefined;
+}
+
+const { title, text, icon = 'info' } = Astro.props;
+---
+
+<div class="pk-empty">
+  <span class="pk-empty-icon">
+    <Icon name={icon} size={24} />
+  </span>
+  <p class="pk-empty-title">{title}</p>
+  {text !== undefined && <p class="pk-empty-text">{text}</p>}
+  {Astro.slots.has('default') && (
+    <div class="pk-empty-actions">
+      <slot />
+    </div>
+  )}
+</div>

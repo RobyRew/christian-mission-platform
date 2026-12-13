@@ -25,7 +25,7 @@ function conditionsOf(role: RoleKey, permission: PermissionKey): readonly string
 
 describe('the catalogue', () => {
   test('names each permission as an area, a dot and what is done', () => {
-    expect(PERMISSION_KEYS).toHaveLength(44);
+    expect(PERMISSION_KEYS).toHaveLength(45);
     for (const key of PERMISSION_KEYS) {
       expect(key).toMatch(/^[a-z][a-z_]*\.[a-z][a-z_]*$/);
       expect(PERMISSIONS[key].does).not.toBe('');
@@ -49,6 +49,7 @@ describe('the catalogue', () => {
       'applications.read_medical',
       'applications.read_guardian',
       'applications.read_pastor',
+      'applications.read_sensitive',
       'applications.notes',
       'conversations.read_supervised',
     ]);

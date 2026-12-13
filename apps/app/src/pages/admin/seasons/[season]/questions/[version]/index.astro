@@ -4,31 +4,33 @@
  * `seasons.manage` for the season the address names: every question with its texts in the three languages
  * and its settings, and the links to its previews. The version is named by its number, the draft's among
  * them; a season, a number out of form or a version that does not exist is 404. No form and no script.
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md): the season's name and the version on the trail, the
+ * previews an inset list, each question a card of the kit.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { LOCALES } from '@platform/i18n';
 
 import { loadVersion, type VersionPage } from '../../../../../../components/form-builder/load.ts';
-import {
-  previewPath,
-  questionsPath,
-  versionNumberOf,
-} from '../../../../../../components/form-builder/paths.ts';
+import { previewPath, versionNumberOf } from '../../../../../../components/form-builder/paths.ts';
 import QuestionFacts from '../../../../../../components/form-builder/QuestionFacts.astro';
 import { type Refusal, refusalOf } from '../../../../../../components/form-builder/refusal.ts';
 import { versionText } from '../../../../../../components/form-builder/words.ts';
 import { SEASONS_PATH } from '../../../../../../components/season-editor/paths.ts';
-import Failed from '../../../../../../components/staff/Failed.astro';
+import Action from '../../../../../../components/panel/Action.astro';
+import Empty from '../../../../../../components/panel/Empty.astro';
+import List from '../../../../../../components/panel/List.astro';
+import ListRow from '../../../../../../components/panel/ListRow.astro';
 import { withQuery } from '../../../../../../components/staff/paths.ts';
 import { languageLabel, textIn } from '../../../../../../components/staff/words.ts';
-import App from '../../../../../../layouts/App.astro';
+import Panel from '../../../../../../layouts/Panel.astro';
 import { asStaff, staffRequest } from '../../../../../../staff.ts';
 import '../../../../../../components/staff/editor.css';
 import '../../../../../../components/form-builder/builder.css';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const id = normalId(Astro.params['season'] ?? '');
 const number = versionNumberOf(Astro.params['version']);
 
@@ -50,53 +52,53 @@ if (id !== undefined && number !== undefined) {
 Astro.response.status = refusal?.status ?? (page === null ? 404 : 200);
 
 const questions = page?.version.definition.questions ?? [];
+const name = page === null ? undefined : textIn(page.season.name, locale);
 const title =
-  page === null
-    ? refusal?.kind === 'not_allowed'
-      ? t('questions.refused.not_allowed')
-      : t('questions.version.notFound')
-    : t('questions.version.title', {
-        number: String(page.version.version),
-        name: textIn(page.season.name, locale),
-      });
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : page === null || name === undefined
+      ? refusal?.kind === 'not_allowed'
+        ? t('questions.refused.not_allowed')
+        : t('questions.version.notFound')
+      : t('questions.version.title', { number: String(page.version.version), name });
 ---
 
-<App title={title} locale={locale} handle={session.handle}>
+<Panel
+  title={title}
+  locale={locale}
+  names={
+    page === null || name === undefined
+      ? {}
+      : {
+          '/admin/seasons/[season]': name,
+          '/admin/seasons/[season]/questions/[version]': t('questions.versions.number', {
+            number: String(page.version.version),
+          }),
+        }
+  }
+>
   {refusal?.kind === 'failed' ? (
-    <Failed locale={locale} />
+    <Empty title={t('error.server.text')} icon="alert" />
   ) : page === null ? (
-    <div class="se-page">
-      <h1>{title}</h1>
-      <p>
-        <a class="se-link" href={withQuery(SEASONS_PATH, Astro.url)}>
-          {t('season.page.back')}
-        </a>
-      </p>
-    </div>
+    <Empty title={title} icon="checklist">
+      <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+    </Empty>
   ) : (
     <div class="se-page">
-      <ul class="se-links">
-        <li>
-          <a href={withQuery(questionsPath(page.season.id), Astro.url)}>
-            {t('questions.version.back')}
-          </a>
-        </li>
-      </ul>
-      <h1>{title}</h1>
-      <p>{versionText(t, page.version, locale)}</p>
-      <ul class="se-links" aria-label={t('questions.version.previews')}>
+      <p class="pk-section-text">{versionText(t, page.version, locale)}</p>
+      <List label={t('questions.version.previews')} id="previews-heading" level={2}>
         {LOCALES.map((language) => (
-          <li>
-            <a href={previewPath(page.season.id, page.version.version, language, locale)}>
-              {t('questions.draft.preview', {
-                language: languageLabel(t, 'questions', language),
-              })}
-            </a>
-          </li>
+          <ListRow
+            icon="eye"
+            label={t('questions.draft.preview', {
+              language: languageLabel(t, 'questions', language),
+            })}
+            href={previewPath(page.season.id, page.version.version, language, locale)}
+          />
         ))}
-      </ul>
+      </List>
       {questions.length === 0 ? (
-        <p>{t('questions.version.empty')}</p>
+        <Empty title={t('questions.version.empty')} icon="checklist" />
       ) : (
         questions.map((question, index) => (
           <QuestionFacts question={question} place={index + 1} locale={locale} />
@@ -104,4 +106,4 @@ const title =
       )}
     </div>
   )}
-</App>
+</Panel>

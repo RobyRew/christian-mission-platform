@@ -428,7 +428,8 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
       `${editorPath}/preview`,
     );
     await expectNoScript(page);
-    await expect(page.getByText(en['content.preview.tag'], { exact: true })).toBeVisible();
+    // The band's own word: the panel names the tab and the trail's last step "Preview" too.
+    await expect(page.locator('main .pv-band .pv-tag')).toHaveText(en['content.preview.tag']);
     await expect(
       page.getByRole('heading', {
         level: 1,

@@ -1,0 +1,56 @@
+---
+/**
+ * A tile with a number (docs/panel.md; docs/slices/P1-18.md, decision 10): its name, the number large in
+ * tabular figures, and under it lines that say what the number counts, or the parts it is made of, each a
+ * name and its own number. With `href` the tile is a link into the panel. Without a number it shows `hint`,
+ * a sentence on what the page holds.
+ */
+import type { IconName } from '@robyrew/ui/icons';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  label: string;
+  value?: string | undefined;
+  /** Lines under the number: what it counts. */
+  detail?: readonly string[] | undefined;
+  /** The parts of the number, each a name and its own number. */
+  parts?: readonly { label: string; value: string }[] | undefined;
+  hint?: string | undefined;
+  href?: string | undefined;
+  icon?: IconName | undefined;
+}
+
+const { label, value, detail = [], parts = [], hint, href, icon } = Astro.props;
+const Tag = href === undefined ? 'div' : 'a';
+---
+
+<Tag class:list={['pk-stat', href !== undefined && 'pk-stat--link']} href={href}>
+  <span class="pk-stat-head">
+    {icon !== undefined && (
+      <span class="pk-stat-icon">
+        <Icon name={icon} size={18} />
+      </span>
+    )}
+    <span class="pk-stat-label">{label}</span>
+    {href !== undefined && <Icon name="chevronRight" size={16} class="pk-stat-chevron" />}
+  </span>
+  {value !== undefined && <span class="pk-stat-value">{value}</span>}
+  {detail.length > 0 && (
+    <span class="pk-stat-detail">
+      {detail.map((line) => (
+        <span>{line}</span>
+      ))}
+    </span>
+  )}
+  {parts.length > 0 && (
+    <span class="pk-stat-parts">
+      {parts.map((part) => (
+        <span class="pk-stat-part">
+          <span>{part.label}</span>
+          <span class="pk-stat-part-value">{part.value}</span>
+        </span>
+      ))}
+    </span>
+  )}
+  {value === undefined && hint !== undefined && <span class="pk-stat-hint">{hint}</span>}
+</Tag>

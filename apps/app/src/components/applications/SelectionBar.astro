@@ -1,0 +1,79 @@
+---
+/**
+ * The action bar of a selection (docs/slices/P1-13.md, decisions 10 and 28), after the table and sticky at
+ * the bottom of the screen, above the phone's tab bar. Its form (`ap-selection`) takes the ticked boxes of
+ * the rows, which name it: one target status with the box "Send the emails" for the change, and, for someone
+ * who exports, the export of the ticked rows, which posts to the export's page with the action `choose`.
+ * "Select this page" draws the page with every box ticked (`select=page`), so that it works without script;
+ * the change of status is then the view's one primary button.
+ */
+import { STATUSES, type View } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+
+import type { TableRights } from './load.ts';
+import { EXPORT_PATH, SELECTION_STATUS_PATH, tableAddress, viewAddress } from './paths.ts';
+import { statusName } from './words.ts';
+
+interface Props {
+  view: View;
+  rights: TableRights;
+  url: URL;
+  locale: Locale;
+  ticked: boolean;
+}
+
+const { view, rights, url, locale, ticked } = Astro.props;
+const t = translator(locale);
+const select = ticked ? tableAddress(url, view) : tableAddress(url, view, {}, { select: 'page' });
+---
+
+<form
+  id="ap-selection"
+  class="ap-bar"
+  method="post"
+  action={viewAddress(SELECTION_STATUS_PATH, view, url)}
+  aria-label={t('applications.selection.title')}
+>
+  <a class="se-button pk-button pk-button--quiet ap-bar-select" href={select}>
+    {ticked ? t('applications.select.none') : t('applications.select.page')}
+  </a>
+  {rights.decide && (
+    <div class="ap-bar-change">
+      <label class="ap-field ap-field--inline">
+        <span class="ap-field-label">{t('applications.selection.to')}</span>
+        <select name="to" required>
+          <option value="">{t('applications.selection.choose')}</option>
+          {STATUSES.filter((status) => status !== 'submitted').map((status) => (
+            <option value={status}>{statusName(t, status)}</option>
+          ))}
+        </select>
+      </label>
+      <label class="ap-check">
+        <input type="checkbox" name="email" checked />
+        <span>{t('applications.selection.email')}</span>
+      </label>
+      <button
+        type="submit"
+        class:list={[
+          'se-button',
+          'pk-button',
+          ticked ? 'pk-button--primary rw-btn--primary' : 'pk-button--secondary',
+        ]}
+      >
+        {t('applications.selection.change')}
+      </button>
+    </div>
+  )}
+  {rights.export && (
+    <button
+      type="submit"
+      class="se-button pk-button pk-button--secondary"
+      formaction={viewAddress(EXPORT_PATH, view, url)}
+      formnovalidate
+      name="action"
+      value="choose"
+    >
+      {t('applications.selection.export')}
+    </button>
+  )}
+</form>

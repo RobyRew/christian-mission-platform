@@ -7,6 +7,7 @@
 import type { VersionSummary } from '@platform/forms/store';
 import { type Locale, translator } from '@platform/i18n';
 
+import Badge from '../panel/Badge.astro';
 import { withQuery } from '../staff/paths.ts';
 import { utcText } from '../staff/words.ts';
 
@@ -24,8 +25,10 @@ const t = translator(locale);
 const current = versions.find((version) => version.status === 'published')?.version;
 ---
 
-<section class="se-card fb-versions" id="versions" aria-labelledby="versions-heading">
-  <h2 id="versions-heading">{t('questions.versions.title')}</h2>
+<section class="pk-card fb-versions" id="versions" aria-labelledby="versions-heading">
+  <h2 class="pk-card-title" id="versions-heading">
+    {t('questions.versions.title')}
+  </h2>
   {versions.length === 0 ? (
     <p>{t('questions.versions.none')}</p>
   ) : (
@@ -38,8 +41,8 @@ const current = versions.find((version) => version.status === 'published')?.vers
               <a class="se-link" href={withQuery(versionPath(season, version), url)}>
                 {t('questions.versions.number', { number })}
               </a>{' '}
-              {publishedAt === null && <span class="se-tag">{t('questions.versions.draft')}</span>}
-              {version === current && <span class="se-tag">{t('questions.versions.current')}</span>}
+              {publishedAt === null && <Badge tone="info">{t('questions.versions.draft')}</Badge>}
+              {version === current && <Badge tone="ok">{t('questions.versions.current')}</Badge>}
             </p>
             {publishedAt !== null && (
               <p class="se-hint">

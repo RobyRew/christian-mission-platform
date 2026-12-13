@@ -5,9 +5,10 @@
  * context and no context read nothing; a context made for `applications.read` writes nothing. The own
  * context selects no row of `application_pastor` or `application_guardian` and cannot update or delete one;
  * `application_part_state` gives the person each part's completeness and time and gives another person's
- * context nothing; the modules `pastor.ts` and `guardian.ts` export no reader but
- * `openGuardianForRequest`, which is refused outside `guardian-consent`; `readOwnApplication` returns no
- * value of either group.
+ * context nothing; under the person's own context, and a context of theirs made for a permission, each reader
+ * of `pastor.ts` and `guardian.ts` finds no row and records nothing (as docs/slices/P1-13.md restates the
+ * rule, with staff's readers there), and `openGuardianForRequest` is refused outside `guardian-consent`;
+ * `readOwnApplication` returns no value of either group.
  *
  * The application and its rows are put in through the superuser, the sealed ones sealed with the ring as
  * the helpers seal them, so that the test reads what the policies and the services give.
@@ -17,8 +18,13 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import * as guardianModule from '../../db/src/c3/guardian.ts';
-import { openGuardianForRequest } from '../../db/src/c3/guardian.ts';
+import {
+  openGuardianForRequest,
+  readGuardianDetails,
+  readGuardianEvidence,
+} from '../../db/src/c3/guardian.ts';
 import * as pastorModule from '../../db/src/c3/pastor.ts';
+import { readPastor } from '../../db/src/c3/pastor.ts';
 import { seal } from '../../db/src/c3/core.ts';
 import { type Client } from '../../db/src/client.ts';
 import { type Context } from '../../db/src/context.ts';
@@ -550,24 +556,61 @@ describe('test 13: application_part_state', () => {
 
 describe('test 13: the modules of the pastor and the guardian', () => {
   const READER = /^(?:read|open|get|list|find|load|select|view|fetch)/i;
-
-  test('pastor.ts exports no function that reads', () => {
-    const readers = Object.entries(pastorModule)
+  const readersOf = (module: object): string[] =>
+    Object.entries(module)
       .filter(([, value]) => typeof value === 'function')
       .map(([name]) => name)
-      .filter((name) => READER.test(name));
+      .filter((name) => READER.test(name))
+      .sort();
 
-    expect(readers).toEqual([]);
+  // The readers of each module by name, so that another one fails here until it is asked below what it
+  // gives the applicant.
+  test("pastor.ts exports one reader, staff's", () => {
+    expect(readersOf(pastorModule)).toEqual(['readPastor']);
     expect(typeof pastorModule.writePastor).toBe('function');
   });
 
-  test('guardian.ts exports no function that reads but openGuardianForRequest', () => {
-    const readers = Object.entries(guardianModule)
-      .filter(([, value]) => typeof value === 'function')
-      .map(([name]) => name)
-      .filter((name) => READER.test(name));
+  test('guardian.ts exports the two readers of staff and openGuardianForRequest', () => {
+    expect(readersOf(guardianModule)).toEqual([
+      'openGuardianForRequest',
+      'readGuardianDetails',
+      'readGuardianEvidence',
+    ]);
+  });
 
-    expect(readers).toEqual(['openGuardianForRequest']);
+  test("under the applicant's own context, and under one of theirs made for the permission, each reader finds no row and records nothing", async () => {
+    const openings = (): Promise<number> =>
+      adminCount(
+        world,
+        `select count(*) as n from data_access_event
+          where subject in ('application_pastor', 'application_guardian')`,
+      );
+    // The rows are there: what the readers do not find is kept from them.
+    expect(
+      await adminCount(
+        world,
+        `select (select count(*) from application_pastor where application_id = $1)
+              + (select count(*) from application_guardian where application_id = $1) as n`,
+        [application],
+      ),
+    ).toBeGreaterThanOrEqual(2);
+    const before = await openings();
+
+    const contexts: Context[] = [
+      own(applicant),
+      madeFor(applicant, 'applications.read_pastor', [seasonId]),
+      madeFor(applicant, 'applications.read_guardian', [seasonId]),
+    ];
+    for (const context of contexts) {
+      const read = await asApp(world, context, async (client) => ({
+        pastor: await readPastor(client, world.ring, application),
+        details: await readGuardianDetails(client, world.ring, application),
+        evidence: await readGuardianEvidence(client, world.ring, application),
+      }));
+      expect(read).toEqual({ pastor: null, details: null, evidence: [] });
+    }
+
+    expect(await openings()).toBe(before);
   });
 
   test('openGuardianForRequest is refused in the own context and in a context made for a permission', async () => {

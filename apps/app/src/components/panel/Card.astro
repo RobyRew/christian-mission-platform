@@ -1,0 +1,42 @@
+---
+/**
+ * A card of the control panel (docs/panel.md): a surface of the panel's colour with the card's corners and a
+ * hairline, holding one form, one record's facts or one part of a page. With `title` it is a region named
+ * by its heading, whose id is `id`.
+ */
+interface Props {
+  title?: string | undefined;
+  /** The id of the heading; required with `title`, so that the region is named by it. */
+  id?: string | undefined;
+  /** The heading's level: 2 for a card directly on the page, 3 inside a Section. */
+  level?: 2 | 3;
+  /** A sentence under the heading. */
+  description?: string | undefined;
+  class?: string | undefined;
+}
+
+const { title, id, level = 2, description, class: extra } = Astro.props;
+const Heading = level === 3 ? 'h3' : 'h2';
+const named = title !== undefined && id !== undefined;
+---
+
+<section class:list={['pk-card', extra]} aria-labelledby={named ? id : undefined}>
+  {(title !== undefined || Astro.slots.has('actions')) && (
+    <header class="pk-card-head">
+      <div class="pk-card-titles">
+        {title !== undefined && (
+          <Heading class="pk-card-title" id={id}>
+            {title}
+          </Heading>
+        )}
+        {description !== undefined && <p class="pk-card-text">{description}</p>}
+      </div>
+      {Astro.slots.has('actions') && (
+        <div class="pk-card-actions">
+          <slot name="actions" />
+        </div>
+      )}
+    </header>
+  )}
+  <slot />
+</section>

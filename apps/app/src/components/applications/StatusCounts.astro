@@ -1,0 +1,58 @@
+---
+/**
+ * The statuses of the view with their counts under its other filters (docs/slices/P1-13.md, decision 7): the
+ * table's chips, drawn as tiles. Each is a link that sets `status` to it and keeps the rest of the view; the
+ * first, "All", clears it. The tile of the view's one status is marked by `aria-current` and its border, so
+ * not by a colour alone. On a phone the tiles scroll sideways in one row.
+ */
+import type { Status, View } from '@platform/apply/staff/view';
+import { STATUSES } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+
+import { tableAddress } from './paths.ts';
+import { countText, statusName } from './words.ts';
+
+interface Props {
+  view: View;
+  counts: Record<Status, number>;
+  url: URL;
+  locale: Locale;
+}
+
+const { view, counts, url, locale } = Astro.props;
+const t = translator(locale);
+const all = STATUSES.reduce((sum, status) => sum + counts[status], 0);
+const tiles = [
+  {
+    key: 'all',
+    label: t('applications.counts.all'),
+    value: all,
+    href: tableAddress(url, view, { status: [] }),
+    current: view.status.length === 0,
+  },
+  ...STATUSES.map((status) => ({
+    key: status,
+    label: statusName(t, status),
+    value: counts[status],
+    href: tableAddress(url, view, { status: [status] }),
+    current: view.status.length === 1 && view.status[0] === status,
+  })),
+];
+---
+
+<nav class="ap-counts" aria-label={t('applications.counts.label')}>
+  <ul>
+    {tiles.map((tile) => (
+      <li>
+        <a
+          class:list={['ap-count', `ap-count--${tile.key}`]}
+          href={tile.href}
+          aria-current={tile.current ? 'page' : undefined}
+        >
+          <span class="ap-count-label">{tile.label}</span>
+          <span class="ap-count-value">{countText(locale, tile.value)}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</nav>

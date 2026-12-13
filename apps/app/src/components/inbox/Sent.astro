@@ -9,6 +9,7 @@
  */
 import { type Locale, translator } from '@platform/i18n';
 
+import Card from '../panel/Card.astro';
 import { languageLabel, utcText } from '../staff/words.ts';
 
 import type { MessagePage } from './load.ts';
@@ -80,8 +81,7 @@ const texts: Fact[] =
       ];
 ---
 
-<section class="se-card" aria-labelledby="sent">
-  <h2 id="sent">{t('inbox.message.sent')}</h2>
+<Card title={t('inbox.message.sent')} id="sent">
   {place.length > 0 && (
     <dl class="in-facts">
       {place.map((fact) => (
@@ -106,4 +106,4 @@ const texts: Fact[] =
       </div>
     ))}
   </dl>
-</section>
+</Card>

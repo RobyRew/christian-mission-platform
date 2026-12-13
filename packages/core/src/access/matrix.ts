@@ -188,6 +188,9 @@ export const MATRIX: readonly MatrixRow[] = [
     cells: sensitive(
       'applications.read_guardian',
       'applications.read_pastor',
+      // No row of the plan names them; read as the medical details they would reach the Team Leaders
+      // (docs/slices/P1-13.md, decision 14).
+      'applications.read_sensitive',
       'applications.notes',
     ),
   },

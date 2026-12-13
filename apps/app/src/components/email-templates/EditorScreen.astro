@@ -1,0 +1,66 @@
+---
+/**
+ * The editor of one key in the control panel (docs/slices/P1-14.md, decision 26), at the organisation's
+ * level or at a season's: the key's name as the title and on the trail, the season's name on the trail at a
+ * season's level, and the preview as the page's action. A key or a season that does not exist, and a
+ * failed reading, are drawn by their sentence alone.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Panel from '../../layouts/Panel.astro';
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import { withQuery } from '../staff/paths.ts';
+import { textIn } from '../staff/words.ts';
+
+import type { EditorResult } from './page.ts';
+import { type Level, listPath } from './paths.ts';
+import TemplateEditor from './TemplateEditor.astro';
+import { keyName } from './words.ts';
+
+interface Props {
+  level: Level;
+  result: Extract<EditorResult, { kind: 'draw' }>;
+  locale: Locale;
+  url: URL;
+}
+
+const { level, result, locale, url } = Astro.props;
+const t = translator(locale);
+const { data, refusal } = result;
+const name = data?.season === undefined ? undefined : textIn(data.season.name, locale);
+const keyLabel = result.key === undefined ? undefined : keyName(t, result.key);
+const missing = data === undefined && refusal?.kind === 'not_found';
+const title = missing
+  ? t('templates.editor.refused.missing')
+  : data === undefined || keyLabel === undefined
+    ? t('error.server.title')
+    : keyLabel;
+const keyPattern =
+  level.kind === 'organisation'
+    ? '/admin/email-templates/[key]'
+    : '/admin/seasons/[season]/email-templates/[key]';
+const names: Record<string, string> = {
+  ...(name === undefined ? {} : { '/admin/seasons/[season]': name }),
+  ...(keyLabel === undefined || data === undefined ? {} : { [keyPattern]: keyLabel }),
+};
+---
+
+<Panel title={title} locale={locale} names={names}>
+  {data !== undefined && (
+    <Fragment slot="actions">
+      <Action kind="quiet" icon="eye" href="#preview">
+        {t('templates.editor.preview.title')}
+      </Action>
+    </Fragment>
+  )}
+  {missing ? (
+    <Empty title={t('templates.editor.refused.missing')} icon="alert">
+      <Action href={withQuery(listPath(level), url)}>{t('templates.editor.list.back')}</Action>
+    </Empty>
+  ) : data === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <TemplateEditor level={level} result={{ ...result, data }} locale={locale} url={url} />
+  )}
+</Panel>

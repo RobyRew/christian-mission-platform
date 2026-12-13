@@ -11,6 +11,10 @@
  * status, and for `invalid` with the values posted. `discard` and `publish` ask first: the page is drawn
  * with the question and a form that posts the action again with `confirm=yes`. The questions of an archived
  * season are read only: no form is drawn, and a post is 409. No script.
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md) as the tab "Questions" of the season: the season's name
+ * on the trail, the draft a card with its publish and discard, its previews an inset list, the questions a
+ * section of cards, and the versions a card beside them on a wide screen, after them on a phone.
  */
 import { normalId } from '@platform/core/access/scopes';
 import type { Question, QuestionType } from '@platform/forms/definition';
@@ -46,20 +50,25 @@ import {
 } from '../../../../../components/form-builder/refusal.ts';
 import VersionList from '../../../../../components/form-builder/VersionList.astro';
 import { missingCounts, missingLines } from '../../../../../components/form-builder/words.ts';
-import { seasonPath, SEASONS_PATH } from '../../../../../components/season-editor/paths.ts';
-import Failed from '../../../../../components/staff/Failed.astro';
+import { SEASONS_PATH } from '../../../../../components/season-editor/paths.ts';
+import Action from '../../../../../components/panel/Action.astro';
+import Card from '../../../../../components/panel/Card.astro';
+import Empty from '../../../../../components/panel/Empty.astro';
+import List from '../../../../../components/panel/List.astro';
+import ListRow from '../../../../../components/panel/ListRow.astro';
+import Section from '../../../../../components/panel/Section.astro';
 import { postedValues, type Values } from '../../../../../components/staff/form.ts';
 import { withQuery } from '../../../../../components/staff/paths.ts';
 import StatusLine from '../../../../../components/staff/StatusLine.astro';
 import { languageLabel, textIn, utcText } from '../../../../../components/staff/words.ts';
-import App from '../../../../../layouts/App.astro';
+import Panel from '../../../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../../../staff.ts';
 import '../../../../../components/staff/editor.css';
 import '../../../../../components/form-builder/builder.css';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const id = normalId(Astro.params['season'] ?? '');
 const where = { requestId: Astro.locals.requestId, page: 'season.questions' };
 
@@ -150,40 +159,36 @@ function valuesOf(question: Question): Values {
 }
 
 const current = page?.current ?? null;
+const name = season === undefined ? undefined : textIn(season.name, locale);
 const title =
-  season === undefined
-    ? refusal?.kind === 'not_allowed'
-      ? t('questions.refused.not_allowed')
-      : t('season.refused.missing')
-    : t('questions.page.title', { name: textIn(season.name, locale) });
+  refusal?.kind === 'failed'
+    ? t('error.server.title')
+    : name === undefined
+      ? refusal?.kind === 'not_allowed'
+        ? t('questions.refused.not_allowed')
+        : t('season.refused.missing')
+      : t('questions.page.title', { name });
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <App title={title} locale={locale} handle={session.handle}>
+  <Panel
+    title={title}
+    locale={locale}
+    names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
+  >
     {refusal?.kind === 'failed' ? (
-      <Failed locale={locale} />
+      <Empty title={t('error.server.text')} icon="alert" />
     ) : page === null || season === undefined ? (
-      <div class="se-page">
-        <h1>{title}</h1>
-        <p>
-          <a class="se-link" href={withQuery(SEASONS_PATH, Astro.url)}>
-            {t('season.page.back')}
-          </a>
-        </p>
-      </div>
+      <Empty title={title} icon="calendar">
+        <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+      </Empty>
     ) : (
       <div class="se-page fb-page">
-        <ul class="se-links">
-          <li>
-            <a href={withQuery(seasonPath(season.id), Astro.url)}>{t('questions.page.back')}</a>
-          </li>
-          {draft !== null && (
-            <li class="fb-to-versions">
-              <a href="#versions">{t('questions.versions.title')}</a>
-            </li>
-          )}
-        </ul>
-        <h1>{title}</h1>
+        {draft !== null && (
+          <p class="fb-to-versions">
+            <a href="#versions">{t('questions.versions.title')}</a>
+          </p>
+        )}
         <div class="fb-columns">
           <div class="fb-main">
             <StatusLine
@@ -229,14 +234,11 @@ const title =
                   <input type="hidden" name="draft" value={draft.id} />
                   <input type="hidden" name="expected" value={expected} />
                   <input type="hidden" name="confirm" value="yes" />
-                  <button
-                    type="submit"
-                    class:list={['se-button', confirm === 'publish' && 'rw-btn--primary']}
-                  >
+                  <Action kind={confirm === 'publish' ? 'primary' : 'danger'}>
                     {confirm === 'publish'
                       ? t('questions.button.publish')
                       : t('questions.button.discard')}
-                  </button>
+                  </Action>
                   <a class="se-link" href={self}>
                     {t('questions.confirm.keep')}
                   </a>
@@ -245,13 +247,17 @@ const title =
             )}
 
             {draft === null && !archived && (
-              <section class="se-card" aria-labelledby="open-heading">
-                <h2 id="open-heading">
-                  {current === null
+              <Card
+                title={
+                  current === null
                     ? t('questions.open.first')
-                    : t('questions.open.title', { number: String(current.version) })}
-                </h2>
-                <p>{current === null ? t('questions.open.firstText') : t('questions.open.text')}</p>
+                    : t('questions.open.title', { number: String(current.version) })
+                }
+                id="open-heading"
+                description={
+                  current === null ? t('questions.open.firstText') : t('questions.open.text')
+                }
+              >
                 {current !== null && (
                   <p>
                     <a
@@ -267,20 +273,22 @@ const title =
                 )}
                 <form method="post" action={self} class="se-inline">
                   <input type="hidden" name="action" value="open-draft" />
-                  <button type="submit" class="se-button rw-btn--primary">
+                  <Action kind="primary" icon="pencil">
                     {t('questions.button.open-draft')}
-                  </button>
+                  </Action>
                 </form>
-              </section>
+              </Card>
             )}
 
             {draft !== null && (
               <>
-                <section class="se-card" aria-labelledby="draft-heading">
-                  <h2 id="draft-heading">
-                    {t('questions.draft.title', { number: String(draft.version) })}
-                  </h2>
-                  <p>{t('questions.draft.saved', { time: utcText(locale, draft.updatedAt) })}</p>
+                <Card
+                  title={t('questions.draft.title', { number: String(draft.version) })}
+                  id="draft-heading"
+                  description={t('questions.draft.saved', {
+                    time: utcText(locale, draft.updatedAt),
+                  })}
+                >
                   {!page.changed && (
                     <p>
                       {current === null
@@ -298,75 +306,73 @@ const title =
                           })}
                     </p>
                   )}
-                  <ul class="se-links" aria-label={t('questions.draft.previews')}>
+                  <List label={t('questions.draft.previews')} id="previews-heading" level={3}>
                     {LOCALES.map((language) => (
-                      <li>
-                        <a href={previewPath(season.id, draft.version, language, locale)}>
-                          {t('questions.draft.preview', {
-                            language: languageLabel(t, 'questions', language),
-                          })}
-                        </a>
-                      </li>
+                      <ListRow
+                        icon="eye"
+                        label={t('questions.draft.preview', {
+                          language: languageLabel(t, 'questions', language),
+                        })}
+                        href={previewPath(season.id, draft.version, language, locale)}
+                      />
                     ))}
-                  </ul>
+                  </List>
                   {confirm === undefined && (
                     <div class="se-actions">
                       <form method="post" action={self} class="se-inline">
                         <input type="hidden" name="action" value="publish" />
                         <input type="hidden" name="draft" value={draft.id} />
                         <input type="hidden" name="expected" value={expected} />
-                        <button
-                          type="submit"
-                          class:list={['se-button', page.changed && 'rw-btn--primary']}
-                        >
+                        <Action kind={page.changed ? 'primary' : 'secondary'} icon="upload">
                           {t('questions.button.publish')}
-                        </button>
+                        </Action>
                       </form>
                       <form method="post" action={self} class="se-inline">
                         <input type="hidden" name="action" value="discard" />
                         <input type="hidden" name="draft" value={draft.id} />
                         <input type="hidden" name="expected" value={expected} />
-                        <button type="submit" class="se-button">
+                        <Action kind="danger" icon="trash">
                           {t('questions.button.discard')}
-                        </button>
+                        </Action>
                       </form>
                     </div>
                   )}
-                </section>
+                </Card>
 
-                <h2 id="questions-heading">{t('questions.draft.questions')}</h2>
-                {questions.length === 0 && <p>{t('questions.draft.empty')}</p>}
-                {questions.length > 1 && (
-                  <QuestionIndex
-                    questions={questions}
-                    locale={locale}
-                    labelledby="questions-heading"
-                  />
-                )}
-                {questions.map((question, index) => (
-                  <QuestionEditor
-                    question={question}
-                    place={index + 1}
-                    last={index === questions.length - 1}
+                <Section title={t('questions.draft.questions')} id="questions-heading">
+                  {questions.length === 0 && <p>{t('questions.draft.empty')}</p>}
+                  {questions.length > 1 && (
+                    <QuestionIndex
+                      questions={questions}
+                      locale={locale}
+                      labelledby="questions-heading"
+                    />
+                  )}
+                  {questions.map((question, index) => (
+                    <QuestionEditor
+                      question={question}
+                      place={index + 1}
+                      last={index === questions.length - 1}
+                      draft={draft.id}
+                      expected={expected}
+                      values={valuesOf(question)}
+                      faults={faultsOf(refusal, question.key)}
+                      locale={locale}
+                      self={self}
+                    />
+                  ))}
+                  <AddQuestion
+                    type={addType}
+                    room={questions.length < MAX_QUESTIONS}
                     draft={draft.id}
                     expected={expected}
-                    values={valuesOf(question)}
-                    faults={faultsOf(refusal, question.key)}
+                    values={posted?.question === ADD_ID ? posted.values : {}}
+                    faults={faultsOf(refusal, ADD_ID)}
                     locale={locale}
+                    url={Astro.url}
                     self={self}
                   />
-                ))}
-                <AddQuestion
-                  type={addType}
-                  room={questions.length < MAX_QUESTIONS}
-                  draft={draft.id}
-                  expected={expected}
-                  values={posted?.question === ADD_ID ? posted.values : {}}
-                  faults={faultsOf(refusal, ADD_ID)}
-                  locale={locale}
-                  url={Astro.url}
-                  self={self}
-                />
+                </Section>
               </>
             )}
           </div>
@@ -379,5 +385,5 @@ const title =
         </div>
       </div>
     )}
-  </App>
+  </Panel>
 )}

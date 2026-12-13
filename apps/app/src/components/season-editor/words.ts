@@ -10,6 +10,22 @@ import type { Locale, Translate } from '@platform/i18n';
 
 import { isMessageKey, languageLabel } from '../staff/words.ts';
 
+/** The tone of a state's badge in the control panel (components/panel/Badge.astro): its word says it. */
+export function stateTone(state: SeasonState): 'neutral' | 'ok' | 'warn' | 'info' {
+  switch (state) {
+    case 'draft':
+    case 'archived':
+      return 'neutral';
+    case 'announced':
+    case 'thanks':
+      return 'info';
+    case 'registration_open':
+    case 'preparation':
+    case 'in_mission':
+      return 'ok';
+  }
+}
+
 /** The name of a state, as the editor shows it. */
 export function stateName(t: Translate, state: SeasonState): string {
   return t(`season.state.${state}`);

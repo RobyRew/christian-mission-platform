@@ -1,0 +1,189 @@
+---
+/**
+ * The export's page (docs/slices/P1-13.md, decisions 21, 23 and 25): in words, the filters of the view or the
+ * ticked applications, how many rows the file will hold, the columns to tick (those of the view ticked first,
+ * 75 at most; never a sensitive one), the two formats, XLSX first since it keeps phone numbers as they are,
+ * and for CSV its separator, `;` first for a page in Romanian or Spanish. Without a recent sign-in the button
+ * is the link to the step-up, which comes back here. "Download" is the screen's one primary button.
+ */
+import { EXPORT_COLUMNS_MOST } from '@platform/apply/staff/export';
+import { NO_REGION } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+
+import Card from '../panel/Card.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import { stepUpAddress } from '../roles/paths.ts';
+import type { ExportPage } from './load.ts';
+import { EXPORT_FILE_PATH, viewAddress } from './paths.ts';
+import { ageBandName, countText, countryName, flagName, nameIn, statusName } from './words.ts';
+
+interface Props {
+  page: ExportPage;
+  url: URL;
+  locale: Locale;
+  /** Whether the session signed in with its second factor in the last minutes. */
+  recent: boolean;
+  /** The address the step-up comes back to. */
+  here: string;
+}
+
+const { page, url, locale, recent, here } = Astro.props;
+const t = translator(locale);
+const { view } = page;
+const seasons = new Map(page.choices.seasons.map((season) => [season.id, season]));
+const regions = new Map(page.choices.regions.map((region) => [region.id, region]));
+const church = page.choices.churches.find((each) => each.key === view.church);
+
+const filters: { label: string; value: string }[] = [];
+if (view.season !== undefined) {
+  const season = seasons.get(view.season);
+  filters.push({
+    label: t('applications.filter.season'),
+    value: season === undefined ? '—' : nameIn(season.name, locale),
+  });
+}
+if (view.status.length > 0) {
+  filters.push({
+    label: t('applications.column.status'),
+    value: view.status.map((status) => statusName(t, status)).join(', '),
+  });
+}
+if (view.region.length > 0) {
+  filters.push({
+    label: t('applications.filter.region'),
+    value: view.region
+      .map((id) => {
+        if (id === NO_REGION) return t('applications.noRegion');
+        const region = regions.get(id);
+        return region === undefined ? '—' : nameIn(region.name, locale);
+      })
+      .join(', '),
+  });
+}
+if (view.country.length > 0) {
+  filters.push({
+    label: t('applications.filter.country'),
+    value: view.country.map((code) => countryName(locale, code) ?? code).join(', '),
+  });
+}
+if (view.church !== undefined) {
+  filters.push({ label: t('applications.filter.church'), value: church?.name ?? '—' });
+}
+if (view.age.length > 0) {
+  filters.push({
+    label: t('applications.filter.age'),
+    value: view.age.map((band) => ageBandName(t, band)).join(', '),
+  });
+}
+if (view.flag.length > 0) {
+  filters.push({
+    label: t('applications.filter.flag'),
+    value: view.flag.map((flag) => flagName(t, flag)).join(', '),
+  });
+}
+const shown: readonly string[] = view.columns;
+const semicolon = locale !== 'en';
+const formId = 'ap-export';
+---
+
+<Card title={t('applications.export.what')} id="ap-export-what">
+  {page.ids === undefined ? (
+    filters.length === 0 ? (
+      <p>{t('applications.export.noFilters')}</p>
+    ) : (
+      <dl class="ap-dl">
+        {filters.map((filter) => (
+          <div class="ap-dl-row">
+            <dt>{filter.label}</dt>
+            <dd>{filter.value}</dd>
+          </div>
+        ))}
+      </dl>
+    )
+  ) : (
+    <p>{t('applications.export.selected', { count: countText(locale, page.ids.length) })}</p>
+  )}
+  <p class="ap-export-count">
+    {t('applications.export.rows', { count: countText(locale, page.count) })}
+  </p>
+  <p class="ap-hint">{t('applications.export.record')}</p>
+</Card>
+
+{page.count === 0 ? (
+  <Empty title={t('applications.export.none')} icon="download" />
+) : (
+  <form
+    id={formId}
+    method="post"
+    action={viewAddress(EXPORT_FILE_PATH, { ...view, page: 1 }, url)}
+    class="ap-form"
+  >
+    {(page.ids ?? []).map((id) => (
+      <input type="hidden" name="id" value={id} />
+    ))}
+    <Card
+      title={t('applications.export.columns')}
+      id="ap-export-columns"
+      description={t('applications.export.columnsHint', { count: String(EXPORT_COLUMNS_MOST) })}
+    >
+      <fieldset class="ap-columns">
+        <legend class="app-sr">{t('applications.export.columns')}</legend>
+        {page.columns.map((column) => (
+          <label class="ap-check">
+            <input
+              type="checkbox"
+              name="column"
+              value={column.key}
+              checked={shown.includes(column.key)}
+            />
+            <span>{column.header}</span>
+          </label>
+        ))}
+      </fieldset>
+    </Card>
+    <Card title={t('applications.export.format')} id="ap-export-format">
+      <fieldset class="ap-choice">
+        <legend class="app-sr">{t('applications.export.format')}</legend>
+        <label class="ap-check">
+          <input type="radio" name="format" value="xlsx" checked />
+          <span>{t('applications.export.xlsx')}</span>
+        </label>
+        <p class="ap-hint">{t('applications.export.xlsxHint')}</p>
+        <label class="ap-check">
+          <input type="radio" name="format" value="csv" />
+          <span>{t('applications.export.csv')}</span>
+        </label>
+      </fieldset>
+      <fieldset class="ap-choice">
+        <legend>{t('applications.export.separator')}</legend>
+        <div class="ap-choice-row">
+          <label class="ap-check">
+            <input type="radio" name="separator" value="," checked={!semicolon} />
+            <span>{t('applications.export.comma')}</span>
+          </label>
+          <label class="ap-check">
+            <input type="radio" name="separator" value=";" checked={semicolon} />
+            <span>{t('applications.export.semicolon')}</span>
+          </label>
+        </div>
+      </fieldset>
+    </Card>
+    {recent ? (
+      <div class="ap-form-actions">
+        <button type="submit" class="se-button pk-button pk-button--primary rw-btn--primary">
+          {t('applications.export.download')}
+        </button>
+      </div>
+    ) : (
+      <Notice tone="info">
+        <p>{t('applications.export.recent')}</p>
+        <p>
+          <a class="se-link" href={stepUpAddress(here)}>
+            {t('applications.export.stepUp')}
+          </a>
+        </p>
+      </Notice>
+    )}
+  </form>
+)}

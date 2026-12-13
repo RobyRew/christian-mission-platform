@@ -16,11 +16,12 @@ import {
   ROUTES,
   seasonTarget,
   SESSION,
+  STAFF,
   WEBHOOK,
 } from '../src/routes.ts';
 import { FIXTURE } from './support/fixture.ts';
 
-const KINDS = ['public', 'webhook', 'session', 'permission'];
+const KINDS = ['public', 'webhook', 'session', 'staff', 'permission'];
 
 describe('the route files of app and the manifest', () => {
   test('are found under src/pages, each named from the service source', () => {
@@ -77,7 +78,7 @@ function problemsOf(routes: Readonly<Record<string, RouteEntry>>): string[] {
 }
 
 describe('every entry of the manifest', () => {
-  test('names its methods, gives each a guard of one of the four kinds, and marks a page with a boolean', () => {
+  test('names its methods, gives each a guard of one of the five kinds, and marks a page with a boolean', () => {
     expect(problemsOf(ROUTES)).toEqual([]);
   });
 
@@ -178,12 +179,15 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/auth/sign-out', methods: { POST: 'public' }, page: false },
     { path: '/hooks/idp', methods: { POST: 'webhook' }, page: false },
     { path: '/account', methods: { GET: 'session' }, page: true },
-    { path: '/admin', methods: { GET: 'permission' }, page: true },
+    // docs/slices/P1-18.md, decision 10: the overview of the control panel is opened with a staff role.
+    { path: '/admin', methods: { GET: 'staff' }, page: true },
   ] as const;
 
   /** The routes later slices add beside those of decision 22: P1-12 part 2's guardian link. */
   const LATER = [
     { path: '/guardian/[token]', methods: { GET: 'public', POST: 'public' }, page: false },
+    // docs/slices/P1-18.md, decision 9: "More", the whole of the control panel as lists.
+    { path: '/admin/more', methods: { GET: 'staff' }, page: true },
     // docs/slices/P1-01.md, part 2: the season editor and the regions (ruling 24).
     { path: '/admin/seasons', methods: { GET: 'permission' }, page: true },
     { path: '/admin/seasons/new', methods: { GET: 'permission', POST: 'permission' }, page: true },
@@ -271,6 +275,66 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     },
     { path: '/account/second-factor', methods: { GET: 'session' }, page: true },
     { path: '/auth/step-up', methods: { GET: 'public' }, page: false },
+    // docs/slices/P1-13.md, part 2: what staff do with applications.
+    {
+      path: '/admin/applications',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/applications/status', methods: { POST: 'permission' }, page: false },
+    {
+      path: '/admin/applications/export',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/applications/export/file', methods: { POST: 'permission' }, page: false },
+    { path: '/admin/applications/reasons', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/applications/[application]', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/applications/[application]/status',
+      methods: { POST: 'permission' },
+      page: false,
+    },
+    {
+      path: '/admin/applications/[application]/notes',
+      methods: { POST: 'permission' },
+      page: false,
+    },
+    {
+      path: '/admin/applications/[application]/consent',
+      methods: { POST: 'permission' },
+      page: false,
+    },
+    {
+      path: '/admin/applications/[application]/reason',
+      methods: { POST: 'permission' },
+      page: false,
+    },
+    {
+      path: '/admin/applications/[application]/documents',
+      methods: { POST: 'permission' },
+      page: false,
+    },
+    {
+      path: '/admin/applications/[application]/documents/[document]',
+      methods: { GET: 'permission' },
+      page: false,
+    },
+    // docs/slices/P1-14.md, part 2c (decisions 25 and 26, ruling 21): a person's own notices, and the
+    // template editor at the organisation's level and at a season's.
+    { path: '/settings/notifications', methods: { GET: 'session', POST: 'session' }, page: true },
+    { path: '/admin/email-templates', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/email-templates/[key]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/seasons/[season]/email-templates', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/seasons/[season]/email-templates/[key]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
     { path: '/auth/failed', methods: { GET: 'public' }, page: true },
   ] as const;
 
@@ -304,13 +368,10 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     expect(routeOf('/account')?.methods.GET).toEqual(SESSION);
   });
 
-  test('28: /admin holds system.manage on the organisation, under no condition', () => {
-    const taken = routeOf('/admin')?.methods.GET;
-    if (taken?.kind !== 'permission') throw new Error('/admin GET holds no permission guard.');
-    expect(taken.permission).toBe('system.manage');
-    expect(taken.target({})).toEqual(ORGANISATION);
-    expect(taken.target({ season: '5ca1e000-0000-4000-8000-00000000000a' })).toEqual(ORGANISATION);
-    expect(taken.holds ?? []).toEqual([]);
+  test('P1-18 decisions 9 and 10: /admin and /admin/more hold the staff guard, which names no permission', () => {
+    expect(routeOf('/admin')?.methods.GET).toEqual(STAFF);
+    expect(routeOf('/admin/more')?.methods.GET).toEqual(STAFF);
+    expect(STAFF).toEqual({ kind: 'staff' });
   });
 
   test('P1-01 ruling 24: the editor holds seasons.manage, on the organisation or on the season the address names', () => {
@@ -322,6 +383,10 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/seasons/[season]/feature', 'POST'],
       ['/admin/regions', 'GET'],
       ['/admin/regions', 'POST'],
+      // docs/slices/P1-14.md, decision 8 and ruling 21: the organisation's email templates.
+      ['/admin/email-templates', 'GET'],
+      ['/admin/email-templates/[key]', 'GET'],
+      ['/admin/email-templates/[key]', 'POST'],
     ] as const;
     const onSeason = [
       ['/admin/seasons/[season]', 'GET'],
@@ -335,6 +400,10 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       ['/admin/seasons/[season]/questions', 'POST'],
       ['/admin/seasons/[season]/questions/[version]', 'GET'],
       ['/admin/seasons/[season]/questions/[version]/preview', 'GET'],
+      // docs/slices/P1-14.md, decision 8 and ruling 21: a season's email templates.
+      ['/admin/seasons/[season]/email-templates', 'GET'],
+      ['/admin/seasons/[season]/email-templates/[key]', 'GET'],
+      ['/admin/seasons/[season]/email-templates/[key]', 'POST'],
     ] as const;
     for (const [path, method] of [...onOrganisation, ...onSeason]) {
       const taken = (routeOf(path)?.methods as Record<string, Guard | undefined> | undefined)?.[

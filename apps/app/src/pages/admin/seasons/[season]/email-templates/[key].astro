@@ -1,0 +1,35 @@
+---
+/**
+ * The editor of one email template at a season's level (docs/slices/P1-14.md, decisions 5 to 8 and 26; the
+ * lead's ruling 21 before part 2c), behind `seasons.manage` for the season the address names: the season's
+ * own words of the key, which its emails use before the organisation's (components/email-templates/). A key
+ * a season may not override, and a season that does not exist, are 404. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import EditorScreen from '../../../../../components/email-templates/EditorScreen.astro';
+import { templateEditorPage } from '../../../../../components/email-templates/page.ts';
+import type { Level } from '../../../../../components/email-templates/paths.ts';
+import { staffRequest } from '../../../../../staff.ts';
+import '../../../../../components/staff/editor.css';
+import '../../../../../components/email-templates/templates.css';
+
+export const prerender = false;
+
+const staff = staffRequest(Astro);
+const season = normalId(Astro.params['season'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (season === undefined) throw new Error('A season template page was reached without a season id');
+const level: Level = { kind: 'season', season };
+const result = await templateEditorPage(
+  Astro,
+  staff,
+  level,
+  Astro.params['key'],
+  'templates.seasonEditor',
+);
+---
+
+{result.kind === 'draw' && (
+  <EditorScreen level={level} result={result} locale={staff.locale} url={Astro.url} />
+)}

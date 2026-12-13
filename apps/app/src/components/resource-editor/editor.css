@@ -64,13 +64,12 @@
 
 /*
  * The columns of every kind's table at one width, so that the tables of the list share their edges. The last
- * column takes what is left: the buttons of a move, or the state where a table draws none. The widths are set
- * at 768, the narrowest table: the state holds "Not published" in its mark and the last column the widest
- * button of a move, which is why that column keeps no space after it and
- * its buttons less at their sides.
+ * column takes what is left: the buttons of a move, or the state where a table draws none. Five columns need
+ * the width the panel has beside its full side bar, from 1024 pixels; below it each resource is a card, as
+ * the panel's table draws its rows below 768 pixels (layouts/panel.css).
  */
-@media (width >= 37.5rem) {
-  .re-table {
+@media (width >= 64rem) {
+  .re-table .pk-table {
     min-width: 40rem;
     table-layout: fixed;
   }
@@ -97,12 +96,72 @@
     width: 19%;
   }
 
-  .re-table :is(th, td):last-child {
-    padding-inline-end: 0;
-  }
-
   .re-moves .se-button {
     padding-inline: 1rem;
+  }
+}
+
+@media (width < 64rem) {
+  .re-table .pk-table,
+  .re-table .pk-table caption,
+  .re-table .pk-table tbody,
+  .re-table .pk-table tr,
+  .re-table .pk-table th,
+  .re-table .pk-table td {
+    display: block;
+  }
+
+  .re-table .pk-table {
+    border: 0;
+  }
+
+  .re-table .pk-table thead {
+    display: none;
+  }
+
+  .re-table .pk-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .re-table .pk-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 1rem;
+    border: 0.0625rem solid var(--hair-soft);
+    border-radius: var(--rw-r-card);
+    background: var(--panel);
+  }
+
+  .re-table .pk-table :is(th, td),
+  .re-table .pk-table tbody tr:last-child > * {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    text-align: start;
+  }
+
+  .re-table .pk-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-block-end: 0.125rem;
+    color: var(--ink-3);
+    font-size: var(--mp-text-small);
+    font-weight: var(--mp-weight-heading);
+  }
+}
+
+/*
+ * The toolbar's button that opens the filters' sheet is for a phone: from 768 pixels the filters are a row of
+ * the page. The panel's sheet hides it there by its own class, which its rule for every staff button
+ * (`.pn .se-button`) outweighs, so the list hides it here by a heavier one.
+ */
+@media (width >= 48rem) {
+  .pn .pk-toolbar .pk-toolbar-open {
+    display: none;
   }
 }
 
@@ -127,8 +186,8 @@
   gap: 0.5rem;
 }
 
-/* On a phone, where a resource is a card, they sit side by side. */
-@media (width < 37.5rem) {
+/* Below 1024 pixels, where a resource is a card, they sit side by side. */
+@media (width < 64rem) {
   .re-moves {
     flex-direction: row;
     flex-wrap: wrap;

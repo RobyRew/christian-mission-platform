@@ -1,0 +1,80 @@
+---
+/**
+ * The list of a level's templates (docs/slices/P1-14.md, decision 26), the same at the organisation's level
+ * and at a season's: each editable key with what it is for, the level whose words its emails use now (the
+ * season's, the organisation's or the words written in the platform) and the translations those words
+ * lack; at the organisation's level also the seasons that have words of their own. Each key leads to its
+ * editor. A table of the panel's kit: a card per key below 768 px.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Badge from '../panel/Badge.astro';
+import Cell from '../panel/Cell.astro';
+import Row from '../panel/Row.astro';
+import Table from '../panel/Table.astro';
+
+import type { ListPage } from './load.ts';
+import { keyAddress, type Level } from './paths.ts';
+import { keyName, keyPurpose, type LevelName, levelName } from './words.ts';
+
+interface Props {
+  level: Level;
+  data: ListPage;
+  locale: Locale;
+  url: URL;
+}
+
+const { level, data, locale, url } = Astro.props;
+const t = translator(locale);
+const TONES: Readonly<Record<LevelName, 'neutral' | 'info' | 'ok'>> = {
+  default: 'neutral',
+  organisation: 'info',
+  season: 'ok',
+};
+const columns = [
+  { label: t('templates.editor.list.template') },
+  { label: t('templates.editor.list.level') },
+  { label: t('templates.editor.list.missing') },
+  ...(level.kind === 'organisation'
+    ? [{ label: t('templates.editor.list.seasons'), numeric: true }]
+    : []),
+];
+---
+
+<p class="pk-section-text">
+  {level.kind === 'organisation'
+    ? t('templates.editor.list.intro')
+    : t('templates.editor.list.seasonIntro')}
+</p>
+<Table caption={t('templates.editor.list.caption')} captionHidden columns={columns}>
+  {data.rows.map((row) => {
+    const purpose = keyPurpose(t, row.key);
+    const ro = row.missing.filter((item) => item.locale === 'ro').length;
+    const es = row.missing.filter((item) => item.locale === 'es').length;
+    return (
+      <Row>
+        <Cell label={t('templates.editor.list.template')} head id={`template-${row.key}`}>
+          <a class="se-name" href={keyAddress(level, row.key, url)}>
+            {keyName(t, row.key)}
+          </a>
+          {purpose !== undefined && <p class="se-hint">{purpose}</p>}
+        </Cell>
+        <Cell label={t('templates.editor.list.level')}>
+          <Badge tone={TONES[row.applies]}>{levelName(t, row.applies)}</Badge>
+        </Cell>
+        <Cell label={t('templates.editor.list.missing')}>
+          {ro + es === 0 ? (
+            <p>{t('templates.editor.list.noneMissing')}</p>
+          ) : (
+            <p>{t('templates.editor.list.missingCount', { ro: String(ro), es: String(es) })}</p>
+          )}
+        </Cell>
+        {level.kind === 'organisation' && (
+          <Cell label={t('templates.editor.list.seasons')} numeric>
+            {String(row.seasons)}
+          </Cell>
+        )}
+      </Row>
+    );
+  })}
+</Table>

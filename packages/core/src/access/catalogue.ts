@@ -50,6 +50,11 @@ export const PERMISSIONS = {
     does: "Read a guardian's details and the evidence of their consent.",
   },
   'applications.read_pastor': { row: 9, c3: true, does: "Read the pastor's contact." },
+  'applications.read_sensitive': {
+    row: 9,
+    c3: true,
+    does: 'Read answers to questions an author marked sensitive.',
+  },
   'applications.notes': {
     row: 9,
     c3: true,

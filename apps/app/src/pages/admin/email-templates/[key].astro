@@ -1,0 +1,30 @@
+---
+/**
+ * The editor of one email template at the organisation's level (docs/slices/P1-14.md, decisions 5 to 8 and
+ * 26; the lead's ruling 21 before part 2c), behind `seasons.manage` for the organisation: the words of the
+ * key in three languages with the markers of its holes, a preview of each language, save and removal
+ * (components/email-templates/). A key that is not editable is 404. After an action the browser comes back
+ * here with `?done=<action>`; a refused one draws the page again with its status. No script.
+ */
+import EditorScreen from '../../../components/email-templates/EditorScreen.astro';
+import { templateEditorPage } from '../../../components/email-templates/page.ts';
+import { ORGANISATION_LEVEL } from '../../../components/email-templates/paths.ts';
+import { staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
+import '../../../components/email-templates/templates.css';
+
+export const prerender = false;
+
+const staff = staffRequest(Astro);
+const result = await templateEditorPage(
+  Astro,
+  staff,
+  ORGANISATION_LEVEL,
+  Astro.params['key'],
+  'templates.editor',
+);
+---
+
+{result.kind === 'draw' && (
+  <EditorScreen level={ORGANISATION_LEVEL} result={result} locale={staff.locale} url={Astro.url} />
+)}

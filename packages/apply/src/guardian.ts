@@ -12,7 +12,6 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { isId } from '@platform/core/access/scopes';
 import type { JsonValue, KeyRing } from '@platform/db/c3/core';
 import {
   insertGuardianEvidence,
@@ -27,6 +26,7 @@ import { isLocale, type Locale } from '@platform/i18n';
 
 import { type Client, messageRef, requireIds, seasonText } from './application.ts';
 import { GUARDIAN_CONSENTS, type GuardianConsent } from './consents.ts';
+import type { FieldErrorCode } from './core.ts';
 import { ApplyError } from './errors.ts';
 import { newGuardianToken } from './token.ts';
 
@@ -52,7 +52,8 @@ export interface GuardianAnswers {
   chat: boolean;
 }
 
-/** The longest note staff write beside a consent recorded by phone or on paper. */
+/** The shortest and the longest note staff write beside a consent recorded by phone or on paper. */
+export const NOTE_LEAST = 10;
 export const NOTE_LIMIT = 2000;
 
 /** The outcomes of a guardian's answer and the ways staff hear one, checked again at run time. */
@@ -323,52 +324,63 @@ export async function confirmGuardianConsent(
 }
 
 /**
- * Staff's record of a guardian's consent given by phone or on paper (decision 22; APL-08), on the
- * connection of a transaction under a context made for `applications.record_consent` that reaches the
- * application's season: the four consents with `recorded_by` the staff member, the evidence sealed
- * (`{ method, note, document, at }`), an event `guardian_recorded` and the audit entry
- * `application.guardian_consent`. The texts are named in `locale` (English when none is given), the
- * language staff read them in. The database refuses it under any other context; an application the
- * context does not see is `not-found`, and a note longer than 2,000 code points or holding markup is
- * `invalid`.
+ * Staff's record of a guardian's consent given by phone or on paper (decision 22; APL-08; tightened by
+ * docs/slices/P1-13.md, decision 20), on the connection of a transaction under a context made for
+ * `applications.record_consent` that reaches the application: the four answers as they stand now, "no"
+ * included, with `recorded_by` the staff member, the evidence sealed (`{ method, note, at }`), an event
+ * `guardian_recorded` and the audit entry `application.guardian_consent`. The texts are named in `locale`
+ * (English when none is given), the language staff read them in. The latest answers count, so the same call
+ * records a consent the guardian takes back.
+ *
+ * It takes a minor's application that was sent and is neither declined nor withdrawn, at the version the
+ * page was drawn with (`expected`), and never the recorder's own. Refused: `not-found` for any other and for
+ * one the context does not reach, `stale` for another version, `invalid` for a method that is neither, a note
+ * that is missing, shorter than 10 code points, longer than 2,000 or holding markup, and for any `document`:
+ * the store of files is not sealed, so the paper stays with the organisation and the note says where. The
+ * same rule is in the policies (`application_takes_consent`), which refuse the rows under any other context.
  */
 export async function recordGuardianConsent(
   client: Client,
   ring: KeyRing,
   a: {
     application: string;
+    /** The version of the application the form was drawn from. */
+    expected: number;
     answers: GuardianAnswers;
     method: 'phone' | 'paper';
-    note?: string | undefined;
-    document?: string | undefined;
+    /** Who was spoken to and when, or where the signed form is kept. */
+    note: string;
+    /** Refused whatever it holds, until a sealed file exists. */
+    document?: unknown;
     locale?: Locale | undefined;
   },
 ): Promise<void> {
   requireIds({ application: a.application });
-  if (!METHODS.includes(a.method)) {
-    throw new ApplyError('invalid', { fields: [{ field: 'method', code: 'unknown_option' }] });
-  }
-  if (a.document !== undefined && !isId(a.document)) {
-    throw new ApplyError('invalid', { fields: [{ field: 'document', code: 'wrong_type' }] });
-  }
-  let note: string | undefined;
-  if (a.note !== undefined) {
-    const normalised = normaliseText(a.note, true);
-    if ('error' in normalised) {
-      throw new ApplyError('invalid', { fields: [{ field: 'note', code: normalised.error }] });
-    }
-    if (charCount(normalised.text) > NOTE_LIMIT) {
-      throw new ApplyError('invalid', { fields: [{ field: 'note', code: 'too_long' }] });
-    }
-    if (normalised.text !== '') note = normalised.text;
-  }
+  const refuse = (field: string, code: FieldErrorCode): ApplyError =>
+    new ApplyError('invalid', { fields: [{ field, code }] });
+  if (!METHODS.includes(a.method)) throw refuse('method', 'unknown_option');
+  if (a.document !== undefined) throw refuse('document', 'unknown_field');
+  // A form may leave the note out, whatever the type says.
+  const typed: unknown = a.note;
+  if (typeof typed !== 'string') throw refuse('note', 'required');
+  const normalised = normaliseText(typed, true);
+  if ('error' in normalised) throw refuse('note', normalised.error);
+  const note = normalised.text;
+  if (note === '') throw refuse('note', 'required');
+  if (charCount(note) < NOTE_LEAST) throw refuse('note', 'out_of_range');
+  if (charCount(note) > NOTE_LIMIT) throw refuse('note', 'too_long');
 
+  // A person's own policy shows their own application in every context, so the rule is asked beside the row.
+  // In a context made for another permission there is nothing to ask: the policies refuse the rows below.
   const { rows } = await client.query(
-    `select person_id::text as person from application where id = $1`,
+    `select person_id::text as person, version,
+            ctx_for('applications.record_consent') and not application_takes_consent(id) as refused
+       from application where id = $1`,
     [a.application],
   );
-  const [row] = rows as { person: string }[];
-  if (row === undefined) throw new ApplyError('not-found');
+  const [row] = rows as { person: string; version: number; refused: boolean }[];
+  if (row === undefined || row.refused) throw new ApplyError('not-found');
+  if (row.version !== a.expected) throw new ApplyError('stale');
 
   const locale: Locale = a.locale !== undefined && isLocale(a.locale) ? a.locale : 'en';
   const answers = guardianAnswers(
@@ -388,9 +400,7 @@ export async function recordGuardianConsent(
     );
   }
 
-  const evidence: Record<string, JsonValue> = { method: a.method, at: new Date().toISOString() };
-  if (note !== undefined) evidence['note'] = note;
-  if (a.document !== undefined) evidence['document'] = a.document;
+  const evidence: JsonValue = { method: a.method, note, at: new Date().toISOString() };
   await insertGuardianEvidence(client, ring, { applicationId: a.application, value: evidence });
 
   await client.query(

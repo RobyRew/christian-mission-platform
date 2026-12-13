@@ -1,0 +1,77 @@
+---
+/**
+ * The reason a System Admin gives to open the sensitive groups of one application for 30 minutes
+ * (docs/slices/P1-13.md, decisions 15 and 16), behind `applications.read` in any place. Done, 303 to the
+ * detail with `?done=reason`, or `?done=reasonUntold` when nobody could be told, which a line of the log
+ * says too, without a name. Refused, the detail is drawn again here with the status and the reason's text kept
+ * (P-246).
+ */
+import { createLogger } from '@platform/core/log';
+
+import { giveTheReason } from '../../../../components/applications/actions.ts';
+import Detail, { type DetailForm } from '../../../../components/applications/Detail.astro';
+import { detailStatus, readDetailScreen } from '../../../../components/applications/load.ts';
+import {
+  applicationPath,
+  viewAddress,
+  viewOfUrl,
+} from '../../../../components/applications/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/applications/refusal.ts';
+import { appKeyRing } from '../../../../keys.ts';
+import { readForm, staffRequest } from '../../../../staff.ts';
+
+export const prerender = false;
+
+const FORM: DetailForm = 'reason';
+const log = createLogger({ service: 'app' });
+const { actor, locale } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'applications.reason' };
+const id = Astro.params['application'] ?? '';
+const view = viewOfUrl(Astro.url);
+const { pool } = Astro.locals.services();
+
+let refusal: Refusal | undefined;
+let text: string | undefined;
+try {
+  const form = await readForm(Astro.request);
+  text = form.get('reason') ?? undefined;
+  const { told } = await giveTheReason(pool, actor, Astro.locals.settings, {
+    application: id,
+    form,
+  });
+  if (told === 0) log.warn('c3 reason told nobody', where);
+  Astro.locals.seeOther = viewAddress(applicationPath(id), view, Astro.url, {
+    done: told === 0 ? 'reasonUntold' : 'reason',
+  });
+} catch (error) {
+  refusal = refusalOf(error, where);
+}
+
+const holder = appKeyRing(Astro.locals.settings);
+const screen =
+  Astro.locals.seeOther === undefined
+    ? await readDetailScreen(pool, actor, {
+        id,
+        opened: new Set(),
+        ring: holder === undefined ? undefined : () => holder.ring(),
+        where,
+      })
+    : undefined;
+if (screen !== undefined) {
+  Astro.response.status =
+    detailStatus(screen) === 200 ? (refusal?.status ?? 200) : detailStatus(screen);
+}
+---
+
+{screen !== undefined && (
+  <Detail
+    page={screen.page}
+    rights={screen.rights}
+    groups={screen.groups}
+    view={view}
+    url={Astro.url}
+    locale={locale}
+    refusal={refusal === undefined ? undefined : { form: FORM, refusal }}
+    kept={text === undefined ? {} : { reason: text }}
+  />
+)}

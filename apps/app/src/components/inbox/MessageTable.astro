@@ -2,14 +2,20 @@
 /**
  * The messages of one page of the inbox (docs/slices/P1-09.md, ruling 25): each with its sender's name,
  * which leads to the message, its kind, its excerpt, whom it is addressed to, its status, its assignee, its
- * number of replies and its time. The sender's address is not here. A table on a wide screen, and a card a
- * message below 600 pixels (ruling 30). The number of replies stands in the cell of the status, under its
- * own name, since a seventh column is wider than the page at 768 pixels in Romanian and Spanish. The links
- * to the next and the previous page carry the filters.
+ * number of replies and its time. The sender's address is not here. A table of the control panel's kit on a
+ * wide screen, and a card a message below 768 pixels (ruling 30; docs/panel.md). The number of replies
+ * stands in the cell of the status, under its own name, since a seventh column is wider than the page at 768
+ * pixels in Romanian and Spanish. The status and the spam mark are badges, the word saying the state. The
+ * links to the next and the previous page carry the filters.
  */
 import { EXCERPT_LENGTH, INBOX_PAGE_SIZE } from '@platform/contact/inbox';
 import { type Locale, translator } from '@platform/i18n';
 
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import Cell from '../panel/Cell.astro';
+import Row from '../panel/Row.astro';
+import Table from '../panel/Table.astro';
 import { withQuery } from '../staff/paths.ts';
 
 import { pageAddress } from './filter.ts';
@@ -34,91 +40,70 @@ const count = new Intl.NumberFormat(locale);
 function excerptText(excerpt: string): string {
   return Array.from(excerpt).length < EXCERPT_LENGTH ? excerpt : `${excerpt}…`;
 }
+const columns = [
+  { label: t('inbox.list.sender') },
+  { label: t('inbox.list.message') },
+  { label: t('inbox.list.addressed') },
+  { label: t('inbox.list.status') },
+  { label: t('inbox.list.assignee') },
+  { label: t('inbox.list.received') },
+];
 ---
 
-<div class="se-table-wrap">
-  <table class="se-table se-table--cards in-list" role="table">
-    <caption>
-      {t('inbox.list.caption', {
-        from: count.format(before + 1),
-        to: count.format(before + rows.length),
-        total: count.format(total),
-      })}
-    </caption>
-    <thead role="rowgroup">
-      <tr role="row">
-        <th scope="col" role="columnheader">
-          {t('inbox.list.sender')}
-        </th>
-        <th scope="col" role="columnheader">
-          {t('inbox.list.message')}
-        </th>
-        <th scope="col" role="columnheader">
-          {t('inbox.list.addressed')}
-        </th>
-        <th scope="col" role="columnheader">
-          {t('inbox.list.status')}
-        </th>
-        <th scope="col" role="columnheader">
-          {t('inbox.list.assignee')}
-        </th>
-        <th scope="col" role="columnheader">
-          {t('inbox.list.received')}
-        </th>
-      </tr>
-    </thead>
-    <tbody role="rowgroup">
-      {rows.map((row) => (
-        <tr role="row">
-          <th scope="row" role="rowheader">
-            <a class="se-link" href={withQuery(messagePath(row.id), url)}>
-              {row.name}
-            </a>
-          </th>
-          <td role="cell" data-label={t('inbox.list.message')} class="in-excerpt">
-            <span class="in-kind">{t(`inbox.kind.${row.kind}`)}</span>
-            <span>{excerptText(row.excerpt)}</span>
-          </td>
-          <td role="cell" data-label={t('inbox.list.addressed')}>
-            {addresseeText(t, names, row)}
-          </td>
-          <td role="cell" data-label={t('inbox.list.status')}>
-            <span class="in-tags">
-              <span class={row.status === 'new' ? 'se-tag in-new' : 'se-tag'}>
-                {t(`inbox.status.${row.status}`)}
-              </span>
-              {row.spam && <span class="se-tag in-spam">{t('inbox.status.spam')}</span>}
-            </span>
-            <span class="in-replies">{`${t('inbox.list.replies')}: ${String(row.replies)}`}</span>
-          </td>
-          <td role="cell" data-label={t('inbox.list.assignee')}>
-            {row.assignee === null ? t('inbox.person.nobody') : personText(t, names, row.assignee)}
-          </td>
-          <td role="cell" data-label={t('inbox.list.received')} class="in-received">
-            {utcText(locale, row.createdAt)}
-          </td>
-        </tr>
-      ))}
-    </tbody>
-  </table>
-</div>
+<Table
+  caption={t('inbox.list.caption', {
+    from: count.format(before + 1),
+    to: count.format(before + rows.length),
+    total: count.format(total),
+  })}
+  columns={columns}
+  class="in-list"
+>
+  {rows.map((row) => (
+    <Row>
+      <Cell label={t('inbox.list.sender')} head>
+        <a class="se-link" href={withQuery(messagePath(row.id), url)}>
+          {row.name}
+        </a>
+      </Cell>
+      <td role="cell" data-label={t('inbox.list.message')} class="pk-td in-excerpt">
+        <span class="in-kind">{t(`inbox.kind.${row.kind}`)}</span>
+        <span>{excerptText(row.excerpt)}</span>
+      </td>
+      <Cell label={t('inbox.list.addressed')}>{addresseeText(t, names, row)}</Cell>
+      <Cell label={t('inbox.list.status')}>
+        <span class="in-tags">
+          <Badge tone={row.status === 'new' ? 'info' : 'neutral'} class="in-status">
+            {t(`inbox.status.${row.status}`)}
+          </Badge>
+          {row.spam && (
+            <Badge tone="warn" class="in-status">
+              {t('inbox.status.spam')}
+            </Badge>
+          )}
+        </span>
+        <span class="in-replies">{`${t('inbox.list.replies')}: ${String(row.replies)}`}</span>
+      </Cell>
+      <Cell label={t('inbox.list.assignee')}>
+        {row.assignee === null ? t('inbox.person.nobody') : personText(t, names, row.assignee)}
+      </Cell>
+      <td role="cell" data-label={t('inbox.list.received')} class="pk-td in-received">
+        {utcText(locale, row.createdAt)}
+      </td>
+    </Row>
+  ))}
+</Table>
 {pages > 1 && (
-  <nav aria-label={t('inbox.list.pages')}>
-    <ul class="se-links">
-      {page > 1 && (
-        <li>
-          <a rel="prev" href={pageAddress(url, filter, page - 1)}>
-            {t('inbox.list.previous')}
-          </a>
-        </li>
-      )}
-      {page < pages && (
-        <li>
-          <a rel="next" href={pageAddress(url, filter, page + 1)}>
-            {t('inbox.list.next')}
-          </a>
-        </li>
-      )}
-    </ul>
+  <nav class="in-pages" aria-label={t('inbox.list.pages')}>
+    {page > 1 && (
+      <Action kind="quiet" icon="chevronLeft" href={pageAddress(url, filter, page - 1)}>
+        {t('inbox.list.previous')}
+      </Action>
+    )}
+    {page < pages && (
+      <Action kind="quiet" icon="chevronRight" href={pageAddress(url, filter, page + 1)}>
+        {t('inbox.list.next')}
+      </Action>
+    )}
   </nav>
 )}

@@ -926,6 +926,31 @@ functions; part 2 is the inbox's screens in `app`.
   to come from a page of `WEB_ORIGIN` (the origin check) and at least 3 seconds after the page was drawn;
   five posts an hour from one address reach the limit until the process restarts.
 
+## Spreadsheets
+
+A table is written as XLSX or CSV by `packages/sheet` (`@platform/sheet`, [slices/P1-13.md](slices/P1-13.md),
+decisions 24 and 25), which has no dependency: `writeXlsx(sheet)` of `./xlsx` and `writeCsv(sheet, { separator })`
+of `./csv` take one sheet of typed cells (`./sheet`) and give its bytes. It writes and does not read.
+
+- **A cell is a text, a number or a day by its column, never by its look.** A text that starts as a formula
+  does (`startsFormula` of `./formula`) keeps its characters in XLSX, where it is an inline string with the
+  mark of a quoted text, and gets one `'` before it in CSV, every phone number among them. No element `<f>` is
+  written. Headers pass the same rule. Under the separator `;` a number has a decimal comma, as the programs
+  that split on `;` read it.
+- **What is refused,** as a `SheetError` with its reason and before a byte is written: a text over 32,767
+  characters, more than 1,048,576 rows, a row longer than the columns, a name Excel does not take, a number that
+  is not finite, a date that is no day. Half a surrogate pair becomes U+FFFD and a character XML does not allow
+  is left out.
+- **The header of `xlsx.ts`** lists the six parts of the file and what to know before changing one. To look at a
+  file, unzip it: `unzip -p file.xlsx xl/worksheets/sheet1.xml`. How Excel and Numbers open one is tried by hand.
+- **The export of applications** is `packages/apply/src/staff/export.ts`, run in a context made for
+  `exports.people`: `exportColumns` the columns a view can have (`EXPORT_COLUMNS`, and the season's questions
+  when the view names one season), `countExport` the number of rows, `exportRows` the cells. It reads the rows of
+  the staff table through the conditions and the order of `list.ts`, over all pages, and of an application only
+  the answers its columns name. It holds nothing of class C3: a column that would is not added. It refuses more
+  than 5,000 rows, 75 columns or 20 MiB of text, and writes one `data_access_event` of the kind `export` before
+  it gives a row.
+
 ## Permissions
 
 Who may do what is decided in one place, `packages/core/src/access` ([slices/P0-02b.md](slices/P0-02b.md)).
@@ -1196,6 +1221,53 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
 - **A person's actor** is read from the database by `loadActor` of `packages/db` (`src/actor.ts`), and the
   person of an account by `findPerson`. The worker reads it the same way for a job that acts for a person
   (`apps/worker/src/queue/resolver.ts`).
+
+## Staff applications
+
+What staff do with the applications of a season ([slices/P1-13.md](slices/P1-13.md)) is
+`packages/apply/src/staff/`, exported as `@platform/apply/staff/<file>`. Part 1 is the functions; the screens
+are part 2. Each function runs on the connection `withContext` gives, in a context made for the one permission
+its comment names, and refuses with a `StaffError`: a reason (`not_found`, `stale`, `move`, `own`, `consent`,
+`address`, `archived`, `limit`, `invalid` with the fields, `too_many`, `reason`) and never a value.
+
+- **Who sees what** is the database's to say (`0031_staff_applications.sql`): `application_in_reach` writes the
+  rule once, and [plan/03-data-and-permissions.md](plan/03-data-and-permissions.md) §3 lists the functions over
+  it. The queries name the rule again, since a person's own policy shows their own row, a draft too, in every
+  context they act in.
+- **The view** (`view.ts`, `columns.ts`, both pure). `viewOf(query)` reads an address, `viewQuery(view)` writes
+  it in one order with the defaults left out, and `savedQuery(view)` leaves the page out too. A value out of
+  form is read as absent; for an export `strictViewOf` gives nothing at all then. A parameter nobody filled
+  (`season=`) counts as not given, and two different values of a parameter that is given once are out of form.
+  `recordedView(view)` is the view as a record of a reading names it. A church is in the address as
+  `church_key`, the first 16 hexadecimal digits of the SHA-256 of its folded name.
+- **The table** (`list.ts`, `applications.read`). `listApplications` sends one statement for the rows, one for
+  the total and one for the counts by status; `searchApplications` takes the text of a post, never of an
+  address; `filterChoices` gives the names the filters draw, seasons and regions by id. The conditions and the
+  order of a view are `conditionsOf` and `orderOf` over `APPLICATIONS`, which an export reads under
+  `exports.people`. The age is computed at each reading from the season's first day.
+- **One application** (`detail.ts`, `applications.read`). `readApplication` gives everything of class C2 under
+  one record, or null for what is out of reach. It says nothing of the sensitive groups;
+  `sensitiveQuestions` holds the questions an author marked, not whether they were answered.
+- **The sensitive groups** (`sensitive.ts`, `notes.ts`) open one by one, each in a context made for its own
+  permission: `.read_medical`, `.read_sensitive`, `.read_guardian`, `.read_pastor`, `.notes`. Each opening is
+  recorded by its kind's helper of `packages/db/src/c3` before a value is given. A closed group and one never
+  given both read as null or nothing: `sensitiveOpens` says which. Nobody opens a group of their own
+  application as staff.
+- **A System Admin's reason** (`reason.ts`). `giveReason` (`applications.read`) stores it, queues
+  `notice.c3_reason` to the Directors (or the other System Admins) and gives how many were told; `liveReason`
+  finds the person's own, whose id goes into the context of a group (the option `reason` of `contextsFor`) for
+  thirty minutes and into no address or form; `listReasons` needs `audit.read`.
+- **Deciding** (`decide.ts`, `applications.decide`). `STAFF_MOVES` lists the moves, the same ones
+  `application_guard` takes. `changeStatus` locks the row, compares the version, writes the status, queues the
+  email unless it is held back, and writes one event and one audit entry. The Missionary role follows the
+  status by a trigger. A selection calls it once for each application, in a transaction of its own.
+- **A guardian's consent by phone or on paper** is `recordGuardianConsent` of `guardian.ts`
+  (`applications.record_consent`): for a minor's application that was sent and is neither declined nor
+  withdrawn, at the version read, with a note of 10 to 2,000 code points, sealed. It takes no file.
+- **Files** (`documents.ts`). `addDocument` and `removeDocument` (`applications.decide`) write the rows of the
+  files staff add, at most twenty for an application; the caller stores the file first, passes its name through
+  `cleanName` of `@platform/media/upload`, and deletes the file when the row was refused or removed. Staff never
+  remove a file an applicant answered with.
 
 ## Security base
 

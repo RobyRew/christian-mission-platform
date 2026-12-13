@@ -16,7 +16,7 @@ import { charCount, normaliseText } from '@platform/forms/text';
 import { holesOf, type Locale, LOCALES, MESSAGES, type MessageKey } from '@platform/i18n';
 
 import { EmailError } from '../errors.ts';
-import { renderLayout } from '../layout.ts';
+import { type LayoutInput, renderLayout } from '../layout.ts';
 import { TEMPLATES, type TemplateEntry, type TemplateKey, wordsOf } from './catalogue.ts';
 
 export interface Override {
@@ -179,14 +179,14 @@ export interface LayoutWords {
 }
 
 /**
- * The HTML and the text part of a message: the heading, the paragraphs and the label filled with every
+ * What a message hands the base template: the heading, the paragraphs and the label filled with every
  * hole, the preheader with a subject's holes only (`fillSubject`), the body after the key's paragraphs.
- * `renderLayout` escapes each string.
+ * The editor's preview draws the same parts (docs/slices/P1-14.md, part 2c).
  */
-export function layoutOf(words: LayoutWords): { html: string; text: string } {
+export function layoutInputOf(words: LayoutWords): LayoutInput {
   const { texts, holes, href } = words;
   const fill = (text: string): string => fillHoles(text, holes);
-  return renderLayout({
+  return {
     locale: words.locale,
     orgName: words.orgName,
     ...(texts.preheader === undefined ? {} : { preheader: fillSubject(texts.preheader, holes) }),
@@ -196,7 +196,12 @@ export function layoutOf(words: LayoutWords): { html: string; text: string } {
       ? {}
       : { action: { label: fill(texts.action), href } }),
     allowedOrigins: words.allowedOrigins,
-  });
+  };
+}
+
+/** The HTML and the text part of a message, from `layoutInputOf`; `renderLayout` escapes each string. */
+export function layoutOf(words: LayoutWords): { html: string; text: string } {
+  return renderLayout(layoutInputOf(words));
 }
 
 // --- checks --------------------------------------------------------------------------------------------

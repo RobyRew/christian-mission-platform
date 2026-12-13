@@ -8,6 +8,7 @@
 import type { Route } from '@platform/contact/routes';
 import { type Locale, translator } from '@platform/i18n';
 
+import Card from '../panel/Card.astro';
 import type { Faults, Values } from '../staff/form.ts';
 
 import { routePrefix } from './fields.ts';
@@ -29,8 +30,7 @@ const t = translator(locale);
 const heading = routePrefix(route.key);
 ---
 
-<section class="se-card" aria-labelledby={heading}>
-  <h2 id={heading}>{routeText(t, locale, route.key, route.label)}</h2>
+<Card title={routeText(t, locale, route.key, route.label)} id={heading}>
   {route.builtIn && (
     <p>
       <span class="se-tag">{t('inbox.routes.builtIn')}</span>
@@ -56,4 +56,4 @@ const heading = routePrefix(route.key);
       </div>
     </form>
   )}
-</section>
+</Card>

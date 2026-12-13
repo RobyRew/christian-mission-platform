@@ -1,0 +1,1860 @@
+/*
+ * The control panel (docs/slices/P1-18.md, decisions 8, 9, 11 and 12; docs/plan/05-design.md §7): the
+ * layout of Panel.astro (`pn-`) and the kit of components/panel (`pk-`). Tokens of packages/ui only: the
+ * colours, radii, type, spacing and motion of the instance theme, at the tighter density of an
+ * administration. Glass is for the floating layers alone (the tab bar, the menus, the filters' sheet); the
+ * side bar and the content are opaque. Every link and button is a target of 44 points at least and shows the
+ * focus ring. No rule needs a script.
+ *
+ * Three widths: below 768 px a phone (no side bar, a tab bar, the title large under a row with the link
+ * back); from 768 px a rail of icons 72 px wide; from 1024 px the side bar 264 px wide with the trail.
+ */
+
+.pn {
+  --pn-side: 16.5rem;
+  --pn-rail: 4.5rem;
+  --pn-tabbar: 3.5rem;
+  --pn-gap: 1.5rem;
+  --pn-glass: color-mix(in srgb, var(--ground) 86%, transparent);
+  --pn-shadow:
+    0 0.75rem 2rem color-mix(in srgb, var(--ink) 12%, transparent),
+    0 0.125rem 0.375rem color-mix(in srgb, var(--ink) 6%, transparent);
+  --pn-press: color-mix(in srgb, var(--ink) 6%, transparent);
+  --pn-small: calc(var(--mp-text-small) * 0.8);
+
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--g-font);
+  font-size: var(--mp-text-body);
+  line-height: var(--mp-leading-body);
+  -webkit-font-smoothing: antialiased;
+  text-size-adjust: 100%;
+}
+
+.pn :is(a, button, summary, input, select, textarea):focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.pn summary {
+  list-style: none;
+}
+
+.pn summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Read by a screen reader, not drawn. */
+.pn-hidden {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- The shell ---------------------------------------------------------------------------------------- */
+
+.pn-shell {
+  display: block;
+  min-height: 100dvh;
+}
+
+/* ---- The side bar: opaque, its own scroll, a hairline at its edge ------------------------------------- */
+
+.pn-side {
+  display: none;
+}
+
+.pn-side-head {
+  padding: 1.25rem 1rem 0.75rem;
+}
+
+.pn-mark {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.125rem;
+  min-height: var(--mp-target);
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.pn-mark-name {
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.pn-mark-note {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+  line-height: 1.2;
+}
+
+.pn-nav {
+  flex: 1;
+  min-height: 0;
+  padding: 0.25rem 0.75rem 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pn-group + .pn-group {
+  margin-block-start: 1rem;
+}
+
+.pn-group-title {
+  margin: 0 0 0.25rem;
+  padding: 0 0.75rem;
+  color: var(--ink-3);
+  font-size: var(--pn-small);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+.pn-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pn-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  padding: 0 0.75rem;
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-decoration: none;
+  transition:
+    background-color var(--rw-dur-1) var(--rw-ease),
+    color var(--rw-dur-1) var(--rw-ease);
+}
+
+.pn-item .rw-icon {
+  flex: none;
+}
+
+.pn-item-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The item that holds the page drawn: a raised row of the panel's colour, the ink and a heavier weight. */
+.pn-item[aria-current='page'] {
+  background: var(--panel);
+  box-shadow:
+    0 0 0 0.0625rem var(--hair-soft),
+    0 0.0625rem 0.125rem color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+}
+
+.pn-side-foot {
+  position: relative;
+  padding: 0.75rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pn-account {
+  position: relative;
+}
+
+.pn-account-button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: var(--mp-target);
+  padding: 0 0.75rem;
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--rw-dur-1) var(--rw-ease);
+}
+
+.pn-account-button .rw-icon {
+  flex: none;
+}
+
+.pn-account-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pn-account-chevron {
+  margin-inline-start: auto;
+  color: var(--ink-3);
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.pn-account[open] .pn-account-chevron {
+  transform: rotate(180deg);
+}
+
+/* A menu: a floating layer of glass. */
+.pn-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.375rem;
+  border: 0.0625rem solid var(--hair);
+  border-radius: var(--rw-r-card);
+  background: color-mix(in srgb, var(--panel) 96%, transparent);
+  -webkit-backdrop-filter: blur(1.25rem) saturate(1.6);
+  backdrop-filter: blur(1.25rem) saturate(1.6);
+  box-shadow: var(--pn-shadow);
+}
+
+.pn-account-menu {
+  position: absolute;
+  z-index: 40;
+  inset-inline: 0;
+  bottom: calc(100% + 0.5rem);
+}
+
+.pn-menu form {
+  margin: 0;
+}
+
+.pn-menu-note {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.625rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  margin-block-end: 0.25rem;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.pn-menu-note strong {
+  color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+  overflow-wrap: anywhere;
+}
+
+.pn-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--rw-r-ctl);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--rw-dur-1) var(--rw-ease);
+}
+
+.pn-menu .app-language-menu--menu .app-language-button {
+  padding-inline: 0.75rem;
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+}
+
+/* ---- The content ------------------------------------------------------------------------------------- */
+
+.pn-main {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding-block: 0.75rem calc(var(--pn-tabbar) + env(safe-area-inset-bottom) + 3rem);
+  padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
+  outline: none;
+}
+
+/*
+ * The head of a page: on a phone a row with the link back and the page's actions, the title large under it;
+ * on a wide screen the trail, then the title with the actions at its end.
+ */
+.pn-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'back actions'
+    'title title';
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding-block-start: env(safe-area-inset-top);
+  margin-block-end: 1.25rem;
+}
+
+/* A phone's top row keeps a finger's height whether or not it holds the link back and the actions. */
+.pn-head::before {
+  content: '';
+  grid-area: back;
+  min-height: var(--mp-target);
+}
+
+.pn-back {
+  grid-area: back;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  max-width: 100%;
+  min-height: var(--mp-target);
+  margin-inline-start: -0.5rem;
+  padding-inline: 0.25rem 0.75rem;
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink);
+  font-weight: 590;
+  text-decoration: none;
+}
+
+.pn-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pn-trail {
+  display: none;
+  grid-area: trail;
+}
+
+.pn-trail ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mp-text-small);
+}
+
+.pn-trail li {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* A thin chevron between two steps, drawn by the borders of a box: no glyph for a reader to read out. */
+.pn-trail li + li::before {
+  content: '';
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  margin-inline: 0.5rem 0.625rem;
+  border-block-start: 0.09375rem solid var(--ink-3);
+  border-inline-end: 0.09375rem solid var(--ink-3);
+  transform: rotate(45deg);
+}
+
+.pn-trail a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  color: var(--ink-2);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.pn-trail [aria-current='page'] {
+  color: var(--ink);
+  font-weight: 590;
+  overflow-wrap: anywhere;
+}
+
+.pn-title {
+  grid-area: title;
+  margin: 0.25rem 0 0;
+  font-size: var(--mp-text-title);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: var(--mp-leading-title);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.pn-actions {
+  grid-area: actions;
+  justify-self: end;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/*
+ * On a phone an action with an icon is the icon alone in a round button, as a phone's bar draws it; its
+ * name is still read by a screen reader.
+ */
+@media (max-width: 47.999rem) {
+  .pn-actions .pk-button:has(.rw-icon) {
+    width: var(--mp-target);
+    min-height: var(--mp-target);
+    padding: 0;
+  }
+
+  .pn-actions .pk-button:has(.rw-icon) > span {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .pn-actions .pk-button--quiet:has(.rw-icon) {
+    background: var(--pn-press);
+  }
+}
+
+.pn-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-gap);
+  min-width: 0;
+}
+
+.pn-page > .pk-tabs:first-child {
+  margin-block-start: -0.5rem;
+}
+
+/* ---- The tab bar of a phone: a capsule of glass floating over the content and the safe area ---------- */
+
+.pn-tabbar {
+  position: fixed;
+  z-index: 30;
+  inset-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+  bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+  border: 0.0625rem solid color-mix(in srgb, var(--ink) 8%, transparent);
+  border-radius: 9999rem;
+  background: var(--pn-glass);
+  -webkit-backdrop-filter: blur(1.5rem) saturate(1.8);
+  backdrop-filter: blur(1.5rem) saturate(1.8);
+  box-shadow: var(--pn-shadow);
+}
+
+.pn-tabbar ul {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+}
+
+.pn-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  min-height: calc(var(--pn-tabbar) - 0.5rem);
+  padding-inline: 0.125rem;
+  border-radius: 9999rem;
+  color: var(--ink-2);
+  font-size: calc(var(--mp-text-small) * 0.74);
+  font-weight: 590;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background-color var(--rw-dur-1) var(--rw-ease),
+    color var(--rw-dur-1) var(--rw-ease);
+}
+
+.pn-tab span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pn-tab[aria-current='page'] {
+  background: var(--pn-press);
+  color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+}
+
+/* ---- From 768 px: the rail ---------------------------------------------------------------------------- */
+
+@media (min-width: 48rem) {
+  .pn-shell {
+    display: grid;
+    grid-template-columns: var(--pn-rail) minmax(0, 1fr);
+  }
+
+  .pn-side {
+    position: sticky;
+    z-index: 20;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    border-inline-end: 0.0625rem solid var(--hair-soft);
+    background: var(--ground-2);
+  }
+
+  .pn-tabbar {
+    display: none;
+  }
+
+  .pn-main {
+    padding: 2rem 2rem 4rem;
+  }
+
+  .pn-head::before {
+    display: none;
+  }
+
+  .pn-head {
+    grid-template-areas:
+      'trail trail'
+      'title actions';
+    align-items: end;
+    gap: 0.5rem 1.5rem;
+    padding-block-start: 0;
+    margin-block-end: 1.5rem;
+  }
+
+  .pn-back {
+    display: none;
+  }
+
+  .pn-trail {
+    display: block;
+  }
+
+  .pn-title {
+    margin: 0;
+    font-size: var(--mp-text-heading);
+    letter-spacing: var(--mp-tracking-heading);
+    line-height: var(--mp-leading-heading);
+  }
+}
+
+/* The rail alone: the icons with their names under them; no group's name, a hairline between groups. */
+@media (min-width: 48rem) and (max-width: 63.999rem) {
+  .pn-side-head {
+    display: none;
+  }
+
+  .pn-nav {
+    padding: 0.75rem 0.375rem;
+  }
+
+  .pn-group-title {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .pn-group + .pn-group {
+    margin-block-start: 0.5rem;
+    padding-block-start: 0.5rem;
+    border-block-start: 0.0625rem solid var(--hair);
+  }
+
+  .pn-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 3.5rem;
+    padding: 0.375rem 0;
+    font-size: calc(var(--mp-text-small) * 0.68);
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    text-align: center;
+  }
+
+  /* A name breaks between its words only; a word too long for the rail is cut by the rail's edge, not split. */
+  .pn-item-label {
+    max-width: 100%;
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
+
+  .pn-side-foot {
+    padding: 0.5rem 0.375rem;
+  }
+
+  .pn-account-button {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .pn-account-name,
+  .pn-account-chevron {
+    display: none;
+  }
+
+  .pn-account-menu {
+    inset-inline: calc(100% + 0.5rem) auto;
+    bottom: 0;
+    width: 17rem;
+  }
+}
+
+/* ---- From 1024 px: the side bar ----------------------------------------------------------------------- */
+
+@media (min-width: 64rem) {
+  .pn-shell {
+    grid-template-columns: var(--pn-side) minmax(0, 1fr);
+  }
+
+  .pn-main {
+    max-width: calc(var(--site-max) + 5rem);
+    padding: 1.75rem 2.5rem 5rem;
+  }
+}
+
+/* With a mouse the side bar is as dense as a console's: rows of 36 px, a finger's 44 px everywhere else. */
+@media (min-width: 64rem) and (pointer: fine) {
+  .pn-item {
+    min-height: 2.25rem;
+  }
+}
+
+@media (hover: hover) {
+  .pn-item:hover,
+  .pn-menu-row:hover,
+  .pn-account-button:hover,
+  .pn-mark:hover,
+  .pn-back:hover,
+  .pn-tab:hover {
+    background: var(--pn-press);
+  }
+
+  .pn-item[aria-current='page']:hover {
+    background: var(--panel);
+  }
+
+  .pn .se-name:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25rem;
+  }
+
+  .pn-trail a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.25rem;
+  }
+}
+
+/* ---- Moving between pages (decision 11): a fade on a wide screen, a slide on a phone ------------------ */
+
+@view-transition {
+  navigation: auto;
+}
+
+.pn-side {
+  view-transition-name: pn-side;
+}
+
+.pn-tabbar {
+  view-transition-name: pn-tabbar;
+}
+
+.pn-main {
+  view-transition-name: pn-main;
+}
+
+::view-transition-group(pn-side),
+::view-transition-group(pn-tabbar),
+::view-transition-old(pn-side),
+::view-transition-new(pn-side),
+::view-transition-old(pn-tabbar),
+::view-transition-new(pn-tabbar) {
+  animation: none;
+}
+
+::view-transition-old(pn-main) {
+  animation: pn-fade-out var(--rw-dur-1) var(--rw-ease) both;
+}
+
+::view-transition-new(pn-main) {
+  animation: pn-fade-in var(--rw-dur-3) var(--rw-ease-out) both;
+}
+
+@media (max-width: 47.999rem) {
+  ::view-transition-old(pn-main) {
+    animation: pn-slide-out var(--rw-dur-3) var(--rw-ease) both;
+  }
+
+  ::view-transition-new(pn-main) {
+    animation: pn-slide-in var(--rw-dur-3) var(--rw-ease-out) both;
+  }
+}
+
+@keyframes pn-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pn-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pn-slide-out {
+  to {
+    opacity: 0;
+    transform: translateX(-2rem);
+  }
+}
+
+@keyframes pn-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(2.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  .pn *,
+  .pn *::before,
+  .pn *::after {
+    transition-duration: 0s !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .pn-tabbar,
+  .pn-menu,
+  .pk-filters {
+    background: var(--ground);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* =========================================================================================================
+ * The kit (components/panel, docs/panel.md)
+ * ====================================================================================================== */
+
+/* ---- Buttons: `Action`, and the buttons of the staff screens' forms drawn in the panel ---------------- */
+
+.pk-button,
+.pn .se-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--rw-ctl-h);
+  padding: 0.375rem 1.125rem;
+  border: 0.0625rem solid var(--ink);
+  border-radius: 9999rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--rw-dur-1) var(--rw-ease),
+    transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.pk-button .rw-icon {
+  flex: none;
+}
+
+.pk-button:active,
+.pn .se-button:active {
+  transform: scale(0.98);
+}
+
+.pk-button.rw-btn--primary,
+.pn .se-button.rw-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.pn .pk-button--quiet {
+  border-color: transparent;
+  padding-inline: 0.75rem;
+}
+
+.pn .pk-button--danger {
+  border-color: var(--rw-danger);
+  color: var(--rw-danger);
+}
+
+@media (hover: hover) {
+  .pk-button:hover,
+  .pn .se-button:hover {
+    background: var(--pn-press);
+  }
+
+  .pk-button.rw-btn--primary:hover,
+  .pn .se-button.rw-btn--primary:hover {
+    background: color-mix(in oklab, var(--accent) 88%, var(--ink));
+  }
+}
+
+/* ---- Section and Card ---------------------------------------------------------------------------------- */
+
+.pk-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.pk-section-head,
+/* The card's actions stand on the line of its title, whatever the description under the title adds. */
+.pk-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.pk-section-titles,
+.pk-card-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.pk-section-title {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.pk-section-text,
+.pk-card-text {
+  max-width: var(--mp-measure);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  text-wrap: pretty;
+}
+
+.pk-section-actions,
+.pk-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 1.25rem;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+.pk-card-title {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.pk-card p {
+  max-width: var(--mp-measure);
+  margin: 0;
+  text-wrap: pretty;
+}
+
+/* ---- Lists: inset grouped, as a phone's settings ------------------------------------------------------- */
+
+.pk-list-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.pk-list-label {
+  margin: 0;
+  padding-inline: 1rem;
+  color: var(--ink-3);
+  font-size: var(--pn-small);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+.pk-list-footer {
+  max-width: var(--mp-measure);
+  margin: 0;
+  padding-inline: 1rem;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.pk-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+  list-style: none;
+}
+
+/* A hairline between two rows. */
+.pk-li + .pk-li {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pk-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  padding: 0.625rem 1rem;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--rw-dur-1) var(--rw-ease);
+}
+
+.pk-row-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground-2);
+  color: var(--ink);
+}
+
+.pk-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pk-row-label {
+  overflow-wrap: anywhere;
+}
+
+.pk-row-description {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  overflow-wrap: anywhere;
+}
+
+.pk-row-detail {
+  flex: none;
+  max-width: 45%;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.pk-row-chevron {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.pk-row-end {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.pk-row-end form {
+  margin: 0;
+}
+
+.pk-row[aria-current='page'] .pk-row-label {
+  font-weight: var(--mp-weight-heading);
+}
+
+/* A count beside a row's chevron. */
+.pk-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding-inline: 0.375rem;
+  box-sizing: border-box;
+  border-radius: 9999rem;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: var(--pn-small);
+  font-weight: var(--mp-weight-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  a.pk-row:hover {
+    background: var(--ground);
+  }
+}
+
+a.pk-row:active {
+  background: var(--ground-2);
+}
+
+/* A row that is a form's one button, such as the sign-out of "More". */
+.pk-row-form {
+  margin: 0;
+}
+
+.pk-row--button {
+  box-sizing: border-box;
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* The language control as a row of a list: its button as tall and as far in as the other rows. */
+.pk-li--language .app-language-button {
+  min-height: calc(var(--mp-target) + 1.25rem);
+  padding-inline: 1rem;
+  border-radius: 0;
+  gap: 0.75rem;
+}
+
+.pk-li--language .app-language-button > .rw-icon:first-child {
+  box-sizing: content-box;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0.4375rem;
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground-2);
+}
+
+.pk-li--language .app-languages ul {
+  padding: 0 0.5rem 0.5rem 3.75rem;
+}
+
+@media (hover: hover) {
+  .pk-row--button:hover,
+  .pk-li--language .app-language-button:hover {
+    background: var(--ground);
+  }
+}
+
+/* ---- Tabs of a record ---------------------------------------------------------------------------------- */
+
+.pk-tabs {
+  margin-block-end: var(--pn-gap);
+  border-block-end: 0.0625rem solid var(--hair);
+}
+
+.pk-tabs ul {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0 0 -0.0625rem;
+  padding: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.pk-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  padding: 0 0.75rem;
+  border-block-end: 0.125rem solid transparent;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--rw-dur-1) var(--rw-ease),
+    border-color var(--rw-dur-1) var(--rw-ease);
+}
+
+.pk-tab[aria-current='page'] {
+  border-block-end-color: var(--ink);
+  color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+}
+
+@media (hover: hover) {
+  .pk-tab:hover {
+    color: var(--ink);
+    border-block-end-color: var(--hair);
+  }
+
+  .pk-tab[aria-current='page']:hover {
+    border-block-end-color: var(--ink);
+  }
+}
+
+/* ---- Tables: a sticky header on a wide screen, a list of cards on a phone ------------------------------ */
+
+.pk-table-wrap {
+  min-width: 0;
+}
+
+.pk-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--mp-text-small);
+}
+
+.pk-table-caption {
+  padding-block-end: 0.5rem;
+  color: var(--ink-2);
+  font-weight: var(--mp-weight-heading);
+  text-align: start;
+}
+
+.pk-table :is(th, td) {
+  padding: 0.75rem 1rem;
+  border-block-end: 0.0625rem solid var(--hair-soft);
+  background: var(--panel);
+  text-align: start;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.pk-table thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding-block: 0.625rem;
+  border-block-end-color: var(--hair);
+  background: var(--ground-2);
+  color: var(--ink-2);
+  font-size: var(--pn-small);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* The table's corners: the card it is drawn as on a wide screen. */
+.pk-table thead th:first-child {
+  border-start-start-radius: var(--rw-r-card);
+}
+
+.pk-table thead th:last-child {
+  border-start-end-radius: var(--rw-r-card);
+}
+
+.pk-table tbody tr:last-child > :first-child {
+  border-end-start-radius: var(--rw-r-card);
+}
+
+.pk-table tbody tr:last-child > :last-child {
+  border-end-end-radius: var(--rw-r-card);
+}
+
+.pk-table tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+.pk-table {
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+}
+
+.pk-table .pk-th {
+  font-size: var(--mp-text-body);
+  font-weight: 590;
+}
+
+.pk-table .pk-th a {
+  color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+  text-decoration: none;
+}
+
+.pk-table .pk-th a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+}
+
+.pk-table p {
+  margin: 0;
+}
+
+.pk-table td > * + * {
+  margin-block-start: 0.25rem;
+}
+
+.pk-num {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.pk-td-actions {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.pk-td-actions form {
+  display: inline-flex;
+  margin: 0;
+}
+
+@media (hover: hover) {
+  .pk-table tbody tr:hover > * {
+    background: color-mix(in srgb, var(--ground) 60%, var(--panel));
+  }
+}
+
+@media (max-width: 47.999rem) {
+  .pk-table,
+  .pk-table caption,
+  .pk-table tbody,
+  .pk-table tr,
+  .pk-table th,
+  .pk-table td {
+    display: block;
+  }
+
+  .pk-table {
+    border: 0;
+  }
+
+  .pk-table thead {
+    display: none;
+  }
+
+  .pk-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .pk-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 1rem;
+    border: 0.0625rem solid var(--hair-soft);
+    border-radius: var(--rw-r-card);
+    background: var(--panel);
+  }
+
+  .pk-table :is(th, td),
+  .pk-table tbody tr:last-child > * {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    text-align: start;
+  }
+
+  .pk-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-block-end: 0.125rem;
+    color: var(--ink-3);
+    font-size: var(--pn-small);
+    font-weight: var(--mp-weight-heading);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .pk-td-actions {
+    white-space: normal;
+  }
+}
+
+/* ---- Stat tiles ---------------------------------------------------------------------------------------- */
+
+.pk-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+}
+
+.pk-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 1rem 1.125rem;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    box-shadow var(--rw-dur-1) var(--rw-ease),
+    transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.pk-stat-head {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.pk-stat-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground-2);
+}
+
+.pk-stat-label {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--mp-weight-heading);
+  overflow-wrap: anywhere;
+}
+
+.pk-stat-chevron {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.pk-stat-value {
+  font-size: var(--mp-text-heading);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1;
+}
+
+.pk-stat-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.75rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pk-stat-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-block-start: 0.5rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  font-size: var(--mp-text-small);
+}
+
+.pk-stat-part {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--ink-2);
+}
+
+.pk-stat-part-value {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--mp-weight-heading);
+}
+
+.pk-stat-hint {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  text-wrap: pretty;
+}
+
+@media (hover: hover) {
+  .pk-stat--link:hover {
+    box-shadow: var(--pn-shadow);
+    transform: translateY(-0.0625rem);
+  }
+}
+
+.pk-stat--link:active {
+  transform: scale(0.99);
+}
+
+/* ---- Badge --------------------------------------------------------------------------------------------- */
+
+.pk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.0625rem 0.625rem;
+  border: 0.0625rem solid var(--hair);
+  border-radius: 9999rem;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  line-height: 1.5;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.pk-badge::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999rem;
+  background: var(--ink-3);
+}
+
+.pk-badge--ok {
+  border-color: color-mix(in srgb, var(--rw-ok) 45%, var(--panel));
+}
+
+.pk-badge--ok::before {
+  background: var(--rw-ok);
+}
+
+.pk-badge--warn {
+  border-color: color-mix(in srgb, var(--rw-warn) 55%, var(--panel));
+}
+
+.pk-badge--warn::before {
+  background: var(--rw-warn);
+}
+
+.pk-badge--danger {
+  border-color: color-mix(in srgb, var(--rw-danger) 45%, var(--panel));
+}
+
+.pk-badge--danger::before {
+  background: var(--rw-danger);
+}
+
+.pk-badge--info::before {
+  background: var(--ink);
+}
+
+.pk-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+/* ---- Empty state --------------------------------------------------------------------------------------- */
+
+.pk-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1.5rem;
+  border: 0.0625rem dashed var(--hair);
+  border-radius: var(--rw-r-card);
+  text-align: center;
+}
+
+.pk-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  margin-block-end: 0.25rem;
+  border-radius: 9999rem;
+  background: var(--ground-2);
+  color: var(--ink-2);
+}
+
+.pk-empty-title {
+  margin: 0;
+  font-weight: var(--mp-weight-heading);
+}
+
+.pk-empty-text {
+  max-width: var(--mp-measure);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  text-wrap: pretty;
+}
+
+.pk-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+}
+
+/* ---- Notice, and the line of components/staff/StatusLine.astro drawn in the panel --------------------- */
+
+.pk-notice,
+.pn .se-status,
+.pn .se-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--rw-ok) 35%, var(--panel));
+  border-inline-start-width: 0.25rem;
+  border-inline-start-color: var(--rw-ok);
+  border-radius: var(--rw-r-ctl);
+  background: color-mix(in srgb, var(--rw-ok) 6%, var(--panel));
+  font-size: var(--mp-text-small);
+}
+
+.pn .se-status,
+.pn .se-alert {
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pk-notice--refused,
+.pn .se-alert {
+  border-color: color-mix(in srgb, var(--rw-danger) 35%, var(--panel));
+  border-inline-start-color: var(--rw-danger);
+  background: color-mix(in srgb, var(--rw-danger) 5%, var(--panel));
+}
+
+.pk-notice--info {
+  border-color: var(--hair);
+  border-inline-start-color: var(--ink-3);
+  background: var(--panel);
+}
+
+.pk-notice-icon {
+  flex: none;
+  margin-block-start: 0.0625rem;
+}
+
+.pk-notice--done .pk-notice-icon {
+  color: var(--rw-ok);
+}
+
+.pk-notice--refused .pk-notice-icon {
+  color: var(--rw-danger);
+}
+
+.pk-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.pk-notice-body p,
+.pn .se-status p,
+.pn .se-alert p {
+  max-width: var(--mp-measure);
+  margin: 0;
+}
+
+/* ---- Grouped forms ------------------------------------------------------------------------------------- */
+
+.pk-fgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.pk-fgroup-title {
+  margin: 0;
+  padding-inline: 1rem;
+  color: var(--ink-3);
+  font-size: var(--pn-small);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pk-fgroup-text {
+  max-width: var(--mp-measure);
+  margin: 0;
+  padding-inline: 1rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pk-fgroup-rows {
+  display: flex;
+  flex-direction: column;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+.pk-fgroup-rows > * {
+  margin: 0;
+  padding: 0.875rem 1rem;
+}
+
+.pk-fgroup-rows > * + * {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pk-fgroup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-block-start: 0.375rem;
+}
+
+.pk-frow {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.pk-frow-label {
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  overflow-wrap: break-word;
+}
+
+.pk-frow-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.pk-frow-control :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.5rem 0.75rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+}
+
+.pk-frow-hint {
+  max-width: var(--mp-measure);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pk-frow-fault {
+  max-width: var(--mp-measure);
+  margin: 0;
+  color: var(--rw-danger);
+  font-size: var(--mp-text-small);
+}
+
+.pk-frow--fault :is(input, select, textarea) {
+  border-width: 0.125rem;
+  border-color: var(--rw-danger);
+}
+
+@media (min-width: 48rem) {
+  .pk-frow {
+    grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem;
+  }
+
+  .pk-frow-label {
+    padding-block-start: 0.625rem;
+  }
+}
+
+/* ---- Toolbar, and the filters' sheet of a phone -------------------------------------------------------- */
+
+.pk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pk-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.pk-filters {
+  position: fixed;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  max-height: 85dvh;
+  margin: 0;
+  padding: 0.75rem max(1rem, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 1.25rem)
+    max(1rem, env(safe-area-inset-left));
+  overflow-y: auto;
+  border: 0;
+  border-start-start-radius: var(--mp-radius-media);
+  border-start-end-radius: var(--mp-radius-media);
+  background: color-mix(in srgb, var(--ground) 92%, transparent);
+  -webkit-backdrop-filter: blur(1.5rem) saturate(1.8);
+  backdrop-filter: blur(1.5rem) saturate(1.8);
+  box-shadow: var(--pn-shadow);
+  color: var(--ink);
+}
+
+.pk-filters::backdrop {
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.pk-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-end: 0.75rem;
+}
+
+.pk-sheet-title {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+}
+
+.pk-sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--pn-press);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.pk-filters-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+@media (min-width: 48rem) {
+  /* Named as the button's own rule names it, so that this one wins: `.pn .se-button` sets a display. */
+  .pk-toolbar-open,
+  .pn .se-button.pk-toolbar-open,
+  .pk-sheet-head {
+    display: none;
+  }
+
+  /* On a wide screen the sheet is a row of the page, shown whether or not it is open. */
+  .pk-filters {
+    position: static;
+    display: block;
+    flex: 1 1 auto;
+    width: auto;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    border-radius: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .pk-filters-body {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+}
+
+/* ---- The staff screens' own blocks drawn in the panel --------------------------------------------------- */
+
+/* The column of a form-heavy screen keeps its width: a form wider than this reads worse, not better. */
+.pn .se-page {
+  max-width: 56rem;
+  gap: var(--pn-gap);
+}
+
+/* The headings of the kit keep their size inside a staff screen's column, whose sheet sizes its own. */
+.pn .se-page :is(.pk-card-title, .pk-section-title) {
+  font-size: var(--mp-text-body);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.pn .se-card {
+  border-color: var(--hair-soft);
+}
+
+/* A season's name in a list breaks between its words only, never inside one (P1-01, ruling 48). */
+.pn .se-name {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: manual;
+}
+
+.pn .se-lead {
+  color: var(--ink-2);
+}
+
+@media (forced-colors: active) {
+  .pn-item[aria-current='page'],
+  .pn-tab[aria-current='page'],
+  .pk-tab[aria-current='page'] {
+    outline: 0.125rem solid CanvasText;
+  }
+}

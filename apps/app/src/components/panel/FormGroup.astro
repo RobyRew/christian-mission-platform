@@ -1,0 +1,32 @@
+---
+/**
+ * A group of a form's rows (docs/panel.md): the rows on one rounded surface with a hairline between them,
+ * as a grouped form of a phone's settings, its name above and its buttons under the last row. The rows are
+ * FormRows, or the fields of components/staff (Field, Translated), the slot.
+ */
+interface Props {
+  title?: string | undefined;
+  /** The id of the title, which names the group. */
+  id?: string | undefined;
+  description?: string | undefined;
+}
+
+const { title, id, description } = Astro.props;
+---
+
+<div class="pk-fgroup" role="group" aria-labelledby={title !== undefined ? id : undefined}>
+  {title !== undefined && (
+    <p class="pk-fgroup-title" id={id}>
+      {title}
+    </p>
+  )}
+  {description !== undefined && <p class="pk-fgroup-text">{description}</p>}
+  <div class="pk-fgroup-rows">
+    <slot />
+  </div>
+  {Astro.slots.has('actions') && (
+    <div class="pk-fgroup-actions">
+      <slot name="actions" />
+    </div>
+  )}
+</div>

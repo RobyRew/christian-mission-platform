@@ -1325,10 +1325,19 @@ describe('37. the preview', () => {
   );
 
   /** The links of a page by their path and the parameters `lang` and `editor`, the frame left out. */
+  /**
+   * The page's own links: those of the panel's frame above it (the trail, the link back on a phone) keep
+   * the page's `?lang=`, as every link of the panel does (docs/panel.md), and are not the page's.
+   */
   async function linksOf(
     asked: Asked,
   ): Promise<{ path: string; lang: string | null; editor: string | null }[]> {
-    return elementsOf(mainOf((await draw(asked)).body), (tag) => tag === 'a')
+    const main = mainOf((await draw(asked)).body);
+    const [page] = elementsOf(
+      main,
+      (tag, attributes) => tag === 'div' && attributes.get('class') === 'pn-page',
+    );
+    return elementsOf(page?.markup ?? main, (tag) => tag === 'a')
       .map((link) => link.attributes.get('href') ?? '')
       .filter((href) => !href.startsWith('#'))
       .map((href) => new URL(href, APP_ORIGIN))

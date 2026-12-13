@@ -1,0 +1,66 @@
+---
+/**
+ * The change of one application's status from its detail (docs/slices/P1-13.md, decisions 9, 11 and 13),
+ * behind `applications.decide` in any place. Done, 303 to the detail with the same view and `?done=status`;
+ * refused, the detail is drawn again here with the status of "Statuses" and the application as it is now (a
+ * stale change shows the newer status). Nothing of a refused change is kept.
+ */
+import { changeOne } from '../../../../components/applications/actions.ts';
+import Detail, { type DetailForm } from '../../../../components/applications/Detail.astro';
+import { detailStatus, readDetailScreen } from '../../../../components/applications/load.ts';
+import {
+  applicationPath,
+  viewAddress,
+  viewOfUrl,
+} from '../../../../components/applications/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/applications/refusal.ts';
+import { appKeyRing } from '../../../../keys.ts';
+import { readForm, staffRequest } from '../../../../staff.ts';
+
+export const prerender = false;
+
+const FORM: DetailForm = 'status';
+const { actor, locale } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'applications.status' };
+const id = Astro.params['application'] ?? '';
+const view = viewOfUrl(Astro.url);
+const { pool } = Astro.locals.services();
+
+let refusal: Refusal | undefined;
+try {
+  await changeOne(pool, actor, Astro.locals.settings, {
+    application: id,
+    form: await readForm(Astro.request),
+  });
+  Astro.locals.seeOther = viewAddress(applicationPath(id), view, Astro.url, { done: 'status' });
+} catch (error) {
+  refusal = refusalOf(error, where);
+}
+
+const holder = appKeyRing(Astro.locals.settings);
+const screen =
+  Astro.locals.seeOther === undefined
+    ? await readDetailScreen(pool, actor, {
+        id,
+        opened: new Set(),
+        ring: holder === undefined ? undefined : () => holder.ring(),
+        where,
+      })
+    : undefined;
+if (screen !== undefined) {
+  Astro.response.status =
+    detailStatus(screen) === 200 ? (refusal?.status ?? 200) : detailStatus(screen);
+}
+---
+
+{screen !== undefined && (
+  <Detail
+    page={screen.page}
+    rights={screen.rights}
+    groups={screen.groups}
+    view={view}
+    url={Astro.url}
+    locale={locale}
+    refusal={refusal === undefined ? undefined : { form: FORM, refusal }}
+  />
+)}

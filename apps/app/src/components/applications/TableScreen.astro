@@ -1,0 +1,213 @@
+---
+/**
+ * The screen of the table of applications (docs/slices/P1-13.md, decisions 6 to 10 and 28), drawn by the
+ * table's page and again by the selection's route when some of a selection were left as they were. The
+ * centre of the panel: the statuses as tiles that filter, the search, a toolbar with the filters (a sheet on
+ * a phone) and the columns, the table, its pages, and the selection's bar.
+ *
+ * The page's actions at the title: the export of the view and, for someone who reads the audit, the list of
+ * the reasons given to open sensitive data. After a search the page says how many were found and that its
+ * links carry the filters without the text.
+ */
+import { PAGE_SIZE, isNarrowed } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import Toolbar from '../panel/Toolbar.astro';
+import Panel from '../../layouts/Panel.astro';
+import { withQuery } from '../staff/paths.ts';
+import Columns from './Columns.astro';
+import Filters from './Filters.astro';
+import type { TablePage, TableRights } from './load.ts';
+import { EXPORT_PATH, REASONS_PATH, tableAddress, viewAddress } from './paths.ts';
+import type { StaffReason } from './refusal.ts';
+import Search from './Search.astro';
+import SelectionBar from './SelectionBar.astro';
+import StatusCounts from './StatusCounts.astro';
+import Table from './Table.astro';
+import { countText, itemRefusalText } from './words.ts';
+import './applications.css';
+
+interface Props {
+  page: TablePage | undefined;
+  rights: TableRights;
+  url: URL;
+  locale: Locale;
+  /** The applications of a selection left as they were, by name, and how many were changed. */
+  partial?: { changed: number; refused: { name: string; reason: StaffReason }[] } | undefined;
+  /** A refusal drawn above the table: a selection out of form, or a search's text. */
+  fault?: 'selection' | 'search' | undefined;
+  /** The text of a refused search, kept in its field. */
+  searchText?: string | undefined;
+}
+
+const { page, rights, url, locale, partial, fault, searchText } = Astro.props;
+const t = translator(locale);
+const ticked = url.searchParams.get('select') === 'page';
+const done = url.searchParams.get('done');
+const count = Number(url.searchParams.get('count') ?? '');
+const pages = page === undefined ? 1 : Math.max(1, Math.ceil(page.total / PAGE_SIZE));
+const view = page?.view;
+---
+
+<Panel
+  title={page === undefined ? t('error.server.title') : t('panel.page.applications')}
+  locale={locale}
+>
+  {page !== undefined && view !== undefined && (
+    <Fragment slot="actions">
+      {rights.reasons && (
+        <Action kind="quiet" icon="eye" href={withQuery(REASONS_PATH, url)}>
+          {t('panel.page.reasons')}
+        </Action>
+      )}
+      {rights.export && (
+        <Action
+          kind="secondary"
+          icon="download"
+          href={viewAddress(EXPORT_PATH, { ...view, page: 1 }, url)}
+        >
+          {t('panel.page.export')}
+        </Action>
+      )}
+    </Fragment>
+  )}
+  {page === undefined || view === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : (
+    <div class="ap">
+      {done === 'status' && (
+        <Notice tone="done">
+          <p>
+            {Number.isInteger(count) && count > 0
+              ? t('applications.done.statusCount', { count: countText(locale, count) })
+              : t('applications.done.status')}
+          </p>
+        </Notice>
+      )}
+      {partial !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{t('applications.refused.partial', { count: countText(locale, partial.changed) })}</p>
+          <ul class="ap-refused">
+            {partial.refused.map((item) => (
+              <li>
+                <strong>{item.name}</strong>: {itemRefusalText(t, item.reason)}
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+      {fault === 'selection' && (
+        <Notice tone="refused" role="alert">
+          <p>{t('applications.refused.selection')}</p>
+        </Notice>
+      )}
+      {page.counts !== null && (
+        <StatusCounts view={view} counts={page.counts} url={url} locale={locale} />
+      )}
+      <div class="ap-searchrow">
+        <Search
+          view={view}
+          url={url}
+          locale={locale}
+          text={page.search?.text ?? searchText}
+          fault={fault === 'search' ? 'invalid' : undefined}
+        />
+        <Columns view={view} url={url} locale={locale} place="wide" />
+      </div>
+      <Toolbar locale={locale} id="ap-filters">
+        <Fragment slot="filters">
+          <Filters view={view} choices={page.choices} url={url} locale={locale} />
+        </Fragment>
+        <Fragment slot="actions">
+          <Columns view={view} url={url} locale={locale} place="phone" />
+        </Fragment>
+      </Toolbar>
+      {page.search !== null && (
+        <Notice tone="info">
+          <p>
+            {page.search.total > PAGE_SIZE
+              ? t('applications.search.more', { count: countText(locale, page.search.total) })
+              : t('applications.search.found', { count: countText(locale, page.search.total) })}
+          </p>
+          <p>{t('applications.search.note')}</p>
+          <p>
+            <a class="se-link" href={tableAddress(url, view)}>
+              {t('applications.search.clear')}
+            </a>
+          </p>
+        </Notice>
+      )}
+      {page.rows.length === 0 ? (
+        isNarrowed(view) || page.search !== null || view.page > 1 ? (
+          <Empty
+            title={t('applications.empty.filteredTitle')}
+            text={t('applications.empty.filteredText')}
+            icon="filter"
+          >
+            <Action
+              kind="secondary"
+              href={tableAddress(url, view, {
+                status: [],
+                region: [],
+                country: [],
+                age: [],
+                flag: [],
+              })}
+            >
+              {t('applications.filter.clear')}
+            </Action>
+          </Empty>
+        ) : (
+          <Empty
+            title={t('applications.empty.title')}
+            text={t('applications.empty.text')}
+            icon="fileText"
+          />
+        )
+      ) : (
+        <>
+          <p class="ap-total">
+            {t('applications.total', { count: countText(locale, page.total) })}
+          </p>
+          <Table page={page} rights={rights} url={url} locale={locale} ticked={ticked} />
+          {page.search === null && pages > 1 && (
+            <nav class="ap-pager" aria-label={t('applications.pages.label')}>
+              {view.page > 1 ? (
+                <a
+                  class="se-button pk-button pk-button--secondary"
+                  href={tableAddress(url, view, { page: view.page - 1 })}
+                >
+                  {t('applications.pages.previous')}
+                </a>
+              ) : (
+                <span />
+              )}
+              <span class="ap-pager-text">
+                {t('applications.pages.of', {
+                  page: countText(locale, view.page),
+                  pages: countText(locale, pages),
+                })}
+              </span>
+              {view.page < pages ? (
+                <a
+                  class="se-button pk-button pk-button--secondary"
+                  href={tableAddress(url, view, { page: view.page + 1 })}
+                >
+                  {t('applications.pages.next')}
+                </a>
+              ) : (
+                <span />
+              )}
+            </nav>
+          )}
+          {(rights.decide || rights.export) && (
+            <SelectionBar view={view} rights={rights} url={url} locale={locale} ticked={ticked} />
+          )}
+        </>
+      )}
+    </div>
+  )}
+</Panel>

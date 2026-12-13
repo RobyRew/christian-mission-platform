@@ -1,0 +1,163 @@
+/*
+ * What only the template editor draws (docs/slices/P1-14.md, decision 26): the markers of a key's holes,
+ * the removal of a level's words under the form, and the preview of an email. Imported after
+ * ../staff/editor.css. Tokens of packages/ui only: the preview draws the email's column with the tokens
+ * whose values the base template of packages/email writes out (`LAYOUT_COLOURS`: --ground, --ink,
+ * --mp-brand, --mp-on-brand), at the measure of the theme. No rule needs a script.
+ */
+
+/* ---- The markers ---------------------------------------------------------------------------------------- */
+
+.et-holes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.et-hole {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+
+@media (min-width: 48rem) {
+  .et-hole {
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
+
+.et-hole dt,
+.et-hole dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.et-hole code {
+  font-weight: var(--mp-weight-heading);
+}
+
+.et-hole-note {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+/* ---- The removal of a level's words ------------------------------------------------------------------- */
+
+.et-reset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block-start: 1rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+/* ---- The preview ---------------------------------------------------------------------------------------- */
+
+.et-preview {
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+.et-preview-summary {
+  min-height: var(--mp-target);
+  box-sizing: border-box;
+  padding: 0.75rem 1.25rem;
+  font-weight: var(--mp-weight-heading);
+  cursor: pointer;
+}
+
+.et-preview-summary:focus-visible,
+.et-plain summary:focus-visible {
+  outline: 0.125rem solid var(--rw-focus, var(--accent));
+  outline-offset: 0.125rem;
+}
+
+.et-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0 1.25rem 1.25rem;
+}
+
+.et-envelope {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.et-envelope dt {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.et-envelope dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The email's one column: the canvas, the wordmark, the heading, the paragraphs, the button, the footer. */
+.et-mail {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--mp-measure);
+  padding: 1.5rem;
+  border: 0.0625rem solid var(--hair);
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.et-mail p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.et-mail-mark {
+  font-weight: var(--mp-weight-display);
+}
+
+.et-mail-heading {
+  font-size: var(--mp-text-heading);
+  line-height: var(--mp-leading-heading);
+  font-weight: var(--mp-weight-display);
+}
+
+.et-mail-button {
+  display: inline-block;
+  padding: 0.75rem 1.5rem;
+  border-radius: var(--rw-r-ctl);
+  background: var(--mp-brand);
+  color: var(--mp-on-brand);
+  font-weight: var(--mp-weight-heading);
+}
+
+.et-mail-foot {
+  font-size: var(--mp-text-small);
+}
+
+.et-plain summary {
+  min-height: var(--mp-target);
+  box-sizing: border-box;
+  padding-block: 0.75rem;
+  cursor: pointer;
+}
+
+.et-plain pre {
+  margin: 0;
+  padding: 1rem;
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground-2);
+  font-family: inherit;
+  font-size: var(--mp-text-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

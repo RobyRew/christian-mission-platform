@@ -15,6 +15,7 @@ import { charCount, normaliseText } from '@platform/forms/text';
 import { type Locale } from '@platform/i18n';
 
 import { EmailError } from '../errors.ts';
+import type { LayoutInput } from '../layout.ts';
 import { parseQueuedMessage, type QueuedMessage } from '../message.ts';
 import { enqueue, isAddressSecret } from '../outbox.ts';
 import type { TemplateSettings } from '../settings.ts';
@@ -29,6 +30,7 @@ import {
   defaultTexts,
   fillSubject,
   HTML_BUDGET,
+  layoutInputOf,
   layoutOf,
   type Override,
   readOverrides,
@@ -304,4 +306,52 @@ export function renderDefault<K extends TemplateKey>(
     action: checkAction(entry, href),
     settings,
   });
+}
+
+/** A message as the template editor previews it, and the parts its layout was drawn from. */
+export interface Preview {
+  message: QueuedMessage;
+  /** What the base template was given, every hole filled: what the editor draws as the email. */
+  layout: LayoutInput;
+}
+
+/**
+ * A key's words as a message with sample values, with no database, for the template editor's preview
+ * (docs/slices/P1-14.md, decision 26): the words of `override` when given, as `prepareMessage` takes an
+ * override's (a part with no text in `locale` falls to the override's English), else the defaults. A key
+ * that takes a button gets one at the root of `settings.appOrigin`. The values are checked as
+ * `prepareMessage` checks them; an override of another key is `EmailError('invalid', 'key')`.
+ */
+export function renderPreview<K extends TemplateKey>(
+  key: K,
+  locale: Locale,
+  values: TemplateValues<K>,
+  settings: TemplateSettings,
+  override?: Override,
+): Preview {
+  if (override !== undefined && override.key !== key) throw new EmailError('invalid', 'key');
+  const entry = TEMPLATES[key];
+  const checked = checkValues(entry, values);
+  const href = entry.action === 'none' ? undefined : new URL('/', settings.appOrigin).href;
+  const texts =
+    override === undefined ? defaultTexts(key, locale) : overrideTexts(override, locale);
+  const message = render({
+    entry,
+    recipient: PREVIEW_RECIPIENT,
+    locale,
+    texts,
+    values: checked,
+    action: checkAction(entry, href === undefined ? undefined : { href }),
+    settings,
+  });
+  const layout = layoutInputOf({
+    locale,
+    orgName: settings.orgName,
+    allowedOrigins: settings.allowedOrigins,
+    texts,
+    holes: checked.holes,
+    body: checked.body,
+    href,
+  });
+  return { message, layout };
 }

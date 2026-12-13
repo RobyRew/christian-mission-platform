@@ -1,0 +1,58 @@
+---
+/**
+ * The answers of an application of class C2, step by step (docs/slices/P1-13.md, decision 14): each step a
+ * card with its answers as a list of terms, then the season's questions with `AnswerList` against the version
+ * answered. Every answer is drawn as an expression, which Astro escapes; a text of several lines keeps them.
+ */
+import type { Detail } from '@platform/apply/staff/detail';
+import AnswerList from '@platform/forms/components/AnswerList.astro';
+import { type Locale, translator } from '@platform/i18n';
+
+import Card from '../panel/Card.astro';
+import { stepName } from '../application/words.ts';
+import { ANSWER_STEPS, staffRows } from './answers.ts';
+
+interface Props {
+  detail: Detail;
+  locale: Locale;
+}
+
+const { detail, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<div class="ap-answers">
+  {ANSWER_STEPS.map((step) => {
+    const rows = staffRows(detail, step, locale);
+    return (
+      rows.length > 0 && (
+        <Card title={stepName(step, t)} id={`ap-step-${step}`} level={3}>
+          <dl class="ap-dl">
+            {rows.map((row) => (
+              <div class="ap-dl-row">
+                <dt>{row.label}</dt>
+                {row.text === undefined ? (
+                  <dd class="ap-none">{t('forms.notAnswered')}</dd>
+                ) : (
+                  <dd>
+                    {row.text.split('\n').map((line, index) => (
+                      <>
+                        {index > 0 && <br />}
+                        {line}
+                      </>
+                    ))}
+                  </dd>
+                )}
+              </div>
+            ))}
+          </dl>
+        </Card>
+      )
+    );
+  })}
+  {detail.questions.questions.length > 0 && (
+    <Card title={stepName('season', t)} id="ap-step-season" level={3}>
+      <AnswerList definition={detail.questions} answers={detail.extra} locale={locale} />
+    </Card>
+  )}
+</div>

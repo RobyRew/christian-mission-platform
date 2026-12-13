@@ -1,29 +1,110 @@
 ---
 /**
- * The start of the administration (docs/slices/P0-02c.md, part 2, decision 22): behind `system.manage` on
- * the organisation, which a staff role holds only with the session's second factor. It holds the
- * permission of the System Admin's panels until the slice of those panels gives the address its content.
+ * The overview of the control panel (docs/slices/P1-18.md, decision 10), opened by anyone who holds a staff
+ * role (guard `staff`): a tile for each part of the panel the person's roles open, grouped as the side bar
+ * groups them, each a link into the panel, with a number where the database already has one
+ * (src/panel/overview.ts). The tiles come from the manifest (src/panel/nav.ts); a number the person may not
+ * read is not asked. No script.
  */
-import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
-
-import App from '../../layouts/App.astro';
+import { stateName } from '../../components/season-editor/words.ts';
+import Empty from '../../components/panel/Empty.astro';
+import Section from '../../components/panel/Section.astro';
+import Stat from '../../components/panel/Stat.astro';
+import Panel from '../../layouts/Panel.astro';
+import { directory, placeOf, sees } from '../../panel/nav.ts';
+import { type OverviewNumbers, readOverview, type Reading } from '../../panel/overview.ts';
+import { staffRequest } from '../../staff.ts';
 
 export const prerender = false;
 
-const { session } = Astro.locals.access;
-// The guard passed with the permission, so with a session; a request without one never reaches this page.
-if (session === undefined) throw new Error('The administration was reached without a session');
+const { actor, locale, t } = staffRequest(Astro);
+const context = {
+  actor,
+  place: placeOf(Astro.routePattern, Astro.url.pathname, Astro.params),
+  t,
+  url: Astro.url,
+};
+const groups = directory(context);
+const { pool } = Astro.locals.services();
+const numbers: OverviewNumbers = await readOverview(
+  pool,
+  actor,
+  (pattern) => sees(actor, pattern, {}),
+  Astro.locals.requestId,
+);
+const format = new Intl.NumberFormat(locale);
 
-const locale = resolveLocale({
-  parameter: Astro.url.searchParams.get('lang'),
-  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
-  acceptLanguage: Astro.request.headers.get('accept-language'),
-});
-const t = translator(locale);
-Astro.response.headers.set('cache-control', 'no-store');
+/** What a tile shows of a number: the value, a line under it, and the parts it is made of. */
+interface Shown {
+  value?: string;
+  detail: string[];
+  parts?: { label: string; value: string }[];
+}
+
+/** A count as a tile shows it, or the sentence of a number that could not be read. */
+function countOf(reading: Reading<number>, label: string): Shown | undefined {
+  if (reading === undefined) return undefined;
+  if (reading === 'failed') return { detail: [t('panel.overview.unavailable')] };
+  return { value: format.format(reading), detail: [label] };
+}
+
+/** The number of each tile that has one, by the pattern of its page. */
+function numberOf(pattern: string): Shown | undefined {
+  switch (pattern) {
+    case '/admin/seasons': {
+      const seasons = numbers.seasons;
+      if (seasons === undefined) return undefined;
+      if (seasons === 'failed') return { detail: [t('panel.overview.unavailable')] };
+      const total = seasons.reduce((sum, row) => sum + row.count, 0);
+      return {
+        value: format.format(total),
+        detail: seasons.length === 0 ? [t('panel.overview.noSeason')] : [],
+        parts: seasons.map((row) => ({
+          label: stateName(t, row.state),
+          value: format.format(row.count),
+        })),
+      };
+    }
+    case '/admin/inbox':
+      return countOf(numbers.newMessages, t('panel.overview.unread'));
+    case '/admin/pages':
+      return countOf(numbers.pageDrafts, t('panel.overview.pageDrafts'));
+    case '/admin/resources':
+      return countOf(numbers.unpublishedResources, t('panel.overview.resourceDrafts'));
+    default:
+      return undefined;
+  }
+}
 ---
 
-<App title={t('admin.title')} locale={locale} handle={session.handle}>
-  <h1>{t('admin.title')}</h1>
-  <p>{t('admin.text')}</p>
-</App>
+<Panel title={t('panel.page.overview')} locale={locale}>
+  <p class="pk-section-text">{t('panel.overview.intro')}</p>
+  {groups.length === 0 ? (
+    <Empty
+      title={t('panel.overview.empty.title')}
+      text={t('panel.overview.empty.text')}
+      icon="lock"
+    />
+  ) : (
+    groups.map((group) => (
+      <Section title={group.label} id={`overview-${group.group}`}>
+        <div class="pk-stats">
+          {group.items.map((item) => {
+            const shown = numberOf(item.pattern);
+            return (
+              <Stat
+                label={item.label}
+                href={item.href}
+                icon={item.icon}
+                value={shown?.value}
+                detail={shown?.detail}
+                parts={shown?.parts}
+                hint={shown === undefined ? item.hint : undefined}
+              />
+            );
+          })}
+        </div>
+      </Section>
+    ))
+  )}
+</Panel>

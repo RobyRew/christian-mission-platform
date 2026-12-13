@@ -1,0 +1,147 @@
+---
+/**
+ * The files of an application (docs/slices/P1-13.md, decision 19): each with its name, its kind and size,
+ * whether it answers a question or was added by staff, and a link that downloads it. For someone who decides,
+ * a file staff added has "Remove", which asks first, and the form adds a PDF or a picture under a name, with
+ * the sentence that health papers and a guardian's form do not belong here. Both forms are multipart and
+ * carry the version the page was drawn with.
+ */
+import type { DocumentLine } from '@platform/apply/staff/detail';
+import { MOST_DOCUMENTS } from '@platform/apply/staff/documents';
+import type { View } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+import { acceptAttribute } from '@platform/media/kinds';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import FormGroup from '../panel/FormGroup.astro';
+import FormRow from '../panel/FormRow.astro';
+import { utcText } from '../staff/words.ts';
+import { detailRoutePath, documentPath, viewAddress } from './paths.ts';
+
+interface Props {
+  application: string;
+  version: number;
+  documents: readonly DocumentLine[];
+  /** Whether the person adds and removes files here. */
+  manage: boolean;
+  view: View;
+  url: URL;
+  locale: Locale;
+  fault?: string | undefined;
+}
+
+const { application, version, documents, manage, view, url, locale, fault } = Astro.props;
+const t = translator(locale);
+const action = viewAddress(detailRoutePath(application, 'documents'), view, url);
+const added = documents.filter((each) => each.question === null).length;
+
+function sizeOf(bytes: number): string {
+  const megabytes = bytes / (1024 * 1024);
+  return megabytes >= 1
+    ? `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(megabytes)} MB`
+    : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(Math.max(1, bytes / 1024))} KB`;
+}
+---
+
+{documents.length === 0 ? (
+  <p class="ap-hint">{t('applications.document.empty')}</p>
+) : (
+  <ul class="ap-lines">
+    {documents.map((each) => (
+      <li class="ap-file">
+        <Icon name={each.kind === 'pdf' ? 'fileText' : 'image'} size={20} />
+        <div class="ap-file-text">
+          {each.state === 'ready' || each.kind === 'pdf' ? (
+            <a class="se-link" href={viewAddress(documentPath(application, each.id), view, url)}>
+              {each.name ?? t('applications.document.unnamed')}
+            </a>
+          ) : (
+            <span>{each.name ?? t('applications.document.unnamed')}</span>
+          )}
+          <p class="ap-hint">
+            {each.question === null
+              ? t('applications.document.added')
+              : t('applications.document.answer')}
+            {' · '}
+            {sizeOf(each.bytes)}
+            {' · '}
+            {utcText(locale, each.at)}
+            {each.kind === 'image' &&
+              each.state === 'pending' &&
+              ` · ${t('applications.document.pending')}`}
+            {each.kind === 'image' &&
+              each.state === 'failed' &&
+              ` · ${t('applications.document.failed')}`}
+          </p>
+        </div>
+        {manage && each.question === null && (
+          <details class="ap-confirm">
+            <summary class="se-button pk-button pk-button--quiet">
+              {t('applications.document.remove')}
+            </summary>
+            <form method="post" action={action} enctype="multipart/form-data">
+              <input type="hidden" name="action" value="remove" />
+              <input type="hidden" name="document" value={each.id} />
+              <p>{t('applications.document.removeQuestion')}</p>
+              <button
+                type="submit"
+                name="confirm"
+                value="yes"
+                class="se-button pk-button pk-button--danger"
+              >
+                {t('applications.document.confirm')}
+              </button>
+            </form>
+          </details>
+        )}
+      </li>
+    ))}
+  </ul>
+)}
+{manage && added < MOST_DOCUMENTS && (
+  <form method="post" action={action} enctype="multipart/form-data" class="ap-form">
+    <input type="hidden" name="action" value="add" />
+    <input type="hidden" name="expected" value={String(version)} />
+    <FormGroup
+      title={t('applications.document.add')}
+      id="ap-file-title"
+      description={t('applications.document.hint')}
+    >
+      <FormRow
+        label={t('applications.document.file')}
+        for="ap-file"
+        fault={fault === undefined ? undefined : t('applications.document.fault')}
+        faultId="ap-file-fault"
+      >
+        <input
+          type="file"
+          id="ap-file"
+          name="file"
+          required
+          accept={acceptAttribute(['pdf', 'image'])}
+          aria-invalid={fault === undefined ? undefined : 'true'}
+          aria-describedby={fault === undefined ? undefined : 'ap-file-fault'}
+        />
+      </FormRow>
+      <FormRow
+        label={t('applications.document.name')}
+        for="ap-file-name"
+        hint={t('applications.document.nameHint')}
+        hintId="ap-file-name-hint"
+      >
+        <input
+          type="text"
+          id="ap-file-name"
+          name="name"
+          maxlength="200"
+          aria-describedby="ap-file-name-hint"
+        />
+      </FormRow>
+      <Fragment slot="actions">
+        <button type="submit" class="se-button pk-button pk-button--secondary">
+          {t('applications.document.upload')}
+        </button>
+      </Fragment>
+    </FormGroup>
+  </form>
+)}

@@ -1,0 +1,81 @@
+---
+/**
+ * The notes of an application (docs/slices/P1-13.md, decision 18), behind `applications.notes` in any place,
+ * the reason step held by the route: `action=write` with the text, or `action=remove` with the note's id and
+ * `confirm=yes`. The context carries the person's live reason when their way asks for one. Done, 303 to the
+ * detail with `?done=note` or `?done=noteRemoved`; refused, the detail is drawn again here with the
+ * status, the notes open and a refused note's text kept (P-246).
+ */
+import { actOnNote, parseNote } from '../../../../components/applications/actions.ts';
+import Detail, { type DetailForm } from '../../../../components/applications/Detail.astro';
+import {
+  detailStatus,
+  readDetail,
+  readDetailScreen,
+} from '../../../../components/applications/load.ts';
+import {
+  applicationPath,
+  viewAddress,
+  viewOfUrl,
+} from '../../../../components/applications/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/applications/refusal.ts';
+import { appKeyRing } from '../../../../keys.ts';
+import { readForm, staffRequest } from '../../../../staff.ts';
+
+export const prerender = false;
+
+const FORM: DetailForm = 'notes';
+const { actor, locale } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'applications.notes' };
+const id = Astro.params['application'] ?? '';
+const view = viewOfUrl(Astro.url);
+const { pool } = Astro.locals.services();
+const holder = appKeyRing(Astro.locals.settings);
+
+let refusal: Refusal | undefined;
+let text: string | undefined;
+try {
+  const action = parseNote(await readForm(Astro.request));
+  if (action.kind === 'write') text = action.text;
+  if (holder === undefined) throw new Error('The deployment holds no master key');
+  const found = await readDetail(pool, actor, id);
+  await actOnNote(pool, actor, {
+    application: id,
+    action,
+    ring: holder,
+    reason: found?.reason?.id,
+  });
+  Astro.locals.seeOther = viewAddress(applicationPath(id), view, Astro.url, {
+    done: action.kind === 'write' ? 'note' : 'noteRemoved',
+  });
+} catch (error) {
+  refusal = refusalOf(error, where);
+}
+
+const screen =
+  Astro.locals.seeOther === undefined
+    ? await readDetailScreen(pool, actor, {
+        id,
+        opened: new Set(['notes']),
+        ring: holder === undefined ? undefined : () => holder.ring(),
+        where,
+      })
+    : undefined;
+if (screen !== undefined) {
+  Astro.response.status =
+    detailStatus(screen) === 200 ? (refusal?.status ?? 200) : detailStatus(screen);
+}
+---
+
+{screen !== undefined && (
+  <Detail
+    page={screen.page}
+    rights={screen.rights}
+    groups={screen.groups}
+    view={view}
+    url={Astro.url}
+    locale={locale}
+    refusal={refusal === undefined ? undefined : { form: FORM, refusal }}
+    kept={text === undefined ? {} : { note: text }}
+  />
+)}

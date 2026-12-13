@@ -1,0 +1,364 @@
+---
+/**
+ * The screen of one application (docs/slices/P1-13.md, decisions 5, 9, 13 to 20 and 28), drawn by its page and
+ * again by each route of its forms when a post is refused, with the refusal's sentence and what was typed.
+ *
+ * A record of the control panel: at the title the next step of the process as the screen's primary button
+ * ("Start review" while sent, "Accept" while in review or on the waiting list when it may be accepted), which
+ * submits the status form; then the person with their status, flags and facts, the links to the parts of the
+ * record, and the record itself: the answers, the sensitive groups each behind its permission (the reason's
+ * form in place of those that ask one), the notes, the consents with the guardian's, the history; beside them
+ * on a wide screen the change of status and the files.
+ *
+ * The document's title is "Application", as a browser keeps titles; the heading of the record names the
+ * person (decision 26). The link back leads to the same view of the table.
+ */
+import type { View } from '@platform/apply/staff/view';
+import { FLAGS, type Flag } from '@platform/apply/staff/view';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import Card from '../panel/Card.astro';
+import Empty from '../panel/Empty.astro';
+import Notice from '../panel/Notice.astro';
+import Section from '../panel/Section.astro';
+import Tabs from '../panel/Tabs.astro';
+import Panel from '../../layouts/Panel.astro';
+import { utcText } from '../staff/words.ts';
+import ConsentForm from './ConsentForm.astro';
+import Consents from './Consents.astro';
+import CoreAnswers from './CoreAnswers.astro';
+import Documents from './Documents.astro';
+import History from './History.astro';
+import type { DetailPage, DetailRights, GroupStates } from './load.ts';
+import { movesOf, nextMove } from './moves.ts';
+import Notes from './Notes.astro';
+import { openedGroups, tableAddress } from './paths.ts';
+import ReasonForm from './ReasonForm.astro';
+import { faultsOf, type Refusal } from './refusal.ts';
+import SensitiveGroup from './SensitiveGroup.astro';
+import StatusForm from './StatusForm.astro';
+import {
+  countryName,
+  dayText,
+  flagName,
+  moveName,
+  nameIn,
+  personName,
+  statusName,
+  statusTone,
+} from './words.ts';
+import type { Values } from '../staff/form.ts';
+import './applications.css';
+
+/** The form of the detail a refusal belongs to. */
+export type DetailForm = 'status' | 'notes' | 'consent' | 'reason' | 'documents';
+
+interface Props {
+  /** The application; null when it is not there or out of reach, undefined when the read failed. */
+  page: DetailPage | null | undefined;
+  rights: DetailRights | undefined;
+  groups: GroupStates;
+  view: View;
+  url: URL;
+  locale: Locale;
+  refusal?: { form: DetailForm; refusal: Refusal } | undefined;
+  /** What a refused form is drawn again with. */
+  kept?: { note?: string; reason?: string; consent?: Values } | undefined;
+}
+
+const { page, rights, groups, view, url, locale, refusal, kept = {} } = Astro.props;
+const t = translator(locale);
+const detail = page?.detail;
+const opened = openedGroups(url);
+const back = tableAddress(url, view);
+const done = url.searchParams.get('done');
+const DONE = {
+  status: 'applications.done.status',
+  note: 'applications.done.note',
+  noteRemoved: 'applications.done.noteRemoved',
+  consent: 'applications.done.consent',
+  reason: 'applications.done.reason',
+  reasonUntold: 'applications.done.reasonUntold',
+  document: 'applications.done.document',
+  documentRemoved: 'applications.done.documentRemoved',
+} as const;
+const doneKey =
+  done !== null && Object.hasOwn(DONE, done) ? DONE[done as keyof typeof DONE] : undefined;
+
+const facts =
+  detail === undefined
+    ? undefined
+    : {
+        status: detail.status,
+        own: detail.own,
+        archived: detail.season.state === 'archived',
+        consentMissing: detail.consentMissing,
+      };
+const moves = facts === undefined || rights?.decide !== true ? [] : movesOf(facts);
+const next = detail === undefined ? undefined : nextMove(detail.status, moves);
+const flags: Flag[] =
+  detail === undefined
+    ? []
+    : FLAGS.filter((flag) =>
+        flag === 'minor'
+          ? detail.minor
+          : flag === 'consent_missing'
+            ? detail.consentMissing
+            : flag === 'returning'
+              ? detail.returning
+              : detail.dependents.length > 0,
+      );
+const sensitiveGroups = (['health', 'sensitive', 'guardian', 'pastor'] as const).filter(
+  (group) => groups[group] !== undefined && groups[group].state !== 'reason',
+);
+const asksReason = Object.values(groups).some((state) => state.state === 'reason');
+const showsSensitive = sensitiveGroups.length > 0 || asksReason || groups.notes !== undefined;
+const takesConsent =
+  rights?.consent === true &&
+  detail !== undefined &&
+  detail.minor &&
+  !['declined', 'withdrawn'].includes(detail.status);
+const faults = faultsOf(refusal?.refusal);
+const conflict = refusal?.refusal.kind === 'conflict' ? refusal.refusal.reason : undefined;
+const refusedLine =
+  refusal === undefined
+    ? undefined
+    : conflict !== undefined
+      ? t(`applications.refused.${conflict}`)
+      : refusal.refusal.kind === 'invalid'
+        ? t('applications.refused.invalid')
+        : refusal.refusal.kind === 'limit'
+          ? t('applications.refused.limit')
+          : refusal.refusal.kind === 'reason'
+            ? t('applications.refused.reason')
+            : refusal.refusal.kind === 'form'
+              ? t('applications.refused.form')
+              : undefined;
+const name =
+  detail === undefined
+    ? undefined
+    : personName(detail.core as { givenName: string; familyName: string });
+const sections = [
+  { href: '#ap-answers', label: t('applications.detail.answers') },
+  ...(showsSensitive ? [{ href: '#ap-sensitive', label: t('applications.detail.sensitive') }] : []),
+  { href: '#ap-consents', label: t('applications.detail.consents') },
+  { href: '#ap-files', label: t('applications.detail.files') },
+  { href: '#ap-history', label: t('applications.detail.history') },
+].map((section) => ({ ...section, current: false }));
+---
+
+<Panel
+  title={page === undefined ? t('error.server.title') : t('panel.page.application')}
+  locale={locale}
+  names={name === undefined ? {} : { '/admin/applications/[application]': name }}
+  back={back}
+>
+  <Fragment slot="actions">
+    {detail !== undefined && next !== undefined && (
+      <Action kind="primary" form="ap-status-form" name="to" value={next}>
+        {moveName(t, detail.status, next)}
+      </Action>
+    )}
+  </Fragment>
+  {page === undefined ? (
+    <Empty title={t('error.server.text')} icon="alert" />
+  ) : page === null || detail === undefined || facts === undefined || rights === undefined ? (
+    <Empty title={t('applications.refused.not_found')} icon="fileText">
+      <Action href={back}>{t('applications.detail.back')}</Action>
+    </Empty>
+  ) : (
+    <div class="ap ap-detail">
+      <a class="ap-back se-link" href={back}>
+        {t('applications.detail.back')}
+      </a>
+      {doneKey !== undefined && refusal === undefined && (
+        <Notice tone="done">
+          <p>{t(doneKey)}</p>
+        </Notice>
+      )}
+      {refusedLine !== undefined && (
+        <Notice tone="refused" role="alert">
+          <p>{refusedLine}</p>
+        </Notice>
+      )}
+      <section class="pk-card ap-record" aria-labelledby="ap-person">
+        <div class="ap-record-head">
+          <h2 class="ap-person" id="ap-person">
+            {name}
+          </h2>
+          <p class="pk-badges">
+            <Badge tone={statusTone(detail.status)}>{statusName(t, detail.status)}</Badge>
+            {flags.map((flag) => (
+              <Badge tone={flag === 'consent_missing' ? 'danger' : 'neutral'}>
+                {flagName(t, flag)}
+              </Badge>
+            ))}
+            {detail.own && <Badge tone="info">{t('applications.own')}</Badge>}
+          </p>
+        </div>
+        {detail.own && <p>{t('applications.move.own')}</p>}
+        <dl class="ap-facts">
+          <div>
+            <dt>{t('applications.column.season')}</dt>
+            <dd>{nameIn(detail.season.name, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t('applications.column.region')}</dt>
+            <dd>
+              {detail.region === null
+                ? t('applications.noRegion')
+                : nameIn(detail.region.name, locale)}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('applications.column.country')}</dt>
+            <dd>
+              {countryName(
+                locale,
+                typeof detail.core.country === 'string' ? detail.core.country : null,
+              ) ?? '—'}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('applications.column.age')}</dt>
+            <dd>{detail.age === null ? '—' : String(detail.age)}</dd>
+          </div>
+          <div>
+            <dt>{t('applications.column.submitted')}</dt>
+            <dd>{dayText(locale, detail.submittedAt)}</dd>
+          </div>
+          <div>
+            <dt>{t('applications.column.changed')}</dt>
+            <dd>{utcText(locale, detail.updatedAt)}</dd>
+          </div>
+          <div>
+            <dt>{t('applications.column.email')}</dt>
+            <dd>{detail.email ?? t('applications.detail.noEmail')}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <Tabs label={t('applications.detail.sections')} tabs={sections} />
+
+      <div class="ap-detail-grid">
+        <div class="ap-detail-main">
+          <Section title={t('applications.detail.answers')} id="ap-answers">
+            <CoreAnswers detail={detail} locale={locale} />
+          </Section>
+
+          {showsSensitive && (
+            <Section
+              title={t('applications.detail.sensitive')}
+              id="ap-sensitive"
+              description={t('applications.detail.sensitiveText')}
+            >
+              {asksReason && (
+                <ReasonForm
+                  application={detail.id}
+                  view={view}
+                  url={url}
+                  locale={locale}
+                  text={refusal?.form === 'reason' ? kept.reason : undefined}
+                  fault={refusal?.form === 'reason' ? faults.get('reason') : undefined}
+                />
+              )}
+              {page.reason !== null && (
+                <p class="ap-hint">
+                  {t('applications.reason.until', { time: utcText(locale, page.reason.until) })}
+                </p>
+              )}
+              {(sensitiveGroups.length > 0 ||
+                (groups.notes !== undefined && groups.notes.state !== 'reason')) && (
+                <div class="pk-card ap-groups">
+                  {sensitiveGroups.map((group) => {
+                    const state = groups[group];
+                    return (
+                      state !== undefined && (
+                        <SensitiveGroup
+                          group={group}
+                          state={state}
+                          detail={detail}
+                          view={view}
+                          opened={opened}
+                          url={url}
+                          locale={locale}
+                        />
+                      )
+                    );
+                  })}
+                  {groups.notes !== undefined && groups.notes.state !== 'reason' && (
+                    <Notes
+                      application={detail.id}
+                      state={groups.notes}
+                      view={view}
+                      opened={opened}
+                      url={url}
+                      locale={locale}
+                      text={refusal?.form === 'notes' ? kept.note : undefined}
+                      fault={refusal?.form === 'notes' ? faults.get('text') : undefined}
+                    />
+                  )}
+                </div>
+              )}
+            </Section>
+          )}
+
+          <Section title={t('applications.detail.consents')} id="ap-consents">
+            <Card>
+              <Consents detail={detail} locale={locale} />
+            </Card>
+            {takesConsent && (
+              <Card>
+                <ConsentForm
+                  application={detail.id}
+                  version={detail.version}
+                  view={view}
+                  url={url}
+                  locale={locale}
+                  values={refusal?.form === 'consent' ? kept.consent : undefined}
+                  faults={refusal?.form === 'consent' ? faults : undefined}
+                />
+              </Card>
+            )}
+          </Section>
+
+          <Section title={t('applications.detail.history')} id="ap-history">
+            <History history={detail.history} locale={locale} />
+          </Section>
+        </div>
+
+        <aside class="ap-detail-side" aria-label={t('applications.detail.actions')}>
+          {rights.decide && (
+            <Card title={t('applications.move.title')} id="ap-status" level={2}>
+              <StatusForm
+                application={detail.id}
+                version={detail.version}
+                facts={facts}
+                view={view}
+                url={url}
+                locale={locale}
+                place="detail"
+                id="ap-status-form"
+                consentForm={takesConsent}
+              />
+            </Card>
+          )}
+          <Card title={t('applications.detail.files')} id="ap-files" level={2}>
+            <Documents
+              application={detail.id}
+              version={detail.version}
+              documents={detail.documents}
+              manage={rights.files}
+              view={view}
+              url={url}
+              locale={locale}
+              fault={refusal?.form === 'documents' ? faults.get('file') : undefined}
+            />
+          </Card>
+        </aside>
+      </div>
+    </div>
+  )}
+</Panel>

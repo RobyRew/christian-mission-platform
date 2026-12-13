@@ -9,15 +9,16 @@
  * `action=revoke` with the assignment's `id`; the guard asks a recent sign-in of each (`recent: true`). A
  * post naming an assignment of another scope than this season is 404. An end date is a day of the
  * season's time zone (ruling 19). After a change the browser comes back here with `?done=<action>` and the
- * assignment's id; a refused post draws the screen again with its status (ruling 20). No script.
+ * assignment's id; a refused post draws the screen again with its status (ruling 20). Drawn in the control
+ * panel (docs/slices/P1-18.md), a tab of the season's pages, the season's name on the trail. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
 
-import Failed from '../../../../components/staff/Failed.astro';
+import Empty from '../../../../components/panel/Empty.astro';
 import type { Screen as RolesScreen } from '../../../../components/roles/paths.ts';
 import { rolesPage } from '../../../../components/roles/page.ts';
 import Screen from '../../../../components/roles/Screen.astro';
-import App from '../../../../layouts/App.astro';
+import Panel from '../../../../layouts/Panel.astro';
 import { staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
 import '../../../../components/roles/roles.css';
@@ -26,7 +27,7 @@ import { textIn } from '../../../../components/staff/words.ts';
 export const prerender = false;
 
 const staff = staffRequest(Astro);
-const { session, actor, locale, t } = staff;
+const { actor, locale, t } = staff;
 const season = normalId(Astro.params['season'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (season === undefined) throw new Error('A season roles page was reached without a season id');
@@ -35,22 +36,26 @@ const page = await rolesPage(Astro, staff, screen, 'season.roles');
 if (page.kind === 'answer') return page.response;
 const missing =
   page.kind === 'draw' && page.data === undefined && page.refusal?.kind === 'not_found';
-const name = page.kind === 'draw' ? page.data?.season?.name : undefined;
-const title =
-  name === undefined
+const stored = page.kind === 'draw' ? page.data?.season?.name : undefined;
+const name = stored === undefined ? undefined : textIn(stored, locale);
+const failed = page.kind === 'draw' && page.data === undefined && !missing;
+const title = failed
+  ? t('error.server.title')
+  : name === undefined
     ? t('roles.seasonMissing')
-    : t('roles.seasonTitle', { season: textIn(name, locale) });
+    : t('roles.seasonTitle', { season: name });
 ---
 
 {page.kind === 'draw' && (
-  <App title={title} locale={locale} handle={session.handle}>
+  <Panel
+    title={title}
+    locale={locale}
+    names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
+  >
     {missing ? (
-      <div class="se-page">
-        <h1>{title}</h1>
-        <p>{t('roles.seasonMissingText')}</p>
-      </div>
+      <Empty title={t('roles.seasonMissingText')} icon="calendar" />
     ) : page.data === undefined ? (
-      <Failed locale={locale} />
+      <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <Screen
         screen={screen}
@@ -58,7 +63,6 @@ const title =
         actor={actor}
         url={Astro.url}
         locale={locale}
-        title={title}
         intro={t('roles.seasonIntro')}
         recent={page.recent}
         now={page.now}
@@ -67,5 +71,5 @@ const title =
         values={page.values}
       />
     )}
-  </App>
+  </Panel>
 )}

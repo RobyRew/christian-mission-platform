@@ -1237,14 +1237,14 @@ describe('the rows of role_permission (test 20)', () => {
     expect(result.rows).toEqual([]);
   });
 
-  test('the System Admin rows carry the reason condition on exactly five permissions, and nothing else', async () => {
+  test('the System Admin rows carry the reason condition on exactly six permissions, and nothing else', async () => {
     const result = await withClient(database.urls.admin, (client) =>
       client.query<{ permission: string; conditions: string[] }>(
         `select permission, conditions from role_permission where role = 'system_admin' order by permission`,
       ),
     );
     const withReason = result.rows.filter((row) => row.conditions.includes('reason'));
-    expect(withReason).toHaveLength(5);
+    expect(withReason).toHaveLength(6);
     for (const row of withReason) expect(row.conditions).toEqual(['reason']);
     for (const row of result.rows.filter((each) => !each.conditions.includes('reason'))) {
       expect(row.conditions).toEqual([]);

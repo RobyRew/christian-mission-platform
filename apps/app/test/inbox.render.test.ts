@@ -787,21 +787,24 @@ describe('25. the three routes and their guards', () => {
 // 25. The list
 // ---------------------------------------------------------------------------------------------------------
 
-/** The `<details>` that holds the filters: its attributes and its form. */
+/**
+ * The filters in the panel's toolbar (docs/panel.md): their form, and whether the toolbar draws its link to
+ * every message beside them, which says on a phone, without opening the sheet, that a filter is on.
+ */
 function filtersOf(drawn: Drawn): { open: boolean; form: Form } {
-  const found = [
-    ...drawn.main.matchAll(new RegExp(`<details\\b${ATTRIBUTES}>([\\s\\S]*?)</details>`, 'gi')),
-  ].flatMap((match) =>
-    formsOf(match[2] ?? '')
-      .filter((form) => controlsNamed(form, 'status').length > 0)
-      .map((form) => ({ open: attributesOf(match[1] ?? '').has('open'), form })),
+  const found = formsOf(drawn.main).filter((form) => controlsNamed(form, 'status').length > 0);
+  const actions = /<div class="pk-toolbar-actions">([\s\S]*?)<\/div>/i.exec(drawn.main)?.[1] ?? '';
+  const open = linksOf(actions).some(
+    ({ url }) =>
+      url.pathname === LIST &&
+      ['status', 'kind', 'assignee', 'spam', 'page'].every((name) => !url.searchParams.has(name)),
   );
-  return only(found, 'filter forms in a details element');
+  return { open, form: only(found, 'filter forms') };
 }
 
 /** The list without its filters, whose options would repeat the words of every row. */
 function listOf(drawn: Drawn): string {
-  return drawn.main.replace(/<details\b[\s\S]*?<\/details>/gi, ' ');
+  return drawn.main.replace(/<div class="pk-filters"[\s\S]*?<\/form>/gi, ' ');
 }
 
 /** The messages a list links to, in their order, each once. */
@@ -927,7 +930,7 @@ describe('25. the list, as the store gives it', () => {
 describe('25. the filters are in the address', () => {
   test('25. a GET form offers each filter: the statuses, the kinds, me, nobody, the people, spam', async () => {
     const { open, form } = filtersOf(await drawList());
-    expect(open, 'closed while no filter is on').toBe(false);
+    expect(open, 'no link to every message while no filter is on').toBe(false);
     expect((form.attributes.get('method') ?? 'get').toLowerCase()).toBe('get');
     expect(new URL(form.attributes.get('action') ?? '', `${APP_ORIGIN}${LIST}`).pathname).toBe(
       LIST,
@@ -945,7 +948,7 @@ describe('25. the filters are in the address', () => {
     }
   });
 
-  test('25. each filter of the address is asked of the store, and the form opens with it chosen', async () => {
+  test('25. each filter of the address is asked of the store, the form draws it chosen, and the toolbar links to every message', async () => {
     const cases: [Record<string, string>, InboxFilter][] = [
       [{ status: 'new' }, { status: 'new' }],
       [{ status: 'open' }, { status: 'open' }],
@@ -1174,7 +1177,7 @@ describe('26. a message', () => {
     }
   });
 
-  test('39. the title of the document names the kind of the message and not its sender, whom the heading names', async () => {
+  test("39. the title of the document and the panel's heading name the kind of the message and not its sender, whom the line under it names", async () => {
     const proposal = {
       phone: null,
       country: 'ES',
@@ -1197,8 +1200,11 @@ describe('26. a message', () => {
       for (const word of [...message.name.split(' '), message.email]) {
         expect(head, `${word} in the head of a ${message.kind}`).not.toContain(word);
       }
+      // The panel writes its one title as the document's title and the page's `h1` (docs/panel.md).
       const heading = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(drawn.main)?.[1] ?? '';
-      expect(textOf(heading)).toContain(message.name);
+      expect(textOf(heading)).toBe(t(`inbox.kind.${message.kind}`));
+      const line = /<p class="in-title"[^>]*>([\s\S]*?)<\/p>/i.exec(drawn.main)?.[1] ?? '';
+      expect(textOf(line)).toContain(message.name);
     }
   });
 

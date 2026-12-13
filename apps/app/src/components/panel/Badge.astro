@@ -1,0 +1,16 @@
+---
+/**
+ * A short word of state (docs/panel.md): a season's state, a message's status, a role that waits. The word
+ * says the state; the tone adds a dot and a border of the state's colour, never the only sign of it.
+ */
+interface Props {
+  tone?: 'neutral' | 'ok' | 'warn' | 'danger' | 'info';
+  class?: string | undefined;
+}
+
+const { tone = 'neutral', class: extra } = Astro.props;
+---
+
+<span class:list={['pk-badge', `pk-badge--${tone}`, extra]}>
+  <slot />
+</span>

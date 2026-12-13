@@ -1,0 +1,225 @@
+---
+/**
+ * The layout of the control panel (docs/slices/P1-18.md, decisions 2 and 5 to 12): every page under
+ * `/admin` is drawn in it. Its navigation is read from the manifest of src/panel/nav.ts, for the actor of
+ * the session and the place the page stands at; nothing here names a page of the panel.
+ *
+ * - From 1024 px: a side bar 264 px wide, opaque, with its own scroll: the organisation's mark, the groups
+ *   with the items the person sees, and the account's menu at its foot. Beside it the trail, the title (the
+ *   page's `h1`) with the page's actions at its right, the tabs of the record, then the page.
+ * - From 768 to 1023 px: the side bar is a rail of icons with their names under them.
+ * - Below 768 px: no side bar. A row with the link back to the parent and the page's actions, the title
+ *   large under it, and a tab bar of glass floating at the bottom over the safe area.
+ *
+ * Moving between pages is the browser's own transition between documents (`@view-transition`, panel.css).
+ * The menus are `details` elements and the filters' sheet a popover: the panel loads no script.
+ */
+import '@platform/ui/fonts.css';
+import '@platform/ui/tokens.css';
+import './frame.css';
+import './panel.css';
+
+import { IDENTITY_PATHS } from '@platform/core/identity';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import LanguageMenu from '../components/LanguageMenu.astro';
+import Tabs from '../components/panel/Tabs.astro';
+import { withQuery } from '../components/staff/paths.ts';
+import {
+  backOf,
+  type NavContext,
+  placeOf,
+  setTabs,
+  sideBar,
+  tabBar,
+  trailOf,
+} from '../panel/nav.ts';
+import { frameOf } from './frame.ts';
+
+interface Props {
+  /** The page's title, drawn here as its `h1`; a page draws none. */
+  title: string;
+  locale: Locale;
+  /** The names of the records on the page's trail, by the pattern of their route. */
+  names?: Readonly<Record<string, string>> | undefined;
+  /** Where the link back leads on a phone, when it is not the parent the manifest names. */
+  back?: string | undefined;
+  /**
+   * The document's title, when it is not the heading: a heading may name a person (a visitor of the inbox,
+   * an applicant), and the title of a tab or of a history entry does not.
+   */
+  documentTitle?: string | undefined;
+  /** The language of the heading, when it is written in another than the page's (a record's own name). */
+  titleLang?: string | undefined;
+  /**
+   * The pattern of the manifest the page stands at, when its own address is an action's: a refused post
+   * drawn again at `/admin/applications/[application]/notes` stands at the application's page.
+   */
+  place?: string | undefined;
+}
+
+const { title, locale, names = {}, back, documentTitle, titleLang, place } = Astro.props;
+const { session, actor } = Astro.locals.access;
+// The guard passes a page under `/admin` with a session and an actor; a page reached without them is a
+// fault of the manifest of routes.
+if (session === undefined || actor === undefined) {
+  throw new Error('A page of the control panel was reached without a session and an actor');
+}
+const { settings } = Astro.locals;
+const t = translator(locale);
+const frame = frameOf({
+  locale,
+  webOrigin: settings.webOrigin,
+  organisation: settings.organisation,
+  url: Astro.url,
+});
+const context: NavContext = {
+  actor,
+  place: placeOf(place ?? Astro.routePattern, Astro.url.pathname, Astro.params),
+  t,
+  url: Astro.url,
+};
+const groups = sideBar(context);
+const tabs = tabBar(context);
+const trail = trailOf(context, names);
+const backLink = backOf(context, names, back);
+const views = setTabs(context);
+const accountHref = withQuery('/account', Astro.url);
+---
+
+<!doctype html>
+<html lang={locale} data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>{`${documentTitle ?? title} · ${t('panel.name')}`}</title>
+  </head>
+  <body class="pn">
+    <a class="app-skip" href="#main">
+      {frame.skip}
+    </a>
+    <div class="pn-shell">
+      <aside class="pn-side" aria-label={t('panel.name')}>
+        <div class="pn-side-head">
+          <a class="pn-mark" href={frame.mark.href}>
+            <span class="pn-mark-name">{frame.mark.name}</span>
+            <span class="pn-mark-note">{t('panel.name')}</span>
+          </a>
+        </div>
+        <nav class="pn-nav" aria-label={t('panel.name')}>
+          {groups.map((group) => (
+            <section class="pn-group" aria-labelledby={`pn-group-${group.group}`}>
+              <h2
+                class:list={['pn-group-title', group.group === 'overview' && 'pn-hidden']}
+                id={`pn-group-${group.group}`}
+              >
+                {group.label}
+              </h2>
+              <ul class="pn-items">
+                {group.items.map((item) => (
+                  <li>
+                    <a
+                      class="pn-item"
+                      href={item.href}
+                      aria-current={item.current ? 'page' : undefined}
+                    >
+                      {item.icon !== undefined && <Icon name={item.icon} size={20} />}
+                      <span class="pn-item-label">{item.label}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </nav>
+        <div class="pn-side-foot">
+          <details class="pn-account">
+            <summary class="pn-account-button">
+              <Icon name="userCircle" size={22} />
+              <span class="pn-account-name">
+                <span class="pn-hidden">{t('account.signedInAs')}</span>@{session.handle}
+              </span>
+              <Icon name="chevronUp" size={14} class="pn-account-chevron" />
+            </summary>
+            <div class="pn-menu pn-account-menu">
+              <p class="pn-menu-note">
+                <span>{t('account.signedInAs')}</span>
+                <strong>@{session.handle}</strong>
+              </p>
+              <a class="pn-menu-row" href={accountHref}>
+                <Icon name="userCircle" size={18} />
+                {t('account.title')}
+              </a>
+              <a class="pn-menu-row" href={withQuery('/settings/notifications', Astro.url)}>
+                <Icon name="bell" size={18} />
+                {t('settings.notifications.link')}
+              </a>
+              {frame.languages !== undefined && (
+                <LanguageMenu languages={frame.languages} locale={locale} at="menu" />
+              )}
+              <form method="post" action={IDENTITY_PATHS.signOut}>
+                <button type="submit" class="pn-menu-row">
+                  <Icon name="logOut" size={18} />
+                  {t('account.signOut')}
+                </button>
+              </form>
+            </div>
+          </details>
+        </div>
+      </aside>
+
+      <main id="main" tabindex="-1" class="pn-main">
+        <div class="pn-head">
+          {backLink !== undefined && backLink.href !== undefined && (
+            <a class="pn-back" href={backLink.href}>
+              <Icon name="chevronLeft" size={22} />
+              <span>{backLink.label}</span>
+            </a>
+          )}
+          {trail.length > 1 && (
+            <nav class="pn-trail" aria-label={t('panel.trail')}>
+              <ol>
+                {trail.map((crumb) => (
+                  <li>
+                    {crumb.href === undefined ? (
+                      <span aria-current="page">{crumb.label}</span>
+                    ) : (
+                      <a href={crumb.href}>{crumb.label}</a>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          )}
+          <h1 class="pn-title" lang={titleLang}>
+            {title}
+          </h1>
+          {Astro.slots.has('actions') && (
+            <div class="pn-actions">
+              <slot name="actions" />
+            </div>
+          )}
+        </div>
+        {views.length > 0 && <Tabs label={t('panel.views')} tabs={views} />}
+        <div class="pn-page">
+          <slot />
+        </div>
+      </main>
+    </div>
+
+    <nav class="pn-tabbar" aria-label={t('panel.tabs')}>
+      <ul>
+        {tabs.map((tab) => (
+          <li>
+            <a class="pn-tab" href={tab.href} aria-current={tab.current ? 'page' : undefined}>
+              {tab.icon !== undefined && <Icon name={tab.icon} size={24} />}
+              <span>{tab.label}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </body>
+</html>

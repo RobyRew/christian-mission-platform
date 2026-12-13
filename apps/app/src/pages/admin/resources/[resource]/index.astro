@@ -18,9 +18,11 @@
  * One button is primary: "Publish" on a resource that is not published and would be taken (it has an item,
  * and a season out of draft or none), the save of the texts otherwise. Where a publication would be refused,
  * a sentence says what to do instead (ruling 30).
+ *
+ * Drawn in the control panel (docs/slices/P1-18.md): the resource's title as the page's title and on the
+ * trail, its state a badge under it, each section a card of the kit.
  */
 import { normalId } from '@platform/core/access/scopes';
-import { fallbackLang } from '@platform/content/values';
 import { RESOURCE_LOCALES } from '@platform/resources/input';
 
 import {
@@ -43,19 +45,22 @@ import {
 import SeasonBoxes from '../../../../components/resource-editor/SeasonBoxes.astro';
 import TextFields from '../../../../components/resource-editor/TextFields.astro';
 import { ERROR_SOURCES, textFieldId } from '../../../../components/resource-editor/words.ts';
-import Failed from '../../../../components/staff/Failed.astro';
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
 import { postedValues } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import StatusLine from '../../../../components/staff/StatusLine.astro';
 import { faultText, textIn, utcText } from '../../../../components/staff/words.ts';
-import App from '../../../../layouts/App.astro';
+import Panel from '../../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
 import '../../../../components/resource-editor/editor.css';
 
 export const prerender = false;
 
-const { session, actor, locale, t } = staffRequest(Astro);
+const { actor, locale, t } = staffRequest(Astro);
 const id = normalId(Astro.params['resource'] ?? '');
 const where = { requestId: Astro.locals.requestId, page: 'resource.page' };
 
@@ -140,33 +145,34 @@ const goneText = t(
     ? 'resources.admin.refused.not_allowed'
     : 'resources.admin.page.missing',
 );
+/** The page's title, its `h1`: the resource's own title, as the record a page of the panel is named by. */
+const title =
+  refusal?.kind === 'failed' ? t('error.server.title') : resource === undefined ? goneText : name;
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <App
-    title={resource === undefined ? goneText : t('resources.admin.page.title', { name })}
+  <Panel
+    title={title}
     locale={locale}
-    handle={session.handle}
+    names={resource === undefined ? {} : { '/admin/resources/[resource]': name }}
   >
     {refusal?.kind === 'failed' ? (
-      <Failed locale={locale} />
+      <Empty title={t('error.server.text')} icon="alert" />
     ) : page === undefined || page === null || resource === undefined ? (
-      <div class="se-page">
-        <h1>{goneText}</h1>
-        <p>
-          <a class="se-link" href={withQuery(RESOURCES_PATH, Astro.url)}>
-            {t('resources.admin.page.back')}
-          </a>
-        </p>
-      </div>
+      <Empty title={goneText} icon="book">
+        <Action href={withQuery(RESOURCES_PATH, Astro.url)}>
+          {t('resources.admin.page.back')}
+        </Action>
+      </Empty>
     ) : (
       <div class="se-page">
-        <ul class="se-links">
-          <li>
-            <a href={withQuery(RESOURCES_PATH, Astro.url)}>{t('resources.admin.page.back')}</a>
-          </li>
-        </ul>
-        <h1 lang={fallbackLang(resource.title, locale)}>{name}</h1>
+        <p class="pk-badges">
+          {published ? (
+            <Badge tone="ok">{t('resources.admin.state.published')}</Badge>
+          ) : (
+            <Badge>{t('resources.admin.state.unpublished')}</Badge>
+          )}
+        </p>
         <StatusLine
           url={Astro.url}
           locale={locale}
@@ -178,8 +184,7 @@ const goneText = t(
           <Question asked={asked} resource={resource} locale={locale} action={self} />
         )}
 
-        <section class="se-card" aria-labelledby="publication-heading">
-          <h2 id="publication-heading">{t('resources.admin.section.publication')}</h2>
+        <Card title={t('resources.admin.section.publication')} id="publication-heading">
           {resource.publishedAt !== null ? (
             <>
               <p>
@@ -191,9 +196,7 @@ const goneText = t(
               <form method="post" action={self} class="se-inline">
                 <input type="hidden" name="action" value="unpublish" />
                 <input type="hidden" name="expected" value={String(resource.version)} />
-                <button type="submit" class="se-button">
-                  {t('resources.admin.button.unpublish')}
-                </button>
+                <Action icon="eye">{t('resources.admin.button.unpublish')}</Action>
               </form>
             </>
           ) : (
@@ -211,17 +214,16 @@ const goneText = t(
                 <form method="post" action={self} class="se-inline">
                   <input type="hidden" name="action" value="publish" />
                   <input type="hidden" name="expected" value={String(resource.version)} />
-                  <button type="submit" class="se-button rw-btn--primary">
+                  <Action kind="primary" icon="upload">
                     {t('resources.admin.button.publish')}
-                  </button>
+                  </Action>
                 </form>
               )}
             </>
           )}
-        </section>
+        </Card>
 
-        <section class="se-card" aria-labelledby="texts-heading">
-          <h2 id="texts-heading">{t('resources.admin.section.texts')}</h2>
+        <Card title={t('resources.admin.section.texts')} id="texts-heading">
           <form method="post" action={self} class="se-form">
             <input type="hidden" name="action" value="save" />
             <input type="hidden" name="expected" value={String(resource.version)} />
@@ -232,15 +234,14 @@ const goneText = t(
               kindHint={t('resources.admin.hint.kind')}
             />
             <div class="se-actions">
-              <button type="submit" class:list={['se-button', { 'rw-btn--primary': !publishable }]}>
+              <Action kind={publishable ? 'secondary' : 'primary'} icon="check">
                 {t('resources.admin.button.save')}
-              </button>
+              </Action>
             </div>
           </form>
-        </section>
+        </Card>
 
-        <section class="se-card" aria-labelledby="seasons-heading">
-          <h2 id="seasons-heading">{t('resources.admin.field.seasons')}</h2>
+        <Card title={t('resources.admin.field.seasons')} id="seasons-heading">
           {page.seasons.length === 0 ? (
             <p>{t('resources.admin.seasons.empty')}</p>
           ) : (
@@ -257,40 +258,46 @@ const goneText = t(
               expected={String(resource.version)}
             />
           )}
-        </section>
+        </Card>
 
-        <section class="se-card" id="resource-items" aria-labelledby="items-heading">
-          <h2 id="items-heading">{t('resources.admin.field.items')}</h2>
-          <p class="se-hint">{t('resources.admin.hint.items')}</p>
-          {itemsFault !== undefined && (
-            <p class="se-fault">{faultText(t, 'resources.admin', itemsFault)}</p>
-          )}
-          {RESOURCE_LOCALES.map((language) => (
-            <ItemPart
-              resource={resource}
-              language={language}
-              posted={refusedLink === language ? posted['url'] : undefined}
-              fault={refusedLink === language ? faults.get('url') : undefined}
-              locale={locale}
-              action={self}
-            />
-          ))}
-        </section>
+        <div id="resource-items">
+          <Card
+            title={t('resources.admin.field.items')}
+            id="items-heading"
+            description={t('resources.admin.hint.items')}
+          >
+            {itemsFault !== undefined && (
+              <p class="se-fault">{faultText(t, 'resources.admin', itemsFault)}</p>
+            )}
+            {RESOURCE_LOCALES.map((language) => (
+              <ItemPart
+                resource={resource}
+                language={language}
+                posted={refusedLink === language ? posted['url'] : undefined}
+                fault={refusedLink === language ? faults.get('url') : undefined}
+                locale={locale}
+                action={self}
+              />
+            ))}
+          </Card>
+        </div>
 
         {!published && (
-          <section class="se-card" aria-labelledby="delete-heading">
-            <h2 id="delete-heading">{t('resources.admin.section.delete')}</h2>
-            <p>{t('resources.admin.hint.delete')}</p>
+          <Card
+            title={t('resources.admin.section.delete')}
+            id="delete-heading"
+            description={t('resources.admin.hint.delete')}
+          >
             <form method="post" action={self} class="se-inline">
               <input type="hidden" name="action" value="delete" />
               <input type="hidden" name="expected" value={String(resource.version)} />
-              <button type="submit" class="se-button">
+              <Action kind="danger" icon="trash">
                 {t('resources.admin.button.delete')}
-              </button>
+              </Action>
             </form>
-          </section>
+          </Card>
         )}
       </div>
     )}
-  </App>
+  </Panel>
 )}

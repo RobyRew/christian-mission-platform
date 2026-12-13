@@ -6,9 +6,10 @@
 
 /*
  * The editor keeps the staff pages' column, and has the versions beside it where there is room for both
- * (05 §7); under that width they follow it, in one column.
+ * (05 §7); under that width they follow it, in one column. The panel's sheet holds a staff column to 56rem;
+ * the builder's two columns take more.
  */
-.se-page.fb-page {
+.pn .se-page.fb-page {
   max-width: 72rem;
 }
 
@@ -41,10 +42,11 @@
 
 /*
  * The preview is drawn with src/styles/site.css, whose reset takes the line from under a link: these links
- * keep it, as on the other staff pages.
+ * keep it, as on the other staff pages. The panel's buttons, links drawn as buttons, and the rows of its
+ * lists keep their own look.
  */
-.se-page a,
-.fb-band a {
+.se-page a:not(.pk-button, .pk-row),
+.fb-band a:not(.pk-button, .pk-tab) {
   text-decoration: underline;
 }
 
@@ -75,8 +77,11 @@
   border-width: 0.125rem;
 }
 
-.fb-question > h3,
-.se-page #add > h3 {
+/*
+ * A question's heading, a step of the type scale above the legends of its fields, as a block's is in the
+ * page editor; the panel's sheet sets a card's title at the size of the text inside a staff column.
+ */
+.pn .se-page :is(.fb-question, #add) > h3 {
   font-size: var(--mp-text-heading);
   line-height: var(--mp-leading-heading);
   letter-spacing: var(--mp-tracking-heading);
