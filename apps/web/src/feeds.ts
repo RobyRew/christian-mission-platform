@@ -23,7 +23,7 @@ import { wordsIn } from '@platform/showcase/input';
 import type { PublicGalleryItem, PublicTestimonial } from '@platform/showcase/public';
 
 import { publicEvents } from './events.ts';
-import { filterHref, publicResources, RESOURCES_PATH } from './resources.ts';
+import { publicResources, RESOURCES_PATH } from './resources.ts';
 import { showcaseReader } from './showcase.ts';
 
 /** What the feeds are read through; the process's readers unless a test gives its own. */
@@ -66,12 +66,13 @@ export function resourceLines(
       ? []
       : resources.filter((resource) => resource.seasons.some((each) => each.slug === season.slug));
   const shown = tagged.length > 0 ? tagged : resources;
-  const page = tagged.length > 0 && season !== null ? filterHref(season.slug) : RESOURCES_PATH;
   return shown.slice(0, FEED_COUNTS.resources_teaser.most).map((resource) => ({
     title: textIn(resource.title, locale),
     lang: fallbackLang(resource.title, locale),
     detail: t(`resources.public.kind.${resource.kind}`),
-    href: `${page}#resource-${resource.id}`,
+    // No filter in the address: a link of the home page to the site carries no parameter but the language,
+    // and the resources page opens on the featured season.
+    href: `${RESOURCES_PATH}#resource-${resource.id}`,
   }));
 }
 

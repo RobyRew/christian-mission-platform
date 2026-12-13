@@ -90,9 +90,9 @@ const initialOf = (name: string): string => [...name][0] ?? '';
       </ul>
     )}
     {voices.length > 0 && (
-      <ul class="-mx-gutter flex snap-x snap-mandatory gap-4 overflow-x-auto px-gutter pb-2 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
+      <ul class="grid gap-4 md:grid-cols-3">
         {voices.map((voice) => (
-          <li class="w-4/5 flex-none snap-start md:w-auto">
+          <li class="min-w-0">
             <figure class="flex h-full min-w-0 flex-col gap-5 rounded-card bg-ground-2 p-5 sm:p-6">
               <blockquote class="flex-1" lang={voice.lang}>
                 <p class="text-heading text-ink wrap-break-word">
