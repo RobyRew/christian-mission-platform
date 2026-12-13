@@ -36,6 +36,12 @@ import {
   type MoneyTeam,
   moneyNames,
 } from '@platform/season/finance/money';
+import {
+  type Capture,
+  type ExpenseReceipts,
+  listReceipts,
+  readCapture,
+} from '@platform/season/finance/receipts';
 import { type Figures, readFigures } from '@platform/season/finance/summary';
 import type { Queryable } from '@platform/db/context';
 import type { AstroGlobal } from 'astro';
@@ -241,23 +247,33 @@ export interface NewExpensePage extends SeasonChoice {
   original: ExpenseDetail | undefined;
   /** Whether the reader enters expenses of the season's pot. */
   pot: boolean;
+  /** The reader's own capture of a receipt the form is filled from, when the address names one. */
+  capture: Capture | undefined;
 }
 
 /**
  * What the form of a new expense needs, under `expenses.enter`: the season `asked` names, its teams and its
- * usable categories, and the original a correcting entry names (`corrects`), whose season it then is.
+ * usable categories, the original a correcting entry names (`corrects`), whose season it then is, and the
+ * reader's own capture of a receipt (`capture`, docs/slices/P3-02.md), whose season it then is.
  */
 export async function loadNewExpensePage(
   pool: pg.Pool,
   actor: Actor,
   asked: string | null,
   corrects: string | null,
+  capture: string | null = null,
 ): Promise<NewExpensePage> {
   return asStaff(pool, actor, 'expenses.enter', async (client) => {
     const original = corrects === null ? undefined : await readExpense(client, corrects);
-    const choice = await chooseSeason(client, 'expenses.enter', original?.season ?? asked);
+    const captured =
+      capture === null || original !== undefined ? undefined : await readCapture(client, capture);
+    const choice = await chooseSeason(
+      client,
+      'expenses.enter',
+      original?.season ?? captured?.season ?? asked,
+    );
     if (choice.season === undefined) {
-      return { ...choice, teams: [], categories: [], original, pot: false };
+      return { ...choice, teams: [], categories: [], original, pot: false, capture: undefined };
     }
     const season = choice.season.id;
     return {
@@ -266,6 +282,7 @@ export async function loadNewExpensePage(
       categories: usableCategories(await listCategories(client, season)),
       original,
       pot: holds(actor, 'expenses.enter', { season }),
+      capture: captured,
     };
   });
 }
@@ -277,6 +294,8 @@ export interface ExpensePage {
   categories: Category[];
   names: Map<string, MoneyPerson>;
   choices: ExpenseChoices;
+  /** Its photographs and what was read of its receipt (docs/slices/P3-02.md). */
+  receipts: ExpenseReceipts;
 }
 
 /** The target of an expense: its season, and its team when it has one. */
@@ -307,6 +326,7 @@ export async function loadExpensePage(
       categories: await listCategories(client, expense.season),
       names: await moneyNames(client, expense.season),
       choices: expenseChoices(expense, actor.person, enters),
+      receipts: await listReceipts(client, expense.id),
     };
   });
 }
@@ -444,23 +464,33 @@ export interface TeamNewExpensePage {
   season: MoneySeason;
   categories: Category[];
   original: ExpenseDetail | undefined;
+  /** The reader's own capture of a receipt of the team the form is filled from (docs/slices/P3-02.md). */
+  capture: Capture | undefined;
 }
 
-/** What a team's new expense needs, under `expenses.enter` for the team; a correction names its original. */
+/**
+ * What a team's new expense needs, under `expenses.enter` for the team; a correction names its original, a
+ * capture of a receipt of the team the form is filled from.
+ */
 export async function loadTeamNewExpense(
   pool: pg.Pool,
   actor: Actor,
   team: string,
   corrects: string | null,
+  capture: string | null = null,
 ): Promise<TeamNewExpensePage> {
   return asStaff(pool, actor, 'expenses.enter', async (client) => {
     const place = await teamInReach(client, 'expenses.enter', team);
     const original = corrects === null ? undefined : await readExpense(client, corrects);
     if (original !== undefined && original.team !== team) throw new FinanceError('not_found');
+    const captured =
+      capture === null || original !== undefined ? undefined : await readCapture(client, capture);
+    if (captured !== undefined && captured.team !== team) throw new FinanceError('not_found');
     return {
       ...place,
       categories: usableCategories(await listCategories(client, place.season.id)),
       original,
+      capture: captured,
     };
   });
 }
@@ -488,6 +518,7 @@ export async function loadTeamExpense(
         actor.person,
         open(place.season) && holds(actor, 'expenses.enter', { team }),
       ),
+      receipts: await listReceipts(client, expense.id),
     };
   });
 }

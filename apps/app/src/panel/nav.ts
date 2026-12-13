@@ -175,6 +175,14 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     icon: 'hash',
     hint: 'panel.hint.categories',
   },
+  // docs/slices/P3-03.md: the daily exchange rates.
+  '/admin/money/rates': {
+    label: 'panel.page.rates',
+    parent: '/admin/money',
+    group: 'money',
+    icon: 'globe',
+    hint: 'panel.hint.rates',
+  },
 
   // Seasons (docs/slices/P1-01.md, P1-11.md, P1-02.md): the seasons, one season and its pages, the regions.
   '/admin/seasons': {

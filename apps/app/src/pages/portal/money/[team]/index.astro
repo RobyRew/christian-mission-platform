@@ -9,7 +9,7 @@
  */
 import { normalId } from '@platform/core/access/scopes';
 import { isCurrency } from '@platform/season/finance/money';
-import { spentBy } from '@platform/season/finance/summary';
+import { leftOf, spentInBase } from '@platform/season/finance/summary';
 
 import { asOwn } from '../../../../applicant.ts';
 import Action from '../../../../components/panel/Action.astro';
@@ -79,14 +79,10 @@ if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
 
 const currency = page !== undefined && isCurrency(page.currency) ? page.currency : null;
-const accepted = page === undefined ? [] : spentBy(page.figures, ['accepted']);
-const waiting = page === undefined ? [] : spentBy(page.figures, ['submitted', 'queried']);
-const inAllocation = (monies: typeof accepted): number =>
-  monies.find((money) => money.currency === currency)?.amountMinor ?? 0;
-const left =
-  page === undefined || currency === null || page.figures.allocationMinor === null
-    ? null
-    : page.figures.allocationMinor - inAllocation(accepted) - inAllocation(waiting);
+// Each expense counts at its amount in the base currency (docs/slices/P3-03.md).
+const accepted = page === undefined ? [] : spentInBase(page.figures, ['accepted']);
+const waiting = page === undefined ? [] : spentInBase(page.figures, ['submitted', 'queried']);
+const left = page === undefined || currency === null ? null : leftOf(page.figures, currency);
 ---
 
 {Astro.locals.seeOther === undefined && (

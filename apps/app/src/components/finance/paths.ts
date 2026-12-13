@@ -43,3 +43,31 @@ export function teamNewExpensePath(team: string): string {
 export function teamExpensePath(team: string, expense: string): string {
   return `${teamMoneyPath(team)}/${encodeURIComponent(expense)}`;
 }
+
+/** Where a capture of a receipt is posted in the control panel (docs/slices/P3-02.md). */
+export const RECEIPTS_PATH = '/admin/money/receipts';
+
+/** One photograph of a receipt, in the control panel. */
+export function receiptPath(receipt: string): string {
+  return `${RECEIPTS_PATH}/${encodeURIComponent(receipt)}`;
+}
+
+/** Where a photograph is added to an expense, in the control panel. */
+export function expenseReceiptsPath(expense: string): string {
+  return `${expensePath(expense)}/receipts`;
+}
+
+/** Where a capture of a receipt of a team is posted, in the portal. */
+export function teamReceiptsPath(team: string): string {
+  return `${teamMoneyPath(team)}/receipts`;
+}
+
+/** One photograph of a receipt of a team, in the portal. */
+export function teamReceiptPath(team: string, receipt: string): string {
+  return `${teamReceiptsPath(team)}/${encodeURIComponent(receipt)}`;
+}
+
+/** Where a photograph is added to an expense of a team, in the portal. */
+export function teamExpenseReceiptsPath(team: string, expense: string): string {
+  return `${teamExpensePath(team, expense)}/receipts`;
+}

@@ -184,6 +184,15 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   expense: 'C2',
   expense_revision: 'C2',
   expense_event: 'C2',
+  // The photographs of receipts and what was read of them name who added them and are a person's spending
+  // (docs/slices/P3-02.md); a register's merchant names a shop, no person.
+  receipt_file: 'C2',
+  receipt_extraction: 'C2',
+  register_merchant: 'C1',
+  // A daily rate names no person: who entered or corrected one is the audit trail's (docs/slices/P3-03.md).
+  // The conversion of an expense is read as its expense is, by row security.
+  fx_rate: 'C1',
+  expense_rate: 'C2',
   // A survey, the people it was sent to and their named answers (docs/slices/P3-07.md): an audience may
   // name people, and a response is a person's. Each is read by its row security.
   survey: 'C2',

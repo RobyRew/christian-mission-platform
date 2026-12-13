@@ -5,10 +5,14 @@
  * address chooses the season; with `?corrects=<expense>` the form enters a correcting entry of that accepted
  * expense, for its team and in its currency, with a signed difference. The post (`expense.draft` or
  * `expense.submit`, components/finance/actions.ts) leads to the new expense with `?done=`; a refused one
- * draws the form again with what was typed. No script.
+ * draws the form again with what was typed. Above the form, a receipt to start from (docs/slices/P3-02.md):
+ * its capture posts to /admin/money/receipts and comes back with `?capture=<id>`, which fills the form, fixes
+ * its team and season, and joins the new expense. The decoding of the code is the only script
+ * (components/finance/CaptureCard.astro).
  */
 import { normalId } from '@platform/core/access/scopes';
 import { categoryName } from '@platform/season/finance/categories';
+import { captureFill } from '@platform/season/finance/receipts';
 import { LANGUAGE_PARAMETER } from '@platform/i18n';
 
 import Action from '../../../../components/panel/Action.astro';
@@ -19,13 +23,19 @@ import FormRow from '../../../../components/panel/FormRow.astro';
 import Notice from '../../../../components/panel/Notice.astro';
 import Toolbar from '../../../../components/panel/Toolbar.astro';
 import { performNewExpense, POT_FIELD } from '../../../../components/finance/actions.ts';
+import CaptureCard from '../../../../components/finance/CaptureCard.astro';
 import ExpenseFields from '../../../../components/finance/ExpenseFields.astro';
 import Lines from '../../../../components/finance/Lines.astro';
 import { loadNewExpensePage, type NewExpensePage } from '../../../../components/finance/load.ts';
-import { expensePath, NEW_EXPENSE_PATH } from '../../../../components/finance/paths.ts';
+import {
+  expensePath,
+  NEW_EXPENSE_PATH,
+  receiptPath,
+  RECEIPTS_PATH,
+} from '../../../../components/finance/paths.ts';
 import { faultsOf, type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
 import SeasonField from '../../../../components/finance/SeasonField.astro';
-import { faultText, moneyText } from '../../../../components/finance/words.ts';
+import { captureForm, faultText, moneyText } from '../../../../components/finance/words.ts';
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { languageOf, withQuery } from '../../../../components/staff/paths.ts';
 import { nameIn } from '../../../../components/teams/words.ts';
@@ -39,6 +49,7 @@ const { actor, locale, t } = staffRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'money.expense.new' };
 const asked = Astro.url.searchParams.get('season');
 const correctsAsked = normalId(Astro.url.searchParams.get('corrects') ?? '') ?? null;
+const captureAsked = normalId(Astro.url.searchParams.get('capture') ?? '') ?? null;
 
 let refusal: Refusal | undefined;
 let posted: Values | undefined;
@@ -67,6 +78,7 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
       actor,
       posted?.['season'] ?? asked,
       normalId(posted?.['corrects'] ?? '') ?? correctsAsked,
+      normalId(posted?.['capture'] ?? '') ?? captureAsked,
     );
   } catch (error) {
     refusal = refusalOf(error, where);
@@ -78,7 +90,9 @@ const season = page?.season;
 const original = page?.original;
 const language = languageOf(Astro.url);
 const faults = faultsOf(refusal);
-const values: Values = posted ?? {};
+const capture = page?.capture;
+const filled = capture === undefined ? undefined : captureForm(t, captureFill(capture));
+const values: Values = posted ?? filled?.values ?? {};
 const teamChoice = posted?.['team'] ?? '';
 const originalCategory =
   original === undefined
@@ -144,64 +158,82 @@ const originalCategory =
             <p>{t('finance.archived')}</p>
           </Notice>
         ) : (
-          <Card>
-            <form method="post" action={withQuery(NEW_EXPENSE_PATH, Astro.url)} class="fi-form">
-              <input type="hidden" name="season" value={season.id} />
-              {original !== undefined && (
-                <input type="hidden" name="corrects" value={original.id} />
-              )}
-              {original === undefined ? (
-                <FormGroup title={t('finance.expense.forWhom')} id="new-whom">
-                  <FormRow
-                    label={t('finance.field.team')}
-                    for="new-team"
-                    fault={faultText(t, faults, 'team')}
-                    faultId="new-team-fault"
-                  >
-                    <span class="fi-menu">
-                      <select id="new-team" name="team" required>
-                        {page.teams.map((team) => (
-                          <option value={team.id} selected={teamChoice === team.id}>
-                            {team.name}
-                          </option>
-                        ))}
-                        {page.pot && (
-                          <option value={POT_FIELD} selected={teamChoice === POT_FIELD}>
-                            {t('finance.pot')}
-                          </option>
-                        )}
-                      </select>
-                    </span>
-                  </FormRow>
-                </FormGroup>
-              ) : (
-                <input type="hidden" name="team" value={original.team ?? POT_FIELD} />
-              )}
-              <ExpenseFields
-                prefix="new"
+          <>
+            {original === undefined && (
+              <CaptureCard
                 locale={locale}
-                categories={page.categories}
-                values={
-                  posted === undefined && original !== undefined
-                    ? {
-                        category: original.current.category,
-                        currency: original.current.money.currency,
-                      }
-                    : values
-                }
-                faults={faults}
-                correction={original?.current.money.currency}
+                action={withQuery(RECEIPTS_PATH, Astro.url, { season: season.id })}
+                capture={capture}
+                photoHref={(receipt) => withQuery(receiptPath(receipt), Astro.url)}
+                againHref={withQuery(NEW_EXPENSE_PATH, Astro.url, { season: season.id })}
+                season={season.id}
+                teams={page.teams}
+                pot={page.pot}
               />
-              <div class="fi-buttons">
-                <Action kind="primary" name="action" value="expense.submit" icon="send">
-                  {t('finance.expense.submitNew')}
-                </Action>
-                <Action name="action" value="expense.draft" icon="check">
-                  {t('finance.expense.saveDraft')}
-                </Action>
-              </div>
-            </form>
-          </Card>
+            )}
+            <Card>
+              <form method="post" action={withQuery(NEW_EXPENSE_PATH, Astro.url)} class="fi-form">
+                <input type="hidden" name="season" value={season.id} />
+                {original !== undefined && (
+                  <input type="hidden" name="corrects" value={original.id} />
+                )}
+                {capture !== undefined && <input type="hidden" name="capture" value={capture.id} />}
+                {capture !== undefined ? (
+                  <input type="hidden" name="team" value={capture.team ?? POT_FIELD} />
+                ) : original === undefined ? (
+                  <FormGroup title={t('finance.expense.forWhom')} id="new-whom">
+                    <FormRow
+                      label={t('finance.field.team')}
+                      for="new-team"
+                      fault={faultText(t, faults, 'team')}
+                      faultId="new-team-fault"
+                    >
+                      <span class="fi-menu">
+                        <select id="new-team" name="team" required>
+                          {page.teams.map((team) => (
+                            <option value={team.id} selected={teamChoice === team.id}>
+                              {team.name}
+                            </option>
+                          ))}
+                          {page.pot && (
+                            <option value={POT_FIELD} selected={teamChoice === POT_FIELD}>
+                              {t('finance.pot')}
+                            </option>
+                          )}
+                        </select>
+                      </span>
+                    </FormRow>
+                  </FormGroup>
+                ) : (
+                  <input type="hidden" name="team" value={original.team ?? POT_FIELD} />
+                )}
+                <ExpenseFields
+                  prefix="new"
+                  locale={locale}
+                  categories={page.categories}
+                  values={
+                    posted === undefined && original !== undefined
+                      ? {
+                          category: original.current.category,
+                          currency: original.current.money.currency,
+                        }
+                      : values
+                  }
+                  faults={faults}
+                  correction={original?.current.money.currency}
+                  notes={posted === undefined ? filled?.notes : undefined}
+                />
+                <div class="fi-buttons">
+                  <Action kind="primary" name="action" value="expense.submit" icon="send">
+                    {t('finance.expense.submitNew')}
+                  </Action>
+                  <Action name="action" value="expense.draft" icon="check">
+                    {t('finance.expense.saveDraft')}
+                  </Action>
+                </div>
+              </form>
+            </Card>
+          </>
         )}
       </>
     )}

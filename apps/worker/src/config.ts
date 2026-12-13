@@ -5,6 +5,7 @@ import type { PushKeys } from '@platform/email/notify/webpush';
 import { readTemplateSettings, type TemplateSettings } from '@platform/email/settings';
 import { readPrivateDir } from '@platform/media/settings';
 import { type ChatService, readChatSettings } from '@platform/season/chat/settings';
+import { type RateSourceSettings, readRateSourceSettings } from '@platform/season/finance/source';
 import { z } from 'zod';
 
 import { type MailConfig, type MailSettings, readMailConfig } from './mail/config.ts';
@@ -65,6 +66,11 @@ export interface WorkerConfig {
    * `queue` and both settings.
    */
   chat?: ChatService;
+  /**
+   * The source of the daily exchange rates (docs/slices/P3-03.md): `FX_RATES_URL`; present only with `queue`
+   * and the setting.
+   */
+  rates?: RateSourceSettings;
 }
 
 /** A setting left empty, as `NAME=` in an environment file, counts as not set, as `readSettings` counts it. */
@@ -150,6 +156,13 @@ export function loadConfig(env: Environment): WorkerConfig {
     collect(error);
   }
 
+  let rates: RateSourceSettings | undefined;
+  try {
+    rates = readRateSourceSettings(env);
+  } catch (error) {
+    collect(error);
+  }
+
   if (faults.size > 0 || parsed === undefined) throw new SettingsError([...faults].sort());
 
   const config: WorkerConfig = { logLevel: parsed.LOG_LEVEL };
@@ -165,6 +178,7 @@ export function loadConfig(env: Environment): WorkerConfig {
     }
     if (push !== undefined) config.push = push;
     if (chat !== undefined) config.chat = chat;
+    if (rates !== undefined) config.rates = rates;
   }
   return config;
 }

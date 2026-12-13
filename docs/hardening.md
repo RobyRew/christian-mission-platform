@@ -48,6 +48,8 @@ types, and every unit, integration and browser test that exists.
 | P3-01 — budgets, allocations, advances, categories, expenses, revisions                     | **A review of the money rights first** (who sets, who spends, who sees). Tests of the rules below, a Treasurer in the seed and in the stand-in provider (those paths were tried in SQL only), browser specs of the portal's money pages with a Team Leader whose role is active, readings. The review queue is P3-04's; a clone does not copy a season's hidden categories yet.                  |
 | P3-07 — surveys and the leader evaluation                                                   | Tests of the rules below, browser specs, readings. Reminders are pressed by staff (no job); no notification kind and no card on the dashboard for an open survey.                                                                                                                                                                                                                                |
 | P4-01 — the thanks state, the archive, alumni access                                        | Tests of the rules below, a review of what an archived season still opens and to whom (the Applicant and Missionary roles end at archiving; imported participations give no Alumni role), browser specs, readings.                                                                                                                                                                               |
+| P3-02 — receipt capture                                                                     | Tests of the rules below, browser specs of the capture on a phone, readings. The code is decoded only where the browser has BarcodeDetector (not Safari on iPhone): a library for it is a dependency the owner decides. The reading service is a stand-in until I-04. No removal of a photograph and no retention of captures never joined to an expense.                                        |
+| P3-03 — exchange rates and conversion                                                       | Tests of the rules below, the first fetch against the real address of the bank's daily rates (its XML form and the hour of the job are assumptions), the portal's money pages seen by a Team Leader whose role is active, readings.                                                                                                                                                              |
 
 ## The rules their builders named
 
@@ -697,6 +699,66 @@ Not built in this part, as its builder listed it:
 - No notification is sent when Alumni access is granted (the notification kinds are another slice's closed list)
 - The past-season page does not link the season's calendar events: /calendar has no season filter
 - The link to the Chat tab points at /chat from P2-14, which another builder is still writing in this tree
+
+### P3-02 — receipt capture
+
+- Only a recognised mev.sfs.md link fills fields; anything else fills nothing, and the day must exist (DD.MM.YYYY, YYYY-MM-DD, eight digits) - packages/season/src/finance/receipt-code.ts parseReceiptCode
+- captureFill order: the code fills first, then the remembered merchant, then the reader; reader fields under 0.8 confidence are marked unsure - packages/season/src/finance/receipts.ts captureFill
+- A reader's proposal is kept only when its fields have the right kind and a confidence from 0 to 1 - packages/season/src/finance/reader.ts readProposal
+- RECEIPT_READER is 'none' when unset; any other value is a SettingsError - packages/season/src/finance/reader.ts readerName
+- A capture needs a photo or a code (invalid on 'photo'); the code text is one line of at most 2000 characters - packages/season/src/finance/receipts.ts recordCapture/readCodeText
+- An unjoined receipt_file or receipt_extraction is readable only by its maker; a joined one by whoever reads its expense - 0051_receipts.sql receipt_visible
+- Joining only to the author's own expense in draft, submitted or queried, of the same season and team; nothing else of either row changes - 0051_receipts.sql receipt_join_check, receipt_file_guard, receipt_extraction_guard
+- A receipt_file asset must be an image or PDF the context's person uploaded - 0051_receipts.sql receipt_file_guard (receipt_file_asset)
+- An expense has at most six photographs (full) - 0051_receipts.sql receipt_file_count
+- A capture's photo must be of its place and its capturer, and must join the same expense before the capture does - 0051_receipts.sql receipt_extraction_guard
+- Joining a capture with a register and a merchant on revision 1 upserts register_merchant - 0051_receipts.sql receipt_extraction_after
+- A capture on the new-expense post joins that expense, never with a correcting entry - apps/app/src/components/finance/actions.ts performNewExpense
+- The portal reads only captures and photos of the team in the address - apps/app/src/components/finance/load.ts loadTeamNewExpense, receipts.ts serveReceipt
+- An image is served only as its WebP copy (404 until made); a PDF is served as itself - apps/app/src/components/finance/receipts.ts serveReceipt
+- Upload order: cap 413, media type 415, per-person limit 429, then storing; a stored file whose row is refused is deleted - apps/app/src/components/finance/receipts.ts receiveCapture/receiveReceiptPhoto
+- ?error=receipt.<code> maps to its own words or to a finance refusal; unknown codes show nothing - apps/app/src/components/finance/words.ts receiptErrorText
+
+Not built or not tried in this part, as its builder listed it:
+
+- No library decodes the code on the phone: the repository has none and none was added. Decoding uses the browser's BarcodeDetector where it exists (Chrome on Android and desktop); on Safari and Firefox, or without script, the person pastes or types the link the code carries, or types the expense by hand
+- No real reading service: the setting RECEIPT_READER takes only 'none' (the stand-in) until the owner chooses a provider (I-04)
+- No removal of a photograph and no retention of captures that were never joined to an expense; the private file of an abandoned capture stays until a retention job exists
+- No live camera preview (getUserMedia): the file field lets the phone take a photo itself
+- The seed has no photographs: the media store of a seeded database is empty, so receipt_file has no seed rows
+
+### P3-03 — exchange rates
+
+- Rates are written only under expenses.review held plainly; a Director or Coordinator holding it under entered_by_treasurer is refused (42501 → not_found): 0052_exchange_rates.sql fx_rate_writer/fx_rate_guard
+- Source 'bnm' only under system context fx-rates (note and replaces cleared); a person's row becomes 'entered' and needs a note: 0052 fx_rate_guard, fx_rate_note
+- A correction must replace the current rate of the same day and currency (else stale); a second first rate of a day is 'taken' with field day: 0052 fx_rate_replaces, fx_rate_first; errors.ts GUARDS/TAKEN
+- A rate day after tomorrow is refused as invalid on 'day': 0052 fx_rate_date
+- fx_rate rows are never updated, deleted or truncated: 0052 fx_rate_guard (+ truncate trigger)
+- fx_rate_at takes the latest day on or before the asked day, and the last correction: 0052 fx_rate_at
+- fx_convert goes through MDL, rounds half away from zero, keeps the rate to 10 decimals, gives 'none' with null amount when a leg has no rate, and is provisional when no rate on or after the day exists: 0052 fx_convert
+- Each revision gets an expense_rate row when inserted by anyone, the seed included; base currency is the budget's, else USD: 0052 expense_revision_rate, expense_rate_write, money_base_currency
+- Only draft/submitted/queried expenses are re-rated, on a new rate (spent on that day or later, original or base currency) or on a change of the budget currency; accepted or rejected ones are refused (expense_rate_fixed): 0052 expense_rate_refresh, fx_rate_after, budget_rate_after, expense_rate_guard
+- expense_rate is readable only where its expense is visible: 0052 expense_rate_read
+- readRateValue refuses zero, more than 6 decimals and 100000 or above; readRateInput needs a note and a valid uuid in replaces: packages/season/src/finance/rates.ts
+- daysWithoutRate lists the last 7 days lacking any of EUR/USD/RON, oldest first: rates.ts
+- storeBankRates never replaces a rate already stored for that day and currency, and audits each stored row: rates.ts
+- conversionAskOf ignores an unknown currency and a day after tomorrow: rates.ts
+- parseDailyRates reads comma decimals, divides by Nominal, keeps only EUR/USD/RON and the first of a duplicate, and the stated date: packages/season/src/finance/source.ts
+- readRateSourceSettings needs {date} and https (or http on loopback, no user info); unset means the job is off: source.ts
+- fetchDailyRates gives RateSourceError status/network/size: source.ts
+- fx-rates job stores under the stated day when it is today or earlier, else the asked day; a failed day is retried at the next slot; it writes one log line only when days were asked: apps/worker/src/finance/rates.ts
+- spentIn/leftOf count base amounts in the budget currency; unratedOf counts non-rejected expenses without a rate: packages/season/src/finance/summary.ts
+- loadShownAmounts uses the stored base figure unless ?in differs or ?at is asked: apps/app/src/components/finance/rates/load.ts
+- entersRates is true only for a context of expenses.review without conditions: rates/load.ts
+- rate.correct without replaces is UnknownAction (400): rates/actions.ts
+- The seed's rates are rerunnable, and a correction is written only when the rate it replaces is the seed's: packages/db/src/seed/seed.ts
+- rateLineText turns a rate below 1 the other way round: apps/app/src/components/finance/rates/words.ts
+
+Not built or not tried in this part, as its builder listed it:
+
+- Portal money pages were not seen in the browser, because the seeded leader Nadia has an inactive Team Leader role. The portal expense page uses the same Conversion component that was seen in the panel
+- Offline entry (FIN-14) is not built; 'provisional' here means the rate of the expense's day is not known yet
+- The bank's XML form is assumed (ValCurs/Valute with CharCode, Nominal, Value; nothing was looked up). The job was not run against the real address
 
 ### Documents to bring up to date
 

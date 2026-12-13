@@ -155,6 +155,8 @@ const allIds = (data: SeedData): string[] => [
   ...data.finance.advances.map((row) => row.id),
   ...data.finance.expenses.map((row) => row.id),
   ...data.finance.events.map((row) => row.id),
+  ...data.finance.extractions.map((row) => row.id),
+  ...data.finance.rates.map((row) => row.id),
   ...data.alumni.roles.map((row) => row.id),
   ...data.surveys.forms.map((row) => row.id),
   ...data.surveys.surveys.map((row) => row.id),
@@ -187,7 +189,8 @@ describe('the ids of the seed', () => {
     // The twenty-eight probes of P2-13 (./src/seed/reports.ts). The Alumni role of P4-01
     // (./src/seed/alumni.ts). Those of P3-07 (./src/seed/surveys.ts): two versions of survey questions,
     // three surveys, fourteen people they were sent to and ten responses. Those of P3-01
-    // (./src/seed/finance.ts): four allocations, three advances, eight expenses and eleven events.
+    // (./src/seed/finance.ts): four allocations, three advances, eight expenses and eleven events, and the two
+    // captures of receipts of P3-02. The thirty-seven daily rates of P3-03.
     expect(ids).toHaveLength(
       6 +
         5 +
@@ -221,7 +224,8 @@ describe('the ids of the seed', () => {
         3 +
         1 +
         (2 + 3 + 14 + 10) +
-        (4 + 3 + 8 + 11),
+        (4 + 3 + 8 + 11 + 2) +
+        37,
     );
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
@@ -311,6 +315,9 @@ describe('the ids of the seed', () => {
       expense: SEED_FINANCE.expenses.map((row) => row.id),
       expense_revision: [...new Set(SEED_FINANCE.revisions.map((row) => row.expenseId))],
       expense_event: SEED_FINANCE.events.map((row) => row.id),
+      receipt_extraction: SEED_FINANCE.extractions.map((row) => row.id),
+      register_merchant: SEED_FINANCE.registers.map((row) => row.register),
+      fx_rate: SEED_FINANCE.rates.map((row) => row.id),
       season_thanks: SEED_ALUMNI.thanks.map((row) => row.seasonId),
       survey: SEED_SURVEYS.surveys.map((row) => row.id),
       survey_assignment: SEED_SURVEYS.assignments.map((row) => row.id),
@@ -483,6 +490,9 @@ describe('the ids of the seed', () => {
       expense: [],
       expense_revision: [],
       expense_event: [],
+      receipt_extraction: [],
+      register_merchant: [],
+      fx_rate: [],
       season_thanks: [],
       survey: [],
       survey_assignment: [],

@@ -709,6 +709,12 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     methods: { GET: anywhere('budgets.set'), POST: anywhere('budgets.set') },
     page: true,
   },
+  // docs/slices/P3-03.md: the daily rates, read under `money.view`; entered and corrected under
+  // `expenses.review`, which the database holds plainly (`fx_rate_writer`).
+  '/admin/money/rates': {
+    methods: { GET: anywhere('money.view'), POST: anywhere('expenses.review') },
+    page: true,
+  },
   '/portal/money': { methods: { GET: anywhere('money.view') }, page: true },
   '/portal/money/[team]': {
     methods: {
@@ -730,6 +736,27 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
       POST: { kind: 'permission', permission: 'expenses.enter', target: teamTarget('team') },
     },
     page: true,
+  },
+  // docs/slices/P3-02.md ("Routes and guards"): a capture of a receipt, a photograph added to an expense and
+  // one photograph served, in the panel under the permission in any place, in the portal under the
+  // permission for the team the address names.
+  '/admin/money/receipts': { methods: { POST: anywhere('expenses.enter') } },
+  '/admin/money/receipts/[receipt]': { methods: { GET: anywhere('money.view') } },
+  '/admin/money/expenses/[expense]/receipts': { methods: { POST: anywhere('expenses.enter') } },
+  '/portal/money/[team]/receipts': {
+    methods: {
+      POST: { kind: 'permission', permission: 'expenses.enter', target: teamTarget('team') },
+    },
+  },
+  '/portal/money/[team]/receipts/[receipt]': {
+    methods: {
+      GET: { kind: 'permission', permission: 'money.view', target: teamTarget('team') },
+    },
+  },
+  '/portal/money/[team]/[expense]/receipts': {
+    methods: {
+      POST: { kind: 'permission', permission: 'expenses.enter', target: teamTarget('team') },
+    },
   },
   [STEP_UP_PATH]: { methods: { GET: PUBLIC } },
   [SIGN_IN_FAILED_PATH]: { methods: { GET: PUBLIC }, page: true },

@@ -5,15 +5,20 @@
  * With `?corrects=<expense>` the form enters a correcting entry of that accepted expense of the team, in its
  * currency, with a signed difference. The post (`expense.submit` or `expense.draft`,
  * components/finance/actions.ts) leads to the new expense with `?done=`; a refused one draws the form again
- * with what was typed. A team out of reach is 404. No script.
+ * with what was typed. A team out of reach is 404. Above the form, a receipt to start from
+ * (docs/slices/P3-02.md): its capture posts to /portal/money/[team]/receipts and comes back with
+ * `?capture=<id>`, which fills the form and joins the new expense. The decoding of the code is the only
+ * script (components/finance/CaptureCard.astro).
  */
 import { normalId } from '@platform/core/access/scopes';
 import { categoryName } from '@platform/season/finance/categories';
+import { captureFill } from '@platform/season/finance/receipts';
 
 import Action from '../../../../components/panel/Action.astro';
 import Empty from '../../../../components/panel/Empty.astro';
 import Notice from '../../../../components/panel/Notice.astro';
 import { performNewExpense } from '../../../../components/finance/actions.ts';
+import CaptureCard from '../../../../components/finance/CaptureCard.astro';
 import ExpenseFields from '../../../../components/finance/ExpenseFields.astro';
 import Lines from '../../../../components/finance/Lines.astro';
 import {
@@ -21,9 +26,14 @@ import {
   loadTeamNewExpense,
   type TeamNewExpensePage,
 } from '../../../../components/finance/load.ts';
-import { teamExpensePath, teamNewExpensePath } from '../../../../components/finance/paths.ts';
+import {
+  teamExpensePath,
+  teamNewExpensePath,
+  teamReceiptPath,
+  teamReceiptsPath,
+} from '../../../../components/finance/paths.ts';
 import { faultsOf, type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
-import { moneyText } from '../../../../components/finance/words.ts';
+import { captureForm, moneyText } from '../../../../components/finance/words.ts';
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import Portal from '../../../../layouts/Portal.astro';
@@ -39,6 +49,7 @@ if (team === undefined) throw new Error('A team page of money was reached withou
 const where = { requestId: Astro.locals.requestId, page: 'portal.money.new' };
 const pool = Astro.locals.services().pool;
 const correctsAsked = normalId(Astro.url.searchParams.get('corrects') ?? '') ?? null;
+const captureAsked = normalId(Astro.url.searchParams.get('capture') ?? '') ?? null;
 
 let refusal: Refusal | undefined;
 let posted: Values | undefined;
@@ -66,6 +77,7 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
       actor,
       team,
       normalId(posted?.['corrects'] ?? '') ?? correctsAsked,
+      normalId(posted?.['capture'] ?? '') ?? captureAsked,
     );
   } catch (error) {
     const read = refusalOf(error, where);
@@ -81,10 +93,12 @@ const originalCategory =
   original === undefined
     ? undefined
     : page?.categories.find((each) => each.id === original.current.category);
+const capture = page?.capture;
+const filled = capture === undefined ? undefined : captureForm(t, captureFill(capture));
 const values: Values =
   posted ??
   (original === undefined
-    ? {}
+    ? (filled?.values ?? {})
     : { category: original.current.category, currency: original.current.money.currency });
 ---
 
@@ -121,12 +135,22 @@ const values: Values =
             </p>
           </Notice>
         )}
+        {original === undefined && (
+          <CaptureCard
+            locale={locale}
+            action={withQuery(teamReceiptsPath(page.team.id), Astro.url)}
+            capture={capture}
+            photoHref={(receipt) => withQuery(teamReceiptPath(page.team.id, receipt), Astro.url)}
+            againHref={withQuery(teamNewExpensePath(page.team.id), Astro.url)}
+          />
+        )}
         <form
           method="post"
           action={withQuery(teamNewExpensePath(page.team.id), Astro.url)}
           class="fi-form"
         >
           {original !== undefined && <input type="hidden" name="corrects" value={original.id} />}
+          {capture !== undefined && <input type="hidden" name="capture" value={capture.id} />}
           <ExpenseFields
             prefix="new"
             locale={locale}
@@ -134,6 +158,7 @@ const values: Values =
             values={values}
             faults={faultsOf(refusal)}
             correction={original?.current.money.currency}
+            notes={posted === undefined ? filled?.notes : undefined}
           />
           <div class="fi-buttons">
             <Action kind="primary" name="action" value="expense.submit" icon="send">

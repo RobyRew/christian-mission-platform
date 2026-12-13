@@ -5,6 +5,9 @@
  * eight expenses in every state: Nadia's team's accepted, submitted, queried (no document), draft and a
  * correcting entry of the accepted one; Radu's team's accepted and rejected; one of the pot that Sam entered.
  * Ana, a System Admin, reviewed them; Sam, the season's Coordinator, set the budget and handed the cash.
+ * What was read of two receipts (docs/slices/P3-02.md): the accepted one's code, recognised, and the draft's,
+ * not recognised; the register of the first remembers its merchant. The seed keeps no photograph: the media
+ * store of a seeded database is empty.
  *
  * The ids of the season, the teams, the people and the ten categories are the ones data.ts, teams.ts and
  * 0048_finance.sql give them; this module repeats them as text so that it imports nothing of either. The rows
@@ -19,6 +22,9 @@ import type {
   expenseCategoryHidden,
   expenseEvent,
   expenseRevision,
+  fxRate,
+  receiptExtraction,
+  registerMerchant,
 } from '../schema.ts';
 
 export type SeedBudget = typeof budget.$inferInsert;
@@ -29,6 +35,9 @@ export type SeedAdvance = typeof cashAdvance.$inferInsert & { id: string };
 export type SeedExpense = typeof expense.$inferInsert & { id: string };
 export type SeedExpenseRevision = typeof expenseRevision.$inferInsert;
 export type SeedExpenseEvent = typeof expenseEvent.$inferInsert & { id: string };
+export type SeedReceiptExtraction = typeof receiptExtraction.$inferInsert & { id: string };
+export type SeedRegisterMerchant = typeof registerMerchant.$inferInsert;
+export type SeedFxRate = typeof fxRate.$inferInsert & { id: string };
 
 /** What the money of the seed adds, in the order `seed.ts` writes it. */
 export interface SeedFinance {
@@ -42,6 +51,12 @@ export interface SeedFinance {
   /** Each expense's revisions in their order, an original's before its correcting entry's. */
   revisions: readonly SeedExpenseRevision[];
   events: readonly SeedExpenseEvent[];
+  /** What was read of receipts, each joined to its expense (docs/slices/P3-02.md). */
+  extractions: readonly SeedReceiptExtraction[];
+  /** The merchants registers were confirmed for. */
+  registers: readonly SeedRegisterMerchant[];
+  /** The daily rates (docs/slices/P3-03.md), written before the revisions, which are rated as they go in. */
+  rates: readonly SeedFxRate[];
 }
 
 const SUMMER_CAMPS = '5eed0002-0000-4000-8000-000000000001';
@@ -364,6 +379,118 @@ export const SEED_EXPENSE_EVENTS: readonly SeedExpenseEvent[] = [
   moved(11, CORRECTION, 'submitted', NADIA, '2026-12-06T08:00:00.000Z'),
 ];
 
+/** The invented register of the market's receipt, and the link its code carries (07 §2). */
+const MARKET_REGISTER = 'J403001234';
+const MARKET_LINK = `https://mev.sfs.md/receipt-verifier/${MARKET_REGISTER}/1250.50/0042/01.12.2026`;
+
+export const SEED_RECEIPT_EXTRACTIONS: readonly SeedReceiptExtraction[] = [
+  {
+    id: id('0005', 1),
+    seasonId: SUMMER_CAMPS,
+    teamId: TEAM_NORTH,
+    capturedBy: NADIA,
+    codeText: MARKET_LINK,
+    codeFields: {
+      link: MARKET_LINK,
+      register: MARKET_REGISTER,
+      receipt: '0042',
+      amountMinor: 125_050,
+      currency: 'MDL',
+      spentOn: '2026-12-01',
+    },
+    reader: 'none',
+    proposed: {},
+    expenseId: ACCEPTED_FOOD,
+    createdAt: new Date('2026-12-01T11:58:00.000Z'),
+    joinedAt: new Date('2026-12-01T12:00:00.000Z'),
+  },
+  {
+    id: id('0005', 2),
+    seasonId: SUMMER_CAMPS,
+    teamId: TEAM_NORTH,
+    capturedBy: NADIA,
+    codeText: 'EXAMPLE-PRINT-SHOP-CARD-0007',
+    reader: 'none',
+    proposed: {},
+    expenseId: DRAFT_PRINTING,
+    createdAt: new Date('2026-12-05T10:58:00.000Z'),
+    joinedAt: new Date('2026-12-05T11:00:00.000Z'),
+  },
+];
+
+export const SEED_REGISTER_MERCHANTS: readonly SeedRegisterMerchant[] = [
+  {
+    register: MARKET_REGISTER,
+    merchant: 'Example Market',
+    updatedAt: new Date('2026-12-01T12:00:00.000Z'),
+  },
+];
+
+/**
+ * Invented daily rates (docs/slices/P3-03.md): MDL per unit of EUR, USD and RON from 23 November to 4
+ * December 2026, as the job would have stored them from the bank, and the Treasurer's correction of the euro
+ * of 2 December. None is kept after 4 December, so an expense spent on the 5th takes the rate of the 4th and
+ * is provisional. The values are made up near each other; they are no bank's.
+ */
+const RATE_DAYS = [
+  '2026-11-23',
+  '2026-11-24',
+  '2026-11-25',
+  '2026-11-26',
+  '2026-11-27',
+  '2026-11-28',
+  '2026-11-29',
+  '2026-11-30',
+  '2026-12-01',
+  '2026-12-02',
+  '2026-12-03',
+  '2026-12-04',
+] as const;
+
+/** The invented values of each day, EUR, USD and RON, in the order of `RATE_DAYS`. */
+const RATE_VALUES: readonly (readonly [string, string, string])[] = [
+  ['19.6215', '17.0412', '3.9461'],
+  ['19.6380', '17.0558', '3.9487'],
+  ['19.6102', '17.0301', '3.9433'],
+  ['19.5874', '17.0127', '3.9402'],
+  ['19.5990', '17.0215', '3.9418'],
+  ['19.5990', '17.0215', '3.9418'],
+  ['19.5990', '17.0215', '3.9418'],
+  ['19.6233', '17.0490', '3.9455'],
+  ['19.6411', '17.0623', '3.9479'],
+  ['19.6587', '17.0745', '3.9506'],
+  ['19.6302', '17.0539', '3.9461'],
+  ['19.6155', '17.0388', '3.9442'],
+];
+
+/** The id of the rate of day `day` (1 to 12) and currency `currency` (1 to 3), and of the correction (99). */
+function rateId(day: number, currency: number): string {
+  return `f0a70000-0000-4000-8000-${String(day * 10 + currency).padStart(12, '0')}`;
+}
+
+export const SEED_FX_RATES: readonly SeedFxRate[] = [
+  ...RATE_DAYS.flatMap((day, index) =>
+    (['EUR', 'USD', 'RON'] as const).map((currency, column) => ({
+      id: rateId(index + 1, column + 1),
+      rateOn: day,
+      currency,
+      mdlPerUnit: RATE_VALUES[index]?.[column] ?? '1',
+      source: 'bnm',
+      createdAt: new Date(`${day}T11:00:05Z`),
+    })),
+  ),
+  {
+    id: rateId(99, 9),
+    rateOn: '2026-12-02',
+    currency: 'EUR',
+    mdlPerUnit: '19.6578',
+    source: 'entered',
+    note: 'The list of the day was read with a wrong last digit; written as the bank’s site shows it.',
+    replaces: rateId(10, 1),
+    createdAt: new Date('2026-12-02T15:20:00Z'),
+  },
+];
+
 export const SEED_FINANCE: SeedFinance = {
   hidden: SEED_CATEGORIES_HIDDEN,
   budgets: SEED_BUDGETS,
@@ -373,6 +500,9 @@ export const SEED_FINANCE: SeedFinance = {
   expenses: SEED_EXPENSES,
   revisions: SEED_EXPENSE_REVISIONS,
   events: SEED_EXPENSE_EVENTS,
+  extractions: SEED_RECEIPT_EXTRACTIONS,
+  registers: SEED_REGISTER_MERCHANTS,
+  rates: SEED_FX_RATES,
 };
 
 /** No money: for data that leaves it out, such as a test's few rows. */
@@ -385,4 +515,7 @@ export const NO_FINANCE: SeedFinance = {
   expenses: [],
   revisions: [],
   events: [],
+  extractions: [],
+  registers: [],
+  rates: [],
 };

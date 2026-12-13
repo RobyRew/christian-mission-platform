@@ -11,6 +11,7 @@ import type {
   PaidFrom,
 } from '@platform/season/finance/expenses';
 import { MINOR_DIGITS, type Money, type MoneyPerson } from '@platform/season/finance/money';
+import type { CaptureFill, FillSource } from '@platform/season/finance/receipts';
 import type { Locale, MessageKey, Translate } from '@platform/i18n';
 
 const STATE_WORDS: Readonly<Record<ExpenseState, MessageKey>> = {
@@ -131,6 +132,7 @@ const REFUSALS: Readonly<Record<FinanceErrorCode | 'form' | 'failed', MessageKey
   category: 'finance.refused.category',
   correction: 'finance.refused.correction',
   future: 'finance.refused.future',
+  full: 'finance.refused.full',
   form: 'finance.refused.form',
   failed: 'error.server.text',
 };
@@ -158,6 +160,11 @@ const FIELDS: Readonly<Record<string, MessageKey>> = {
   nameEn: 'finance.field.nameEn',
   nameRo: 'finance.field.nameRo',
   nameEs: 'finance.field.nameEs',
+  // docs/slices/P3-03.md: the rate form.
+  day: 'finance.rates.field.day',
+  rate: 'finance.rates.field.rate',
+  photo: 'finance.field.photo',
+  code: 'finance.field.code',
 };
 
 /** The fields of a refusal in words, the unknown ones left out. */
@@ -216,6 +223,10 @@ const DONE: Readonly<Record<string, MessageKey>> = {
   'expense.revise': 'finance.done.revise',
   'expense.answer': 'finance.done.answer',
   'expense.correct': 'finance.done.correct',
+  'rate.enter': 'finance.done.rateEnter',
+  'rate.correct': 'finance.done.rateCorrect',
+  'receipt.capture': 'finance.done.capture',
+  'receipt.add': 'finance.done.photo',
 };
 
 /** The line of `?done=`, or nothing for a value that names no action. */
@@ -223,4 +234,54 @@ export function doneText(t: Translate, value: string | null): string | undefined
   if (value === null || !Object.hasOwn(DONE, value)) return undefined;
   const key = DONE[value];
   return key === undefined ? undefined : t(key);
+}
+
+/** The line of `?error=receipt.<code>` an endpoint of receipts leads back with (docs/slices/P3-02.md). */
+const RECEIPT_ERRORS: Readonly<Record<string, MessageKey>> = {
+  type: 'finance.receipt.error.type',
+  empty: 'finance.receipt.error.empty',
+  code: 'finance.receipt.error.code',
+  place: 'finance.receipt.error.place',
+  failed: 'finance.receipt.error.failed',
+};
+
+/** The line of `?error=`, a refusal of the rules by its code; nothing for a value that names none. */
+export function receiptErrorText(t: Translate, value: string | null): string | undefined {
+  if (!value?.startsWith('receipt.')) return undefined;
+  const code = value.slice('receipt.'.length);
+  if (Object.hasOwn(RECEIPT_ERRORS, code)) {
+    const key = RECEIPT_ERRORS[code];
+    return key === undefined ? undefined : t(key);
+  }
+  return isRefusalCode(code) ? refusalText(t, code) : undefined;
+}
+
+/** Whether `code` is the code of a refusal of the rules. */
+function isRefusalCode(code: string): code is FinanceErrorCode {
+  return Object.hasOwn(REFUSALS, code) && code !== 'form' && code !== 'failed';
+}
+
+const SOURCES: Readonly<Record<FillSource, MessageKey>> = {
+  code: 'finance.source.code',
+  remembered: 'finance.source.remembered',
+  reader: 'finance.source.reader',
+};
+
+/** Where a field of the form was filled from, in words; the reader's unsure fields say to check them. */
+export function sourceText(t: Translate, source: FillSource, unsure: boolean): string {
+  return unsure ? t('finance.source.unsure') : t(SOURCES[source]);
+}
+
+/** The values a capture fills in the form of a new expense, and the hint of each filled field. */
+export function captureForm(
+  t: Translate,
+  fill: CaptureFill,
+): { values: Record<string, string>; notes: Record<string, string> } {
+  const values: Record<string, string> = {};
+  const notes: Record<string, string> = {};
+  for (const filled of fill.fields) {
+    values[filled.field] = filled.value;
+    notes[filled.field] = sourceText(t, filled.source, filled.unsure);
+  }
+  return { values, notes };
 }

@@ -1861,6 +1861,107 @@ export const expenseEvent = pgTable('expense_event', {
   at: instant('at').notNull().defaultNow(),
 });
 
+/**
+ * A photograph of a receipt (docs/slices/P3-02.md, FIN-07): a private file of a season or a team, joined to
+ * its expense once one is entered from it or it is added to one.
+ */
+export const receiptFile = pgTable('receipt_file', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  teamId: uuid('team_id'),
+  expenseId: uuid('expense_id').references(() => expense.id),
+  assetId: uuid('asset_id')
+    .notNull()
+    .unique()
+    .references(() => mediaAsset.id),
+  addedBy: uuid('added_by')
+    .notNull()
+    .references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  joinedAt: instant('joined_at'),
+});
+
+/**
+ * What was read of a receipt (docs/slices/P3-02.md, FIN-07): the code's raw text and what it filled, the
+ * reading service's raw answer and proposal, kept beside the expense entered from it.
+ */
+export const receiptExtraction = pgTable('receipt_extraction', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  teamId: uuid('team_id'),
+  fileId: uuid('file_id')
+    .unique()
+    .references(() => receiptFile.id),
+  capturedBy: uuid('captured_by')
+    .notNull()
+    .references(() => person.id),
+  codeText: text('code_text'),
+  codeFields: jsonb('code_fields').$type<Record<string, unknown>>(),
+  reader: text('reader').notNull().default('none'),
+  readerAnswer: jsonb('reader_answer').$type<unknown>(),
+  proposed: jsonb('proposed').$type<Record<string, unknown>>().notNull().default({}),
+  expenseId: uuid('expense_id')
+    .unique()
+    .references(() => expense.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  joinedAt: instant('joined_at'),
+});
+
+/** The merchant a cash register was confirmed for (docs/slices/P3-02.md, 07 §2 rule 5). */
+export const registerMerchant = pgTable('register_merchant', {
+  register: text('register').primaryKey(),
+  merchant: text('merchant').notNull(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/**
+ * An exact decimal of `precision` digits, `scale` after the point, read as its text (docs/slices/P3-03.md):
+ * the type is written as PostgreSQL names it, `numeric(p,s)`.
+ */
+const decimal = (name: string, precision: number, scale: number) =>
+  customType<{ data: string; driverData: string }>({
+    dataType: () => `numeric(${String(precision)},${String(scale)})`,
+  })(name);
+
+/**
+ * A daily rate, MDL per unit of EUR, USD or RON, kept as written (docs/slices/P3-03.md, FIN-08, 07 §4): the
+ * bank's or one entered by a person; a correction is a new row naming the one it replaces.
+ */
+export const fxRate = pgTable('fx_rate', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  rateOn: date('rate_on').notNull(),
+  currency: text('currency').notNull(),
+  mdlPerUnit: decimal('mdl_per_unit', 14, 6).notNull(),
+  source: text('source').notNull().default('entered'),
+  note: text('note'),
+  replaces: uuid('replaces').references((): AnyPgColumn => fxRate.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/**
+ * The conversion of one revision of an expense into its season's base currency (docs/slices/P3-03.md,
+ * FIN-08), written by the database alone.
+ */
+export const expenseRate = pgTable(
+  'expense_rate',
+  {
+    expenseId: uuid('expense_id').notNull(),
+    number: integer('number').notNull(),
+    baseCurrency: text('base_currency').notNull(),
+    baseMinor: bigint('base_minor', { mode: 'number' }),
+    rate: decimal('rate', 24, 10),
+    rateOn: date('rate_on'),
+    source: text('source').notNull(),
+    provisional: boolean('provisional').notNull(),
+    ratedAt: instant('rated_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.expenseId, table.number] })],
+);
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -1967,6 +2068,13 @@ export const TABLES = {
   expense,
   expense_revision: expenseRevision,
   expense_event: expenseEvent,
+  // docs/slices/P3-02.md: the photographs of receipts, what was read of them, the registers' merchants.
+  receipt_file: receiptFile,
+  receipt_extraction: receiptExtraction,
+  register_merchant: registerMerchant,
+  // docs/slices/P3-03.md: the daily rates and the conversion of each revision of an expense.
+  fx_rate: fxRate,
+  expense_rate: expenseRate,
   testimonial,
   survey,
   survey_assignment: surveyAssignment,

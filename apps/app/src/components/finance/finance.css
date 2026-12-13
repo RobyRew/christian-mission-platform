@@ -189,3 +189,68 @@
   padding-block-end: 0;
   border-block-end: 0;
 }
+
+/*
+ * A receipt beside what was read of it (docs/slices/P3-02.md): the photographs small, the words beside them,
+ * one under the other on a phone; a photograph opens whole when it is chosen.
+ */
+.fi-capture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 1rem;
+}
+
+.fi-capture-text {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.fi-capture-text p {
+  margin: 0;
+}
+
+.fi-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fi-photo {
+  display: block;
+  flex: 0 0 auto;
+  border-radius: var(--rw-r-ctl);
+}
+
+.fi-photo img {
+  display: block;
+  width: 7.5rem;
+  height: 10rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background-color: var(--panel);
+  object-fit: cover;
+}
+
+/* The links of a receipt (the official receipt, a PDF, starting again) in the theme's accent ink. */
+.fi-capture a {
+  color: var(--accent);
+  text-underline-offset: 0.1875rem;
+}
+
+/* An amount, or one word under it, kept on one line in a narrow column (docs/slices/P3-03.md). */
+.fi-figure {
+  white-space: nowrap;
+}
+
+/* The note of an entered rate: a line of its own that does not widen its column past a phone's card. */
+.fi-rate-note {
+  display: block;
+  max-inline-size: 16rem;
+}

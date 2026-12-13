@@ -6,7 +6,7 @@
  * the team's page. Someone who reaches every team's money and leads none is pointed to the control panel. No
  * script.
  */
-import { spentBy } from '@platform/season/finance/summary';
+import { spentInBase } from '@platform/season/finance/summary';
 import { isCurrency } from '@platform/season/finance/money';
 
 import Action from '../../../components/panel/Action.astro';
@@ -80,12 +80,12 @@ try {
               />
               <ListRow
                 label={t('finance.col.accepted')}
-                detail={moniesText(locale, spentBy(each.figures, ['accepted']))}
+                detail={moniesText(locale, spentInBase(each.figures, ['accepted']))}
                 icon="checkCircle"
               />
               <ListRow
                 label={t('finance.col.waiting')}
-                detail={moniesText(locale, spentBy(each.figures, ['submitted', 'queried']))}
+                detail={moniesText(locale, spentInBase(each.figures, ['submitted', 'queried']))}
                 icon="clock"
               />
               <ListRow

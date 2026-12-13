@@ -36,6 +36,7 @@ const EVERYTHING = {
   notices: NOTICES,
   push: PUSH,
   chat: CHAT,
+  rates: { address: 'https://rates.example.org/list?date={date}' },
 };
 
 function handlerOfAnotherKind(): JobHandler<unknown> {

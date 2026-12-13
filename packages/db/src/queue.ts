@@ -394,6 +394,20 @@ export const CHAT_PROVISIONING_JOB: JobKind<Record<string, never>> = defineJob<
   transaction: 'own',
 });
 
+/**
+ * The daily exchange rates (docs/slices/P3-03.md, 07 §4): each run asks the source for the days of the last
+ * week that lack a rate and stores what it gives; the network is asked between two transactions of its own,
+ * and the next day's slot is its retry.
+ */
+export const FX_RATES_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'fx-rates',
+  runsAs: 'fx-rates',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 300,
+  transaction: 'own',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
 export const JOB_KINDS: readonly JobKind<unknown>[] = [
   MEDIA_PROCESSING_JOB,
@@ -410,6 +424,7 @@ export const JOB_KINDS: readonly JobKind<unknown>[] = [
   STATISTICS_REPORT_JOB,
   NEWSLETTER_CONFIRM_JOB,
   CHAT_PROVISIONING_JOB,
+  FX_RATES_JOB,
 ];
 
 // --- queueing -----------------------------------------------------------------------------------------

@@ -60,7 +60,7 @@ describe('withContext', () => {
     // the unsubscribe link's (docs/slices/P2-08.md), the pages' schedule's (docs/slices/P2-10.md) and web
     // push's (docs/slices/P2-12.md), the newsletter box's confirmations (docs/slices/P1-S3.md), and the chat
     // service's (docs/slices/P2-14.md).
-    expect(SYSTEM_CONTEXTS).toHaveLength(18);
+    expect(SYSTEM_CONTEXTS).toHaveLength(19);
     expect(SYSTEM_CONTEXTS).toContain('newsletter-confirm');
     expect(SYSTEM_CONTEXTS).toContain('contact-alert');
     expect(SYSTEM_CONTEXTS).toContain('mail-unsubscribe');

@@ -1,0 +1,125 @@
+---
+/**
+ * The conversion of one expense (docs/slices/P3-03.md; FIN-08), in the control panel and in the portal
+ * alike: what the database keeps for its current revision (the amount in the base currency, the rate used,
+ * its day and source, whether it is provisional), and the amount in each of the four currencies at the rates
+ * of the day of the rate used or of a day the reader asks (`?at=`, a form that gets). Nothing it shows is
+ * stored. No script.
+ */
+import type { ExpenseRow } from '@platform/season/finance/expenses';
+import type { ExpenseConversion } from '@platform/season/finance/rates';
+import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
+
+import Action from '../../panel/Action.astro';
+import Badge from '../../panel/Badge.astro';
+import Card from '../../panel/Card.astro';
+import List from '../../panel/List.astro';
+import ListRow from '../../panel/ListRow.astro';
+import { languageOf, withQuery } from '../../staff/paths.ts';
+import { dayText, moneyText } from '../words.ts';
+
+import { rateLineText, sourceText } from './words.ts';
+
+interface Props {
+  conversion: ExpenseConversion;
+  expense: Pick<ExpenseRow, 'state' | 'current'>;
+  locale: Locale;
+  /** The expense's own address, where the form of another day gets. */
+  path: string;
+  url: URL;
+}
+
+const { conversion, expense, locale, path, url } = Astro.props;
+const t = translator(locale);
+const { stored } = conversion;
+const original = expense.current.money;
+const decided = expense.state === 'accepted' || expense.state === 'rejected';
+const language = languageOf(url);
+---
+
+<Card title={t('finance.conversion.title')} id="conversion">
+  {stored !== undefined && stored.provisional && stored.source !== 'none' && (
+    <Fragment slot="actions">
+      <Badge tone="warn">{t('finance.conversion.provisional')}</Badge>
+    </Fragment>
+  )}
+  {stored !== undefined && (
+    <dl class="fi-facts">
+      <div>
+        <dt>{t('finance.conversion.base')}</dt>
+        <dd>
+          {stored.baseMinor === null
+            ? t('finance.conversion.source.none')
+            : moneyText(locale, { amountMinor: stored.baseMinor, currency: stored.base })}
+        </dd>
+      </div>
+      {stored.rate !== null && stored.source !== 'same' && (
+        <div>
+          <dt>{t('finance.conversion.rate')}</dt>
+          <dd>
+            {rateLineText(t, locale, {
+              from: original.currency,
+              rate: stored.rate,
+              to: stored.base,
+            })}
+          </dd>
+        </div>
+      )}
+      {stored.rateOn !== null && stored.source !== 'same' && (
+        <div>
+          <dt>{t('finance.conversion.rateOn')}</dt>
+          <dd>{dayText(locale, stored.rateOn)}</dd>
+        </div>
+      )}
+      <div>
+        <dt>{t('finance.conversion.source')}</dt>
+        <dd>{sourceText(t, stored.source)}</dd>
+      </div>
+    </dl>
+  )}
+  {stored?.source === 'none' && <p class="fi-note">{t('finance.conversion.noneText')}</p>}
+  {stored !== undefined && stored.provisional && stored.source !== 'none' && (
+    <p class="fi-note">{t('finance.conversion.provisionalText')}</p>
+  )}
+  {decided && <p class="fi-note">{t('finance.conversion.fixed')}</p>}
+
+  <List label={t('finance.conversion.inAll')} level={3}>
+    {conversion.shown.map((each) => (
+      <ListRow
+        label={each.currency}
+        detail={
+          each.money === null ? t('finance.conversion.missing') : moneyText(locale, each.money)
+        }
+        description={
+          each.rate === null || each.source === 'same'
+            ? undefined
+            : rateLineText(t, locale, {
+                from: original.currency,
+                rate: each.rate,
+                to: each.currency,
+              })
+        }
+      />
+    ))}
+  </List>
+  <p class="fi-note">
+    {conversion.asked
+      ? t('finance.conversion.atAsked', { day: dayText(locale, conversion.day) })
+      : t('finance.conversion.atStored', { day: dayText(locale, conversion.day) })}
+  </p>
+  <form method="get" action={`${path}#conversion`} class="fi-filters">
+    {language !== undefined && <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />}
+    <div class="fi-field">
+      <label for="conversion-at">{t('finance.conversion.at')}</label>
+      <input id="conversion-at" name="at" type="date" required value={conversion.day} />
+    </div>
+    <div class="fi-buttons">
+      <Action icon="swap">{t('finance.conversion.show')}</Action>
+      {conversion.asked && (
+        <Action kind="quiet" icon="undo" href={`${withQuery(path, url)}#conversion`}>
+          {t('finance.conversion.back')}
+        </Action>
+      )}
+    </div>
+  </form>
+</Card>

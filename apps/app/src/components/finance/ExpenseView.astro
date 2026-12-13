@@ -4,11 +4,14 @@
  * panel and in the portal alike: its values now and its state, the question a reviewer asked, the forms its
  * reader may use (answer the query, submit the draft, write a new revision, enter a correcting entry), and
  * its history of revisions and events. Each form posts to `action`; a refused one is drawn again with what
- * was typed. No script.
+ * was typed. Its receipt (docs/slices/P3-02.md): the photographs, what was read of the code and the link to
+ * the official receipt, and, for its author while it is revised, a photograph to add, posted as multipart to
+ * `receiptAction`. No script.
  */
 import { categoryName, offeredCategories } from '@platform/season/finance/categories';
 import { EXPENSE_LIMITS, isFlagged } from '@platform/season/finance/expenses';
 import { amountInput } from '@platform/season/finance/money';
+import { RECEIPT_PHOTOS_MOST } from '@platform/season/finance/receipts';
 import { type Locale, translator } from '@platform/i18n';
 
 import Action from '../panel/Action.astro';
@@ -43,11 +46,16 @@ interface Props {
   correctHref: string;
   /** Where the original of a correcting entry, or a correcting entry, is read: by its id. */
   hrefOf: (expense: string) => string;
+  /** Where one photograph of its receipt is read, by its id. */
+  receiptHref: (receipt: string) => string;
+  /** Where a photograph is added to it. */
+  receiptAction: string;
   refusal?: Refusal | undefined;
   posted?: Readonly<Record<string, string>> | undefined;
 }
 
-const { page, locale, action, correctHref, hrefOf, refusal, posted } = Astro.props;
+const { page, locale, action, correctHref, hrefOf, receiptHref, receiptAction, refusal, posted } =
+  Astro.props;
 const t = translator(locale);
 const { expense, names, choices } = page;
 const current = expense.current;
@@ -57,6 +65,8 @@ const teamName =
     ? t('finance.pot')
     : (page.teams.find((team) => team.id === expense.team)?.name ?? t('finance.team.unknown'));
 const query = [...expense.events].reverse().find((event) => event.kind === 'queried');
+const { photos, capture } = page.receipts;
+const code = capture?.code ?? null;
 const faults = faultsOf(refusal);
 const postedAction = posted?.['action'];
 const revising = postedAction === 'expense.revise' || postedAction === 'expense.revise_submit';
@@ -152,6 +162,91 @@ const history: Entry[] = [
         </li>
       ))}
     </ul>
+  )}
+</Card>
+
+<Card title={t('finance.receipt.photos')} id="expense-receipt">
+  <div class="fi-capture">
+    {photos.length === 0 ? (
+      <p class="fi-note">{t('finance.receipt.none')}</p>
+    ) : (
+      <ul class="fi-photos">
+        {photos.map((photo) => (
+          <li>
+            {photo.kind === 'image' && photo.ready ? (
+              <a class="fi-photo" href={receiptHref(photo.id)}>
+                <img
+                  src={receiptHref(photo.id)}
+                  alt={t('finance.receipt.photoAlt', { at: utcText(locale, photo.createdAt) })}
+                  loading="lazy"
+                />
+              </a>
+            ) : photo.kind === 'pdf' ? (
+              <a href={receiptHref(photo.id)}>{t('finance.receipt.pdf')}</a>
+            ) : (
+              <span class="fi-note">{t('finance.receipt.preparing')}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    )}
+    {capture !== null && (
+      <div class="fi-capture-text">
+        {code !== null ? (
+          <>
+            <p class="fi-sub">
+              {t('finance.receipt.readValues', {
+                amount: moneyText(locale, {
+                  amountMinor: code.amountMinor,
+                  currency: code.currency,
+                }),
+                day: dayText(locale, code.spentOn),
+              })}
+              {' · '}
+              {t('finance.receipt.register', { register: code.register, receipt: code.receipt })}
+            </p>
+            <p>
+              <a href={code.link} target="_blank" rel="noopener noreferrer">
+                {t('finance.receipt.official')}
+              </a>
+            </p>
+          </>
+        ) : (
+          capture.codeText !== null && (
+            <>
+              <p class="fi-sub">{t('finance.receipt.unrecognised')}</p>
+              <p class="fi-text fi-sub">
+                {t('finance.receipt.codeText', { code: capture.codeText })}
+              </p>
+            </>
+          )
+        )}
+      </div>
+    )}
+  </div>
+  {choices.revise && photos.length < RECEIPT_PHOTOS_MOST && (
+    <form method="post" action={receiptAction} enctype="multipart/form-data" class="fi-form">
+      <FormGroup>
+        <FormRow
+          label={t('finance.receipt.add')}
+          for="expense-photo"
+          hint={t('finance.receipt.addHint')}
+          hintId="expense-photo-hint"
+        >
+          <input
+            id="expense-photo"
+            name="photo"
+            type="file"
+            required
+            accept="image/jpeg,image/png,image/webp,image/avif,application/pdf"
+            aria-describedby="expense-photo-hint"
+          />
+        </FormRow>
+        <Fragment slot="actions">
+          <Action icon="upload">{t('finance.receipt.addButton')}</Action>
+        </Fragment>
+      </FormGroup>
+    </form>
   )}
 </Card>
 

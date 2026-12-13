@@ -1,0 +1,223 @@
+---
+/**
+ * The receipt a new expense starts from (docs/slices/P3-02.md, FIN-07), in the control panel and in the
+ * portal alike. Without a capture: a form posted as multipart to `action` with the photograph (a file field,
+ * which a phone offers to fill from its camera) and the link the code on the receipt carries; in the panel
+ * also the team, or the season's pot. With one: what was read of it (the photograph, whether the code was
+ * recognised, the official receipt's link, what the reading service did), above the form it filled.
+ *
+ * The form works without script. The script below adds the decoding of the code on the phone: when the
+ * browser has a code reader (`BarcodeDetector`), it reads the chosen photograph and writes the code's text
+ * into its field; otherwise it does nothing, and the person pastes or types the link.
+ */
+import type { MoneyTeam } from '@platform/season/finance/money';
+import { type Capture } from '@platform/season/finance/receipts';
+import { CODE_TEXT_MOST } from '@platform/season/finance/receipt-code';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import Card from '../panel/Card.astro';
+import FormGroup from '../panel/FormGroup.astro';
+import FormRow from '../panel/FormRow.astro';
+import { utcText } from '../staff/words.ts';
+
+import { POT_FIELD } from './actions.ts';
+import { dayText, moneyText } from './words.ts';
+
+interface Props {
+  locale: Locale;
+  /** Where a new capture is posted. */
+  action: string;
+  /** The capture the form below is filled from, when there is one. */
+  capture?: Capture | undefined;
+  /** Where one photograph is read, by its id. */
+  photoHref: (receipt: string) => string;
+  /** The page without the capture, to start again. */
+  againHref: string;
+  /** In the panel: the season the capture is for, its teams, and whether the reader enters the pot's. */
+  season?: string | undefined;
+  teams?: readonly MoneyTeam[] | undefined;
+  pot?: boolean | undefined;
+}
+
+const { locale, action, capture, photoHref, againHref, season, teams, pot } = Astro.props;
+const t = translator(locale);
+const code = capture?.code ?? null;
+const proposed = capture === undefined ? false : Object.keys(capture.proposal).length > 0;
+---
+
+{capture === undefined ? (
+  <Card title={t('finance.receipt.title')} id="receipt" description={t('finance.receipt.text')}>
+    <form
+      method="post"
+      action={action}
+      enctype="multipart/form-data"
+      class="fi-form"
+      data-receipt-form
+    >
+      {season !== undefined && <input type="hidden" name="season" value={season} />}
+      <FormGroup>
+        {teams !== undefined && (
+          <FormRow label={t('finance.field.team')} for="receipt-team">
+            <span class="fi-menu">
+              <select id="receipt-team" name="team" required>
+                {teams.map((team) => (
+                  <option value={team.id}>{team.name}</option>
+                ))}
+                {pot === true && <option value={POT_FIELD}>{t('finance.pot')}</option>}
+              </select>
+            </span>
+          </FormRow>
+        )}
+        <FormRow
+          label={t('finance.field.photo')}
+          for="receipt-photo"
+          hint={t('finance.receipt.photoHint')}
+          hintId="receipt-photo-hint"
+        >
+          <input
+            id="receipt-photo"
+            name="photo"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/avif,application/pdf"
+            aria-describedby="receipt-photo-hint"
+            data-receipt-photo
+          />
+        </FormRow>
+        <FormRow
+          label={t('finance.field.code')}
+          for="receipt-code"
+          hint={t('finance.receipt.codeHint')}
+          hintId="receipt-code-hint"
+        >
+          <input
+            id="receipt-code"
+            name="code"
+            inputmode="url"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength={String(CODE_TEXT_MOST)}
+            aria-describedby="receipt-code-hint receipt-decoded receipt-undecoded"
+            data-receipt-code
+          />
+        </FormRow>
+      </FormGroup>
+      <p id="receipt-decoded" class="fi-note" role="status" hidden>
+        {t('finance.receipt.decoded')}
+      </p>
+      <p id="receipt-undecoded" class="fi-note" role="status" hidden>
+        {t('finance.receipt.notDecoded')}
+      </p>
+      <div class="fi-buttons">
+        <Action kind="secondary" icon="image">
+          {t('finance.receipt.read')}
+        </Action>
+      </div>
+    </form>
+  </Card>
+) : (
+  <Card title={t('finance.receipt.captured')} id="receipt">
+    <div class="fi-capture">
+      {capture.photo !== null &&
+        (capture.photo.kind === 'image' && capture.photo.ready ? (
+          <a class="fi-photo" href={photoHref(capture.photo.id)}>
+            <img
+              src={photoHref(capture.photo.id)}
+              alt={t('finance.receipt.photoAlt', { at: utcText(locale, capture.photo.createdAt) })}
+              loading="lazy"
+            />
+          </a>
+        ) : (
+          <p class="fi-note">
+            {capture.photo.kind === 'pdf' ? (
+              <a href={photoHref(capture.photo.id)}>{t('finance.receipt.pdf')}</a>
+            ) : (
+              t('finance.receipt.preparing')
+            )}
+          </p>
+        ))}
+      <div class="fi-capture-text">
+        {code !== null ? (
+          <>
+            <p>{t('finance.receipt.recognised')}</p>
+            <p class="fi-sub">
+              {t('finance.receipt.readValues', {
+                amount: moneyText(locale, {
+                  amountMinor: code.amountMinor,
+                  currency: code.currency,
+                }),
+                day: dayText(locale, code.spentOn),
+              })}
+              {' · '}
+              {t('finance.receipt.register', { register: code.register, receipt: code.receipt })}
+            </p>
+            <p>
+              <a href={code.link} target="_blank" rel="noopener noreferrer">
+                {t('finance.receipt.official')}
+              </a>
+            </p>
+          </>
+        ) : (
+          <p>
+            {capture.codeText === null
+              ? t('finance.receipt.noCode')
+              : t('finance.receipt.unrecognised')}
+          </p>
+        )}
+        {capture.remembered !== null && <p class="fi-sub">{t('finance.receipt.remembered')}</p>}
+        <p class="fi-sub">
+          {proposed ? t('finance.receipt.readerProposed') : t('finance.receipt.readerNone')}
+        </p>
+        <p>
+          <a href={againHref}>{t('finance.receipt.again')}</a>
+        </p>
+      </div>
+    </div>
+  </Card>
+)}
+
+<script>
+  // The decoding of the code on the phone (docs/slices/P3-02.md; 07 §2 rule 1): with a browser's code
+  // reader, the chosen photograph is read and the first code's text written into the empty field of the
+  // code. A browser without one leaves the form as it is drawn, which is the form without script.
+  interface Detected {
+    rawValue: string;
+  }
+  interface CodeReader {
+    detect(source: ImageBitmap): Promise<Detected[]>;
+  }
+  type CodeReaderClass = new (options: { formats: string[] }) => CodeReader;
+
+  const form = document.querySelector('[data-receipt-form]');
+  const holder = window as unknown as { BarcodeDetector?: CodeReaderClass };
+  const Reader = holder.BarcodeDetector;
+  if (form instanceof HTMLFormElement && Reader !== undefined) {
+    const photo = form.querySelector('[data-receipt-photo]');
+    const code = form.querySelector('[data-receipt-code]');
+    const decoded = document.getElementById('receipt-decoded');
+    const undecoded = document.getElementById('receipt-undecoded');
+    if (photo instanceof HTMLInputElement && code instanceof HTMLInputElement) {
+      photo.addEventListener('change', () => {
+        decoded?.setAttribute('hidden', '');
+        undecoded?.setAttribute('hidden', '');
+        const file = photo.files?.[0];
+        if (file === undefined || !file.type.startsWith('image/') || code.value.trim() !== '')
+          return;
+        void createImageBitmap(file)
+          .then((bitmap) => new Reader({ formats: ['qr_code'] }).detect(bitmap))
+          .then((found) => {
+            const text = found[0]?.rawValue ?? '';
+            if (text === '') {
+              undecoded?.removeAttribute('hidden');
+              return;
+            }
+            code.value = text;
+            decoded?.removeAttribute('hidden');
+          })
+          .catch(() => {
+            undecoded?.removeAttribute('hidden');
+          });
+      });
+    }
+  }
+</script>

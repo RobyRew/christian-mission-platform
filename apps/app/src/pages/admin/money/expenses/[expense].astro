@@ -7,13 +7,21 @@
  * again with its status and what was typed. One out of reach is 404. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
+import { conversionAskOf, dayOf, type ExpenseConversion } from '@platform/season/finance/rates';
 
 import Empty from '../../../../components/panel/Empty.astro';
 import { performExpenseAction } from '../../../../components/finance/actions.ts';
 import ExpenseView from '../../../../components/finance/ExpenseView.astro';
 import Lines from '../../../../components/finance/Lines.astro';
+import Conversion from '../../../../components/finance/rates/Conversion.astro';
+import { loadExpenseConversion } from '../../../../components/finance/rates/load.ts';
 import { type ExpensePage, loadExpensePage } from '../../../../components/finance/load.ts';
-import { expensePath, NEW_EXPENSE_PATH } from '../../../../components/finance/paths.ts';
+import {
+  expensePath,
+  expenseReceiptsPath,
+  NEW_EXPENSE_PATH,
+  receiptPath,
+} from '../../../../components/finance/paths.ts';
 import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
@@ -60,6 +68,21 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
 const title = page?.expense.current.merchant ?? t('panel.page.expense');
+// docs/slices/P3-03.md: the expense's conversion, at the rates of the day `?at=` asks or of the rate used.
+let conversion: ExpenseConversion | undefined;
+if (page !== undefined) {
+  try {
+    conversion = await loadExpenseConversion(
+      Astro.locals.services().pool,
+      actor,
+      page.expense,
+      conversionAskOf(Astro.url.searchParams, dayOf(new Date())).at,
+    );
+  } catch (error) {
+    // The expense is drawn without its conversion; the failure is logged by its name and code.
+    refusalOf(error, where);
+  }
+}
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -82,9 +105,20 @@ const title = page?.expense.current.merchant ?? t('panel.page.expense');
           action={self}
           correctHref={withQuery(NEW_EXPENSE_PATH, Astro.url, { corrects: page.expense.id })}
           hrefOf={(expense) => withQuery(expensePath(expense), Astro.url)}
+          receiptHref={(receipt) => withQuery(receiptPath(receipt), Astro.url)}
+          receiptAction={withQuery(expenseReceiptsPath(page.expense.id), Astro.url)}
           refusal={refusal}
           posted={posted}
         />
+        {conversion !== undefined && (
+          <Conversion
+            conversion={conversion}
+            expense={page.expense}
+            locale={locale}
+            path={expensePath(page.expense.id)}
+            url={Astro.url}
+          />
+        )}
       </>
     )}
   </Panel>

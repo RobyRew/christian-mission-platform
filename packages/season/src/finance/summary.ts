@@ -1,9 +1,10 @@
 /**
  * Budget against spending, for each team and the season's pot (docs/slices/P3-01.md, the slice's choice 8):
  * the allocation in the budget's currency, the advances not voided and the expenses by state, each by
- * currency. Amounts only, no person: what the context reaches of a season, summed by the database. Until
- * exchange rates exist (P3-03) only spending in the budget's currency is counted against the allocation.
- * Every function runs in its caller's transaction and sends raw SQL with bound values only.
+ * currency. Amounts only, no person: what the context reaches of a season, summed by the database. Each
+ * expense is counted against the allocation at its amount in the base currency (docs/slices/P3-03.md); one
+ * without a rate yet is counted apart. Every function runs in its caller's transaction and sends raw SQL
+ * with bound values only.
  */
 import { isId } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
@@ -21,13 +22,19 @@ export interface Figures {
   advances: Money[];
   /** The advances not yet confirmed by their leader. */
   unconfirmed: number;
-  /** The expenses by state and currency. */
-  spending: { state: ExpenseState; money: Money; count: number }[];
+  /**
+   * The expenses by state and original currency, with what they come to in the base currency they were
+   * rated in (`base`, of those rated) and how many have no rate yet (`unrated`).
+   */
+  spending: { state: ExpenseState; money: Money; count: number; base: Money; unrated: number }[];
   /** The expenses without a document, which the reviewer looks at closer. */
   flagged: number;
 }
 
-/** What is spent in a currency: accepted, and waiting (submitted or queried). */
+/**
+ * What is spent, counted in the base currency `currency`: accepted, and waiting (submitted or queried). An
+ * expense rated in another base currency, or not rated yet, is not counted here (`unratedOf`).
+ */
 export function spentIn(
   figures: Figures,
   currency: Currency,
@@ -35,11 +42,30 @@ export function spentIn(
   let accepted = 0;
   let waiting = 0;
   for (const part of figures.spending) {
-    if (part.money.currency !== currency) continue;
-    if (part.state === 'accepted') accepted += part.money.amountMinor;
-    if (part.state === 'submitted' || part.state === 'queried') waiting += part.money.amountMinor;
+    if (part.base.currency !== currency) continue;
+    if (part.state === 'accepted') accepted += part.base.amountMinor;
+    if (part.state === 'submitted' || part.state === 'queried') waiting += part.base.amountMinor;
   }
   return { accepted, waiting };
+}
+
+/** What the expenses of `states` come to in the base currency they were rated in, by that currency. */
+export function spentInBase(figures: Figures, states: readonly ExpenseState[]): Money[] {
+  const sums = new Map<Currency, number>();
+  for (const part of figures.spending) {
+    if (!states.includes(part.state) || part.count === part.unrated) continue;
+    sums.set(part.base.currency, (sums.get(part.base.currency) ?? 0) + part.base.amountMinor);
+  }
+  return [...sums.entries()]
+    .sort(([one], [other]) => one.localeCompare(other))
+    .map(([currency, amountMinor]) => ({ amountMinor, currency }));
+}
+
+/** How many expenses not rejected have no rate yet, and so are not counted against the allocation. */
+export function unratedOf(figures: Figures): number {
+  return figures.spending
+    .filter((part) => part.state !== 'rejected')
+    .reduce((sum, part) => sum + part.unrated, 0);
 }
 
 /** What is left of an allocation in its currency once accepted and waiting expenses are taken. */
@@ -115,18 +141,25 @@ export async function readFigures(
     amount_minor: string;
     count: number;
     flagged: number;
+    base_currency: Currency;
+    base_minor: string;
+    unrated: number;
   }>(
     await client.query(
       `select e.team_id::text as team, e.state, r.currency, sum(r.amount_minor)::text as amount_minor,
               count(*)::integer as count,
-              count(*) filter (where r.document = 'none')::integer as flagged
+              count(*) filter (where r.document = 'none')::integer as flagged,
+              coalesce(k.base_currency, r.currency) as base_currency,
+              coalesce(sum(k.base_minor), 0)::text as base_minor,
+              count(*) filter (where k.base_minor is null)::integer as unrated
          from expense e
          join lateral (
-           select x.currency, x.amount_minor, x.document from expense_revision x
+           select x.number, x.currency, x.amount_minor, x.document from expense_revision x
             where x.expense_id = e.id order by x.number desc limit 1
          ) r on true
+         left join expense_rate k on k.expense_id = e.id and k.number = r.number
         where e.season_id = $1
-        group by e.team_id, e.state, r.currency
+        group by e.team_id, e.state, r.currency, coalesce(k.base_currency, r.currency)
         order by r.currency, e.state`,
       [season],
     ),
@@ -137,6 +170,8 @@ export async function readFigures(
       state: row.state,
       money: { amountMinor: Number(row.amount_minor), currency: row.currency },
       count: row.count,
+      base: { amountMinor: Number(row.base_minor), currency: row.base_currency },
+      unrated: row.unrated,
     });
     if (row.state !== 'rejected') figures.flagged += row.flagged;
   }

@@ -8,17 +8,25 @@
  * script.
  */
 import { normalId } from '@platform/core/access/scopes';
+import { conversionAskOf, dayOf, type ExpenseConversion } from '@platform/season/finance/rates';
 
 import Empty from '../../../../components/panel/Empty.astro';
 import { performExpenseAction } from '../../../../components/finance/actions.ts';
 import ExpenseView from '../../../../components/finance/ExpenseView.astro';
 import Lines from '../../../../components/finance/Lines.astro';
+import Conversion from '../../../../components/finance/rates/Conversion.astro';
+import { loadExpenseConversion } from '../../../../components/finance/rates/load.ts';
 import {
   type ExpensePage,
   leaderRequest,
   loadTeamExpense,
 } from '../../../../components/finance/load.ts';
-import { teamExpensePath, teamNewExpensePath } from '../../../../components/finance/paths.ts';
+import {
+  teamExpensePath,
+  teamExpenseReceiptsPath,
+  teamNewExpensePath,
+  teamReceiptPath,
+} from '../../../../components/finance/paths.ts';
 import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
@@ -69,6 +77,21 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 }
 if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
+// docs/slices/P3-03.md: the expense's conversion, at the rates of the day `?at=` asks or of the rate used.
+let conversion: ExpenseConversion | undefined;
+if (page !== undefined) {
+  try {
+    conversion = await loadExpenseConversion(
+      pool,
+      actor,
+      page.expense,
+      conversionAskOf(Astro.url.searchParams, dayOf(new Date())).at,
+    );
+  } catch (error) {
+    // The expense is drawn without its conversion; the failure is logged by its name and code.
+    refusalOf(error, where);
+  }
+}
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -93,9 +116,20 @@ else if (refusal !== undefined) Astro.response.status = refusal.status;
             corrects: page.expense.id,
           })}
           hrefOf={(expense) => withQuery(teamExpensePath(team, expense), Astro.url)}
+          receiptHref={(receipt) => withQuery(teamReceiptPath(team, receipt), Astro.url)}
+          receiptAction={withQuery(teamExpenseReceiptsPath(team, page.expense.id), Astro.url)}
           refusal={refusal}
           posted={posted}
         />
+        {conversion !== undefined && (
+          <Conversion
+            conversion={conversion}
+            expense={page.expense}
+            locale={locale}
+            path={teamExpensePath(team, page.expense.id)}
+            url={Astro.url}
+          />
+        )}
       </>
     )}
   </Portal>

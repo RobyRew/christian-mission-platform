@@ -28,6 +28,7 @@ import {
   readMinor,
   readText,
 } from '@platform/season/finance/money';
+import { confirmCapture } from '@platform/season/finance/receipts';
 import type { Queryable } from '@platform/db/context';
 
 import { UnknownAction, versionOf } from '../staff/form.ts';
@@ -216,7 +217,9 @@ export async function performCategoryAction(
 /**
  * The post of a new expense, under `expenses.enter`: `expense.draft` keeps it a draft, `expense.submit` sends
  * it for review. Its team is `team` when the page names one (the portal), else the form's (`pot` for the
- * season's pot); a correcting entry names its original in `corrects`. Gives the action and the new id.
+ * season's pot); a correcting entry names its original in `corrects`; an expense entered from the reader's
+ * capture of a receipt names it in `capture`, which joins the new expense with its photograph
+ * (docs/slices/P3-02.md). Gives the action and the new id.
  */
 export async function performNewExpense(
   client: Queryable,
@@ -227,6 +230,8 @@ export async function performNewExpense(
   if (action !== 'expense.draft' && action !== 'expense.submit') throw new UnknownAction();
   const correctsField = (form.get('corrects') ?? '').trim();
   const corrects = correctsField === '' ? null : readId(correctsField);
+  const captureField = (form.get('capture') ?? '').trim();
+  const capture = captureField === '' || corrects !== null ? null : readId(captureField);
   const values = readExpenseValues(expenseInput(form), { correction: corrects !== null });
   const teamField = where.team ?? form.get('team');
   let team: string | null;
@@ -245,6 +250,7 @@ export async function performNewExpense(
     submit: action === 'expense.submit',
     corrects,
   });
+  if (capture !== null) await confirmCapture(client, { capture, expense: id });
   return { done: corrects === null ? action : 'expense.correct', id };
 }
 

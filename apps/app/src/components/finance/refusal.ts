@@ -30,6 +30,7 @@ const STATUS: Readonly<Record<FinanceErrorCode, 404 | 409 | 422>> = {
   category: 422,
   correction: 422,
   future: 422,
+  full: 409,
 };
 
 export function refusalOf(error: unknown, where: { requestId: string; page: string }): Refusal {

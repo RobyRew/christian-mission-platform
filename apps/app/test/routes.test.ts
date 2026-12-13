@@ -629,6 +629,8 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       methods: { GET: 'permission', POST: 'permission' },
       page: true,
     },
+    // docs/slices/P3-03.md: the daily exchange rates.
+    { path: '/admin/money/rates', methods: { GET: 'permission', POST: 'permission' }, page: true },
     { path: '/portal/money', methods: { GET: 'permission' }, page: true },
     {
       path: '/portal/money/[team]',
@@ -644,6 +646,26 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       path: '/portal/money/[team]/[expense]',
       methods: { GET: 'permission', POST: 'permission' },
       page: true,
+    },
+    // docs/slices/P3-02.md ("Routes and guards"): a capture of a receipt, a photograph added to an expense and
+    // one photograph served, in the panel and in the portal.
+    { path: '/admin/money/receipts', methods: { POST: 'permission' }, page: false },
+    { path: '/admin/money/receipts/[receipt]', methods: { GET: 'permission' }, page: false },
+    {
+      path: '/admin/money/expenses/[expense]/receipts',
+      methods: { POST: 'permission' },
+      page: false,
+    },
+    { path: '/portal/money/[team]/receipts', methods: { POST: 'permission' }, page: false },
+    {
+      path: '/portal/money/[team]/receipts/[receipt]',
+      methods: { GET: 'permission' },
+      page: false,
+    },
+    {
+      path: '/portal/money/[team]/[expense]/receipts',
+      methods: { POST: 'permission' },
+      page: false,
     },
   ] as const;
 

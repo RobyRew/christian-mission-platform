@@ -4,11 +4,19 @@
  * `money.view` in any place: the database gives the rows of the seasons and teams the reader reaches. The
  * address chooses the season (`?season=`, else the featured one). The tiles lead to the budget, the advances
  * and the expenses; the table gives each team and the season's pot its allocation, its advances, what is
- * accepted and what waits, and what is left in the budget's currency. Read only. No script.
+ * accepted and what waits, and what is left in the budget's currency. Each expense is counted at its amount
+ * in the base currency (docs/slices/P3-03.md); the amounts in their own currencies are under it. Read only.
+ * No script.
  */
 import { LANGUAGE_PARAMETER } from '@platform/i18n';
-import { type Figures, leftOf, spentBy } from '@platform/season/finance/summary';
-import type { Currency, Money } from '@platform/season/finance/money';
+import {
+  type Figures,
+  leftOf,
+  spentBy,
+  spentInBase,
+  unratedOf,
+} from '@platform/season/finance/summary';
+import { BASE_CURRENCY, type Currency, type Money } from '@platform/season/finance/money';
 
 import Action from '../../../components/panel/Action.astro';
 import Cell from '../../../components/panel/Cell.astro';
@@ -24,6 +32,7 @@ import {
   EXPENSES_PATH,
   MONEY_PATH,
 } from '../../../components/finance/paths.ts';
+import { RATES_PATH } from '../../../components/finance/rates/paths.ts';
 import SeasonField from '../../../components/finance/SeasonField.astro';
 import { moneyText, moniesText } from '../../../components/finance/words.ts';
 import { failure } from '../../../components/staff/refusal.ts';
@@ -79,12 +88,13 @@ const summed = (of: (figures: Figures) => readonly Money[]): Money[] => {
 };
 const WAITING = ['submitted', 'queried'] as const;
 const advanced = summed((each) => each.advances);
-const accepted = summed((each) => spentBy(each, ['accepted']));
-const waiting = summed((each) => spentBy(each, WAITING));
+const accepted = summed((each) => spentInBase(each, ['accepted']));
+const waiting = summed((each) => spentInBase(each, WAITING));
 const flagged = allFigures.reduce((sum, each) => sum + each.flagged, 0);
-const otherCurrencies = allFigures.some((each) =>
-  each.spending.some((part) => part.money.currency !== currency),
-);
+const unrated = allFigures.reduce((sum, each) => sum + unratedOf(each), 0);
+/** The amounts in their own currencies, when they are not all in the base currency. */
+const ownCurrencies = (monies: readonly Money[]): string | undefined =>
+  monies.some((money) => money.currency !== currency) ? moniesText(locale, monies) : undefined;
 ---
 
 <Panel title={page === undefined ? t('error.server.title') : t('panel.page.money')} locale={locale}>
@@ -201,10 +211,16 @@ const otherCurrencies = allFigures.some((each) =>
                   )}
                 </Cell>
                 <Cell label={t('finance.col.accepted')} numeric>
-                  {moniesText(locale, spentBy(row.figures, ['accepted']))}
+                  {moniesText(locale, spentInBase(row.figures, ['accepted']))}
+                  {ownCurrencies(spentBy(row.figures, ['accepted'])) !== undefined && (
+                    <span class="fi-sub">{ownCurrencies(spentBy(row.figures, ['accepted']))}</span>
+                  )}
                 </Cell>
                 <Cell label={t('finance.col.waiting')} numeric>
-                  {moniesText(locale, spentBy(row.figures, WAITING))}
+                  {moniesText(locale, spentInBase(row.figures, WAITING))}
+                  {ownCurrencies(spentBy(row.figures, WAITING)) !== undefined && (
+                    <span class="fi-sub">{ownCurrencies(spentBy(row.figures, WAITING))}</span>
+                  )}
                 </Cell>
                 <Cell label={t('finance.col.left')} numeric>
                   {left === null || currency === null
@@ -216,8 +232,12 @@ const otherCurrencies = allFigures.some((each) =>
           })}
         </Table>
       }
-      {otherCurrencies && (
-        <p class="fi-note">{t('finance.overview.otherCurrencies', { currency: currency ?? '' })}</p>
+      <p class="fi-note">
+        {t('finance.overview.inBase', { currency: currency ?? BASE_CURRENCY })}{' '}
+        <a href={withQuery(RATES_PATH, Astro.url)}>{t('finance.overview.ratesLink')}</a>
+      </p>
+      {unrated > 0 && (
+        <p class="fi-note">{t('finance.overview.unrated', { count: String(unrated) })}</p>
       )}
     </>
   )}

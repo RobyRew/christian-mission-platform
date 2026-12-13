@@ -17,10 +17,12 @@ import {
 import type { PushKeys } from '@platform/email/notify/webpush';
 import type { TemplateSettings } from '@platform/email/settings';
 import type { ChatService } from '@platform/season/chat/settings';
+import type { RateSourceSettings } from '@platform/season/finance/source';
 
 import { NEWSLETTER_CONFIRM_SCHEDULE, newsletterConfirmHandler } from '../campaigns/confirm.ts';
 import { CAMPAIGN_DELIVERY_SCHEDULE, campaignDeliveryHandler } from '../campaigns/delivery.ts';
 import { CHAT_PROVISIONING_SCHEDULE, chatProvisioningHandler } from '../chat/provision.ts';
+import { FX_RATES_SCHEDULE, fxRatesHandler } from '../finance/rates.ts';
 import { mediaHandler } from '../media.ts';
 import { SOCIAL_SYNC_SCHEDULE, socialSyncHandler } from '../social/sync.ts';
 import { alertsHandler, CONTACT_ALERTS_SCHEDULE } from '../notices/alerts.ts';
@@ -61,6 +63,8 @@ export function handlersFor(options: {
   push?: PushKeys | undefined;
   /** The chat service (docs/slices/P2-14.md); without it the `chat-provisioning` kind has no handler. */
   chat?: ChatService | undefined;
+  /** The source of the daily rates (docs/slices/P3-03.md); without it the `fx-rates` kind has no handler. */
+  rates?: RateSourceSettings | undefined;
 }): readonly JobHandler<unknown>[] {
   const handlers: JobHandler<unknown>[] = [];
   if (options.privateDir !== undefined) handlers.push(mediaHandler(options.privateDir));
@@ -87,6 +91,7 @@ export function handlersFor(options: {
   }
   if (options.push !== undefined) handlers.push(pushHandler(options.push));
   if (options.chat !== undefined) handlers.push(chatProvisioningHandler(options.chat));
+  if (options.rates !== undefined) handlers.push(fxRatesHandler(options.rates));
   return handlers;
 }
 
@@ -119,6 +124,8 @@ export const SCHEDULES: readonly Schedule<unknown>[] = [
   NEWSLETTER_CONFIRM_SCHEDULE,
   // docs/slices/P2-14.md: the chat's rosters, reset requests and unread totals, every 60 seconds.
   CHAT_PROVISIONING_SCHEDULE,
+  // docs/slices/P3-03.md: the daily exchange rates, daily at 11:00 UTC.
+  FX_RATES_SCHEDULE,
 ];
 
 /** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */

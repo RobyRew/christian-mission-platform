@@ -237,6 +237,7 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'home.evergreen.headline':
       "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
     'forms.no': 'The Spanish answer "No" is written as the English one.',
+    'finance.conversion.provisional': 'The Spanish word is "Provisional", as in English.',
     'content.left.block': 'The text holds only its holes, the type and the key of a block.',
     'account.secondFactor.item': 'The text holds only its holes, a role and its place.',
     'roles.list.endsAt': 'The text holds only its holes, a time and its zone.',

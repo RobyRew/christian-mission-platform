@@ -19,6 +19,7 @@
  * - `correction`: a correcting entry names an accepted original of its own team or season, in its currency,
  *   and only a correcting entry holds a negative amount.
  * - `future`: an expense is not spent in the future.
+ * - `full`: an expense has six photographs of receipts at most (docs/slices/P3-02.md).
  */
 
 export type FinanceErrorCode =
@@ -37,7 +38,8 @@ export type FinanceErrorCode =
   | 'state'
   | 'category'
   | 'correction'
-  | 'future';
+  | 'future'
+  | 'full';
 
 const MESSAGES: Readonly<Record<FinanceErrorCode, string>> = {
   not_found: 'There is no such row of money within reach',
@@ -56,6 +58,7 @@ const MESSAGES: Readonly<Record<FinanceErrorCode, string>> = {
   category: 'The category is not used in this season',
   correction: 'A correcting entry does not fit what it corrects',
   future: 'An expense is not spent in the future',
+  full: 'An expense has six photographs at most',
 };
 
 export class FinanceError extends Error {
@@ -102,12 +105,24 @@ const GUARDS: Readonly<Record<string, [FinanceErrorCode, string?]>> = {
   expense_date: ['future', 'spentOn'],
   expense_revision_note: ['invalid', 'note'],
   expense_event_note: ['invalid', 'note'],
+  // docs/slices/P3-03.md: the rates and the conversions of 0052_exchange_rates.sql.
+  fx_rate_date: ['invalid', 'day'],
+  fx_rate_note: ['invalid', 'note'],
+  fx_rate_replaces: ['stale'],
+  expense_rate_fixed: ['state'],
+  // 0051_receipts.sql (docs/slices/P3-02.md).
+  receipt_place: ['not_found'],
+  receipt_file_asset: ['not_found'],
+  receipt_file_count: ['full', 'photo'],
+  receipt_join: ['state'],
 };
 
 /** The field of a form each unique constraint or index of 0048 stands for. */
 const TAKEN: Readonly<Record<string, string>> = {
   expense_category_name: 'nameEn',
   allocation_once: 'team',
+  fx_rate_first: 'day',
+  fx_rate_replaced_once: 'rate',
 };
 
 /**

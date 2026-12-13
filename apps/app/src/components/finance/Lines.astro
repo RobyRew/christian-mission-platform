@@ -1,14 +1,15 @@
 ---
 /**
  * The lines of a money page after a post (docs/slices/P3-01.md): `?done=<action>` in a status region, and a
- * refusal of the post the page was drawn again for, with the fields at fault, in an alert.
+ * refusal of the post the page was drawn again for, with the fields at fault, or the refusal an endpoint of
+ * receipts led back with (`?error=`), in an alert.
  */
 import { type Locale, translator } from '@platform/i18n';
 
 import Notice from '../panel/Notice.astro';
 
 import { type Refusal, refusalCode } from './refusal.ts';
-import { doneText, fieldsText, refusalText } from './words.ts';
+import { doneText, fieldsText, receiptErrorText, refusalText } from './words.ts';
 
 interface Props {
   url: URL;
@@ -20,11 +21,19 @@ const { url, locale, refusal } = Astro.props;
 const t = translator(locale);
 const done = refusal === undefined ? doneText(t, url.searchParams.get('done')) : undefined;
 const fields = refusal?.kind === 'refused' ? fieldsText(t, refusal.fields) : '';
+// An endpoint of receipts leads back with `?error=receipt.<code>` (docs/slices/P3-02.md).
+const error =
+  refusal === undefined ? receiptErrorText(t, url.searchParams.get('error')) : undefined;
 ---
 
 {done !== undefined && (
   <Notice tone="done">
     <p>{done}</p>
+  </Notice>
+)}
+{error !== undefined && (
+  <Notice tone="refused" role="alert">
+    <p>{error}</p>
   </Notice>
 )}
 {refusal !== undefined && (

@@ -3,7 +3,8 @@
  * The fields of an expense (docs/slices/P3-01.md; FIN-05, FIN-06): amount and currency, day, category,
  * merchant, document type, how it was paid, and a note, which an expense without a document needs. Drawn
  * inside a page's own form, with what was typed, read or refused in `values` and the fields at fault in
- * `faults`. A correcting entry takes a signed amount in the currency of what it corrects. No script.
+ * `faults`. A correcting entry takes a signed amount in the currency of what it corrects. A field filled from
+ * a receipt says where it came from in `notes` (docs/slices/P3-02.md), drawn as its hint. No script.
  */
 import { categoryName, type Category } from '@platform/season/finance/categories';
 import { DOCUMENTS, EXPENSE_LIMITS, PAID_FROM } from '@platform/season/finance/expenses';
@@ -25,9 +26,11 @@ interface Props {
   faults: ReadonlySet<string>;
   /** A correcting entry: a signed amount, in the currency of what it corrects. */
   correction?: string | undefined;
+  /** Where a field was filled from, by the field's name: its hint in place of the usual one. */
+  notes?: Readonly<Record<string, string>> | undefined;
 }
 
-const { prefix, locale, categories, values, faults, correction } = Astro.props;
+const { prefix, locale, categories, values, faults, correction, notes = {} } = Astro.props;
 const t = translator(locale);
 const id = (field: string): string => `${prefix}-${field}`;
 const describe = (field: string, hint: boolean): string | undefined =>
@@ -35,6 +38,9 @@ const describe = (field: string, hint: boolean): string | undefined =>
     .filter((each) => each !== '')
     .join(' ') || undefined;
 const value = (field: string): string => values[field] ?? '';
+/** The hint of a field: where it was filled from, else `usual`. */
+const hintOf = (field: string, usual?: string): string | undefined =>
+  Object.hasOwn(notes, field) ? notes[field] : usual;
 const today = new Date().toISOString().slice(0, 10);
 const chosen = value('category');
 ---
@@ -43,7 +49,10 @@ const chosen = value('category');
   <FormRow
     label={t('finance.field.amount')}
     for={id('amount')}
-    hint={correction === undefined ? t('finance.hint.amount') : t('finance.hint.correction')}
+    hint={hintOf(
+      'amount',
+      correction === undefined ? t('finance.hint.amount') : t('finance.hint.correction'),
+    )}
     hintId={`${id('amount')}-hint`}
     fault={faultText(t, faults, 'amount')}
     faultId={`${id('amount')}-fault`}
@@ -63,6 +72,8 @@ const chosen = value('category');
   <FormRow
     label={t('finance.field.currency')}
     for={id('currency')}
+    hint={hintOf('currency')}
+    hintId={`${id('currency')}-hint`}
     fault={faultText(t, faults, 'currency')}
     faultId={`${id('currency')}-fault`}
   >
@@ -71,7 +82,7 @@ const chosen = value('category');
         <select
           id={id('currency')}
           name="currency"
-          aria-describedby={describe('currency', false)}
+          aria-describedby={describe('currency', hintOf('currency') !== undefined)}
           aria-invalid={faults.has('currency') ? 'true' : undefined}
         >
           {CURRENCIES.map((currency) => (
@@ -94,6 +105,8 @@ const chosen = value('category');
   <FormRow
     label={t('finance.field.spentOn')}
     for={id('spentOn')}
+    hint={hintOf('spentOn')}
+    hintId={`${id('spentOn')}-hint`}
     fault={faultText(t, faults, 'spentOn')}
     faultId={`${id('spentOn')}-fault`}
   >
@@ -104,7 +117,7 @@ const chosen = value('category');
       required
       max={today}
       value={value('spentOn') || today}
-      aria-describedby={describe('spentOn', false)}
+      aria-describedby={describe('spentOn', hintOf('spentOn') !== undefined)}
       aria-invalid={faults.has('spentOn') ? 'true' : undefined}
     />
   </FormRow>
@@ -136,7 +149,7 @@ const chosen = value('category');
   <FormRow
     label={t('finance.field.merchant')}
     for={id('merchant')}
-    hint={t('finance.hint.merchant')}
+    hint={hintOf('merchant', t('finance.hint.merchant'))}
     hintId={`${id('merchant')}-hint`}
     fault={faultText(t, faults, 'merchant')}
     faultId={`${id('merchant')}-fault`}
@@ -157,7 +170,7 @@ const chosen = value('category');
   <FormRow
     label={t('finance.field.document')}
     for={id('document')}
-    hint={t('finance.hint.document')}
+    hint={hintOf('document', t('finance.hint.document'))}
     hintId={`${id('document')}-hint`}
     fault={faultText(t, faults, 'document')}
     faultId={`${id('document')}-fault`}

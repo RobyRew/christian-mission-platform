@@ -567,6 +567,31 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO expense_event (expense_id, kind, person_id) VALUES ($1, 'submitted', $2)`,
       [expenseId, personId],
     );
+    // docs/slices/P3-03.md: a rate of the day the expense was spent; the expense's revision is rated again
+    // with it (expense_rate has its row from the revision).
+    await client.query(
+      `INSERT INTO fx_rate (rate_on, currency, mdl_per_unit, source) VALUES ('2026-12-01', 'USD', 17.05, 'bnm')`,
+    );
+    // docs/slices/P3-02.md: a photograph of the expense's receipt, what was read of it, and the merchant its
+    // register was confirmed for.
+    const photographed = await client.query<{ id: string }>(
+      `INSERT INTO media_asset (kind, content_type, hash, byte_size, state, uploaded_by)
+       VALUES ('image', 'image/jpeg', repeat('c', 64), 1, 'pending', $1) RETURNING id`,
+      [personId],
+    );
+    const receipt = await client.query<{ id: string }>(
+      `INSERT INTO receipt_file (season_id, team_id, expense_id, asset_id, added_by)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [seasonId, teamId, expenseId, must(photographed.rows[0]).id, personId],
+    );
+    await client.query(
+      `INSERT INTO receipt_extraction (season_id, team_id, file_id, captured_by, code_text, expense_id)
+       VALUES ($1, $2, $3, $4, 'EXAMPLE-CODE', $5)`,
+      [seasonId, teamId, must(receipt.rows[0]).id, personId, expenseId],
+    );
+    await client.query(
+      `INSERT INTO register_merchant (register, merchant) VALUES ('EXAMPLE1', 'Example Shop')`,
+    );
     // docs/slices/P2-05.md: a song with a text, in the season's set list.
     const sung = await client.query<{ id: string }>(
       `INSERT INTO resource (kind, title, position) VALUES ('song', '{"en":"A song"}', 2) RETURNING id`,

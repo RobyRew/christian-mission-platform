@@ -1,0 +1,479 @@
+---
+/**
+ * The exchange rates (docs/slices/P3-03.md; FIN-08, 07 §4), behind `money.view` in any place to read and
+ * `expenses.review` to post. The table gives each day of a month (`?month=`) the MDL for one unit of EUR,
+ * USD and RON, where each came from and what a correction replaced. Whoever holds `expenses.review` plainly
+ * (a Treasurer) enters a rate the bank did not give (`rate.enter`) or corrects one (`rate.correct`); the
+ * database holds the same rule and the audit trail records each. The converter (`?amount=&from=&to=&on=`)
+ * recalculates an amount through MDL at one day's rates and stores nothing. After a post the browser comes
+ * back with `?done=`; a refused one draws the page again with its status and what was typed. No script.
+ */
+import { CURRENCIES } from '@platform/season/finance/money';
+import { RATE_CURRENCIES, RATE_NOTE_MOST, dayAfter } from '@platform/season/finance/rates';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../../components/panel/Action.astro';
+import Card from '../../../components/panel/Card.astro';
+import Cell from '../../../components/panel/Cell.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import FormGroup from '../../../components/panel/FormGroup.astro';
+import FormRow from '../../../components/panel/FormRow.astro';
+import Notice from '../../../components/panel/Notice.astro';
+import Row from '../../../components/panel/Row.astro';
+import Table from '../../../components/panel/Table.astro';
+import Toolbar from '../../../components/panel/Toolbar.astro';
+import Lines from '../../../components/finance/Lines.astro';
+import { performRateAction } from '../../../components/finance/rates/actions.ts';
+import { loadRatesPage, type RatesPage } from '../../../components/finance/rates/load.ts';
+import { RATES_PATH } from '../../../components/finance/rates/paths.ts';
+import {
+  rateFaultText,
+  rateLineText,
+  rateText,
+  sourceText,
+} from '../../../components/finance/rates/words.ts';
+import { faultsOf, type Refusal, refusalOf } from '../../../components/finance/refusal.ts';
+import { dayText, moneyText } from '../../../components/finance/words.ts';
+import { postedValues, type Values } from '../../../components/staff/form.ts';
+import { languageOf, withQuery } from '../../../components/staff/paths.ts';
+import Panel from '../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'money.rates' };
+const askedMonth = Astro.url.searchParams.get('month');
+const view = (extra: Record<string, string> = {}): string =>
+  withQuery(RATES_PATH, Astro.url, {
+    ...(askedMonth === null ? {} : { month: askedMonth }),
+    ...extra,
+  });
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const { pool } = Astro.locals.services();
+    const done = await asStaff(pool, actor, 'expenses.review', (client) =>
+      performRateAction(client, body),
+    );
+    const month = (body.get('day') ?? '').slice(0, 7);
+    Astro.locals.seeOther = `${withQuery(RATES_PATH, Astro.url, { month, done })}#rates`;
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined) posted = postedValues(form);
+  }
+}
+
+let page: RatesPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadRatesPage(
+      Astro.locals.services().pool,
+      actor,
+      Astro.url.searchParams,
+      new Date(),
+    );
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const language = languageOf(Astro.url);
+const faults = faultsOf(refusal);
+const taken = refusal?.kind === 'refused' && refusal.code === 'taken';
+/** What was typed into the form of `which` (`new`, or the id of the rate a correction replaces). */
+const typed = (which: string): Values | undefined =>
+  posted !== undefined && ((posted['replaces'] ?? '') || 'new') === which ? posted : undefined;
+const newTyped = typed('new');
+const monthName = (month: string): string =>
+  new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(`${month}-01T00:00:00Z`),
+  );
+const describe = (field: string, hint: boolean): string | undefined =>
+  [hint ? `rate-new-${field}-hint` : '', faults.has(field) ? `rate-new-${field}-fault` : '']
+    .filter((each) => each !== '')
+    .join(' ') || undefined;
+const converterParam = (name: string): string => Astro.url.searchParams.get(name) ?? '';
+const answer = page?.converter?.answer;
+const answered = answer?.money ?? null;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={t('panel.page.rates')} locale={locale}>
+    {page !== undefined && page.canEnter && (
+      <Fragment slot="actions">
+        <Action kind="primary" icon="plus" href="#rate-new">
+          {t('finance.rates.enterTitle')}
+        </Action>
+      </Fragment>
+    )}
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('finance.rates.intro')}</p>
+        {taken ? (
+          <Notice tone="refused" role="alert">
+            <p>{t('finance.rates.taken')}</p>
+          </Notice>
+        ) : (
+          <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        )}
+        <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
+          <form
+            slot="filters"
+            method="get"
+            action={RATES_PATH}
+            class="fi-filters"
+            aria-label={t('finance.filter.title')}
+          >
+            {language !== undefined && (
+              <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+            )}
+            <div class="fi-field">
+              <label for="filter-month">{t('finance.rates.month')}</label>
+              <input
+                id="filter-month"
+                name="month"
+                type="month"
+                value={page.month}
+                max={page.today.slice(0, 7)}
+              />
+            </div>
+            <div class="fi-buttons">
+              <Action icon="filter">{t('finance.filter.apply')}</Action>
+            </div>
+          </form>
+          <Fragment slot="actions">
+            <Action
+              kind="quiet"
+              icon="chevronLeft"
+              href={withQuery(RATES_PATH, Astro.url, { month: page.previous })}
+            >
+              {t('finance.rates.previous')}
+            </Action>
+            {page.next !== undefined && (
+              <Action
+                kind="quiet"
+                icon="chevronRight"
+                href={withQuery(RATES_PATH, Astro.url, { month: page.next })}
+              >
+                {t('finance.rates.next')}
+              </Action>
+            )}
+          </Fragment>
+        </Toolbar>
+
+        <div id="rates">
+          {page.days.length === 0 ? (
+            <Empty title={t('finance.rates.empty')} icon="calendar" />
+          ) : (
+            <Table
+              caption={t('finance.rates.table', { month: monthName(page.month) })}
+              columns={[
+                { label: t('finance.rates.col.day') },
+                ...RATE_CURRENCIES.map((currency) => ({ label: currency, numeric: true })),
+              ]}
+            >
+              {page.days.map((day) => (
+                <Row>
+                  <Cell label={t('finance.rates.col.day')} head id={`day-${day.day}`}>
+                    {dayText(locale, day.day)}
+                  </Cell>
+                  {RATE_CURRENCIES.map((currency) => {
+                    const rate = day.current[currency];
+                    const earlier = day.replaced.filter((each) => each.currency === currency);
+                    const again = rate === undefined ? undefined : typed(rate.id);
+                    const anchor = rate === undefined ? '' : `rate-${rate.id}`;
+                    return (
+                      <Cell label={currency} numeric>
+                        {rate === undefined ? (
+                          '—'
+                        ) : (
+                          <>
+                            <span id={anchor} class="fi-figure">
+                              {rateText(locale, rate.mdlPerUnit)}
+                            </span>
+                            <span class="fi-sub">{sourceText(t, rate.source)}</span>
+                            {earlier.map((each) => (
+                              <span class="fi-sub">
+                                {t('finance.rates.was', {
+                                  rate: rateText(locale, each.mdlPerUnit),
+                                })}
+                              </span>
+                            ))}
+                            {rate.note !== null && (
+                              <span class="fi-sub fi-rate-note">{rate.note}</span>
+                            )}
+                            {page.canEnter && (
+                              <details class="fi-sub" open={again !== undefined}>
+                                <summary>{t('finance.rates.correct')}</summary>
+                                <form
+                                  method="post"
+                                  action={view()}
+                                  class="fi-inline"
+                                  aria-label={t('finance.rates.correctOf', {
+                                    currency,
+                                    day: dayText(locale, day.day),
+                                  })}
+                                >
+                                  <input type="hidden" name="day" value={day.day} />
+                                  <input type="hidden" name="currency" value={currency} />
+                                  <input type="hidden" name="replaces" value={rate.id} />
+                                  <div class="fi-field">
+                                    <label for={`${anchor}-rate`}>
+                                      {t('finance.rates.field.rate')}
+                                    </label>
+                                    <input
+                                      id={`${anchor}-rate`}
+                                      name="rate"
+                                      inputmode="decimal"
+                                      required
+                                      value={again?.['rate'] ?? rate.mdlPerUnit}
+                                      aria-invalid={
+                                        again !== undefined && faults.has('rate')
+                                          ? 'true'
+                                          : undefined
+                                      }
+                                    />
+                                  </div>
+                                  <div class="fi-field">
+                                    <label for={`${anchor}-note`}>
+                                      {t('finance.rates.field.note')}
+                                    </label>
+                                    <input
+                                      id={`${anchor}-note`}
+                                      name="note"
+                                      required
+                                      maxlength={String(RATE_NOTE_MOST)}
+                                      value={again?.['note'] ?? ''}
+                                      aria-invalid={
+                                        again !== undefined && faults.has('note')
+                                          ? 'true'
+                                          : undefined
+                                      }
+                                    />
+                                  </div>
+                                  <div class="fi-buttons">
+                                    <Action
+                                      name="action"
+                                      value="rate.correct"
+                                      icon="check"
+                                      describedby={anchor}
+                                    >
+                                      {t('finance.rates.saveCorrection')}
+                                    </Action>
+                                  </div>
+                                </form>
+                              </details>
+                            )}
+                          </>
+                        )}
+                      </Cell>
+                    );
+                  })}
+                </Row>
+              ))}
+            </Table>
+          )}
+          <p class="fi-note">{t('finance.rates.audited')}</p>
+        </div>
+
+        {page.canEnter ? (
+          <Card
+            title={t('finance.rates.enterTitle')}
+            id="rate-new"
+            description={t('finance.rates.enterText')}
+          >
+            <form method="post" action={view()} class="fi-form">
+              <input type="hidden" name="replaces" value="" />
+              <FormGroup>
+                <FormRow
+                  label={t('finance.rates.field.day')}
+                  for="rate-new-day"
+                  fault={newTyped === undefined ? undefined : rateFaultText(t, faults, 'day')}
+                  faultId="rate-new-day-fault"
+                >
+                  <input
+                    id="rate-new-day"
+                    name="day"
+                    type="date"
+                    required
+                    max={dayAfter(page.today)}
+                    value={newTyped?.['day'] ?? page.today}
+                    aria-describedby={describe('day', false)}
+                    aria-invalid={newTyped !== undefined && faults.has('day') ? 'true' : undefined}
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('finance.field.currency')}
+                  for="rate-new-currency"
+                  fault={newTyped === undefined ? undefined : rateFaultText(t, faults, 'currency')}
+                  faultId="rate-new-currency-fault"
+                >
+                  <span class="fi-menu">
+                    <select id="rate-new-currency" name="currency">
+                      {RATE_CURRENCIES.map((code) => (
+                        <option value={code} selected={(newTyped?.['currency'] ?? 'EUR') === code}>
+                          {code}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
+                </FormRow>
+                <FormRow
+                  label={t('finance.rates.field.rate')}
+                  for="rate-new-rate"
+                  hint={t('finance.rates.hint.rate')}
+                  hintId="rate-new-rate-hint"
+                  fault={newTyped === undefined ? undefined : rateFaultText(t, faults, 'rate')}
+                  faultId="rate-new-rate-fault"
+                >
+                  <input
+                    id="rate-new-rate"
+                    name="rate"
+                    inputmode="decimal"
+                    required
+                    value={newTyped?.['rate'] ?? ''}
+                    aria-describedby={describe('rate', true)}
+                    aria-invalid={newTyped !== undefined && faults.has('rate') ? 'true' : undefined}
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('finance.rates.field.note')}
+                  for="rate-new-note"
+                  hint={t('finance.rates.hint.note')}
+                  hintId="rate-new-note-hint"
+                  fault={newTyped === undefined ? undefined : rateFaultText(t, faults, 'note')}
+                  faultId="rate-new-note-fault"
+                >
+                  <textarea
+                    id="rate-new-note"
+                    name="note"
+                    rows="2"
+                    required
+                    maxlength={String(RATE_NOTE_MOST)}
+                    aria-describedby={describe('note', true)}
+                    aria-invalid={newTyped !== undefined && faults.has('note') ? 'true' : undefined}
+                  >{newTyped?.['note'] ?? ''}</textarea>
+                </FormRow>
+                <Fragment slot="actions">
+                  <Action name="action" value="rate.enter" icon="plus">
+                    {t('finance.rates.enter')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          </Card>
+        ) : (
+          <p class="fi-note">{t('finance.rates.readOnly')}</p>
+        )}
+
+        <Card
+          title={t('finance.rates.converter')}
+          id="converter"
+          description={t('finance.rates.converterText')}
+        >
+          <form method="get" action={`${RATES_PATH}#converter`} class="fi-filters">
+            {language !== undefined && (
+              <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+            )}
+            <input type="hidden" name="month" value={page.month} />
+            <div class="fi-field">
+              <label for="convert-amount">{t('finance.field.amount')}</label>
+              <input
+                id="convert-amount"
+                name="amount"
+                inputmode="decimal"
+                required
+                value={converterParam('amount')}
+                aria-invalid={page.converterFaults.includes('amount') ? 'true' : undefined}
+              />
+            </div>
+            <div class="fi-field fi-field--short">
+              <label for="convert-from">{t('finance.rates.from')}</label>
+              <select id="convert-from" name="from">
+                {CURRENCIES.map((code) => (
+                  <option
+                    value={code}
+                    selected={(converterParam('from') || 'MDL').toUpperCase() === code}
+                  >
+                    {code}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="fi-field fi-field--short">
+              <label for="convert-to">{t('finance.rates.to')}</label>
+              <select id="convert-to" name="to">
+                {CURRENCIES.map((code) => (
+                  <option
+                    value={code}
+                    selected={(converterParam('to') || 'USD').toUpperCase() === code}
+                  >
+                    {code}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="fi-field">
+              <label for="convert-on">{t('finance.rates.on')}</label>
+              <input
+                id="convert-on"
+                name="on"
+                type="date"
+                required
+                max={dayAfter(page.today)}
+                value={converterParam('on') || page.today}
+                aria-invalid={page.converterFaults.includes('on') ? 'true' : undefined}
+              />
+            </div>
+            <div class="fi-buttons">
+              <Action icon="swap">{t('finance.rates.convert')}</Action>
+            </div>
+          </form>
+          {page.converterFaults.length > 0 && (
+            <Notice tone="refused" role="alert">
+              <p>{t('finance.rates.converterFault')}</p>
+            </Notice>
+          )}
+          {page.converter !== undefined && (
+            <Notice tone="info" role="status">
+              {answer === undefined || answered === null ? (
+                <p>{t('finance.conversion.noneText')}</p>
+              ) : (
+                <>
+                  <p>
+                    {t('finance.rates.result', {
+                      from: moneyText(locale, page.converter.ask.money),
+                      to: moneyText(locale, answered),
+                    })}
+                  </p>
+                  {answer.rate !== null && (
+                    <p class="fi-sub">
+                      {rateLineText(t, locale, {
+                        from: page.converter.ask.money.currency,
+                        rate: answer.rate,
+                        to: page.converter.ask.to,
+                      })}
+                      {answer.rateOn !== null &&
+                        ` · ${t('finance.conversion.rateOn')} ${dayText(locale, answer.rateOn)}`}
+                      {answer.provisional && ` · ${t('finance.conversion.provisional')}`}
+                    </p>
+                  )}
+                </>
+              )}
+            </Notice>
+          )}
+        </Card>
+      </>
+    )}
+  </Panel>
+)}

@@ -91,6 +91,7 @@ export async function run(options: RunOptions): Promise<number> {
       notices: config.notices,
       push: config.push,
       chat: config.chat,
+      rates: config.rates,
     });
     const start = options.startQueue ?? startQueue;
     queue = start({

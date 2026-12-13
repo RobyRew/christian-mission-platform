@@ -99,6 +99,9 @@ import {
   expenseCategoryHidden,
   expenseEvent,
   expenseRevision,
+  fxRate,
+  receiptExtraction,
+  registerMerchant,
   survey,
   surveyAssignment,
   surveyResponse,
@@ -183,6 +186,9 @@ export type SeedTable =
   | 'expense'
   | 'expense_revision'
   | 'expense_event'
+  | 'receipt_extraction'
+  | 'register_merchant'
+  | 'fx_rate'
   | 'survey'
   | 'survey_assignment'
   | 'survey_response'
@@ -346,6 +352,11 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     expense: data.finance.expenses.map((row) => row.id),
     expense_revision: [...new Set(data.finance.revisions.map((row) => row.expenseId))],
     expense_event: data.finance.events.map((row) => row.id),
+    // docs/slices/P3-02.md: what was read of receipts by its ids; a register's merchant by its register.
+    receipt_extraction: data.finance.extractions.map((row) => row.id),
+    register_merchant: data.finance.registers.map((row) => row.register),
+    // docs/slices/P3-03.md: the daily rates by their ids.
+    fx_rate: data.finance.rates.map((row) => row.id),
     // docs/slices/P4-01.md: a season's thank-you, named by its season.
     season_thanks: data.alumni.thanks.map((row) => row.seasonId),
     // docs/slices/P2-12.md: notifications and push devices, rows of a person, named by the person.
@@ -462,6 +473,8 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['cash_advance', cashAdvance],
       ['expense', expense],
       ['expense_event', expenseEvent],
+      // A capture of a receipt someone made later says the same (docs/slices/P3-02.md).
+      ['receipt_extraction', receiptExtraction],
       // A survey someone added later says the surveys have been used (docs/slices/P3-07.md).
       ['survey', survey],
     ] as const;
@@ -524,6 +537,8 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         ids.season,
       ],
       ['expense_revision', expenseRevision, expenseRevision.expenseId, ids.expense],
+      // A register's merchant: one a person confirmed later says the money has been used (P3-02).
+      ['register_merchant', registerMerchant, registerMerchant.register, ids.register_merchant],
       // What was sent of a season of the seed to the chat, however it came (docs/slices/P2-14.md).
       ['chat_roster_sync', chatRosterSync, chatRosterSync.seasonId, ids.season],
       // A season's thank-you, one a Coordinator of the seed wrote later included (docs/slices/P4-01.md).
@@ -633,6 +648,9 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       expense: 0,
       expense_revision: 0,
       expense_event: 0,
+      receipt_extraction: 0,
+      register_merchant: 0,
+      fx_rate: 0,
       person: 0,
       season: 0,
       role_assignment: 0,
@@ -1342,6 +1360,40 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
     // before the entry that corrects it; the revisions and events of an expense written before are not
     // written again, since a revision's number follows the last one.
     const money = data.finance;
+    // The daily rates (docs/slices/P3-03.md) before the revisions, which the database rates as they go in;
+    // a correction after the rate it replaces, and only when that one is the seed's. A rate there already is
+    // not written again: the guard of 0052_exchange_rates.sql refuses a second correction of a rate before
+    // any conflict is looked at. A rate the job stored for the same day and currency keeps its place.
+    const rateIds = money.rates.map((row) => row.id);
+    const seededRates = new Set(
+      rateIds.length === 0
+        ? []
+        : (await db.select({ id: fxRate.id }).from(fxRate).where(inArray(fxRate.id, rateIds))).map(
+            (row) => row.id,
+          ),
+    );
+    const firstRates = money.rates.filter(
+      (row) => !seededRates.has(row.id) && (row.replaces ?? null) === null,
+    );
+    if (firstRates.length > 0) {
+      const written = await db
+        .insert(fxRate)
+        .values(firstRates)
+        .onConflictDoNothing()
+        .returning({ id: fxRate.id });
+      inserted.fx_rate += written.length;
+      for (const row of written) seededRates.add(row.id);
+    }
+    for (const row of money.rates) {
+      const replaced = row.replaces ?? null;
+      if (replaced === null || seededRates.has(row.id) || !seededRates.has(replaced)) continue;
+      const written = await db
+        .insert(fxRate)
+        .values(row)
+        .onConflictDoNothing()
+        .returning({ id: fxRate.id });
+      inserted.fx_rate += written.length;
+    }
     if (money.hidden.length > 0) {
       const written = await db
         .insert(expenseCategoryHidden)
@@ -1405,6 +1457,29 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: expenseEvent.id })
         .returning({ id: expenseEvent.id });
       inserted.expense_event = written.length;
+    }
+    // What was read of receipts, joined to expenses of the seed written above, and the merchant a register
+    // was confirmed for (docs/slices/P3-02.md). With no context the guards of 0051_receipts.sql keep who
+    // captured each and when it was joined.
+    const extractions = money.extractions.filter(
+      (row) =>
+        row.expenseId === null || row.expenseId === undefined || newExpenses.has(row.expenseId),
+    );
+    if (extractions.length > 0) {
+      const written = await db
+        .insert(receiptExtraction)
+        .values(extractions)
+        .onConflictDoNothing({ target: receiptExtraction.id })
+        .returning({ id: receiptExtraction.id });
+      inserted.receipt_extraction = written.length;
+    }
+    if (money.registers.length > 0) {
+      const written = await db
+        .insert(registerMerchant)
+        .values([...money.registers])
+        .onConflictDoNothing({ target: registerMerchant.register })
+        .returning({ id: registerMerchant.register });
+      inserted.register_merchant = written.length;
     }
 
     // The thank-you of two seasons and Nadia's Alumni role of the archived one (docs/slices/P4-01.md), after

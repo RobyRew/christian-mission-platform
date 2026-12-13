@@ -112,6 +112,11 @@ const COUNTS = {
   expense: 8,
   expense_revision: 9,
   expense_event: 11,
+  // docs/slices/P3-02.md: what was read of two receipts, and the register the market's was confirmed for.
+  receipt_extraction: 2,
+  register_merchant: 1,
+  // docs/slices/P3-03.md: three rates a day from 23 November to 4 December, and one correction.
+  fx_rate: 37,
   // docs/slices/P4-01.md: the thank-you of the archived season and the draft of the featured one.
   season_thanks: 2,
   // docs/slices/P3-07.md: a closed check-in, the open leader evaluation and a draft; the fourteen people they
@@ -192,6 +197,9 @@ const NONE = {
   expense: 0,
   expense_revision: 0,
   expense_event: 0,
+  receipt_extraction: 0,
+  register_merchant: 0,
+  fx_rate: 0,
   season_thanks: 0,
   survey: 0,
   survey_assignment: 0,
@@ -305,6 +313,9 @@ async function counts(admin: string): Promise<Record<string, number>> {
               (select count(*) from expense) as expense,
               (select count(*) from expense_revision) as expense_revision,
               (select count(*) from expense_event) as expense_event,
+              (select count(*) from receipt_extraction) as receipt_extraction,
+              (select count(*) from register_merchant) as register_merchant,
+              (select count(*) from fx_rate) as fx_rate,
               (select count(*) from season_thanks) as season_thanks,
               (select count(*) from survey) as survey,
               (select count(*) from survey_assignment) as survey_assignment,
@@ -383,6 +394,9 @@ async function counts(admin: string): Promise<Record<string, number>> {
       expense: Number(row?.expense),
       expense_revision: Number(row?.expense_revision),
       expense_event: Number(row?.expense_event),
+      receipt_extraction: Number(row?.receipt_extraction),
+      register_merchant: Number(row?.register_merchant),
+      fx_rate: Number(row?.fx_rate),
       season_thanks: Number(row?.season_thanks),
       survey: Number(row?.survey),
       survey_assignment: Number(row?.survey_assignment),

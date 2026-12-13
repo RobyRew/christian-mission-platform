@@ -37,6 +37,8 @@ export const SYSTEM_CONTEXTS = [
   // The chat service: the worker's provisioning job, and `app` when the service redeems a ticket
   // (docs/slices/P2-14.md).
   'chat-service',
+  // The job that fetches the daily exchange rates (docs/slices/P3-03.md).
+  'fx-rates',
 ] as const;
 
 export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];

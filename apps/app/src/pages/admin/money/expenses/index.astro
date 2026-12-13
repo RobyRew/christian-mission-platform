@@ -4,11 +4,14 @@
  * database gives the rows of the seasons and teams the reader reaches. The address chooses the season and
  * narrows the list by team (or the season's pot), state and category; the tiles total what the list keeps by
  * currency, accepted and waiting. Each row leads to its expense. For whoever enters expenses, the page's
- * action leads to a new one. The reading is recorded. Read only. No script.
+ * action leads to a new one. The reading is recorded. Each amount is also shown in one currency
+ * (docs/slices/P3-03.md, FIN-08): the base currency at the rate stored with it, or the currency `?in=` asks,
+ * at the rates of each expense's day or of the day `?at=` asks; nothing stored changes. Read only. No script.
  */
 import { categoryName } from '@platform/season/finance/categories';
 import { EXPENSE_STATES, expenseFilterOf, isFlagged, POT } from '@platform/season/finance/expenses';
-import { CURRENCIES } from '@platform/season/finance/money';
+import { BASE_CURRENCY, CURRENCIES } from '@platform/season/finance/money';
+import { conversionAskOf, dayOf } from '@platform/season/finance/rates';
 import { LANGUAGE_PARAMETER } from '@platform/i18n';
 
 import Action from '../../../../components/panel/Action.astro';
@@ -21,6 +24,7 @@ import Table from '../../../../components/panel/Table.astro';
 import Toolbar from '../../../../components/panel/Toolbar.astro';
 import { type ExpensesPage, loadExpensesPage } from '../../../../components/finance/load.ts';
 import Lines from '../../../../components/finance/Lines.astro';
+import { loadShownAmounts, type ShownAmounts } from '../../../../components/finance/rates/load.ts';
 import {
   EXPENSES_PATH,
   expensePath,
@@ -56,12 +60,32 @@ try {
   refusal = refusalOf(error, where);
   Astro.response.status = refusal.status;
 }
+const ask = conversionAskOf(Astro.url.searchParams, dayOf(new Date()));
+let shown: ShownAmounts | undefined;
+if (page !== undefined && page.rows.length > 0) {
+  try {
+    shown = await loadShownAmounts(
+      Astro.locals.services().pool,
+      actor,
+      page.rows,
+      ask,
+      BASE_CURRENCY,
+    );
+  } catch (error) {
+    // The list is drawn in the original currencies alone; the failure is logged by its name and code.
+    refusalOf(error, where);
+  }
+}
 
 const season = page?.season;
 const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
 const language = languageOf(Astro.url);
 const filtered =
-  filter.team !== undefined || filter.state !== undefined || filter.category !== undefined;
+  filter.team !== undefined ||
+  filter.state !== undefined ||
+  filter.category !== undefined ||
+  ask.in !== undefined ||
+  ask.at !== undefined;
 const teamName = (team: string | null): string =>
   team === null
     ? t('finance.pot')
@@ -70,13 +94,15 @@ const categoryOf = (id: string): string => {
   const found = page?.categories.find((each) => each.id === id);
   return found === undefined ? '—' : categoryName(found, locale);
 };
-const currencies = CURRENCIES.filter((currency) =>
-  (page?.totals ?? []).some((total) => total.currency === currency),
-);
-const sumOf = (currency: string, states: readonly string[]): number =>
-  (page?.totals ?? [])
-    .filter((total) => total.currency === currency && states.includes(total.state))
-    .reduce((sum, total) => sum + total.amountMinor, 0);
+/** The sum of the rows of `states` in the currency shown; those without a rate are left out. */
+const shownSum = (states: readonly string[]): number =>
+  (page?.rows ?? [])
+    .filter((row) => states.includes(row.state))
+    .reduce((sum, row) => sum + (shown?.byExpense.get(row.id)?.shown?.money?.amountMinor ?? 0), 0);
+const unrated = (page?.rows ?? []).filter(
+  (row) =>
+    row.state !== 'rejected' && (shown?.byExpense.get(row.id)?.shown?.money ?? null) === null,
+).length;
 ---
 
 <Panel title={t('panel.page.expenses')} locale={locale}>
@@ -153,6 +179,23 @@ const sumOf = (currency: string, states: readonly string[]): number =>
               ))}
             </select>
           </div>
+          <div class="fi-field">
+            <label for="filter-in">{t('finance.filter.in')}</label>
+            <select id="filter-in" name="in">
+              <option value="" selected={ask.in === undefined}>
+                {t('finance.filter.base')}
+              </option>
+              {CURRENCIES.map((currency) => (
+                <option value={currency} selected={ask.in === currency}>
+                  {currency}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div class="fi-field">
+            <label for="filter-at">{t('finance.filter.at')}</label>
+            <input id="filter-at" name="at" type="date" value={ask.at ?? ''} />
+          </div>
           <div class="fi-buttons">
             <Action icon="filter">{t('finance.filter.apply')}</Action>
           </div>
@@ -170,28 +213,41 @@ const sumOf = (currency: string, states: readonly string[]): number =>
         )}
       </Toolbar>
 
-      {currencies.length > 0 && (
+      {shown !== undefined && (
         <div class="pk-stats">
-          {currencies.map((currency) => (
-            <Stat
-              label={t('finance.expenses.totalIn', { currency })}
-              value={moneyText(locale, { amountMinor: sumOf(currency, ['accepted']), currency })}
-              parts={[
-                {
-                  label: t('finance.stat.waiting'),
-                  value: moneyText(locale, {
-                    amountMinor: sumOf(currency, ['submitted', 'queried']),
-                    currency,
+          <Stat
+            label={t('finance.expenses.totalIn', { currency: shown.currency })}
+            value={moneyText(locale, {
+              amountMinor: shownSum(['accepted']),
+              currency: shown.currency,
+            })}
+            parts={[
+              {
+                label: t('finance.stat.waiting'),
+                value: moneyText(locale, {
+                  amountMinor: shownSum(['submitted', 'queried']),
+                  currency: shown.currency,
+                }),
+              },
+              {
+                label: stateText(t, 'draft'),
+                value: moneyText(locale, {
+                  amountMinor: shownSum(['draft']),
+                  currency: shown.currency,
+                }),
+              },
+            ]}
+            detail={[
+              shown.at === undefined
+                ? t('finance.expenses.shownIn', { currency: shown.currency })
+                : t('finance.expenses.shownAt', {
+                    currency: shown.currency,
+                    day: dayText(locale, shown.at),
                   }),
-                },
-                {
-                  label: stateText(t, 'draft'),
-                  value: moneyText(locale, { amountMinor: sumOf(currency, ['draft']), currency }),
-                },
-              ]}
-              icon="list"
-            />
-          ))}
+              ...(unrated > 0 ? [t('finance.expenses.unrated', { count: String(unrated) })] : []),
+            ]}
+            icon="list"
+          />
         </div>
       )}
 
@@ -209,6 +265,9 @@ const sumOf = (currency: string, states: readonly string[]): number =>
             { label: t('finance.col.team') },
             { label: t('finance.col.category') },
             { label: t('finance.col.amount'), numeric: true },
+            ...(shown === undefined
+              ? []
+              : [{ label: t('finance.col.shown', { currency: shown.currency }), numeric: true }]),
             { label: t('finance.col.state') },
             { label: t('finance.col.author') },
           ]}
@@ -224,11 +283,27 @@ const sumOf = (currency: string, states: readonly string[]): number =>
               <Cell label={t('finance.col.team')}>{teamName(row.team)}</Cell>
               <Cell label={t('finance.col.category')}>{categoryOf(row.current.category)}</Cell>
               <Cell label={t('finance.col.amount')} numeric>
-                {moneyText(locale, row.current.money)}
+                <span class="fi-figure">{moneyText(locale, row.current.money)}</span>
                 {row.corrects !== null && (
                   <span class="fi-sub">{t('finance.expense.isCorrection')}</span>
                 )}
               </Cell>
+              {shown !== undefined && (
+                <Cell label={t('finance.col.shown', { currency: shown.currency })} numeric>
+                  <span class="fi-figure">
+                    {(shown.byExpense.get(row.id)?.shown?.money ?? null) === null
+                      ? t('finance.conversion.missing')
+                      : moneyText(locale, {
+                          amountMinor: shown.byExpense.get(row.id)?.shown?.money?.amountMinor ?? 0,
+                          currency: shown.currency,
+                        })}
+                  </span>
+                  {shown.byExpense.get(row.id)?.shown?.provisional === true &&
+                    shown.byExpense.get(row.id)?.shown?.source !== 'none' && (
+                      <span class="fi-sub fi-figure">{t('finance.conversion.provisional')}</span>
+                    )}
+                </Cell>
+              )}
               <Cell label={t('finance.col.state')}>
                 <Badge tone={stateTone(row.state)}>{stateText(t, row.state)}</Badge>
                 {isFlagged(row) && <span class="fi-sub">{t('finance.flagged')}</span>}
