@@ -1150,6 +1150,18 @@ a.pk-row:active {
 
 .pk-table-wrap {
   min-width: 0;
+  max-width: 100%;
+}
+
+/*
+ * Beside the rail the page is narrow and a table of five or six columns can be wider than it: the table then
+ * scrolls inside its own box, and the page never does. From 64rem the box does not scroll, so that the
+ * header stays at the top of the window.
+ */
+@media (min-width: 48rem) and (max-width: 63.999rem) {
+  .pk-table-wrap {
+    overflow-x: auto;
+  }
 }
 
 .pk-table {
