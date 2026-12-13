@@ -207,11 +207,16 @@ export const FAKE_IDP = {
       primaryEmail: 'elena.example@example.org',
     },
     // The seed's leader of the first team (packages/db/src/seed/teams.ts): an accepted person with a team.
+    // Her Team Leader role waits for a second factor (TEA-06); her account has one, skipped at an ordinary
+    // sign-in as Ana's is, so a step-up reaches `mfa` and the second-factor page activates the role
+    // (docs/slices/P2-15.md).
     {
       id: 'user-nadia',
       username: 'nadia_example',
       name: 'Nadia Example',
       primaryEmail: 'nadia.example@example.org',
+      secondFactor: true,
+      skipMfaOnSignIn: true,
     },
     {
       id: 'user-lee',

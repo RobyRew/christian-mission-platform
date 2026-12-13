@@ -16,13 +16,28 @@
  *   connection is answered with its kept copy, and a kept file or recording is answered from the cache,
  *   by a range when the player asks for one.
  *
- * It keeps nothing of a person: the list and the copies are drawn without the account's name or handle, and
- * no other page behind the session is stored. The second cache is forgotten at a sign-out, and when the list
- * answers that the person is signed out or may read nothing. Every other request goes to the network as if
- * there were no worker. Its activation removes the caches of its earlier versions. Writing offline is a later
- * slice's (OFF-03).
+ * - writing offline (docs/slices/P3-06.md; OFF-03, FIN-14): it carries the posts of the pages that write
+ *   without a connection (a checklist's tick, an assignee's task, a team's new expense with its receipt),
+ *   giving each a key made on the device. A post the network does not answer is kept, its fields and its
+ *   photograph, in the device's IndexedDB with the person the form was drawn for, and answered with
+ *   `/portal/sync`. What waits is sent again with the same key at the next page of the portal opened online,
+ *   at a Background Sync where the browser has one, and with "Send now", for the person whose list it read
+ *   last only. A write the server remembered (done, or refused by the rules) is let go; one refused before
+ *   the rules are asked is held with its reason until the person removes it. A third cache keeps, from the
+ *   list `/portal/sync` names (at most every 15 minutes, as the reading list), the pages written in without a
+ *   connection; a navigation the network cannot answer to one of them, to "My tasks", to a task or to a
+ *   team's new expense is answered with its kept page. `/portal/sync` itself is answered with the device's
+ *   writes drawn into its list, from the rows of its `<template>`s.
+ *
+ * The reading copies are drawn without the account's name or handle; the pages kept for writing hold what is
+ * the person's own and nothing of another person (docs/slices/P3-06.md, choice 7). No other page behind the
+ * session is stored. The second and third caches and what waits are forgotten at a sign-out; a cache is
+ * forgotten when its list answers that the person is signed out or may read nothing. Every other request
+ * goes to the network as if there were no worker. Its activation removes the caches of its earlier versions.
  */
 import { IDENTITY_PATHS } from '@platform/core/identity';
+
+import { SYNC_PATH, SYNC_RECORDED_HEADER, SYNC_REPLAY_HEADER } from '../components/sync/paths.ts';
 
 import { PORTAL_PAGES } from './nav.ts';
 
@@ -37,6 +52,16 @@ export const READING_CACHE = 'portal-reading-1';
 
 /** The list of what a device may keep: the page the worker reads, and shows for the resources offline. */
 export const READING_LIST = '/portal/resources/offline';
+
+/** The cache of the pages a device keeps for writing without a connection (docs/slices/P3-06.md). */
+export const WRITING_CACHE = 'portal-writing-1';
+
+/** The device's queue of writes: its IndexedDB database and store. */
+export const QUEUE_DATABASE = 'portal-sync';
+export const QUEUE_STORE = 'writes';
+
+/** The tag of the Background Sync that sends what waits. */
+export const SYNC_TAG = 'portal-writes';
 
 /** How often, at most, the worker reads the list again while the portal is used online. */
 export const READING_EVERY_MS = 15 * 60 * 1000;
@@ -65,6 +90,13 @@ const EVERY = ${JSON.stringify(READING_EVERY_MS)};
 const SIGN_OUT = ${JSON.stringify(IDENTITY_PATHS.signOut)};
 const PUSH_ICON = ${JSON.stringify(PUSH_ICON)};
 const PUSH_FALLBACK = ${JSON.stringify(PUSH_FALLBACK)};
+const WRITING = ${JSON.stringify(WRITING_CACHE)};
+const SYNC = ${JSON.stringify(SYNC_PATH)};
+const QUEUE_DB = ${JSON.stringify(QUEUE_DATABASE)};
+const QUEUE = ${JSON.stringify(QUEUE_STORE)};
+const TAG = ${JSON.stringify(SYNC_TAG)};
+const REPLAY = ${JSON.stringify(SYNC_REPLAY_HEADER)};
+const RECORDED = ${JSON.stringify(SYNC_RECORDED_HEADER)};
 // The moment the list was last read, kept as an entry of the reading cache under an address no page has.
 const STAMP = LIST + '/read-at';
 const RESOURCES = '/portal/resources';
@@ -73,6 +105,21 @@ const ID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const KEPT = new RegExp('^' + RESOURCES + '/' + ID + '/(offline|audio|files/(en|ro|es))\\\\?v=[0-9a-f-]+$');
 const FILE = new RegExp('^' + RESOURCES + '/' + ID + '/(audio|files/(en|ro|es))$');
 const PAGE = new RegExp('^' + RESOURCES + '/(' + ID + ')(/offline)?$');
+// What the list of writing may name, and the posts the worker carries (docs/slices/P3-06.md).
+const KEEP_WRITING = new RegExp(
+  '^(/checklists/' + ID + '|/portal/money/' + ID + '/offline|/portal/tasks/offline|' + SYNC + ')$');
+const WRITES = new RegExp(
+  '^(/checklists/' + ID + '|/portal/money/' + ID + '/(new|offline)|/portal/tasks(/offline)?|' +
+  '/portal/team/tasks/' + ID + ')$');
+const NEW_EXPENSE = new RegExp('^/portal/money/(' + ID + ')/new$');
+const TASK_PAGES = new RegExp('^/portal/(tasks|team/tasks/' + ID + ')$');
+const TASKS_KEPT = '/portal/tasks/offline';
+// The person whose list was read last, and when, kept as entries of the writing cache.
+const OWNER = SYNC + '/owner';
+const WRITING_STAMP = SYNC + '/read-at';
+const OWNER_MARK = new RegExp('data-owner="(' + ID + ')"');
+const DEVICE_LIST = new RegExp('(<ul[^>]*data-sync-device[^>]*>)[^]*?(</ul>)');
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 function isPortal(url) {
   return url.origin === self.location.origin &&
@@ -139,6 +186,274 @@ async function refresh() {
   await cache.put(STAMP, new Response(String(Date.now())));
 }
 
+// The device's queue of writes, one IndexedDB store keyed by each write's key.
+function openQueue() {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open(QUEUE_DB, 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore(QUEUE, { keyPath: 'id' });
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = () => reject(opening.error);
+  });
+}
+
+async function inQueue(mode, work) {
+  const db = await openQueue();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(QUEUE, mode);
+      const asked = work(tx.objectStore(QUEUE));
+      tx.oncomplete = () => resolve(asked ? asked.result : undefined);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+const waitingWrites = () => inQueue('readonly', (store) => store.getAll());
+const keepWrite = (entry) => inQueue('readwrite', (store) => store.put(entry));
+const dropWrite = (id) => inQueue('readwrite', (store) => store.delete(id));
+const dropWrites = () => inQueue('readwrite', (store) => store.clear());
+
+async function forgetWriting() {
+  await caches.delete(WRITING);
+  try { await dropWrites(); } catch { /* no queue was made */ }
+}
+
+// The person whose list was read last: only their writes are sent.
+async function ownerNow() {
+  const cache = await caches.open(WRITING);
+  const found = await cache.match(OWNER);
+  return found ? await found.text() : '';
+}
+
+// Reads the list of writing and keeps the pages it names, read again each time since they change; a list
+// that cannot be reached leaves what is kept as it is.
+async function refreshWriting() {
+  const cache = await caches.open(WRITING);
+  const stamp = await cache.match(WRITING_STAMP);
+  if (stamp && Date.now() - Number(await stamp.text()) < EVERY) return;
+  let list;
+  try {
+    list = await fetch(SYNC, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' });
+  } catch {
+    return;
+  }
+  if (list.type === 'opaqueredirect' || [401, 403, 404].includes(list.status)) {
+    await caches.delete(WRITING);
+    return;
+  }
+  if (list.status !== 200) return;
+  const text = await list.clone().text();
+  const owner = (OWNER_MARK.exec(text) || [])[1] || '';
+  const wanted = new Set(
+    [...text.matchAll(/data-keep="([^"]+)"/g)].map((found) => found[1])
+      .filter((path) => KEEP_WRITING.test(path) && path !== SYNC),
+  );
+  await cache.put(SYNC, list);
+  await cache.put(OWNER, new Response(owner));
+  await keepSheets(cache, text);
+  for (const path of wanted) {
+    try {
+      const answer = await fetch(path, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' });
+      if (answer.status !== 200) continue;
+      await keepSheets(cache, await answer.clone().text());
+      await cache.put(path, answer);
+    } catch { /* kept at the next reading */ }
+  }
+  for (const request of await cache.keys()) {
+    const path = new URL(request.url).pathname;
+    if (path === SYNC || path === OWNER || path === WRITING_STAMP || path.startsWith('/_astro/')) continue;
+    if (!wanted.has(path)) await cache.delete(request);
+  }
+  await cache.put(WRITING_STAMP, new Response(String(Date.now())));
+}
+
+// The page kept for writing that answers a navigation the network cannot: the page itself, the team's kept
+// expense for its new expense, the kept tasks for "My tasks" and a task's page.
+async function keptForWriting(url) {
+  const cache = await caches.open(WRITING);
+  const expense = NEW_EXPENSE.exec(url.pathname);
+  const path = expense
+    ? '/portal/money/' + expense[1] + '/offline'
+    : TASK_PAGES.test(url.pathname) ? TASKS_KEPT : url.pathname;
+  return cache.match(path, { ignoreSearch: true });
+}
+
+function bodyOf(type, fields) {
+  if (type === 'multipart/form-data') {
+    const form = new FormData();
+    for (const [name, value] of fields) form.append(name, value);
+    return form;
+  }
+  const params = new URLSearchParams();
+  for (const [name, value] of fields) if (typeof value === 'string') params.append(name, value);
+  return params;
+}
+
+function send(path, type, fields, replay) {
+  const headers = {};
+  if (replay) headers[REPLAY] = '1';
+  return fetch(path, {
+    method: 'POST',
+    body: bodyOf(type, fields),
+    credentials: 'same-origin',
+    redirect: replay ? 'follow' : 'manual',
+    headers,
+  });
+}
+
+// A post of a page that writes: sent with a key made here; kept with that key when the network fails.
+async function carry(request) {
+  const url = new URL(request.url);
+  let form;
+  try {
+    form = await request.clone().formData();
+  } catch {
+    return fetch(request);
+  }
+  const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  const id = self.crypto.randomUUID();
+  form.set('sync_key', id);
+  form.set('sync_at', new Date().toISOString());
+  const fields = [...form.entries()];
+  const path = url.pathname + url.search;
+  try {
+    return await send(path, type, fields, false);
+  } catch {
+    await keepWrite({
+      id,
+      owner: String(form.get('sync_owner') || ''),
+      label: String(form.get('sync_label') || ''),
+      path,
+      type,
+      fields,
+      at: Date.now(),
+      state: 'waiting',
+      reason: '',
+    });
+    if (self.registration.sync) {
+      try { await self.registration.sync.register(TAG); } catch { /* sent at the next page */ }
+    }
+    return Response.redirect(new URL(SYNC + '#sync-device', self.location.origin).href, 303);
+  }
+}
+
+// Sends what waits for the person whose list was read last, oldest first, stopping at the first write the
+// network does not take. A write the server answered (it led on, or said it remembered the key) is let go;
+// one refused before the rules are asked is held with its reason; any other is sent again later.
+async function sendWaiting() {
+  const owner = await ownerNow();
+  if (owner === '') return;
+  const entries = (await waitingWrites())
+    .filter((entry) => entry.state === 'waiting' && entry.owner === owner)
+    .sort((a, b) => a.at - b.at);
+  for (const entry of entries) {
+    let answer;
+    try {
+      answer = await send(entry.path, entry.type, entry.fields, true);
+    } catch {
+      return;
+    }
+    const landed = answer.redirected && answer.ok && new URL(answer.url).origin === self.location.origin;
+    if (landed || answer.headers.get(RECORDED)) {
+      await dropWrite(entry.id);
+      continue;
+    }
+    const status = answer.status;
+    if ([400, 403, 404, 409, 413, 415, 422].includes(status)) {
+      const reason = status === 403 ? 'forbidden' : status === 404 ? 'missing' : 'form';
+      await keepWrite({ ...entry, state: 'held', reason });
+      continue;
+    }
+    if (status === 401) return;
+  }
+}
+
+let sending;
+function flush() {
+  if (!sending) sending = sendWaiting().catch(() => undefined).finally(() => { sending = undefined; });
+  return sending;
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (found) => ESCAPES[found]);
+}
+
+function templateOf(text, kind, name) {
+  const found = new RegExp('<template data-sync-' + kind + '="' + name + '">([^]*?)</template>').exec(text);
+  return found ? found[1] : '';
+}
+
+// /portal/sync with the device's writes of its person drawn into its list, from the rows its page carries.
+async function withDevice(page) {
+  const text = await page.text();
+  const owner = (OWNER_MARK.exec(text) || [])[1] || '';
+  // theme-lint-allow: a pattern that reads the page's language, not a root element of a page
+  const lang = (/<html[^>]* lang="([a-z]{2})"/.exec(text) || [])[1] || 'en';
+  let entries = [];
+  try { entries = await waitingWrites(); } catch { entries = []; }
+  const mine = entries.filter((entry) => entry.owner === owner).sort((a, b) => a.at - b.at);
+  const others = entries.length - mine.length;
+  let body = text;
+  if (mine.length > 0 || others > 0) {
+    // In UTC with the zone named, as the history of the page writes its moments.
+    const when = new Intl.DateTimeFormat(lang, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'UTC',
+      timeZoneName: 'short',
+    });
+    const rows = mine.map((entry) =>
+      templateOf(text, 'row', entry.state === 'held' ? 'held' : 'waiting')
+        .split('@@label@@').join(escapeHtml(entry.label || entry.path))
+        .split('@@when@@').join(escapeHtml(when.format(new Date(entry.at))))
+        .split('@@reason@@').join(templateOf(text, 'reason', entry.reason || 'form'))
+        .split('@@entry@@').join(escapeHtml(entry.id)));
+    if (others > 0) rows.push(templateOf(text, 'row', 'other').split('@@count@@').join(String(others)));
+    body = text.replace(DEVICE_LIST, (whole, open, close) => open + rows.join('') + close);
+  }
+  const headers = new Headers(page.headers);
+  headers.delete('content-length');
+  return new Response(body, { status: page.status, statusText: page.statusText, headers });
+}
+
+// The answer of /portal/sync: what waits is sent first (for a few seconds at most), then the page is read,
+// or its kept copy without a connection, and the device's writes are drawn into it.
+async function syncPage(request) {
+  await Promise.race([flush(), new Promise((done) => setTimeout(done, 8000))]);
+  let page;
+  try {
+    page = await fetch(request);
+  } catch {
+    const cache = await caches.open(WRITING);
+    page = await cache.match(SYNC);
+    if (!page) return (await caches.match(OFFLINE, { cacheName: CACHE })) ?? Response.error();
+  }
+  return page.ok ? withDevice(page) : page;
+}
+
+// The posts of /portal/sync: send what waits, or let go of a write held on the device.
+async function syncPost(request) {
+  let form;
+  try {
+    form = await request.clone().formData();
+  } catch {
+    form = undefined;
+  }
+  const action = form ? form.get('action') : null;
+  if (action === 'sync.forget') {
+    try { await dropWrite(String(form.get('entry') || '')); } catch { /* nothing kept */ }
+  } else if (action === 'sync.send') {
+    await flush();
+  }
+  return Response.redirect(new URL(SYNC, self.location.origin).href, 303);
+}
+
 // The kept copy for a navigation the network cannot answer: the address itself, the list for the resources,
 // the copy of a resource for its page.
 async function kept(url) {
@@ -195,7 +510,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
     await Promise.all(
-      names.filter((name) => name !== CACHE && name !== READING).map((name) => caches.delete(name)),
+      names.filter((name) => ![CACHE, READING, WRITING].includes(name)).map((name) => caches.delete(name)),
     );
     await self.clients.claim();
   })());
@@ -215,6 +530,10 @@ self.addEventListener('push', (event) => {
   const options = { body: text(data.body), icon: PUSH_ICON, badge: PUSH_ICON, data: { url } };
   if (text(data.tag) !== '') options.tag = text(data.tag);
   event.waitUntil(self.registration.showNotification(text(data.title) || self.location.host, options));
+});
+
+self.addEventListener('sync', (event) => {
+  if (event.tag === TAG) event.waitUntil(flush());
 });
 
 self.addEventListener('notificationclick', (event) => {
@@ -241,13 +560,39 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (request.method === 'POST' && url.pathname === SIGN_OUT) {
-    event.waitUntil(forget());
+    event.waitUntil(Promise.all([forget(), forgetWriting()]));
+    return;
+  }
+  if (request.method === 'POST' && request.mode === 'navigate') {
+    if (url.pathname === SYNC) {
+      event.respondWith(syncPost(request));
+      return;
+    }
+    if (WRITES.test(url.pathname)) {
+      const carried = carry(request);
+      event.respondWith(carried);
+      event.waitUntil(carried.then(flush, () => undefined));
+      return;
+    }
+    if (isPortal(url)) {
+      event.respondWith(fetch(request).catch(async () => {
+        const page = await caches.match(OFFLINE, { cacheName: CACHE });
+        return page ?? Response.error();
+      }));
+    }
     return;
   }
   if (request.method !== 'GET') return;
   if (request.mode === 'navigate' && isPortal(url)) {
     event.waitUntil(refresh());
+    event.waitUntil(refreshWriting().then(flush, () => undefined));
+    if (url.pathname === SYNC) {
+      event.respondWith(syncPage(request));
+      return;
+    }
     event.respondWith(fetch(request).catch(async () => {
+      const writing = await keptForWriting(url);
+      if (writing) return writing;
       const copy = await kept(url);
       if (copy) return copy;
       const page = await caches.match(OFFLINE, { cacheName: CACHE });

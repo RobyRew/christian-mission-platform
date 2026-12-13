@@ -11,6 +11,9 @@ import { translator } from '@platform/i18n';
 import type { Card } from '@platform/season/checklists/rules';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
+import SyncFields from '../sync/SyncFields.astro';
+import { checklistLabel } from '../sync/words.ts';
+
 import { itemAnchor } from './paths.ts';
 import { TONE_WORDS } from './words.ts';
 
@@ -22,9 +25,11 @@ interface Props {
   /** The address the forms post to. */
   action: string;
   readOnly: boolean;
+  /** The person, whose ticks a device may keep (docs/slices/P3-06.md). */
+  owner?: string | undefined;
 }
 
-const { card, locale, ticked, action, readOnly } = Astro.props;
+const { card, locale, ticked, action, readOnly, owner } = Astro.props;
 const t = translator(locale);
 const titleId = `${card.id}-title`;
 ---
@@ -64,6 +69,7 @@ const titleId = `${card.id}-title`;
               <input type="hidden" name="action" value="item" />
               <input type="hidden" name="item" value={item.key} />
               <input type="hidden" name="done" value={done ? '0' : '1'} />
+              <SyncFields owner={owner} label={checklistLabel(t, item.text)} />
               <button
                 type="submit"
                 class="pk-row pk-row--button"

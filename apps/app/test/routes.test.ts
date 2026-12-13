@@ -382,6 +382,21 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/sw.js', methods: { GET: 'public' }, page: false },
     { path: '/icons/[icon]', methods: { GET: 'public' }, page: false },
     { path: '/admin/requests', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    // docs/slices/P4-02.md ("Routes and guards"): one request, its export's file, a person's erasure, the
+    // periods of retention, a person's own export.
+    {
+      path: '/admin/requests/[request]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/requests/[request]/export', methods: { GET: 'permission' }, page: false },
+    {
+      path: '/admin/people/[person]/erase',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/lifecycle', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    { path: '/account/data/[export]', methods: { GET: 'session' }, page: false },
     // docs/slices/P2-03.md ("Routes and guards"): the locations, a season's teams, its board, one team, and a
     // member's own team page.
     { path: '/admin/locations', methods: { GET: 'permission', POST: 'permission' }, page: true },
@@ -404,6 +419,15 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     // docs/slices/P3-05.md ("Routes and guards"): "My tasks", a team's tasks, a new task, one task, its page
     // of changes and its file; a season's tasks in the panel, one task and its file.
     { path: '/portal/tasks', methods: { GET: 'session', POST: 'session' }, page: true },
+    // docs/slices/P3-06.md ("Routes and guards"): the writes from a person's devices, their tasks and a
+    // team's expense kept for writing.
+    { path: '/portal/sync', methods: { GET: 'session', POST: 'session' }, page: true },
+    { path: '/portal/tasks/offline', methods: { GET: 'session', POST: 'session' }, page: true },
+    {
+      path: '/portal/money/[team]/offline',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
     { path: '/portal/team/tasks', methods: { GET: 'session', POST: 'session' }, page: true },
     {
       path: '/portal/team/tasks/new',
@@ -631,6 +655,32 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     },
     // docs/slices/P3-03.md: the daily exchange rates.
     { path: '/admin/money/rates', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    // docs/slices/P3-04.md ("Routes and guards"): the review queue and one decision, the reconciliations and
+    // one team's, the summary, the export's form and file, and a team's reconciliation in the portal.
+    { path: '/admin/money/review', methods: { GET: 'permission' }, page: true },
+    {
+      path: '/admin/money/review/[expense]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/money/reconciliation',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/money/reconciliation/[team]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/money/summary', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/money/export', methods: { GET: 'permission' }, page: true },
+    { path: '/admin/money/export/file', methods: { GET: 'permission' }, page: false },
+    {
+      path: '/portal/money/[team]/reconciliation',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
     { path: '/portal/money', methods: { GET: 'permission' }, page: true },
     {
       path: '/portal/money/[team]',

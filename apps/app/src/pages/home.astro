@@ -9,12 +9,18 @@
  * applications; for a person whose roles open it, the way to the control panel. An account without a person,
  * or a person without an application, reads the way to the seasons.
  *
+ * Above them, for a person something waits for, one list "Waiting for you" (docs/slices/P2-15.md, choices 5
+ * to 7): travel not given, each checklist's progress, the next events, the open surveys, the tasks due and,
+ * for a leader, the money of their teams; each row leads to its page (components/portal/waiting.ts).
+ *
  * It is the address the installed portal starts at, and the one page that registers the service worker
  * (decision 10): the page's one script. Read in the person's own context (components/portal/load.ts); a
  * failure is logged by its name and code and answered 500 with the sentence of a failed read.
  */
 import { seasonText } from '@platform/apply/application';
+import { textIn } from '@platform/forms/definition';
 import { plural, translate } from '@platform/i18n';
+import { spentInBase } from '@platform/season/finance/summary';
 
 import { applicantRequest, asOwn } from '../applicant.ts';
 import { APPLY_PATH, seasonPath } from '../components/application/paths.ts';
@@ -28,7 +34,16 @@ import List from '../components/panel/List.astro';
 import ListRow from '../components/panel/ListRow.astro';
 import Section from '../components/panel/Section.astro';
 import Stat from '../components/panel/Stat.astro';
+import { seasonChecklistPath } from '../components/checklists/paths.ts';
+import { CALENDAR_PATH } from '../components/events/paths.ts';
+import { teamMoneyPath } from '../components/finance/paths.ts';
+import { moniesText } from '../components/finance/words.ts';
 import { type HomePage, loadHome } from '../components/portal/load.ts';
+import { loadWaiting, nothingWaits, type Waiting } from '../components/portal/waiting.ts';
+import { ownSurveyPath } from '../components/surveys/paths.ts';
+import { MY_TASKS_PATH, portalTaskPath } from '../components/tasks/paths.ts';
+import { dueOf } from '../components/tasks/words.ts';
+import { travelFormPath } from '../components/trip/paths.ts';
 import {
   DATE_WORDS,
   dayText,
@@ -55,10 +70,16 @@ let page: HomePage | undefined = {
   actor: undefined,
   panel: false,
 };
+let waiting: Waiting | undefined;
 if (person !== undefined) {
   try {
     const { pool } = Astro.locals.services();
-    page = await asOwn(pool, person, (client) => loadHome(client, person, new Date()));
+    const now = new Date();
+    page = await asOwn(pool, person, (client) => loadHome(client, person, now));
+    waiting = await loadWaiting(pool, person, page.actor, {
+      now,
+      requestId: Astro.locals.requestId,
+    });
   } catch (error) {
     failure(error, 'portal home failed', {
       requestId: Astro.locals.requestId,
@@ -91,6 +112,15 @@ const ways =
         }))
         .filter((group) => group.items.length > 0);
 const announcements = page?.dashboard.announcements ?? [];
+/** The day an event starts, in its own time zone, as the reader's language writes it short. */
+function eventDay(event: { startsAt: Date; timeZone: string }): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: event.timeZone,
+  }).format(event.startsAt);
+}
 /** The seasons the person took part in that say thank you now, and those archived (docs/slices/P4-01.md). */
 const past = page?.past ?? [];
 const archived = past.filter((season) => season.state === 'archived');
@@ -110,6 +140,74 @@ const others = [
     <Empty title={t('error.server.text')} icon="alert" />
   ) : (
     <>
+      {waiting !== undefined && !nothingWaits(waiting) && (
+        <List label={t('portal.waiting.title')} id="home-waiting" level={2}>
+          {waiting.travel.map((trip) => (
+            <ListRow
+              label={t('portal.waiting.travel')}
+              description={seasonText(trip.seasonName, locale)}
+              href={withQuery(travelFormPath(trip.seasonSlug), Astro.url)}
+              icon="send"
+            />
+          ))}
+          {waiting.checklists.map((season) => (
+            <ListRow
+              label={t('checklists.season.title')}
+              description={seasonText(season.name, locale)}
+              detail={t('portal.waiting.progress', {
+                done: String(season.ticked),
+                all: String(season.items),
+              })}
+              href={withQuery(seasonChecklistPath(season.id), Astro.url)}
+              icon="checklist"
+            />
+          ))}
+          {waiting.events.map((event) => (
+            <ListRow
+              label={textIn(event.title, locale)}
+              detail={eventDay(event)}
+              description={event.place ?? undefined}
+              href={withQuery(CALENDAR_PATH, Astro.url)}
+              icon="calendar"
+            />
+          ))}
+          {waiting.surveys.map((survey) => (
+            <ListRow
+              label={textIn(survey.survey.title, locale)}
+              description={t('portal.waiting.survey')}
+              href={withQuery(ownSurveyPath(survey.survey.id), Astro.url)}
+              icon="poll"
+            />
+          ))}
+          {waiting.tasks.map((task) => (
+            <ListRow
+              label={task.title}
+              description={[dueOf(t, task, locale)?.text, task.teamName]
+                .filter((part) => part !== undefined)
+                .join(' · ')}
+              href={withQuery(portalTaskPath(task.id), Astro.url)}
+              icon="check"
+            />
+          ))}
+          {waiting.moreTasks && (
+            <ListRow
+              label={t('portal.waiting.allTasks')}
+              href={withQuery(MY_TASKS_PATH, Astro.url)}
+              icon="list"
+            />
+          )}
+          {waiting.money.map((team) => (
+            <ListRow
+              label={t('portal.page.money')}
+              description={`${team.team.name} · ${t('portal.waiting.spent', {
+                amount: moniesText(locale, spentInBase(team.figures, ['accepted'])),
+              })}`}
+              href={withQuery(teamMoneyPath(team.team.id), Astro.url)}
+              icon="layers"
+            />
+          ))}
+        </List>
+      )}
       {seasons.length === 0 && (
         <Empty
           title={t('applicationPage.own.empty')}

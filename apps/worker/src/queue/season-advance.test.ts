@@ -36,11 +36,14 @@ describe('test 24: handlersFor', () => {
   test('holds the season handler without a private directory', () => {
     const handlers = handlersFor({ privateDir: undefined });
 
-    // The scheduled publications of pages need the database alone too (docs/slices/P2-10.md).
+    // The scheduled publications of pages need the database alone too (docs/slices/P2-10.md), and so do
+    // the two lanes of the data lifecycle (docs/slices/P4-02.md).
     expect(handlers.map((handler) => handler.kind.kind)).toEqual([
       'season-advance',
       'page-schedule',
       'task-due',
+      'retention',
+      'erasure',
     ]);
     expect(handlers[0]?.kind).toBe(SEASON_ADVANCE_JOB);
   });
@@ -49,8 +52,10 @@ describe('test 24: handlersFor', () => {
     const kinds = handlersFor({ privateDir: PRIVATE_DIR }).map((handler) => handler.kind);
 
     expect(kinds.map((kind) => kind.kind).sort()).toEqual([
+      'erasure',
       'media-processing',
       'page-schedule',
+      'retention',
       'season-advance',
       'social-sync',
       'task-due',

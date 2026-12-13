@@ -14,6 +14,8 @@ import Badge from '../panel/Badge.astro';
 import Card from '../panel/Card.astro';
 import List from '../panel/List.astro';
 import ListRow from '../panel/ListRow.astro';
+import SyncFields from '../sync/SyncFields.astro';
+import { taskItemLabel, taskLabel } from '../sync/words.ts';
 
 import { dayText, dueOf, moveText, nameOf, stateText } from './words.ts';
 
@@ -24,9 +26,11 @@ interface Props {
   post?: string | undefined;
   /** The address of the task's file. */
   fileHref: string;
+  /** The reader, whose posts a device may keep (docs/slices/P3-06.md). */
+  owner?: string | undefined;
 }
 
-const { task, locale, post, fileHref } = Astro.props;
+const { task, locale, post, fileHref, owner } = Astro.props;
 const t = translator(locale);
 // The row of the due date gives the plain date under its label; the mark below it says overdue or today.
 const due = dueOf(t, task, locale);
@@ -68,6 +72,7 @@ const acts = post !== undefined && task.mine && task.seasonState !== 'archived';
       <input type="hidden" name="action" value="task.state" />
       <input type="hidden" name="task" value={task.id} />
       <input type="hidden" name="expected" value={String(task.version)} />
+      <SyncFields owner={owner} label={taskLabel(t, task.title)} />
       {TASK_STATES.filter((state) => state !== task.state).map((state) => (
         <Action kind={state === 'done' ? 'primary' : 'secondary'} name="state" value={state}>
           {moveText(t, state)}
@@ -102,6 +107,7 @@ const acts = post !== undefined && task.mine && task.seasonState !== 'archived';
               <input type="hidden" name="action" value="task.item" />
               <input type="hidden" name="task" value={task.id} />
               <input type="hidden" name="item" value={item.id} />
+              <SyncFields owner={owner} label={taskItemLabel(t, task.title, item.label)} />
               <Action
                 kind="quiet"
                 name="done"

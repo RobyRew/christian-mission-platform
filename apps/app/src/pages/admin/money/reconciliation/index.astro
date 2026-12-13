@@ -1,0 +1,219 @@
+---
+/**
+ * Where each team's reconciliation of a season stands (docs/slices/P3-04.md; FIN-11), behind `money.view`
+ * in any place: per team, its state, what still waits in its ledger and its balance per currency, each
+ * leading to the team's page. Below, the close of the season's money: who closed it, or what still keeps it
+ * open, and for whoever closes reconciliations the form, which posts here under `reconciliation.close`
+ * (components/finance/closing/actions.ts) and comes back with `?done=season.close`. No script.
+ */
+import { leadersOf } from '@platform/season/finance/money';
+import { RECONCILIATION_NOTE_MOST, shownFigures } from '@platform/season/finance/reconciliation';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Cell from '../../../../components/panel/Cell.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import FormGroup from '../../../../components/panel/FormGroup.astro';
+import FormRow from '../../../../components/panel/FormRow.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import Row from '../../../../components/panel/Row.astro';
+import Table from '../../../../components/panel/Table.astro';
+import Toolbar from '../../../../components/panel/Toolbar.astro';
+import { performSeasonClose } from '../../../../components/finance/closing/actions.ts';
+import {
+  loadReconciliations,
+  type ReconciliationsPage,
+} from '../../../../components/finance/closing/load.ts';
+import {
+  RECONCILIATION_PATH,
+  teamReconciliationPath,
+} from '../../../../components/finance/closing/paths.ts';
+import {
+  balanceText,
+  reconciliationStateText,
+  reconciliationTone,
+} from '../../../../components/finance/closing/words.ts';
+import Lines from '../../../../components/finance/Lines.astro';
+import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import SeasonField from '../../../../components/finance/SeasonField.astro';
+import { personText } from '../../../../components/finance/words.ts';
+import { languageOf, withQuery } from '../../../../components/staff/paths.ts';
+import { utcText } from '../../../../components/staff/words.ts';
+import { nameIn } from '../../../../components/teams/words.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'money.reconciliation' };
+const pool = Astro.locals.services().pool;
+let asked = Astro.url.searchParams.get('season');
+
+let refusal: Refusal | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const body = await readForm(Astro.request);
+    asked = body.get('season') ?? asked;
+    const done = await asStaff(pool, actor, 'reconciliation.close', (client) =>
+      performSeasonClose(client, body),
+    );
+    Astro.locals.seeOther = `${withQuery(RECONCILIATION_PATH, Astro.url, {
+      done,
+      season: body.get('season') ?? '',
+    })}#closing`;
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: ReconciliationsPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadReconciliations(pool, actor, asked);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const season = page?.season;
+const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
+const language = languageOf(Astro.url);
+const closing = page?.closing;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={t('panel.page.reconciliation')} locale={locale}>
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : season === undefined ? (
+      <Empty title={t('finance.empty.seasons')} icon="calendar" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('finance.reconcile.intro', { season: seasonName ?? '' })}</p>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
+          <form
+            slot="filters"
+            method="get"
+            action={RECONCILIATION_PATH}
+            class="fi-filters"
+            aria-label={t('finance.filter.title')}
+          >
+            {language !== undefined && (
+              <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+            )}
+            <SeasonField locale={locale} seasons={page.seasons} season={season} />
+            <div class="fi-buttons">
+              <Action icon="filter">{t('finance.filter.apply')}</Action>
+            </div>
+          </form>
+        </Toolbar>
+
+        {page.teams.length === 0 ? (
+          <Empty title={t('finance.reconcile.noTeams')} icon="users" />
+        ) : (
+          <Table
+            caption={t('finance.reconcile.table')}
+            columns={[
+              { label: t('finance.col.team') },
+              { label: t('finance.col.leader') },
+              { label: t('finance.reconcile.state') },
+              { label: t('finance.reconcile.balance'), numeric: true },
+            ]}
+          >
+            {page.teams.map((team, index) => {
+              const ledger = page?.ledgers[index];
+              const lines = ledger === undefined ? [] : shownFigures(ledger);
+              const leaders = page === undefined ? [] : leadersOf(page.names, team.id);
+              return (
+                <Row>
+                  <Cell label={t('finance.col.team')} head>
+                    <a href={withQuery(teamReconciliationPath(team.id), Astro.url)}>{team.name}</a>
+                  </Cell>
+                  <Cell label={t('finance.col.leader')}>
+                    {leaders.length === 0
+                      ? '—'
+                      : leaders.map((each) => `${each.givenName} ${each.familyName}`).join(', ')}
+                  </Cell>
+                  <Cell label={t('finance.reconcile.state')}>
+                    <Badge tone={reconciliationTone(ledger)}>
+                      {reconciliationStateText(t, ledger)}
+                    </Badge>
+                  </Cell>
+                  <Cell label={t('finance.reconcile.balance')} numeric>
+                    {lines.length === 0 ? (
+                      <span class="fi-sub">{t('finance.reconcile.empty')}</span>
+                    ) : (
+                      lines.map((line) => (
+                        <span class="fi-sub fi-figure">
+                          {balanceText(t, locale, line.balance, line.currency)}
+                        </span>
+                      ))
+                    )}
+                  </Cell>
+                </Row>
+              );
+            })}
+          </Table>
+        )}
+
+        <Card title={t('finance.closing.title')} id="closing">
+          {closing?.closedBy !== null && closing?.closedBy !== undefined ? (
+            <Notice tone="done">
+              <p>
+                {t('finance.closing.closedBy', {
+                  name: personText(t, page.names, closing.closedBy),
+                  at: closing.closedAt === null ? '' : utcText(locale, closing.closedAt),
+                })}
+              </p>
+              {closing.note !== null && <p>{closing.note}</p>}
+            </Notice>
+          ) : (
+            <>
+              <p class="fi-note">
+                {(closing?.pending ?? 0) > 0
+                  ? t('finance.closing.pending', { count: String(closing?.pending ?? 0) })
+                  : t('finance.closing.ready')}
+              </p>
+              {page.canCloseSeason && (closing?.pending ?? 0) === 0 && (
+                <form
+                  method="post"
+                  action={withQuery(RECONCILIATION_PATH, Astro.url)}
+                  class="fi-form"
+                >
+                  <input type="hidden" name="season" value={season.id} />
+                  <FormGroup description={t('finance.closing.text')}>
+                    <FormRow
+                      label={t('finance.closing.note')}
+                      for="closing-note"
+                      hint={t('finance.closing.noteHint')}
+                      hintId="closing-note-hint"
+                    >
+                      <textarea
+                        id="closing-note"
+                        name="note"
+                        rows="2"
+                        maxlength={String(RECONCILIATION_NOTE_MOST)}
+                        aria-describedby="closing-note-hint"
+                      />
+                    </FormRow>
+                    <Fragment slot="actions">
+                      <Action kind="primary" icon="lock">
+                        {t('finance.closing.close')}
+                      </Action>
+                    </Fragment>
+                  </FormGroup>
+                </form>
+              )}
+            </>
+          )}
+        </Card>
+      </>
+    )}
+  </Panel>
+)}

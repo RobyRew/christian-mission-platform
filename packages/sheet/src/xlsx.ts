@@ -31,7 +31,7 @@
  */
 import { crc32, deflateRawSync } from 'node:zlib';
 
-import { checkSheet, cleanText, dayNumber, startsFormula } from './formula.ts';
+import { checkSheet, cleanText, dayNumber, SheetError, startsFormula } from './formula.ts';
 import type { Cell, Sheet, SheetColumn } from './sheet.ts';
 
 const DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -63,25 +63,41 @@ function stringText(text: string): string {
 // The parts
 // ---------------------------------------------------------------------------------------------------------
 
-const CONTENT_TYPES = `${DECLARATION}<Types xmlns="${PACKAGE}/content-types">\
+/** The kinds of the parts of a workbook of `count` sheets. */
+function contentTypes(count: number): string {
+  const sheets = Array.from(
+    { length: count },
+    (_, index) => `<Override PartName="/xl/worksheets/sheet${String(index + 1)}.xml" \
+ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+  );
+  return `${DECLARATION}<Types xmlns="${PACKAGE}/content-types">\
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\
 <Default Extension="xml" ContentType="application/xml"/>\
 <Override PartName="/xl/workbook.xml" \
 ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>\
-<Override PartName="/xl/worksheets/sheet1.xml" \
-ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>\
+${sheets.join('')}\
 <Override PartName="/xl/styles.xml" \
 ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>\
 </Types>`;
+}
 
 const PACKAGE_RELATIONS = `${DECLARATION}<Relationships xmlns="${PACKAGE}/relationships">\
 <Relationship Id="rId1" Type="${RELATIONS}/officeDocument" Target="xl/workbook.xml"/>\
 </Relationships>`;
 
-const WORKBOOK_RELATIONS = `${DECLARATION}<Relationships xmlns="${PACKAGE}/relationships">\
-<Relationship Id="rId1" Type="${RELATIONS}/worksheet" Target="worksheets/sheet1.xml"/>\
-<Relationship Id="rId2" Type="${RELATIONS}/styles" Target="styles.xml"/>\
+/** Where the workbook's `count` sheets are, `rId1` onwards, and its styles after them. */
+function workbookRelations(count: number): string {
+  const sheets = Array.from(
+    { length: count },
+    (_, index) =>
+      `<Relationship Id="rId${String(index + 1)}" Type="${RELATIONS}/worksheet" \
+Target="worksheets/sheet${String(index + 1)}.xml"/>`,
+  );
+  return `${DECLARATION}<Relationships xmlns="${PACKAGE}/relationships">\
+${sheets.join('')}\
+<Relationship Id="rId${String(count + 1)}" Type="${RELATIONS}/styles" Target="styles.xml"/>\
 </Relationships>`;
+}
 
 /** The places of the styles in `cellXfs` below. */
 const STYLE = { plain: 0, date: 1, quoted: 2, header: 3, quotedHeader: 4 } as const;
@@ -107,9 +123,13 @@ const STYLES = `${DECLARATION}<styleSheet xmlns="${MAIN}">\
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>\
 </styleSheet>`;
 
-function workbookPart(name: string): string {
+function workbookPart(names: readonly string[]): string {
+  const sheets = names.map(
+    (name, index) =>
+      `<sheet name="${escapeXml(name)}" sheetId="${String(index + 1)}" r:id="rId${String(index + 1)}"/>`,
+  );
   return `${DECLARATION}<workbook xmlns="${MAIN}" xmlns:r="${RELATIONS}">\
-<sheets><sheet name="${escapeXml(name)}" sheetId="1" r:id="rId1"/></sheets>\
+<sheets>${sheets.join('')}</sheets>\
 </workbook>`;
 }
 
@@ -216,14 +236,19 @@ function describe(name: Buffer, content: Buffer, packed: Buffer): Buffer {
   return bytes;
 }
 
-/** The parts as a ZIP: each after its local header, then the central directory and its end. */
-function zip(parts: readonly (readonly [name: string, text: string])[]): Uint8Array<ArrayBuffer> {
+/**
+ * The parts as a ZIP: each after its local header, then the central directory and its end. A part is a text,
+ * written as UTF-8, or bytes as they are.
+ */
+function zip(
+  parts: readonly (readonly [name: string, content: string | Uint8Array])[],
+): Uint8Array<ArrayBuffer> {
   const files: Buffer[] = [];
   const directory: Buffer[] = [];
   let offset = 0;
-  for (const [part, text] of parts) {
+  for (const [part, given] of parts) {
     const name = Buffer.from(part, 'latin1');
-    const content = Buffer.from(text, 'utf8');
+    const content = typeof given === 'string' ? Buffer.from(given, 'utf8') : Buffer.from(given);
     const packed = deflateRawSync(content);
     const described = describe(name, content, packed);
 
@@ -262,13 +287,48 @@ function zip(parts: readonly (readonly [name: string, text: string])[]): Uint8Ar
  * Throws a `SheetError`, before anything is written, for what `checkSheet` refuses.
  */
 export function writeXlsx(sheet: Sheet): Uint8Array<ArrayBuffer> {
-  checkSheet(sheet);
+  return writeWorkbook([sheet]);
+}
+
+/**
+ * The bytes of a workbook of several sheets, in their order, each as `writeXlsx` writes one (docs/slices/
+ * P3-04.md: the money's export). Throws a `SheetError`, before anything is written, for what `checkSheet`
+ * refuses, for no sheet, and for two sheets of one name, which no program opens.
+ */
+export function writeWorkbook(sheets: readonly Sheet[]): Uint8Array<ArrayBuffer> {
+  if (sheets.length === 0) throw new SheetError('name');
+  for (const sheet of sheets) checkSheet(sheet);
+  const names = sheets.map((sheet) => sheet.name.toLowerCase());
+  if (new Set(names).size !== names.length) throw new SheetError('name');
   return zip([
-    ['[Content_Types].xml', CONTENT_TYPES],
+    ['[Content_Types].xml', contentTypes(sheets.length)],
     ['_rels/.rels', PACKAGE_RELATIONS],
-    ['xl/workbook.xml', workbookPart(sheet.name)],
-    ['xl/_rels/workbook.xml.rels', WORKBOOK_RELATIONS],
+    ['xl/workbook.xml', workbookPart(sheets.map((sheet) => sheet.name))],
+    ['xl/_rels/workbook.xml.rels', workbookRelations(sheets.length)],
     ['xl/styles.xml', STYLES],
-    ['xl/worksheets/sheet1.xml', sheetPart(sheet)],
+    ...sheets.map(
+      (sheet, index) => [`xl/worksheets/sheet${String(index + 1)}.xml`, sheetPart(sheet)] as const,
+    ),
   ]);
+}
+
+/**
+ * Files as a ZIP, by their names in it (docs/slices/P3-04.md: the receipts of a season). A name is ASCII
+ * without a backslash, a leading `/` or a `..` part, as every program reads it alike; another is refused before
+ * anything is written.
+ */
+export function writeZip(
+  files: readonly (readonly [name: string, bytes: Uint8Array])[],
+): Uint8Array<ArrayBuffer> {
+  for (const [name] of files) {
+    if (
+      !/^[\x21-\x7E][\x20-\x7E]*$/.test(name) ||
+      name.includes('\\') ||
+      name.startsWith('/') ||
+      name.split('/').includes('..')
+    ) {
+      throw new SheetError('name');
+    }
+  }
+  return zip(files);
 }

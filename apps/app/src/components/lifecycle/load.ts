@@ -1,0 +1,109 @@
+/**
+ * What the pages of the data lifecycle read (docs/slices/P4-02.md), each in one transaction under the context
+ * of its route's permission (`asStaff`): a request's page under `exports.people` for the organisation; the
+ * erasure's page and the lifecycle's page under `seasons.delete_data` for the organisation; the person's own
+ * exports in their own context. The rules are packages/db/src/lifecycle; this module joins them to what a
+ * page draws.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { ORGANISATION } from '@platform/core/access/scopes';
+import { type ErasureRow, listErasures } from '@platform/db/lifecycle/erasure';
+import { type ExportRow, listExports, listOwnExports } from '@platform/db/lifecycle/export';
+import {
+  listPeriods,
+  type Period,
+  recentRuns,
+  type RetentionRun,
+} from '@platform/db/lifecycle/periods';
+import { readRequest, type RequestDetail } from '@platform/db/lifecycle/requests';
+import {
+  groupHoldings,
+  type HoldingSum,
+  readHoldings,
+  readSubject,
+  type Subject,
+} from '@platform/db/lifecycle/subject';
+import type pg from 'pg';
+
+import { asStaff } from '../../staff.ts';
+import { type Authentication, isRecentSignIn } from '../../step-up.ts';
+import { mayUse } from '../applications/load.ts';
+
+/** A request's page: the request, and for someone else's, its person, what is held, the exports. */
+export interface RequestPage {
+  request: RequestDetail;
+  /** Whether the request is the reader's own: then it is read and nothing is done to it here. */
+  own: boolean;
+  subject: Subject | undefined;
+  holdings: HoldingSum[];
+  exports: ExportRow[];
+  /** Whether the reader may open the erasure (`seasons.delete_data` for the organisation). */
+  mayErase: boolean;
+}
+
+export async function loadRequestPage(
+  pool: pg.Pool,
+  actor: Actor,
+  id: string,
+): Promise<RequestPage> {
+  return asStaff(pool, actor, 'exports.people', async (client) => {
+    const request = await readRequest(client, { id });
+    const own = request.person === actor.person;
+    const mayErase = mayUse(actor, 'seasons.delete_data', ORGANISATION);
+    if (own) return { request, own, subject: undefined, holdings: [], exports: [], mayErase };
+    const subject = await readSubject(client, actor.person, { person: request.person });
+    const holdings = groupHoldings(await readHoldings(client, request.person));
+    const exports = (await listExports(client, request.person)).filter(
+      (each) => each.request === request.id,
+    );
+    return { request, own, subject, holdings, exports, mayErase };
+  });
+}
+
+/** Whether `actor` may open the erasure of `person`: `seasons.delete_data` for the organisation, not oneself. */
+export function mayErase(actor: Actor, person: string): boolean {
+  return actor.person !== person && mayUse(actor, 'seasons.delete_data', ORGANISATION);
+}
+
+/** The erasure's page: the person, what goes and what stays, the request it answers, the sign-in's age. */
+export interface ErasePage {
+  subject: Subject;
+  holdings: HoldingSum[];
+  request: RequestDetail | undefined;
+  /** Whether the session signed in recently with a second factor, as the route's post asks. */
+  recent: boolean;
+}
+
+export async function loadErasePage(
+  pool: pg.Pool,
+  actor: Actor,
+  input: { person: string; request: string | undefined; session: Authentication; now: number },
+): Promise<ErasePage> {
+  return asStaff(pool, actor, 'seasons.delete_data', async (client) => {
+    const subject = await readSubject(client, actor.person, { person: input.person });
+    const holdings = groupHoldings(await readHoldings(client, input.person));
+    const request =
+      input.request === undefined ? undefined : await readRequest(client, { id: input.request });
+    return { subject, holdings, request, recent: isRecentSignIn(input.session, input.now) };
+  });
+}
+
+/** The lifecycle's page: the periods, the latest runs, the erasures. */
+export interface LifecyclePage {
+  periods: Period[];
+  runs: RetentionRun[];
+  erasures: ErasureRow[];
+}
+
+export async function loadLifecyclePage(pool: pg.Pool, actor: Actor): Promise<LifecyclePage> {
+  return asStaff(pool, actor, 'seasons.delete_data', async (client) => ({
+    periods: await listPeriods(client),
+    runs: await recentRuns(client),
+    erasures: await listErasures(client),
+  }));
+}
+
+/** The person's own exports, those that answer their requests, in their own context. */
+export function loadOwnExports(client: pg.PoolClient, person: string): Promise<ExportRow[]> {
+  return listOwnExports(client, person);
+}

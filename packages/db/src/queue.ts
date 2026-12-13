@@ -408,6 +408,33 @@ export const FX_RATES_JOB: JobKind<Record<string, never>> = defineJob<Record<str
   transaction: 'own',
 });
 
+/**
+ * The daily run of the retention periods (docs/slices/P4-02.md, part 3): the removals and their records
+ * commit in one transaction of `retention`, and the files they freed are removed from the store after it;
+ * the next day's slot is its retry.
+ */
+export const RETENTION_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'retention',
+  runsAs: 'retention',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 600,
+  transaction: 'own',
+});
+
+/**
+ * The erasures decided (docs/slices/P4-02.md, choice 1): each run carries out the scheduled ones in one
+ * transaction of `retention`, then removes the files they freed; the next slot is its retry.
+ */
+export const ERASURE_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'erasure',
+  runsAs: 'retention',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 300,
+  transaction: 'own',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
 export const JOB_KINDS: readonly JobKind<unknown>[] = [
   MEDIA_PROCESSING_JOB,
@@ -425,6 +452,8 @@ export const JOB_KINDS: readonly JobKind<unknown>[] = [
   NEWSLETTER_CONFIRM_JOB,
   CHAT_PROVISIONING_JOB,
   FX_RATES_JOB,
+  RETENTION_JOB,
+  ERASURE_JOB,
 ];
 
 // --- queueing -----------------------------------------------------------------------------------------

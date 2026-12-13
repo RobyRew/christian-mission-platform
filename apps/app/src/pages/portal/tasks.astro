@@ -3,14 +3,16 @@
  * `/portal/tasks`, "My tasks" (docs/slices/P3-05.md; TSK-02, TSK-03), behind the session guard: the tasks
  * given to the person across their teams, as a board of three states, the overdue and those due today marked.
  * Each card leads to its task, and carries the buttons that move it (`task.state`, posted here in the person's
- * own context, components/tasks/actions.ts). Read in the person's own context. No script.
+ * own context, components/tasks/actions.ts). Read in the person's own context. No script. A post a device
+ * sent with a key runs once for that key (docs/slices/P3-06.md, components/sync/actions.ts).
  */
 import type { TaskCard } from '@platform/season/tasks/tasks';
 
-import { applicantRequest, asOwn } from '../../applicant.ts';
+import { applicantRequest } from '../../applicant.ts';
 import Empty from '../../components/panel/Empty.astro';
 import { withQuery } from '../../components/staff/paths.ts';
-import { performOwnTaskAction } from '../../components/tasks/actions.ts';
+import { SYNC_PATH } from '../../components/sync/paths.ts';
+import { ownTaskWrite } from '../../components/sync/actions.ts';
 import Board from '../../components/tasks/Board.astro';
 import Lines from '../../components/tasks/Lines.astro';
 import { loadMyTasks } from '../../components/tasks/load.ts';
@@ -33,8 +35,9 @@ if (Astro.request.method === 'POST') {
     const form = await readForm(Astro.request);
     if (person === undefined) throw new Error('A post of "My tasks" without a person');
     const { pool } = Astro.locals.services();
-    const done = await asOwn(pool, person, (client) => performOwnTaskAction(client, form));
-    Astro.locals.seeOther = withQuery(MY_TASKS_PATH, Astro.url, { done: done.done });
+    const done = await ownTaskWrite(pool, person, form, Astro);
+    Astro.locals.seeOther =
+      done === undefined ? SYNC_PATH : withQuery(MY_TASKS_PATH, Astro.url, { done: done.done });
   } catch (error) {
     refusal = refusalOf(error, where);
   }
@@ -68,7 +71,7 @@ if (refusal !== undefined) Astro.response.status = refusal.status;
         tasks={tasks}
         locale={locale}
         href={(task) => withQuery(portalTaskPath(task.id), Astro.url)}
-        move={{ action: self, may: (task) => task.mine }}
+        move={{ action: self, may: (task) => task.mine, owner: person }}
         showTeam
       />
     )}

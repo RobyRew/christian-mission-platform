@@ -5,7 +5,8 @@
  * records merged into them, and the people who may be the same person. Who may merge sees the forms that fold a
  * record without an account into another (`/merge`, `applications.decide`); a System Admin sees the form that
  * suspends the account or lifts the suspension (`/suspension`, `system.manage`), on anyone's page but their
- * own. The line after one of those comes from `?done=` and `?error=`. An unknown person is 404. No script.
+ * own; who deletes personal data sees the way to the erasure (`/erase`, `seasons.delete_data`, P4-02). The
+ * line after one of those comes from `?done=` and `?error=`. An unknown person is 404. No script.
  */
 import { isPeopleError } from '@platform/apply/people/errors';
 import type { PersonPage } from '@platform/apply/people/directory';
@@ -36,6 +37,8 @@ import ListRow from '../../../../components/panel/ListRow.astro';
 import Notice from '../../../../components/panel/Notice.astro';
 import Row from '../../../../components/panel/Row.astro';
 import Table from '../../../../components/panel/Table.astro';
+import { mayErase } from '../../../../components/lifecycle/load.ts';
+import { erasePath } from '../../../../components/lifecycle/paths.ts';
 import { stepUpAddress } from '../../../../components/roles/paths.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import { utcText } from '../../../../components/staff/words.ts';
@@ -350,6 +353,20 @@ const canMerge =
                 </div>
               </form>
             )}
+          </div>
+        </Card>
+      )}
+
+      {mayErase(actor, person.id) && (
+        <Card
+          title={t('lifecycle.erase.title')}
+          id="person-erase"
+          description={t('lifecycle.erase.person')}
+        >
+          <div class="pp-actions">
+            <Action kind="danger" icon="trash" href={withQuery(erasePath(person.id), Astro.url)}>
+              {t('lifecycle.erase.open')}
+            </Action>
           </div>
         </Card>
       )}

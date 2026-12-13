@@ -9,6 +9,9 @@
  *
  * A season that is not there, or not in reach, is 404. A form the page does not read keeps its status (400,
  * 413, 415); any other failure is logged by its name and code and answered 500. No script.
+ *
+ * A tick a device sent with a key runs once for that key (docs/slices/P3-06.md): a key already remembered
+ * leads to /portal/sync, and the device's line of the write is given to each item's form.
  */
 import { seasonText } from '@platform/apply/application';
 import { normalId } from '@platform/core/access/scopes';
@@ -33,6 +36,8 @@ import Notice from '../../components/panel/Notice.astro';
 import Stat from '../../components/panel/Stat.astro';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import { SYNC_PATH } from '../../components/sync/paths.ts';
+import { syncFieldsOf, settle } from '../../components/sync/post.ts';
 import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
 import '../../components/checklists/checklists.css';
@@ -52,8 +57,12 @@ let code: ChecklistErrorCode | undefined;
 if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
-    const { item } = await tick(Astro.locals.services().pool, actor, season, form);
-    Astro.locals.seeOther = `${self}#${itemAnchor(item)}`;
+    const fields = syncFieldsOf(form, Astro.request, actor.person);
+    const ticked = settle(
+      await tick(Astro.locals.services().pool, actor, season, form, fields),
+      Astro.response,
+    );
+    Astro.locals.seeOther = ticked === undefined ? SYNC_PATH : `${self}#${itemAnchor(ticked.item)}`;
   } catch (error) {
     if (isChecklistError(error)) {
       code = error.code;
@@ -147,6 +156,7 @@ const rulesUnread =
                   ticked={ticked}
                   action={self}
                   readOnly={archived}
+                  owner={actor.person}
                 />
               ))}
             </div>

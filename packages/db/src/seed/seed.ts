@@ -36,7 +36,10 @@ import {
   contentLoad,
   countryRegion,
   dataAccessEvent,
+  dataExport,
   dataRequest,
+  erasure,
+  retentionRun,
   dependent,
   document,
   emailOutbox,
@@ -102,9 +105,11 @@ import {
   fxRate,
   receiptExtraction,
   registerMerchant,
+  teamReconciliation,
   survey,
   surveyAssignment,
   surveyResponse,
+  syncWrite,
 } from '../schema.ts';
 import { SEED_DATA, type SeedData } from './data.ts';
 
@@ -189,10 +194,15 @@ export type SeedTable =
   | 'receipt_extraction'
   | 'register_merchant'
   | 'fx_rate'
+  | 'team_reconciliation'
   | 'survey'
   | 'survey_assignment'
   | 'survey_response'
-  | 'season_thanks';
+  | 'sync_write'
+  | 'season_thanks'
+  | 'retention_run'
+  | 'data_export'
+  | 'erasure';
 
 /**
  * The tables the seed looks at before it writes: the ones it writes, the two tables of an application it
@@ -268,7 +278,7 @@ export async function environmentOf(client: Client): Promise<string | undefined>
 export function seedIds(data: SeedData): Record<SeedTable, string[]> {
   return {
     // The people of the teams (docs/slices/P2-03.md) are the seed's too, with their rows.
-    person: [...data.people, ...data.teams.people].map((row) => row.id),
+    person: [...data.people, ...data.teams.people, ...data.lifecycle.people].map((row) => row.id),
     season: data.seasons.map((row) => row.id),
     // The applicant's automatic roles are assignments too, and so are those of the teams' people.
     role_assignment: [
@@ -357,8 +367,16 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     register_merchant: data.finance.registers.map((row) => row.register),
     // docs/slices/P3-03.md: the daily rates by their ids.
     fx_rate: data.finance.rates.map((row) => row.id),
+    // docs/slices/P3-04.md: a team's reconciliation, named by its team.
+    team_reconciliation: data.finance.reconciliations.map((row) => row.teamId),
     // docs/slices/P4-01.md: a season's thank-you, named by its season.
     season_thanks: data.alumni.thanks.map((row) => row.seasonId),
+    // docs/slices/P4-02.md: a count of a run named by its rule and instant, an export and an erasure by id.
+    retention_run: data.lifecycle.runs.map(
+      (row) => `${row.rule}:${row.ranAt instanceof Date ? row.ranAt.toISOString() : ''}`,
+    ),
+    data_export: data.lifecycle.exports.map((row) => row.id),
+    erasure: data.lifecycle.erasures.map((row) => row.id),
     // docs/slices/P2-12.md: notifications and push devices, rows of a person, named by the person.
     notification: [...new Set(data.notifications.notifications.map((row) => row.personId))],
     push_subscription: [...new Set(data.notifications.devices.map((row) => row.personId))],
@@ -386,6 +404,8 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     survey: data.surveys.surveys.map((row) => row.id),
     survey_assignment: data.surveys.assignments.map((row) => row.id),
     survey_response: data.surveys.responses.map((row) => row.id),
+    // docs/slices/P3-06.md: the writes sent from devices, named by the person they belong to.
+    sync_write: [...new Set(data.syncWrites.map((row) => row.personId))],
   };
 }
 
@@ -501,6 +521,11 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       // A survey sent to a person of the seed, or their answers, is the demo's own (docs/slices/P3-07.md).
       ['survey_assignment', surveyAssignment],
       ['survey_response', surveyResponse],
+      // A write a person of the seed sent from a device is the demo's own (docs/slices/P3-06.md).
+      ['sync_write', syncWrite],
+      // An export of a person of the seed, or their erasure, is the demo's own (docs/slices/P4-02.md).
+      ['data_export', dataExport],
+      ['erasure', erasure],
     ] as const;
     // The rows of a region or of a season are the seed's when the region or the season is.
     const owned = [
@@ -539,6 +564,13 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['expense_revision', expenseRevision, expenseRevision.expenseId, ids.expense],
       // A register's merchant: one a person confirmed later says the money has been used (P3-02).
       ['register_merchant', registerMerchant, registerMerchant.register, ids.register_merchant],
+      // A reconciliation of a team: one a leader confirmed later says the money has been used (P3-04).
+      [
+        'team_reconciliation',
+        teamReconciliation,
+        teamReconciliation.teamId,
+        ids.team_reconciliation,
+      ],
       // What was sent of a season of the seed to the chat, however it came (docs/slices/P2-14.md).
       ['chat_roster_sync', chatRosterSync, chatRosterSync.seasonId, ids.season],
       // A season's thank-you, one a Coordinator of the seed wrote later included (docs/slices/P4-01.md).
@@ -651,6 +683,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       receipt_extraction: 0,
       register_merchant: 0,
       fx_rate: 0,
+      team_reconciliation: 0,
       person: 0,
       season: 0,
       role_assignment: 0,
@@ -715,7 +748,11 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       survey: 0,
       survey_assignment: 0,
       survey_response: 0,
+      sync_write: 0,
       season_thanks: 0,
+      retention_run: 0,
+      data_export: 0,
+      erasure: 0,
     };
     // Regions first: the person whose application was sent holds the region of their country.
     if (data.regions.length > 0) {
@@ -1481,6 +1518,16 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .returning({ id: registerMerchant.register });
       inserted.register_merchant = written.length;
     }
+    // The reconciliations of teams (docs/slices/P3-04.md), after every row of their money: with no context
+    // the guards of 0053_money_closing.sql keep them as they stand.
+    if (money.reconciliations.length > 0) {
+      const written = await db
+        .insert(teamReconciliation)
+        .values([...money.reconciliations])
+        .onConflictDoNothing({ target: teamReconciliation.teamId })
+        .returning({ id: teamReconciliation.teamId });
+      inserted.team_reconciliation = written.length;
+    }
 
     // The thank-you of two seasons and Nadia's Alumni role of the archived one (docs/slices/P4-01.md), after
     // the seasons and the people of the teams they name.
@@ -1499,6 +1546,42 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: seasonThanks.seasonId })
         .returning({ id: seasonThanks.seasonId });
       inserted.season_thanks = written.length;
+    }
+
+    // The data lifecycle (docs/slices/P4-02.md), after the people and the requests it names: the guards of
+    // 0055_data_lifecycle.sql let a write with no context keep the moments and the state it was given.
+    const lifecycle = data.lifecycle;
+    if (lifecycle.people.length > 0) {
+      const written = await db
+        .insert(person)
+        .values([...lifecycle.people])
+        .onConflictDoNothing({ target: person.id })
+        .returning({ id: person.id });
+      inserted.person += written.length;
+    }
+    if (lifecycle.runs.length > 0) {
+      const written = await db
+        .insert(retentionRun)
+        .values([...lifecycle.runs])
+        .onConflictDoNothing({ target: [retentionRun.rule, retentionRun.ranAt] })
+        .returning({ id: retentionRun.id });
+      inserted.retention_run = written.length;
+    }
+    if (lifecycle.exports.length > 0) {
+      const written = await db
+        .insert(dataExport)
+        .values([...lifecycle.exports])
+        .onConflictDoNothing({ target: dataExport.id })
+        .returning({ id: dataExport.id });
+      inserted.data_export = written.length;
+    }
+    if (lifecycle.erasures.length > 0) {
+      const written = await db
+        .insert(erasure)
+        .values([...lifecycle.erasures])
+        .onConflictDoNothing({ target: erasure.id })
+        .returning({ id: erasure.id });
+      inserted.erasure = written.length;
     }
 
     // The surveys (docs/slices/P3-07.md), after the teams and the people they name and the questions they
@@ -1536,6 +1619,16 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: surveyResponse.id })
         .returning({ id: surveyResponse.id });
       inserted.survey_response = written.length;
+    }
+    // The writes sent from devices (docs/slices/P3-06.md), after the people, the tasks and the expenses
+    // their links name.
+    if (data.syncWrites.length > 0) {
+      const written = await db
+        .insert(syncWrite)
+        .values([...data.syncWrites])
+        .onConflictDoNothing({ target: [syncWrite.personId, syncWrite.key] })
+        .returning({ id: syncWrite.personId });
+      inserted.sync_write = written.length;
     }
 
     await client.query('commit');

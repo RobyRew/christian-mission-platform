@@ -25,6 +25,7 @@ import type {
   fxRate,
   receiptExtraction,
   registerMerchant,
+  teamReconciliation,
 } from '../schema.ts';
 
 export type SeedBudget = typeof budget.$inferInsert;
@@ -38,6 +39,7 @@ export type SeedExpenseEvent = typeof expenseEvent.$inferInsert & { id: string }
 export type SeedReceiptExtraction = typeof receiptExtraction.$inferInsert & { id: string };
 export type SeedRegisterMerchant = typeof registerMerchant.$inferInsert;
 export type SeedFxRate = typeof fxRate.$inferInsert & { id: string };
+export type SeedReconciliation = typeof teamReconciliation.$inferInsert;
 
 /** What the money of the seed adds, in the order `seed.ts` writes it. */
 export interface SeedFinance {
@@ -57,6 +59,8 @@ export interface SeedFinance {
   registers: readonly SeedRegisterMerchant[];
   /** The daily rates (docs/slices/P3-03.md), written before the revisions, which are rated as they go in. */
   rates: readonly SeedFxRate[];
+  /** The reconciliations of teams (docs/slices/P3-04.md), written after every row of their money. */
+  reconciliations: readonly SeedReconciliation[];
 }
 
 const SUMMER_CAMPS = '5eed0002-0000-4000-8000-000000000001';
@@ -491,6 +495,30 @@ export const SEED_FX_RATES: readonly SeedFxRate[] = [
   },
 ];
 
+/**
+ * Riverside's reconciliation (docs/slices/P3-04.md): every expense of the team is decided and its advance
+ * confirmed, so Radu confirmed it on 7 December, with the figures `team_ledger` counts for it (5,000.00 MDL
+ * handed, 2,400.00 MDL spent from it: 2,600.00 MDL to return), and Ana, a System Admin, reviewed it the next
+ * day; a Coordinator closes it. Nadia's team still waits on its expenses and its advance; Hill has no money.
+ */
+export const SEED_RECONCILIATIONS: readonly SeedReconciliation[] = [
+  {
+    teamId: TEAM_RIVERSIDE,
+    seasonId: SUMMER_CAMPS,
+    state: 'reviewed',
+    figures: [
+      { currency: 'MDL', handed: 500_000, advance: 240_000, own: 0, other: 0, balance: 260_000 },
+    ],
+    confirmedBy: RADU,
+    confirmedAt: new Date('2026-12-07T17:00:00.000Z'),
+    reviewedBy: ANA,
+    reviewedAt: new Date('2026-12-08T09:30:00.000Z'),
+    note: 'The returned cash was counted with the leader; it matches.',
+    version: 2,
+    createdAt: new Date('2026-12-07T17:00:00.000Z'),
+  },
+];
+
 export const SEED_FINANCE: SeedFinance = {
   hidden: SEED_CATEGORIES_HIDDEN,
   budgets: SEED_BUDGETS,
@@ -503,6 +531,7 @@ export const SEED_FINANCE: SeedFinance = {
   extractions: SEED_RECEIPT_EXTRACTIONS,
   registers: SEED_REGISTER_MERCHANTS,
   rates: SEED_FX_RATES,
+  reconciliations: SEED_RECONCILIATIONS,
 };
 
 /** No money: for data that leaves it out, such as a test's few rows. */
@@ -518,4 +547,5 @@ export const NO_FINANCE: SeedFinance = {
   extractions: [],
   registers: [],
   rates: [],
+  reconciliations: [],
 };

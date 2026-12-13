@@ -18,6 +18,7 @@ import {
 } from '../src/seed/data.ts';
 import { environmentOf, seed, SeedError } from '../src/seed/seed.ts';
 import { NO_ALUMNI, SEED_ALUMNI } from '../src/seed/alumni.ts';
+import { NO_LIFECYCLE, SEED_LIFECYCLE } from '../src/seed/lifecycle.ts';
 import { NO_SURVEYS } from '../src/seed/surveys.ts';
 import { NO_FINANCE } from '../src/seed/finance.ts';
 import { NO_CAMPAIGNS } from '../src/seed/campaigns.ts';
@@ -39,7 +40,8 @@ const LONG_TIMEOUT = 60_000;
 const COUNTS = {
   // Eight, and the six of P2-01's seed (the five applicants of P1-13 and an imported duplicate), and the
   // twelve accepted people of P2-03's teams.
-  person: 26,
+  // docs/slices/P4-02.md: and the person an erasure left.
+  person: 27,
   season: 2,
   // The four of A-09, the automatic Applicant role of the seven applicants and the Missionary role of the
   // accepted one; the Applicant and Missionary roles of P2-03's twelve and the three roles of its teams.
@@ -75,7 +77,8 @@ const COUNTS = {
   consent: 4,
   application_event: 21,
   email_outbox: 2,
-  data_request: 2,
+  // docs/slices/P4-02.md: and Mihai's request to erase his data.
+  data_request: 3,
   church: 4,
   church_alias: 1,
   participation: 2,
@@ -141,13 +144,21 @@ const COUNTS = {
   register_merchant: 1,
   // docs/slices/P3-03.md: three rates a day from 23 November to 4 December, and one correction.
   fx_rate: 37,
+  // docs/slices/P3-04.md: Riverside's reconciliation, confirmed by its leader and reviewed.
+  team_reconciliation: 1,
   // docs/slices/P4-01.md: the thank-you of the archived season and the draft of the featured one.
   season_thanks: 2,
+  // docs/slices/P4-02.md: the counts of three nightly runs of four rules and of one erasure, Elena's export,
+  // the erasure done.
+  retention_run: 13,
+  data_export: 1,
+  erasure: 1,
   // docs/slices/P3-07.md: a closed check-in, the open leader evaluation and a draft; the fourteen people they
   // were sent to; eight answers to the check-in, Radu's sent evaluation and Nadia's draft.
   survey: 3,
   survey_assignment: 14,
   survey_response: 10,
+  sync_write: 7,
 };
 const NONE = {
   person: 0,
@@ -224,10 +235,15 @@ const NONE = {
   receipt_extraction: 0,
   register_merchant: 0,
   fx_rate: 0,
+  team_reconciliation: 0,
   season_thanks: 0,
+  retention_run: 0,
+  data_export: 0,
+  erasure: 0,
   survey: 0,
   survey_assignment: 0,
   survey_response: 0,
+  sync_write: 0,
 };
 
 async function on<T>(url: string, work: (client: pg.Client) => Promise<T>): Promise<T> {
@@ -331,10 +347,15 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from receipt_extraction) as receipt_extraction,
               (select count(*) from register_merchant) as register_merchant,
               (select count(*) from fx_rate) as fx_rate,
+              (select count(*) from team_reconciliation) as team_reconciliation,
               (select count(*) from season_thanks) as season_thanks,
+              (select count(*) from retention_run) as retention_run,
+              (select count(*) from data_export) as data_export,
+              (select count(*) from erasure) as erasure,
               (select count(*) from survey) as survey,
               (select count(*) from survey_assignment) as survey_assignment,
-              (select count(*) from survey_response) as survey_response`,
+              (select count(*) from survey_response) as survey_response,
+              (select count(*) from sync_write) as sync_write`,
     );
     const row = found.rows[0];
     return {
@@ -412,10 +433,15 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       receipt_extraction: Number(row?.receipt_extraction),
       register_merchant: Number(row?.register_merchant),
       fx_rate: Number(row?.fx_rate),
+      team_reconciliation: Number(row?.team_reconciliation),
       season_thanks: Number(row?.season_thanks),
+      retention_run: Number(row?.retention_run),
+      data_export: Number(row?.data_export),
+      erasure: Number(row?.erasure),
       survey: Number(row?.survey),
       survey_assignment: Number(row?.survey_assignment),
       survey_response: Number(row?.survey_response),
+      sync_write: Number(row?.sync_write),
     };
   });
 }
@@ -539,10 +565,15 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'receipt_extraction',
       'register_merchant',
       'fx_rate',
+      'team_reconciliation',
       'season_thanks',
+      'retention_run',
+      'data_export',
+      'erasure',
       'survey',
       'survey_assignment',
       'survey_response',
+      'sync_write',
     ]) {
       const found = await client.query<{ row: string }>(
         // In the order of the whole row: the rows of a person have no id of their own.
@@ -556,7 +587,8 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
 
 const orNull = (value: unknown): unknown => (value === undefined ? null : value);
 
-const expectedPeople = [...SEED_PEOPLE, ...SEED_TEAMS.people]
+// With the person an erasure left (docs/slices/P4-02.md), who has no contact.
+const expectedPeople = [...SEED_PEOPLE, ...SEED_TEAMS.people, ...SEED_LIFECYCLE.people]
   .sort((a, b) => a.id.localeCompare(b.id))
   .map((row) => ({
     id: row.id,
@@ -1455,7 +1487,9 @@ describe('a seed that fails', () => {
           savedViews: [],
           finance: NO_FINANCE,
           alumni: NO_ALUMNI,
+          lifecycle: NO_LIFECYCLE,
           surveys: NO_SURVEYS,
+          syncWrites: [],
         };
 
         const error = await failureOf(seed({ adminUrl: database.urls.admin, data }));
@@ -1537,7 +1571,9 @@ describe('a seed that fails', () => {
           savedViews: [],
           finance: NO_FINANCE,
           alumni: NO_ALUMNI,
+          lifecycle: NO_LIFECYCLE,
           surveys: NO_SURVEYS,
+          syncWrites: [],
         };
 
         const error = await failureOf(seed({ adminUrl: address, data }));

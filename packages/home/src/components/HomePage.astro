@@ -25,6 +25,8 @@ import RichText from '@platform/content/components/RichText.astro';
 import RuleCards from '@platform/content/components/RuleCards.astro';
 import Steps from '@platform/content/components/Steps.astro';
 import Story from '@platform/content/components/Story.astro';
+import Teaser from '@platform/content/components/Teaser.astro';
+import type { BlockFeeds } from '@platform/content/feeds';
 import type { PublicImage } from '@platform/content/public';
 import { SECTION_CLASS } from '@platform/content/section';
 import { pageValues, resolvedRichText, type Values } from '@platform/content/values';
@@ -60,6 +62,8 @@ interface Props {
   src: (name: string) => string;
   /** The moment of the request. */
   now: Date;
+  /** The items of the blocks the site fills from what is published (docs/slices/P2-15.md). */
+  feeds?: BlockFeeds | undefined;
 }
 
 const {
@@ -76,6 +80,7 @@ const {
   organisation,
   src,
   now,
+  feeds,
 } = Astro.props;
 
 const state = homeState(season);
@@ -244,6 +249,20 @@ function hasRichText(block: RichTextBlock): boolean {
           case 'rule_cards':
             return (
               <RuleCards block={block} locale={locale} values={values} class={SECTION_CLASS} />
+            );
+          case 'resources_teaser':
+          case 'events_teaser':
+          case 'testimonials':
+          case 'gallery':
+            return (
+              <Teaser
+                block={block}
+                locale={locale}
+                values={values}
+                feeds={feeds}
+                src={src}
+                class={SECTION_CLASS}
+              />
             );
           case 'hero':
             // The hero is the first section; a second would be a second `h1`.

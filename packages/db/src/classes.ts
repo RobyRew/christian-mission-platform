@@ -151,6 +151,12 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   chat_reset_request: 'C2',
   // A person's request to export or erase their data, and who closed it (docs/slices/P2-02.md).
   data_request: 'C2',
+  // The data lifecycle (docs/slices/P4-02.md): the periods and the counts of runs name no one; an export of a
+  // person's data and an erasure are a person's.
+  retention_period: 'C1',
+  retention_run: 'C1',
+  data_export: 'C2',
+  erasure: 'C2',
   // Events and the personal feed links (docs/slices/P2-07.md): an event may name a team, a role, a region
   // and who made it; a feed link is a person's. Each is read by its row security.
   event: 'C2',
@@ -189,10 +195,16 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   receipt_file: 'C2',
   receipt_extraction: 'C2',
   register_merchant: 'C1',
+  // The keys of the writes a person's devices sent, with their labels and outcomes (docs/slices/P3-06.md).
+  sync_write: 'C2',
   // A daily rate names no person: who entered or corrected one is the audit trail's (docs/slices/P3-03.md).
   // The conversion of an expense is read as its expense is, by row security.
   fx_rate: 'C1',
   expense_rate: 'C2',
+  // A team's reconciliation and the close of a season's money name who confirmed, reviewed and closed them
+  // (docs/slices/P3-04.md). Each is read by its row security.
+  team_reconciliation: 'C2',
+  season_money_close: 'C2',
   // A survey, the people it was sent to and their named answers (docs/slices/P3-07.md): an audience may
   // name people, and a response is a person's. Each is read by its row security.
   survey: 'C2',

@@ -32,12 +32,18 @@ import {
   sensitiveOpens,
 } from '@platform/apply/staff/sensitive';
 import type { Status, View } from '@platform/apply/staff/view';
+import {
+  type ContributionRow,
+  readApplicationContribution,
+} from '@platform/apply/trip/contributions';
+import { readApplicationTravel, type TravelDetails } from '@platform/apply/trip/travel';
 import { type Actor, authorize, authorizeAnywhere } from '@platform/core/access/authorize';
 import type { Condition, PermissionKey } from '@platform/core/access/catalogue';
 import { ORGANISATION, type Target } from '@platform/core/access/scopes';
 import { createLogger } from '@platform/core/log';
 import type { JsonValue } from '@platform/db/c3/core';
 import type { Locale } from '@platform/i18n';
+import { type PersonTeam, teamOfPerson } from '@platform/season/teams/teams';
 import type pg from 'pg';
 
 import { failureFields } from '../../database.ts';
@@ -408,11 +414,113 @@ export async function readExportPage(
   }));
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// The team, the travel and the contribution (docs/slices/P2-15.md, choices 1 and 2)
+// ---------------------------------------------------------------------------------------------------------
+
+/** A part of the trip: `none` when the person's roles do not open it, `failed` when its read failed. */
+export type TripPart<T> = { state: 'none' } | { state: 'failed' } | { state: 'open'; value: T };
+
+/**
+ * The team, the travel and the contribution of an application: `accepted` false for one that is not
+ * accepted, which has none of them yet (and then the three parts are `none`).
+ */
+export interface TripParts {
+  accepted: boolean;
+  team: TripPart<PersonTeam | null>;
+  travel: TripPart<TravelDetails | null>;
+  contribution: TripPart<ContributionRow | null>;
+}
+
+const NO_PART = { state: 'none' } as const;
+const FAILED_PART = { state: 'failed' } as const;
+
+/** The permission the contribution is read under: `applications.read_contribution`, else `contributions.set`. */
+export function contributionPermission(actor: Actor, target: Target): PermissionKey | undefined {
+  if (mayUse(actor, 'applications.read_contribution', target)) {
+    return 'applications.read_contribution';
+  }
+  return mayUse(actor, 'contributions.set', target) ? 'contributions.set' : undefined;
+}
+
+/**
+ * The trip of an application (APL-16), each part in a transaction of its own under the permission its own
+ * page asks: the travel, with whose application it is, under `applications.read`; the team under
+ * `teams.read` for the season; the contribution under the permission of `contributionPermission`. A part
+ * the actor's roles do not open is `none`; a read that fails is logged by its part and is `failed`.
+ */
+export async function readTripParts(
+  pool: pg.Pool,
+  actor: Actor,
+  detail: Detail,
+  where: { requestId: string; page: string },
+): Promise<TripParts> {
+  if (detail.status !== 'accepted') {
+    return { accepted: false, team: NO_PART, travel: NO_PART, contribution: NO_PART };
+  }
+  const season = detail.season.id;
+  const target: Target = { season, region: detail.region?.id };
+  const failed = (part: string, error: unknown): typeof FAILED_PART => {
+    log.error('applications trip failed', { part, ...failureFields(error), ...where });
+    return FAILED_PART;
+  };
+
+  let person: string | undefined;
+  let travel: TripPart<TravelDetails | null>;
+  try {
+    const found = await asStaff(pool, actor, 'applications.read', (client) =>
+      readApplicationTravel(client, detail.id),
+    );
+    person = found?.person;
+    travel = { state: 'open', value: found?.travel ?? null };
+  } catch (error) {
+    travel = failed('travel', error);
+  }
+
+  let team: TripPart<PersonTeam | null> = NO_PART;
+  if (mayUse(actor, 'teams.read', { season })) {
+    if (person === undefined) {
+      team = travel.state === 'failed' ? FAILED_PART : { state: 'open', value: null };
+    } else {
+      const of = person;
+      try {
+        team = {
+          state: 'open',
+          value: await asStaff(pool, actor, 'teams.read', (client) =>
+            teamOfPerson(client, season, of),
+          ),
+        };
+      } catch (error) {
+        team = failed('team', error);
+      }
+    }
+  }
+
+  let contribution: TripPart<ContributionRow | null> = NO_PART;
+  const permission = contributionPermission(actor, target);
+  if (permission !== undefined) {
+    try {
+      contribution = {
+        state: 'open',
+        value: await asStaff(pool, actor, permission, (client) =>
+          readApplicationContribution(client, season, detail.id),
+        ),
+      };
+    } catch (error) {
+      contribution = failed('contribution', error);
+    }
+  }
+
+  return { accepted: true, team, travel, contribution };
+}
+
 /** What the detail's screen is drawn from: undefined `page` when the read failed, null when out of reach. */
 export interface DetailScreen {
   page: DetailPage | null | undefined;
   rights: DetailRights | undefined;
   groups: GroupStates;
+  /** The team, the travel and the contribution; undefined while the application is not drawn. */
+  trip: TripParts | undefined;
 }
 
 /**
@@ -435,9 +543,9 @@ export async function readDetailScreen(
     page = await readDetail(pool, actor, a.id);
   } catch (error) {
     log.error('applications failure', { ...failureFields(error), ...a.where });
-    return { page: undefined, rights: undefined, groups: {} };
+    return { page: undefined, rights: undefined, groups: {}, trip: undefined };
   }
-  if (page === null) return { page: null, rights: undefined, groups: {} };
+  if (page === null) return { page: null, rights: undefined, groups: {}, trip: undefined };
   const rights = detailRights(actor, page.detail);
   const groups = await readGroups(pool, actor, {
     page,
@@ -446,7 +554,8 @@ export async function readDetailScreen(
     ring: a.ring,
     where: a.where,
   });
-  return { page, rights, groups };
+  const trip = await readTripParts(pool, actor, page.detail, a.where);
+  return { page, rights, groups, trip };
 }
 
 /** The status of the detail's answer: 500 when the read failed, 404 when the application is out of reach. */

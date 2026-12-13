@@ -50,6 +50,10 @@ types, and every unit, integration and browser test that exists.
 | P4-01 — the thanks state, the archive, alumni access                                        | Tests of the rules below, a review of what an archived season still opens and to whom (the Applicant and Missionary roles end at archiving; imported participations give no Alumni role), browser specs, readings.                                                                                                                                                                               |
 | P3-02 — receipt capture                                                                     | Tests of the rules below, browser specs of the capture on a phone, readings. The code is decoded only where the browser has BarcodeDetector (not Safari on iPhone): a library for it is a dependency the owner decides. The reading service is a stand-in until I-04. No removal of a photograph and no retention of captures never joined to an expense.                                        |
 | P3-03 — exchange rates and conversion                                                       | Tests of the rules below, the first fetch against the real address of the bank's daily rates (its XML form and the hour of the job are assumptions), the portal's money pages seen by a Team Leader whose role is active, readings.                                                                                                                                                              |
+| P3-04 — review, reconciliation, closing, the export pack                                    | Tests of the rules below, **a review of who decides an expense and who closes** first, the export with real photographs and a large season (it is made inside the request), the PDF with Romanian letters (written by hand, their marks are lost), the pages not seen in a browser (the close form, the send-back form), readings.                                                               |
+| P3-06 — offline writing and sync                                                            | Tests of the rules below, the held path (a refused write on replay) and its removal tried in a browser, a job that removes old sync rows, a notice on the dashboard for a refused write, a phone left offline for a day on staging, readings.                                                                                                                                                    |
+| P4-02 — data lifecycle                                                                      | **A review first**: the erasure removes for good and the owner's functions read every table that names a person. Tests of the rules below, the erasure and the export tried end to end on staging with an invented person, the season-wide deletion of ADM-04 (not built), the public copy of an erased testimonial's photograph, the account at the identity provider (not deleted), readings.  |
+| P2-15 — the links between the parts                                                         | Tests of the rules below (the Team Leader's read of travel is a new policy), the gallery teaser seen with pictures, the clone page seen in a browser, readings.                                                                                                                                                                                                                                  |
 
 ## The rules their builders named
 
@@ -760,6 +764,129 @@ Not built or not tried in this part, as its builder listed it:
 - Offline entry (FIN-14) is not built; 'provisional' here means the rate of the expense's day is not known yet
 - The bank's XML form is assumed (ValCurs/Valute with CharCode, Nominal, Value; nothing was looked up). The job was not run against the real address
 
-### Documents to bring up to date
+### P3-04 — review, reconciliation, closing
 
-- docs/portal.md names the tabs and docs/panel.md the groups as they were at P2-02 and P1-18: the Chat tab and the money group are newer.
+- A leader of the team, in their own context, confirms; anyone else is refused reconciliation_leader — 0053_money_closing.sql team_reconciliation_guard
+- Confirm is refused while an expense of the team is draft/submitted/queried or an advance is neither confirmed nor voided (reconciliation_pending) — 0053 team_ledger_pending
+- At confirmation the database writes figures = team_ledger(team), whatever the client sends — 0053 team_reconciliation_guard
+- team_ledger balance = confirmed non-voided advances minus accepted expenses paid from the advance or own money, per currency; 'other' excluded; correcting entries counted — 0053 team_ledger
+- Review only by expenses.review held plainly or made for the season; a way under entered_by_treasurer cannot review a reconciliation — 0053 reconciliation_review_reach
+- Nobody reviews, closes or sends back a reconciliation they confirmed (reconciliation_self) — 0053
+- Close only from reviewed, under reconciliation.close; a closed reconciliation never changes (reconciliation_state) — 0053
+- Send back needs a note (team_reconciliation_note / invalid on note) and reopens the ledger; the leader then confirms again with the version read — 0053 + packages/season/src/finance/reconciliation.ts
+- While confirmed/reviewed/closed, a person's insert of expense, revision or event, insert/update of an advance, insert of a receipt_file of the team is refused ledger_locked; a returned one is not — 0053 money_team_guard
+- Season close refused while a team with money is not closed or a pot expense is undecided (money_close_pending); afterwards every live money write of the season is refused money_closed — 0053 season_money_close_guard, money_season_open
+- money_income gives sums only to a context reaching money.view for the season; amount set, else the region's cost — 0053 money_income
+- incomeOf sums only paid contributions by currency — packages/season/src/finance/reconciliation.ts
+- The review queue holds only submitted expenses in the reader's reach, never their own, longest waiting first; a Coordinator sees only treasurer-entered ones — packages/season/src/finance/review.ts listReviewQueue
+- decisionOf/expectedOf refuse an unknown decision (invalid) and a missing version (stale) — apps/app/src/components/finance/closing/actions.ts
+- performReconciliationAction acts under expenses.review / reconciliation.close per action — closing/actions.ts
+- reconciliationChoices draws review/close/return only in the right state and never for the confirmer — apps/app/src/components/finance/closing/load.ts
+- expenseFilterOf reads from/to (real days only), currency, author id, document; anything else is no filter; listExpenses applies them — packages/season/src/finance/expenses.ts
+- columnsOf falls back to DEFAULT_COLUMNS and keeps LEDGER_COLUMNS order — packages/season/src/finance/report.ts
+- photoName is ASCII team/day_merchant_amount-currency_n.ext; namedPhotos makes names unique — report.ts, closing/export.ts
+- recordExport writes a data_access_event of kind export with season, format and filter — report.ts
+- exportAskOf refuses an unknown format (400); a season out of reach gives 404; the file route needs a recent sign-in — closing/export.ts, pages/admin/money/export/file.ts, routes.ts
+- writeWorkbook([sheet]) produces the same bytes as before; refuses no sheets and duplicate names; writeZip refuses non-ASCII, absolute and '..' names — packages/sheet/src/xlsx.ts
+- encodeText folds marks outside WinAnsi and maps number-format spaces; writePdf's xref offsets point at each object — packages/sheet/src/pdf.ts
+
+Not built or not tried in this part, as its builder listed it:
+
+- No PDF library exists in the repo, so the report is written by hand: Romanian ș, ț, ă print without their marks; widths are Helvetica's for ASCII only
+- The ZIP of photographs was only tried with no photographs (the seed's store is empty); its naming and the missing-file index are in code, not seen with real files
+- No reopening of a closed reconciliation or a closed season (final by choice 6)
+- The expense's own page (P3-01) links to nothing in the review queue; reviewers reach decisions from the queue
+- The export is made inside the request, not as a job; large seasons with many photographs load every photograph into memory
+- Pages the copy did not render: the season-close form in the state where nothing is pending (seen only through the flow's post), and the 'send back' form
+
+### P3-06 — offline writing
+
+- Each key arrives once: a second arrival with the same key changes nothing and returns the remembered outcome — packages/season/src/sync/writes.ts (synced)
+- A refusal of the rules is remembered with reason <subject>.<code> after rolling back to the savepoint; any other error is rethrown and nothing is remembered — packages/season/src/sync/writes.ts
+- refusalOf maps a DB error and a domain error to FinanceError/TaskError/ChecklistError per kind — packages/season/src/sync/writes.ts
+- readSyncFields: no key gives null; a key that is not a UUID gives invalid; another owner gives owner; a device moment outside -90d/+1d is replaced by the arrival time; labels are cut to 200 code points between graphemes — packages/season/src/sync/input.ts
+- sync_write insert is allowed only in the context of its kind (expense/expenses.enter, checklist/checklists.use, task/own); read only own rows; update and delete refused outside retention — packages/db/migrations/0054_offline_sync.sql
+- made_at <= sent_at + 1 day; reason present exactly when refused; link and reason patterns — 0054_offline_sync.sql
+- listSyncWrites lists queued rows of the last 30 days, refused first, at most 100 — packages/season/src/sync/writes.ts
+- listKeptTasks returns only tasks assigned to the person in seasons that are not archived, done last, and reads no description, assignee or file — packages/season/src/sync/kept.ts
+- syncFieldsOf turns a SyncError into FormRefusal(400); the replay header sets queued — apps/app/src/components/sync/post.ts
+- settle sets sync-recorded: refused and throws the domain error; seen returns undefined (page goes to /portal/sync) — apps/app/src/components/sync/post.ts
+- ownTaskWrite with only=<id> refuses a post about another task as tasks.not_found — apps/app/src/components/sync/actions.ts
+- teamExpenseWrite joins the photo in the same transaction as the expense — apps/app/src/components/sync/actions.ts
+- receiveKeptExpense deletes the stored photo on refusal and on seen; 429 is reported as busy; 413/415 as form refusals — apps/app/src/components/sync/expense.ts
+- reasonKey maps finance._/tasks._ to the pages' refusal sentences, checklists.not_on_list to sync.refused.notOnList, and unknown reasons to sync.refused.other — apps/app/src/components/sync/words.ts
+- Worker: carries only WRITES paths; replays only entries whose owner matches the last list read; lets go of an answer that led on or is marked recorded; holds on 400/403/404/409/413/415/422; keeps 401/5xx waiting; sign-out drops the queue and the writing cache — apps/app/src/portal/worker.ts
+- Worker: offline maps /portal/money/<team>/new to /offline, and /portal/tasks and /portal/team/tasks/<id> to /portal/tasks/offline; writes the device's rows into /portal/sync with labels HTML-escaped — apps/app/src/portal/worker.ts
+- keptTeams lists only teams of the actor's own team-scope roles with plain expenses.enter, in seasons that are not archived — apps/app/src/components/sync/load.ts
+
+Not built or not tried in this part, as its builder listed it:
+
+- No control-panel screen: offline writing is the portal's (choice 3); staff enter online
+- Chat messages offline (part of OFF-03) are not built here: 02 §9 gives the chat frame its own store on its own origin
+- Retention of sync_write rows: the guard allows deletes only for the retention context; no job deletes them yet
+- No notice on /home that a queued write was refused; refusals show on /portal/sync only (home.astro belongs to another slice)
+- The device-side list and the reasons for held writes were exercised only for waiting→sent; the held path (403/404/400 on replay) and Remove were not driven in the browser
+
+### P4-02 — data lifecycle
+
+- An export of one's own data, and an erasure of oneself, are refused (data_export_not_own and erasure_not_own checks, policies, LifecycleError 'own') — 0055_data_lifecycle.sql, packages/db/src/lifecycle/export.ts, erasure.ts
+- Only lifecycle_exports() (exports.people held for the organisation) makes or reads staff exports; a person reads only their own export that answers a request — 0055 policies data_export_*
+- data_export: made_by and expires_at are set from the context and the export_file period; no update; delete only under retention; request_id must be the same person's export request — 0055 data_export_guard
+- erasure: decided as scheduled only; only retention moves it scheduled->done once; never deleted; one per person (erasure_one) — 0055 erasure_guard
+- retention_period_set changes nothing outside seasons.delete_data for the organisation; bounds 1..90 / 1..7 are enforced by the table check, and TypeScript refuses 'bounds' and 'invalid' first — 0055, packages/db/src/lifecycle/periods.ts
+- lifecycle_holdings and lifecycle_export give nothing in any other context and nothing for one's own id — 0055
+- erasure_carry_out and retention_apply do nothing outside the retention context — 0055
+- After an erasure only lifecycle_kept entities remain for the person (person pseudonym, role_assignment, data_request, erasure), and the person's account_sub is null — 0055 erasure_carry_out
+- The four *_guard_remove triggers let only the retention context delete; other contexts still get the old refusal — 0055
+- retention_apply: drafts go only when registration_closes_on + days < today; sensitive parts only for declined/withdrawn after ends_on + days; every application of an archived season loses its sensitive parts; exports go at expires_at — 0055
+- lifecycle_free_assets removes only assets no other row names (foreign key) and returns the original and variant keys — 0055
+- The ZIP is readable by a standard unzip, with UTF-8 names — packages/db/src/lifecycle/zip.ts
+- fileName makes safe names, and missing files are listed in data.json missing_files — packages/db/src/lifecycle/export.ts
+- makeExport refuses: mismatch (request of another person or kind), erased (person already erased), too_large; records an 'export' access and a change — packages/db/src/lifecycle/export.ts
+- decideErasure refuses exists, mismatch, not_found, own, and returns the account to revoke; performErasure refuses 'unconfirmed' without the box — packages/db/src/lifecycle/erasure.ts, apps/app/src/components/lifecycle/actions.ts
+- savePeriods sets only changed periods, all in one transaction (one refusal changes none) — apps/app/src/components/lifecycle/actions.ts
+- groupHoldings orders groups by HOLDING_GROUPS, and a group counts as kept only when every table in it is kept; lifecycle_group maps every entity — packages/db/src/lifecycle/subject.ts, 0055
+- Route guards: erase POST needs a recent sign-in; /admin/lifecycle and erase need seasons.delete_data for the organisation; request pages need exports.people for the organisation — apps/app/src/routes.ts
+- /account/data/[export] gives 404 for another person's export or an expired one — apps/app/src/pages/account/data/[export].ts
+- The worker handlers remove freed files only when they have a private store, and log how many files were kept — apps/worker/src/lifecycle/retention.ts
+- The lifecycle's staff contexts read a person only if the directory holds them or a request, an export or an erasure names them — 0055_data_lifecycle.sql (lifecycle_person_shown, person_lifecycle_reader)
+- Every service may run lifecycle_reads() and lifecycle_removes(), which read the context alone; a view of the owner's read by web_ro passes its policies — 0055_data_lifecycle.sql
+
+Not built or not tried in this part, as its builder listed it:
+
+- The season-wide deletion of ADM-04 (one season's personal data, 24 months after it ends, export ZIP first, needs seasons.delete_data) is not built. The slice doc lists it as owed.
+- When a published testimonial's photo is freed by an erasure, its public-store copy stays (the worker only holds the private store).
+- The 24-month limit on supervised conversations is not a setting here: those messages live in the chat service, not in this database (choice 8).
+- The account at the identity provider is not deleted: the erasure clears account_sub and drops the sessions; deleting the provider account is left to the provider's console.
+- Sealed C3 values are named in the export without their content (choice 5).
+
+### P2-15 — the links between the parts
+
+- A Team Leader's applications.read context (assignments_published) reads travel_details only of members of the teams it names, only once the season's assignments are published; an assistant leader reads none — packages/db/migrations/0056_links_between_parts.sql (travel_team_opens)
+- expense_category_hidden accepts an insert from a seasons.manage org context only into a draft season recorded in season_clone; deletes still need budgets.set — packages/db/migrations/0056_links_between_parts.sql
+- readApplicationTravel gives null for an application that is not accepted or out of reach, and records the read — packages/apply/src/trip/travel.ts
+- readTeamTravel returns only rows the context opens, keyed by person, and records the read — packages/apply/src/trip/travel.ts
+- readApplicationContribution reads one row through contribution_list under read_contribution or contributions.set; null out of reach — packages/apply/src/trip/contributions.ts
+- teamOfPerson gives the person's team in the season under teams.read; null for no team or bad ids — packages/season/src/teams/teams.ts
+- readTripParts: each part asks its own permission (contribution falls back from read_contribution to contributions.set), a part not opened is 'none', a failed read is 'failed' and the rest stands; nothing for a non-accepted application — apps/app/src/components/applications/load.ts
+- readsTeamTravel is true only for applications.read held plainly or under assignments_published alone — apps/app/src/components/teams/load.ts
+- travelToGive, checklistsWithItems (skips thanks/archived), surveysToAnswer, tasksDue (not done, has a due day, soonest first, at most 5, `more` flag), nextEvents (not cancelled, not ended, at most 3) — apps/app/src/components/portal/waiting.ts
+- loadWaiting: a failing part is logged and empty; checklists only with plain checklists.use; money only with an actor — apps/app/src/components/portal/waiting.ts
+- drawnItems: at most `most`, none below `fewest` (voices 3, gallery 6, teasers 1) — packages/content/src/feeds.ts
+- Fed blocks require a heading to publish and newBlock leaves it blank — packages/content/src/blocks.ts
+- composeHome: the first gallery is moved first after the hero (before the donate band) in in_mission; testimonials are kept in every state; teasers are hidden in thanks — packages/home/src/compose.ts
+- resourceLines prefers resources tagged with the featured season, else all, links to the card's anchor; eventLines skips cancelled; blockFeeds reads only the types the page holds and turns a failed reader into no items — apps/web/src/feeds.ts
+- Teaser draws the preview box when feeds is absent and nothing when its items are under the threshold — packages/content/src/components/Teaser.astro
+- /feeds/[token].ics and /unsubscribe take from the links bucket, not the sign-in bucket; 429 with Retry-After when empty — apps/app/src/middleware.ts, apps/app/src/limit.ts
+- The clone counts and copies hidden categories (part 'categories') — packages/season/src/clone.ts
+
+Not built or not tried in this part, as its builder listed it:
+
+- The gallery teaser was not seen with items: the seed has no gallery pictures, so it stays hidden by its six-item threshold.
+- The clone page itself (with the new 'categories' line) was not opened in the browser; only cloneSeason was exercised against a scratch database.
+- app's page preview does not read the feeds (by choice 10): teasers there are a box naming what fills them.
+
+### Across the parts
+
+- The seed has no Treasurer and no minor in a team; the stand-in provider has no Treasurer account. The Treasurer's screens and the guardian's gate of the chat were tried in SQL only.
+- About two hundred scratch databases named test_* were left in the local cluster by builders' runs.

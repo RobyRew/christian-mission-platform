@@ -151,6 +151,13 @@ const INBOX_KEEPERS: Guard = {
 /** `exports.people` for the organisation: the requests about one's data (docs/slices/P2-02.md). */
 const REQUESTS: Guard = { kind: 'permission', permission: 'exports.people', target: organisation };
 
+/** `seasons.delete_data` for the organisation: the erasures and the periods of retention (docs/slices/P4-02.md). */
+const DATA_DELETION: Guard = {
+  kind: 'permission',
+  permission: 'seasons.delete_data',
+  target: organisation,
+};
+
 /**
  * `applications.read` for the organisation: the people directory and a person's page (docs/slices/P2-01.md,
  * choice 1). The `POST` of the list is its search, which reads and changes nothing.
@@ -414,6 +421,16 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/sw.js': { methods: { GET: PUBLIC } },
   '/icons/[icon]': { methods: { GET: PUBLIC } },
   '/admin/requests': { methods: { GET: REQUESTS, POST: REQUESTS }, page: true },
+  // docs/slices/P4-02.md ("Routes and guards"): one request and the file of its export; a person's erasure,
+  // whose post asks a recent sign-in; the periods of retention; a person's own export.
+  '/admin/requests/[request]': { methods: { GET: REQUESTS, POST: REQUESTS }, page: true },
+  '/admin/requests/[request]/export': { methods: { GET: REQUESTS } },
+  '/admin/people/[person]/erase': {
+    methods: { GET: DATA_DELETION, POST: { ...DATA_DELETION, recent: true } },
+    page: true,
+  },
+  '/admin/lifecycle': { methods: { GET: DATA_DELETION, POST: DATA_DELETION }, page: true },
+  '/account/data/[export]': { methods: { GET: SESSION } },
   // docs/slices/P2-03.md ("Routes and guards"): the catalogue of locations, held by whoever manages teams
   // anywhere (choice 2); a season's teams, read under `teams.read` and changed under `teams.manage`; the
   // board; a member's own team page, behind the session, which finds the person's rows by the session alone.
@@ -439,6 +456,18 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // upload of a file, under `tasks.manage` in any place (choice 2); a season's tasks in the panel under
   // `tasks.manage` for the season.
   '/portal/tasks': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  // docs/slices/P3-06.md ("Routes and guards"): a person's writes from their devices and what a device keeps,
+  // and their own tasks kept for writing, behind the session; a team's expense kept for writing under
+  // `expenses.enter` for the team the address names.
+  '/portal/sync': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/portal/tasks/offline': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/portal/money/[team]/offline': {
+    methods: {
+      GET: { kind: 'permission', permission: 'expenses.enter', target: teamTarget('team') },
+      POST: { kind: 'permission', permission: 'expenses.enter', target: teamTarget('team') },
+    },
+    page: true,
+  },
   '/portal/team/tasks': { methods: { GET: SESSION, POST: SESSION }, page: true },
   '/portal/team/tasks/new': {
     methods: { GET: anywhere('tasks.manage'), POST: anywhere('tasks.manage') },
@@ -713,6 +742,42 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // `expenses.review`, which the database holds plainly (`fx_rate_writer`).
   '/admin/money/rates': {
     methods: { GET: anywhere('money.view'), POST: anywhere('expenses.review') },
+    page: true,
+  },
+  // docs/slices/P3-04.md ("Routes and guards"): the review queue under `expenses.review`, also held under
+  // `entered_by_treasurer`, whose rows the database gives by that reach; the reconciliations and the summary
+  // under `money.view`, a review or a close acting under its own permission inside; the season's close under
+  // `reconciliation.close`; the export's form under `exports.money`, its file with a recent sign-in; a team's
+  // reconciliation in the portal under `money.view` for the team the address names.
+  '/admin/money/review': {
+    methods: { GET: { ...anywhere('expenses.review'), holds: ['entered_by_treasurer'] } },
+    page: true,
+  },
+  '/admin/money/review/[expense]': {
+    methods: {
+      GET: { ...anywhere('expenses.review'), holds: ['entered_by_treasurer'] },
+      POST: { ...anywhere('expenses.review'), holds: ['entered_by_treasurer'] },
+    },
+    page: true,
+  },
+  '/admin/money/reconciliation': {
+    methods: { GET: anywhere('money.view'), POST: anywhere('reconciliation.close') },
+    page: true,
+  },
+  '/admin/money/reconciliation/[team]': {
+    methods: { GET: anywhere('money.view'), POST: anywhere('money.view') },
+    page: true,
+  },
+  '/admin/money/summary': { methods: { GET: anywhere('money.view') }, page: true },
+  '/admin/money/export': { methods: { GET: anywhere('exports.money') }, page: true },
+  '/admin/money/export/file': {
+    methods: { GET: { ...anywhere('exports.money'), recent: true } },
+  },
+  '/portal/money/[team]/reconciliation': {
+    methods: {
+      GET: { kind: 'permission', permission: 'money.view', target: teamTarget('team') },
+      POST: { kind: 'permission', permission: 'money.view', target: teamTarget('team') },
+    },
     page: true,
   },
   '/portal/money': { methods: { GET: anywhere('money.view') }, page: true },

@@ -1,0 +1,125 @@
+/**
+ * The words of the review queue, the reconciliations, the summary and the export pack
+ * (docs/slices/P3-04.md): a reconciliation's state, a column of the ledger, a source of a rate and the state
+ * of a contribution, each a message key of `@platform/i18n`.
+ */
+import type { ConversionSource } from '@platform/season/finance/rates';
+import type {
+  IncomePart,
+  ReconciliationState,
+  TeamLedger,
+} from '@platform/season/finance/reconciliation';
+import type { LedgerColumn } from '@platform/season/finance/report';
+import type { Money } from '@platform/season/finance/money';
+import type { Locale, MessageKey, Translate } from '@platform/i18n';
+
+import { sourceText } from '../rates/words.ts';
+import { moneyText } from '../words.ts';
+
+const STATE_WORDS: Readonly<Record<ReconciliationState, MessageKey>> = {
+  confirmed: 'finance.reconcile.state.confirmed',
+  reviewed: 'finance.reconcile.state.reviewed',
+  returned: 'finance.reconcile.state.returned',
+  closed: 'finance.reconcile.state.closed',
+};
+
+/**
+ * Where a team's reconciliation stands in words: its state, or for a team without one, waiting on its
+ * expenses and advances, ready for its leader to confirm, or with nothing to reconcile at all.
+ */
+export function reconciliationStateText(t: Translate, ledger: TeamLedger | undefined): string {
+  const state = ledger?.reconciliation?.state ?? null;
+  if (state !== null) return t(STATE_WORDS[state]);
+  const pending = ledger?.pending ?? 0;
+  if (pending > 0) return t('finance.reconcile.state.waiting', { count: String(pending) });
+  return ledger === undefined || ledger.live.length === 0
+    ? t('finance.reconcile.state.nothing')
+    : t('finance.reconcile.state.open');
+}
+
+/** The tone of a reconciliation's badge: the word says the state, the tone only adds a dot. */
+export function reconciliationTone(
+  ledger: TeamLedger | undefined,
+): 'neutral' | 'info' | 'ok' | 'warn' | 'danger' {
+  switch (ledger?.reconciliation?.state ?? null) {
+    case 'closed':
+      return 'ok';
+    case 'reviewed':
+    case 'confirmed':
+      return 'info';
+    case 'returned':
+      return 'warn';
+    default:
+      return (ledger?.pending ?? 0) === 0 && (ledger?.live.length ?? 0) > 0 ? 'warn' : 'neutral';
+  }
+}
+
+const COLUMN_WORDS: Readonly<
+  Record<LedgerColumn | 'item' | 'count' | 'file' | 'mdlPerUnit' | 'replaced' | 'inZip', MessageKey>
+> = {
+  day: 'finance.export.column.day',
+  team: 'finance.export.column.team',
+  category: 'finance.export.column.category',
+  merchant: 'finance.export.column.merchant',
+  amount: 'finance.export.column.amount',
+  currency: 'finance.export.column.currency',
+  baseAmount: 'finance.export.column.baseAmount',
+  baseCurrency: 'finance.export.column.baseCurrency',
+  rate: 'finance.export.column.rate',
+  rateDay: 'finance.export.column.rateDay',
+  rateSource: 'finance.export.column.rateSource',
+  state: 'finance.export.column.state',
+  document: 'finance.export.column.document',
+  paidFrom: 'finance.export.column.paidFrom',
+  author: 'finance.export.column.author',
+  note: 'finance.export.column.note',
+  corrects: 'finance.export.column.corrects',
+  id: 'finance.export.column.id',
+  item: 'finance.export.column.item',
+  count: 'finance.export.column.count',
+  file: 'finance.export.column.file',
+  mdlPerUnit: 'finance.export.column.mdlPerUnit',
+  replaced: 'finance.export.column.replaced',
+  inZip: 'finance.export.column.inZip',
+};
+
+/** The header of a column of the export, which the form's choices name too. */
+export function columnText(t: Translate, column: keyof typeof COLUMN_WORDS): string {
+  return t(COLUMN_WORDS[column]);
+}
+
+const SOURCES: readonly ConversionSource[] = ['bnm', 'entered', 'same', 'none'];
+
+/** Where a stored rate came from, in words; a source this list does not name is written as it is. */
+export function rateSourceText(t: Translate, source: string): string {
+  const known = SOURCES.find((each) => each === source);
+  return known === undefined ? source : sourceText(t, known);
+}
+
+const CONTRIBUTION_WORDS: Readonly<Record<IncomePart['state'], MessageKey>> = {
+  pending: 'finance.summary.contribution.pending',
+  paid: 'finance.summary.contribution.paid',
+  scholarship: 'finance.summary.contribution.scholarship',
+  waived: 'finance.summary.contribution.waived',
+};
+
+/** The state of a contribution, as the summary counts it. */
+export function contributionText(t: Translate, state: IncomePart['state']): string {
+  return t(CONTRIBUTION_WORDS[state]);
+}
+
+/** A balance in words: cash to return, owed to the leader, or nothing either way. */
+export function balanceText(
+  t: Translate,
+  locale: Locale,
+  balance: number,
+  currency: string,
+): string {
+  const amount = moneyText(locale, {
+    amountMinor: Math.abs(balance),
+    currency: currency as Money['currency'],
+  });
+  if (balance > 0) return t('finance.reconcile.toReturn', { amount });
+  if (balance < 0) return t('finance.reconcile.owed', { amount });
+  return t('finance.reconcile.even', { currency });
+}

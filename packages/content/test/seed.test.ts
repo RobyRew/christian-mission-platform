@@ -67,6 +67,11 @@ describe('the pages of the seed', () => {
       'hero',
       'facts',
       'steps',
+      // docs/slices/P2-15.md: the blocks the site fills from what is published.
+      'testimonials',
+      'events_teaser',
+      'resources_teaser',
+      'gallery',
       'questions',
       'call_to_action',
     ]);

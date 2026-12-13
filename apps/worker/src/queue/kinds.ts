@@ -22,6 +22,12 @@ import type { RateSourceSettings } from '@platform/season/finance/source';
 import { NEWSLETTER_CONFIRM_SCHEDULE, newsletterConfirmHandler } from '../campaigns/confirm.ts';
 import { CAMPAIGN_DELIVERY_SCHEDULE, campaignDeliveryHandler } from '../campaigns/delivery.ts';
 import { CHAT_PROVISIONING_SCHEDULE, chatProvisioningHandler } from '../chat/provision.ts';
+import {
+  ERASURE_SCHEDULE,
+  erasureHandler,
+  RETENTION_SCHEDULE,
+  retentionHandler,
+} from '../lifecycle/retention.ts';
 import { FX_RATES_SCHEDULE, fxRatesHandler } from '../finance/rates.ts';
 import { mediaHandler } from '../media.ts';
 import { SOCIAL_SYNC_SCHEDULE, socialSyncHandler } from '../social/sync.ts';
@@ -75,6 +81,9 @@ export function handlersFor(options: {
   handlers.push(pageScheduleHandler());
   // The notices of tasks falling due need the database alone (docs/slices/P3-05.md).
   handlers.push(taskDueHandler());
+  // The retention periods and the erasures need the database; the private store, when there is one, loses
+  // the files they freed (docs/slices/P4-02.md).
+  handlers.push(retentionHandler(options.privateDir), erasureHandler(options.privateDir));
   if (options.notices !== undefined) {
     handlers.push(digestHandler(options.notices), alertsHandler(options.notices));
     // Campaigns and newsletter notices are written from the same settings (docs/slices/P2-08.md).
@@ -126,6 +135,9 @@ export const SCHEDULES: readonly Schedule<unknown>[] = [
   CHAT_PROVISIONING_SCHEDULE,
   // docs/slices/P3-03.md: the daily exchange rates, daily at 11:00 UTC.
   FX_RATES_SCHEDULE,
+  // docs/slices/P4-02.md: the retention periods daily at 03:00 UTC, the erasures every 60 seconds.
+  RETENTION_SCHEDULE,
+  ERASURE_SCHEDULE,
 ];
 
 /** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */

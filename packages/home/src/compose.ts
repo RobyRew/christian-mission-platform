@@ -135,11 +135,11 @@ function isApplyCall(section: HomeSection | undefined): boolean {
 /**
  * The ordered sections of the home page (decisions 3, 4, 17, 18, 23). The hero is first, with the page's
  * first `hero` block or none; then what the state moves after the hero (the numbers in `thanks`, the first
- * give band in `in_mission`); then the season's facts as a section of their own when no `facts` block
- * carries them; then the blocks in the editor's order, less what the state hides. In `registration_open`
- * the default apply call ends the page when no apply call is last. Prepare goes before the first give band,
- * else the first questions, else the first final call, else last. A block type without a row is drawn in
- * place.
+ * gallery and the first give band in `in_mission`); then the season's facts as a section of their own when no
+ * `facts` block carries them; then the blocks in the editor's order, less what the state hides. In
+ * `registration_open` the default apply call ends the page when no apply call is last. Prepare goes before
+ * the first give band, else the first questions, else the first final call, else last. A block type without
+ * a row is drawn in place.
  */
 export function composeHome(input: ComposeInput): HomeSection[] {
   const { state } = input;
@@ -148,6 +148,8 @@ export function composeHome(input: ComposeInput): HomeSection[] {
 
   const moved: HomeSection[] = [];
   const body: HomeSection[] = [];
+  // docs/slices/P2-15.md, choice 9: in `in_mission` the first gallery comes first after the hero.
+  let galleryMoved = false;
   let factsTaken = false;
   let donateMoved = false;
 
@@ -187,6 +189,22 @@ export function composeHome(input: ComposeInput): HomeSection[] {
         break;
       case 'call_to_action':
         if (callLeads(block, input)) body.push({ kind: 'final', block });
+        break;
+      case 'gallery':
+        if (state === 'in_mission' && !galleryMoved) {
+          moved.unshift({ kind: 'block', block });
+          galleryMoved = true;
+        } else {
+          body.push({ kind: 'block', block });
+        }
+        break;
+      case 'testimonials':
+        // Kept in every state, `thanks` included (05 §5, "By season state").
+        body.push({ kind: 'block', block });
+        break;
+      case 'resources_teaser':
+      case 'events_teaser':
+        if (state !== 'thanks') body.push({ kind: 'block', block });
         break;
       default:
         // A type this table has no row for (decision 23): drawn where the editor put it.

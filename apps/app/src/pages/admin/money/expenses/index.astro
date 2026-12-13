@@ -7,9 +7,17 @@
  * action leads to a new one. The reading is recorded. Each amount is also shown in one currency
  * (docs/slices/P3-03.md, FIN-08): the base currency at the rate stored with it, or the currency `?in=` asks,
  * at the rates of each expense's day or of the day `?at=` asks; nothing stored changes. Read only. No script.
+ * The list is also narrowed by the days spent, the original currency, the author and the document type, and
+ * leads to the export pack of what it shows (docs/slices/P3-04.md, FIN-12, FIN-13).
  */
 import { categoryName } from '@platform/season/finance/categories';
-import { EXPENSE_STATES, expenseFilterOf, isFlagged, POT } from '@platform/season/finance/expenses';
+import {
+  EXPENSE_STATES,
+  expenseFilterOf,
+  expenseFilterParameters,
+  isFlagged,
+  POT,
+} from '@platform/season/finance/expenses';
 import { BASE_CURRENCY, CURRENCIES } from '@platform/season/finance/money';
 import { conversionAskOf, dayOf } from '@platform/season/finance/rates';
 import { LANGUAGE_PARAMETER } from '@platform/i18n';
@@ -22,6 +30,8 @@ import Row from '../../../../components/panel/Row.astro';
 import Stat from '../../../../components/panel/Stat.astro';
 import Table from '../../../../components/panel/Table.astro';
 import Toolbar from '../../../../components/panel/Toolbar.astro';
+import MoreFilters from '../../../../components/finance/closing/MoreFilters.astro';
+import { EXPORT_PATH } from '../../../../components/finance/closing/paths.ts';
 import { type ExpensesPage, loadExpensesPage } from '../../../../components/finance/load.ts';
 import Lines from '../../../../components/finance/Lines.astro';
 import { loadShownAmounts, type ShownAmounts } from '../../../../components/finance/rates/load.ts';
@@ -42,6 +52,7 @@ import {
 import { languageOf, withQuery } from '../../../../components/staff/paths.ts';
 import { nameIn } from '../../../../components/teams/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
+import { sees } from '../../../../panel/nav.ts';
 import { staffRequest } from '../../../../staff.ts';
 import '../../../../components/finance/finance.css';
 
@@ -61,6 +72,8 @@ try {
   Astro.response.status = refusal.status;
 }
 const ask = conversionAskOf(Astro.url.searchParams, dayOf(new Date()));
+// docs/slices/P3-04.md: the list's address, as the export pack's scope, for whoever exports money.
+const canExport = sees(actor, EXPORT_PATH, {});
 let shown: ShownAmounts | undefined;
 if (page !== undefined && page.rows.length > 0) {
   try {
@@ -84,6 +97,11 @@ const filtered =
   filter.team !== undefined ||
   filter.state !== undefined ||
   filter.category !== undefined ||
+  filter.from !== undefined ||
+  filter.to !== undefined ||
+  filter.currency !== undefined ||
+  filter.author !== undefined ||
+  filter.document !== undefined ||
   ask.in !== undefined ||
   ask.at !== undefined;
 const teamName = (team: string | null): string =>
@@ -106,15 +124,29 @@ const unrated = (page?.rows ?? []).filter(
 ---
 
 <Panel title={t('panel.page.expenses')} locale={locale}>
-  {page !== undefined && page.canEnter && season !== undefined && (
+  {page !== undefined && season !== undefined && (page.canEnter || canExport) && (
     <Fragment slot="actions">
-      <Action
-        kind="primary"
-        icon="plus"
-        href={withQuery(NEW_EXPENSE_PATH, Astro.url, { season: season.id })}
-      >
-        {t('finance.expenses.new')}
-      </Action>
+      {canExport && (
+        <Action
+          kind="secondary"
+          icon="download"
+          href={withQuery(EXPORT_PATH, Astro.url, {
+            season: season.id,
+            ...expenseFilterParameters(filter),
+          })}
+        >
+          {t('finance.expenses.export')}
+        </Action>
+      )}
+      {page.canEnter && (
+        <Action
+          kind="primary"
+          icon="plus"
+          href={withQuery(NEW_EXPENSE_PATH, Astro.url, { season: season.id })}
+        >
+          {t('finance.expenses.new')}
+        </Action>
+      )}
     </Fragment>
   )}
   {page === undefined ? (
@@ -179,6 +211,8 @@ const unrated = (page?.rows ?? []).filter(
               ))}
             </select>
           </div>
+          {/* docs/slices/P3-04.md (FIN-12): the days, the currency, the author, the document type. */}
+          <MoreFilters locale={locale} filter={filter} names={page.names} prefix="filter" />
           <div class="fi-field">
             <label for="filter-in">{t('finance.filter.in')}</label>
             <select id="filter-in" name="in">

@@ -20,12 +20,13 @@ only; no script.
    - `label`: a message key, its name in the side bar, the trail, a tab and "More".
    - `parent`: the pattern above it on the trail. Every page but `/admin` has one.
    - `group` and `icon` (an `IconName` of `@robyrew/ui/icons`): only for an item of the side bar. The groups,
-     in order: `overview`, `applications`, `seasons`, `content`, `messages`, `people`, `system`.
+     in order: `overview`, `applications`, `seasons`, `money` (the money of a season, P3-01), `content`,
+     `messages`, `people`, `system`.
    - `hint`: a message key, one line under its name in "More" and on its tile of the overview.
    - `tab`: only for the root of a tab of the phone's tab bar (`overview`, `applications`, `inbox`,
      `content`, `more`).
-   - `set`: for a page of one record drawn as tabs under its title (`season`, `page`, `application`). The
-     set's tabs are its pages in the manifest's order.
+   - `set`: for a page of one record drawn as tabs under its title (`season`, `page`, `application`,
+     `campaign`, `statistics`, `audit`, `survey`). The set's tabs are its pages in the manifest's order.
      `apps/app/test/panel-nav.test.ts` fails for a page route without an entry, an entry without a route, a
      missing parent, a loop, or a label that is not an English message key.
 3. **The page.** It reads what it draws through a loader of its own (`load.ts`, under `asStaff` of

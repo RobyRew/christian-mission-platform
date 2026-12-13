@@ -995,8 +995,23 @@ describe('test 17: the classes of the four tables', () => {
       const found = await admin<{ table: string; name: string; roles: string[] }>(
         `select tablename as "table", policyname as name, roles::text[] as roles from pg_policies
           where schemaname = 'public' and tablename = any ($1)
+            -- The owner's two policies of the data lifecycle (0055) on each table are listed below.
+            and policyname !~ '_lifecycle_(read|remove)$'
           order by tablename, policyname`,
         [NEW_TABLE_NAMES],
+      );
+      const lifecycle = await admin<{ name: string; command: string; roles: string[] }>(
+        `select policyname as name, cmd as command, roles::text[] as roles from pg_policies
+          where schemaname = 'public' and tablename = any ($1)
+            and policyname ~ '_lifecycle_(read|remove)$'
+          order by policyname`,
+        [NEW_TABLE_NAMES],
+      );
+      expect(lifecycle.rows).toEqual(
+        ['contact_message', 'contact_reply', 'location_proposal'].flatMap((table) => [
+          { name: `${table}_lifecycle_read`, command: 'SELECT', roles: ['migrator'] },
+          { name: `${table}_lifecycle_remove`, command: 'DELETE', roles: ['migrator'] },
+        ]),
       );
       expect(found.rows).toEqual([
         { table: 'contact_message', name: 'contact_message_addressed', roles: ['app_rw'] },

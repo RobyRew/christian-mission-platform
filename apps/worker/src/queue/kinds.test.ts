@@ -46,13 +46,15 @@ function handlerOfAnotherKind(): JobHandler<unknown> {
 }
 
 describe('handlersFor', () => {
-  test('gives the season-advance, page-schedule and task-due handlers alone without a private directory', () => {
+  test('gives the season-advance, page-schedule, task-due, retention and erasure handlers alone without a private directory', () => {
     const handlers = handlersFor({ privateDir: undefined });
 
     expect(handlers.map((handler) => handler.kind.kind)).toEqual([
       'season-advance',
       'page-schedule',
       'task-due',
+      'retention',
+      'erasure',
     ]);
     expect(handlers[0]?.kind).toBe(SEASON_ADVANCE_JOB);
   });
@@ -66,6 +68,8 @@ describe('handlersFor', () => {
       'season-advance',
       'page-schedule',
       'task-due',
+      'retention',
+      'erasure',
     ]);
     expect(handlers[0]?.kind).toBe(MEDIA_PROCESSING_JOB);
     expect(handlers[2]?.kind).toBe(SEASON_ADVANCE_JOB);
@@ -79,6 +83,8 @@ describe('handlersFor', () => {
       'season-advance',
       'page-schedule',
       'task-due',
+      'retention',
+      'erasure',
       'application-digest',
       'contact-alerts',
       'campaign-delivery',
@@ -87,7 +93,13 @@ describe('handlersFor', () => {
       'health-report',
       'statistics-report',
     ]);
-    expect(kinds()).toEqual(['season-advance', 'page-schedule', 'task-due']);
+    expect(kinds()).toEqual([
+      'season-advance',
+      'page-schedule',
+      'task-due',
+      'retention',
+      'erasure',
+    ]);
   });
 
   test('has each kind once', () => {
@@ -163,6 +175,8 @@ describe('schedulesFor', () => {
       'health-report',
       'statistics-report',
       'newsletter-confirm',
+      'retention',
+      'erasure',
     ]);
     expect(names()).toEqual([
       'media-processing',
@@ -170,6 +184,8 @@ describe('schedulesFor', () => {
       'page-schedule',
       'task-due',
       'social-sync',
+      'retention',
+      'erasure',
     ]);
   });
 

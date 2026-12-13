@@ -21,7 +21,7 @@ import { appPool } from './database.ts';
 import { eventActivation } from './activation.ts';
 import { factorCache, type FactorCache, managementFactors } from './factors.ts';
 import { guard, type Outcome, refusal, type Refusal } from './guard.ts';
-import { signInBucket, takeSignIn } from './limit.ts';
+import { linkBucket, signInBucket, takeLink, takeSignIn } from './limit.ts';
 import { requestLoaders } from './loaders.ts';
 import { toPublicSite } from './pages/index.ts';
 import { idpReceiver } from './receiver.ts';
@@ -41,6 +41,8 @@ export interface AppServices {
   receiver: (request: Request) => Promise<Response>;
   /** The bucket of the sign-in and the callback (decision 26). */
   signIns: TokenBucket;
+  /** The bucket of the linked addresses (docs/slices/P2-15.md, choice 11), apart from the sign-in's. */
+  links: TokenBucket;
   /** Whether the deployment admits an account (decision 32). */
   admits: (sub: string) => boolean;
 }
@@ -107,6 +109,7 @@ function servicesOf(): AppServices {
         ...(allowed === undefined ? {} : { admits: admitted }),
       }),
       signIns: signInBucket(),
+      links: linkBucket(),
       admits: admitted,
     };
   }
@@ -119,6 +122,12 @@ const LIMITED: ReadonlySet<string> = new Set([
   STEP_UP_PATH,
   IDENTITY_PATHS.callback,
 ]);
+
+/**
+ * The routes a link of an email or a calendar opens without a session, whose every request takes a token of
+ * the links' bucket before its handler runs (docs/slices/P2-15.md, choice 11).
+ */
+const LINKED: ReadonlySet<string> = new Set(['/feeds/[token].ics', '/unsubscribe']);
 
 /** The proxy's id of the request when it is in form, a new one otherwise; sent back with the answer. */
 const requestIds = defineMiddleware(async (context, next) => {
@@ -234,6 +243,10 @@ const guarded = defineMiddleware(async (context, next) => {
   if (pattern === '/') return toPublicSite(settings.webOrigin);
   if (LIMITED.has(pattern)) {
     const taken = takeSignIn(context, settings.trustedProxies, servicesOf().signIns);
+    if (!taken.allowed) return tooManyRequests(taken.retryAfterSeconds);
+  }
+  if (LINKED.has(pattern)) {
+    const taken = takeLink(context, settings.trustedProxies, servicesOf().links);
     if (!taken.allowed) return tooManyRequests(taken.retryAfterSeconds);
   }
   const response = await next();

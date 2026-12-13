@@ -11,6 +11,8 @@ import type { TaskCard } from '@platform/season/tasks/tasks';
 
 import Action from '../panel/Action.astro';
 import Badge from '../panel/Badge.astro';
+import SyncFields from '../sync/SyncFields.astro';
+import { taskLabel } from '../sync/words.ts';
 
 import { dueOf, moveText, nameOf, stateText } from './words.ts';
 
@@ -20,7 +22,14 @@ interface Props {
   /** The address of a task's page. */
   href: (task: TaskCard) => string;
   /** Where the buttons that move a task post, and which tasks the reader may move; none draws no button. */
-  move?: { action: string; may: (task: TaskCard) => boolean } | undefined;
+  move?:
+    | {
+        action: string;
+        may: (task: TaskCard) => boolean;
+        /** The reader, whose posts a device may keep (docs/slices/P3-06.md). */
+        owner?: string | undefined;
+      }
+    | undefined;
   /** The team of each task is named on its card: on a board across teams. */
   showTeam?: boolean;
   /** The id the board's headings are made unique by. */
@@ -91,6 +100,7 @@ const others = (state: TaskState): TaskState[] => TASK_STATES.filter((each) => e
                     <input type="hidden" name="action" value="task.state" />
                     <input type="hidden" name="task" value={task.id} />
                     <input type="hidden" name="expected" value={String(task.version)} />
+                    <SyncFields owner={move.owner} label={taskLabel(t, task.title)} />
                     {others(task.state).map((state) => (
                       <Action
                         kind="quiet"

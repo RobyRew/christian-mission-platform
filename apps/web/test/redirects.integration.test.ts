@@ -692,7 +692,7 @@ describe('acceptance 23: the sitemap', () => {
       const url = new URL(location.replaceAll('&amp;', '&'));
       expect(url.origin).toBe(ORIGIN);
       const listed = await get(main, `${url.pathname}${url.search}`);
-      expect(listed.status).toBe(200);
+      expect(listed.status, `${url.pathname}${url.search}`).toBe(200);
       expect(headerOf(listed, 'location')).toBeUndefined();
       const source = redirectSource(url.pathname, url.searchParams);
       if (source !== null && sources.has(source)) listedSources += 1;

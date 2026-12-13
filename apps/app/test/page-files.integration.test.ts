@@ -2216,8 +2216,9 @@ describe('the preview: the rules the mutation check found no test to hold', () =
     );
     expect(textOf(pageOf(answer.text))).toContain('Example words of the mission page.');
     expect(textOf(answer.text)).not.toContain(LEFT_OUT_WORDS);
-    // The control: a revision that leaves nothing out names nothing.
-    const published = await view(ana, previewPath('home', '1', 'en'));
+    // The control: a revision that leaves nothing out names nothing. Not the home page, whose teasers the
+    // preview names in the band (docs/slices/P2-15.md, choice 10).
+    const published = await view(ana, previewPath('about', '1', 'en'));
     expect(textOf(published.text)).not.toContain(t('content.preview.leftOut'));
   });
 

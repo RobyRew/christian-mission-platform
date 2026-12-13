@@ -115,6 +115,7 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
     icon: 'checklist',
     hint: 'tasks.mine.hint',
   },
+  '/portal/tasks/offline': { label: 'sync.tasks.title', parent: '/portal/tasks' },
   // docs/slices/P2-14.md: the chat service in a frame, the root of the tab Chat.
   '/chat': {
     label: 'chat.portal.title',
@@ -173,8 +174,18 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   },
   '/portal/money/[team]': { label: 'portal.page.teamMoney', parent: '/portal/money' },
   '/portal/money/[team]/new': { label: 'portal.page.newExpense', parent: '/portal/money/[team]' },
+  // docs/slices/P3-06.md: the expense of a team and the person's tasks, kept for writing offline.
+  '/portal/money/[team]/offline': {
+    label: 'sync.expense.title',
+    parent: '/portal/money/[team]',
+  },
   '/portal/money/[team]/[expense]': {
     label: 'portal.page.expense',
+    parent: '/portal/money/[team]',
+  },
+  // docs/slices/P3-04.md: a team's reconciliation, which its leader confirms.
+  '/portal/money/[team]/reconciliation': {
+    label: 'portal.page.reconciliation',
     parent: '/portal/money/[team]',
   },
   '/applications': {
@@ -230,6 +241,14 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
     group: 'account',
     icon: 'monitor',
     hint: 'portal.hint.sessions',
+  },
+  // docs/slices/P3-06.md: what a device keeps for writing, what waits on it, and what was sent.
+  '/portal/sync': {
+    label: 'sync.title',
+    parent: '/account',
+    group: 'account',
+    icon: 'refresh',
+    hint: 'sync.hint',
   },
   '/account/data': {
     label: 'portal.page.data',

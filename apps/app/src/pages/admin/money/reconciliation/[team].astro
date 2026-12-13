@@ -1,0 +1,247 @@
+---
+/**
+ * One team's reconciliation (docs/slices/P3-04.md; FIN-11), behind `money.view` in any place: the database
+ * gives the team only to a reader who reaches its money. Its ledger per currency and where it stands
+ * (components/finance/closing/Ledger.astro), what still waits in it with links to those expenses and
+ * advances, and the forms its reader may use: review it (`expenses.review` held plainly), close it
+ * (`reconciliation.close`), or send it back with a note. Each posts here and acts under its own permission
+ * (components/finance/closing/actions.ts), coming back with `?done=`; a refused one draws the page again with
+ * its status and what was typed. Nobody reviews or closes what they confirmed. One out of reach is 404.
+ * No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import { RECONCILIATION_NOTE_MOST } from '@platform/season/finance/reconciliation';
+
+import Action from '../../../../components/panel/Action.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import FormGroup from '../../../../components/panel/FormGroup.astro';
+import FormRow from '../../../../components/panel/FormRow.astro';
+import List from '../../../../components/panel/List.astro';
+import ListRow from '../../../../components/panel/ListRow.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import Section from '../../../../components/panel/Section.astro';
+import { performReconciliationAction } from '../../../../components/finance/closing/actions.ts';
+import Ledger from '../../../../components/finance/closing/Ledger.astro';
+import {
+  loadTeamReconciliation,
+  type TeamReconciliationPage,
+} from '../../../../components/finance/closing/load.ts';
+import { teamReconciliationPath } from '../../../../components/finance/closing/paths.ts';
+import Lines from '../../../../components/finance/Lines.astro';
+import { ADVANCES_PATH, EXPENSES_PATH } from '../../../../components/finance/paths.ts';
+import { faultsOf, type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import { stateText } from '../../../../components/finance/words.ts';
+import { postedValues, type Values } from '../../../../components/staff/form.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const team = normalId(Astro.params['team'] ?? '') ?? '';
+const where = { requestId: Astro.locals.requestId, page: 'money.reconciliation.team' };
+const pool = Astro.locals.services().pool;
+const self = withQuery(teamReconciliationPath(team), Astro.url);
+
+let refusal: Refusal | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  let form: URLSearchParams | undefined;
+  try {
+    const body = await readForm(Astro.request);
+    form = body;
+    const done = await performReconciliationAction(
+      pool,
+      actor,
+      team,
+      body.get('season') ?? '',
+      body,
+    );
+    Astro.locals.seeOther = withQuery(teamReconciliationPath(team), Astro.url, { done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    if (form !== undefined) posted = postedValues(form);
+  }
+}
+
+let page: TeamReconciliationPage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadTeamReconciliation(pool, actor, team);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+const title = page?.team.name ?? t('panel.page.teamReconciliation');
+const faults = faultsOf(refusal);
+const held = page?.ledger.reconciliation ?? null;
+/** What still waits in the ledger, by state, with the list it leads to. */
+const waiting =
+  page === undefined
+    ? []
+    : (['draft', 'submitted', 'queried'] as const)
+        .map((state) => ({
+          state,
+          count:
+            page?.figures.spending
+              .filter((part) => part.state === state)
+              .reduce((sum, part) => sum + part.count, 0) ?? 0,
+        }))
+        .filter((each) => each.count > 0);
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={title}
+    locale={locale}
+    names={{ '/admin/money/reconciliation/[team]': title }}
+    documentTitle={t('panel.page.teamReconciliation')}
+  >
+    {missing ? (
+      <Empty title={t('finance.refused.not_found')} icon="users" />
+    ) : page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <Section title={t('finance.reconcile.ledger')} id="ledger">
+          <Ledger
+            ledger={page.ledger}
+            names={page.names}
+            locale={locale}
+            caption={t('finance.reconcile.ledger')}
+          />
+        </Section>
+
+        {(waiting.length > 0 || page.figures.unconfirmed > 0) && (
+          <List label={t('finance.reconcile.waiting')} id="waiting" level={2}>
+            {waiting.map((each) => (
+              <ListRow
+                label={stateText(t, each.state)}
+                badge={String(each.count)}
+                href={withQuery(EXPENSES_PATH, Astro.url, {
+                  season: page?.season.id ?? '',
+                  team: page?.team.id ?? '',
+                  state: each.state,
+                })}
+                icon="list"
+              />
+            ))}
+            {page.figures.unconfirmed > 0 && (
+              <ListRow
+                label={t('finance.advance.unconfirmed')}
+                badge={String(page.figures.unconfirmed)}
+                href={withQuery(ADVANCES_PATH, Astro.url, { season: page.season.id })}
+                icon="swap"
+              />
+            )}
+          </List>
+        )}
+
+        {held === null || held.state === 'returned' ? (
+          <Notice tone="info">
+            <p>
+              {page.ledger.pending > 0
+                ? t('finance.reconcile.waitingText')
+                : t('finance.reconcile.leaderConfirms')}
+            </p>
+          </Notice>
+        ) : null}
+
+        {(page.canReview || page.canClose) && held !== null && (
+          <Card
+            title={
+              page.canReview
+                ? t('finance.reconcile.reviewTitle')
+                : t('finance.reconcile.closeTitle')
+            }
+            id="reconcile-decide"
+          >
+            <form method="post" action={self} class="fi-form">
+              <input type="hidden" name="expected" value={String(held.version)} />
+              <input type="hidden" name="season" value={page.season.id} />
+              <FormGroup
+                description={
+                  page.canReview
+                    ? t('finance.reconcile.reviewText')
+                    : t('finance.reconcile.closeText')
+                }
+              >
+                {page.canReview && (
+                  <FormRow
+                    label={t('finance.reconcile.reviewNote')}
+                    for="reconcile-review-note"
+                    hint={t('finance.reconcile.reviewNoteHint')}
+                    hintId="reconcile-review-note-hint"
+                  >
+                    <textarea
+                      id="reconcile-review-note"
+                      name="note"
+                      rows="2"
+                      maxlength={String(RECONCILIATION_NOTE_MOST)}
+                      aria-describedby="reconcile-review-note-hint"
+                    >{posted?.['action'] === 'reconcile.review' ? (posted['note'] ?? '') : ''}</textarea>
+                  </FormRow>
+                )}
+                <Fragment slot="actions">
+                  {page.canReview ? (
+                    <Action kind="primary" name="action" value="reconcile.review" icon="check">
+                      {t('finance.reconcile.review')}
+                    </Action>
+                  ) : (
+                    <Action kind="primary" name="action" value="reconcile.close" icon="lock">
+                      {t('finance.reconcile.close')}
+                    </Action>
+                  )}
+                </Fragment>
+              </FormGroup>
+            </form>
+          </Card>
+        )}
+
+        {page.canReturn && held !== null && (
+          <Card title={t('finance.reconcile.returnTitle')} id="reconcile-return">
+            <form method="post" action={self} class="fi-form">
+              <input type="hidden" name="expected" value={String(held.version)} />
+              <input type="hidden" name="season" value={page.season.id} />
+              <FormGroup description={t('finance.reconcile.returnText')}>
+                <FormRow
+                  label={t('finance.reconcile.returnNote')}
+                  for="reconcile-return-note"
+                  fault={
+                    faults.has('note') && posted?.['action'] === 'reconcile.return'
+                      ? t('finance.reconcile.returnFault')
+                      : undefined
+                  }
+                  faultId="reconcile-return-note-fault"
+                >
+                  <textarea
+                    id="reconcile-return-note"
+                    name="note"
+                    rows="2"
+                    required
+                    maxlength={String(RECONCILIATION_NOTE_MOST)}
+                    aria-invalid={faults.has('note') ? 'true' : undefined}
+                  >{posted?.['action'] === 'reconcile.return' ? (posted['note'] ?? '') : ''}</textarea>
+                </FormRow>
+                <Fragment slot="actions">
+                  <Action kind="danger" name="action" value="reconcile.return" icon="undo">
+                    {t('finance.reconcile.return')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          </Card>
+        )}
+      </>
+    )}
+  </Panel>
+)}

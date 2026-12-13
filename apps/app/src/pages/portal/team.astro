@@ -7,11 +7,15 @@
  * person's own context; the reading is recorded (`readOwnTeams`). An account without a person, or a person in
  * no published team, gets the empty state. No script.
  *
+ * A member who leads a team reads, under the roster, each member's arrival and departure, or that they have
+ * not given them (docs/slices/P2-15.md, choices 3 and 4), read in a context made for `applications.read`.
+ *
  * Drawn in the portal's layout as the root of the tab Team (docs/slices/P2-05.md; docs/portal.md): the
  * person's actor, read in their own context as the dashboard reads it, lets the layout draw the tabs the
  * person's roles open.
  */
 import type { Actor } from '@platform/core/access/authorize';
+import type { TravelDetails } from '@platform/apply/trip/travel';
 import type { OwnTeam } from '@platform/season/teams/portal';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
@@ -24,7 +28,8 @@ import Notice from '../../components/panel/Notice.astro';
 import Section from '../../components/panel/Section.astro';
 import { loadMore } from '../../components/portal/load.ts';
 import { withQuery } from '../../components/staff/paths.ts';
-import { loadOwnTeams } from '../../components/teams/load.ts';
+import { loadOwnTeams, loadTeamTravel } from '../../components/teams/load.ts';
+import { whenText } from '../../components/trip/words.ts';
 import { TEAM_TASKS_PATH } from '../../components/tasks/paths.ts';
 import { SECOND_FACTOR_PATH } from '../../components/teams/paths.ts';
 import { ageGroupsLine, functionText, nameIn } from '../../components/teams/words.ts';
@@ -37,15 +42,23 @@ const { person, locale, t } = await applicantRequest(Astro);
 
 type Found =
   | { kind: 'unavailable'; status: 500 | 503 }
-  | { kind: 'list'; teams: OwnTeam[]; actor: Actor | undefined };
+  | {
+      kind: 'list';
+      teams: OwnTeam[];
+      actor: Actor | undefined;
+      travel: Map<string, Map<string, TravelDetails>>;
+    };
 
 async function find(): Promise<Found> {
-  if (person === undefined) return { kind: 'list', teams: [], actor: undefined };
+  if (person === undefined) {
+    return { kind: 'list', teams: [], actor: undefined, travel: new Map() };
+  }
   try {
     const { pool } = Astro.locals.services();
     const teams = await loadOwnTeams(pool, person);
     const { actor } = await asOwn(pool, person, (client) => loadMore(client, person));
-    return { kind: 'list', teams, actor };
+    const travel = await loadTeamTravel(pool, actor, teams);
+    return { kind: 'list', teams, actor, travel };
   } catch (error) {
     failure(error, 'team page failed', {
       requestId: Astro.locals.requestId,
@@ -69,6 +82,7 @@ const title =
   {found.kind === 'list' &&
     found.teams.map((team) => {
       const id = `team-${team.team}`;
+      const travel = found.travel.get(team.team);
       const leaders = team.roster.filter(
         (entry) => entry.function === 'leader' || entry.function === 'assistant_leader',
       );
@@ -143,6 +157,32 @@ const title =
               />
             ))}
           </List>
+          {travel !== undefined && (
+            <List
+              label={t('teams.portal.travel')}
+              id={`${id}-travel`}
+              level={3}
+              footer={t('teams.portal.travelHint')}
+            >
+              {team.roster.map((entry) => {
+                const own = travel.get(entry.person);
+                return (
+                  <ListRow
+                    label={`${entry.givenName} ${entry.familyName}`}
+                    detail={
+                      own === undefined
+                        ? t('teams.portal.travelMissing')
+                        : t('teams.portal.travelLine', {
+                            arrival: whenText(own.arrivalOn, own.arrivalTime, locale),
+                            departure: whenText(own.departureOn, own.departureTime, locale),
+                          })
+                    }
+                    description={own?.arrivalPlace ?? undefined}
+                  />
+                );
+              })}
+            </List>
+          )}
         </Section>
       );
     })}

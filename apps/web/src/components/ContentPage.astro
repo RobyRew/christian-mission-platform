@@ -78,6 +78,7 @@ const heroActions = Astro.slots.has('hero-actions');
           src={src}
           actions={actions}
           values={result.view.values}
+          feeds={result.view.feeds}
         >
           <slot name="hero-actions" slot="hero-actions" />
         </Blocks>
@@ -89,6 +90,7 @@ const heroActions = Astro.slots.has('hero-actions');
           src={src}
           actions={actions}
           values={result.view.values}
+          feeds={result.view.feeds}
         />
       )}
       <slot name="after" />

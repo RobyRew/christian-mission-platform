@@ -531,3 +531,80 @@ export function travelRowsOf(travel: SeasonTravel, view: TravelView): TravelRowO
     .filter((row) => row.travel !== null)
     .sort((one, other) => moment(one).localeCompare(moment(other)));
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// The joins of docs/slices/P2-15.md
+// ---------------------------------------------------------------------------------------------------------
+
+/** What the staff page of an application reads of its trip: whose it is, and their travel details. */
+export interface ApplicationTravel {
+  person: string;
+  travel: TravelDetails | null;
+}
+
+/**
+ * The person and the travel details of one accepted application, as the staff page of the application draws
+ * them: in a context made for `applications.read` that opens the application (policies of `application` and
+ * `travel_details_staff`); `travel` null when the person has given none; null when the application is not
+ * accepted or out of reach. The reading is recorded with the application.
+ */
+export async function readApplicationTravel(
+  client: Queryable,
+  application: string,
+): Promise<ApplicationTravel | null> {
+  const id = normalId(application);
+  if (id === undefined) return null;
+  const [row] = rowsOf<TravelRow & { person: string }>(
+    await client.query(
+      `select a.person_id::text as person, ${TRAVEL_COLUMNS}
+         from application a
+         left join travel_details t on t.application_id = a.id
+        where a.id = $1 and a.status = 'accepted'`,
+      [id],
+    ),
+  );
+  if (row === undefined) return null;
+  const travel = travelOf(row);
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'travel_details',
+    filter: { application_id: id },
+    rowCount: travel === null ? 0 : 1,
+  });
+  return { person: row.person, travel };
+}
+
+/**
+ * The travel details of the people `persons` in the season, by person, as a team's leader reads them on the
+ * team's page: in a context made for `applications.read` held for the team under `assignments_published`
+ * (policy `travel_details_team`, 0056). A person without a row is not in the map. The reading is recorded with
+ * the season and the number of rows.
+ */
+export async function readTeamTravel(
+  client: Queryable,
+  season: string,
+  persons: readonly string[],
+): Promise<Map<string, TravelDetails>> {
+  const ids = persons.map((person) => normalId(person)).filter((id) => id !== undefined);
+  if (!isId(season) || ids.length === 0) return new Map();
+  const rows = rowsOf<TravelRow & { person: string }>(
+    await client.query(
+      `select t.person_id::text as person, ${TRAVEL_COLUMNS}
+         from travel_details t
+        where t.season_id = $1 and t.person_id = any ($2::uuid[])`,
+      [season, ids],
+    ),
+  );
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'travel_details',
+    filter: { season_id: season },
+    rowCount: rows.length,
+  });
+  const found = new Map<string, TravelDetails>();
+  for (const row of rows) {
+    const travel = travelOf(row);
+    if (travel !== null) found.set(row.person, travel);
+  }
+  return found;
+}

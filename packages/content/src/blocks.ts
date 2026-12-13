@@ -56,7 +56,21 @@ export const BLOCK_TYPES = [
   'rich_text',
   'people',
   'rule_cards',
+  // docs/slices/P2-15.md, choice 8: blocks the site fills from what is published.
+  'resources_teaser',
+  'events_teaser',
+  'testimonials',
+  'gallery',
 ] as const;
+
+/** The block types whose items the site reads from what is published (docs/slices/P2-15.md). */
+export const FED_BLOCK_TYPES = [
+  'resources_teaser',
+  'events_teaser',
+  'testimonials',
+  'gallery',
+] as const;
+export type FedBlockType = (typeof FED_BLOCK_TYPES)[number];
 
 /** The pages of the site (decision 11); `apply` is `app`'s. */
 export const PAGE_KEYS = [
@@ -235,7 +249,19 @@ export interface RuleCardsBlock {
   cards: RuleCard[];
 }
 
+/**
+ * A block the site fills from what is published (docs/slices/P2-15.md, choice 8): the resources of the featured
+ * season, the next public events, the voices of the testimonials, the gallery. It holds its heading alone,
+ * which publishing asks for as it asks for every block's first text.
+ */
+export interface FedBlock {
+  key: string;
+  type: FedBlockType;
+  heading: Translated;
+}
+
 export type Block =
+  | FedBlock
   | HeroBlock
   | FactsBlock
   | StoryBlock
@@ -723,7 +749,16 @@ function blockSchemas(mode: Mode) {
       return block;
     });
 
+  const fed = <T extends FedBlockType>(type: T) =>
+    z
+      .strictObject({ key, type: z.literal(type), heading: required(HEADING_MAX) })
+      .transform((value): FedBlock => ({ key: value.key, type, heading: value.heading }));
+
   return z.discriminatedUnion('type', [
+    fed('resources_teaser'),
+    fed('events_teaser'),
+    fed('testimonials'),
+    fed('gallery'),
     hero,
     facts,
     story,
@@ -928,6 +963,11 @@ function optionalField(value: Translated | undefined, path: string): [string, Tr
  */
 export function textsOf(block: Block): [string, Translated][] {
   switch (block.type) {
+    case 'resources_teaser':
+    case 'events_teaser':
+    case 'testimonials':
+    case 'gallery':
+      return [['heading', block.heading]];
     case 'hero':
       return [
         ['headline', block.headline],
@@ -1040,6 +1080,11 @@ function times<T>(count: number, make: () => T): T[] {
  */
 export function newBlock(type: BlockType, key: string = newKey('b')): Block {
   switch (type) {
+    case 'resources_teaser':
+    case 'events_teaser':
+    case 'testimonials':
+    case 'gallery':
+      return { key, type, heading: blankText() };
     case 'hero':
       return { key, type, headline: blankText() };
     case 'facts':

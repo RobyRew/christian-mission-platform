@@ -5,13 +5,15 @@
  * erasure, and a way to withdraw a request that is still open. Each post acts under the person's own context
  * (components/portal/actions.ts) and comes back with `?done=asked` or `?done=withdrawn`; a refusal of the
  * rules is drawn again with its status and its sentence. An account linked to no person reads that nothing
- * is kept of it beyond the account.
+ * is kept of it beyond the account. The exports made for the person's requests are listed while they are
+ * kept, each with its download (docs/slices/P4-02.md, part 1).
  *
  * A form the page does not read keeps its status (400, 413, 415); any other failure is logged by its name
  * and code and answered 500. No script.
  */
 import { isPortalError, type PortalErrorCode } from '@platform/apply/portal/errors';
 import { type OwnRequest, REQUEST_KINDS } from '@platform/apply/portal/requests';
+import type { ExportRow } from '@platform/db/lifecycle/export';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
 import Action from '../../components/panel/Action.astro';
@@ -21,6 +23,9 @@ import Empty from '../../components/panel/Empty.astro';
 import List from '../../components/panel/List.astro';
 import ListRow from '../../components/panel/ListRow.astro';
 import Notice from '../../components/panel/Notice.astro';
+import { loadOwnExports } from '../../components/lifecycle/load.ts';
+import { ownExportPath } from '../../components/lifecycle/paths.ts';
+import { sizeText } from '../../components/lifecycle/words.ts';
 import { actOnOwnRequest } from '../../components/portal/actions.ts';
 import { loadOwnRequests } from '../../components/portal/load.ts';
 import {
@@ -63,10 +68,14 @@ if (Astro.request.method === 'POST') {
 }
 
 let requests: OwnRequest[] = [];
+let exports: ExportRow[] = [];
 if (Astro.locals.seeOther === undefined && refused !== 500 && person !== undefined) {
   try {
     const { pool } = Astro.locals.services();
-    requests = await asOwn(pool, person, (client) => loadOwnRequests(client, person));
+    [requests, exports] = await asOwn(pool, person, async (client) => [
+      await loadOwnRequests(client, person),
+      await loadOwnExports(client, person),
+    ]);
   } catch (error) {
     refused = failure(error, 'data page failed', where).status;
   }
@@ -122,6 +131,30 @@ const askable = REQUEST_KINDS.filter((kind) => !open.has(kind));
               <Action kind="primary">{t('portal.data.ask')}</Action>
             </form>
           </Card>
+        )}
+        {exports.length > 0 && (
+          <List
+            label={t('lifecycle.own.title')}
+            id="own-exports"
+            level={2}
+            footer={t('lifecycle.own.footer')}
+          >
+            {exports.map((made) => (
+              <ListRow
+                label={t('lifecycle.own.file', {
+                  date: dayText(made.createdAt.slice(0, 10), locale),
+                })}
+                description={t('lifecycle.own.until', {
+                  date: dayText(made.expiresAt.slice(0, 10), locale),
+                  size: sizeText(made.size, locale),
+                })}
+              >
+                <Action kind="secondary" icon="download" href={ownExportPath(made.id)}>
+                  {t('lifecycle.export.download')}
+                </Action>
+              </ListRow>
+            ))}
+          </List>
         )}
         <div id="requests">
           {requests.length === 0 ? (

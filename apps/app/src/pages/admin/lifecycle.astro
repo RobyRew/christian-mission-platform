@@ -1,0 +1,205 @@
+---
+/**
+ * The data lifecycle (docs/slices/P4-02.md, parts 2 and 3; ADM-04; 04 §4.7; A-25), behind
+ * `seasons.delete_data` held for the organisation: the periods of the retention job as settings, each with
+ * its bounds (choice 7); what the latest runs removed, by rule; and the erasures decided, with their state.
+ * The post sets the periods whose value changed, in one transaction, and comes back with `?done=saved`; a
+ * refusal of the rules is drawn again with its status and its sentence. No script.
+ */
+import { isLifecycleError } from '@platform/db/lifecycle/errors';
+import type { MessageKey } from '@platform/i18n';
+
+import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
+import Cell from '../../components/panel/Cell.astro';
+import Empty from '../../components/panel/Empty.astro';
+import FormGroup from '../../components/panel/FormGroup.astro';
+import FormRow from '../../components/panel/FormRow.astro';
+import Notice from '../../components/panel/Notice.astro';
+import Row from '../../components/panel/Row.astro';
+import Section from '../../components/panel/Section.astro';
+import Table from '../../components/panel/Table.astro';
+import { savePeriods } from '../../components/lifecycle/actions.ts';
+import { type LifecyclePage, loadLifecyclePage } from '../../components/lifecycle/load.ts';
+import { erasePath, LIFECYCLE_PATH } from '../../components/lifecycle/paths.ts';
+import {
+  ERASURE_TONE,
+  ERASURE_WORDS,
+  LIFECYCLE_REFUSALS,
+  LIFECYCLE_STATUS,
+  RULE_WORDS,
+} from '../../components/lifecycle/words.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import { utcText } from '../../components/staff/words.ts';
+import Panel from '../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../staff.ts';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'admin.lifecycle' };
+const { pool } = Astro.locals.services();
+const self = withQuery(LIFECYCLE_PATH, Astro.url);
+
+let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
+let sentence: MessageKey | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    await savePeriods(pool, actor, form);
+    Astro.locals.seeOther = withQuery(LIFECYCLE_PATH, Astro.url, { done: 'saved' });
+  } catch (error) {
+    if (isLifecycleError(error)) {
+      sentence = LIFECYCLE_REFUSALS[error.code];
+      refused = LIFECYCLE_STATUS[error.code];
+    } else {
+      refused =
+        formRefusalOf(error)?.status ?? failure(error, 'lifecycle page failed', where).status;
+    }
+  }
+}
+
+let page: LifecyclePage | undefined;
+if (Astro.locals.seeOther === undefined && refused !== 500) {
+  try {
+    page = await loadLifecyclePage(pool, actor);
+  } catch (error) {
+    refused = failure(error, 'lifecycle page failed', where).status;
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const done = refused === undefined && Astro.url.searchParams.get('done') === 'saved';
+const runColumns = [
+  { label: t('lifecycle.runs.rule') },
+  { label: t('lifecycle.runs.removed'), numeric: true },
+  { label: t('lifecycle.runs.when') },
+];
+const erasureColumns = [
+  { label: t('requests.column.person') },
+  { label: t('lifecycle.erasures.decidedBy') },
+  { label: t('lifecycle.erasures.decidedAt') },
+  { label: t('requests.column.state') },
+];
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={page === undefined ? t('error.server.title') : t('panel.page.lifecycle')}
+    locale={locale}
+  >
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <p class="pk-section-text">{t('lifecycle.intro')}</p>
+        {done && (
+          <Notice tone="done">
+            <p>{t('lifecycle.done.saved')}</p>
+          </Notice>
+        )}
+        {refused !== undefined && (
+          <Notice tone="refused" role="alert">
+            <p>{t(sentence ?? 'lifecycle.error.invalid')}</p>
+          </Notice>
+        )}
+
+        <form method="post" action={self}>
+          <FormGroup
+            title={t('lifecycle.periods.title')}
+            id="lifecycle-periods"
+            description={t('lifecycle.periods.text')}
+          >
+            {page.periods.map((period) => (
+              <FormRow
+                label={t(RULE_WORDS[period.rule].name)}
+                for={`days-${period.rule}`}
+                hint={`${t(RULE_WORDS[period.rule].text)} ${t('lifecycle.periods.bounds', {
+                  least: String(period.least),
+                  most: String(period.most),
+                })}`}
+                hintId={`days-${period.rule}-hint`}
+              >
+                <input
+                  type="number"
+                  id={`days-${period.rule}`}
+                  name={`days-${period.rule}`}
+                  min={period.least}
+                  max={period.most}
+                  step="1"
+                  inputmode="numeric"
+                  required
+                  value={period.days}
+                  aria-describedby={`days-${period.rule}-hint`}
+                />
+              </FormRow>
+            ))}
+            <Fragment slot="actions">
+              <Action kind="primary" icon="check">
+                {t('lifecycle.periods.save')}
+              </Action>
+            </Fragment>
+          </FormGroup>
+        </form>
+
+        <Section
+          title={t('lifecycle.runs.title')}
+          id="lifecycle-runs"
+          description={t('lifecycle.runs.text')}
+        >
+          {page.runs.length === 0 ? (
+            <Empty title={t('lifecycle.runs.none')} icon="clock" />
+          ) : (
+            <Table caption={t('lifecycle.runs.title')} captionHidden columns={runColumns}>
+              {page.runs.map((run) => (
+                <Row>
+                  <Cell label={t('lifecycle.runs.rule')} head>
+                    {t(RULE_WORDS[run.rule].name)}
+                  </Cell>
+                  <Cell label={t('lifecycle.runs.removed')} numeric>
+                    {run.removed}
+                  </Cell>
+                  <Cell label={t('lifecycle.runs.when')}>
+                    {utcText(locale, new Date(run.ranAt))}
+                  </Cell>
+                </Row>
+              ))}
+            </Table>
+          )}
+        </Section>
+
+        <Section
+          title={t('lifecycle.erasures.title')}
+          id="lifecycle-erasures"
+          description={t('lifecycle.erasures.text')}
+        >
+          {page.erasures.length === 0 ? (
+            <Empty title={t('lifecycle.erasures.none')} icon="trash" />
+          ) : (
+            <Table caption={t('lifecycle.erasures.title')} captionHidden columns={erasureColumns}>
+              {page.erasures.map((erasure) => (
+                <Row>
+                  <Cell label={t('requests.column.person')} head>
+                    <a href={withQuery(erasePath(erasure.person), Astro.url)}>
+                      {erasure.personName}
+                    </a>
+                  </Cell>
+                  <Cell label={t('lifecycle.erasures.decidedBy')}>{erasure.decidedByName}</Cell>
+                  <Cell label={t('lifecycle.erasures.decidedAt')}>
+                    {utcText(locale, new Date(erasure.decidedAt))}
+                  </Cell>
+                  <Cell label={t('requests.column.state')}>
+                    <Badge tone={ERASURE_TONE[erasure.state]}>
+                      {t(ERASURE_WORDS[erasure.state])}
+                    </Badge>
+                  </Cell>
+                </Row>
+              ))}
+            </Table>
+          )}
+        </Section>
+      </>
+    )}
+  </Panel>
+)}

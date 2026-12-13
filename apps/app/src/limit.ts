@@ -70,3 +70,25 @@ export function takeApply(
 ): TakeResult {
   return bucket.take(limitKey(context, trusted));
 }
+
+/**
+ * The limit of the addresses a link of an email or a calendar opens without a session (docs/slices/
+ * P2-15.md, choice 11): `/feeds/[token].ics` and `/unsubscribe`, one bucket in the process apart from the
+ * sign-in's, 120 at once and 120 more an hour per client address. A calendar that polls a feed then never
+ * takes from the tokens of a person's sign-ins, and a token cannot be guessed at speed.
+ */
+export const LINK_LIMIT = { capacity: 120, refillPerSecond: 120 / 3600, maxKeys: 10_000 } as const;
+
+/** A bucket with the figures of `LINK_LIMIT`, on the clock `now` (milliseconds; the system clock by default). */
+export function linkBucket(now?: () => number): TokenBucket {
+  return new TokenBucket({ ...LINK_LIMIT, ...(now === undefined ? {} : { now }) });
+}
+
+/** Takes one token for a request to a linked address from `bucket`, as `takeSignIn` does. */
+export function takeLink(
+  context: LimitContext,
+  trusted: TrustedProxies,
+  bucket: TokenBucket,
+): TakeResult {
+  return bucket.take(limitKey(context, trusted));
+}

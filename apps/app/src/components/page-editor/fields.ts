@@ -240,6 +240,11 @@ export const BLOCK_FIELDS: Readonly<Record<BlockType, readonly FieldSpec[]>> = {
       list('items', 'items', 'rule', RULE_ITEMS_COUNT, [text('text', SENTENCE_MAX)], true),
     ]),
   ],
+  // docs/slices/P2-15.md, choice 8: the site fills these from what is published; they hold a heading.
+  resources_teaser: [text('heading', HEADING_MAX)],
+  events_teaser: [text('heading', HEADING_MAX)],
+  testimonials: [text('heading', HEADING_MAX)],
+  gallery: [text('heading', HEADING_MAX)],
 };
 
 /** The path of a field inside its parent's: `name`, or `parent.name`. */

@@ -192,6 +192,7 @@ function drawnLabel(locale: Locale, key: MessageKey): string {
 const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, string>>>> = {
   ro: {
     'nav.contact': 'Romanian names the contact page "Contact", the same word as English.',
+    'finance.export.format.csv': 'The name of a file format, CSV, is the same in every language.',
     'home.evergreen.headline':
       "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
     'footer.instagram':
@@ -237,6 +238,7 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'home.evergreen.headline':
       "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
     'forms.no': 'The Spanish answer "No" is written as the English one.',
+    'finance.export.format.csv': 'The name of a file format, CSV, is the same in every language.',
     'finance.conversion.provisional': 'The Spanish word is "Provisional", as in English.',
     'content.left.block': 'The text holds only its holes, the type and the key of a block.',
     'account.secondFactor.item': 'The text holds only its holes, a role and its place.',

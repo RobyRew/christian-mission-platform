@@ -362,6 +362,12 @@ function fullBlock(type: BlockType, make: Maker): Block {
           })),
         })),
       };
+    // docs/slices/P2-15.md: the blocks the site fills hold their heading alone.
+    case 'resources_teaser':
+    case 'events_teaser':
+    case 'testimonials':
+    case 'gallery':
+      return { key, type, heading: make.text(HEADING_MAX) };
   }
 }
 

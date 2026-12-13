@@ -1,0 +1,23 @@
+---
+/**
+ * The fields a form gives a write a device may keep (docs/slices/P3-06.md, choices 2 and 8): the person the
+ * form was drawn for and the line the device and the history name the write by. The service worker adds the
+ * key and the moment; without it these fields are read and nothing more. Draws nothing without an owner.
+ */
+import { SYNC_FIELDS } from '@platform/season/sync/input';
+
+interface Props {
+  /** The person the page was drawn for. */
+  owner?: string | undefined;
+  label: string;
+}
+
+const { owner, label } = Astro.props;
+---
+
+{owner !== undefined && (
+  <>
+    <input type="hidden" name={SYNC_FIELDS.owner} value={owner} />
+    <input type="hidden" name={SYNC_FIELDS.label} value={label} />
+  </>
+)}

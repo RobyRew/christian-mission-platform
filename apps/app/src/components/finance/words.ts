@@ -133,6 +133,9 @@ const REFUSALS: Readonly<Record<FinanceErrorCode | 'form' | 'failed', MessageKey
   correction: 'finance.refused.correction',
   future: 'finance.refused.future',
   full: 'finance.refused.full',
+  pending: 'finance.refused.pending',
+  locked: 'finance.refused.locked',
+  closed: 'finance.refused.closed',
   form: 'finance.refused.form',
   failed: 'error.server.text',
 };
@@ -227,6 +230,15 @@ const DONE: Readonly<Record<string, MessageKey>> = {
   'rate.correct': 'finance.done.rateCorrect',
   'receipt.capture': 'finance.done.capture',
   'receipt.add': 'finance.done.photo',
+  // docs/slices/P3-04.md: a decision of the review queue, a move of a reconciliation, a season's close.
+  'review.accepted': 'finance.done.reviewAccepted',
+  'review.queried': 'finance.done.reviewQueried',
+  'review.rejected': 'finance.done.reviewRejected',
+  'reconcile.confirm': 'finance.done.reconcileConfirm',
+  'reconcile.review': 'finance.done.reconcileReview',
+  'reconcile.return': 'finance.done.reconcileReturn',
+  'reconcile.close': 'finance.done.reconcileClose',
+  'season.close': 'finance.done.seasonClose',
 };
 
 /** The line of `?done=`, or nothing for a value that names no action. */

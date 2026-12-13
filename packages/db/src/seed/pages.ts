@@ -105,6 +105,28 @@ const HOME_BLOCKS: readonly unknown[] = [
       },
     ],
   },
+  // docs/slices/P2-15.md: the blocks the site fills from what is published. The seed has no picture, so the
+  // gallery stays hidden until six are published.
+  {
+    key: 'bseedvoice1',
+    type: 'testimonials',
+    heading: { en: 'Voices from the camps', ro: 'Voci din tabere', es: 'Voces de los campamentos' },
+  },
+  {
+    key: 'bseedevent1',
+    type: 'events_teaser',
+    heading: { en: 'Coming events', ro: 'Evenimente care urmează' },
+  },
+  {
+    key: 'bseedreso01',
+    type: 'resources_teaser',
+    heading: { en: 'Prepare with us', ro: 'Pregătește-te cu noi', es: 'Prepárate con nosotros' },
+  },
+  {
+    key: 'bseedgalry1',
+    type: 'gallery',
+    heading: { en: 'From the camps', ro: 'Din tabere', es: 'Desde los campamentos' },
+  },
   {
     key: 'bseedquest1',
     type: 'questions',

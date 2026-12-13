@@ -1,0 +1,53 @@
+/*
+ * What only the export pack draws (docs/slices/P3-04.md): its choices of format and of columns, each a box
+ * a finger can hit with its words beside it. Tokens of packages/ui only (docs/plan/05-design.md §2). No rule
+ * here needs a script.
+ */
+
+.fi-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.fi-choices legend {
+  margin-block-end: 0.5rem;
+  padding: 0;
+}
+
+.fi-choices--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+}
+
+.fi-choices--grid legend {
+  grid-column: 1 / -1;
+}
+
+.fi-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  min-height: var(--mp-target);
+  padding-block: 0.5rem;
+  cursor: pointer;
+}
+
+.fi-choice input {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--accent);
+}
+
+.fi-choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}

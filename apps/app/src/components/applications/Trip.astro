@@ -1,0 +1,111 @@
+---
+/**
+ * The team, the travel and the contribution of an accepted application on its staff page (docs/slices/
+ * P2-15.md, choices 1 and 2; APL-16): three inset lists, each drawn only when the reader's roles open its
+ * part, each saying when its read failed, and each ending with the way to its own page. No script.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import List from '../panel/List.astro';
+import ListRow from '../panel/ListRow.astro';
+import { withQuery } from '../staff/paths.ts';
+import { teamPath } from '../teams/paths.ts';
+import { functionText } from '../teams/words.ts';
+import { CONTRIBUTIONS_PATH, TRAVEL_ADMIN_PATH } from '../trip/paths.ts';
+import { meetingText, moneyText, stateText, transportText, whenText } from '../trip/words.ts';
+import type { TripParts } from './load.ts';
+
+interface Props {
+  trip: TripParts;
+  season: string;
+  url: URL;
+  locale: Locale;
+}
+
+const { trip, season, url, locale } = Astro.props;
+const t = translator(locale);
+const { team, travel, contribution } = trip;
+---
+
+{team.state !== 'none' && (
+  <List label={t('applications.trip.team')} id="ap-trip-team" level={3}>
+    {team.state === 'failed' ? (
+      <ListRow label={t('applications.trip.failed')} icon="alert" />
+    ) : team.value === null ? (
+      <ListRow label={t('applications.trip.noTeam')} icon="users" />
+    ) : (
+      <>
+        <ListRow
+          label={team.value.name}
+          detail={functionText(t, team.value.function)}
+          description={
+            team.value.location.place === null
+              ? team.value.location.name
+              : `${team.value.location.name}, ${team.value.location.place}`
+          }
+          href={withQuery(teamPath(season, team.value.id), url)}
+          icon="users"
+        />
+      </>
+    )}
+  </List>
+)}
+{travel.state !== 'none' && (
+  <List label={t('applications.trip.travel')} id="ap-trip-travel" level={3}>
+    {travel.state === 'failed' ? (
+      <ListRow label={t('applications.trip.failed')} icon="alert" />
+    ) : travel.value === null ? (
+      <ListRow label={t('applications.trip.noTravel')} icon="clock" />
+    ) : (
+      <>
+        <ListRow
+          label={t('trip.field.arrivalOn')}
+          detail={whenText(travel.value.arrivalOn, travel.value.arrivalTime, locale)}
+          description={travel.value.arrivalPlace ?? undefined}
+        />
+        <ListRow
+          label={t('trip.field.departureOn')}
+          detail={whenText(travel.value.departureOn, travel.value.departureTime, locale)}
+          description={travel.value.departurePlace ?? undefined}
+        />
+        <ListRow
+          label={t('trip.field.transport')}
+          detail={transportText(t, travel.value.transport)}
+          description={travel.value.details ?? undefined}
+        />
+        <ListRow label={t('trip.field.meeting')} detail={meetingText(t, travel.value.meeting)} />
+        {travel.value.special !== null && (
+          <ListRow label={t('trip.field.special')} description={travel.value.special} />
+        )}
+      </>
+    )}
+    <ListRow
+      label={t('applications.trip.allTravel')}
+      href={withQuery(TRAVEL_ADMIN_PATH, url, { season })}
+      icon="clock"
+    />
+  </List>
+)}
+{contribution.state !== 'none' && (
+  <List label={t('trip.own.contribution')} id="ap-trip-contribution" level={3}>
+    {contribution.state === 'failed' ? (
+      <ListRow label={t('applications.trip.failed')} icon="alert" />
+    ) : contribution.value === null ? (
+      <ListRow label={t('applications.trip.noContribution')} />
+    ) : (
+      <ListRow
+        label={stateText(t, contribution.value.state)}
+        detail={
+          contribution.value.expected === null
+            ? t('applications.trip.voluntary')
+            : moneyText(locale, contribution.value.expected)
+        }
+      />
+    )}
+    <ListRow
+      label={t('applications.trip.allContributions')}
+      href={withQuery(CONTRIBUTIONS_PATH, url, { season })}
+      icon="activity"
+    />
+  </List>
+)}

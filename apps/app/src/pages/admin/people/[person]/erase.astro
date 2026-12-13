@@ -1,0 +1,231 @@
+---
+/**
+ * The erasure of one person's personal data (docs/slices/P4-02.md, part 2; ADM-04 "individual erasure"),
+ * behind `seasons.delete_data` held for the organisation: the page names what goes and what stays, by group
+ * and with its number of rows, before anything is done; the request it answers when the address names one
+ * (`?request=`); and, for a session that signed in recently with a second factor, the form that decides the
+ * erasure, with a box that confirms it. The post's guard asks the recent sign-in itself; without one the page
+ * draws the way to it, not the form.
+ *
+ * The post decides in a context made for that permission, drops the account's sessions, and comes back with
+ * `?done=decided`; the worker's `retention` lane carries the erasure out within a minute. A refusal of the
+ * rules is drawn again with its status and its sentence. No script.
+ */
+import { isLifecycleError } from '@platform/db/lifecycle/errors';
+import type { MessageKey } from '@platform/i18n';
+
+import Action from '../../../../components/panel/Action.astro';
+import Badge from '../../../../components/panel/Badge.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import List from '../../../../components/panel/List.astro';
+import ListRow from '../../../../components/panel/ListRow.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import { performErasure } from '../../../../components/lifecycle/actions.ts';
+import { type ErasePage, loadErasePage } from '../../../../components/lifecycle/load.ts';
+import { erasePath, requestPath } from '../../../../components/lifecycle/paths.ts';
+import {
+  ERASURE_TONE,
+  ERASURE_WORDS,
+  GROUP_WORDS,
+  KEPT_WORDS,
+  LIFECYCLE_REFUSALS,
+  LIFECYCLE_STATUS,
+} from '../../../../components/lifecycle/words.ts';
+import { personPath } from '../../../../components/people/paths.ts';
+import { KIND_WORDS } from '../../../../components/portal/words.ts';
+import { stepUpAddress } from '../../../../components/roles/paths.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../../../components/staff/refusal.ts';
+import { utcText } from '../../../../components/staff/words.ts';
+import Panel from '../../../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/people/people.css';
+
+export const prerender = false;
+
+const { actor, session, locale, t } = staffRequest(Astro);
+const person = Astro.params['person'] ?? '';
+const asked = Astro.url.searchParams.get('request') ?? undefined;
+const where = { requestId: Astro.locals.requestId, page: 'admin.person.erase' };
+const { pool, auth } = Astro.locals.services();
+const path = erasePath(person);
+const asking: Record<string, string> = asked === undefined ? {} : { request: asked };
+const self = withQuery(path, Astro.url, asking);
+
+let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
+let sentence: MessageKey | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    await performErasure(pool, actor, {
+      person,
+      form,
+      revoke: (account) => auth.revokeUser(account),
+    });
+    Astro.locals.seeOther = withQuery(path, Astro.url, { ...asking, done: 'decided' });
+  } catch (error) {
+    if (isLifecycleError(error)) {
+      sentence = LIFECYCLE_REFUSALS[error.code];
+      refused = LIFECYCLE_STATUS[error.code];
+    } else {
+      refused = formRefusalOf(error)?.status ?? failure(error, 'erase page failed', where).status;
+    }
+  }
+}
+
+let page: ErasePage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refused !== 500) {
+  try {
+    page = await loadErasePage(pool, actor, {
+      person,
+      request: asked,
+      session,
+      now: Date.now(),
+    });
+  } catch (error) {
+    if (isLifecycleError(error) && error.code !== 'own') {
+      missing = true;
+      refused = 404;
+    } else if (isLifecycleError(error)) {
+      sentence = LIFECYCLE_REFUSALS[error.code];
+      refused = LIFECYCLE_STATUS[error.code];
+    } else {
+      refused = failure(error, 'erase page failed', where).status;
+    }
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const done = refused === undefined && Astro.url.searchParams.get('done') === 'decided';
+const subject = page?.subject;
+const going = page?.holdings.filter((each) => !each.kept) ?? [];
+const staying = page?.holdings.filter((each) => each.kept) ?? [];
+const name = subject?.name ?? '';
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={
+      page === undefined
+        ? t(missing ? 'refusedPage.notFound.title' : 'error.server.title')
+        : t('lifecycle.erase.heading', { name })
+    }
+    documentTitle={t('panel.page.erase')}
+    locale={locale}
+    names={{ '/admin/people/[person]': name }}
+  >
+    {page === undefined || subject === undefined ? (
+      <Empty
+        title={t(missing ? 'refusedPage.notFound.text' : (sentence ?? 'error.server.text'))}
+        icon="alert"
+      />
+    ) : (
+      <div class="pp-stack">
+        {done && (
+          <Notice tone="done">
+            <p>{t('lifecycle.done.decided')}</p>
+          </Notice>
+        )}
+        {refused !== undefined && (
+          <Notice tone="refused" role="alert">
+            <p>{t(sentence ?? 'lifecycle.error.invalid')}</p>
+          </Notice>
+        )}
+        {page.request !== undefined && (
+          <Notice>
+            <p>
+              {t('lifecycle.erase.answers', {
+                kind: t(KIND_WORDS[page.request.kind].name),
+                date: utcText(locale, new Date(page.request.createdAt)),
+              })}{' '}
+              <a href={withQuery(requestPath(page.request.id), Astro.url)}>
+                {t('lifecycle.erase.toRequest')}
+              </a>
+            </p>
+          </Notice>
+        )}
+
+        {subject.erasure !== null ? (
+          <Card title={t('lifecycle.erase.title')} id="erase-state">
+            <p class="pk-section-text">
+              <Badge tone={ERASURE_TONE[subject.erasure.state]}>
+                {t(ERASURE_WORDS[subject.erasure.state])}
+              </Badge>{' '}
+              {t('lifecycle.erasure.decided', {
+                date: utcText(locale, new Date(subject.erasure.decidedAt)),
+              })}
+            </p>
+            {subject.erasure.state === 'scheduled' && (
+              <p class="pk-section-text">{t('lifecycle.erase.soon')}</p>
+            )}
+          </Card>
+        ) : (
+          <>
+            <List
+              label={t('lifecycle.erase.going')}
+              id="erase-going"
+              level={2}
+              footer={t('lifecycle.erase.going.footer')}
+            >
+              {going.length === 0 ? (
+                <ListRow label={t('lifecycle.erase.nothing')} />
+              ) : (
+                going.map((holding) => (
+                  <ListRow label={t(GROUP_WORDS[holding.group])} detail={String(holding.rows)} />
+                ))
+              )}
+            </List>
+            <List label={t('lifecycle.erase.staying')} id="erase-staying" level={2}>
+              {staying.map((holding) => {
+                const why = KEPT_WORDS[holding.group];
+                return (
+                  <ListRow
+                    label={t(GROUP_WORDS[holding.group])}
+                    description={why === undefined ? undefined : t(why)}
+                    detail={String(holding.rows)}
+                  />
+                );
+              })}
+            </List>
+            <Card
+              title={t('lifecycle.erase.title')}
+              id="erase-decide"
+              description={t('lifecycle.erase.text')}
+            >
+              {!page.recent ? (
+                <div class="pp-form">
+                  <p>{t('lifecycle.erase.stepUp')}</p>
+                  <div class="pp-actions">
+                    <Action icon="lock" href={stepUpAddress(self)}>
+                      {t('roles.stepUp.link')}
+                    </Action>
+                  </div>
+                </div>
+              ) : (
+                <form method="post" action={self} class="pp-form">
+                  {page.request !== undefined && (
+                    <input type="hidden" name="request" value={page.request.id} />
+                  )}
+                  <label class="pp-confirm">
+                    <input type="checkbox" name="confirm" value="yes" required />
+                    <span>{t('lifecycle.erase.confirm', { name })}</span>
+                  </label>
+                  <div class="pp-actions">
+                    <Action kind="danger" icon="trash">
+                      {t('lifecycle.erase.button')}
+                    </Action>
+                    <Action kind="quiet" href={withQuery(personPath(subject.id), Astro.url)}>
+                      {t('lifecycle.erase.cancel')}
+                    </Action>
+                  </div>
+                </form>
+              )}
+            </Card>
+          </>
+        )}
+      </div>
+    )}
+  </Panel>
+)}

@@ -592,6 +592,16 @@ async function seed(url: string): Promise<void> {
     await client.query(
       `INSERT INTO register_merchant (register, merchant) VALUES ('EXAMPLE1', 'Example Shop')`,
     );
+    // docs/slices/P3-04.md: the team's reconciliation, confirmed by its leader, and the close of the season's
+    // money, written last of the money: nothing of the season's money is written after it.
+    await client.query(
+      `INSERT INTO team_reconciliation (team_id, season_id, confirmed_by) VALUES ($1, $2, $3)`,
+      [teamId, seasonId, personId],
+    );
+    await client.query(`INSERT INTO season_money_close (season_id, closed_by) VALUES ($1, $2)`, [
+      seasonId,
+      personId,
+    ]);
     // docs/slices/P2-05.md: a song with a text, in the season's set list.
     const sung = await client.query<{ id: string }>(
       `INSERT INTO resource (kind, title, position) VALUES ('song', '{"en":"A song"}', 2) RETURNING id`,
@@ -614,6 +624,24 @@ async function seed(url: string): Promise<void> {
     await client.query(
       `INSERT INTO rules_ack (person_id, revision_id)
        SELECT $1, id FROM page_revision ORDER BY id LIMIT 1`,
+      [personId],
+    );
+    // docs/slices/P4-02.md: a count of a retention run, an export of the person's data a second person
+    // made, and the erasure that person decided.
+    await client.query(`INSERT INTO retention_run (rule, removed) VALUES ('unsent_draft', 0)`);
+    await client.query(
+      `INSERT INTO data_export (person_id, made_by, expires_at, file, entries)
+       VALUES ($1, $2, now() + interval '7 days', $3, 1)`,
+      [personId, must(hander.rows[0]).id, Buffer.alloc(22)],
+    );
+    await client.query(`INSERT INTO erasure (person_id, decided_by) VALUES ($1, $2)`, [
+      personId,
+      must(hander.rows[0]).id,
+    ]);
+    // docs/slices/P3-06.md: a key a device gave a write the person sent.
+    await client.query(
+      `INSERT INTO sync_write (person_id, key, kind, label, made_at, outcome, link)
+       VALUES ($1, gen_random_uuid(), 'checklist', 'Checklist · An item', now(), 'done', '/checklists')`,
       [personId],
     );
   });

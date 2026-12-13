@@ -42,6 +42,8 @@ export interface CloneParts {
   resources: number;
   songs: number;
   teams: number;
+  /** The expense categories the season hides (docs/slices/P2-15.md, choice 12). */
+  categories: number;
 }
 
 /** The parts in the order a page lists them, with the table each is copied into. */
@@ -54,6 +56,7 @@ export const CLONE_PARTS: readonly { part: keyof CloneParts; table: string }[] =
   { part: 'resources', table: 'resource_season' },
   { part: 'songs', table: 'season_setlist' },
   { part: 'teams', table: 'team' },
+  { part: 'categories', table: 'expense_category_hidden' },
 ];
 
 /** A season made from another: which, when, by how many years. */
@@ -109,7 +112,8 @@ export async function cloneParts(client: Queryable, source: string): Promise<Clo
          (select count(*) from email_template where season_id = $1) as templates,
          (select count(*) from resource_season where season_id = $1) as resources,
          (select count(*) from season_setlist where season_id = $1) as songs,
-         (select count(*) from team where season_id = $1) as teams`,
+         (select count(*) from team where season_id = $1) as teams,
+         (select count(*) from expense_category_hidden where season_id = $1) as categories`,
       [source],
     ),
   );
@@ -123,6 +127,7 @@ export async function cloneParts(client: Queryable, source: string): Promise<Clo
     resources: count('resources'),
     songs: count('songs'),
     teams: count('teams'),
+    categories: count('categories'),
   };
 }
 
@@ -202,6 +207,10 @@ const COPY: Readonly<Record<keyof CloneParts, string>> = {
   // Empty shells on the same locations: no album, no member (SEA-06).
   teams: `insert into team (season_id, location_id, name, expected_children, age_groups)
           select $2, location_id, name, expected_children, age_groups from team where season_id = $1`,
+  // The categories the source hides, an archived one included (docs/slices/P2-15.md, choice 12); the guard
+  // of the table takes them from this context once the clone is recorded (0056).
+  categories: `insert into expense_category_hidden (season_id, category_id)
+               select $2, category_id from expense_category_hidden where season_id = $1`,
 };
 
 /** `invalid` with `years` unless `years` is a whole number from 0 to `CLONE_MOST_YEARS`. */
@@ -283,6 +292,7 @@ export async function cloneSeason(
       resources: 0,
       songs: 0,
       teams: 0,
+      categories: 0,
     };
     for (const { part } of CLONE_PARTS) {
       // A statement is sent with the values it names: the server refuses a value it has no place for.

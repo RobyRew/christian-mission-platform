@@ -1,0 +1,77 @@
+---
+/**
+ * The filters of the expense list beyond its team, state and category (docs/slices/P3-04.md; FIN-12): the
+ * days spent from and to, the original currency, the author and the document type, as fields of a page's
+ * GET form, so that the address holds them (ADM-07). The expense list and the export pack draw them alike.
+ * No script.
+ */
+import { DOCUMENTS, type ExpenseFilter } from '@platform/season/finance/expenses';
+import { CURRENCIES, type MoneyPerson } from '@platform/season/finance/money';
+import { type Locale, translator } from '@platform/i18n';
+
+import { documentText } from '../words.ts';
+
+interface Props {
+  locale: Locale;
+  filter: ExpenseFilter;
+  /** The people the season's money rows name, of whom the authors are chosen. */
+  names: ReadonlyMap<string, MoneyPerson>;
+  /** What sets apart the ids of this form's fields from another's on the page. */
+  prefix: string;
+}
+
+const { locale, filter, names, prefix } = Astro.props;
+const t = translator(locale);
+const people = [...names.values()].sort(
+  (one, other) =>
+    one.familyName.localeCompare(other.familyName) || one.givenName.localeCompare(other.givenName),
+);
+---
+
+<div class="fi-field fi-field--short">
+  <label for={`${prefix}-from`}>{t('finance.filter.from')}</label>
+  <input id={`${prefix}-from`} name="from" type="date" value={filter.from ?? ''} />
+</div>
+<div class="fi-field fi-field--short">
+  <label for={`${prefix}-to`}>{t('finance.filter.to')}</label>
+  <input id={`${prefix}-to`} name="to" type="date" value={filter.to ?? ''} />
+</div>
+<div class="fi-field fi-field--short">
+  <label for={`${prefix}-currency`}>{t('finance.filter.currency')}</label>
+  <select id={`${prefix}-currency`} name="currency">
+    <option value="" selected={filter.currency === undefined}>
+      {t('finance.filter.any')}
+    </option>
+    {CURRENCIES.map((currency) => (
+      <option value={currency} selected={filter.currency === currency}>
+        {currency}
+      </option>
+    ))}
+  </select>
+</div>
+<div class="fi-field">
+  <label for={`${prefix}-author`}>{t('finance.filter.author')}</label>
+  <select id={`${prefix}-author`} name="author">
+    <option value="" selected={filter.author === undefined}>
+      {t('finance.filter.any')}
+    </option>
+    {people.map((person) => (
+      <option value={person.id} selected={filter.author === person.id}>
+        {`${person.givenName} ${person.familyName}`}
+      </option>
+    ))}
+  </select>
+</div>
+<div class="fi-field">
+  <label for={`${prefix}-document`}>{t('finance.filter.document')}</label>
+  <select id={`${prefix}-document`} name="document">
+    <option value="" selected={filter.document === undefined}>
+      {t('finance.filter.any')}
+    </option>
+    {DOCUMENTS.map((document) => (
+      <option value={document} selected={filter.document === document}>
+        {documentText(t, document)}
+      </option>
+    ))}
+  </select>
+</div>

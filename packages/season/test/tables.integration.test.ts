@@ -193,13 +193,18 @@ describe('test 21: the classes of the new tables', () => {
         `select policyname as name, cmd as command, roles::text[] as roles from pg_policies
           where schemaname = 'public' and tablename = 'season_region_contact'`,
       );
-      // 0039 adds one policy for the owner, read only: its definer function campaign_contacts reads the
-      // table under forced row security. Every other policy is for app_rw.
-      const owners = found.filter((policy) => policy.name === 'season_region_contact_owner');
-      expect(owners).toEqual([
-        { name: 'season_region_contact_owner', command: 'SELECT', roles: ['migrator'] },
-      ]);
-      const others = found.filter((policy) => policy.name !== 'season_region_contact_owner');
+      // The owner's policies: 0039's for its definer function campaign_contacts, and the two 0055 gives the
+      // functions of the data lifecycle. Every other policy is for app_rw.
+      const owners = found.filter((policy) => policy.roles.includes('migrator'));
+      expect(owners.map((policy) => policy.name)).toContain('season_region_contact_owner');
+      for (const policy of owners) {
+        expect(policy.roles, policy.name).toEqual(['migrator']);
+        // The one removal is the retention job's, through the lifecycle's functions (0055).
+        expect(policy.command, policy.name).toBe(
+          policy.name === 'season_region_contact_lifecycle_remove' ? 'DELETE' : 'SELECT',
+        );
+      }
+      const others = found.filter((policy) => !policy.roles.includes('migrator'));
       expect(others.length).toBeGreaterThan(0);
       for (const policy of others) expect(policy.roles).toEqual(['app_rw']);
     },

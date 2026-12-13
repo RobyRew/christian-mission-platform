@@ -1,0 +1,128 @@
+---
+/**
+ * A team's reconciliation in the portal (docs/slices/P3-04.md; FIN-11), behind `money.view` for the team the
+ * address names: drawn for a phone first. The team's ledger per currency with what the leader returns or is
+ * owed (components/finance/closing/Ledger.astro), what still waits before it can be confirmed, and for a
+ * leader of the team the confirmation, which posts here in their own context
+ * (components/finance/closing/actions.ts) and comes back with `?done=reconcile.confirm`. A team out of reach
+ * is 404. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+
+import Action from '../../../../components/panel/Action.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import Section from '../../../../components/panel/Section.astro';
+import { performConfirm } from '../../../../components/finance/closing/actions.ts';
+import Ledger from '../../../../components/finance/closing/Ledger.astro';
+import {
+  loadPortalReconciliation,
+  type PortalReconciliationPage,
+} from '../../../../components/finance/closing/load.ts';
+import { portalReconciliationPath } from '../../../../components/finance/closing/paths.ts';
+import Lines from '../../../../components/finance/Lines.astro';
+import { leaderRequest } from '../../../../components/finance/load.ts';
+import { teamMoneyPath } from '../../../../components/finance/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import Portal from '../../../../layouts/Portal.astro';
+import { readForm } from '../../../../staff.ts';
+import '../../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, person, locale, t } = await leaderRequest(Astro);
+const team = normalId(Astro.params['team'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (team === undefined) throw new Error('A reconciliation was reached without a team id');
+const where = { requestId: Astro.locals.requestId, page: 'portal.money.reconciliation' };
+const pool = Astro.locals.services().pool;
+const self = withQuery(portalReconciliationPath(team), Astro.url);
+
+let refusal: Refusal | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const body = await readForm(Astro.request);
+    if (person === undefined) throw new Error('A leader posted without a person');
+    const done = await performConfirm(pool, person, team, body);
+    Astro.locals.seeOther = withQuery(portalReconciliationPath(team), Astro.url, { done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: PortalReconciliationPage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadPortalReconciliation(pool, actor, team);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+const held = page?.ledger.reconciliation ?? null;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal
+    title={
+      page === undefined
+        ? t('portal.page.reconciliation')
+        : t('finance.reconcile.portalTitle', { team: page.team.name })
+    }
+    locale={locale}
+    actor={actor}
+    documentTitle={t('portal.page.reconciliation')}
+  >
+    {missing ? (
+      <Empty title={t('finance.refused.not_found')} icon="users" />
+    ) : page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <p class="fi-note">{t('finance.reconcile.portalIntro')}</p>
+        <Section title={t('finance.reconcile.ledger')} id="ledger">
+          <Ledger
+            ledger={page.ledger}
+            names={page.names}
+            locale={locale}
+            caption={t('finance.reconcile.ledger')}
+          />
+        </Section>
+
+        {page.ledger.pending > 0 && (held === null || held.state === 'returned') && (
+          <Notice tone="info">
+            <p>{t('finance.reconcile.portalWaiting', { count: String(page.ledger.pending) })}</p>
+            <p>
+              <a href={withQuery(teamMoneyPath(page.team.id), Astro.url)}>
+                {t('finance.reconcile.portalToMoney')}
+              </a>
+            </p>
+          </Notice>
+        )}
+
+        {page.canConfirm && (
+          <Card title={t('finance.reconcile.confirmTitle')} id="reconcile-confirm">
+            <form method="post" action={self} class="fi-form">
+              {held !== null && (
+                <input type="hidden" name="expected" value={String(held.version)} />
+              )}
+              <p class="fi-note">{t('finance.reconcile.confirmText')}</p>
+              <div class="fi-buttons">
+                <Action kind="primary" icon="check">
+                  {t('finance.reconcile.confirm')}
+                </Action>
+              </div>
+            </form>
+          </Card>
+        )}
+      </>
+    )}
+  </Portal>
+)}

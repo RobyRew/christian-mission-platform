@@ -183,6 +183,44 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     icon: 'globe',
     hint: 'panel.hint.rates',
   },
+  // docs/slices/P3-04.md: the review queue and one decision, the reconciliations and one team's, the season
+  // summary, the export pack.
+  '/admin/money/review': {
+    label: 'panel.page.review',
+    parent: '/admin/money',
+    group: 'money',
+    icon: 'checklist',
+    hint: 'panel.hint.review',
+  },
+  '/admin/money/review/[expense]': {
+    label: 'panel.page.reviewExpense',
+    parent: '/admin/money/review',
+  },
+  '/admin/money/reconciliation': {
+    label: 'panel.page.reconciliation',
+    parent: '/admin/money',
+    group: 'money',
+    icon: 'checkCircle',
+    hint: 'panel.hint.reconciliation',
+  },
+  '/admin/money/reconciliation/[team]': {
+    label: 'panel.page.teamReconciliation',
+    parent: '/admin/money/reconciliation',
+  },
+  '/admin/money/summary': {
+    label: 'panel.page.moneySummary',
+    parent: '/admin/money',
+    group: 'money',
+    icon: 'layers',
+    hint: 'panel.hint.moneySummary',
+  },
+  '/admin/money/export': {
+    label: 'panel.page.moneyExport',
+    parent: '/admin/money',
+    group: 'money',
+    icon: 'download',
+    hint: 'panel.hint.moneyExport',
+  },
 
   // Seasons (docs/slices/P1-01.md, P1-11.md, P1-02.md): the seasons, one season and its pages, the regions.
   '/admin/seasons': {
@@ -504,6 +542,16 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     hint: 'panel.hint.people',
   },
   '/admin/people/[person]': { label: 'panel.page.person', parent: '/admin/people' },
+  // docs/slices/P4-02.md: one request about a person's data, a person's erasure, and the data lifecycle.
+  '/admin/requests/[request]': { label: 'panel.page.request', parent: '/admin/requests' },
+  '/admin/people/[person]/erase': { label: 'panel.page.erase', parent: '/admin/people/[person]' },
+  '/admin/lifecycle': {
+    label: 'panel.page.lifecycle',
+    parent: '/admin',
+    group: 'system',
+    icon: 'clock',
+    hint: 'panel.hint.lifecycle',
+  },
   // docs/slices/P2-14.md: the chat's rosters as sent, and the requests to reset a person's chat access.
   '/admin/chat': {
     label: 'panel.page.chat',

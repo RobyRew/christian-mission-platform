@@ -14,12 +14,14 @@
  * The functions are pure apart from the readers, which a test replaces.
  */
 import type { Block, PageKey, RuleCard } from '@platform/content/blocks';
+import type { BlockFeeds } from '@platform/content/feeds';
 import type { PublicImage, PublishedPage } from '@platform/content/public';
 import { pageValues, resolvedText, type Values } from '@platform/content/values';
 import { type Locale, type MessageKey, translator } from '@platform/i18n';
 import { factsOf, type PublicSeason } from '@platform/season/public';
 
 import { ContentReadError, pageContent } from './content.ts';
+import { blockFeeds } from './feeds.ts';
 import { featuredFor } from './home.ts';
 import { featuredSeason, SeasonReadError } from './season.ts';
 import { pageTitle } from './seo.ts';
@@ -28,6 +30,14 @@ import { pageTitle } from './seo.ts';
 export interface ContentPageReaders {
   pageContent(key: PageKey): Promise<PublishedPage | null>;
   featuredSeason(): Promise<PublicSeason | null>;
+  /**
+   * The items of the blocks the site fills from what is published (docs/slices/P2-15.md); none when not
+   * given, as a test's readers leave it out.
+   */
+  blockFeeds?: (
+    blocks: readonly Block[],
+    context: { season: PublicSeason | null; locale: Locale; now: Date },
+  ) => Promise<BlockFeeds>;
 }
 
 /** A published content page as its frame draws it. */
@@ -44,6 +54,8 @@ export interface ContentPageView {
   images: Map<string, PublicImage>;
   values: Values;
   season: PublicSeason | null;
+  /** The items of the page's fed blocks. */
+  feeds: BlockFeeds;
 }
 
 export type ContentPageResult =
@@ -65,14 +77,14 @@ const DESCRIPTIONS: Partial<Record<PageKey, MessageKey>> = {
 /** The widest copy a link preview takes: the phone width of docs/plan/05-design.md §4 (decision 15). */
 export const PREVIEW_IMAGE_WIDTH = 1290;
 
-const DEFAULT_READERS: ContentPageReaders = { pageContent, featuredSeason };
+const DEFAULT_READERS: ContentPageReaders = { pageContent, featuredSeason, blockFeeds };
 
 /**
  * The readers of this process for one request: the featured season through `featuredFor`, so the page and
  * the frame's apply action read it once.
  */
 export function readersFor(locals: Pick<App.Locals, 'featured'>): ContentPageReaders {
-  return { pageContent, featuredSeason: () => featuredFor(locals) };
+  return { pageContent, featuredSeason: () => featuredFor(locals), blockFeeds };
 }
 
 /** The page `key` as its file draws it (decisions 3 to 6, 15). */
@@ -117,6 +129,10 @@ export async function loadContentPage(options: {
   const blocks = page?.blocks ?? [];
   const images = page?.images ?? new Map<string, PublicImage>();
   const described = DESCRIPTIONS[key];
+  const feeds =
+    readers.blockFeeds === undefined
+      ? {}
+      : await readers.blockFeeds(blocks, { season, locale, now: new Date() });
   return {
     state: 'published',
     view: {
@@ -134,6 +150,7 @@ export async function loadContentPage(options: {
       images,
       values,
       season,
+      feeds,
     },
   };
 }

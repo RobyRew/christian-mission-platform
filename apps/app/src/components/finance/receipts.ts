@@ -56,8 +56,14 @@ const NOTHING_READ: ReaderAnswer = { reader: 'none', raw: null, proposal: {} };
 /** Where a capture is for: a season's pot or a team; nothing when the form names neither. */
 export type CapturePlace = { season: string | null; team: string | null } | undefined;
 
-/** The form of an upload, or the answer that refuses its body. */
-async function uploadForm(context: APIContext, person: string): Promise<FormData | Response> {
+/**
+ * The form of an upload, or the answer that refuses its body; also read by the expense kept for offline
+ * writing (docs/slices/P3-06.md, choice 5).
+ */
+export async function uploadForm(
+  context: Pick<APIContext, 'request'>,
+  person: string,
+): Promise<FormData | Response> {
   const capped = capUpload(context.request, RECEIPT_UPLOAD_MAX_BYTES);
   if (capped !== null) return capped;
   if (mediaTypeOf(context.request) !== 'multipart/form-data') return plainRefusal(415);
@@ -79,14 +85,14 @@ function answerTo(context: APIContext, path: string, parameters: Record<string, 
 }
 
 /** The photograph of a form, or nothing when no file was chosen. */
-function photoOf(form: FormData): File | undefined {
+export function photoOf(form: FormData): File | undefined {
   const file = form.get('photo');
   return file === null || typeof file === 'string' || file.size === 0 ? undefined : file;
 }
 
 /** Stores the photograph as a private file of the person; the error code of the answer when it is refused. */
-async function store(
-  context: APIContext,
+export async function store(
+  context: Pick<APIContext, 'locals'>,
   photo: File,
   person: string,
   route: string,

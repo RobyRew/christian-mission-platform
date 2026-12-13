@@ -1,0 +1,164 @@
+---
+/**
+ * The expense of one team kept for writing without a connection (docs/slices/P3-06.md, choice 5; FIN-14,
+ * OFF-03), in the portal, behind `expenses.enter` for the team the address names: the fields of a new expense
+ * and the photograph of its receipt, sent in one multipart post (components/sync/expense.ts), once for a key a
+ * device sent. The post leads to the new expense with `?done=`; a refused one draws the form again with what
+ * was typed, and asks for the photograph again. A team out of reach is 404. Without a connection the service
+ * worker answers this page, and the team's page of a new expense, with the copy it keeps. No script.
+ */
+import { normalId } from '@platform/core/access/scopes';
+import type { MessageKey } from '@platform/i18n';
+
+import Action from '../../../../components/panel/Action.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import FormGroup from '../../../../components/panel/FormGroup.astro';
+import FormRow from '../../../../components/panel/FormRow.astro';
+import Notice from '../../../../components/panel/Notice.astro';
+import ExpenseFields from '../../../../components/finance/ExpenseFields.astro';
+import Lines from '../../../../components/finance/Lines.astro';
+import {
+  leaderRequest,
+  loadTeamNewExpense,
+  type TeamNewExpensePage,
+} from '../../../../components/finance/load.ts';
+import { teamExpensePath } from '../../../../components/finance/paths.ts';
+import { faultsOf, type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import { postedValues, type Values } from '../../../../components/staff/form.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import { receiveKeptExpense } from '../../../../components/sync/expense.ts';
+import { keptExpensePath, SYNC_PATH } from '../../../../components/sync/paths.ts';
+import SyncFields from '../../../../components/sync/SyncFields.astro';
+import { expenseLabel } from '../../../../components/sync/words.ts';
+import Portal from '../../../../layouts/Portal.astro';
+import '../../../../components/finance/finance.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = await leaderRequest(Astro);
+const team = normalId(Astro.params['team'] ?? '');
+// The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
+if (team === undefined) throw new Error('A kept expense was reached without a team id');
+const where = { requestId: Astro.locals.requestId, page: 'portal.money.offline' };
+const pool = Astro.locals.services().pool;
+
+/** The sentence of a photograph that was not taken. */
+const PHOTO_WORDS: Readonly<Record<'type' | 'failed' | 'busy', MessageKey>> = {
+  type: 'finance.receipt.error.type',
+  failed: 'finance.receipt.error.failed',
+  busy: 'sync.expense.busy',
+};
+const PHOTO_STATUS = { type: 422, failed: 500, busy: 429 } as const;
+
+let refusal: Refusal | undefined;
+let photo: 'type' | 'failed' | 'busy' | undefined;
+let posted: Values | undefined;
+if (Astro.request.method === 'POST') {
+  const outcome = await receiveKeptExpense(Astro, actor, team, '/portal/money/[team]/offline');
+  switch (outcome.kind) {
+    case 'done':
+      Astro.locals.seeOther = withQuery(teamExpensePath(team, outcome.id), Astro.url, {
+        done: outcome.done,
+      });
+      break;
+    case 'seen':
+      Astro.locals.seeOther = SYNC_PATH;
+      break;
+    case 'refused':
+      refusal = refusalOf(outcome.error, where);
+      posted = outcome.form === undefined ? undefined : postedValues(outcome.form);
+      break;
+    case 'photo':
+      photo = outcome.code;
+      posted = outcome.form === undefined ? undefined : postedValues(outcome.form);
+      break;
+  }
+}
+
+let page: TeamNewExpensePage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadTeamNewExpense(pool, actor, team, null);
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+else if (photo !== undefined) Astro.response.status = PHOTO_STATUS[photo];
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal
+    title={t('sync.expense.title')}
+    locale={locale}
+    actor={actor}
+    documentTitle={
+      page === undefined ? undefined : `${t('sync.expense.title')} · ${page.team.name}`
+    }
+  >
+    {missing ? (
+      <Empty title={t('finance.refused.not_found')} icon="users" />
+    ) : page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : page.season.state === 'archived' ? (
+      <Notice>
+        <p>{t('finance.archived')}</p>
+      </Notice>
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        {photo !== undefined && (
+          <Notice tone="refused" role="alert">
+            <p>{t(PHOTO_WORDS[photo])}</p>
+          </Notice>
+        )}
+        <p class="pk-section-text">{t('sync.expense.intro', { team: page.team.name })}</p>
+        <form
+          method="post"
+          action={withQuery(keptExpensePath(page.team.id), Astro.url)}
+          enctype="multipart/form-data"
+          class="fi-form"
+        >
+          <SyncFields owner={actor.person} label={expenseLabel(t, page.team.name)} />
+          <FormGroup title={t('finance.receipt.photos')} id="kept-receipt">
+            <FormRow
+              label={t('finance.field.photo')}
+              for="kept-photo"
+              hint={
+                posted === undefined ? t('finance.receipt.photoHint') : t('sync.expense.photoAgain')
+              }
+              hintId="kept-photo-hint"
+            >
+              <input
+                id="kept-photo"
+                name="photo"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif,application/pdf"
+                aria-describedby="kept-photo-hint"
+              />
+            </FormRow>
+          </FormGroup>
+          <ExpenseFields
+            prefix="kept"
+            locale={locale}
+            categories={page.categories}
+            values={posted ?? {}}
+            faults={faultsOf(refusal)}
+          />
+          <div class="fi-buttons">
+            <Action kind="primary" name="action" value="expense.submit" icon="send">
+              {t('finance.expense.submitNew')}
+            </Action>
+            <Action name="action" value="expense.draft" icon="check">
+              {t('finance.expense.saveDraft')}
+            </Action>
+          </div>
+        </form>
+      </>
+    )}
+  </Portal>
+)}

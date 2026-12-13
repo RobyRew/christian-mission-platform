@@ -1438,6 +1438,60 @@ export const dataRequest = pgTable('data_request', {
 });
 
 /**
+ * The periods of the retention job, a setting per rule (docs/slices/P4-02.md, choice 7), changed only through
+ * `retention_period_set`.
+ */
+export const retentionPeriod = pgTable('retention_period', {
+  rule: text('rule').primaryKey(),
+  days: integer('days').notNull(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/**
+ * What a run of the retention job removed, by rule (docs/slices/P4-02.md): counts, no person. One row a rule
+ * and an instant (the index `retention_run_once`).
+ */
+export const retentionRun = pgTable('retention_run', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  rule: text('rule').notNull(),
+  removed: integer('removed').notNull(),
+  ranAt: instant('ran_at').notNull().defaultNow(),
+});
+
+/** The export of one person's data as a ZIP, kept for the days of `export_file` (docs/slices/P4-02.md). */
+export const dataExport = pgTable('data_export', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  requestId: uuid('request_id').references(() => dataRequest.id),
+  madeBy: uuid('made_by')
+    .notNull()
+    .references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  expiresAt: instant('expires_at').notNull(),
+  file: bytes('file').notNull(),
+  entries: integer('entries').notNull(),
+});
+
+/** The erasure of one person's personal data: decided by staff, carried out by `retention` (P4-02). */
+export const erasure = pgTable('erasure', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** One erasure a person (the index `erasure_one`). */
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  requestId: uuid('request_id').references(() => dataRequest.id),
+  decidedBy: uuid('decided_by')
+    .notNull()
+    .references(() => person.id),
+  decidedAt: instant('decided_at').notNull().defaultNow(),
+  state: text('state').notNull().default('scheduled'),
+  doneAt: instant('done_at'),
+  removed: jsonb('removed').$type<Record<string, number>>().notNull().default({}),
+});
+
+/**
  * An event of the calendar (docs/slices/P2-07.md): its kind, its audience (`visibility`) with the season,
  * region, team or role that audience names, its words per language, and its instants in its zone.
  */
@@ -1911,6 +1965,29 @@ export const receiptExtraction = pgTable('receipt_extraction', {
   joinedAt: instant('joined_at'),
 });
 
+/**
+ * A key a device gave a write it sent (docs/slices/P3-06.md, OFF-03): the write's kind, its label, when it was
+ * written and sent, and its outcome, so that a key that arrives again changes nothing.
+ */
+export const syncWrite = pgTable(
+  'sync_write',
+  {
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id),
+    key: uuid('key').notNull(),
+    kind: text('kind').notNull(),
+    label: text('label'),
+    madeAt: instant('made_at').notNull(),
+    sentAt: instant('sent_at').notNull().defaultNow(),
+    queued: boolean('queued').notNull().default(false),
+    outcome: text('outcome').notNull(),
+    reason: text('reason'),
+    link: text('link'),
+  },
+  (table) => [primaryKey({ columns: [table.personId, table.key] })],
+);
+
 /** The merchant a cash register was confirmed for (docs/slices/P3-02.md, 07 §2 rule 5). */
 export const registerMerchant = pgTable('register_merchant', {
   register: text('register').primaryKey(),
@@ -1961,6 +2038,44 @@ export const expenseRate = pgTable(
   },
   (table) => [primaryKey({ columns: [table.expenseId, table.number] })],
 );
+
+/**
+ * The reconciliation of a team's cash at the season's end (docs/slices/P3-04.md, FIN-11): confirmed by a
+ * leader with the figures the database counted, reviewed, sent back or closed.
+ */
+export const teamReconciliation = pgTable('team_reconciliation', {
+  teamId: uuid('team_id').primaryKey(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  state: text('state').notNull().default('confirmed'),
+  figures: jsonb('figures').$type<Record<string, unknown>[]>().notNull().default([]),
+  confirmedBy: uuid('confirmed_by')
+    .notNull()
+    .references(() => person.id),
+  confirmedAt: instant('confirmed_at').notNull().defaultNow(),
+  reviewedBy: uuid('reviewed_by').references(() => person.id),
+  reviewedAt: instant('reviewed_at'),
+  returnedBy: uuid('returned_by').references(() => person.id),
+  returnedAt: instant('returned_at'),
+  closedBy: uuid('closed_by').references(() => person.id),
+  closedAt: instant('closed_at'),
+  note: text('note'),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** The close of a season's money (docs/slices/P3-04.md): nothing of it changes after. */
+export const seasonMoneyClose = pgTable('season_money_close', {
+  seasonId: uuid('season_id')
+    .primaryKey()
+    .references(() => season.id),
+  note: text('note'),
+  closedBy: uuid('closed_by')
+    .notNull()
+    .references(() => person.id),
+  closedAt: instant('closed_at').notNull().defaultNow(),
+});
 
 /** Every table, by the name it has in the database. */
 export const TABLES = {
@@ -2049,6 +2164,11 @@ export const TABLES = {
   chat_unread: chatUnread,
   chat_reset_request: chatResetRequest,
   data_request: dataRequest,
+  // docs/slices/P4-02.md: the periods of retention, their runs, the exports and the erasures.
+  retention_period: retentionPeriod,
+  retention_run: retentionRun,
+  data_export: dataExport,
+  erasure,
   event,
   calendar_feed_token: calendarFeedToken,
   church,
@@ -2072,9 +2192,14 @@ export const TABLES = {
   receipt_file: receiptFile,
   receipt_extraction: receiptExtraction,
   register_merchant: registerMerchant,
+  // docs/slices/P3-06.md: the keys of the writes devices sent.
+  sync_write: syncWrite,
   // docs/slices/P3-03.md: the daily rates and the conversion of each revision of an expense.
   fx_rate: fxRate,
   expense_rate: expenseRate,
+  // docs/slices/P3-04.md: the reconciliation of each team and the close of a season's money.
+  team_reconciliation: teamReconciliation,
+  season_money_close: seasonMoneyClose,
   testimonial,
   survey,
   survey_assignment: surveyAssignment,

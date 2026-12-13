@@ -60,6 +60,7 @@ import {
 import { SEED_CAMPAIGN_ROWS, type SeedCampaigns } from './campaigns.ts';
 import { SEED_ALUMNI, type SeedAlumni } from './alumni.ts';
 import { SEED_TESTIMONIALS, type SeedTestimonial } from './showcase.ts';
+import { SEED_LIFECYCLE, type SeedLifecycle } from './lifecycle.ts';
 import { SEED_REPORT_ROWS, type SeedReports } from './reports.ts';
 import { SEED_SAVED_VIEWS, type SeedSavedView } from './views.ts';
 import { SEED_DELEGATIONS, type SeedDelegations } from './delegations.ts';
@@ -72,6 +73,7 @@ import { SEED_TEAMS, type SeedTeams } from './teams.ts';
 import { SEED_TRAVEL, type SeedTravel } from './travel.ts';
 import { SEED_FINANCE, type SeedFinance } from './finance.ts';
 import { SEED_SURVEYS, type SeedSurveys } from './surveys.ts';
+import { SEED_SYNC_WRITES, type SeedSyncWrite } from './sync.ts';
 
 export { SEED_PAGES, type SeedPage, type SeedPageRevision };
 
@@ -182,6 +184,11 @@ export interface SeedData {
    */
   reports: SeedReports;
   /**
+   * The counts of the retention job's runs, an export of Elena's data and an erasure done
+   * (docs/slices/P4-02.md; ./lifecycle.ts), written after the people and the requests they name.
+   */
+  lifecycle: SeedLifecycle;
+  /**
    * A person's notifications and push devices (docs/slices/P2-12.md; ./notifications.ts), written after the
    * announcements and the teams they name.
    */
@@ -211,6 +218,11 @@ export interface SeedData {
    * (docs/slices/P3-07.md; ./surveys.ts), written after the teams with the two versions of questions they ask.
    */
   surveys: SeedSurveys;
+  /**
+   * Writes sent from devices, the keys the server remembers of them (docs/slices/P3-06.md; ./sync.ts), written
+   * after the people, the tasks and the expenses they name.
+   */
+  syncWrites: readonly SeedSyncWrite[];
   /**
    * The thank-you of two seasons and an Alumni role of the archived one (docs/slices/P4-01.md; ./alumni.ts),
    * written after the seasons and the people they name.
@@ -1444,7 +1456,7 @@ export const SEED_CONTACT_REPLIES: readonly SeedContactReply[] = [
 
 /**
  * Requests about one's data (docs/slices/P2-02.md, decision 8): Elena's copy of her data, open, and Lucía's,
- * which Dan, the Director, sent and marked done.
+ * which Dan, the Director, sent and marked done; Mihai's request to erase his data, open (docs/slices/P4-02.md).
  */
 export const SEED_DATA_REQUESTS: readonly SeedDataRequest[] = [
   {
@@ -1462,6 +1474,13 @@ export const SEED_DATA_REQUESTS: readonly SeedDataRequest[] = [
     createdAt: new Date('2026-11-26T16:10:00.000Z'),
     closedAt: new Date('2026-11-28T09:00:00.000Z'),
     closedBy: DAN,
+  },
+  {
+    id: '5eed0011-0000-4000-8000-000000000003',
+    personId: MIHAI,
+    kind: 'erasure',
+    state: 'open',
+    createdAt: new Date('2026-12-08T18:45:00.000Z'),
   },
 ];
 
@@ -1546,10 +1565,12 @@ export const SEED_DATA: SeedData = {
   finance: SEED_FINANCE,
   alumni: SEED_ALUMNI,
   reports: SEED_REPORT_ROWS,
+  lifecycle: SEED_LIFECYCLE,
   notifications: SEED_NOTIFICATIONS,
   chat: SEED_CHAT,
   delegations: SEED_DELEGATIONS,
   schedule: SEED_SCHEDULE,
   savedViews: SEED_SAVED_VIEWS,
   surveys: SEED_SURVEYS,
+  syncWrites: SEED_SYNC_WRITES,
 };

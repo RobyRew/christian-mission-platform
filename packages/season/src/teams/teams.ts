@@ -4,9 +4,10 @@
  * context made for `teams.read` (the readers) or `teams.manage` (the writers), and sends raw SQL with bound
  * values only. A season the context does not reach shows no team, and a write to one is `not_found`.
  */
+import { isId } from '@platform/core/access/scopes';
 import type { SeasonState } from '@platform/core/season/states';
 import type { Queryable } from '@platform/db/context';
-import { recordChange } from '@platform/db/records';
+import { recordAccess, recordChange } from '@platform/db/records';
 
 import { refusing, TeamError } from './errors.ts';
 import type { AgeGroup, TeamFunction, TeamValues } from './input.ts';
@@ -255,4 +256,53 @@ export async function removeTeam(client: Queryable, season: string, team: string
     client.query(`delete from team where id = $1 and season_id = $2`, [team, season]),
   );
   await recordChange(client, { action: 'team.remove', entity: 'team', entityId: team });
+}
+
+/** The team a person is in for a season, as the staff page of their application draws it (P2-15). */
+export interface PersonTeam {
+  id: string;
+  name: string;
+  location: { name: string; place: string | null };
+  function: TeamFunction;
+}
+
+/**
+ * The team `person` is in for `season`, in a context made for `teams.read` that reaches the season; null for
+ * a person in no team, or a season the context does not reach. The reading is recorded with the person.
+ */
+export async function teamOfPerson(
+  client: Queryable,
+  season: string,
+  person: string,
+): Promise<PersonTeam | null> {
+  if (!isId(season) || !isId(person)) return null;
+  const [row] = rowsOf<{
+    id: string;
+    name: string;
+    location_name: string;
+    location_place: string | null;
+    function: TeamFunction;
+  }>(
+    await client.query(
+      `select t.id::text as id, t.name, l.name as location_name, l.place as location_place, m.function
+         from team_member m
+         join team t on t.id = m.team_id
+         join location l on l.id = t.location_id
+        where m.season_id = $1 and m.person_id = $2`,
+      [season, person],
+    ),
+  );
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'team_member',
+    filter: { season_id: season, person_id: person },
+    rowCount: row === undefined ? 0 : 1,
+  });
+  if (row === undefined) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    location: { name: row.location_name, place: row.location_place },
+    function: row.function,
+  };
 }

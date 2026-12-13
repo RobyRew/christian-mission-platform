@@ -1,0 +1,407 @@
+/**
+ * The reconciliation of a team's cash and the close of a season's money (docs/slices/P3-04.md; FIN-11). A
+ * leader of the team confirms in their own context; a reviewer (`expenses.review` held plainly) reviews; a
+ * person who holds `reconciliation.close` closes; either of the last two sends it back with a note. The figures
+ * are the database's (`team_ledger` of 0053): per currency, the cash handed and confirmed less the accepted
+ * expenses paid from it and from the leader's own money (the slice's choice 2). Who may make which move, and
+ * that the ledger is held from the confirmation, are the database's guards; nothing here decides access.
+ * Every function runs in its caller's transaction and sends raw SQL with bound values only.
+ */
+import { isId } from '@platform/core/access/scopes';
+import type { Queryable } from '@platform/db/context';
+import { recordAccess, recordChange } from '@platform/db/records';
+
+import { FinanceError, refusing } from './errors.ts';
+import { type Currency, readText, rowsOf } from './money.ts';
+
+/** The states of a reconciliation; a team without one is open. */
+export const RECONCILIATION_STATES = ['confirmed', 'reviewed', 'returned', 'closed'] as const;
+export type ReconciliationState = (typeof RECONCILIATION_STATES)[number];
+
+/** The longest note of a review or a return. */
+export const RECONCILIATION_NOTE_MOST = 1000;
+
+/** One currency of a team's ledger, in minor units. */
+export interface LedgerLine {
+  currency: Currency;
+  /** The cash handed to the team's leaders and confirmed by them. */
+  handed: number;
+  /** Accepted expenses paid from the advance. */
+  advance: number;
+  /** Accepted expenses paid from the leader's own money. */
+  own: number;
+  /** Accepted expenses paid otherwise: not the leader's cash, not in the balance. */
+  other: number;
+  /** Positive: cash to return. Negative: owed to the leader. */
+  balance: number;
+}
+
+/** A team's reconciliation as it stands. */
+export interface Reconciliation {
+  team: string;
+  season: string;
+  state: ReconciliationState;
+  /** What the leader confirmed. */
+  figures: LedgerLine[];
+  confirmedBy: string;
+  confirmedAt: Date;
+  reviewedBy: string | null;
+  reviewedAt: Date | null;
+  returnedBy: string | null;
+  returnedAt: Date | null;
+  closedBy: string | null;
+  closedAt: Date | null;
+  note: string | null;
+  version: number;
+}
+
+/** The ledger of a team now, what still waits in it, and its reconciliation when there is one. */
+export interface TeamLedger {
+  team: string;
+  /** The figures counted now from the rows the reader reaches. */
+  live: LedgerLine[];
+  /** Expenses not decided and advances neither confirmed nor voided. */
+  pending: number;
+  reconciliation: Reconciliation | null;
+}
+
+/** The figures a reader is shown: the ones confirmed while the ledger is held, else the ones counted now. */
+export function shownFigures(ledger: TeamLedger): LedgerLine[] {
+  const held = ledger.reconciliation;
+  return held !== null && held.state !== 'returned' ? held.figures : ledger.live;
+}
+
+/** Whether the team's money is held: confirmed, reviewed or closed. */
+export function isHeld(reconciliation: Reconciliation | null): boolean {
+  return reconciliation !== null && reconciliation.state !== 'returned';
+}
+
+function lineOf(value: unknown): LedgerLine | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const row = value as Record<string, unknown>;
+  const number = (name: string): number => {
+    const found = row[name];
+    return typeof found === 'number' ? found : Number(found ?? 0);
+  };
+  const currency = row['currency'];
+  if (typeof currency !== 'string') return undefined;
+  return {
+    currency: currency as Currency,
+    handed: number('handed'),
+    advance: number('advance'),
+    own: number('own'),
+    other: number('other'),
+    balance: number('balance'),
+  };
+}
+
+/** The lines of a ledger as the database writes them (`team_ledger`). */
+export function linesOf(value: unknown): LedgerLine[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(lineOf).filter((line): line is LedgerLine => line !== undefined);
+}
+
+interface ReconciliationSqlRow {
+  team: string;
+  season: string;
+  state: ReconciliationState;
+  figures: unknown;
+  confirmed_by: string;
+  confirmed_at: Date;
+  reviewed_by: string | null;
+  reviewed_at: Date | null;
+  returned_by: string | null;
+  returned_at: Date | null;
+  closed_by: string | null;
+  closed_at: Date | null;
+  note: string | null;
+  version: number;
+}
+
+const RECONCILIATION_SELECT = `
+  select team_id::text as team, season_id::text as season, state, figures,
+         confirmed_by::text as confirmed_by, confirmed_at, reviewed_by::text as reviewed_by, reviewed_at,
+         returned_by::text as returned_by, returned_at, closed_by::text as closed_by, closed_at, note, version
+    from team_reconciliation`;
+
+function reconciliationOf(row: ReconciliationSqlRow): Reconciliation {
+  return {
+    team: row.team,
+    season: row.season,
+    state: row.state,
+    figures: linesOf(row.figures),
+    confirmedBy: row.confirmed_by,
+    confirmedAt: row.confirmed_at,
+    reviewedBy: row.reviewed_by,
+    reviewedAt: row.reviewed_at,
+    returnedBy: row.returned_by,
+    returnedAt: row.returned_at,
+    closedBy: row.closed_by,
+    closedAt: row.closed_at,
+    note: row.note,
+    version: row.version,
+  };
+}
+
+/**
+ * The reconciliations of `season` the context reads, by team. The reading is recorded: a reconciliation
+ * names who confirmed, reviewed and closed it.
+ */
+export async function listReconciliations(
+  client: Queryable,
+  season: string,
+): Promise<Map<string, Reconciliation>> {
+  if (!isId(season)) throw new FinanceError('not_found');
+  const rows = rowsOf<ReconciliationSqlRow>(
+    await client.query(`${RECONCILIATION_SELECT} where season_id = $1`, [season]),
+  );
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'team_reconciliation',
+    filter: { season_id: season },
+    rowCount: rows.length,
+  });
+  return new Map(rows.map((row) => [row.team, reconciliationOf(row)]));
+}
+
+/** The ledger of `team` as the context reaches it, and its reconciliation. The reading is recorded. */
+export async function readLedger(client: Queryable, team: string): Promise<TeamLedger> {
+  if (!isId(team)) throw new FinanceError('not_found');
+  const [counted] = rowsOf<{ live: unknown; pending: number }>(
+    await client.query(`select team_ledger($1) as live, team_ledger_pending($1) as pending`, [
+      team,
+    ]),
+  );
+  const [row] = rowsOf<ReconciliationSqlRow>(
+    await client.query(`${RECONCILIATION_SELECT} where team_id = $1`, [team]),
+  );
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'team_reconciliation',
+    filter: { team_id: team },
+    rowCount: row === undefined ? 0 : 1,
+  });
+  return {
+    team,
+    live: linesOf(counted?.live),
+    pending: counted?.pending ?? 0,
+    reconciliation: row === undefined ? null : reconciliationOf(row),
+  };
+}
+
+/** The ledgers of several teams, in their order. */
+export async function readLedgers(
+  client: Queryable,
+  teams: readonly string[],
+): Promise<TeamLedger[]> {
+  const ledgers: TeamLedger[] = [];
+  for (const team of teams) ledgers.push(await readLedger(client, team));
+  return ledgers;
+}
+
+/**
+ * A leader of the team confirms its reconciliation, in their own context: a first confirmation, or again
+ * after it was sent back (`expected` is then the version read). Refused: `not_leader`, `pending`, `state`,
+ * `stale`, `archived`, `closed`, `not_found`.
+ */
+export async function confirmReconciliation(
+  client: Queryable,
+  change: { team: string; expected: number | null },
+): Promise<void> {
+  if (!isId(change.team)) throw new FinanceError('not_found');
+  if (change.expected === null) {
+    await refusing(() =>
+      client.query(`insert into team_reconciliation (team_id) values ($1)`, [change.team]),
+    );
+  } else {
+    await move(client, change.team, change.expected, 'confirmed', null);
+  }
+  await recordChange(client, {
+    action: 'team_reconciliation.confirm',
+    entity: 'team_reconciliation',
+    entityId: change.team,
+    fields: ['state', 'figures'],
+  });
+}
+
+/** Writes a move of a reconciliation read at version `expected`; `stale` when it has changed since. */
+async function move(
+  client: Queryable,
+  team: string,
+  expected: number,
+  state: ReconciliationState,
+  note: string | null,
+): Promise<void> {
+  const result = (await refusing(() =>
+    client.query(
+      `update team_reconciliation set state = $2, note = $3, version = version + 1
+        where team_id = $1 and version = $4`,
+      [team, state, note, expected],
+    ),
+  )) as { rowCount?: number | null };
+  if ((result.rowCount ?? 0) === 0) {
+    const [row] = rowsOf<{ version: number }>(
+      await client.query(`select version from team_reconciliation where team_id = $1`, [team]),
+    );
+    throw new FinanceError(row === undefined ? 'not_found' : 'stale');
+  }
+}
+
+/**
+ * A reviewer reviews a confirmed reconciliation, with an optional remark. Refused: `self`, `state`, `stale`,
+ * `not_found`, `invalid` on `note`.
+ */
+export async function reviewReconciliation(
+  client: Queryable,
+  change: { team: string; expected: number; note: unknown },
+): Promise<void> {
+  if (!isId(change.team)) throw new FinanceError('not_found');
+  const note = readText(change.note, 'note', RECONCILIATION_NOTE_MOST, { lines: true });
+  await move(client, change.team, change.expected, 'reviewed', note);
+  await recordChange(client, {
+    action: 'team_reconciliation.review',
+    entity: 'team_reconciliation',
+    entityId: change.team,
+    fields: note === null ? ['state'] : ['state', 'note'],
+  });
+}
+
+/**
+ * A reviewer or a closer sends a confirmed or reviewed reconciliation back to the leader, saying why: the
+ * team's money opens again. Refused as `reviewReconciliation`, and `invalid` on `note` without one.
+ */
+export async function returnReconciliation(
+  client: Queryable,
+  change: { team: string; expected: number; note: unknown },
+): Promise<void> {
+  if (!isId(change.team)) throw new FinanceError('not_found');
+  const note = readText(change.note, 'note', RECONCILIATION_NOTE_MOST, { lines: true });
+  if (note === null) throw new FinanceError('invalid', ['note']);
+  await move(client, change.team, change.expected, 'returned', note);
+  await recordChange(client, {
+    action: 'team_reconciliation.return',
+    entity: 'team_reconciliation',
+    entityId: change.team,
+    fields: ['state', 'note'],
+  });
+}
+
+/** A closer closes a reviewed reconciliation: the team's ledger stays as it is. Refused as above. */
+export async function closeReconciliation(
+  client: Queryable,
+  change: { team: string; expected: number },
+): Promise<void> {
+  if (!isId(change.team)) throw new FinanceError('not_found');
+  const [row] = rowsOf<{ note: string | null }>(
+    await client.query(`select note from team_reconciliation where team_id = $1`, [change.team]),
+  );
+  if (row === undefined) throw new FinanceError('not_found');
+  await move(client, change.team, change.expected, 'closed', row.note);
+  await recordChange(client, {
+    action: 'team_reconciliation.close',
+    entity: 'team_reconciliation',
+    entityId: change.team,
+    fields: ['state'],
+  });
+}
+
+/** Where the close of a season's money stands. */
+export interface SeasonClosing {
+  closedBy: string | null;
+  closedAt: Date | null;
+  note: string | null;
+  /** Teams with money not closed, and expenses of the pot not decided. */
+  pending: number;
+}
+
+/** The close of `season`'s money as the context reads it. */
+export async function readSeasonClosing(client: Queryable, season: string): Promise<SeasonClosing> {
+  if (!isId(season)) throw new FinanceError('not_found');
+  const [row] = rowsOf<{ closed_by: string; closed_at: Date; note: string | null }>(
+    await client.query(
+      `select closed_by::text as closed_by, closed_at, note from season_money_close where season_id = $1`,
+      [season],
+    ),
+  );
+  const [counted] = rowsOf<{ pending: number }>(
+    await client.query(`select season_money_pending($1) as pending`, [season]),
+  );
+  return {
+    closedBy: row?.closed_by ?? null,
+    closedAt: row?.closed_at ?? null,
+    note: row?.note ?? null,
+    pending: counted?.pending ?? 0,
+  };
+}
+
+/**
+ * A closer closes the money of `season`, with an optional note: nothing of it changes after (the slice's
+ * choice 6). Refused: `pending`, `archived`, `closed`, `taken` (closed already), `not_found`, `invalid` on
+ * `note`.
+ */
+export async function closeSeasonMoney(
+  client: Queryable,
+  change: { season: string; note: unknown },
+): Promise<void> {
+  if (!isId(change.season)) throw new FinanceError('not_found');
+  const note = readText(change.note, 'note', RECONCILIATION_NOTE_MOST, { lines: true });
+  await refusing(() =>
+    client.query(`insert into season_money_close (season_id, note) values ($1, $2)`, [
+      change.season,
+      note,
+    ]),
+  );
+  await recordChange(client, {
+    action: 'season_money.close',
+    entity: 'season',
+    entityId: change.season,
+    fields: note === null ? ['closed'] : ['closed', 'note'],
+  });
+}
+
+/** One part of a season's income from contributions (FIN-15). */
+export interface IncomePart {
+  state: 'pending' | 'paid' | 'scholarship' | 'waived';
+  /** Null for contributions with no amount and no cost of their region. */
+  currency: string | null;
+  amountMinor: number | null;
+  count: number;
+}
+
+/**
+ * The contributions of `season`'s accepted applications summed by state and currency (`money_income` of
+ * 0053), for a context that reaches the season's money; no person crosses.
+ */
+export async function readIncome(client: Queryable, season: string): Promise<IncomePart[]> {
+  if (!isId(season)) throw new FinanceError('not_found');
+  return rowsOf<{
+    state: IncomePart['state'];
+    currency: string | null;
+    amount_minor: string | null;
+    count: number;
+  }>(
+    await client.query(
+      `select state, currency, amount_minor::text as amount_minor, count from money_income($1)`,
+      [season],
+    ),
+  ).map((row) => ({
+    state: row.state,
+    currency: row.currency,
+    amountMinor: row.amount_minor === null ? null : Number(row.amount_minor),
+    count: row.count,
+  }));
+}
+
+/** What the paid contributions bring, by currency: the season's income. */
+export function incomeOf(
+  parts: readonly IncomePart[],
+): { currency: string; amountMinor: number }[] {
+  const sums = new Map<string, number>();
+  for (const part of parts) {
+    if (part.state !== 'paid' || part.currency === null || part.amountMinor === null) continue;
+    sums.set(part.currency, (sums.get(part.currency) ?? 0) + part.amountMinor);
+  }
+  return [...sums.entries()]
+    .sort(([one], [other]) => one.localeCompare(other))
+    .map(([currency, amountMinor]) => ({ currency, amountMinor }));
+}

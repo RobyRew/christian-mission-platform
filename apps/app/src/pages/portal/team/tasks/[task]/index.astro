@@ -3,18 +3,19 @@
  * `/portal/team/tasks/[task]` (docs/slices/P3-05.md; TSK-01, TSK-02), behind the session guard: one task of
  * the person's published teams, its facts, description, checklist and file. An assignee moves its state and
  * ticks its items here (`task.state`, `task.item`, posted in their own context); a leader of the team gets
- * the way to its page of changes. A task the person does not read is 404. No script.
+ * the way to its page of changes. A task the person does not read is 404. No script. A post a device sent
+ * with a key runs once for that key (docs/slices/P3-06.md, components/sync/actions.ts).
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { normalId } from '@platform/core/access/scopes';
-import { TaskError } from '@platform/season/tasks/errors';
 import type { TaskDetail } from '@platform/season/tasks/tasks';
 
-import { applicantRequest, asOwn } from '../../../../../applicant.ts';
+import { applicantRequest } from '../../../../../applicant.ts';
 import Action from '../../../../../components/panel/Action.astro';
 import Empty from '../../../../../components/panel/Empty.astro';
 import { withQuery } from '../../../../../components/staff/paths.ts';
-import { performOwnTaskAction } from '../../../../../components/tasks/actions.ts';
+import { ownTaskWrite } from '../../../../../components/sync/actions.ts';
+import { SYNC_PATH } from '../../../../../components/sync/paths.ts';
 import Lines from '../../../../../components/tasks/Lines.astro';
 import { loadOwnTask } from '../../../../../components/tasks/load.ts';
 import {
@@ -41,12 +42,12 @@ if (Astro.request.method === 'POST' && id !== undefined) {
     const form = await readForm(Astro.request);
     if (person === undefined) throw new Error('A post of a task without a person');
     const { pool } = Astro.locals.services();
-    const done = await asOwn(pool, person, async (client) => {
-      // A post of this page acts on its task only.
-      if (form.get('task') !== id) throw new TaskError('not_found');
-      return performOwnTaskAction(client, form);
-    });
-    Astro.locals.seeOther = withQuery(portalTaskPath(id), Astro.url, { done: done.done });
+    // A post of this page acts on its task only.
+    const done = await ownTaskWrite(pool, person, form, Astro, id);
+    Astro.locals.seeOther =
+      done === undefined
+        ? SYNC_PATH
+        : withQuery(portalTaskPath(id), Astro.url, { done: done.done });
   } catch (error) {
     refusal = refusalOf(error, where);
   }
@@ -102,6 +103,7 @@ else if (refusal !== undefined) Astro.response.status = refusal.status;
           locale={locale}
           post={withQuery(portalTaskPath(task.id), Astro.url)}
           fileHref={portalAttachmentPath(task.id)}
+          owner={person}
         />
       </>
     )}

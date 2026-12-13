@@ -4,7 +4,8 @@
  * composes and draws.
  *
  * Read in parallel: the published blocks of `home`, the featured season (shared with the frame through
- * `featuredFor`) and the regions; then the published images of the season's hero, which no block names. A
+ * `featuredFor`) and the regions; then the published images of the season's hero, which no block names, and
+ * the items of the blocks the site fills from what is published (src/feeds.ts; docs/slices/P2-15.md). A
  * failed reading answers with the error page (500); each reader has logged it by its name and code. Without
  * `DATABASE_WEB_URL` there are no blocks and no season, so the page is the evergreen hero alone.
  *
@@ -14,6 +15,7 @@
  * with a start day, the season as an `Event` beside the organisation.
  */
 import type { Block, HeroBlock } from '@platform/content/blocks';
+import type { BlockFeeds } from '@platform/content/feeds';
 import type { PublicImage } from '@platform/content/public';
 import { resolvedText } from '@platform/content/values';
 import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
@@ -27,6 +29,7 @@ import { factsOf, type PublicRegion, type PublicSeason } from '@platform/season/
 import ErrorMessage from '../components/ErrorMessage.astro';
 import { ContentReadError, pageContent } from '../content.ts';
 import { visitFrom } from '../donate.ts';
+import { blockFeeds } from '../feeds.ts';
 import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
 import { featuredFor, HomeReadError, seasonEvent, seasonImages, shareImageOf } from '../home.ts';
 import Site from '../layouts/Site.astro';
@@ -45,6 +48,7 @@ interface Read {
   images: Map<string, PublicImage>;
   season: PublicSeason | null;
   regions: PublicRegion[];
+  feeds: BlockFeeds;
 }
 
 /** What the page reads, or null when a reading failed and the error page answers. */
@@ -55,12 +59,17 @@ async function read(): Promise<Read | null> {
       featuredFor(Astro.locals),
       regions(),
     ]);
-    const pictures = await seasonImages(season);
+    const blocks = page?.blocks ?? [];
+    const [pictures, feeds] = await Promise.all([
+      seasonImages(season),
+      blockFeeds(blocks, { season, locale, now }),
+    ]);
     return {
-      blocks: page?.blocks ?? [],
+      blocks,
       images: new Map([...(page?.images ?? []), ...pictures]),
       season,
       regions: known,
+      feeds,
     };
   } catch (failure) {
     if (
@@ -159,6 +168,7 @@ const apply = siteActions(season, settings).apply;
       organisation={settings.organisation}
       src={src}
       now={now}
+      feeds={found.feeds}
     />
   </Site>
 )}

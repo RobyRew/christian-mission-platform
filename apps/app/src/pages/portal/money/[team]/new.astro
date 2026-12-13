@@ -8,7 +8,9 @@
  * with what was typed. A team out of reach is 404. Above the form, a receipt to start from
  * (docs/slices/P3-02.md): its capture posts to /portal/money/[team]/receipts and comes back with
  * `?capture=<id>`, which fills the form and joins the new expense. The decoding of the code is the only
- * script (components/finance/CaptureCard.astro).
+ * script (components/finance/CaptureCard.astro). A post a device sent with a key runs once for that key
+ * (docs/slices/P3-06.md, components/sync/actions.ts); without a connection the worker answers this page with
+ * the team's form kept for offline writing, which takes the receipt's photograph in the same post.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { categoryName } from '@platform/season/finance/categories';
@@ -17,7 +19,10 @@ import { captureFill } from '@platform/season/finance/receipts';
 import Action from '../../../../components/panel/Action.astro';
 import Empty from '../../../../components/panel/Empty.astro';
 import Notice from '../../../../components/panel/Notice.astro';
-import { performNewExpense } from '../../../../components/finance/actions.ts';
+import { teamExpenseWrite } from '../../../../components/sync/actions.ts';
+import { SYNC_PATH } from '../../../../components/sync/paths.ts';
+import SyncFields from '../../../../components/sync/SyncFields.astro';
+import { expenseLabel } from '../../../../components/sync/words.ts';
 import CaptureCard from '../../../../components/finance/CaptureCard.astro';
 import ExpenseFields from '../../../../components/finance/ExpenseFields.astro';
 import Lines from '../../../../components/finance/Lines.astro';
@@ -37,7 +42,7 @@ import { captureForm, moneyText } from '../../../../components/finance/words.ts'
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import Portal from '../../../../layouts/Portal.astro';
-import { asStaff, readForm } from '../../../../staff.ts';
+import { readForm } from '../../../../staff.ts';
 import '../../../../components/finance/finance.css';
 
 export const prerender = false;
@@ -58,10 +63,11 @@ if (Astro.request.method === 'POST') {
   try {
     const body = await readForm(Astro.request);
     form = body;
-    const { done, id } = await asStaff(pool, actor, 'expenses.enter', (client) =>
-      performNewExpense(client, { season: null, team }, body),
-    );
-    Astro.locals.seeOther = withQuery(teamExpensePath(team, id), Astro.url, { done });
+    const made = await teamExpenseWrite(pool, actor, team, body, Astro);
+    Astro.locals.seeOther =
+      made === undefined
+        ? SYNC_PATH
+        : withQuery(teamExpensePath(team, made.id), Astro.url, { done: made.done });
   } catch (error) {
     refusal = refusalOf(error, where);
     if (form !== undefined) posted = postedValues(form);
@@ -151,6 +157,7 @@ const values: Values =
         >
           {original !== undefined && <input type="hidden" name="corrects" value={original.id} />}
           {capture !== undefined && <input type="hidden" name="capture" value={capture.id} />}
+          <SyncFields owner={actor.person} label={expenseLabel(t, page.team.name)} />
           <ExpenseFields
             prefix="new"
             locale={locale}

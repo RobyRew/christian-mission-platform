@@ -129,6 +129,33 @@ function rowsOf<R>(result: unknown): R[] {
   return (result as { rows: R[] }).rows;
 }
 
+/** A row of `contribution_list` as a screen reads it. */
+function contributionRowOf(row: ListRow): ContributionRow {
+  return {
+    application: row.application,
+    person: row.person,
+    givenName: row.given_name,
+    familyName: row.family_name,
+    region: row.region,
+    country: row.country,
+    state: row.state,
+    cost:
+      row.cost_minor === null || row.cost_currency === null
+        ? null
+        : { amountMinor: Number(row.cost_minor), currency: row.cost_currency },
+    set:
+      row.amount_minor === null || row.currency === null
+        ? null
+        : { amountMinor: Number(row.amount_minor), currency: row.currency },
+    expected: expectedOf(row),
+    setBy:
+      row.set_by_given === null || row.set_by_family === null || row.set_at === null
+        ? null
+        : { givenName: row.set_by_given, familyName: row.set_by_family, at: row.set_at },
+    version: row.version,
+  };
+}
+
 /**
  * The accepted people of the season whose contributions the context reaches, by family name and given
  * name, through `contribution_list` (0035), which gives names and nothing else of the application. The
@@ -155,29 +182,38 @@ export async function readSeasonContributions(
     filter: { season_id: season },
     rowCount: rows.length,
   });
-  return rows.map((row) => ({
-    application: row.application,
-    person: row.person,
-    givenName: row.given_name,
-    familyName: row.family_name,
-    region: row.region,
-    country: row.country,
-    state: row.state,
-    cost:
-      row.cost_minor === null || row.cost_currency === null
-        ? null
-        : { amountMinor: Number(row.cost_minor), currency: row.cost_currency },
-    set:
-      row.amount_minor === null || row.currency === null
-        ? null
-        : { amountMinor: Number(row.amount_minor), currency: row.currency },
-    expected: expectedOf(row),
-    setBy:
-      row.set_by_given === null || row.set_by_family === null || row.set_at === null
-        ? null
-        : { givenName: row.set_by_given, familyName: row.set_by_family, at: row.set_at },
-    version: row.version,
-  }));
+  return rows.map(contributionRowOf);
+}
+
+/**
+ * The contribution of one accepted application of the season, as the staff page of the application draws it
+ * (docs/slices/P2-15.md): through `contribution_list`, in a context made for `applications.read_contribution`
+ * or `contributions.set` that reaches it; null when the application is not accepted or out of reach. The
+ * reading is recorded with the application.
+ */
+export async function readApplicationContribution(
+  client: Queryable,
+  season: string,
+  application: string,
+): Promise<ContributionRow | null> {
+  if (!isId(season) || !isId(application)) return null;
+  const [row] = rowsOf<ListRow>(
+    await client.query(
+      `select application::text as application, person::text as person, given_name, family_name,
+              region::text as region, country, cost_minor::text as cost_minor, cost_currency, state,
+              amount_minor::text as amount_minor, currency, set_by_given, set_by_family, set_at, version
+         from contribution_list($1)
+        where application = $2`,
+      [season, application],
+    ),
+  );
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'contribution',
+    filter: { application_id: application },
+    rowCount: row === undefined ? 0 : 1,
+  });
+  return row === undefined ? null : contributionRowOf(row);
 }
 
 /** What the staff list is narrowed by: a state, a region, or the rows of no region (`none`). */

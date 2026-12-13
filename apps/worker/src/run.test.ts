@@ -3,7 +3,9 @@ import { EventEmitter } from 'node:events';
 import {
   APPLICATION_DIGEST_JOB,
   CONTACT_ALERTS_JOB,
+  ERASURE_JOB,
   PAGE_SCHEDULE_JOB,
+  RETENTION_JOB,
   SEASON_ADVANCE_JOB,
   TASK_DUE_JOB,
 } from '@platform/db/queue';
@@ -128,17 +130,22 @@ describe('run', () => {
     // Without it the worker would claim no job of a kind that runs as a person.
     expect(given?.resolveActor).toBe(resolveActor);
     expect(given?.pollSeconds).toBe(5);
-    // Without FILES_PRIVATE_DIR no image is processed: the season-advance job and the scheduled publications
-    // of pages are all the queue runs, on their schedules (docs/slices/P1-01.md, decision 8; P2-10.md).
+    // Without FILES_PRIVATE_DIR no image is processed: the season-advance job, the scheduled publications
+    // of pages, the tasks due and the two lanes of the data lifecycle are all the queue runs, on their
+    // schedules (docs/slices/P1-01.md, decision 8; P2-10.md; P4-02.md).
     expect(given?.handlers.map((handler) => handler.kind.kind)).toEqual([
       SEASON_ADVANCE_JOB.kind,
       PAGE_SCHEDULE_JOB.kind,
       TASK_DUE_JOB.kind,
+      RETENTION_JOB.kind,
+      ERASURE_JOB.kind,
     ]);
     expect(given?.schedules.map((schedule) => [schedule.name, schedule.kind.kind])).toEqual([
       ['season-advance', SEASON_ADVANCE_JOB.kind],
       ['page-schedule', PAGE_SCHEDULE_JOB.kind],
       ['task-due', TASK_DUE_JOB.kind],
+      ['retention', RETENTION_JOB.kind],
+      ['erasure', ERASURE_JOB.kind],
     ]);
   });
 
@@ -278,8 +285,20 @@ describe('the staff notices', () => {
   ])('neither runs without %s, and the worker says notices off once', async (_name, env) => {
     const { kinds, schedules, off } = await started({ DATABASE_WORKER_URL: DATABASE, ...env });
 
-    expect(kinds).toEqual([SEASON_ADVANCE_JOB.kind, PAGE_SCHEDULE_JOB.kind, TASK_DUE_JOB.kind]);
-    expect(schedules).toEqual(['season-advance', 'page-schedule', 'task-due']);
+    expect(kinds).toEqual([
+      SEASON_ADVANCE_JOB.kind,
+      PAGE_SCHEDULE_JOB.kind,
+      TASK_DUE_JOB.kind,
+      RETENTION_JOB.kind,
+      ERASURE_JOB.kind,
+    ]);
+    expect(schedules).toEqual([
+      'season-advance',
+      'page-schedule',
+      'task-due',
+      'retention',
+      'erasure',
+    ]);
     expect(off).toHaveLength(1);
     expect(off[0]).toMatchObject({ level: 'info', service: 'worker' });
   });

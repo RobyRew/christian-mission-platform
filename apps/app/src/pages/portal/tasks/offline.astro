@@ -1,0 +1,144 @@
+---
+/**
+ * `/portal/tasks/offline` (docs/slices/P3-06.md, choice 7; OFF-03, TSK-03), behind the session guard: the
+ * tasks given to the person, of seasons not archived, as a device keeps them for writing without a
+ * connection. Each task is its title, its team, its due date and state, the buttons that move it and the
+ * ticks of its items, each a form posted here in the person's own context (`task.state`, `task.item`,
+ * components/sync/actions.ts), once for a key a device sent. Nothing that may name another person is drawn: no
+ * description, no assignee, no file; the task's own page has them. Without a connection the service worker
+ * answers "My tasks" and a task's page with this one. No script.
+ */
+import { TASK_STATES } from '@platform/season/tasks/input';
+import type { KeptTask } from '@platform/season/sync/kept';
+import type { Actor } from '@platform/core/access/authorize';
+
+import { applicantRequest } from '../../../applicant.ts';
+import Action from '../../../components/panel/Action.astro';
+import Badge from '../../../components/panel/Badge.astro';
+import Card from '../../../components/panel/Card.astro';
+import Empty from '../../../components/panel/Empty.astro';
+import { withQuery } from '../../../components/staff/paths.ts';
+import { ownTaskWrite } from '../../../components/sync/actions.ts';
+import { loadKeptTasks } from '../../../components/sync/load.ts';
+import { KEPT_TASKS_PATH, SYNC_PATH } from '../../../components/sync/paths.ts';
+import SyncFields from '../../../components/sync/SyncFields.astro';
+import { taskItemLabel, taskLabel } from '../../../components/sync/words.ts';
+import Lines from '../../../components/tasks/Lines.astro';
+import { portalTaskPath } from '../../../components/tasks/paths.ts';
+import { type Refusal, refusalOf } from '../../../components/tasks/refusal.ts';
+import { dueOf, moveText, stateText } from '../../../components/tasks/words.ts';
+import Portal from '../../../layouts/Portal.astro';
+import { readForm } from '../../../staff.ts';
+import '../../../components/tasks/tasks.css';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'sync.tasks' };
+const self = withQuery(KEPT_TASKS_PATH, Astro.url);
+
+let refusal: Refusal | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    if (person === undefined) throw new Error('A post of the kept tasks without a person');
+    const done = await ownTaskWrite(Astro.locals.services().pool, person, form, Astro);
+    Astro.locals.seeOther =
+      done === undefined
+        ? SYNC_PATH
+        : withQuery(KEPT_TASKS_PATH, Astro.url, { done: done.done }) +
+          (done.task === undefined ? '' : `#task-${done.task}`);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let tasks: KeptTask[] | undefined = [];
+let actor: Actor | undefined;
+if (Astro.locals.seeOther === undefined && person !== undefined) {
+  try {
+    const found = await loadKeptTasks(Astro.locals.services().pool, person);
+    tasks = found.tasks;
+    actor = found.actor;
+  } catch (error) {
+    refusal = refusalOf(error, where);
+    tasks = undefined;
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t('sync.tasks.title')} locale={locale} actor={actor}>
+    <Lines url={Astro.url} locale={locale} refusal={refusal} />
+    <p class="pk-section-text">{t('sync.tasks.intro')}</p>
+    {tasks === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : tasks.length === 0 ? (
+      <Empty title={t('sync.tasks.empty')} icon="checklist" />
+    ) : (
+      tasks.map((task) => {
+        const due = dueOf(t, task, locale);
+        return (
+          <Card
+            title={task.title}
+            id={`task-${task.id}`}
+            description={`${task.teamName} · ${stateText(t, task.state)}`}
+          >
+            {due !== undefined && (
+              <p>
+                <Badge tone={due.tone}>{due.text}</Badge>
+              </p>
+            )}
+            <form method="post" action={self} class="tk-moves">
+              <input type="hidden" name="action" value="task.state" />
+              <input type="hidden" name="task" value={task.id} />
+              <input type="hidden" name="expected" value={String(task.version)} />
+              <SyncFields owner={person} label={taskLabel(t, task.title)} />
+              {TASK_STATES.filter((state) => state !== task.state).map((state) => (
+                <Action kind="secondary" name="state" value={state} describedby={`task-${task.id}`}>
+                  {moveText(t, state)}
+                </Action>
+              ))}
+            </form>
+            {task.items.length > 0 && (
+              <ul class="tk-items">
+                {task.items.map((item) => (
+                  <li class:list={['tk-item', item.done && 'tk-item--done']}>
+                    <p class="tk-item-label" id={`item-${item.id}`}>
+                      {item.label}
+                      {item.done && <span class="pn-hidden"> ({t('tasks.item.done')})</span>}
+                    </p>
+                    <form method="post" action={self}>
+                      <input type="hidden" name="action" value="task.item" />
+                      <input type="hidden" name="task" value={task.id} />
+                      <input type="hidden" name="item" value={item.id} />
+                      <SyncFields owner={person} label={taskItemLabel(t, task.title, item.label)} />
+                      <Action
+                        kind="quiet"
+                        name="done"
+                        value={item.done ? 'no' : 'yes'}
+                        describedby={`item-${item.id}`}
+                      >
+                        {item.done ? t('tasks.item.untick') : t('tasks.item.tick')}
+                      </Action>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p>
+              <Action
+                kind="quiet"
+                href={withQuery(portalTaskPath(task.id), Astro.url)}
+                icon="arrowRight"
+              >
+                {t('sync.tasks.open')}
+              </Action>
+            </p>
+          </Card>
+        );
+      })
+    )}
+  </Portal>
+)}

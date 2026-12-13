@@ -111,6 +111,12 @@ function valid(type: (typeof BLOCK_TYPES)[number], at = 0): Raw {
           { tone: 'do', title: T('Do'), items: [{ key: 'i0000000000', text: T('Be kind') }] },
         ],
       };
+    // docs/slices/P2-15.md: the site fills these; a heading is all they hold.
+    case 'resources_teaser':
+    case 'events_teaser':
+    case 'testimonials':
+    case 'gallery':
+      return { ...base, heading: T('Heading') };
   }
 }
 
@@ -139,7 +145,8 @@ function textOf(locale: Locale, sample: 'native' | 'emoji', length: number): Raw
 
 describe('the lists of names', () => {
   // P1-07 adds `rule_cards` (docs/slices/P1-07.md, decision 9) after P1-04's ten.
-  test('lists the eleven block types in order', () => {
+  // docs/slices/P2-15.md adds the four blocks the site fills from what is published.
+  test('lists the fifteen block types in order', () => {
     expect([...BLOCK_TYPES]).toEqual([
       'hero',
       'facts',
@@ -152,6 +159,10 @@ describe('the lists of names', () => {
       'rich_text',
       'people',
       'rule_cards',
+      'resources_teaser',
+      'events_teaser',
+      'testimonials',
+      'gallery',
     ]);
   });
 
@@ -278,6 +289,10 @@ describe('parseBlocks: an empty block and a full one', () => {
     rich_text: ['body.en'],
     people: ['people.0.name', 'people.0.role.en'],
     rule_cards: ['cards.0.title.en', 'cards.0.items.0.text.en'],
+    resources_teaser: ['heading.en'],
+    events_teaser: ['heading.en'],
+    testimonials: ['heading.en'],
+    gallery: ['heading.en'],
   };
 
   test.each(BLOCK_TYPES)(
@@ -1622,7 +1637,7 @@ describe('storedBlockName: the type', () => {
     expect(storedBlockName({ key: key(1), type })).toEqual({ key: key(1), type });
   });
 
-  test.each([['carousel'], ['gallery'], ['countdown'], ['words_of_a_row']])(
+  test.each([['carousel'], ['slideshow'], ['countdown'], ['words_of_a_row']])(
     'names a type the library does not have, %s, with an empty text',
     (type) => {
       expect(storedBlockName({ key: key(1), type })).toEqual({ key: key(1), type: '' });

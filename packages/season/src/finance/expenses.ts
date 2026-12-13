@@ -13,6 +13,7 @@ import { recordAccess, recordChange } from '@platform/db/records';
 import { FinanceError, refusing } from './errors.ts';
 import {
   type Currency,
+  isCurrency,
   type Money,
   readCurrency,
   readDay,
@@ -257,18 +258,63 @@ export interface ExpenseFilter {
   team?: string | undefined;
   state?: ExpenseState | undefined;
   category?: string | undefined;
+  /** The first and the last day spent, each `YYYY-MM-DD` (docs/slices/P3-04.md, FIN-12). */
+  from?: string | undefined;
+  to?: string | undefined;
+  /** The original currency. */
+  currency?: Currency | undefined;
+  /** The author, by id. */
+  author?: string | undefined;
+  document?: ExpenseDocument | undefined;
 }
 
-/** The filter an address gives: a team id or `pot`, a state, a category id; anything else is no filter. */
+/** A day of an address `YYYY-MM-DD` that exists, or nothing. */
+function filterDay(value: string | null): string | undefined {
+  if (value === null || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return undefined;
+  const moment = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(moment.getTime()) && moment.toISOString().slice(0, 10) === value
+    ? value
+    : undefined;
+}
+
+/**
+ * The filter an address gives: a team id or `pot`, a state, a category id, the days spent from and to, a
+ * currency, an author's id, a document type; anything else is no filter.
+ */
 export function expenseFilterOf(parameters: URLSearchParams): ExpenseFilter {
   const team = parameters.get('team')?.toLowerCase() ?? null;
   const state = parameters.get('state');
   const category = parameters.get('category')?.toLowerCase() ?? null;
+  const currency = parameters.get('currency')?.toUpperCase() ?? null;
+  const author = parameters.get('author')?.toLowerCase() ?? null;
+  const document = parameters.get('document');
   return {
     team: team !== null && (team === POT || isId(team)) ? team : undefined,
     state: isExpenseState(state) ? state : undefined,
     category: category !== null && isId(category) ? category : undefined,
+    from: filterDay(parameters.get('from')),
+    to: filterDay(parameters.get('to')),
+    currency: isCurrency(currency) ? currency : undefined,
+    author: author !== null && isId(author) ? author : undefined,
+    document: isDocument(document) ? document : undefined,
   };
+}
+
+/** The filter as the parameters of an address, in a fixed order; an empty one gives none. */
+export function expenseFilterParameters(filter: ExpenseFilter): Record<string, string> {
+  const entries: [string, string | undefined][] = [
+    ['team', filter.team],
+    ['state', filter.state],
+    ['category', filter.category],
+    ['from', filter.from],
+    ['to', filter.to],
+    ['currency', filter.currency],
+    ['author', filter.author],
+    ['document', filter.document],
+  ];
+  return Object.fromEntries(
+    entries.filter((entry): entry is [string, string] => entry[1] !== undefined),
+  );
 }
 
 /**
@@ -290,8 +336,24 @@ export async function listExpenses(
           and ($3::uuid is null or e.team_id = $3)
           and ($4::text is null or e.state = $4)
           and ($5::uuid is null or r.category_id = $5)
+          and ($6::date is null or r.spent_on >= $6)
+          and ($7::date is null or r.spent_on <= $7)
+          and ($8::text is null or r.currency = $8)
+          and ($9::uuid is null or e.author_id = $9)
+          and ($10::text is null or r.document = $10)
         order by r.spent_on desc, e.created_at desc, e.id`,
-      [season, filter.team === POT, team, filter.state ?? null, filter.category ?? null],
+      [
+        season,
+        filter.team === POT,
+        team,
+        filter.state ?? null,
+        filter.category ?? null,
+        filter.from ?? null,
+        filter.to ?? null,
+        filter.currency ?? null,
+        filter.author ?? null,
+        filter.document ?? null,
+      ],
     ),
   );
   await recordAccess(client, {
@@ -302,6 +364,12 @@ export async function listExpenses(
       ...(filter.team === undefined ? {} : { team_id: filter.team }),
       ...(filter.state === undefined ? {} : { state: filter.state }),
       ...(filter.category === undefined ? {} : { category_id: filter.category }),
+      ...(filter.from === undefined ? {} : { from: filter.from }),
+      ...(filter.to === undefined ? {} : { to: filter.to }),
+      // A key of a record is written in lower case.
+      ...(filter.currency === undefined ? {} : { currency: filter.currency.toLowerCase() }),
+      ...(filter.author === undefined ? {} : { author_id: filter.author }),
+      ...(filter.document === undefined ? {} : { document: filter.document }),
     },
     rowCount: rows.length,
   });

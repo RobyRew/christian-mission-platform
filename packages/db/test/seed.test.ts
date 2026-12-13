@@ -54,6 +54,7 @@ import { NO_CAMPAIGNS, SEED_CAMPAIGN_ROWS } from '../src/seed/campaigns.ts';
 import { NO_DELEGATIONS, SEED_DELEGATIONS } from '../src/seed/delegations.ts';
 import { NO_NOTIFICATIONS, SEED_NOTIFICATIONS } from '../src/seed/notifications.ts';
 import { NO_CHAT, SEED_CHAT } from '../src/seed/chat.ts';
+import { NO_LIFECYCLE, SEED_LIFECYCLE } from '../src/seed/lifecycle.ts';
 import { NO_REPORTS, SEED_REPORT_ROWS } from '../src/seed/reports.ts';
 import { NO_SCHEDULE, SEED_SCHEDULE } from '../src/seed/schedule.ts';
 import { SEED_CHECKLIST_STATES, SEED_RULES_ACKS } from '../src/seed/checklists.ts';
@@ -66,6 +67,7 @@ import { NO_FINANCE, SEED_FINANCE } from '../src/seed/finance.ts';
 import { NO_TEAMS, SEED_TEAMS } from '../src/seed/teams.ts';
 import { NO_TRAVEL, SEED_TRAVEL } from '../src/seed/travel.ts';
 import { NO_SURVEYS, SEED_SURVEYS } from '../src/seed/surveys.ts';
+import { SEED_SYNC_WRITES } from '../src/seed/sync.ts';
 
 // docs/slices/P0-03b.md, acceptance tests 1 to 5. Nothing here connects to a database. Tests 6 to 9, which
 // read the tool and the workflow of CI, are in tools/db/seed-local.test.ts.
@@ -162,6 +164,9 @@ const allIds = (data: SeedData): string[] => [
   ...data.surveys.surveys.map((row) => row.id),
   ...data.surveys.assignments.map((row) => row.id),
   ...data.surveys.responses.map((row) => row.id),
+  ...data.lifecycle.people.map((row) => row.id),
+  ...data.lifecycle.exports.map((row) => row.id),
+  ...data.lifecycle.erasures.map((row) => row.id),
 ];
 
 describe('the ids of the seed', () => {
@@ -190,7 +195,9 @@ describe('the ids of the seed', () => {
     // (./src/seed/alumni.ts). Those of P3-07 (./src/seed/surveys.ts): two versions of survey questions,
     // three surveys, fourteen people they were sent to and ten responses. Those of P3-01
     // (./src/seed/finance.ts): four allocations, three advances, eight expenses and eleven events, and the two
-    // captures of receipts of P3-02. The thirty-seven daily rates of P3-03.
+    // captures of receipts of P3-02. The thirty-seven daily rates of P3-03. Those of P4-02
+    // (./src/seed/lifecycle.ts): Mihai's request to erase, the person an erasure left, an export and the
+    // erasure.
     expect(ids).toHaveLength(
       6 +
         5 +
@@ -225,7 +232,8 @@ describe('the ids of the seed', () => {
         1 +
         (2 + 3 + 14 + 10) +
         (4 + 3 + 8 + 11 + 2) +
-        37,
+        37 +
+        (1 + 1 + 1 + 1),
     );
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
@@ -233,7 +241,7 @@ describe('the ids of the seed', () => {
 
   test('are the ones seedIds gives, per table and in the order of the data', () => {
     expect(seedIds(SEED_DATA)).toEqual({
-      person: [...SEED_PEOPLE, ...SEED_TEAMS.people].map((row) => row.id),
+      person: [...SEED_PEOPLE, ...SEED_TEAMS.people, ...SEED_LIFECYCLE.people].map((row) => row.id),
       season: SEED_SEASONS.map((row) => row.id),
       role_assignment: [
         ...SEED_ASSIGNMENTS,
@@ -318,10 +326,17 @@ describe('the ids of the seed', () => {
       receipt_extraction: SEED_FINANCE.extractions.map((row) => row.id),
       register_merchant: SEED_FINANCE.registers.map((row) => row.register),
       fx_rate: SEED_FINANCE.rates.map((row) => row.id),
+      team_reconciliation: SEED_FINANCE.reconciliations.map((row) => row.teamId),
       season_thanks: SEED_ALUMNI.thanks.map((row) => row.seasonId),
+      retention_run: SEED_LIFECYCLE.runs.map(
+        (row) => `${row.rule}:${row.ranAt instanceof Date ? row.ranAt.toISOString() : ''}`,
+      ),
+      data_export: SEED_LIFECYCLE.exports.map((row) => row.id),
+      erasure: SEED_LIFECYCLE.erasures.map((row) => row.id),
       survey: SEED_SURVEYS.surveys.map((row) => row.id),
       survey_assignment: SEED_SURVEYS.assignments.map((row) => row.id),
       survey_response: SEED_SURVEYS.responses.map((row) => row.id),
+      sync_write: [...new Set(SEED_SYNC_WRITES.map((row) => row.personId))],
     });
     expect(SEED_DATA.people).toBe(SEED_PEOPLE);
     expect(SEED_DATA.seasons).toBe(SEED_SEASONS);
@@ -361,7 +376,9 @@ describe('the ids of the seed', () => {
     expect(SEED_DATA.savedViews).toBe(SEED_SAVED_VIEWS);
     expect(SEED_DATA.finance).toBe(SEED_FINANCE);
     expect(SEED_DATA.alumni).toBe(SEED_ALUMNI);
+    expect(SEED_DATA.lifecycle).toBe(SEED_LIFECYCLE);
     expect(SEED_DATA.surveys).toBe(SEED_SURVEYS);
+    expect(SEED_DATA.syncWrites).toBe(SEED_SYNC_WRITES);
   });
 
   test('are listed in the order of the data for any data, and a table without rows has none', () => {
@@ -415,7 +432,9 @@ describe('the ids of the seed', () => {
       savedViews: [],
       finance: NO_FINANCE,
       alumni: NO_ALUMNI,
+      lifecycle: NO_LIFECYCLE,
       surveys: NO_SURVEYS,
+      syncWrites: [],
     };
 
     expect(seedIds(data)).toEqual({
@@ -493,10 +512,15 @@ describe('the ids of the seed', () => {
       receipt_extraction: [],
       register_merchant: [],
       fx_rate: [],
+      team_reconciliation: [],
       season_thanks: [],
+      retention_run: [],
+      data_export: [],
+      erasure: [],
       survey: [],
       survey_assignment: [],
       survey_response: [],
+      sync_write: [],
     });
   });
 });
@@ -1134,6 +1158,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'events',
       'finance',
       'formDefinitions',
+      'lifecycle',
       'locationProposals',
       'notificationPrefs',
       'notifications',
@@ -1158,6 +1183,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'songLyrics',
       'songs',
       'surveys',
+      'syncWrites',
       'tasks',
       'teams',
       'testimonials',

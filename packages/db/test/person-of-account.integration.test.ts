@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { withClient } from '../src/client.ts';
 import { SEED_PEOPLE } from '../src/seed/data.ts';
+import { SEED_LIFECYCLE } from '../src/seed/lifecycle.ts';
 import { seed } from '../src/seed/seed.ts';
 import { SEED_TEAMS } from '../src/seed/teams.ts';
 import { type MigratedDatabase, migratedDatabase } from './support/database.ts';
@@ -91,7 +92,10 @@ describe('person_of_account', () => {
         'select id, given_name from person order by id',
       ),
     );
-    expect(before.rows).toHaveLength(SEED_PEOPLE.length + SEED_TEAMS.people.length);
+    // With the person an erasure left (docs/slices/P4-02.md).
+    expect(before.rows).toHaveLength(
+      SEED_PEOPLE.length + SEED_TEAMS.people.length + SEED_LIFECYCLE.people.length,
+    );
 
     const read = await withClient(database.urls.migrator, (client) =>
       client.query<{ id: string }>('select id from person order by id'),

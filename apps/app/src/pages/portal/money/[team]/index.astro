@@ -30,6 +30,7 @@ import {
   teamMoneyPath,
   teamNewExpensePath,
 } from '../../../../components/finance/paths.ts';
+import { portalReconciliationPath } from '../../../../components/finance/closing/paths.ts';
 import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
 import {
   dayText,
@@ -138,6 +139,13 @@ const left = page === undefined || currency === null ? null : leftOf(page.figure
               icon="tag"
             />
           )}
+          {/* docs/slices/P3-04.md: the team's reconciliation, which its leader confirms. */}
+          <ListRow
+            label={t('portal.page.reconciliation')}
+            description={t('finance.reconcile.portalHint')}
+            href={withQuery(portalReconciliationPath(page.team.id), Astro.url)}
+            icon="checkCircle"
+          />
         </List>
 
         <Section title={t('finance.portal.advances')} id="advances">

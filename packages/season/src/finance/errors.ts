@@ -20,6 +20,10 @@
  *   and only a correcting entry holds a negative amount.
  * - `future`: an expense is not spent in the future.
  * - `full`: an expense has six photographs of receipts at most (docs/slices/P3-02.md).
+ * - `pending`: a reconciliation, or a season's close, waits on expenses or advances not yet decided
+ *   (docs/slices/P3-04.md).
+ * - `locked`: the team's money is held for its reconciliation.
+ * - `closed`: the season's money is closed.
  */
 
 export type FinanceErrorCode =
@@ -39,7 +43,10 @@ export type FinanceErrorCode =
   | 'category'
   | 'correction'
   | 'future'
-  | 'full';
+  | 'full'
+  | 'pending'
+  | 'locked'
+  | 'closed';
 
 const MESSAGES: Readonly<Record<FinanceErrorCode, string>> = {
   not_found: 'There is no such row of money within reach',
@@ -59,6 +66,9 @@ const MESSAGES: Readonly<Record<FinanceErrorCode, string>> = {
   correction: 'A correcting entry does not fit what it corrects',
   future: 'An expense is not spent in the future',
   full: 'An expense has six photographs at most',
+  pending: 'Expenses or advances are still waiting',
+  locked: 'The team is held for its reconciliation',
+  closed: "The season's money is closed",
 };
 
 export class FinanceError extends Error {
@@ -115,6 +125,15 @@ const GUARDS: Readonly<Record<string, [FinanceErrorCode, string?]>> = {
   receipt_file_asset: ['not_found'],
   receipt_file_count: ['full', 'photo'],
   receipt_join: ['state'],
+  // 0053_money_closing.sql (docs/slices/P3-04.md).
+  reconciliation_leader: ['not_leader'],
+  reconciliation_pending: ['pending'],
+  reconciliation_state: ['state'],
+  reconciliation_self: ['self'],
+  team_reconciliation_note: ['invalid', 'note'],
+  ledger_locked: ['locked'],
+  money_closed: ['closed'],
+  money_close_pending: ['pending'],
 };
 
 /** The field of a form each unique constraint or index of 0048 stands for. */

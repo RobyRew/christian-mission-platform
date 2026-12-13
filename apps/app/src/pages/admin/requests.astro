@@ -17,6 +17,7 @@ import Empty from '../../components/panel/Empty.astro';
 import Notice from '../../components/panel/Notice.astro';
 import Row from '../../components/panel/Row.astro';
 import Table from '../../components/panel/Table.astro';
+import { requestPath } from '../../components/lifecycle/paths.ts';
 import { closeStaffRequest } from '../../components/portal/actions.ts';
 import { loadStaffRequests } from '../../components/portal/load.ts';
 import {
@@ -108,7 +109,7 @@ const columns = [
             {requests.map((request) => (
               <Row>
                 <Cell label={t('requests.column.person')} head id={`request-${request.id}`}>
-                  {request.personName}
+                  <a href={withQuery(requestPath(request.id), Astro.url)}>{request.personName}</a>
                 </Cell>
                 <Cell label={t('requests.column.kind')}>{t(KIND_WORDS[request.kind].name)}</Cell>
                 <Cell label={t('requests.column.asked')}>

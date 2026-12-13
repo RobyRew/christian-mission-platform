@@ -58,6 +58,12 @@ function blockOf(type: Block['type']): Block {
         type,
         cards: [{ tone: 'do', title: text, items: [{ key: 'iaaaaaaaaaa', text }] }],
       };
+    // docs/slices/P2-15.md: without the site's feeds the block names what fills it, under its heading.
+    case 'resources_teaser':
+    case 'events_teaser':
+    case 'testimonials':
+    case 'gallery':
+      return { key: 'bteaser0001', type, heading: text };
   }
 }
 

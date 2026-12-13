@@ -28,13 +28,15 @@ of the portal): tokens of `packages/ui` only; no script.
    - `parent`: the pattern above it on the trail. Every page but `/home` has one. A page of the side bar whose
      parent is `/home` gets "More" as its link back on a phone.
    - `group` and `icon` (an `IconName` of `@robyrew/ui/icons`): for an item of the side bar and of "More". The
-     groups, in order: `season` (the roots of the season's tabs; its name is read, not shown), `applying`,
-     `account`.
+     groups, in order: `season` (the roots of the season's tabs and the season's pages: notifications,
+     calendar, the team and its tasks, the chat, surveys, testimonials, past seasons, resources, team money;
+     its name is read, not shown), `applying` (applications, checklists, travel), `account` (the profile,
+     notices, the second factor, sessions, one's data).
    - `hint`: a message key, one line under its name in "More" and on the account's page.
-   - `tab`: only for the root of a tab of the phone's tab bar: `home`, `team`, `chat`, `resources`, `more`. A
-     tab is drawn only once a page of the manifest is its root and the person may open it; today `home` and
-     `more` exist. Its name is the page's `label`, or the short name in `PORTAL_TAB_LABELS` when the slice
-     gives one.
+   - `tab`: only for the root of a tab of the phone's tab bar: `home` (`/home`), `team` (`/portal/team`),
+     `chat` (`/chat`), `resources` (`/portal/resources`), `more` (`/more`). All five have their root page; a
+     tab is drawn when the person may open its root, and "More" always. Its name is the page's `label`, or the
+     short name in `PORTAL_TAB_LABELS` (`team`, `chat`, `resources` have one).
 3. **The page.** It reads through a loader of its own under `components/<area>/load.ts`, in the person's own
    context (`asOwn` of `src/applicant.ts`) or in the context of its permission, acts through
    `components/<area>/actions.ts`, and draws with the layout and the kit. The rules themselves are in a package
@@ -82,9 +84,9 @@ whose roles open `/admin` (`opensPanel`).
 - A page of the portal is stored by no cache, and the service worker keeps none: it keeps `/offline` and its
   style sheets only (OFF-01). Reading a page offline (OFF-02) is a later slice's, which adds what it keeps to
   `portal/worker.ts` and names it in its slice.
-- The tabs that are not built are not drawn: a slice that builds the team's page adds its `PORTAL_PAGES`
-  entry with `tab: 'team'`, `group: 'season'` and `parent: '/home'`, and the tab appears for those its guard
-  lets in.
+- A tab is drawn for those its root's guard lets in: Team for every person signed in (its page says when
+  they are in no team), Chat for those who hold `chat.use`, Resources for those who hold `portal.read`. A new page under a tab names the
+  tab's root as its `parent`, and the tab is marked while it is drawn.
 
 ## 5. One whole example
 

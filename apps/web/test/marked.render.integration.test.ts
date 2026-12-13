@@ -100,6 +100,10 @@ const READ_VIEWS = [
   'contact_route_public',
   // docs/slices/P2-07.md: the public events /calendar lists.
   'event_public',
+  // docs/slices/P2-09.md, P2-15.md: the published testimonials and gallery pictures, which the home page's
+  // blocks and their own pages draw.
+  'testimonial_public',
+  'gallery_item_public',
 ] as const;
 
 /** Every text the rows of `READ_VIEWS` hold, read through `to_jsonb` as the site's own role reads them. */

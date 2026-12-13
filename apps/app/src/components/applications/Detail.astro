@@ -31,7 +31,7 @@ import Consents from './Consents.astro';
 import CoreAnswers from './CoreAnswers.astro';
 import Documents from './Documents.astro';
 import History from './History.astro';
-import type { DetailPage, DetailRights, GroupStates } from './load.ts';
+import type { DetailPage, DetailRights, GroupStates, TripParts } from './load.ts';
 import { movesOf, nextMove } from './moves.ts';
 import Notes from './Notes.astro';
 import { openedGroups, tableAddress } from './paths.ts';
@@ -39,6 +39,7 @@ import ReasonForm from './ReasonForm.astro';
 import { faultsOf, type Refusal } from './refusal.ts';
 import SensitiveGroup from './SensitiveGroup.astro';
 import StatusForm from './StatusForm.astro';
+import Trip from './Trip.astro';
 import {
   countryName,
   dayText,
@@ -60,6 +61,8 @@ interface Props {
   page: DetailPage | null | undefined;
   rights: DetailRights | undefined;
   groups: GroupStates;
+  /** The team, the travel and the contribution (docs/slices/P2-15.md); undefined when not read. */
+  trip?: TripParts | undefined;
   view: View;
   url: URL;
   locale: Locale;
@@ -68,7 +71,7 @@ interface Props {
   kept?: { note?: string; reason?: string; consent?: Values } | undefined;
 }
 
-const { page, rights, groups, view, url, locale, refusal, kept = {} } = Astro.props;
+const { page, rights, groups, trip, view, url, locale, refusal, kept = {} } = Astro.props;
 const t = translator(locale);
 const detail = page?.detail;
 const opened = openedGroups(url);
@@ -140,8 +143,14 @@ const name =
   detail === undefined
     ? undefined
     : personName(detail.core as { givenName: string; familyName: string });
+/** The trip is drawn for an accepted application when the reader's roles open one of its parts. */
+const showsTrip =
+  trip !== undefined &&
+  trip.accepted &&
+  [trip.team, trip.travel, trip.contribution].some((part) => part.state !== 'none');
 const sections = [
   { href: '#ap-answers', label: t('applications.detail.answers') },
+  ...(showsTrip ? [{ href: '#ap-trip', label: t('applications.trip.title') }] : []),
   ...(showsSensitive ? [{ href: '#ap-sensitive', label: t('applications.detail.sensitive') }] : []),
   { href: '#ap-consents', label: t('applications.detail.consents') },
   { href: '#ap-files', label: t('applications.detail.files') },
@@ -247,6 +256,12 @@ const sections = [
           <Section title={t('applications.detail.answers')} id="ap-answers">
             <CoreAnswers detail={detail} locale={locale} />
           </Section>
+
+          {showsTrip && trip !== undefined && (
+            <Section title={t('applications.trip.title')} id="ap-trip">
+              <Trip trip={trip} season={detail.season.id} url={url} locale={locale} />
+            </Section>
+          )}
 
           {showsSensitive && (
             <Section
