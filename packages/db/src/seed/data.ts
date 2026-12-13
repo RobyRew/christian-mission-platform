@@ -60,10 +60,12 @@ import {
 import { SEED_CAMPAIGN_ROWS, type SeedCampaigns } from './campaigns.ts';
 import { SEED_TESTIMONIALS, type SeedTestimonial } from './showcase.ts';
 import { SEED_REPORT_ROWS, type SeedReports } from './reports.ts';
+import { SEED_SAVED_VIEWS, type SeedSavedView } from './views.ts';
 import { SEED_DELEGATIONS, type SeedDelegations } from './delegations.ts';
 import { SEED_NOTIFICATIONS, type SeedNotifications } from './notifications.ts';
 import { SEED_SCHEDULE, type SeedSchedule } from './schedule.ts';
 import { SEED_EVENTS, type SeedEvent } from './events.ts';
+import { SEED_TASKS, type SeedTasks } from './tasks.ts';
 import { SEED_TEAMS, type SeedTeams } from './teams.ts';
 import { SEED_TRAVEL, type SeedTravel } from './travel.ts';
 
@@ -154,6 +156,11 @@ export interface SeedData {
   /** Events of each audience (docs/slices/P2-07.md; ./events.ts), written after the teams they name. */
   events: readonly SeedEvent[];
   /**
+   * The tasks of the teams, their assignees and checklists (docs/slices/P3-05.md; ./tasks.ts), written after
+   * the teams' members they name.
+   */
+  tasks: SeedTasks;
+  /**
    * Campaigns with their recipients, announcements and the newsletter's subscribers (docs/slices/P2-08.md;
    * ./campaigns.ts), written after the teams' people they name.
    */
@@ -180,6 +187,11 @@ export interface SeedData {
    * written after the pages, the seasons and the people they name.
    */
   schedule: SeedSchedule;
+  /**
+   * Saved views of the staff table of applications (docs/slices/P1-S4.md; ./views.ts), written after the
+   * people who own them.
+   */
+  savedViews: readonly SeedSavedView[];
 }
 
 const ANA = '5eed0001-0000-4000-8000-000000000001';
@@ -1504,10 +1516,12 @@ export const SEED_DATA: SeedData = {
   teams: SEED_TEAMS,
   travel: SEED_TRAVEL,
   events: SEED_EVENTS,
+  tasks: SEED_TASKS,
   campaigns: SEED_CAMPAIGN_ROWS,
   testimonials: SEED_TESTIMONIALS,
   reports: SEED_REPORT_ROWS,
   notifications: SEED_NOTIFICATIONS,
   delegations: SEED_DELEGATIONS,
   schedule: SEED_SCHEDULE,
+  savedViews: SEED_SAVED_VIEWS,
 };

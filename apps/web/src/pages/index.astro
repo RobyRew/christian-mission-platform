@@ -27,6 +27,7 @@ import { factsOf, type PublicRegion, type PublicSeason } from '@platform/season/
 import ErrorMessage from '../components/ErrorMessage.astro';
 import { ContentReadError, pageContent } from '../content.ts';
 import { visitFrom } from '../donate.ts';
+import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
 import { featuredFor, HomeReadError, seasonEvent, seasonImages, shareImageOf } from '../home.ts';
 import Site from '../layouts/Site.astro';
 import { PAGE_PATHS } from '../routes.ts';
@@ -149,6 +150,8 @@ const apply = siteActions(season, settings).apply;
       links={{
         apply,
         signIn: urlAt(settings.appOrigin, IDENTITY_PATHS.signIn),
+        // "Get notified" leads to the newsletter box, where the deployment can answer it (P1-S3).
+        ...(settings.forms === undefined ? {} : { notify: NEWSLETTER_PATH }),
       }}
       donateButtonId={settings.donate?.paypalButtonId}
       from={visitFrom(Astro.request, settings.origin)}

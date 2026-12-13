@@ -5,6 +5,7 @@ import {
   CONTACT_ALERTS_JOB,
   PAGE_SCHEDULE_JOB,
   SEASON_ADVANCE_JOB,
+  TASK_DUE_JOB,
 } from '@platform/db/queue';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -132,10 +133,12 @@ describe('run', () => {
     expect(given?.handlers.map((handler) => handler.kind.kind)).toEqual([
       SEASON_ADVANCE_JOB.kind,
       PAGE_SCHEDULE_JOB.kind,
+      TASK_DUE_JOB.kind,
     ]);
     expect(given?.schedules.map((schedule) => [schedule.name, schedule.kind.kind])).toEqual([
       ['season-advance', SEASON_ADVANCE_JOB.kind],
       ['page-schedule', PAGE_SCHEDULE_JOB.kind],
+      ['task-due', TASK_DUE_JOB.kind],
     ]);
   });
 
@@ -275,8 +278,8 @@ describe('the staff notices', () => {
   ])('neither runs without %s, and the worker says notices off once', async (_name, env) => {
     const { kinds, schedules, off } = await started({ DATABASE_WORKER_URL: DATABASE, ...env });
 
-    expect(kinds).toEqual([SEASON_ADVANCE_JOB.kind, PAGE_SCHEDULE_JOB.kind]);
-    expect(schedules).toEqual(['season-advance', 'page-schedule']);
+    expect(kinds).toEqual([SEASON_ADVANCE_JOB.kind, PAGE_SCHEDULE_JOB.kind, TASK_DUE_JOB.kind]);
+    expect(schedules).toEqual(['season-advance', 'page-schedule', 'task-due']);
     expect(off).toHaveLength(1);
     expect(off[0]).toMatchObject({ level: 'info', service: 'worker' });
   });

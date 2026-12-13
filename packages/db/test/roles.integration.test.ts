@@ -355,6 +355,19 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO team_publication (season_id, published_by, announced_by) VALUES ($1, $2, $2)`,
       [seasonId, personId],
     );
+    // docs/slices/P3-05.md: a task of the team, given to the person placed in it, with one checklist item.
+    const tasked = await client.query<{ id: string }>(
+      `INSERT INTO task (team_id, season_id, title) VALUES ($1, $2, 'Example task') RETURNING id`,
+      [must(placed.rows[0]).id, seasonId],
+    );
+    await client.query(
+      `INSERT INTO task_assignee (task_id, team_id, person_id) VALUES ($1, $2, $3)`,
+      [must(tasked.rows[0]).id, must(placed.rows[0]).id, personId],
+    );
+    await client.query(
+      `INSERT INTO task_check_item (task_id, team_id, label) VALUES ($1, $2, 'Example item')`,
+      [must(tasked.rows[0]).id, must(placed.rows[0]).id],
+    );
     // docs/slices/P2-01.md: a known church, a spelling merged into it, and a season the person took part in.
     const church = await client.query<{ id: string }>(
       `INSERT INTO church (name) VALUES ('Example Church') RETURNING id`,
@@ -404,6 +417,15 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO announcement (season_id, title, body)
        VALUES ($1, '{"en":"Example news"}', '{"en":"Example text."}')`,
       [seasonId],
+    );
+    // docs/slices/P1-S3.md: a request of the newsletter box; docs/slices/P1-S4.md: a saved view of the table.
+    await client.query(
+      `INSERT INTO newsletter_request (id, submission_id, email, locale, consent_version)
+       VALUES (gen_random_uuid(), gen_random_uuid(), 'box.example@example.org', 'en', '1')`,
+    );
+    await client.query(
+      `INSERT INTO saved_view (owner_id, screen, query, name) VALUES ($1, 'applications', 'status=submitted', 'Example view')`,
+      [personId],
     );
     // docs/slices/P2-12.md: a notification of the person and a device they receive push on.
     await client.query(

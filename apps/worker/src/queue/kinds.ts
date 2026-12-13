@@ -17,6 +17,7 @@ import {
 import type { PushKeys } from '@platform/email/notify/webpush';
 import type { TemplateSettings } from '@platform/email/settings';
 
+import { NEWSLETTER_CONFIRM_SCHEDULE, newsletterConfirmHandler } from '../campaigns/confirm.ts';
 import { CAMPAIGN_DELIVERY_SCHEDULE, campaignDeliveryHandler } from '../campaigns/delivery.ts';
 import { mediaHandler } from '../media.ts';
 import { SOCIAL_SYNC_SCHEDULE, socialSyncHandler } from '../social/sync.ts';
@@ -27,6 +28,7 @@ import { HEALTH_REPORT_SCHEDULE, healthHandler } from '../reports/health.ts';
 import { probeHandler, SYSTEM_PROBE_SCHEDULE } from '../reports/probe.ts';
 import { STATISTICS_REPORT_SCHEDULE, weeklyHandler } from '../reports/weekly.ts';
 import { PAGE_SCHEDULE_SCHEDULE, pageScheduleHandler } from './page-schedule.ts';
+import { TASK_DUE_SCHEDULE, taskDueHandler } from '../notices/task-due.ts';
 import { seasonAdvanceHandler } from './season-advance.ts';
 
 export interface JobHandler<P> {
@@ -63,10 +65,14 @@ export function handlersFor(options: {
   handlers.push(seasonAdvanceHandler());
   // Scheduled publications of pages need the database alone (docs/slices/P2-10.md).
   handlers.push(pageScheduleHandler());
+  // The notices of tasks falling due need the database alone (docs/slices/P3-05.md).
+  handlers.push(taskDueHandler());
   if (options.notices !== undefined) {
     handlers.push(digestHandler(options.notices), alertsHandler(options.notices));
     // Campaigns and newsletter notices are written from the same settings (docs/slices/P2-08.md).
     handlers.push(campaignDeliveryHandler(options.notices));
+    // The confirmations of the newsletter box are written from them too (docs/slices/P1-S3.md).
+    handlers.push(newsletterConfirmHandler(options.notices));
     // The probes, the health email and the weekly statistics email ask the same origins and write the
     // same way (docs/slices/P2-13.md).
     handlers.push(
@@ -94,6 +100,8 @@ export const SCHEDULES: readonly Schedule<unknown>[] = [
   CONTACT_ALERTS_SCHEDULE,
   CAMPAIGN_DELIVERY_SCHEDULE,
   PAGE_SCHEDULE_SCHEDULE,
+  // docs/slices/P3-05.md: the notices of tasks falling due, every 900 seconds.
+  TASK_DUE_SCHEDULE,
   // docs/slices/P2-12.md: the web push of notifications, every 30 seconds.
   PUSH_DELIVERY_SCHEDULE,
   SOCIAL_SYNC_SCHEDULE,
@@ -102,6 +110,8 @@ export const SCHEDULES: readonly Schedule<unknown>[] = [
   SYSTEM_PROBE_SCHEDULE,
   HEALTH_REPORT_SCHEDULE,
   STATISTICS_REPORT_SCHEDULE,
+  // docs/slices/P1-S3.md: the confirmations of the newsletter box, every 30 seconds.
+  NEWSLETTER_CONFIRM_SCHEDULE,
 ];
 
 /** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */

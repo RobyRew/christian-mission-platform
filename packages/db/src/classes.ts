@@ -120,6 +120,11 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   team: 'C2',
   team_publication: 'C2',
   team_member: 'C2',
+  // The tasks of a team, their assignees and checklist items (docs/slices/P3-05.md, choice 1): an assignee is
+  // a person, and a description may name one. Each is read by its row security.
+  task: 'C2',
+  task_assignee: 'C2',
+  task_check_item: 'C2',
   // Campaigns, their recipients, announcements, the newsletter's subscribers and the tokens of the
   // unsubscribe links (docs/slices/P2-08.md): addresses, an audience that names people, a season's private
   // words and who wrote them. Each is read by its row security.
@@ -131,6 +136,10 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   notification: 'C2',
   push_subscription: 'C2',
   mail_unsubscribe: 'C2',
+  // The requests of the newsletter box (docs/slices/P1-S3.md) and the saved views of a staff screen
+  // (docs/slices/P1-S4.md): addresses, and a view that names its owner.
+  newsletter_request: 'C2',
+  saved_view: 'C2',
   // A person's request to export or erase their data, and who closed it (docs/slices/P2-02.md).
   data_request: 'C2',
   // Events and the personal feed links (docs/slices/P2-07.md): an event may name a team, a role, a region

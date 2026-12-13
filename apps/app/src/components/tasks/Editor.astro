@@ -1,0 +1,305 @@
+---
+/**
+ * A task as whoever manages its team changes it (docs/slices/P3-05.md; TSK-01, TSK-02): its words and due date,
+ * its state, the members it is given to, its checklist, its file, and its removal. Each part is a form posted to
+ * `post` with `action` (components/tasks/actions.ts), the file a multipart form posted to `upload`. A task of
+ * an archived season is drawn without forms. No script.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import {
+  DESCRIPTION_MOST,
+  LABEL_MOST,
+  TASK_STATES,
+  TITLE_MOST,
+} from '@platform/season/tasks/input';
+import type { TaskDetail } from '@platform/season/tasks/tasks';
+
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import Card from '../panel/Card.astro';
+import FormGroup from '../panel/FormGroup.astro';
+import FormRow from '../panel/FormRow.astro';
+import List from '../panel/List.astro';
+import ListRow from '../panel/ListRow.astro';
+import type { Values } from '../staff/form.ts';
+
+import type { Refusal } from './refusal.ts';
+import TaskView from './TaskView.astro';
+import { dueOf, memberText, moveText, nameOf, stateText } from './words.ts';
+
+interface Props {
+  task: TaskDetail;
+  locale: Locale;
+  post: string;
+  upload: string;
+  fileHref: string;
+  posted?: Values | undefined;
+  refusal?: Refusal | undefined;
+}
+
+const { task, locale, post, upload, fileHref, posted, refusal } = Astro.props;
+const t = translator(locale);
+const editable = task.seasonState !== 'archived';
+const stored: Values = {
+  title: task.title,
+  description: task.description ?? '',
+  dueOn: task.dueOn ?? '',
+};
+const value = (field: string): string => (posted ?? stored)[field] ?? '';
+const fault = (field: string): string | undefined =>
+  refusal?.kind === 'refused' && refusal.fields.includes(field)
+    ? t('tasks.fault.invalid')
+    : undefined;
+const assigned = new Set(task.assignees.map((person) => person.person));
+const free = task.people.filter((person) => !assigned.has(person.person));
+const due = dueOf(t, task, locale);
+---
+
+{!editable ? (
+  <TaskView task={task} locale={locale} fileHref={fileHref} />
+) : (
+  <>
+    <Card title={t('tasks.edit.details')} id="task-details">
+      {due !== undefined && due.tone !== 'neutral' && (
+        <p>
+          <Badge tone={due.tone}>{due.text}</Badge>
+        </p>
+      )}
+      <form method="post" action={post}>
+        <input type="hidden" name="action" value="task.save" />
+        <input type="hidden" name="task" value={task.id} />
+        <input type="hidden" name="expected" value={String(task.version)} />
+        <FormGroup>
+          <FormRow
+            label={t('tasks.field.title')}
+            for="task-title"
+            fault={fault('title')}
+            faultId="task-title-fault"
+          >
+            <input
+              id="task-title"
+              name="title"
+              required
+              maxlength={String(TITLE_MOST)}
+              value={value('title')}
+              aria-describedby="task-title-fault"
+            />
+          </FormRow>
+          <FormRow
+            label={t('tasks.field.description')}
+            for="task-description"
+            fault={fault('description')}
+            faultId="task-description-fault"
+          >
+            <textarea
+              id="task-description"
+              name="description"
+              rows="5"
+              maxlength={String(DESCRIPTION_MOST)}
+              aria-describedby="task-description-fault"
+            >{value('description')}</textarea>
+          </FormRow>
+          <FormRow
+            label={t('tasks.field.dueOn')}
+            for="task-due"
+            hint={t('tasks.field.dueHint')}
+            hintId="task-due-hint"
+            fault={fault('dueOn')}
+            faultId="task-due-fault"
+          >
+            <input
+              id="task-due"
+              name="dueOn"
+              type="date"
+              value={value('dueOn')}
+              aria-describedby="task-due-hint task-due-fault"
+            />
+          </FormRow>
+          <Fragment slot="actions">
+            <Action kind="primary">{t('tasks.edit.save')}</Action>
+          </Fragment>
+        </FormGroup>
+      </form>
+    </Card>
+
+    <Card
+      title={t('tasks.field.state')}
+      id="task-state"
+      description={t('tasks.edit.stateNow', { state: stateText(t, task.state) })}
+    >
+      <form method="post" action={post} class="tk-moves">
+        <input type="hidden" name="action" value="task.state" />
+        <input type="hidden" name="task" value={task.id} />
+        <input type="hidden" name="expected" value={String(task.version)} />
+        {TASK_STATES.filter((state) => state !== task.state).map((state) => (
+          <Action name="state" value={state}>
+            {moveText(t, state)}
+          </Action>
+        ))}
+      </form>
+    </Card>
+
+    <Card title={t('tasks.field.assignees')} id="task-people">
+      {task.assignees.length === 0 ? (
+        <p class="tk-none">{t('tasks.board.nobody')}</p>
+      ) : (
+        <ul class="tk-items">
+          {task.assignees.map((person) => (
+            <li class="tk-item">
+              <p class="tk-item-label" id={`person-${person.person}`}>
+                {nameOf(person)}
+              </p>
+              <form method="post" action={post}>
+                <input type="hidden" name="action" value="task.unassign" />
+                <input type="hidden" name="task" value={task.id} />
+                <input type="hidden" name="person" value={person.person} />
+                <Action kind="quiet" icon="minusCircle" describedby={`person-${person.person}`}>
+                  {t('tasks.edit.unassign')}
+                </Action>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+      {free.length > 0 && (
+        <form method="post" action={post}>
+          <input type="hidden" name="action" value="task.assign" />
+          <input type="hidden" name="task" value={task.id} />
+          <FormGroup>
+            <FormRow label={t('tasks.edit.member')} for="task-person">
+              <select id="task-person" name="person" required>
+                {free.map((person) => (
+                  <option value={person.person}>{memberText(t, person)}</option>
+                ))}
+              </select>
+            </FormRow>
+            <Fragment slot="actions">
+              <Action icon="plus">{t('tasks.edit.assign')}</Action>
+            </Fragment>
+          </FormGroup>
+        </form>
+      )}
+    </Card>
+
+    <Card
+      title={t('tasks.field.items')}
+      id="task-items"
+      description={
+        task.items.length === 0
+          ? t('tasks.edit.itemsHint')
+          : t('tasks.board.checks', {
+              done: String(task.checks.done),
+              all: String(task.checks.all),
+            })
+      }
+    >
+      {task.items.length > 0 && (
+        <ul class="tk-items">
+          {task.items.map((item) => (
+            <li class:list={['tk-item', item.done && 'tk-item--done']}>
+              <p class="tk-item-label" id={`item-${item.id}`}>
+                {item.label}
+              </p>
+              <form method="post" action={post}>
+                <input type="hidden" name="task" value={task.id} />
+                <input type="hidden" name="item" value={item.id} />
+                <input type="hidden" name="done" value={item.done ? 'no' : 'yes'} />
+                <Action
+                  kind="quiet"
+                  name="action"
+                  value="task.item"
+                  describedby={`item-${item.id}`}
+                >
+                  {item.done ? t('tasks.item.untick') : t('tasks.item.tick')}
+                </Action>
+                <Action
+                  kind="quiet"
+                  name="action"
+                  value="task.item.remove"
+                  icon="trash"
+                  describedby={`item-${item.id}`}
+                >
+                  {t('tasks.edit.itemRemove')}
+                </Action>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form method="post" action={post}>
+        <input type="hidden" name="action" value="task.item.add" />
+        <input type="hidden" name="task" value={task.id} />
+        <FormGroup>
+          <FormRow
+            label={t('tasks.field.label')}
+            for="task-label"
+            fault={fault('label')}
+            faultId="task-label-fault"
+          >
+            <input
+              id="task-label"
+              name="label"
+              required
+              maxlength={String(LABEL_MOST)}
+              aria-describedby="task-label-fault"
+            />
+          </FormRow>
+          <Fragment slot="actions">
+            <Action icon="plus">{t('tasks.edit.itemAdd')}</Action>
+          </Fragment>
+        </FormGroup>
+      </form>
+    </Card>
+
+    <Card title={t('tasks.view.file')} id="task-file" description={t('tasks.edit.fileHint')}>
+      {task.attachmentFile !== null && (
+        <List>
+          <ListRow
+            label={task.attachmentFile.name ?? t('tasks.view.file')}
+            description={t('tasks.view.fileHint')}
+            href={fileHref}
+            icon="paperclip"
+          />
+        </List>
+      )}
+      <form method="post" action={upload} enctype="multipart/form-data">
+        <FormGroup>
+          <FormRow label={t('tasks.edit.fileChoose')} for="task-file-input">
+            <input
+              id="task-file-input"
+              name="file"
+              type="file"
+              required
+              accept="image/jpeg,image/png,image/webp,image/avif,application/pdf"
+            />
+          </FormRow>
+          <Fragment slot="actions">
+            <Action icon="upload">
+              {task.attachmentFile === null ? t('tasks.edit.fileAdd') : t('tasks.edit.fileReplace')}
+            </Action>
+          </Fragment>
+        </FormGroup>
+      </form>
+      {task.attachmentFile !== null && (
+        <form method="post" action={post}>
+          <input type="hidden" name="action" value="task.detach" />
+          <input type="hidden" name="task" value={task.id} />
+          <Action kind="quiet" icon="trash">
+            {t('tasks.edit.fileRemove')}
+          </Action>
+        </form>
+      )}
+    </Card>
+
+    <Card title={t('tasks.edit.remove')} id="task-remove" description={t('tasks.edit.removeHint')}>
+      <form method="post" action={post}>
+        <input type="hidden" name="action" value="task.remove" />
+        <input type="hidden" name="task" value={task.id} />
+        <input type="hidden" name="expected" value={String(task.version)} />
+        <Action kind="danger" icon="trash">
+          {t('tasks.edit.remove')}
+        </Action>
+      </form>
+    </Card>
+  </>
+)}

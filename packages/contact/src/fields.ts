@@ -87,7 +87,7 @@ const DEFAULT_ROUTE = 'general';
 /** What a phone number may hold (decision 7; `location_proposal.phone`). */
 const PHONE = /^[0-9 +().-]+$/;
 
-type Checked = { value: string } | { error: FieldErrorCode };
+export type Checked = { value: string } | { error: FieldErrorCode };
 
 /** The value a form posted for `field`; a field that was not posted is empty. */
 function valueOf(input: Record<string, string>, field: string): string {
@@ -118,7 +118,7 @@ function checkText(
  * ASCII is not folded (`normalizeAddress`): lower-casing turns some of them into ASCII letters, and a
  * refused spelling would then pass as another.
  */
-function checkAddress(raw: string): Checked {
+export function checkAddress(raw: string): Checked {
   if (raw.trim() === '') return { error: 'blank' };
   try {
     return { value: normalizeAddress(raw) };

@@ -121,7 +121,11 @@ const policyOf = answerPolicy(POLICY_OPTIONS);
 // P1-09: the two form pages load the bot check's widget from its origin and show it in a frame
 // (docs/slices/P1-09.md, decision 19). Their policy alone names that origin, and only when the forms are
 // drawn.
-const FORM_PATTERNS: ReadonlySet<string> = new Set(['/contact', '/contact/location']);
+const FORM_PATTERNS: ReadonlySet<string> = new Set([
+  '/contact',
+  '/contact/location',
+  '/newsletter',
+]);
 const formsPolicyOf =
   settings.forms === undefined
     ? policyOf

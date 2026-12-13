@@ -3,7 +3,8 @@
  * 11): a welcome campaign sent to the twelve people of the teams of the featured season, a final logistics one
  * scheduled for the summer with its twelve recipients waiting, a draft for the West region, the newsletter's
  * notice of the season's announcement sent to the three subscribers of October; two announcements of
- * the featured season, one of them emailed; four subscribers of the newsletter and one who left. Everyone is
+ * the featured season, one of them emailed; four subscribers of the newsletter, one who left and one from the
+ * box who has not confirmed (docs/slices/P1-S3.md). Everyone is
  * named Example, every address is at example.org.
  *
  * The ids of the season, its regions, its Coordinator Sam and the twelve are the ones data.ts and teams.ts give
@@ -118,6 +119,17 @@ export const SEED_SUBSCRIPTIONS: readonly SeedSubscription[] = [
     confirmedAt: new Date('2026-10-01T10:00:00.000Z'),
     unsubscribedAt: new Date('2026-11-10T10:00:00.000Z'),
     createdAt: new Date('2026-10-01T09:55:00.000Z'),
+  },
+  // docs/slices/P1-S3.md: an address from the box that has not pressed its link yet, which holds no link any
+  // seed knows; it counts for nothing until it is confirmed.
+  {
+    id: id('0001', 6),
+    email: 'waiting.example@example.org',
+    locale: 'es',
+    source: 'box',
+    consentRef: 'text:newsletter.consent@1',
+    requestedAt: new Date('2026-12-11T17:40:00.000Z'),
+    createdAt: new Date('2026-12-11T17:40:00.000Z'),
   },
 ];
 

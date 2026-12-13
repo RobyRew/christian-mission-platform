@@ -7,9 +7,17 @@
  * The networks' links come from the settings `SOCIAL_INSTAGRAM_URL` and `SOCIAL_FACEBOOK_URL`
  * (docs/slices/P1-15.md, decision 16): a text link named after the network, opened in the same window, with
  * no image, script or embed of the network, so a page makes no request to its host (PUB-08).
+ *
+ * Above them, the newsletter box (docs/slices/P1-S3.md, decision 3): a line of what is sent, the address with
+ * its label, and a button. It holds no form token, no honeypot and no widget, so the page stays cacheable and
+ * loads nothing of the bot check's vendor; it hands the address over to `/newsletter` (`step=hand-over`),
+ * where the visitor sends it beside the consent sentence. Not drawn on `/newsletter` itself, nor where the
+ * deployment has no form settings.
  */
-import { translator } from '@platform/i18n';
+import { LANGUAGE_PARAMETER, translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
 
+import { HAND_OVER, NEWSLETTER_PATH, STEP_FIELD } from '../forms/newsletter.ts';
 import type { Navigation } from '../navigation.ts';
 import Donate from './Donate.astro';
 import LanguageSwitch from './LanguageSwitch.astro';
@@ -25,7 +33,7 @@ interface Props {
 }
 
 const { navigation, organisation, donateButtonId, from } = Astro.props;
-const { social } = Astro.locals.settings;
+const { social, forms } = Astro.locals.settings;
 const t = translator(Astro.locals.locale);
 const year = new Date().getFullYear();
 
@@ -42,10 +50,50 @@ const groups = [
   { title: t('footer.legal'), links: links(navigation.legal), donate: undefined },
   { title: t('footer.social'), links: networks, donate: undefined },
 ].filter((group) => group.links.length > 0 || group.donate !== undefined);
+// The box posts to the page of the box, in the language this page was opened in.
+const box = forms !== undefined && Astro.url.pathname !== NEWSLETTER_PATH;
+const language = Astro.url.searchParams.get(LANGUAGE_PARAMETER);
+const boxAction =
+  language === null
+    ? NEWSLETTER_PATH
+    : `${NEWSLETTER_PATH}?${new URLSearchParams({ [LANGUAGE_PARAMETER]: language }).toString()}`;
 ---
 
 <footer class="mt-section bg-ground-2 pb-[env(safe-area-inset-bottom)]">
   <div class="frame grid gap-8 py-12">
+    {box && (
+      <form
+        method="post"
+        action={boxAction}
+        novalidate
+        class="grid max-w-measure gap-3"
+        aria-labelledby="footer-newsletter"
+      >
+        <h2 id="footer-newsletter" class="text-small font-semibold text-ink-3">
+          {t('newsletter.box.footer')}
+        </h2>
+        <p class="text-body text-ink-2">{t('newsletter.box.line')}</p>
+        <label for="footer-newsletter-email" class="text-small font-semibold text-ink">
+          {t('contact.label.email')}
+        </label>
+        <input type="hidden" name={STEP_FIELD} value={HAND_OVER} />
+        <div class="flex flex-wrap items-center gap-3">
+          <input
+            type="email"
+            id="footer-newsletter-email"
+            name="email"
+            maxlength={254}
+            autocomplete="email"
+            autocapitalize="off"
+            spellcheck="false"
+            class="rw-field min-h-target min-w-0 flex-1 basis-56"
+          />
+          <Button type="submit" variant="secondary">
+            {t('newsletter.box.subscribe')}
+          </Button>
+        </div>
+      </form>
+    )}
     {groups.length > 0 && (
       <nav aria-label={t('footer.label')} class="grid gap-8 sm:grid-cols-3">
         {groups.map((group) => (

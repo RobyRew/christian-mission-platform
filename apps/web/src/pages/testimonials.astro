@@ -39,9 +39,9 @@ const href = (page: number): string =>
 ) : (
   <Site title={t('nav.testimonials')} description={t('showcase.public.testimonialsIntro')}>
     <div class="frame flex flex-col gap-10 py-section">
-      <header class="flex max-w-measure flex-col gap-4">
+      <header class="flex flex-col gap-4">
         <h1 class="text-display text-ink wrap-break-word">{t('nav.testimonials')}</h1>
-        <p class="text-ink-2">{t('showcase.public.testimonialsIntro')}</p>
+        <p class="max-w-measure text-ink-2">{t('showcase.public.testimonialsIntro')}</p>
       </header>
       {found.items.length === 0 ? (
         <div class="flex max-w-measure flex-col items-start gap-4">

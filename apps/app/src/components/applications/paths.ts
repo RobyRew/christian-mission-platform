@@ -22,6 +22,8 @@ export const EXPORT_PATH = '/admin/applications/export';
 export const EXPORT_FILE_PATH = '/admin/applications/export/file';
 /** The reasons given to open sensitive groups. */
 export const REASONS_PATH = '/admin/applications/reasons';
+/** The saved views of the table (docs/slices/P1-S4.md). */
+export const VIEWS_PATH = '/admin/applications/views';
 
 /** The detail of one application. */
 export function applicationPath(id: string): string {

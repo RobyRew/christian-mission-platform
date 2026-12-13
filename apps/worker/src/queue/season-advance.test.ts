@@ -40,6 +40,7 @@ describe('test 24: handlersFor', () => {
     expect(handlers.map((handler) => handler.kind.kind)).toEqual([
       'season-advance',
       'page-schedule',
+      'task-due',
     ]);
     expect(handlers[0]?.kind).toBe(SEASON_ADVANCE_JOB);
   });
@@ -52,6 +53,7 @@ describe('test 24: handlersFor', () => {
       'page-schedule',
       'season-advance',
       'social-sync',
+      'task-due',
     ]);
     expect(kinds).toContain(SEASON_ADVANCE_JOB);
     expect(kinds).toContain(MEDIA_PROCESSING_JOB);

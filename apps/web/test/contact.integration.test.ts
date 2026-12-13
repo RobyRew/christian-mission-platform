@@ -120,12 +120,16 @@ interface DrawnForm {
   values: Map<string, string>;
 }
 
-/** The forms of a page that post; a page of the slice holds at most one. */
+/**
+ * The forms of a page that post to the page itself; a page of the slice holds at most one. The footer's
+ * newsletter box posts to `/newsletter` through its `action` (docs/slices/P1-S3.md) and is left out.
+ */
 function postForms(html: string): DrawnForm[] {
   const forms: DrawnForm[] = [];
   for (const match of html.matchAll(/<form(?=[\s>])([^>]*)>([\s\S]*?)<\/form>/gi)) {
     const [attributes] = startTags(match[0], 'form');
     if ((attributes?.get('method') ?? '').toLowerCase() !== 'post') continue;
+    if (attributes?.has('action') === true) continue;
     const inner = match[2] ?? '';
     const hidden = new Map<string, string>();
     const names = new Set<string>();

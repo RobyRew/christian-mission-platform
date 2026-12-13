@@ -97,6 +97,22 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
     icon: 'users',
     tab: 'team',
   },
+  // docs/slices/P3-05.md: the tasks of the person's teams beside their team, one task, a leader's new task and
+  // page of changes; "My tasks", the person's tasks across teams, an item of the side bar.
+  '/portal/team/tasks': { label: 'tasks.team.title', parent: '/portal/team' },
+  '/portal/team/tasks/new': { label: 'tasks.new.title', parent: '/portal/team/tasks' },
+  '/portal/team/tasks/[task]': { label: 'tasks.task.page', parent: '/portal/team/tasks' },
+  '/portal/team/tasks/[task]/edit': {
+    label: 'tasks.edit.page',
+    parent: '/portal/team/tasks/[task]',
+  },
+  '/portal/tasks': {
+    label: 'tasks.mine.title',
+    parent: '/home',
+    group: 'season',
+    icon: 'checklist',
+    hint: 'tasks.mine.hint',
+  },
   // docs/slices/P2-09.md: the person's testimonials, and their testimonial of one season.
   '/portal/testimonials': {
     label: 'showcase.own.title',

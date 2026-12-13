@@ -31,16 +31,17 @@ export function openPath(id: string): string {
 
 /**
  * Where a notification leads (choice 5): the dashboard for an announcement (it shows them), the person's
- * applications for a decision, their team for its publication, the calendar for a reminder. Chat and tasks
- * lead to the dashboard until their slices give them a page.
+ * applications for a decision, their team for its publication, the calendar for a reminder, their tasks
+ * across teams for a task given or due (docs/slices/P3-05.md). Chat leads to the dashboard until its slice
+ * gives it a page.
  */
 export const TARGETS: Readonly<Record<NotifyKind, string>> = {
   announcement: '/home',
   application_status: '/applications',
   team_published: '/portal/team',
   chat_message: '/home',
-  task_assigned: '/home',
-  task_due: '/home',
+  task_assigned: '/portal/tasks',
+  task_due: '/portal/tasks',
   event_reminder: '/calendar',
 };
 

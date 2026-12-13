@@ -6,6 +6,7 @@
   "exports": {
     "./fields": "./src/fields.ts",
     "./inbox": "./src/inbox.ts",
+    "./newsletter": "./src/newsletter.ts",
     "./routes": "./src/routes.ts",
     "./submit": "./src/submit.ts"
   },

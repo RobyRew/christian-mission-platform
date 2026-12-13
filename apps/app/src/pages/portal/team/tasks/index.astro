@@ -1,0 +1,135 @@
+---
+/**
+ * `/portal/team/tasks` (docs/slices/P3-05.md; TSK-02, TSK-03), behind the session guard: the tasks of one of
+ * the person's published teams (`?team=`, else the newest), as three columns from 1024 pixels and a list
+ * grouped by state on a phone, the overdue and those due today marked. A person in several teams chooses one
+ * with a form that reads the page again. The cards of the person's own tasks carry the buttons that move them
+ * (`task.state`, posted here in their own context). A leader of the team gets the way to a new task. No
+ * script. "My tasks" is an item of the side bar, so the header carries the leader's one action.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { normalId } from '@platform/core/access/scopes';
+
+import { applicantRequest, asOwn } from '../../../../applicant.ts';
+import Action from '../../../../components/panel/Action.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import FormGroup from '../../../../components/panel/FormGroup.astro';
+import FormRow from '../../../../components/panel/FormRow.astro';
+import { withQuery } from '../../../../components/staff/paths.ts';
+import { performOwnTaskAction } from '../../../../components/tasks/actions.ts';
+import Board from '../../../../components/tasks/Board.astro';
+import Lines from '../../../../components/tasks/Lines.astro';
+import { loadTeamTasks, type TeamTasksPage } from '../../../../components/tasks/load.ts';
+import {
+  NEW_TASK_PATH,
+  portalTaskPath,
+  TEAM_TASKS_PATH,
+} from '../../../../components/tasks/paths.ts';
+import { type Refusal, refusalOf } from '../../../../components/tasks/refusal.ts';
+import { nameIn } from '../../../../components/teams/words.ts';
+import Portal from '../../../../layouts/Portal.astro';
+import { readForm } from '../../../../staff.ts';
+import '../../../../components/tasks/tasks.css';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'tasks.team' };
+const asked = normalId(Astro.url.searchParams.get('team') ?? '');
+const self = withQuery(TEAM_TASKS_PATH, Astro.url, asked === undefined ? {} : { team: asked });
+
+let refusal: Refusal | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    if (person === undefined) throw new Error('A post of team tasks without a person');
+    const { pool } = Astro.locals.services();
+    const done = await asOwn(pool, person, (client) => performOwnTaskAction(client, form));
+    Astro.locals.seeOther = withQuery(TEAM_TASKS_PATH, Astro.url, {
+      ...(asked === undefined ? {} : { team: asked }),
+      done: done.done,
+    });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: TeamTasksPage | undefined;
+let actor: Actor | undefined;
+if (Astro.locals.seeOther === undefined && person !== undefined) {
+  try {
+    page = await loadTeamTasks(Astro.locals.services().pool, person, asked);
+    actor = page.actor;
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+const failed = refusal?.kind === 'failed' || (person !== undefined && page === undefined);
+const team = page?.team;
+const teamLine = (each: NonNullable<typeof team>): string =>
+  `${each.name} · ${nameIn(each.season.name, locale)}`;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal title={t('tasks.team.title')} locale={locale} actor={actor}>
+    <Fragment slot="actions">
+      {page?.manages === true && team !== undefined && team.season.state !== 'archived' && (
+        <Action
+          kind="primary"
+          icon="plus"
+          href={withQuery(NEW_TASK_PATH, Astro.url, { team: team.id })}
+        >
+          {t('tasks.new.title')}
+        </Action>
+      )}
+    </Fragment>
+    <Lines url={Astro.url} locale={locale} refusal={refusal} />
+    {failed ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : team === undefined ? (
+      <Empty title={t('tasks.team.empty')} text={t('tasks.team.emptyText')} icon="users" />
+    ) : (
+      <>
+        {page !== undefined && page.teams.length > 1 ? (
+          <form method="get" action={TEAM_TASKS_PATH}>
+            {Astro.url.searchParams.get('lang') !== null && (
+              <input type="hidden" name="lang" value={Astro.url.searchParams.get('lang') ?? ''} />
+            )}
+            <FormGroup>
+              <FormRow label={t('tasks.field.team')} for="tasks-team">
+                <select id="tasks-team" name="team">
+                  {page.teams.map((each) => (
+                    <option value={each.id} selected={each.id === team.id}>
+                      {teamLine(each)}
+                    </option>
+                  ))}
+                </select>
+              </FormRow>
+              <Fragment slot="actions">
+                <Action icon="filter">{t('tasks.team.show')}</Action>
+              </Fragment>
+            </FormGroup>
+          </form>
+        ) : (
+          <p class="tk-people">{teamLine(team)}</p>
+        )}
+        {page !== undefined && page.tasks.length === 0 ? (
+          <Empty title={t('tasks.team.none')} text={t('tasks.team.noneText')} icon="checklist" />
+        ) : (
+          <Board
+            id="team"
+            tasks={page?.tasks ?? []}
+            locale={locale}
+            href={(task) => withQuery(portalTaskPath(task.id), Astro.url)}
+            move={
+              team.season.state === 'archived'
+                ? undefined
+                : { action: self, may: (task) => task.mine }
+            }
+          />
+        )}
+      </>
+    )}
+  </Portal>
+)}

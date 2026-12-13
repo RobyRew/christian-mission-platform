@@ -43,7 +43,8 @@
     "./staff/notes": "./src/staff/notes.ts",
     "./staff/reason": "./src/staff/reason.ts",
     "./staff/sensitive": "./src/staff/sensitive.ts",
-    "./staff/view": "./src/staff/view.ts"
+    "./staff/view": "./src/staff/view.ts",
+    "./staff/views": "./src/staff/views.ts"
   },
   "scripts": {
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"

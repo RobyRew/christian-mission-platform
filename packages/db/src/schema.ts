@@ -1123,6 +1123,54 @@ export const teamPublication = pgTable('team_publication', {
     .references(() => person.id),
 });
 
+/** A task of a team (docs/slices/P3-05.md, TSK-01): its words, due date, state and one optional file. */
+export const task = pgTable('task', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').notNull(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  title: text('title').notNull(),
+  description: text('description'),
+  dueOn: date('due_on'),
+  state: text('state').$type<'todo' | 'doing' | 'done'>().notNull().default('todo'),
+  attachmentId: uuid('attachment_id').references(() => mediaAsset.id),
+  attachmentName: text('attachment_name'),
+  createdBy: uuid('created_by').references(() => person.id),
+  version: integer('version').notNull().default(1),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+  doneAt: instant('done_at'),
+});
+
+/** A member of the task's team given the task (TSK-01); `dueToldOn` is the due date they were told of. */
+export const taskAssignee = pgTable(
+  'task_assignee',
+  {
+    taskId: uuid('task_id').notNull(),
+    teamId: uuid('team_id').notNull(),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id),
+    assignedBy: uuid('assigned_by').references(() => person.id),
+    createdAt: instant('created_at').notNull().defaultNow(),
+    dueToldOn: date('due_told_on'),
+  },
+  (table) => [primaryKey({ columns: [table.taskId, table.personId] })],
+);
+
+/** One item of a task's checklist (TSK-01), and who ticked it. */
+export const taskCheckItem = pgTable('task_check_item', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  taskId: uuid('task_id').notNull(),
+  teamId: uuid('team_id').notNull(),
+  label: text('label').notNull(),
+  done: boolean('done').notNull().default(false),
+  doneBy: uuid('done_by').references(() => person.id),
+  doneAt: instant('done_at'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
 /** A subscriber of the newsletter (docs/slices/P2-08.md, COM-04): one row has not left per address. */
 export const newsletterSubscription = pgTable('newsletter_subscription', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -1135,6 +1183,38 @@ export const newsletterSubscription = pgTable('newsletter_subscription', {
   confirmedAt: instant('confirmed_at'),
   unsubscribedAt: instant('unsubscribed_at'),
   createdAt: instant('created_at').notNull().defaultNow(),
+  // The box's request and its confirmation link (docs/slices/P1-S3.md).
+  requestedAt: instant('requested_at'),
+  submissionId: uuid('submission_id'),
+  confirmHash: bytes('confirm_hash'),
+  confirmExpiresAt: instant('confirm_expires_at'),
+  confirmSentAt: instant('confirm_sent_at'),
+  confirmDay: date('confirm_day'),
+  confirmCount: smallint('confirm_count').notNull().default(0),
+});
+
+/** A request of the newsletter box, until the job of the confirmations takes it (docs/slices/P1-S3.md). */
+export const newsletterRequest = pgTable('newsletter_request', {
+  id: uuid('id').primaryKey(),
+  submissionId: uuid('submission_id').notNull().unique(),
+  email: text('email').notNull(),
+  locale: text('locale').notNull(),
+  consentVersion: text('consent_version').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+/** A saved view of a staff screen (docs/slices/P1-S4.md; APL-15). */
+export const savedView = pgTable('saved_view', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ownerId: uuid('owner_id')
+    .notNull()
+    .references(() => person.id, { onDelete: 'cascade' }),
+  screen: text('screen').notNull(),
+  query: text('query').notNull(),
+  name: text('name').notNull(),
+  shared: boolean('shared').notNull().default(false),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
 });
 
 /** A campaign or a newsletter's notice of a season (docs/slices/P2-08.md, COM-02, COM-04, COM-11). */
@@ -1554,7 +1634,12 @@ export const TABLES = {
   team,
   team_member: teamMember,
   team_publication: teamPublication,
+  task,
+  task_assignee: taskAssignee,
+  task_check_item: taskCheckItem,
   newsletter_subscription: newsletterSubscription,
+  newsletter_request: newsletterRequest,
+  saved_view: savedView,
   campaign,
   campaign_recipient: campaignRecipient,
   announcement,

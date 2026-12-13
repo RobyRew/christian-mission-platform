@@ -42,6 +42,8 @@ types, and every unit, integration and browser test that exists.
 | P2-11 — delegation, the role editor, a season's digest switch                               | **A review of access before anything else**: this part changes how a permission is decided (role_permission rows are edited, a delegation narrows an actor to one permission, SQL functions were re-created with the permission filter). Then tests of the rules below, the three specs that walk the routes, browser specs, readings. |
 | P2-12 — in-app notifications and web push                                                   | Tests of the rules below, a review of the push endpoint allow-list and of what a payload holds, web push tried on an installed iPhone app on staging and against real push services, browser specs, readings.                                                                                                                          |
 | P2-13 — statistics, the audit explorer, the system panels, the health and statistics emails | Tests of the rules below, a review of the fifteen counting functions (each returns counts only and checks the context first) and of the owner's read of the outbox, browser specs, readings. No job copies visit totals from the analytics service yet, and nothing records a backup.                                                  |
+| P3-05 — tasks                                                                               | Tests of the rules below (none exists for the policies, the triggers or the due notices of 0045), a browser spec of the leader's pages with a Team Leader whose role is active, readings. Updates made offline are P3-06's.                                                                                                            |
+| P1-S3 and P1-S4 — the newsletter box and its confirmation; saved views                      | Tests of the rules below, the confirm page's expired and limit views and the job's daily cap and gap tried in a browser, browser specs, readings.                                                                                                                                                                                      |
 
 ## The rules their builders named
 
@@ -518,3 +520,48 @@ Not built in this part, as its builder listed it:
 - The season comparison draws a single line in the seed because only one season has applications; adding a past season's applications would mean touching other builders' seed modules
 - Money statistics (statistics.money, the Treasurer) have no screen; left for P3 as choice 9
 - Storage by person is empty in the seed because the seed has no media_asset rows
+
+### P3-05 — tasks
+
+- A tasks.manage context reads and writes only the tasks of teams in its season reach or named teams (task_in_reach) — packages/db/migrations/0045_tasks.sql
+- A member reads every task of their published team in their own context, and nothing of an unpublished one (task_member) — 0045_tasks.sql
+- An assignee may change only the state of their task; any other column needs tasks.manage (task_guard) — 0045_tasks.sql
+- An assignee must be a member of the task's team, and nothing of an archived season changes (task_assignee_guard, task_guard, task_check_item_guard) — 0045_tasks.sql
+- An assignee ticks or unticks items of their own task only (task_check_item_guard) — 0045_tasks.sql
+- task_assigned goes to the assigned person unless they assigned themselves, and only once the season's teams are published (task_assignee_notify) — 0045_tasks.sql
+- A member who leaves or moves team loses the assignments of the old team (team_member_task_leave) — 0045_tasks.sql
+- task_due_notices tells each assignee once per due date, from the day before; done tasks and unpublished or archived seasons tell nobody; a changed due date tells again — 0045_tasks.sql
+- A change carrying a stale version (expected) is refused — packages/season/src/tasks/tasks.ts
+- Title, description, due date, state and label inputs are parsed with named refusals — packages/season/src/tasks/input.ts
+- Overdue = due before today (UTC) and not done; due today = today and not done — packages/season/src/tasks/tasks.ts (card columns) and apps/app/src/components/tasks/words.ts dueOf
+- A portal session post accepts only task.state and task.item — apps/app/src/components/tasks/actions.ts performOwnTaskAction
+- An attachment is one image or PDF within the media store's limits, and replacing or removing it discards the old file once nothing names it — apps/app/src/components/tasks/attachment.ts
+- A task's file is served only to someone who can read the task — apps/app/src/pages/portal/team/tasks/[task]/attachment.ts and the admin counterpart
+- A post on a panel task page acts on that page's task only, and a task of another season is not_found — apps/app/src/pages/admin/seasons/[season]/tasks/[task]/index.astro, apps/app/src/components/tasks/load.ts loadManagedTask
+- TaskError codes map to their HTTP status and words — apps/app/src/components/tasks/refusal.ts
+- task-due is registered every 900 s and needs no settings — apps/worker/src/queue/kinds.ts, apps/worker/src/notices/task-due.ts
+
+Not built or not tried in this part, as its builder listed it:
+
+- Updates made offline (TSK-03, second sentence) are P3-06's.
+- The leader's pages work only when the Team Leader role is active. In the e2e stand-in, Nadia has no second factor, so a future browser spec of the leader's pages must enrol her (secondFactor plus factor entries) and visit /account/second-factor first. Sam (Coordinator) also has no second factor, so the panel shots were taken as Ana.
+
+### P1-S3 and P1-S4 — the newsletter box, saved views
+
+- Every sending of /newsletter that passes the guards gets the same thanks view whatever the address, and stores a request only through submit_newsletter_request; apps/web/src/forms/newsletter.ts
+- Guard order of the box (body, token of kind newsletter, honeypot, fill time, field, limit, bot check, insert) and its own bucket (5, refilled 5 an hour per address); apps/web/src/forms/newsletter.ts and apps/web/src/forms/limit.ts
+- submit_newsletter_request answers 'duplicate' for a submission id seen before and reads nothing back; packages/db/migrations/0046_newsletter_box_saved_views.sql
+- At most three confirmations to one address per UTC day (counted over every row of the address, including those that left), none while a link younger than 10 minutes is live, and a request over gap or cap is dropped; packages/email/src/campaigns/confirm.ts (planConfirmation, confirmRequests)
+- Two runs of newsletter-confirm never take one request (for update skip locked), and worker_rw can lock newsletter_request rows but never change them (newsletter_request_lock with check false); 0046 and packages/email/src/campaigns/confirm.ts
+- confirm_newsletter: confirmed once within expiry, expired after, unknown for used, replaced, left or never made; it refuses any context other than newsletter-confirm; 0046
+- GET /newsletter/confirm changes nothing; POST takes the token from the body, has a bucket of 20 an hour per address, and returns 400/404/410/429/503 by state; apps/app/src/components/newsletter/confirm.ts
+- The footer box is drawn on every page but /newsletter and only when form settings exist; apps/web/src/components/SiteFooter.astro
+- saved_view rows are read only in a context made for applications.read (own plus shared) and written only by their owner; 0046 policies saved_view_*
+- viewName normalises names and allows 1 to 80 code points; a name already taken (compared without case) gives 'taken'; at most 50 views per person per screen gives 'limit'; a saved address over 2,000 characters gives 'query'; changing or removing a view not one's own gives 'not_found'; packages/apply/src/staff/views.ts
+- A post to the views page names its action (save, change or remove); refusal statuses are 404 for not_found, 409 for taken or limit, 422 for the rest; apps/app/src/components/saved-views/actions.ts
+- After any post the views page returns to the view it was opened with, with ?done=; apps/app/src/pages/admin/applications/views.astro
+- A saved view is read back through viewOf, so parameters a later version no longer knows are left out, and a shared view opens under the reader's own reach; packages/apply/src/staff/views.ts listViews
+
+Not built or not tried in this part, as its builder listed it:
+
+- The confirm page's 'expired' and 'limit' views and the job's daily cap and 10-minute gap were not driven in the browser; only send, confirm and incomplete were.

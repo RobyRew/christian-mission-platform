@@ -45,6 +45,8 @@ export const ROUTES: Readonly<Record<string, readonly Method[]>> = {
   // Contact and location proposals (docs/slices/P1-09.md, part 1): each page takes its form's post.
   '/contact': ['GET', 'POST'],
   '/contact/location': ['GET', 'POST'],
+  // The newsletter box (docs/slices/P1-S3.md): the page takes the footer's hand-over and its own form's post.
+  '/newsletter': ['GET', 'POST'],
   // The donate action's post, counted and passed on to the provider (docs/slices/P1-10.md, part 2).
   '/donate': ['GET', 'POST'],
 };

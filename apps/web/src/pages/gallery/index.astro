@@ -60,9 +60,9 @@ const countOf = (each: GalleryFilter): number => (each === 'all' ? total : count
 ) : (
   <Site title={t('nav.gallery')} description={t('showcase.public.galleryIntro')}>
     <div class="frame flex flex-col gap-10 py-section">
-      <header class="flex max-w-measure flex-col gap-4">
+      <header class="flex flex-col gap-4">
         <h1 class="text-display text-ink wrap-break-word">{t('nav.gallery')}</h1>
-        <p class="text-ink-2">{t('showcase.public.galleryIntro')}</p>
+        <p class="max-w-measure text-ink-2">{t('showcase.public.galleryIntro')}</p>
       </header>
       {sources > 1 && (
         <nav aria-label={t('showcase.public.filter')}>

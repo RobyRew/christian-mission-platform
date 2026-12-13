@@ -284,6 +284,22 @@ export const PAGE_SCHEDULE_JOB: JobKind<Record<string, never>> = defineJob<Recor
 });
 
 /**
+ * The confirmations of the newsletter box (docs/slices/P1-S3.md): each run turns the waiting requests of the
+ * box into pending subscriptions and queues their confirmation emails, in the job's transaction, each request
+ * behind a savepoint of its own; the next slot of its schedule is its retry.
+ */
+export const NEWSLETTER_CONFIRM_JOB: JobKind<Record<string, never>> = defineJob<
+  Record<string, never>
+>({
+  kind: 'newsletter-confirm',
+  runsAs: 'newsletter-confirm',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 120,
+  transaction: 'job',
+});
+
+/**
  * The web push of notifications (docs/slices/P2-12.md): each run sends what is not pushed yet, a batch in a
  * transaction of its own; the next slot of its schedule is its retry.
  */
@@ -348,9 +364,24 @@ export const STATISTICS_REPORT_JOB: JobKind<Record<string, never>> = defineJob<
   transaction: 'job',
 });
 
+/**
+ * The notices of tasks falling due (docs/slices/P3-05.md, choice 6): each run tells the assignees of the
+ * tasks due tomorrow, today or earlier, once per due date; the notifications and the job's `done` commit
+ * together, so a failed run tells nobody and the next slot tells them.
+ */
+export const TASK_DUE_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
+  kind: 'task-due',
+  runsAs: 'reminders',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 120,
+  transaction: 'job',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
 export const JOB_KINDS: readonly JobKind<unknown>[] = [
   MEDIA_PROCESSING_JOB,
+  TASK_DUE_JOB,
   SEASON_ADVANCE_JOB,
   APPLICATION_DIGEST_JOB,
   CONTACT_ALERTS_JOB,
@@ -361,6 +392,7 @@ export const JOB_KINDS: readonly JobKind<unknown>[] = [
   SYSTEM_PROBE_JOB,
   HEALTH_REPORT_JOB,
   STATISTICS_REPORT_JOB,
+  NEWSLETTER_CONFIRM_JOB,
 ];
 
 // --- queueing -----------------------------------------------------------------------------------------

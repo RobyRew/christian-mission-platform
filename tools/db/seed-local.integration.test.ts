@@ -56,6 +56,10 @@ const COUNTS = {
   team: 3,
   team_member: 8,
   team_publication: 1,
+  // docs/slices/P3-05.md: six tasks, seven assignees, five checklist items.
+  task: 6,
+  task_assignee: 7,
+  task_check_item: 5,
   // docs/slices/P2-07.md: eight events, one of each audience and four public.
   event: 8,
   // docs/slices/P2-06.md: eighteen ticks of six people, five readings of the rules.
@@ -69,11 +73,12 @@ const COUNTS = {
   song: 2,
   song_lyrics: 5,
   season_setlist: 2,
-  // docs/slices/P2-08.md: four campaigns with their recipients, two announcements, five subscribers.
+  // docs/slices/P2-08.md: four campaigns with their recipients, two announcements, five subscribers;
+  // docs/slices/P1-S3.md: one subscriber from the box who has not confirmed.
   campaign: 4,
   campaign_recipient: 27,
   announcement: 2,
-  newsletter_subscription: 5,
+  newsletter_subscription: 6,
   // docs/slices/P2-12.md: four notifications and a push device.
   notification: 4,
   push_subscription: 1,
@@ -90,6 +95,8 @@ const COUNTS = {
   report_pref: 3,
   // docs/slices/P2-09.md: three published testimonials, one waiting, one declined.
   testimonial: 5,
+  // docs/slices/P1-S4.md: Sam's two saved views (one shared) and Ana's shared one.
+  saved_view: 3,
 };
 const NONE = {
   person: 0,
@@ -125,6 +132,9 @@ const NONE = {
   team: 0,
   team_member: 0,
   team_publication: 0,
+  task: 0,
+  task_assignee: 0,
+  task_check_item: 0,
   event: 0,
   checklist_state: 0,
   rules_ack: 0,
@@ -148,6 +158,7 @@ const NONE = {
   system_probe: 0,
   report_pref: 0,
   testimonial: 0,
+  saved_view: 0,
 };
 
 // Works in a database named for this test alone, never the one called platform, and drops it at the end
@@ -219,6 +230,9 @@ async function counts(admin: string): Promise<Record<string, number>> {
               (select count(*) from team) as team,
               (select count(*) from team_member) as team_member,
               (select count(*) from team_publication) as team_publication,
+              (select count(*) from task) as task,
+              (select count(*) from task_assignee) as task_assignee,
+              (select count(*) from task_check_item) as task_check_item,
               (select count(*) from event) as event,
               (select count(*) from checklist_state) as checklist_state,
               (select count(*) from rules_ack) as rules_ack,
@@ -241,7 +255,8 @@ async function counts(admin: string): Promise<Record<string, number>> {
               (select count(*) from visit_day) as visit_day,
               (select count(*) from system_probe) as system_probe,
               (select count(*) from report_pref) as report_pref,
-              (select count(*) from testimonial) as testimonial`,
+              (select count(*) from testimonial) as testimonial,
+              (select count(*) from saved_view) as saved_view`,
     );
     const row = found.rows[0];
     return {
@@ -278,6 +293,9 @@ async function counts(admin: string): Promise<Record<string, number>> {
       team: Number(row?.team),
       team_member: Number(row?.team_member),
       team_publication: Number(row?.team_publication),
+      task: Number(row?.task),
+      task_assignee: Number(row?.task_assignee),
+      task_check_item: Number(row?.task_check_item),
       event: Number(row?.event),
       checklist_state: Number(row?.checklist_state),
       rules_ack: Number(row?.rules_ack),
@@ -301,6 +319,7 @@ async function counts(admin: string): Promise<Record<string, number>> {
       system_probe: Number(row?.system_probe),
       report_pref: Number(row?.report_pref),
       testimonial: Number(row?.testimonial),
+      saved_view: Number(row?.saved_view),
     };
   });
 }

@@ -21,7 +21,7 @@ import { withQuery } from '../staff/paths.ts';
 import Columns from './Columns.astro';
 import Filters from './Filters.astro';
 import type { TablePage, TableRights } from './load.ts';
-import { EXPORT_PATH, REASONS_PATH, tableAddress, viewAddress } from './paths.ts';
+import { EXPORT_PATH, REASONS_PATH, tableAddress, VIEWS_PATH, viewAddress } from './paths.ts';
 import type { StaffReason } from './refusal.ts';
 import Search from './Search.astro';
 import SelectionBar from './SelectionBar.astro';
@@ -58,6 +58,10 @@ const view = page?.view;
 >
   {page !== undefined && view !== undefined && (
     <Fragment slot="actions">
+      {/* The saved views (docs/slices/P1-S4.md), opened with this view to save it. */}
+      <Action kind="quiet" icon="layers" href={viewAddress(VIEWS_PATH, { ...view, page: 1 }, url)}>
+        {t('panel.page.views')}
+      </Action>
       {rights.reasons && (
         <Action kind="quiet" icon="eye" href={withQuery(REASONS_PATH, url)}>
           {t('panel.page.reasons')}

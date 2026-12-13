@@ -31,6 +31,9 @@ export const SYSTEM_CONTEXTS = [
   'push-delivery',
   // The job that publishes the scheduled drafts of pages (docs/slices/P2-10.md).
   'page-schedule',
+  // The job that confirms the newsletter box's addresses, and the page of a confirmation link
+  // (docs/slices/P1-S3.md).
+  'newsletter-confirm',
 ] as const;
 
 export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];

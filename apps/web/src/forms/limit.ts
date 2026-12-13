@@ -45,3 +45,12 @@ export function takeFor(
 ): TakeResult {
   return bucket.take(limitKey(context, trusted));
 }
+
+/**
+ * The limit of the newsletter box (docs/slices/P1-S3.md, decision 5): a bucket of its own, five posts at once
+ * and five more an hour per address, so that a visitor who writes to the contact page spends nothing of it.
+ */
+export const NEWSLETTER_LIMIT = FORM_LIMIT;
+
+/** The one bucket of this process that the newsletter box takes from. */
+export const NEWSLETTER_BUCKET: TokenBucket = formBucket();

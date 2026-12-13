@@ -1,0 +1,130 @@
+---
+/**
+ * The page of a newsletter confirmation link (docs/slices/P1-S3.md, decisions 11, 14 and 15; PUB-11), reached
+ * by the token of the email (`?t=`) and by no account (route `public`). `GET` asks for one press and changes
+ * nothing; the button posts the token in the body, and the subscription counts from then. What is drawn is
+ * decided by `handleConfirm` (components/newsletter/confirm.ts). An expired or unknown link leads to the box of
+ * the public site to ask again. In the language of `?lang=`, which the link carries. Every answer is `no-store`
+ * and asks not to be indexed. No script, and nothing of another origin.
+ */
+import { LANGUAGE_COOKIE, LANGUAGE_PARAMETER, resolveLocale, translator } from '@platform/i18n';
+
+import { handleConfirm, TOKEN_FIELD } from '../../components/newsletter/confirm.ts';
+import { appPool } from '../../database.ts';
+import App from '../../layouts/App.astro';
+
+export const prerender = false;
+
+const { settings } = Astro.locals;
+const state = await handleConfirm(Astro, {
+  pool: () => appPool(settings),
+  trustedProxies: settings.trustedProxies,
+});
+
+Astro.response.status = state.status;
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+if (state.view === 'limit') Astro.response.headers.set('Retry-After', String(state.retryAfter));
+
+const locale = resolveLocale({
+  parameter: Astro.url.searchParams.get(LANGUAGE_PARAMETER),
+  cookie: Astro.cookies.get(LANGUAGE_COOKIE)?.value,
+  acceptLanguage: Astro.request.headers.get('accept-language'),
+});
+const t = translator(locale);
+const TITLES = {
+  ask: 'newsletter.confirm.ask.title',
+  confirmed: 'newsletter.confirm.done.title',
+  expired: 'newsletter.confirm.expired.title',
+  unknown: 'newsletter.confirm.unknown.title',
+  incomplete: 'newsletter.confirm.incomplete.title',
+  limit: 'newsletter.confirm.limit.title',
+  unavailable: 'unsubscribe.unavailable.title',
+} as const;
+const TEXTS = {
+  ask: 'newsletter.confirm.ask.text',
+  confirmed: 'newsletter.confirm.done.text',
+  expired: 'newsletter.confirm.expired.text',
+  unknown: 'newsletter.confirm.unknown.text',
+  incomplete: 'newsletter.confirm.incomplete.text',
+  limit: 'newsletter.confirm.limit.text',
+  unavailable: 'unsubscribe.unavailable.text',
+} as const;
+const title = t(TITLES[state.view]);
+const action = `${Astro.url.pathname}?${new URLSearchParams({ [LANGUAGE_PARAMETER]: locale }).toString()}`;
+const again = new URL('/newsletter', settings.webOrigin).href;
+---
+
+<App title={title} locale={locale} languages={false}>
+  <div class="message">
+    <h1 tabindex="-1" autofocus>
+      {title}
+    </h1>
+    <p>{t(TEXTS[state.view])}</p>
+    {state.view === 'ask' && (
+      <form method="post" action={action}>
+        <input type="hidden" name={TOKEN_FIELD} value={state.token} />
+        <button type="submit" class="rw-btn--primary">
+          {t('newsletter.confirm.button')}
+        </button>
+      </form>
+    )}
+    {(state.view === 'expired' || state.view === 'unknown') && (
+      <p>
+        <a href={again}>{t('newsletter.confirm.again')}</a>
+      </p>
+    )}
+  </div>
+</App>
+
+<style>
+  .message {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: var(--mp-measure);
+  }
+
+  h1 {
+    margin: 0;
+    max-width: 18em;
+    font-size: var(--mp-text-title);
+    line-height: var(--mp-leading-title);
+    letter-spacing: var(--mp-tracking-title);
+  }
+
+  h1:focus {
+    outline: none;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+
+  /* Within `rw-btn--primary` the accent pair is the brand and its label (packages/ui/src/tokens.css), as the
+     unsubscribe page draws its button. */
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--rw-ctl-h-lg);
+    padding: 0.375rem 1.5rem;
+    border: 0;
+    border-radius: 9999rem;
+    background: var(--accent);
+    color: var(--on-accent);
+    font: inherit;
+    font-weight: var(--mp-weight-heading);
+    cursor: pointer;
+  }
+
+  button:focus-visible {
+    outline: 0.125rem solid var(--rw-focus);
+    outline-offset: 0.125rem;
+  }
+</style>

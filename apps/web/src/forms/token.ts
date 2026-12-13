@@ -17,10 +17,13 @@ export const MIN_FILL_SECONDS = 3;
 /** The oldest drawing a post may come from: 24 hours (step 5). */
 export const MAX_AGE_SECONDS = 86_400;
 
+/** The forms a token is made for: the two contact forms and the newsletter box (docs/slices/P1-S3.md). */
+export type FormKind = ContactKind | 'newsletter';
+
 /** Why a token is not read: out of form, of the other form or signed otherwise; too fast; too old. */
 export type TokenRefusal = 'invalid' | 'too_fast' | 'expired';
 
-const KINDS: ReadonlySet<string> = new Set<ContactKind>(['message', 'location']);
+const KINDS: ReadonlySet<string> = new Set<FormKind>(['message', 'location', 'newsletter']);
 
 /** A UUID in the lower case `randomUUID` writes. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -53,7 +56,7 @@ function decode(text: string): Buffer | null {
 }
 
 /** A token for a drawing of the form of `kind`, made at `now` (milliseconds or a date; the clock by default). */
-export function issueToken(kind: ContactKind, secret: Secret, now?: number | Date): string {
+export function issueToken(kind: FormKind, secret: Secret, now?: number | Date): string {
   const payload = `${kind}.${String(Math.floor(milliseconds(now)))}.${randomUUID()}`;
   return `${Buffer.from(payload, 'utf8').toString('base64url')}.${mac(payload, secret).toString('base64url')}`;
 }
@@ -65,7 +68,7 @@ export function issueToken(kind: ContactKind, secret: Secret, now?: number | Dat
  */
 export function readToken(
   value: string | null | undefined,
-  kind: ContactKind,
+  kind: FormKind,
   secret: Secret,
   now?: number | Date,
 ): { submission: string } | TokenRefusal {

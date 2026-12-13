@@ -58,8 +58,9 @@ describe('withContext', () => {
 
     // The ten of docs/plan/03-data-and-permissions.md §3, the image pipeline's (docs/slices/P0-09.md), and
     // the unsubscribe link's (docs/slices/P2-08.md), the pages' schedule's (docs/slices/P2-10.md) and web
-    // push's (docs/slices/P2-12.md).
-    expect(SYSTEM_CONTEXTS).toHaveLength(16);
+    // push's (docs/slices/P2-12.md), and the newsletter box's confirmations (docs/slices/P1-S3.md).
+    expect(SYSTEM_CONTEXTS).toHaveLength(17);
+    expect(SYSTEM_CONTEXTS).toContain('newsletter-confirm');
     expect(SYSTEM_CONTEXTS).toContain('contact-alert');
     expect(SYSTEM_CONTEXTS).toContain('mail-unsubscribe');
     expect(SYSTEM_CONTEXTS).toContain('media-processing');

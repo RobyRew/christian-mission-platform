@@ -69,6 +69,9 @@ import {
   team,
   teamMember,
   teamPublication,
+  task,
+  taskAssignee,
+  taskCheckItem,
   travelDetails,
   announcement,
   campaign,
@@ -79,6 +82,7 @@ import {
   pageSchedule,
   seasonClone,
   reportPref,
+  savedView,
   statCounter,
   systemProbe,
   visitDay,
@@ -125,6 +129,9 @@ export type SeedTable =
   | 'team'
   | 'team_member'
   | 'team_publication'
+  | 'task'
+  | 'task_assignee'
+  | 'task_check_item'
   | 'data_request'
   | 'church'
   | 'church_alias'
@@ -148,7 +155,8 @@ export type SeedTable =
   | 'visit_day'
   | 'system_probe'
   | 'report_pref'
-  | 'testimonial';
+  | 'testimonial'
+  | 'saved_view';
 
 /**
  * The tables the seed looks at before it writes: the ones it writes, the two tables of an application it
@@ -272,6 +280,10 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     team_member: data.teams.members.map((row) => row.id),
     // A season's publication is named by its season.
     team_publication: data.teams.publications.map((row) => row.seasonId),
+    // docs/slices/P3-05.md: tasks and their items by their ids, an assignee named by the task.
+    task: data.tasks.tasks.map((row) => row.id),
+    task_assignee: [...new Set(data.tasks.assignees.map((row) => row.taskId))],
+    task_check_item: data.tasks.items.map((row) => row.id),
     data_request: data.dataRequests.map((row) => row.id),
     church: data.churches.map((row) => row.id),
     church_alias: data.churchAliases.map((row) => row.id),
@@ -309,6 +321,8 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     visit_day: data.reports.visits.map((row) => `${row.day}:${row.country}`),
     system_probe: data.reports.probes.map((row) => row.id),
     report_pref: [...new Set(data.reports.prefs.map((row) => row.personId))],
+    // docs/slices/P1-S4.md: the saved views by their ids.
+    saved_view: data.savedViews.map((row) => row.id),
   };
 }
 
@@ -375,6 +389,9 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       ['location', location],
       ['team', team],
       ['team_member', teamMember],
+      // A task or an item someone added later says the tasks have been used (docs/slices/P3-05.md).
+      ['task', task],
+      ['task_check_item', taskCheckItem],
       // A church or a spelling someone added or merged later says the list has been kept.
       ['church', church],
       ['church_alias', churchAlias],
@@ -421,11 +438,15 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       // A version of a season's questions, a draft a Coordinator of the seed opened later included.
       ['form_definition', formDefinition, formDefinition.seasonId, ids.season],
       ['team_publication', teamPublication, teamPublication.seasonId, ids.season],
+      // An assignee of a task of the seed, one a leader of the seed gave later included.
+      ['task_assignee', taskAssignee, taskAssignee.taskId, ids.task],
       // The recipients of a campaign of the seed, those a later schedule of its draft fixed included.
       ['campaign_recipient', campaignRecipient, campaignRecipient.campaignId, ids.campaign],
       // A schedule of a page of the seed, or the record of a clone that made a season of the seed.
       ['page_schedule', pageSchedule, pageSchedule.pageId, ids.page],
       ['season_clone', seasonClone, seasonClone.seasonId, ids.season],
+      // A saved view of a person of the seed is the demo's own, however it came (docs/slices/P1-S4.md).
+      ['saved_view', savedView, savedView.ownerId, ids.person],
     ] as const;
     // The rows of an application are the seed's when the application is a person's of the seed: its
     // history, its dependents, its files and its guardian's requests.
@@ -522,6 +543,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
     // revision a page and the person who wrote it, an application a version of its season's questions.
     const inserted: Record<SeedTable, number> = {
       testimonial: 0,
+      saved_view: 0,
       person: 0,
       season: 0,
       role_assignment: 0,
@@ -554,6 +576,9 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       team: 0,
       team_member: 0,
       team_publication: 0,
+      task: 0,
+      task_assignee: 0,
+      task_check_item: 0,
       data_request: 0,
       church: 0,
       church_alias: 0,
@@ -941,6 +966,34 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       inserted.team_publication = written.length;
     }
 
+    // The tasks (docs/slices/P3-05.md), after the teams and the members they name: the guard of 0045_tasks.sql
+    // gives a task to a member of its team only.
+    const tasks = data.tasks;
+    if (tasks.tasks.length > 0) {
+      const written = await db
+        .insert(task)
+        .values([...tasks.tasks])
+        .onConflictDoNothing({ target: task.id })
+        .returning({ id: task.id });
+      inserted.task = written.length;
+    }
+    if (tasks.assignees.length > 0) {
+      const written = await db
+        .insert(taskAssignee)
+        .values([...tasks.assignees])
+        .onConflictDoNothing({ target: [taskAssignee.taskId, taskAssignee.personId] })
+        .returning({ id: taskAssignee.taskId });
+      inserted.task_assignee = written.length;
+    }
+    if (tasks.items.length > 0) {
+      const written = await db
+        .insert(taskCheckItem)
+        .values([...tasks.items])
+        .onConflictDoNothing({ target: taskCheckItem.id })
+        .returning({ id: taskCheckItem.id });
+      inserted.task_check_item = written.length;
+    }
+
     // The events (docs/slices/P2-07.md), after the season, the regions and the team they name.
     if (data.events.length > 0) {
       const written = await db
@@ -1137,6 +1190,16 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing()
         .returning({ id: reportPref.personId });
       inserted.report_pref = written.length;
+    }
+
+    // The saved views of the table of applications (docs/slices/P1-S4.md), after the people who own them.
+    if (data.savedViews.length > 0) {
+      const written = await db
+        .insert(savedView)
+        .values([...data.savedViews])
+        .onConflictDoNothing({ target: savedView.id })
+        .returning({ id: savedView.id });
+      inserted.saved_view = written.length;
     }
 
     // The testimonials (docs/slices/P2-09.md), after the seasons and the people they name: the guard of

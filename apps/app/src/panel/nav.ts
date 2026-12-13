@@ -101,6 +101,14 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     icon: 'eye',
     hint: 'panel.hint.reasons',
   },
+  // docs/slices/P1-S4.md: the saved views of the table.
+  '/admin/applications/views': {
+    label: 'panel.page.views',
+    parent: '/admin/applications',
+    group: 'applications',
+    icon: 'layers',
+    hint: 'panel.hint.views',
+  },
   '/admin/applications/[application]': {
     label: 'panel.page.application',
     parent: '/admin/applications',
@@ -189,6 +197,16 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
   '/admin/seasons/[season]/teams/[team]': {
     label: 'panel.page.team',
     parent: '/admin/seasons/[season]/teams',
+  },
+  // docs/slices/P3-05.md: a season's tasks across its teams as a tab of the season, and one task.
+  '/admin/seasons/[season]/tasks': {
+    label: 'panel.page.tasks',
+    parent: '/admin/seasons/[season]',
+    set: 'season',
+  },
+  '/admin/seasons/[season]/tasks/[task]': {
+    label: 'tasks.task.page',
+    parent: '/admin/seasons/[season]/tasks',
   },
   // docs/slices/P2-08.md: a season's announcements, a tab of the season.
   '/admin/seasons/[season]/announcements': {

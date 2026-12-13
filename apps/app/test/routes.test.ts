@@ -301,6 +301,12 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: true,
     },
     { path: '/admin/applications/status', methods: { POST: 'permission' }, page: false },
+    // docs/slices/P1-S4.md: the saved views of the table.
+    {
+      path: '/admin/applications/views',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
     {
       path: '/admin/applications/export',
       methods: { GET: 'permission', POST: 'permission' },
@@ -395,6 +401,41 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: true,
     },
     { path: '/portal/team', methods: { GET: 'session' }, page: true },
+    // docs/slices/P3-05.md ("Routes and guards"): "My tasks", a team's tasks, a new task, one task, its page
+    // of changes and its file; a season's tasks in the panel, one task and its file.
+    { path: '/portal/tasks', methods: { GET: 'session', POST: 'session' }, page: true },
+    { path: '/portal/team/tasks', methods: { GET: 'session', POST: 'session' }, page: true },
+    {
+      path: '/portal/team/tasks/new',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/portal/team/tasks/[task]', methods: { GET: 'session', POST: 'session' }, page: true },
+    {
+      path: '/portal/team/tasks/[task]/edit',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/portal/team/tasks/[task]/attachment',
+      methods: { GET: 'session', POST: 'permission' },
+      page: false,
+    },
+    {
+      path: '/admin/seasons/[season]/tasks',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/seasons/[season]/tasks/[task]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/seasons/[season]/tasks/[task]/attachment',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: false,
+    },
     // docs/slices/P2-05.md ("Routes and guards"): a song, its recording, the set lists, and the portal's
     // resources.
     {
@@ -454,6 +495,8 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     },
     { path: '/admin/newsletter', methods: { GET: 'permission', POST: 'permission' }, page: true },
     { path: '/unsubscribe', methods: { GET: 'public', POST: 'webhook' }, page: false },
+    // docs/slices/P1-S3.md: the page of a newsletter confirmation link.
+    { path: '/newsletter/confirm', methods: { GET: 'public', POST: 'public' }, page: false },
     // docs/slices/P2-07.md ("Routes and guards"): the events, the person's calendar and feed link, a person's
     // feed and the public events as a file.
     { path: '/admin/events', methods: { GET: 'permission' }, page: true },

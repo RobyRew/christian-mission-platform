@@ -177,6 +177,13 @@ const NEWSLETTER: Guard = {
   target: organisation,
 };
 
+/** `tasks.manage` for the season the address names (docs/slices/P3-05.md). */
+const TASKS_OF_SEASON: Guard = {
+  kind: 'permission',
+  permission: 'tasks.manage',
+  target: seasonTarget('season'),
+};
+
 /**
  * The permission held in any place (docs/slices/P1-13.md, decision 3): the guard of a route whose address
  * names no target. `target` is never read under `anywhere`.
@@ -221,6 +228,11 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/admin/applications/status': { methods: { POST: anywhere('applications.decide') } },
+  // docs/slices/P1-S4.md: the saved views of the table, under the table's own permission.
+  '/admin/applications/views': {
+    methods: { GET: anywhere('applications.read'), POST: anywhere('applications.read') },
+    page: true,
+  },
   '/admin/applications/export': {
     methods: { GET: anywhere('exports.people'), POST: anywhere('exports.people') },
     page: true,
@@ -410,6 +422,35 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/portal/team': { methods: { GET: SESSION }, page: true },
+  // docs/slices/P3-05.md ("Routes and guards"): a person's tasks and their teams' tasks, behind the session,
+  // which the database gives by the person's own context; a leader's new task and page of changes, and the
+  // upload of a file, under `tasks.manage` in any place (choice 2); a season's tasks in the panel under
+  // `tasks.manage` for the season.
+  '/portal/tasks': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/portal/team/tasks': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/portal/team/tasks/new': {
+    methods: { GET: anywhere('tasks.manage'), POST: anywhere('tasks.manage') },
+    page: true,
+  },
+  '/portal/team/tasks/[task]': { methods: { GET: SESSION, POST: SESSION }, page: true },
+  '/portal/team/tasks/[task]/edit': {
+    methods: { GET: anywhere('tasks.manage'), POST: anywhere('tasks.manage') },
+    page: true,
+  },
+  '/portal/team/tasks/[task]/attachment': {
+    methods: { GET: SESSION, POST: anywhere('tasks.manage') },
+  },
+  '/admin/seasons/[season]/tasks': {
+    methods: { GET: TASKS_OF_SEASON, POST: TASKS_OF_SEASON },
+    page: true,
+  },
+  '/admin/seasons/[season]/tasks/[task]': {
+    methods: { GET: TASKS_OF_SEASON, POST: TASKS_OF_SEASON },
+    page: true,
+  },
+  '/admin/seasons/[season]/tasks/[task]/attachment': {
+    methods: { GET: TASKS_OF_SEASON, POST: TASKS_OF_SEASON },
+  },
   // docs/slices/P2-08.md ("Routes and guards"): the campaigns, one campaign and its preview, each under
   // `campaigns.send` held anywhere, the database giving the rows by the reader's reach; a season's
   // announcements; the newsletter's subscribers; and the page of an unsubscribe link, whose post a mail program
@@ -432,6 +473,9 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   },
   '/admin/newsletter': { methods: { GET: NEWSLETTER, POST: NEWSLETTER }, page: true },
   '/unsubscribe': { methods: { GET: PUBLIC, POST: WEBHOOK } },
+  // docs/slices/P1-S3.md: the page of a newsletter confirmation link, whose token is its only key; its post
+  // comes from its own button, so it passes the origin check.
+  '/newsletter/confirm': { methods: { GET: PUBLIC, POST: PUBLIC } },
   // docs/slices/P2-07.md ("Routes and guards"): the events in the panel, each asking `events.manage` in any
   // place while the database gives the rows by the reader's reach (choice 4); the person's calendar and feed
   // link, behind the session; a person's feed, whose token is its only key; the public events as a file.

@@ -58,6 +58,8 @@ import { SEED_CHECKLIST_STATES, SEED_RULES_ACKS } from '../src/seed/checklists.t
 import { SEED_EVENTS } from '../src/seed/events.ts';
 import { seedIds } from '../src/seed/seed.ts';
 import { SEED_TESTIMONIALS } from '../src/seed/showcase.ts';
+import { SEED_SAVED_VIEWS } from '../src/seed/views.ts';
+import { NO_TASKS, SEED_TASKS } from '../src/seed/tasks.ts';
 import { NO_TEAMS, SEED_TEAMS } from '../src/seed/teams.ts';
 import { NO_TRAVEL, SEED_TRAVEL } from '../src/seed/travel.ts';
 
@@ -130,6 +132,8 @@ const allIds = (data: SeedData): string[] => [
   ...data.teams.members.map((row) => row.id),
   ...data.teams.teamRoles.map((row) => row.id),
   ...data.events.map((row) => row.id),
+  ...data.tasks.tasks.map((row) => row.id),
+  ...data.tasks.items.map((row) => row.id),
   ...data.rulesAcks.map((row) => row.id),
   ...data.travel.dependents.map((row) => row.id),
   ...data.campaigns.subscriptions.map((row) => row.id),
@@ -142,6 +146,7 @@ const allIds = (data: SeedData): string[] => [
   ...data.schedule.drafts.map((row) => row.id),
   ...data.reports.probes.map((row) => row.id),
   ...data.testimonials.map((row) => row.id),
+  ...data.savedViews.map((row) => row.id),
 ];
 
 describe('the ids of the seed', () => {
@@ -163,9 +168,13 @@ describe('the ids of the seed', () => {
     // Those of P2-12 (./src/seed/notifications.ts): four notifications and a push device. The scheduled draft
     // of P2-10 (./src/seed/schedule.ts). The delegation of P2-11 (./src/seed/delegations.ts). The five
     // testimonials of P2-09 (./src/seed/showcase.ts).
-    // The twenty-eight probes of P2-13 (./src/seed/reports.ts).
+    // The twenty-eight probes of P2-13 (./src/seed/reports.ts). The subscriber of P1-S3 who has not
+    // confirmed (./src/seed/campaigns.ts) and the three saved views of P1-S4 (./src/seed/views.ts). The six
+    // tasks and five checklist items of P3-05 (./src/seed/tasks.ts).
     expect(ids).toHaveLength(
-      8 +
+      6 +
+        5 +
+        8 +
         2 +
         4 +
         8 +
@@ -186,12 +195,13 @@ describe('the ids of the seed', () => {
         8 +
         5 +
         2 +
-        (5 + 4 + 27 + 2) +
+        (6 + 4 + 27 + 2) +
         (4 + 1) +
         1 +
         1 +
         5 +
-        28,
+        28 +
+        3,
     );
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
@@ -237,6 +247,9 @@ describe('the ids of the seed', () => {
       team: SEED_TEAMS.teams.map((row) => row.id),
       team_member: SEED_TEAMS.members.map((row) => row.id),
       team_publication: [first(SEED_SEASONS).id],
+      task: SEED_TASKS.tasks.map((row) => row.id),
+      task_assignee: [...new Set(SEED_TASKS.assignees.map((row) => row.taskId))],
+      task_check_item: SEED_TASKS.items.map((row) => row.id),
       data_request: SEED_DATA_REQUESTS.map((row) => row.id),
       church: SEED_CHURCHES.map((row) => row.id),
       church_alias: SEED_CHURCH_ALIASES.map((row) => row.id),
@@ -265,6 +278,7 @@ describe('the ids of the seed', () => {
       system_probe: SEED_REPORT_ROWS.probes.map((row) => row.id),
       report_pref: [...new Set(SEED_REPORT_ROWS.prefs.map((row) => row.personId))],
       testimonial: SEED_TESTIMONIALS.map((row) => row.id),
+      saved_view: SEED_SAVED_VIEWS.map((row) => row.id),
     });
     expect(SEED_DATA.people).toBe(SEED_PEOPLE);
     expect(SEED_DATA.seasons).toBe(SEED_SEASONS);
@@ -292,6 +306,7 @@ describe('the ids of the seed', () => {
     expect(SEED_DATA.checklistStates).toBe(SEED_CHECKLIST_STATES);
     expect(SEED_DATA.rulesAcks).toBe(SEED_RULES_ACKS);
     expect(SEED_DATA.events).toBe(SEED_EVENTS);
+    expect(SEED_DATA.tasks).toBe(SEED_TASKS);
     expect(SEED_DATA.travel).toBe(SEED_TRAVEL);
     expect(SEED_DATA.campaigns).toBe(SEED_CAMPAIGN_ROWS);
     expect(SEED_DATA.notifications).toBe(SEED_NOTIFICATIONS);
@@ -299,6 +314,7 @@ describe('the ids of the seed', () => {
     expect(SEED_DATA.schedule).toBe(SEED_SCHEDULE);
     expect(SEED_DATA.reports).toBe(SEED_REPORT_ROWS);
     expect(SEED_DATA.testimonials).toBe(SEED_TESTIMONIALS);
+    expect(SEED_DATA.savedViews).toBe(SEED_SAVED_VIEWS);
   });
 
   test('are listed in the order of the data for any data, and a table without rows has none', () => {
@@ -340,6 +356,7 @@ describe('the ids of the seed', () => {
       rulesAcks: [],
       teams: NO_TEAMS,
       events: [],
+      tasks: NO_TASKS,
       travel: NO_TRAVEL,
       campaigns: NO_CAMPAIGNS,
       notifications: NO_NOTIFICATIONS,
@@ -347,6 +364,7 @@ describe('the ids of the seed', () => {
       schedule: NO_SCHEDULE,
       reports: NO_REPORTS,
       testimonials: [],
+      savedViews: [],
     };
 
     expect(seedIds(data)).toEqual({
@@ -382,6 +400,9 @@ describe('the ids of the seed', () => {
       team: [],
       team_member: [],
       team_publication: [],
+      task: [],
+      task_assignee: [],
+      task_check_item: [],
       data_request: [],
       church: [],
       church_alias: [],
@@ -406,6 +427,7 @@ describe('the ids of the seed', () => {
       system_probe: [],
       report_pref: [],
       testimonial: [],
+      saved_view: [],
     });
   });
 });
@@ -1054,6 +1076,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'resourceSeasons',
       'resources',
       'rulesAcks',
+      'savedViews',
       'schedule',
       'seasonContacts',
       'seasonCosts',
@@ -1062,6 +1085,7 @@ describe('the applications of the seed (docs/slices/P1-12.md, decision 31)', () 
       'setlists',
       'songLyrics',
       'songs',
+      'tasks',
       'teams',
       'testimonials',
       'travel',

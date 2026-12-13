@@ -1,0 +1,109 @@
+---
+/**
+ * `/portal/team/tasks/[task]` (docs/slices/P3-05.md; TSK-01, TSK-02), behind the session guard: one task of
+ * the person's published teams, its facts, description, checklist and file. An assignee moves its state and
+ * ticks its items here (`task.state`, `task.item`, posted in their own context); a leader of the team gets
+ * the way to its page of changes. A task the person does not read is 404. No script.
+ */
+import type { Actor } from '@platform/core/access/authorize';
+import { normalId } from '@platform/core/access/scopes';
+import { TaskError } from '@platform/season/tasks/errors';
+import type { TaskDetail } from '@platform/season/tasks/tasks';
+
+import { applicantRequest, asOwn } from '../../../../../applicant.ts';
+import Action from '../../../../../components/panel/Action.astro';
+import Empty from '../../../../../components/panel/Empty.astro';
+import { withQuery } from '../../../../../components/staff/paths.ts';
+import { performOwnTaskAction } from '../../../../../components/tasks/actions.ts';
+import Lines from '../../../../../components/tasks/Lines.astro';
+import { loadOwnTask } from '../../../../../components/tasks/load.ts';
+import {
+  portalAttachmentPath,
+  portalEditPath,
+  portalTaskPath,
+  TEAM_TASKS_PATH,
+} from '../../../../../components/tasks/paths.ts';
+import { type Refusal, refusalOf } from '../../../../../components/tasks/refusal.ts';
+import TaskView from '../../../../../components/tasks/TaskView.astro';
+import Portal from '../../../../../layouts/Portal.astro';
+import { readForm } from '../../../../../staff.ts';
+import '../../../../../components/tasks/tasks.css';
+
+export const prerender = false;
+
+const { person, locale, t } = await applicantRequest(Astro);
+const id = normalId(Astro.params['task'] ?? '');
+const where = { requestId: Astro.locals.requestId, page: 'tasks.task' };
+
+let refusal: Refusal | undefined;
+if (Astro.request.method === 'POST' && id !== undefined) {
+  try {
+    const form = await readForm(Astro.request);
+    if (person === undefined) throw new Error('A post of a task without a person');
+    const { pool } = Astro.locals.services();
+    const done = await asOwn(pool, person, async (client) => {
+      // A post of this page acts on its task only.
+      if (form.get('task') !== id) throw new TaskError('not_found');
+      return performOwnTaskAction(client, form);
+    });
+    Astro.locals.seeOther = withQuery(portalTaskPath(id), Astro.url, { done: done.done });
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let task: TaskDetail | undefined;
+let actor: Actor | undefined;
+let manages = false;
+let missing = id === undefined || person === undefined;
+if (Astro.locals.seeOther === undefined && !missing && id !== undefined && person !== undefined) {
+  try {
+    const found = await loadOwnTask(Astro.locals.services().pool, person, id);
+    task = found.task;
+    actor = found.actor;
+    manages = found.manages;
+  } catch (error) {
+    const read = refusalOf(error, where);
+    if (read.kind === 'refused' && read.code === 'not_found') missing = true;
+    else refusal = read;
+  }
+}
+if (missing) Astro.response.status = 404;
+else if (refusal !== undefined) Astro.response.status = refusal.status;
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Portal
+    title={
+      missing ? t('tasks.task.missing') : task === undefined ? t('error.server.title') : task.title
+    }
+    documentTitle={task === undefined ? undefined : t('tasks.task.page')}
+    locale={locale}
+    actor={actor}
+  >
+    <Fragment slot="actions">
+      {manages && task !== undefined && task.seasonState !== 'archived' && (
+        <Action icon="pencil" href={withQuery(portalEditPath(task.id), Astro.url)}>
+          {t('tasks.task.edit')}
+        </Action>
+      )}
+    </Fragment>
+    {missing ? (
+      <Empty title={t('tasks.task.missing')} icon="flag">
+        <Action href={withQuery(TEAM_TASKS_PATH, Astro.url)}>{t('tasks.task.back')}</Action>
+      </Empty>
+    ) : task === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : (
+      <>
+        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <TaskView
+          task={task}
+          locale={locale}
+          post={withQuery(portalTaskPath(task.id), Astro.url)}
+          fileHref={portalAttachmentPath(task.id)}
+        />
+      </>
+    )}
+  </Portal>
+)}

@@ -1,0 +1,111 @@
+---
+/**
+ * The form of a new task (docs/slices/P3-05.md; TSK-01, TSK-02): its team among those the reader makes tasks
+ * for, its title, description and due date, posted to `post` as `task.add`. The people and the checklist are
+ * given on the task's page once it exists. A refused post is drawn again with what was typed.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { TaskTeam } from '@platform/season/tasks/tasks';
+
+import Action from '../panel/Action.astro';
+import FormGroup from '../panel/FormGroup.astro';
+import FormRow from '../panel/FormRow.astro';
+import type { Values } from '../staff/form.ts';
+
+import type { Refusal } from './refusal.ts';
+import { DESCRIPTION_MOST, TITLE_MOST } from '@platform/season/tasks/input';
+
+interface Props {
+  teams: readonly TaskTeam[];
+  post: string;
+  locale: Locale;
+  /** The team chosen first. */
+  team?: string | undefined;
+  posted?: Values | undefined;
+  refusal?: Refusal | undefined;
+  /** The season of each team is named beside it: a list across seasons. */
+  showSeason?: boolean;
+  seasonName?: (team: TaskTeam) => string;
+}
+
+const { teams, post, locale, team, posted, refusal, showSeason = false, seasonName } = Astro.props;
+const t = translator(locale);
+const value = (field: string): string => posted?.[field] ?? '';
+const fault = (field: string): string | undefined =>
+  refusal?.kind === 'refused' && refusal.fields.includes(field)
+    ? t('tasks.fault.invalid')
+    : undefined;
+const chosen = value('team') === '' ? team : value('team');
+const teamLabel = (each: TaskTeam): string =>
+  showSeason && seasonName !== undefined ? `${each.name} (${seasonName(each)})` : each.name;
+---
+
+<form method="post" action={post}>
+  <input type="hidden" name="action" value="task.add" />
+  <FormGroup>
+    <FormRow
+      label={t('tasks.field.team')}
+      for="task-team"
+      fault={fault('team')}
+      faultId="task-team-fault"
+    >
+      <select id="task-team" name="team" required aria-describedby="task-team-fault">
+        {teams.map((each) => (
+          <option value={each.id} selected={chosen === each.id}>
+            {teamLabel(each)}
+          </option>
+        ))}
+      </select>
+    </FormRow>
+    <FormRow
+      label={t('tasks.field.title')}
+      for="task-title"
+      fault={fault('title')}
+      faultId="task-title-fault"
+    >
+      <input
+        id="task-title"
+        name="title"
+        required
+        maxlength={String(TITLE_MOST)}
+        value={value('title')}
+        aria-describedby="task-title-fault"
+      />
+    </FormRow>
+    <FormRow
+      label={t('tasks.field.description')}
+      for="task-description"
+      fault={fault('description')}
+      faultId="task-description-fault"
+    >
+      <textarea
+        id="task-description"
+        name="description"
+        rows="4"
+        maxlength={String(DESCRIPTION_MOST)}
+        aria-describedby="task-description-fault"
+      >{value('description')}</textarea>
+    </FormRow>
+    <FormRow
+      label={t('tasks.field.dueOn')}
+      for="task-due"
+      hint={t('tasks.field.dueHint')}
+      hintId="task-due-hint"
+      fault={fault('dueOn')}
+      faultId="task-due-fault"
+    >
+      <input
+        id="task-due"
+        name="dueOn"
+        type="date"
+        value={value('dueOn')}
+        aria-describedby="task-due-hint task-due-fault"
+      />
+    </FormRow>
+    <Fragment slot="actions">
+      <Action kind="primary" icon="plus">
+        {t('tasks.new.button')}
+      </Action>
+    </Fragment>
+  </FormGroup>
+</form>

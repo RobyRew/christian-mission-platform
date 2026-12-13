@@ -1,0 +1,113 @@
+---
+/**
+ * The tasks as a board (docs/slices/P3-05.md; TSK-03): a group for each state, three columns from 1024 pixels
+ * and one list grouped by state on a phone, the overdue and those due today marked by a word and a badge,
+ * never by colour alone. Each card leads to its task; a card the reader may move carries the buttons that move
+ * it, a form posted to `move` with the task's version. No script.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { TASK_STATES, type TaskState } from '@platform/season/tasks/input';
+import type { TaskCard } from '@platform/season/tasks/tasks';
+
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+
+import { dueOf, moveText, nameOf, stateText } from './words.ts';
+
+interface Props {
+  tasks: readonly TaskCard[];
+  locale: Locale;
+  /** The address of a task's page. */
+  href: (task: TaskCard) => string;
+  /** Where the buttons that move a task post, and which tasks the reader may move; none draws no button. */
+  move?: { action: string; may: (task: TaskCard) => boolean } | undefined;
+  /** The team of each task is named on its card: on a board across teams. */
+  showTeam?: boolean;
+  /** The id the board's headings are made unique by. */
+  id: string;
+  /** The level of the states' headings: 2 on the page, 3 inside a section. */
+  level?: 2 | 3;
+}
+
+const { tasks, locale, href, move, showTeam = false, id, level = 2 } = Astro.props;
+const Heading = level === 3 ? 'h3' : 'h2';
+const t = translator(locale);
+const groups = TASK_STATES.map((state) => ({
+  state,
+  tasks: tasks.filter((task) => task.state === state),
+}));
+const others = (state: TaskState): TaskState[] => TASK_STATES.filter((each) => each !== state);
+---
+
+<div class="tk-board">
+  {groups.map((group) => (
+    <section class="tk-column" aria-labelledby={`${id}-${group.state}`}>
+      <Heading class="tk-heading" id={`${id}-${group.state}`}>
+        <span>{stateText(t, group.state)}</span>
+        <span class="tk-count">{String(group.tasks.length)}</span>
+      </Heading>
+      {group.tasks.length === 0 ? (
+        <p class="tk-none">{t('tasks.board.none')}</p>
+      ) : (
+        <ul class="tk-cards">
+          {group.tasks.map((task) => {
+            const due = dueOf(t, task, locale);
+            return (
+              <li class:list={['tk-card', task.overdue && 'tk-card--overdue']}>
+                <p class="tk-title">
+                  <a href={href(task)} id={`${id}-task-${task.id}`}>
+                    {task.title}
+                  </a>
+                </p>
+                <ul class="tk-marks">
+                  {due !== undefined && (
+                    <li>
+                      <Badge tone={due.tone}>{due.text}</Badge>
+                    </li>
+                  )}
+                  {showTeam && <li>{task.teamName}</li>}
+                  {task.checks.all > 0 && (
+                    <li>
+                      {t('tasks.board.checks', {
+                        done: String(task.checks.done),
+                        all: String(task.checks.all),
+                      })}
+                    </li>
+                  )}
+                  {task.attachment && <li>{t('tasks.board.file')}</li>}
+                  {task.mine && (
+                    <li>
+                      <Badge tone="info">{t('tasks.board.mine')}</Badge>
+                    </li>
+                  )}
+                </ul>
+                <p class="tk-people">
+                  {task.assignees.length === 0
+                    ? t('tasks.board.nobody')
+                    : task.assignees.map((person) => nameOf(person)).join(', ')}
+                </p>
+                {move !== undefined && move.may(task) && (
+                  <form method="post" action={move.action} class="tk-moves">
+                    <input type="hidden" name="action" value="task.state" />
+                    <input type="hidden" name="task" value={task.id} />
+                    <input type="hidden" name="expected" value={String(task.version)} />
+                    {others(task.state).map((state) => (
+                      <Action
+                        kind="quiet"
+                        name="state"
+                        value={state}
+                        describedby={`${id}-task-${task.id}`}
+                      >
+                        {moveText(t, state)}
+                      </Action>
+                    ))}
+                  </form>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  ))}
+</div>

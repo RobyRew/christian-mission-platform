@@ -25,6 +25,7 @@ import Section from '../../components/panel/Section.astro';
 import { loadMore } from '../../components/portal/load.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { loadOwnTeams } from '../../components/teams/load.ts';
+import { TEAM_TASKS_PATH } from '../../components/tasks/paths.ts';
 import { SECOND_FACTOR_PATH } from '../../components/teams/paths.ts';
 import { ageGroupsLine, functionText, nameIn } from '../../components/teams/words.ts';
 import { failure } from '../../components/staff/refusal.ts';
@@ -95,6 +96,11 @@ const title =
             {team.albumUrl !== null && (
               <ListRow label={t('teams.portal.album')} href={team.albumUrl} icon="image" />
             )}
+            <ListRow
+              label={t('tasks.team.open')}
+              href={withQuery(TEAM_TASKS_PATH, Astro.url, { team: team.team })}
+              icon="checklist"
+            />
           </List>
           {team.leaderWaits && (
             <Notice tone="info">
