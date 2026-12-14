@@ -46,24 +46,12 @@ const networks = [
   { label: t('footer.instagram'), href: social?.instagram },
   { label: t('footer.facebook'), href: social?.facebook },
 ].flatMap(({ label, href }) => (href === undefined ? [] : [{ label, href }]));
-// The donate action and then the sign-in end the site's group.
+// The donate action ends the site's group.
 const groups = [
-  {
-    title: t('footer.site'),
-    links: links(navigation.site),
-    donate: donateButtonId,
-    signIn,
-  },
-  {
-    title: t('footer.legal'),
-    links: links(navigation.legal),
-    donate: undefined,
-    signIn: undefined,
-  },
-  { title: t('footer.social'), links: networks, donate: undefined, signIn: undefined },
-].filter(
-  (group) => group.links.length > 0 || group.donate !== undefined || group.signIn !== undefined,
-);
+  { title: t('footer.site'), links: links(navigation.site), donate: donateButtonId },
+  { title: t('footer.legal'), links: links(navigation.legal), donate: undefined },
+  { title: t('footer.social'), links: networks, donate: undefined },
+].filter((group) => group.links.length > 0 || group.donate !== undefined);
 // The box posts to the page of the box, in the language this page was opened in.
 const box = forms !== undefined && Astro.url.pathname !== NEWSLETTER_PATH;
 const language = Astro.url.searchParams.get(LANGUAGE_PARAMETER);
@@ -126,19 +114,18 @@ const boxAction =
                   <Donate buttonId={group.donate} look="footer" from={from} />
                 </li>
               )}
-              {group.signIn && (
-                <li>
-                  <a href={group.signIn} class={FOOTER_LINK} data-sign-in>
-                    {t('shell.signIn')}
-                  </a>
-                </li>
-              )}
             </ul>
           </div>
         ))}
       </nav>
     )}
-    <LanguageSwitch at="footer" class="-ms-3" />
+    {/* The sign-in is not a page of the site: beside the language control, after the groups of links. */}
+    <div class="flex flex-wrap items-center gap-x-6">
+      <LanguageSwitch at="footer" class="-ms-3" />
+      <a href={signIn} class={FOOTER_LINK} data-sign-in>
+        {t('shell.signIn')}
+      </a>
+    </div>
     <p class="text-small text-ink-3">
       © {year} {organisation}
     </p>

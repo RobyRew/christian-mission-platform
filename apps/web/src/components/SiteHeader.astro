@@ -148,10 +148,11 @@ const MENU = 'site-menu';
       </a>
     ))}
     {donateButtonId && <Donate buttonId={donateButtonId} look="row" from={from} />}
-    <a href={signIn} class={MENU_ROW} data-sign-in>
-      {t('shell.signIn')}
-    </a>
   </nav>
+  {/* The sign-in is not a page of the site: a row of its own after their list. */}
+  <a href={signIn} class={MENU_ROW} data-sign-in>
+    {t('shell.signIn')}
+  </a>
   <LanguageSwitch at="sheet" />
 </GlassSheet>
 

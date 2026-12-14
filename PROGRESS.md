@@ -1374,3 +1374,13 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   glyph's size, and no primary action on /about and /mission. Donate and "Get notified" draw only with
   their deployment settings; staging has neither the photographs nor the concept's words until the
   owner says the bundle may be loaded there.
+- The owner, 2026-12-14: a way from the public site to the control panel. `000a20f` adds a sign-in link
+  (bar, phone menu, footer) to the portal's home in app, and sets the hero's sentence inside its panel
+  (CI run 49377153970 on `b0221c7` had failed the contact page's 16 px lead). CI run 49386453401 on
+  `000a20f` failed three browser tests that read the menu's and the footer's links as the site's pages
+  alone; the next commit moves the sign-in outside those lists.
+- The owner, 2026-12-14: "yes to photos on staging". The organisation's bundle (14 photographs, one
+  season as a draft, the home, about, mission and get-involved pages) was loaded on staging
+  with `apps/content-load` run inside the app container as the System Admin linked to the owner's
+  account: the dry run and the load each ended 0 (created: 3 regions, 1 season, 4 pages); `report` listed
+  missing ro/es texts in seeded resources only. A dump of the database was taken on the server before it.
