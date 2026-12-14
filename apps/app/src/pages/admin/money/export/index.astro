@@ -4,16 +4,13 @@
  * a GET form that chooses the scope (the season and the filters of the expense list, which the address of
  * the list carries here), the ledger's columns and the format, and leads to the file
  * (`/admin/money/export/file`, which asks a recent sign-in and records the export). The choices are read
- * from the address, so a link to this page reproduces them (ADM-07). No script.
+ * from the address, so a link to this page reproduces them (ADM-07). No script. The receipt photographs are
+ * a pack the worker makes (docs/slices/P4-09.md): their button posts the same scope to the packs, where the
+ * pack is listed until it is ready.
  */
 import { EXPENSE_STATES, expenseFilterOf, POT } from '@platform/season/finance/expenses';
 import { categoryName } from '@platform/season/finance/categories';
-import {
-  columnsOf,
-  EXPORT_FORMATS,
-  isExportFormat,
-  LEDGER_COLUMNS,
-} from '@platform/season/finance/report';
+import { columnsOf, isExportFormat, LEDGER_COLUMNS } from '@platform/season/finance/report';
 import { LANGUAGE_PARAMETER } from '@platform/i18n';
 
 import Action from '../../../../components/panel/Action.astro';
@@ -25,12 +22,12 @@ import {
   loadExportForm,
 } from '../../../../components/finance/closing/load.ts';
 import MoreFilters from '../../../../components/finance/closing/MoreFilters.astro';
-import { EXPORT_FILE_PATH } from '../../../../components/finance/closing/paths.ts';
+import { EXPORT_FILE_PATH, PACKS_PATH } from '../../../../components/finance/closing/paths.ts';
 import { columnText } from '../../../../components/finance/closing/words.ts';
 import { refusalOf } from '../../../../components/finance/refusal.ts';
 import SeasonField from '../../../../components/finance/SeasonField.astro';
 import { stateText } from '../../../../components/finance/words.ts';
-import { languageOf } from '../../../../components/staff/paths.ts';
+import { languageOf, withQuery } from '../../../../components/staff/paths.ts';
 import { nameIn } from '../../../../components/teams/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { staffRequest } from '../../../../staff.ts';
@@ -44,7 +41,9 @@ const where = { requestId: Astro.locals.requestId, page: 'money.export' };
 const parameters = Astro.url.searchParams;
 const filter = expenseFilterOf(parameters);
 const asked = parameters.get('format');
-const format = isExportFormat(asked) ? asked : 'xlsx';
+const format = isExportFormat(asked) && asked !== 'zip' ? asked : 'xlsx';
+/** The files made in the request; the photographs have a card of their own. */
+const FILE_FORMATS = ['xlsx', 'csv', 'pdf'] as const;
 const columns = new Set(columnsOf(parameters));
 const semicolon = parameters.get('separator') === 'semicolon';
 
@@ -60,7 +59,6 @@ const FORMAT_WORDS = {
   xlsx: ['finance.export.format.xlsx', 'finance.export.format.xlsxHint'],
   csv: ['finance.export.format.csv', 'finance.export.format.csvHint'],
   pdf: ['finance.export.format.pdf', 'finance.export.format.pdfHint'],
-  zip: ['finance.export.format.zip', 'finance.export.format.zipHint'],
 } as const;
 ---
 
@@ -131,7 +129,7 @@ const FORMAT_WORDS = {
         <Card title={t('finance.export.format')} id="export-format">
           <fieldset class="fi-choices">
             <legend class="fi-note">{t('finance.export.formatText')}</legend>
-            {EXPORT_FORMATS.map((each) => (
+            {FILE_FORMATS.map((each) => (
               <label class="fi-choice">
                 <input type="radio" name="format" value={each} checked={format === each} />
                 <span>
@@ -170,6 +168,30 @@ const FORMAT_WORDS = {
             {t('finance.export.download')}
           </Action>
         </div>
+
+        <Card
+          title={t('finance.export.format.zip')}
+          id="export-pack"
+          description={t('finance.pack.formText')}
+        >
+          <div class="fi-buttons">
+            <Action
+              kind="secondary"
+              icon="package"
+              formaction={withQuery(PACKS_PATH, Astro.url)}
+              formmethod="post"
+            >
+              {t('finance.pack.ask')}
+            </Action>
+            <Action
+              kind="quiet"
+              icon="list"
+              href={withQuery(PACKS_PATH, Astro.url, { season: season.id })}
+            >
+              {t('finance.pack.toList')}
+            </Action>
+          </div>
+        </Card>
       </form>
     </>
   )}

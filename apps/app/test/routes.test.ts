@@ -688,6 +688,12 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/money/export', methods: { GET: 'permission' }, page: true },
     { path: '/admin/money/export/file', methods: { GET: 'permission' }, page: false },
     {
+      path: '/admin/money/export/packs',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    { path: '/admin/money/export/packs/[pack]', methods: { GET: 'permission' }, page: false },
+    {
       path: '/portal/money/[team]/reconciliation',
       methods: { GET: 'permission', POST: 'permission' },
       page: true,

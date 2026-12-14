@@ -34,6 +34,7 @@ const STATUS: Readonly<Record<FinanceErrorCode, 404 | 409 | 422>> = {
   pending: 409,
   locked: 409,
   closed: 409,
+  waiting: 409,
 };
 
 export function refusalOf(error: unknown, where: { requestId: string; page: string }): Refusal {

@@ -21,14 +21,16 @@ export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 
 /**
  * The kinds something writes today, in the order the settings list them: an announcement, a decision on an
- * application, the publication of the teams, the reminder of an event and a survey opened or reminded
- * (docs/slices/P4-07.md). The slices of chat and tasks add theirs here when they write them, so that no
- * switch is drawn for what nothing sends yet.
+ * application, the publication of the teams, a task given and a task due (0045_tasks.sql; docs/slices/P4-08.md),
+ * the reminder of an event and a survey opened or reminded (docs/slices/P4-07.md). The slice of chat adds its
+ * kind here when it writes it, so that no switch is drawn for what nothing sends yet.
  */
 export const WRITTEN_KINDS: readonly NotifyKind[] = [
   'announcement',
   'application_status',
   'team_published',
+  'task_assigned',
+  'task_due',
   'event_reminder',
   'survey_open',
   'survey_reminder',

@@ -19,6 +19,9 @@ interface Props {
   form?: string | undefined;
   /** The ids of what names the record the action is for (`aria-describedby`). */
   describedby?: string | undefined;
+  /** Where and how the button sends its form instead of the form's own (docs/slices/P4-09.md). */
+  formaction?: string | undefined;
+  formmethod?: 'get' | 'post' | undefined;
 }
 
 const {
@@ -30,6 +33,8 @@ const {
   value,
   form,
   describedby,
+  formaction,
+  formmethod,
 } = Astro.props;
 // `se-button` and `rw-btn--primary` are the names the staff screens' checks read a button and its rank by
 // (components/staff/editor.css); the panel's sheet draws `pk-button`.
@@ -55,6 +60,8 @@ const classes = [
     name={name}
     value={value}
     form={form}
+    formaction={formaction}
+    formmethod={formmethod}
     aria-describedby={describedby}
   >
     {icon !== undefined && <Icon name={icon} size={18} />}

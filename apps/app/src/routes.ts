@@ -782,6 +782,17 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/admin/money/export/file': {
     methods: { GET: { ...anywhere('exports.money'), recent: true } },
   },
+  // docs/slices/P4-09.md: the packs of receipt photographs; asking one and its ZIP ask a recent sign-in.
+  '/admin/money/export/packs': {
+    methods: {
+      GET: anywhere('exports.money'),
+      POST: { ...anywhere('exports.money'), recent: true },
+    },
+    page: true,
+  },
+  '/admin/money/export/packs/[pack]': {
+    methods: { GET: { ...anywhere('exports.money'), recent: true } },
+  },
   '/portal/money/[team]/reconciliation': {
     methods: {
       GET: { kind: 'permission', permission: 'money.view', target: teamTarget('team') },

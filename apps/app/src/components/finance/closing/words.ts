@@ -11,6 +11,7 @@ import type {
 } from '@platform/season/finance/reconciliation';
 import type { LedgerColumn } from '@platform/season/finance/report';
 import type { Money } from '@platform/season/finance/money';
+import type { PackState } from '@platform/season/finance/packs';
 import type { Locale, MessageKey, Translate } from '@platform/i18n';
 
 import { sourceText } from '../rates/words.ts';
@@ -122,4 +123,23 @@ export function balanceText(
   if (balance > 0) return t('finance.reconcile.toReturn', { amount });
   if (balance < 0) return t('finance.reconcile.owed', { amount });
   return t('finance.reconcile.even', { currency });
+}
+
+/** The state of a pack of photographs (docs/slices/P4-09.md). */
+const PACK_WORDS: Readonly<Record<PackState, MessageKey>> = {
+  asked: 'finance.pack.state.asked',
+  making: 'finance.pack.state.making',
+  ready: 'finance.pack.state.ready',
+  failed: 'finance.pack.state.failed',
+};
+
+export function packStateText(t: Translate, state: PackState): string {
+  return t(PACK_WORDS[state]);
+}
+
+/** The tone of a pack's badge: waiting, ready or failed. */
+export function packTone(state: PackState): 'info' | 'ok' | 'danger' {
+  if (state === 'ready') return 'ok';
+  if (state === 'failed') return 'danger';
+  return 'info';
 }

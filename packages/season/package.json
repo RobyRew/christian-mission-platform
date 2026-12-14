@@ -42,6 +42,7 @@
     "./finance/reconciliation": "./src/finance/reconciliation.ts",
     "./finance/report": "./src/finance/report.ts",
     "./finance/review": "./src/finance/review.ts",
+    "./finance/packs": "./src/finance/packs.ts",
     "./input": "./src/input.ts",
     "./public": "./src/public.ts",
     "./readiness": "./src/readiness.ts",

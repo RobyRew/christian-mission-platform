@@ -72,6 +72,8 @@ describe('handlersFor', () => {
       'event-reminders',
       'retention',
       'erasure',
+      'money-pack',
+      'money-pack-expiry',
     ]);
     expect(handlers[0]?.kind).toBe(MEDIA_PROCESSING_JOB);
     expect(handlers[2]?.kind).toBe(SEASON_ADVANCE_JOB);
@@ -186,6 +188,7 @@ describe('schedulesFor', () => {
       'erasure',
       'survey-reminders',
       'delegation-notices',
+      'money-pack-expiry',
     ]);
     expect(names()).toEqual([
       'media-processing',
@@ -196,6 +199,7 @@ describe('schedulesFor', () => {
       'social-sync',
       'retention',
       'erasure',
+      'money-pack-expiry',
     ]);
   });
 

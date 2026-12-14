@@ -8,7 +8,7 @@ import type { Locale, MessageKey, Translate } from '@platform/i18n';
 
 /** The actions a page names in `?done=`. */
 const DONE = {
-  people: ['merge', 'suspend', 'reinstate'],
+  people: ['merge', 'mergeAlumni', 'suspend', 'reinstate'],
   churches: ['add', 'rename', 'merge'],
 } as const;
 

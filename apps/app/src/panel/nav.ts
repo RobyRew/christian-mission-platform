@@ -221,6 +221,14 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     icon: 'download',
     hint: 'panel.hint.moneyExport',
   },
+  // docs/slices/P4-09.md: the packs of receipt photographs the worker makes.
+  '/admin/money/export/packs': {
+    label: 'panel.page.moneyPacks',
+    parent: '/admin/money/export',
+    group: 'money',
+    icon: 'package',
+    hint: 'panel.hint.moneyPacks',
+  },
 
   // Seasons (docs/slices/P1-01.md, P1-11.md, P1-02.md): the seasons, one season and its pages, the regions.
   '/admin/seasons': {

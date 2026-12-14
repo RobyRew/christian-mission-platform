@@ -56,6 +56,8 @@ types, and every unit, integration and browser test that exists.
 | P2-15 — the links between the parts                                                                         | Tests of the rules below (the Team Leader's read of travel is a new policy), the gallery teaser seen with pictures, the clone page seen in a browser, readings.                                                                                                                                                                                                                                  |
 | P4-06 — a season's deletion, the seed's Treasurer and minor, reminders, retention of sync rows and captures | **A review first**: the deletion of a season removes for good. Tests of the rules below, the deletion tried end to end on staging with an invented season, browser specs of its two pages, readings.                                                                                                                                                                                             |
 | P4-07 — more gaps the builders named                                                                        | Tests of the rules below, the app's integration and browser tests on the merged tree (not run before the push), browser specs, readings.                                                                                                                                                                                                                                                         |
+| P4-08 — the owed notices                                                                                    | Tests of the rules below, the app's integration and browser tests on the merged tree (not run before the push), browser specs, readings.                                                                                                                                                                                                                                                         |
+| P4-09 — Romanian letters in the PDF, the export pack as a job                                               | Tests of the rules below, the PDF read back in each language, a pack made from a season with many photographs, the app's integration and browser tests on the merged tree, readings.                                                                                                                                                                                                             |
 
 ## The rules their builders named
 
@@ -794,11 +796,11 @@ Not built or not tried in this part, as its builder listed it:
 
 Not built or not tried in this part, as its builder listed it:
 
-- No PDF library exists in the repo, so the report is written by hand: Romanian ș, ț, ă print without their marks; widths are Helvetica's for ASCII only
+- No PDF library exists in the repo, so the report is written by hand: Romanian ș, ț, ă print without their marks; widths are Helvetica's for ASCII only (Inter is embedded since P4-09)
 - The ZIP of photographs was only tried with no photographs (the seed's store is empty); its naming and the missing-file index are in code, not seen with real files
 - No reopening of a closed reconciliation or a closed season (final by choice 6)
 - The expense's own page (P3-01) links to nothing in the review queue; reviewers reach decisions from the queue
-- The export is made inside the request, not as a job; large seasons with many photographs load every photograph into memory
+- The export is made inside the request, not as a job; large seasons with many photographs load every photograph into memory (a job of the worker since P4-09)
 - Pages the copy did not render: the season-close form in the state where nothing is pending (seen only through the flow's post), and the 'send back' form
 
 ### P3-06 — offline writing
@@ -935,10 +937,60 @@ Not built in this part, as its builder listed it:
 Not built in this part, as its builder listed it:
 
 - No seed rows for delegation_notice, a gallery item or an imported record to claim. Gallery items need files in a store, which the seed does not write; a claim needs a new stand-in IdP account, which is in servers.ts, not my file.
-- Alumni is given at claim only. A record that staff merge into a person with an account gets no Alumni, and a season not yet archived gives nothing at claim.
+- Alumni is given at claim only. A record that staff merge into a person with an account gets no Alumni, and a season not yet archived gives nothing at claim. (The merge gives it since P4-08.)
 - The newsletter page's Season column is blank for event notices: they carry no season_id, so that two events of one season can each have a notice.
-- The delegation emails cover made, waiting and ended. The delegator is not emailed when a waiting delegation becomes active; that is still the role.activated mail owed since P1-02.
-- The kinds task_assigned and task_due are written by 0045 and are not among the kinds a person can mute (packages/email/src/notify/kinds.ts).
+- The delegation emails cover made, waiting and ended. The delegator is not emailed when a waiting delegation becomes active; that is still the role.activated mail owed since P1-02. (Sent since P4-08.)
+- The kinds task_assigned and task_due are written by 0045 and are not among the kinds a person can mute (packages/email/src/notify/kinds.ts). (They can be muted since P4-08.)
+
+### P4-08 — the owed notices
+
+- role_activation_notify notes only inactive to active, not revoked, with granted_by set and not the person, in a live context; once per assignment — packages/db/migrations/0059_owed_notices.sql
+- role_activation_notices_due refuses every context but reminders (42501), gives no row for a suspended granter or one without a verified address, marks each notice sent once — 0059_owed_notices.sql
+- merge_alumni refuses a context without applications.decide; gives 0 for a non-imported record, an unmerged one, or a target without account; grants each archived season once, none already held, with audit — 0059_owed_notices.sql
+- tellActivations: scope by locale (season/region names, team name, else org); delegation named by permission and role — packages/email/src/notices/activations.ts
+- tellActivationsApart rolls back to its savepoint on failure, logs name and code only, and the delegation emails of the run stand — apps/worker/src/notices/delegation-notices.ts
+- mergePerson returns alumni and calls merge_alumni before participations move; performMerge answers mergeAlumni only when alumni > 0 — packages/apply/src/people/merge.ts, apps/app/src/components/people/actions.ts
+- settingsAction accepts mute for task_assigned and task_due (WRITTEN_KINDS) — packages/email/src/notify/kinds.ts, apps/app/src/components/notifications/actions.ts
+- task_due_notices / task_assignee_notify write no notification for a muted kind (via notification_add) — packages/db/migrations/0045_tasks.sql + 0043
+
+Not built in this part, as its builder listed it:
+
+- No route was added or changed in guard, so apps/app/src/routes.ts and routes.test.ts are untouched
+- No seed row for role_activation_notice: no screen shows it, and the seed has no waiting assignment with a granter
+- The delegation case of role.activated was not driven in the browser (staff-grant case was)
+- The people page does not list a person's roles, so the Alumni given shows only as the done line
+
+### P4-09 — Romanian letters in the PDF, the export pack as a job
+
+- Insert sets asked_by/asked_at/expires_at = now()+export_file days and state 'asked', whatever is given — 0060_money_export_pack.sql (money_export_pack_guard)
+- A second asked/making pack of the same season by the same person is refused money_pack_waiting — 0060 guard; askPack maps it to FinanceError 'waiting' (409) — packages/season/src/finance/packs.ts, finance/errors.ts
+- Only the asker's own context moves state, and only asked→making|failed and making→making|ready|failed; what was asked never changes — 0060 guard (money_pack_state, money_pack_guard)
+- Only ctx_system 'retention' deletes, and only rows past expires_at; truncate refused — 0060 guard and policies
+- app_rw sees a season's packs only with exports.money reaching the season, never the manifest column; Nadia (money.view for her team only) sees none — 0060 policies/grants
+- worker_rw reads/updates only packs where asked_by = ctx_person under exports.money — 0060 policies
+- money_export_pack_askers(season) gives names only for packs within exports.money reach — 0060
+- askPack refuses a bad name or a manifest whose entries and index rows differ (invalid), a bad season (not_found), and queues money-pack 'begin' in the same transaction — packages/season/src/finance/packs.ts
+- beginPack returns false and queues nothing for a pack not asked/making; otherwise queues 'make' — packs.ts
+- writePackZip reads each entry only after the previous one is written, marks missing entries 'Missing' in index.csv column inZip, and reports size and missing — packs.ts
+- packToDownload: not_found when out of reach or expired, state when not ready — packs.ts
+- The make handler rethrows while attempts remain and marks the pack failed on the last one — apps/worker/src/finance/packs.ts
+- writeZipStream gives the same bytes as writeZip for the same files; refuses bad names; RangeError past 65,535 parts or 4 GiB — packages/sheet/src/xlsx.ts
+- glyphsOf maps through the font's cmap, folds marks only when the font lacks the precomposed glyph, '?' otherwise, drops controls; textWidth uses the same rounded advances the /W array declares — packages/sheet/src/pdf.ts
+- writePdf: xref offsets point at each object; only used fonts are embedded; the subset keeps composite components and glyph 0; the head checksum adjustment is valid; same pages give the same bytes — pdf.ts
+- cutReportFont output is stable (cut again, compare with inter-report.ts) — packages/ui/scripts/cut-report-font.ts
+- file route: format=zip answers 303 to the packs page with the same query — apps/app/src/pages/admin/money/export/file.ts
+- Packs POST needs a recent sign-in; the [pack] download needs a recent sign-in and records a data_access_event export {season_id, format zip, pack_id} — routes.ts, components/finance/closing/packs.ts
+- askPackFor records the zip export under money.view and writes the pack under exports.money; a season out of reach gives not_found — components/finance/closing/export.ts, closing/packs.ts
+
+Not built in this part, as its builder listed it:
+
+- A refused ask from the packs page's own card leaves WebKit scrolled at the button, even with #pack-lines in the action; the alert is at the top of the page and the button is not in view
+- The seeded 'ready' pack has no file in the store, so its download answers 404 in a fresh demo
+- Without a worker that has FILES_PRIVATE_DIR, asked packs are never made and also never expire (both handlers are given only with the store)
+- The expiry writes no retention_run row (that table's rule check does not list it); it only logs 'money packs expired'
+- A race past the guard's check hits the unique index money_export_pack_waiting (23505) and maps to 'taken', not 'waiting'
+- The page does not refresh itself (no script): a person reloads to see a pack become ready
+- PDF text is not shaped (no kerning or ligatures), as before
 
 ### Across the parts
 

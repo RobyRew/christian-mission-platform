@@ -49,7 +49,7 @@ export async function performMerge(
   pool: pg.Pool,
   actor: Actor,
   a: { person: string; form: URLSearchParams },
-): Promise<{ outcome: Outcome<'merge'>; back: string }> {
+): Promise<{ outcome: Outcome<'merge' | 'mergeAlumni'>; back: string }> {
   const source = a.form.get('source') ?? '';
   const target = a.form.get('target') ?? '';
   if (!isLowerId(source) || !isLowerId(target) || (source !== a.person && target !== a.person)) {
@@ -62,10 +62,11 @@ export async function performMerge(
     };
   }
   try {
-    await asStaff(pool, actor, 'applications.decide', (client) =>
+    const { alumni } = await asStaff(pool, actor, 'applications.decide', (client) =>
       mergePerson(client, { person: source, into: target }),
     );
-    return { outcome: { done: 'merge' }, back: target };
+    // The line names the Alumni role when the merge gave one (docs/slices/P4-08.md).
+    return { outcome: { done: alumni > 0 ? 'mergeAlumni' : 'merge' }, back: target };
   } catch (error) {
     return { outcome: refusedOr(error, 'people.merge'), back: a.person };
   }

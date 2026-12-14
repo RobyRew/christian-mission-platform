@@ -23,6 +23,7 @@ import type {
   expenseEvent,
   expenseRevision,
   fxRate,
+  moneyExportPack,
   receiptExtraction,
   registerMerchant,
   teamReconciliation,
@@ -40,6 +41,7 @@ export type SeedReceiptExtraction = typeof receiptExtraction.$inferInsert & { id
 export type SeedRegisterMerchant = typeof registerMerchant.$inferInsert;
 export type SeedFxRate = typeof fxRate.$inferInsert & { id: string };
 export type SeedReconciliation = typeof teamReconciliation.$inferInsert;
+export type SeedMoneyPack = typeof moneyExportPack.$inferInsert & { id: string };
 
 /** What the money of the seed adds, in the order `seed.ts` writes it. */
 export interface SeedFinance {
@@ -61,6 +63,8 @@ export interface SeedFinance {
   rates: readonly SeedFxRate[];
   /** The reconciliations of teams (docs/slices/P3-04.md), written after every row of their money. */
   reconciliations: readonly SeedReconciliation[];
+  /** The packs of receipt photographs asked of the season (docs/slices/P4-09.md), dated from the day seeded. */
+  packs: readonly SeedMoneyPack[];
 }
 
 const SUMMER_CAMPS = '5eed0002-0000-4000-8000-000000000001';
@@ -519,6 +523,116 @@ export const SEED_RECONCILIATIONS: readonly SeedReconciliation[] = [
   },
 ];
 
+const DAY_MS = 86_400_000;
+/** Teo, the Treasurer of the organisation (data.ts). */
+const TEO = '5eed0001-0000-4000-8000-00000000000f';
+
+/** The receipt index of a pack as the request writes it, in English, one row per photograph. */
+function packManifest(
+  files: readonly (readonly [name: string, day: string, merchant: string, amount: number])[],
+): Record<string, unknown> {
+  return {
+    entries: files.map(([name]) => ({ name, key: null })),
+    index: {
+      name: 'Receipt index',
+      columns: [
+        { header: 'File', width: 60 },
+        { header: 'Team', width: 20 },
+        { header: 'Day', width: 12 },
+        { header: 'Shop or supplier', width: 24 },
+        { header: 'Amount', width: 12 },
+        { header: 'Currency', width: 10 },
+        { header: 'Expense number', width: 38 },
+        { header: 'In the ZIP', width: 12 },
+      ],
+      rows: files.map(([name, day, merchant, amount]) => [
+        { type: 'text', value: name },
+        { type: 'text', value: 'North' },
+        { type: 'date', value: day },
+        { type: 'text', value: merchant },
+        { type: 'number', value: amount },
+        { type: 'text', value: 'MDL' },
+        { type: 'text', value: ACCEPTED_FOOD },
+        { type: 'text', value: 'Yes' },
+      ]),
+    },
+    inZip: 7,
+    yes: 'Yes',
+    missing: 'Missing',
+    separator: ',',
+  };
+}
+
+/**
+ * The packs of the summer camps' receipt photographs, for the day of `now` (docs/slices/P4-09.md): Teo, the
+ * Treasurer, asked one of the whole season yesterday, ready, one of its photographs not found in the store;
+ * Sam, the Coordinator, asked one of team North two days ago that failed. Each is kept seven days from when it
+ * was asked. The seed writes no file to the store: the ready pack's download answers 404 until one is made.
+ */
+export function seedPackRows(now: number): SeedMoneyPack[] {
+  const today = Date.UTC(
+    new Date(now).getUTCFullYear(),
+    new Date(now).getUTCMonth(),
+    new Date(now).getUTCDate(),
+  );
+  const at = (days: number, hours: number): Date =>
+    new Date(today - days * DAY_MS + hours * 3_600_000);
+  const files = [
+    ['north/2026-12-01_example-market_1250.50-mdl_1.webp', '2026-12-01', 'Example Market', 1250.5],
+    [
+      'north/2026-12-02_example-fuel-station_840.00-mdl_1.webp',
+      '2026-12-02',
+      'Example Fuel Station',
+      840,
+    ],
+    [
+      'north/2026-12-02_example-fuel-station_840.00-mdl_2.pdf',
+      '2026-12-02',
+      'Example Fuel Station',
+      840,
+    ],
+  ] as const;
+  const ready = '5eed0409-0001-4000-8000-000000000001';
+  return [
+    {
+      id: ready,
+      seasonId: SUMMER_CAMPS,
+      askedBy: TEO,
+      askedAt: at(1, 9),
+      expiresAt: at(-6, 9),
+      state: 'ready',
+      filter: {},
+      name: 'money-summer-camps-2027.zip',
+      manifest: packManifest(files),
+      photos: files.length,
+      startedAt: at(1, 9),
+      madeAt: at(1, 9),
+      file: `exports/money/${ready}.zip`,
+      size: 48_213,
+      missing: 1,
+    },
+    {
+      id: '5eed0409-0001-4000-8000-000000000002',
+      seasonId: SUMMER_CAMPS,
+      askedBy: SAM,
+      askedAt: at(2, 15),
+      expiresAt: at(-5, 15),
+      state: 'failed',
+      filter: { team: TEAM_NORTH },
+      name: 'money-summer-camps-2027-north.zip',
+      manifest: packManifest(files.slice(0, 2)),
+      photos: 2,
+      startedAt: at(2, 15),
+      madeAt: at(2, 15),
+      file: null,
+      size: null,
+      missing: null,
+    },
+  ];
+}
+
+export const SEED_PACKS: readonly SeedMoneyPack[] = seedPackRows(Date.now());
+
 export const SEED_FINANCE: SeedFinance = {
   hidden: SEED_CATEGORIES_HIDDEN,
   budgets: SEED_BUDGETS,
@@ -532,6 +646,7 @@ export const SEED_FINANCE: SeedFinance = {
   registers: SEED_REGISTER_MERCHANTS,
   rates: SEED_FX_RATES,
   reconciliations: SEED_RECONCILIATIONS,
+  packs: SEED_PACKS,
 };
 
 /** No money: for data that leaves it out, such as a test's few rows. */
@@ -548,4 +663,5 @@ export const NO_FINANCE: SeedFinance = {
   registers: [],
   rates: [],
   reconciliations: [],
+  packs: [],
 };

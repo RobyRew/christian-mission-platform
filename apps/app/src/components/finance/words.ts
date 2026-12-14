@@ -136,6 +136,7 @@ const REFUSALS: Readonly<Record<FinanceErrorCode | 'form' | 'failed', MessageKey
   pending: 'finance.refused.pending',
   locked: 'finance.refused.locked',
   closed: 'finance.refused.closed',
+  waiting: 'finance.refused.waiting',
   form: 'finance.refused.form',
   failed: 'error.server.text',
 };
@@ -239,6 +240,8 @@ const DONE: Readonly<Record<string, MessageKey>> = {
   'reconcile.return': 'finance.done.reconcileReturn',
   'reconcile.close': 'finance.done.reconcileClose',
   'season.close': 'finance.done.seasonClose',
+  // docs/slices/P4-09.md: a pack of the season's photographs asked.
+  'pack.asked': 'finance.done.packAsked',
 };
 
 /** The line of `?done=`, or nothing for a value that names no action. */

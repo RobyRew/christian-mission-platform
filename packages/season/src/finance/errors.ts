@@ -46,7 +46,9 @@ export type FinanceErrorCode =
   | 'full'
   | 'pending'
   | 'locked'
-  | 'closed';
+  | 'closed'
+  // docs/slices/P4-09.md: a pack of photographs of the season the person asked is still waiting.
+  | 'waiting';
 
 const MESSAGES: Readonly<Record<FinanceErrorCode, string>> = {
   not_found: 'There is no such row of money within reach',
@@ -69,6 +71,7 @@ const MESSAGES: Readonly<Record<FinanceErrorCode, string>> = {
   pending: 'Expenses or advances are still waiting',
   locked: 'The team is held for its reconciliation',
   closed: "The season's money is closed",
+  waiting: 'A pack of this season asked by this person is still waiting',
 };
 
 export class FinanceError extends Error {
@@ -134,6 +137,9 @@ const GUARDS: Readonly<Record<string, [FinanceErrorCode, string?]>> = {
   ledger_locked: ['locked'],
   money_closed: ['closed'],
   money_close_pending: ['pending'],
+  // 0060_money_export_pack.sql (docs/slices/P4-09.md).
+  money_pack_waiting: ['waiting'],
+  money_pack_state: ['state'],
 };
 
 /** The field of a form each unique constraint or index of 0048 stands for. */

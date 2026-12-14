@@ -42,7 +42,8 @@ const COUNTS = {
   // twelve accepted people of P2-03's teams.
   // docs/slices/P4-02.md: and the person an erasure left.
   // docs/slices/P4-06.md: and the Treasurer.
-  person: 28,
+  // docs/slices/P4-08.md: and Samuel, an imported record to merge.
+  person: 29,
   season: 2,
   // The four of A-09, the automatic Applicant role of the seven applicants and the Missionary role of the
   // accepted one; the Applicant and Missionary roles of P2-03's twelve and the three roles of its teams.
@@ -53,7 +54,8 @@ const COUNTS = {
   // docs/slices/P2-10.md: the eight published revisions and the scheduled draft of the mission page.
   page_revision: 9,
   // docs/slices/P4-06.md: and the Treasurer's address.
-  person_contact: 27,
+  // docs/slices/P4-08.md: and Samuel's address.
+  person_contact: 28,
   notification_pref: 1,
   region: 3,
   country_region: 5,
@@ -85,7 +87,8 @@ const COUNTS = {
   data_request: 3,
   church: 4,
   church_alias: 1,
-  participation: 2,
+  // docs/slices/P4-08.md: and Samuel's.
+  participation: 3,
   // docs/slices/P2-03.md: five locations, three teams, eight members, one publication.
   location: 5,
   team: 3,
@@ -151,6 +154,7 @@ const COUNTS = {
   fx_rate: 37,
   // docs/slices/P3-04.md: Riverside's reconciliation, confirmed by its leader and reviewed.
   team_reconciliation: 1,
+  money_export_pack: 2,
   // docs/slices/P4-01.md: the thank-you of the archived season and the draft of the featured one.
   season_thanks: 2,
   // docs/slices/P4-02.md: the counts of three nightly runs of four rules and of one erasure, Elena's export,
@@ -241,6 +245,7 @@ const NONE = {
   register_merchant: 0,
   fx_rate: 0,
   team_reconciliation: 0,
+  money_export_pack: 0,
   season_thanks: 0,
   retention_run: 0,
   data_export: 0,
@@ -353,6 +358,7 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
               (select count(*) from register_merchant) as register_merchant,
               (select count(*) from fx_rate) as fx_rate,
               (select count(*) from team_reconciliation) as team_reconciliation,
+              (select count(*) from money_export_pack) as money_export_pack,
               (select count(*) from season_thanks) as season_thanks,
               (select count(*) from retention_run) as retention_run,
               (select count(*) from data_export) as data_export,
@@ -439,6 +445,7 @@ async function counts(database: MigratedDatabase): Promise<Record<string, number
       register_merchant: Number(row?.register_merchant),
       fx_rate: Number(row?.fx_rate),
       team_reconciliation: Number(row?.team_reconciliation),
+      money_export_pack: Number(row?.money_export_pack),
       season_thanks: Number(row?.season_thanks),
       retention_run: Number(row?.retention_run),
       data_export: Number(row?.data_export),
@@ -571,6 +578,7 @@ async function everything(database: MigratedDatabase): Promise<string[]> {
       'register_merchant',
       'fx_rate',
       'team_reconciliation',
+      'money_export_pack',
       'season_thanks',
       'retention_run',
       'data_export',
@@ -901,10 +909,14 @@ describe('the addresses and the choices of the seed', () => {
         expect(found.contacts.map((row) => row.person_id)).toEqual(
           [...SEED_PEOPLE, ...SEED_TEAMS.people].map((row) => row.id).sort(),
         );
-        // Every address is verified but the one of Ioan, whom an imported list names (docs/slices/P2-01.md).
-        const ioan = SEED_PEOPLE.find((row) => row.givenName === 'Ioan');
+        // Every address is verified but those of Ioan and Samuel, whom imported lists name
+        // (docs/slices/P2-01.md, P4-08.md).
+        const imported = SEED_PEOPLE.filter((row) =>
+          ['Ioan', 'Samuel'].includes(row.givenName),
+        ).map((row) => row.id);
+        expect(imported).toHaveLength(2);
         for (const row of found.contacts) {
-          expect(row.verified).toBe(row.person_id !== ioan?.id);
+          expect(row.verified).toBe(!imported.includes(row.person_id));
           expect(row.email).toMatch(/^[a-z]+(\.example)?@example\.org$/);
         }
         expect(new Set(found.contacts.map((row) => row.email)).size).toBe(found.contacts.length);

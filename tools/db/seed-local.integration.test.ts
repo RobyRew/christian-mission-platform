@@ -23,7 +23,8 @@ const LONG_TIMEOUT = 60_000;
 const COUNTS = {
   // docs/slices/P4-02.md: and the person an erasure left.
   // docs/slices/P4-06.md: and the Treasurer.
-  person: 28,
+  // docs/slices/P4-08.md: and Samuel, an imported record to merge.
+  person: 29,
   season: 2,
   // docs/slices/P2-11.md: and the delegation of Sam to Dan; docs/slices/P4-01.md: and Nadia's Alumni role.
   // docs/slices/P4-06.md: and the Treasurer's role.
@@ -32,7 +33,8 @@ const COUNTS = {
   // docs/slices/P2-10.md: the eight published revisions and the scheduled draft of the mission page.
   page_revision: 9,
   // docs/slices/P4-06.md: and the Treasurer's address.
-  person_contact: 27,
+  // docs/slices/P4-08.md: and Samuel's address.
+  person_contact: 28,
   notification_pref: 1,
   region: 3,
   country_region: 5,
@@ -58,7 +60,8 @@ const COUNTS = {
   data_request: 3,
   church: 4,
   church_alias: 1,
-  participation: 2,
+  // docs/slices/P4-08.md: and Samuel's.
+  participation: 3,
   location: 5,
   team: 3,
   team_member: 8,
@@ -126,6 +129,7 @@ const COUNTS = {
   fx_rate: 37,
   // docs/slices/P3-04.md: Riverside's reconciliation, confirmed by its leader and reviewed.
   team_reconciliation: 1,
+  money_export_pack: 2,
   // docs/slices/P4-01.md: the thank-you of the archived season and the draft of the featured one.
   season_thanks: 2,
   // docs/slices/P4-02.md: the counts of three nightly runs of four rules and of one erasure, Elena's export,
@@ -216,6 +220,7 @@ const NONE = {
   register_merchant: 0,
   fx_rate: 0,
   team_reconciliation: 0,
+  money_export_pack: 0,
   season_thanks: 0,
   retention_run: 0,
   data_export: 0,
@@ -337,6 +342,7 @@ async function counts(admin: string): Promise<Record<string, number>> {
               (select count(*) from register_merchant) as register_merchant,
               (select count(*) from fx_rate) as fx_rate,
               (select count(*) from team_reconciliation) as team_reconciliation,
+              (select count(*) from money_export_pack) as money_export_pack,
               (select count(*) from season_thanks) as season_thanks,
               (select count(*) from retention_run) as retention_run,
               (select count(*) from data_export) as data_export,
@@ -423,6 +429,7 @@ async function counts(admin: string): Promise<Record<string, number>> {
       register_merchant: Number(row?.register_merchant),
       fx_rate: Number(row?.fx_rate),
       team_reconciliation: Number(row?.team_reconciliation),
+      money_export_pack: Number(row?.money_export_pack),
       season_thanks: Number(row?.season_thanks),
       retention_run: Number(row?.retention_run),
       data_export: Number(row?.data_export),

@@ -200,6 +200,7 @@ describe('the ids of the seed', () => {
     // captures of receipts of P3-02. The thirty-seven daily rates of P3-03. Those of P4-02
     // (./src/seed/lifecycle.ts): Mihai's request to erase, the person an erasure left, an export and the
     // erasure. Those of P4-06: the Treasurer and the role, and the two consents of the minor's guardian.
+    // Those of P4-08: Samuel, an imported record to merge into Sam, and his participation.
     expect(ids).toHaveLength(
       6 +
         5 +
@@ -236,7 +237,8 @@ describe('the ids of the seed', () => {
         (4 + 3 + 8 + 11 + 2) +
         37 +
         (1 + 1 + 1 + 1) +
-        (1 + 1 + 2),
+        (1 + 1 + 2) +
+        (1 + 1),
     );
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
@@ -330,6 +332,7 @@ describe('the ids of the seed', () => {
       register_merchant: SEED_FINANCE.registers.map((row) => row.register),
       fx_rate: SEED_FINANCE.rates.map((row) => row.id),
       team_reconciliation: SEED_FINANCE.reconciliations.map((row) => row.teamId),
+      money_export_pack: SEED_FINANCE.packs.map((row) => row.id),
       season_thanks: SEED_ALUMNI.thanks.map((row) => row.seasonId),
       retention_run: SEED_LIFECYCLE.runs.map(
         (row) => `${row.rule}:${row.ranAt instanceof Date ? row.ranAt.toISOString() : ''}`,
@@ -516,6 +519,7 @@ describe('the ids of the seed', () => {
       register_merchant: [],
       fx_rate: [],
       team_reconciliation: [],
+      money_export_pack: [],
       season_thanks: [],
       retention_run: [],
       data_export: [],
@@ -599,8 +603,8 @@ describe('the rows of the seed against the checks of 0004_base_tables.sql', () =
 describe('the people of the seed', () => {
   test('all have the family name Example', () => {
     // Eight, the six of P2-01's seed with them (the five applicants of P1-13 and an imported duplicate), and
-    // the Treasurer of P4-06.
-    expect(SEED_PEOPLE).toHaveLength(15);
+    // the Treasurer of P4-06, and Samuel of P4-08, an imported record to merge.
+    expect(SEED_PEOPLE).toHaveLength(16);
     for (const row of SEED_PEOPLE) expect(row.familyName).toBe('Example');
   });
 
@@ -696,7 +700,8 @@ describe('the role assignments of the seed', () => {
 
     for (const holder of holders) expect(people.has(holder)).toBe(true);
     expect(new Set(holders).size).toBe(holders.length);
-    expect(SEED_PEOPLE.filter((row) => !holders.includes(row.id))).toHaveLength(10);
+    // docs/slices/P4-08.md: and Samuel, an imported record, holds none.
+    expect(SEED_PEOPLE.filter((row) => !holders.includes(row.id))).toHaveLength(11);
   });
 
   test('are of roles of the catalogue, each in a kind of scope its role is held in', () => {

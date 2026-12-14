@@ -236,10 +236,43 @@ function describe(name: Buffer, content: Buffer, packed: Buffer): Buffer {
   return bytes;
 }
 
-/**
- * The parts as a ZIP: each after its local header, then the central directory and its end. A part is a text,
- * written as UTF-8, or bytes as they are.
- */
+/** One part as a ZIP holds it: its local header and packed bytes, then its record in the central directory. */
+interface PackedPart {
+  local: Buffer;
+  packed: Buffer;
+  record: Buffer;
+}
+
+/** A part packed to stand at `offset` of the ZIP. A part is a text, written as UTF-8, or bytes as they are. */
+function packPart(part: string, given: string | Uint8Array, offset: number): PackedPart {
+  const name = Buffer.from(part, 'latin1');
+  const content = typeof given === 'string' ? Buffer.from(given, 'utf8') : Buffer.from(given);
+  const packed = deflateRawSync(content);
+  const described = describe(name, content, packed);
+
+  const local = Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), described, name]);
+
+  const opening = Buffer.alloc(6);
+  opening.write('PK\x01\x02', 'latin1');
+  opening.writeUInt16LE(ZIP_VERSION, 4);
+  // No comment, the first disk, no attributes, and where the local header stands.
+  const closing = Buffer.alloc(14);
+  closing.writeUInt32LE(offset, 10);
+  return { local, packed, record: Buffer.concat([opening, described, closing, name]) };
+}
+
+/** The end of the central directory: how many parts, how long the directory is and where it starts. */
+function endOf(count: number, centralLength: number, offset: number): Buffer {
+  const end = Buffer.alloc(22);
+  end.write('PK\x05\x06', 'latin1');
+  end.writeUInt16LE(count, 8);
+  end.writeUInt16LE(count, 10);
+  end.writeUInt32LE(centralLength, 12);
+  end.writeUInt32LE(offset, 16);
+  return end;
+}
+
+/** The parts as a ZIP: each after its local header, then the central directory and its end. */
 function zip(
   parts: readonly (readonly [name: string, content: string | Uint8Array])[],
 ): Uint8Array<ArrayBuffer> {
@@ -247,31 +280,13 @@ function zip(
   const directory: Buffer[] = [];
   let offset = 0;
   for (const [part, given] of parts) {
-    const name = Buffer.from(part, 'latin1');
-    const content = typeof given === 'string' ? Buffer.from(given, 'utf8') : Buffer.from(given);
-    const packed = deflateRawSync(content);
-    const described = describe(name, content, packed);
-
-    const local = Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), described, name]);
-    files.push(local, packed);
-
-    const opening = Buffer.alloc(6);
-    opening.write('PK\x01\x02', 'latin1');
-    opening.writeUInt16LE(ZIP_VERSION, 4);
-    // No comment, the first disk, no attributes, and where the local header stands.
-    const closing = Buffer.alloc(14);
-    closing.writeUInt32LE(offset, 10);
-    directory.push(opening, described, closing, name);
-
-    offset += local.length + packed.length;
+    const packed = packPart(part, given, offset);
+    files.push(packed.local, packed.packed);
+    directory.push(packed.record);
+    offset += packed.local.length + packed.packed.length;
   }
   const central = Buffer.concat(directory);
-  const end = Buffer.alloc(22);
-  end.write('PK\x05\x06', 'latin1');
-  end.writeUInt16LE(parts.length, 8);
-  end.writeUInt16LE(parts.length, 10);
-  end.writeUInt32LE(central.length, 12);
-  end.writeUInt32LE(offset, 16);
+  const end = endOf(parts.length, central.length, offset);
 
   const bytes = new Uint8Array(offset + central.length + end.length);
   let at = 0;
@@ -312,6 +327,16 @@ export function writeWorkbook(sheets: readonly Sheet[]): Uint8Array<ArrayBuffer>
   ]);
 }
 
+/** Whether a name is one every program reads alike: ASCII, no backslash, no leading `/`, no `..` part. */
+function zipNameFits(name: string): boolean {
+  return (
+    /^[\x21-\x7E][\x20-\x7E]*$/.test(name) &&
+    !name.includes('\\') &&
+    !name.startsWith('/') &&
+    !name.split('/').includes('..')
+  );
+}
+
 /**
  * Files as a ZIP, by their names in it (docs/slices/P3-04.md: the receipts of a season). A name is ASCII
  * without a backslash, a leading `/` or a `..` part, as every program reads it alike; another is refused before
@@ -321,14 +346,38 @@ export function writeZip(
   files: readonly (readonly [name: string, bytes: Uint8Array])[],
 ): Uint8Array<ArrayBuffer> {
   for (const [name] of files) {
-    if (
-      !/^[\x21-\x7E][\x20-\x7E]*$/.test(name) ||
-      name.includes('\\') ||
-      name.startsWith('/') ||
-      name.split('/').includes('..')
-    ) {
-      throw new SheetError('name');
-    }
+    if (!zipNameFits(name)) throw new SheetError('name');
   }
   return zip(files);
+}
+
+/** The most parts and bytes a ZIP without ZIP64 holds. */
+const MOST_ZIP_PARTS = 65_535;
+const MOST_ZIP_BYTES = 0xffff_ffff;
+
+/**
+ * Files as a ZIP written part by part (docs/slices/P4-09.md: the pack of a season's photographs): each file is
+ * taken from `files` only once the one before it is written, packed and given on, so that one file is held at
+ * a time; the central directory, a record of each part, is given last. The bytes are those `writeZip` writes
+ * for the same files. A name it refuses throws `SheetError('name')` when that file is reached; a ZIP that
+ * would pass 65,535 parts or 4 GiB throws a `RangeError`, as there is no ZIP64.
+ */
+export async function* writeZipStream(
+  files: AsyncIterable<readonly [name: string, bytes: Uint8Array]>,
+): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+  const directory: Buffer[] = [];
+  let offset = 0;
+  for await (const [name, bytes] of files) {
+    if (!zipNameFits(name)) throw new SheetError('name');
+    if (directory.length === MOST_ZIP_PARTS) {
+      throw new RangeError('A ZIP without ZIP64 holds at most 65,535 files');
+    }
+    const packed = packPart(name, bytes, offset);
+    offset += packed.local.length + packed.packed.length;
+    if (offset > MOST_ZIP_BYTES) throw new RangeError('A ZIP without ZIP64 holds less than 4 GiB');
+    directory.push(packed.record);
+    yield new Uint8Array(Buffer.concat([packed.local, packed.packed]));
+  }
+  const central = Buffer.concat(directory);
+  yield new Uint8Array(Buffer.concat([central, endOf(directory.length, central.length, offset)]));
 }

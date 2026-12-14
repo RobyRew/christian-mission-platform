@@ -653,11 +653,22 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO delegation_notice (assignment_id, happened)
        SELECT id, 'made' FROM role_assignment ORDER BY created_at, id LIMIT 1`,
     );
+    // docs/slices/P4-08.md: an assignment that became active, as the notice to its granter holds it.
+    await client.query(
+      `INSERT INTO role_activation_notice (assignment_id)
+       SELECT id FROM role_assignment ORDER BY created_at, id LIMIT 1`,
+    );
     // docs/slices/P3-06.md: a key a device gave a write the person sent.
     await client.query(
       `INSERT INTO sync_write (person_id, key, kind, label, made_at, outcome, link)
        VALUES ($1, gen_random_uuid(), 'checklist', 'Checklist · An item', now(), 'done', '/checklists')`,
       [personId],
+    );
+    // docs/slices/P4-09.md: a pack of the season's receipt photographs, as its seed writes one.
+    await client.query(
+      `INSERT INTO money_export_pack (season_id, asked_by, expires_at, name, manifest, photos)
+       VALUES ($1, $2, now() + interval '7 days', 'money-example.zip', '{}', 0)`,
+      [seasonId, personId],
     );
   });
 }

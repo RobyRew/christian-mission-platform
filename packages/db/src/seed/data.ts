@@ -247,6 +247,9 @@ const ANDREI = '5eed0001-0000-4000-8000-00000000000d';
 const IOAN = '5eed0001-0000-4000-8000-00000000000e';
 // docs/slices/P4-06.md: the Treasurer of the organisation, who reviews money across the teams.
 const TEO = '5eed0001-0000-4000-8000-00000000000f';
+// docs/slices/P4-08.md: an imported record of the archived summer for Sam's page to merge, which gives Sam
+// the Alumni role of that season.
+const SAMUEL = '5eed0001-0000-4000-8000-000000000010';
 
 const SUMMER_CAMPS = '5eed0002-0000-4000-8000-000000000001';
 const SUMMER_CAMPS_2025 = '5eed0002-0000-4000-8000-000000000002';
@@ -431,6 +434,17 @@ export const SEED_PEOPLE: readonly SeedPerson[] = [
     source: 'staff',
     accountSub: 'user-teo',
   },
+  // docs/slices/P4-08.md: Samuel, from the list of the summer of 2025, who may be Sam (the same family name and
+  // the first letters of the given name): merging him into Sam gives Sam the Alumni role of that summer.
+  {
+    id: SAMUEL,
+    givenName: 'Samuel',
+    familyName: 'Example',
+    birthDate: '1990-06-18',
+    locale: 'en',
+    country: 'US',
+    source: 'imported',
+  },
 ];
 
 /**
@@ -567,8 +581,8 @@ export const SEED_CONTACTS: readonly SeedContact[] = SEED_PEOPLE.map((row) => ({
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .toLowerCase()}.${row.familyName.toLowerCase()}@example.org`,
-  // Ioan's address is as his list wrote it: the import never verifies one.
-  verifiedAt: row.id === IOAN ? null : VERIFIED_AT,
+  // Ioan's and Samuel's addresses are as their lists wrote them: the import never verifies one.
+  verifiedAt: row.id === IOAN || row.id === SAMUEL ? null : VERIFIED_AT,
   ...(PHONES[row.id] === undefined ? {} : { phone: PHONES[row.id] }),
 }));
 
@@ -1541,6 +1555,13 @@ export const SEED_PARTICIPATIONS: readonly SeedParticipation[] = [
     personId: IOAN,
     seasonId: SUMMER_CAMPS_2025,
     church: 'Example Baptist',
+  },
+  // docs/slices/P4-08.md: Samuel, on the same list.
+  {
+    id: '5eed0017-0000-4000-8000-000000000003',
+    personId: SAMUEL,
+    seasonId: SUMMER_CAMPS_2025,
+    church: 'Example Baptist Church',
   },
 ];
 

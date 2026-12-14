@@ -8,6 +8,10 @@
  * it follow it; it keeps its names and its address, so that the history still names who it was, and the
  * directory lists it under "merged". A sign-in with its address then leads to the person it was merged into
  * when that one is imported and has no account (`claim_person`).
+ *
+ * An imported record merged into a person who has an account gives that person the Alumni role of each
+ * archived season the record took part in (docs/slices/P4-08.md, choices 5 to 7; `merge_alumni` of
+ * 0059_owed_notices.sql), as a claim gives it: read from the record's participations before they move.
  */
 import { recordChange } from '@platform/db/records';
 
@@ -19,6 +23,8 @@ export interface MergeResult {
   moved: number;
   /** The participations dropped, of a season the person had already. */
   dropped: number;
+  /** The Alumni roles the person was given, one per archived season of the record they did not hold. */
+  alumni: number;
 }
 
 /** Folds `person` into `into`. Refused: `same`, `not_found`, `merge`. */
@@ -59,6 +65,9 @@ export async function mergePerson(
     throw error;
   }
 
+  const given = await client.query(`select merge_alumni($1::uuid) as alumni`, [source]);
+  const alumni = Number((given.rows as { alumni: number | string }[])[0]?.alumni ?? 0);
+
   const dropped = await client.query(
     `delete from participation
       where person_id = $1
@@ -75,5 +84,5 @@ export async function mergePerson(
     entityId: source,
     fields: ['merged_into'],
   });
-  return { moved: moved.rowCount ?? 0, dropped: dropped.rowCount ?? 0 };
+  return { moved: moved.rowCount ?? 0, dropped: dropped.rowCount ?? 0, alumni };
 }

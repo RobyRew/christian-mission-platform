@@ -56,6 +56,8 @@ describe('test 24: handlersFor', () => {
       'erasure',
       'event-reminders',
       'media-processing',
+      'money-pack',
+      'money-pack-expiry',
       'page-schedule',
       'retention',
       'season-advance',

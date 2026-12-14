@@ -29,6 +29,11 @@ import {
   retentionHandler,
 } from '../lifecycle/retention.ts';
 import { FX_RATES_SCHEDULE, fxRatesHandler } from '../finance/rates.ts';
+import {
+  MONEY_PACK_EXPIRY_SCHEDULE,
+  moneyPackExpiryHandler,
+  moneyPackHandler,
+} from '../finance/packs.ts';
 import { mediaHandler } from '../media.ts';
 import { SOCIAL_SYNC_SCHEDULE, socialSyncHandler } from '../social/sync.ts';
 import { alertsHandler, CONTACT_ALERTS_SCHEDULE } from '../notices/alerts.ts';
@@ -92,6 +97,11 @@ export function handlersFor(options: {
   // The retention periods and the erasures need the database; the private store, when there is one, loses
   // the files they freed (docs/slices/P4-02.md).
   handlers.push(retentionHandler(options.privateDir), erasureHandler(options.privateDir));
+  // The packs of receipt photographs live in the private store: without it none is made, and their expiry
+  // has no file to remove (docs/slices/P4-09.md).
+  if (options.privateDir !== undefined) {
+    handlers.push(moneyPackHandler(options.privateDir), moneyPackExpiryHandler(options.privateDir));
+  }
   if (options.notices !== undefined) {
     handlers.push(digestHandler(options.notices), alertsHandler(options.notices));
     // Campaigns and newsletter notices are written from the same settings (docs/slices/P2-08.md).
@@ -156,6 +166,8 @@ export const SCHEDULES: readonly Schedule<unknown>[] = [
   SURVEY_REMINDERS_SCHEDULE,
   // docs/slices/P4-07.md: the emails of delegations, every 60 seconds.
   DELEGATION_NOTICES_SCHEDULE,
+  // docs/slices/P4-09.md: the packs of receipt photographs past their day, every hour.
+  MONEY_PACK_EXPIRY_SCHEDULE,
 ];
 
 /** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */

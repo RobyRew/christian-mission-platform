@@ -8,12 +8,18 @@
  * - `csv`: the ledger, separated by `,` or, with `?separator=semicolon`, by `;`.
  * - `pdf`: a cover, the season summary, and one reconciliation page per team with signature lines.
  * - `zip`: the photographs of the ledger's expenses, each image as its largest WebP copy (no metadata) and a
- *   PDF as itself (choice 12), with the receipt index as CSV.
+ *   PDF as itself (choice 12), with the receipt index as CSV. Since docs/slices/P4-09.md it is a pack the
+ *   worker makes: `askPackFor` reads the same scope under `money.view`, records the export and writes the
+ *   pack's list of files under `exports.money`; the request holds no photograph.
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { getAsset, type MediaAsset, originalKey, variantKey } from '@platform/media/assets';
 import { type Category, categoryName } from '@platform/season/finance/categories';
-import { expenseFilterOf, type ExpenseFilter } from '@platform/season/finance/expenses';
+import {
+  expenseFilterOf,
+  expenseFilterParameters,
+  type ExpenseFilter,
+} from '@platform/season/finance/expenses';
 import {
   chosenMoneySeason,
   listMoneySeasons,
@@ -33,6 +39,7 @@ import {
   type ReportData,
   spendingByCategory,
 } from '@platform/season/finance/report';
+import { askPack, type PackManifest } from '@platform/season/finance/packs';
 import { leftOf, spentInBase } from '@platform/season/finance/summary';
 import { type Locale, type Translate, translator } from '@platform/i18n';
 import { writeCsv } from '@platform/sheet/csv';
@@ -45,11 +52,10 @@ import {
   writePdf,
 } from '@platform/sheet/pdf';
 import type { Cell, Sheet } from '@platform/sheet/sheet';
-import { writeWorkbook, writeZip } from '@platform/sheet/xlsx';
+import { writeWorkbook } from '@platform/sheet/xlsx';
 import type pg from 'pg';
 
 import { asStaff } from '../../../staff.ts';
-import { appStores } from '../../../stores.ts';
 import { nameIn } from '../../teams/words.ts';
 import { dayText, documentText, moneyText, paidText, personText, stateText } from '../words.ts';
 
@@ -77,6 +83,17 @@ export function exportAskOf(parameters: URLSearchParams): ExportAsk | undefined 
   };
 }
 
+/** The formats made in the request; the photographs are a pack the worker makes (docs/slices/P4-09.md). */
+export type FileFormat = Exclude<ExportFormat, 'zip'>;
+
+/** The ask of a file the request makes. */
+export type FileAsk = ExportAsk & { format: FileFormat };
+
+/** Whether an ask is of a file the request makes, not of a pack. */
+export function isFileAsk(ask: ExportAsk): ask is FileAsk {
+  return ask.format !== 'zip';
+}
+
 /** A file made for an ask: its bytes, its type and its name. */
 export interface ExportFile {
   bytes: Uint8Array<ArrayBuffer>;
@@ -84,11 +101,10 @@ export interface ExportFile {
   name: string;
 }
 
-const CONTENT_TYPES: Readonly<Record<ExportFormat, string>> = {
+const CONTENT_TYPES: Readonly<Record<FileFormat, string>> = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   csv: 'text/csv; charset=utf-8',
   pdf: 'application/pdf',
-  zip: 'application/zip',
 };
 
 /** A text cell, or an empty one for an empty text. */
@@ -795,13 +811,6 @@ function pdfReport(words: Words): Uint8Array<ArrayBuffer> {
 // The file
 // ---------------------------------------------------------------------------------------------------------
 
-/** The bytes of a stored file, or nothing when the store has none. */
-async function storedBytes(key: string): Promise<Uint8Array | null> {
-  const file = await appStores().private.get(key);
-  if (file === null) return null;
-  return new Uint8Array(await new Response(file.body).arrayBuffer());
-}
-
 /** The key of what the ZIP holds of an asset: an image's largest WebP copy, a PDF's original. */
 function keyOf(asset: MediaAsset | null): string | null {
   if (asset === null) return null;
@@ -820,7 +829,7 @@ function keyOf(asset: MediaAsset | null): string | null {
 export async function makeExport(
   pool: pg.Pool,
   actor: Actor,
-  ask: ExportAsk,
+  ask: FileAsk,
   locale: Locale,
 ): Promise<ExportFile | undefined> {
   const t = translator(locale);
@@ -831,7 +840,7 @@ export async function makeExport(
     const report = await readReport(client, season.id, ask.filter);
     await recordExport(client, report, ask.format);
     const assets =
-      ask.format === 'zip' || ask.format === 'xlsx'
+      ask.format === 'xlsx'
         ? new Map(
             await Promise.all(
               report.photos.map(
@@ -873,19 +882,54 @@ export async function makeExport(
       };
     case 'pdf':
       return { bytes: pdfReport(words), contentType: CONTENT_TYPES.pdf, name: `${stem}.pdf` };
-    case 'zip': {
-      const files: [string, Uint8Array][] = [];
-      for (const photo of photos) {
-        const key = keyOf(read.assets.get(photo.id) ?? null);
-        const bytes = key === null ? null : await storedBytes(key);
-        if (bytes === null) missing.add(photo.id);
-        else files.push([photo.name, bytes]);
-      }
-      files.push([
-        'index.csv',
-        writeCsv(receiptIndexSheet(words, photos, missing), { separator: ask.separator }),
-      ]);
-      return { bytes: writeZip(files), contentType: CONTENT_TYPES.zip, name: `${stem}.zip` };
-    }
   }
+}
+
+/** The column of the receipt index that says whether a file is in the ZIP. */
+const IN_ZIP_COLUMN = 7;
+
+/**
+ * Asks a pack of the photographs an ask names (docs/slices/P4-09.md): the scope read under `money.view` in
+ * the reader's reach and recorded as an export of the format `zip`, then the pack, with its files' names and
+ * keys and the receipt index in the reader's language, written under `exports.money` with its job. Gives the
+ * season and the pack; nothing when the season is not one whose money the reader reaches. A pack still
+ * waiting of the same season and person is refused (`waiting`).
+ */
+export async function askPackFor(
+  pool: pg.Pool,
+  actor: Actor,
+  ask: ExportAsk,
+  locale: Locale,
+): Promise<{ season: string; pack: string } | undefined> {
+  const t = translator(locale);
+  const read = await asStaff(pool, actor, 'money.view', async (client) => {
+    const seasons = await listMoneySeasons(client, 'money.view');
+    const season = chosenMoneySeason(seasons, ask.season);
+    if (season === undefined) return undefined;
+    const report = await readReport(client, season.id, ask.filter);
+    const words: Words = { t, locale, report, season };
+    const photos = namedPhotos(words);
+    const keys = new Map<string, string | null>();
+    for (const photo of photos) keys.set(photo.id, keyOf(await getAsset(client, photo.asset)));
+    await recordExport(client, report, 'zip');
+    const entries = photos.map((photo) => ({ name: photo.name, key: keys.get(photo.id) ?? null }));
+    const missing = new Set(photos.filter((photo) => keys.get(photo.id) === null).map((p) => p.id));
+    const manifest: PackManifest = {
+      entries,
+      index: receiptIndexSheet(words, photos, missing),
+      inZip: IN_ZIP_COLUMN,
+      yes: t('finance.export.yes'),
+      missing: t('finance.export.missing'),
+      separator: ask.separator,
+    };
+    return {
+      season: season.id,
+      filter: expenseFilterParameters(ask.filter),
+      name: `money-${season.slug}-${new Date().toISOString().slice(0, 10)}.zip`,
+      manifest,
+    };
+  });
+  if (read === undefined) return undefined;
+  const pack = await asStaff(pool, actor, 'exports.money', (client) => askPack(client, read));
+  return { season: read.season, pack };
 }

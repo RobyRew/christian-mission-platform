@@ -1524,6 +1524,18 @@ export const delegationNotice = pgTable('delegation_notice', {
   sentAt: instant('sent_at'),
 });
 
+/**
+ * A staff assignment or a delegation that became active, for the mail `role.activated` to the person who
+ * granted it (docs/slices/P4-08.md, choice 1); when the job handled it.
+ */
+export const roleActivationNotice = pgTable('role_activation_notice', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** The assignment, a row of `role_assignment`; no foreign key (0059_owed_notices.sql). One notice each. */
+  assignmentId: uuid('assignment_id').notNull().unique(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  sentAt: instant('sent_at'),
+});
+
 /** The deletion of one season's personal data: decided by staff, carried out by `retention` (P4-06). */
 export const seasonErasure = pgTable('season_erasure', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -2130,6 +2142,32 @@ export const seasonMoneyClose = pgTable('season_money_close', {
   closedAt: instant('closed_at').notNull().defaultNow(),
 });
 
+/**
+ * A pack of a season's receipt photographs (docs/slices/P4-09.md): asked in a request, made by the worker as
+ * the person who asked, kept for the days of the setting `export_file`.
+ */
+export const moneyExportPack = pgTable('money_export_pack', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  askedBy: uuid('asked_by')
+    .notNull()
+    .references(() => person.id),
+  askedAt: instant('asked_at').notNull().defaultNow(),
+  expiresAt: instant('expires_at').notNull(),
+  state: text('state').notNull().default('asked'),
+  filter: jsonb('filter').$type<Record<string, string>>().notNull().default({}),
+  name: text('name').notNull(),
+  manifest: jsonb('manifest').$type<Record<string, unknown>>().notNull(),
+  photos: integer('photos').notNull(),
+  startedAt: instant('started_at'),
+  madeAt: instant('made_at'),
+  file: text('file'),
+  size: bigint('size', { mode: 'number' }),
+  missing: integer('missing'),
+});
+
 /** Every table, by the name it has in the database. */
 export const TABLES = {
   person,
@@ -2226,6 +2264,7 @@ export const TABLES = {
   season_export: seasonExport,
   season_erasure: seasonErasure,
   delegation_notice: delegationNotice,
+  role_activation_notice: roleActivationNotice,
   event,
   calendar_feed_token: calendarFeedToken,
   church,
@@ -2257,6 +2296,8 @@ export const TABLES = {
   // docs/slices/P3-04.md: the reconciliation of each team and the close of a season's money.
   team_reconciliation: teamReconciliation,
   season_money_close: seasonMoneyClose,
+  // docs/slices/P4-09.md: the packs of a season's receipt photographs.
+  money_export_pack: moneyExportPack,
   testimonial,
   survey,
   survey_assignment: surveyAssignment,

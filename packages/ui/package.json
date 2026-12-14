@@ -12,6 +12,7 @@
   },
   "scripts": {
     "cut:font": "node scripts/cut-font.ts",
+    "cut:report-font": "node scripts/cut-report-font.ts",
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json && astro check"
   },
   "dependencies": {

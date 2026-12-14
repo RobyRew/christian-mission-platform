@@ -1,0 +1,217 @@
+---
+/**
+ * The packs of a season's receipt photographs (docs/slices/P4-09.md; FIN-13), behind `exports.money` in any
+ * place: each pack asked of the season, who asked it and when, its state (asked, being made, ready, failed)
+ * and, once ready, its download and until when it is kept. A `POST` (recent sign-in) asks a pack, from the
+ * scope the export form posts or, from this page, the whole season, and comes back with `?done=pack.asked`;
+ * the worker makes it. A refused ask leads to the lines at the top (`#pack-lines`), where the refusal is. The
+ * page does not refresh itself: no script.
+ */
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
+
+import Action from '../../../../../components/panel/Action.astro';
+import Badge from '../../../../../components/panel/Badge.astro';
+import Card from '../../../../../components/panel/Card.astro';
+import Cell from '../../../../../components/panel/Cell.astro';
+import Empty from '../../../../../components/panel/Empty.astro';
+import Row from '../../../../../components/panel/Row.astro';
+import Table from '../../../../../components/panel/Table.astro';
+import Toolbar from '../../../../../components/panel/Toolbar.astro';
+import {
+  loadPacks,
+  type PacksPage,
+  performAskPack,
+} from '../../../../../components/finance/closing/packs.ts';
+import {
+  EXPORT_PATH,
+  PACKS_PATH,
+  packPath,
+} from '../../../../../components/finance/closing/paths.ts';
+import { packStateText, packTone } from '../../../../../components/finance/closing/words.ts';
+import Lines from '../../../../../components/finance/Lines.astro';
+import { type Refusal, refusalOf } from '../../../../../components/finance/refusal.ts';
+import SeasonField from '../../../../../components/finance/SeasonField.astro';
+import { sizeText } from '../../../../../components/lifecycle/words.ts';
+import { languageOf, withQuery } from '../../../../../components/staff/paths.ts';
+import { utcText } from '../../../../../components/staff/words.ts';
+import { nameIn } from '../../../../../components/teams/words.ts';
+import Panel from '../../../../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../../../../staff.ts';
+import '../../../../../components/finance/finance.css';
+import '../../../../../components/finance/closing/closing.css';
+
+export const prerender = false;
+
+const { actor, locale, t } = staffRequest(Astro);
+const where = { requestId: Astro.locals.requestId, page: 'money.packs' };
+const pool = Astro.locals.services().pool;
+let asked = Astro.url.searchParams.get('season');
+
+let refusal: Refusal | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const body = await readForm(Astro.request);
+    asked = body.get('season') ?? asked;
+    const season = await performAskPack(pool, actor, body, locale);
+    Astro.locals.seeOther = `${withQuery(PACKS_PATH, Astro.url, {
+      done: 'pack.asked',
+      season,
+    })}#packs`;
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+
+let page: PacksPage | undefined;
+if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
+  try {
+    page = await loadPacks(pool, actor, asked);
+  } catch (error) {
+    refusal = refusalOf(error, where);
+  }
+}
+if (refusal !== undefined) Astro.response.status = refusal.status;
+
+const season = page?.season;
+const language = languageOf(Astro.url);
+const askerName = (id: string): string => {
+  const found = page?.askers.get(id);
+  return found === undefined ? '—' : `${found.givenName} ${found.familyName}`;
+};
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel title={t('panel.page.moneyPacks')} locale={locale}>
+    {page === undefined ? (
+      <Empty title={t('error.server.text')} icon="alert" />
+    ) : season === undefined ? (
+      <Empty title={t('finance.empty.seasons')} icon="calendar" />
+    ) : (
+      <>
+        <p class="pk-section-text">
+          {t('finance.pack.intro', { season: nameIn(season.name, locale) })}
+        </p>
+        <div id="pack-lines">
+          <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        </div>
+        <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
+          <form
+            slot="filters"
+            method="get"
+            action={PACKS_PATH}
+            class="fi-filters"
+            aria-label={t('finance.filter.title')}
+          >
+            {language !== undefined && (
+              <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+            )}
+            <SeasonField locale={locale} seasons={page.seasons} season={season} />
+            <div class="fi-buttons">
+              <Action icon="filter">{t('finance.filter.apply')}</Action>
+            </div>
+          </form>
+          <Action
+            slot="actions"
+            kind="secondary"
+            icon="download"
+            href={withQuery(EXPORT_PATH, Astro.url, { season: season.id })}
+          >
+            {t('finance.pack.toExport')}
+          </Action>
+        </Toolbar>
+
+        <section id="packs" aria-label={t('finance.pack.table')}>
+          {page.packs.length === 0 ? (
+            <Empty
+              title={t('finance.pack.none')}
+              text={t('finance.pack.noneText')}
+              icon="package"
+            />
+          ) : (
+            <Table
+              caption={t('finance.pack.table')}
+              captionHidden
+              columns={[
+                { label: t('finance.pack.col.asked') },
+                { label: t('finance.pack.col.by') },
+                { label: t('finance.pack.col.state') },
+                { label: t('finance.pack.col.photos'), numeric: true },
+                { label: t('finance.pack.col.file') },
+              ]}
+            >
+              {page.packs.map((pack) => (
+                <Row>
+                  <Cell label={t('finance.pack.col.asked')} head id={`pack-${pack.id}`}>
+                    {utcText(locale, pack.askedAt)}
+                    {Object.keys(pack.filter).length > 0 && (
+                      <span class="fi-sub">{t('finance.pack.filtered')}</span>
+                    )}
+                  </Cell>
+                  <Cell label={t('finance.pack.col.by')}>{askerName(pack.askedBy)}</Cell>
+                  <Cell label={t('finance.pack.col.state')}>
+                    <Badge tone={packTone(pack.state)}>{packStateText(t, pack.state)}</Badge>
+                  </Cell>
+                  <Cell label={t('finance.pack.col.photos')} numeric>
+                    {String(pack.photos)}
+                    {pack.missing !== null && pack.missing > 0 && (
+                      <span class="fi-sub">
+                        {t('finance.pack.missing', { count: String(pack.missing) })}
+                      </span>
+                    )}
+                  </Cell>
+                  <Cell label={t('finance.pack.col.file')} actions>
+                    {pack.state === 'ready' && pack.size !== null ? (
+                      <>
+                        <Action
+                          kind="secondary"
+                          icon="download"
+                          href={withQuery(packPath(pack.id), Astro.url)}
+                          describedby={`pack-${pack.id}`}
+                        >
+                          {t('finance.pack.download', { size: sizeText(pack.size, locale) })}
+                        </Action>
+                        <span class="fi-sub">
+                          {t('finance.pack.keptUntil', { at: utcText(locale, pack.expiresAt) })}
+                        </span>
+                      </>
+                    ) : pack.state === 'failed' ? (
+                      <span class="fi-sub">{t('finance.pack.failedText')}</span>
+                    ) : (
+                      <span class="fi-sub">{t('finance.pack.waitingText')}</span>
+                    )}
+                  </Cell>
+                </Row>
+              ))}
+            </Table>
+          )}
+        </section>
+
+        <Card
+          title={t('finance.pack.askTitle')}
+          id="pack-ask"
+          description={t('finance.pack.askText')}
+        >
+          <form
+            method="post"
+            action={`${withQuery(PACKS_PATH, Astro.url)}#pack-lines`}
+            class="fi-form"
+          >
+            <input type="hidden" name="season" value={season.id} />
+            <div class="fi-buttons">
+              <Action kind="primary" icon="package">
+                {t('finance.pack.ask')}
+              </Action>
+              <Action
+                kind="quiet"
+                icon="filter"
+                href={withQuery(EXPORT_PATH, Astro.url, { season: season.id })}
+              >
+                {t('finance.pack.askFiltered')}
+              </Action>
+            </div>
+          </form>
+        </Card>
+      </>
+    )}
+  </Panel>
+)}

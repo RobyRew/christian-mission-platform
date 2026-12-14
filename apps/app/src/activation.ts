@@ -18,7 +18,10 @@
  * one message for each role that became active (ruling 26): `activateWaiting` opens its own transaction,
  * so the message cannot share it. The page sends to the session's verified email, the receiver to the
  * email of the provider's event; with neither, nothing is queued and that is logged. `role.activated` to
- * the granter is owed until the staff addresses of P1-14 part 2c: the platform keeps no granter's address.
+ * the granter is not queued here: neither context reads a granter. The activation notes each assignment
+ * that turned active (`role_activation_notify` of 0059_owed_notices.sql), and the worker's
+ * `delegation-notices` job emails its granter under `reminders` after the activation committed
+ * (docs/slices/P4-08.md, choice 1).
  *
  * The message that follows an activation by the provider's event is a job that acts for the person
  * (docs/plan/03-data-and-permissions.md §3; P-244, the lead's ruling 32 after the review of part 2): the

@@ -4,12 +4,18 @@
  * (components/finance/closing/export.ts), in the reader's language, answered as an attachment stored by no
  * one. The rows are read under `money.view` and the export is recorded in the same transaction. A format that
  * is none is 400, a season out of reach 404; a refusal answers its status, anything else is logged by its
- * name and code and answered 500.
+ * name and code and answered 500. The photographs are a pack the worker makes (docs/slices/P4-09.md): an
+ * address of `format=zip` leads to the packs, with the same scope, where one is asked.
  */
 import type { APIRoute } from 'astro';
 import { LANGUAGE_COOKIE, resolveLocale } from '@platform/i18n';
 
-import { exportAskOf, makeExport } from '../../../../components/finance/closing/export.ts';
+import {
+  exportAskOf,
+  isFileAsk,
+  makeExport,
+} from '../../../../components/finance/closing/export.ts';
+import { PACKS_PATH } from '../../../../components/finance/closing/paths.ts';
 import { refusalOf } from '../../../../components/finance/refusal.ts';
 
 export const prerender = false;
@@ -26,6 +32,14 @@ export const GET = (async (context) => {
   if (actor === undefined) throw new Error('The money export was reached without an actor');
   const ask = exportAskOf(context.url.searchParams);
   if (ask === undefined) return bare(400);
+  if (!isFileAsk(ask)) {
+    const packs = new URL(PACKS_PATH, context.url);
+    packs.search = context.url.search;
+    return new Response(null, {
+      status: 303,
+      headers: { Location: `${packs.pathname}${packs.search}`, 'Cache-Control': 'no-store' },
+    });
+  }
   const locale = resolveLocale({
     parameter: context.url.searchParams.get('lang'),
     cookie: context.cookies.get(LANGUAGE_COOKIE)?.value,

@@ -482,6 +482,43 @@ export const DELEGATION_NOTICES_JOB: JobKind<Record<string, never>> = defineJob<
   transaction: 'job',
 });
 
+/** The two steps of making a pack of receipt photographs (docs/slices/P4-09.md, choice 3). */
+export const MONEY_PACK_STEPS = ['begin', 'make'] as const;
+
+/**
+ * A pack of a season's receipt photographs (docs/slices/P4-09.md), made as the person who asked it under
+ * `exports.money`. `begin` marks the pack "being made" and queues `make` in its own transaction, so that the
+ * list shows the mark while the ZIP is written; `make` writes the ZIP to the private store and marks the pack
+ * ready, or failed at its last attempt.
+ */
+export const MONEY_PACK_JOB: JobKind<{
+  pack: string;
+  step: (typeof MONEY_PACK_STEPS)[number];
+}> = defineJob({
+  kind: 'money-pack',
+  runsAs: 'person',
+  permission: 'exports.money',
+  payload: jobPayload({ pack: field.uuid(), step: field.oneOf(MONEY_PACK_STEPS) }),
+  maxAttempts: 3,
+  leaseSeconds: 1800,
+  transaction: 'job',
+});
+
+/**
+ * The removal of the packs past their day (docs/slices/P4-09.md, choice 6), hourly under `retention`: the
+ * rows go in one transaction, then their files from the store; the next slot is its retry.
+ */
+export const MONEY_PACK_EXPIRY_JOB: JobKind<Record<string, never>> = defineJob<
+  Record<string, never>
+>({
+  kind: 'money-pack-expiry',
+  runsAs: 'retention',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 300,
+  transaction: 'own',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
 export const JOB_KINDS: readonly JobKind<unknown>[] = [
   MEDIA_PROCESSING_JOB,
@@ -504,6 +541,8 @@ export const JOB_KINDS: readonly JobKind<unknown>[] = [
   SURVEY_REMINDERS_JOB,
   EVENT_REMINDERS_JOB,
   DELEGATION_NOTICES_JOB,
+  MONEY_PACK_JOB,
+  MONEY_PACK_EXPIRY_JOB,
 ];
 
 // --- queueing -----------------------------------------------------------------------------------------

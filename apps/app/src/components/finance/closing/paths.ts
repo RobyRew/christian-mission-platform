@@ -30,6 +30,14 @@ export const EXPORT_PATH = '/admin/money/export';
 /** The file of the export pack, which the form's address leads to. */
 export const EXPORT_FILE_PATH = '/admin/money/export/file';
 
+/** The packs of receipt photographs asked of a season, and where one is asked (docs/slices/P4-09.md). */
+export const PACKS_PATH = '/admin/money/export/packs';
+
+/** The ZIP of one pack, once it is ready. */
+export function packPath(pack: string): string {
+  return `${PACKS_PATH}/${encodeURIComponent(pack)}`;
+}
+
 /** A team's reconciliation, in the portal. */
 export function portalReconciliationPath(team: string): string {
   return `${teamMoneyPath(team)}/reconciliation`;

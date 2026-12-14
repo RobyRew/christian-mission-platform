@@ -106,6 +106,7 @@ import {
   receiptExtraction,
   registerMerchant,
   teamReconciliation,
+  moneyExportPack,
   survey,
   surveyAssignment,
   surveyResponse,
@@ -195,6 +196,7 @@ export type SeedTable =
   | 'register_merchant'
   | 'fx_rate'
   | 'team_reconciliation'
+  | 'money_export_pack'
   | 'survey'
   | 'survey_assignment'
   | 'survey_response'
@@ -370,6 +372,8 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     fx_rate: data.finance.rates.map((row) => row.id),
     // docs/slices/P3-04.md: a team's reconciliation, named by its team.
     team_reconciliation: data.finance.reconciliations.map((row) => row.teamId),
+    // docs/slices/P4-09.md: a pack of receipt photographs by its id.
+    money_export_pack: data.finance.packs.map((row) => row.id),
     // docs/slices/P4-01.md: a season's thank-you, named by its season.
     season_thanks: data.alumni.thanks.map((row) => row.seasonId),
     // docs/slices/P4-02.md: a count of a run named by its rule and instant, an export and an erasure by id.
@@ -572,6 +576,8 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         teamReconciliation.teamId,
         ids.team_reconciliation,
       ],
+      // A pack of a season of the seed's photographs, one a person asked later included (docs/slices/P4-09.md).
+      ['money_export_pack', moneyExportPack, moneyExportPack.seasonId, ids.season],
       // What was sent of a season of the seed to the chat, however it came (docs/slices/P2-14.md).
       ['chat_roster_sync', chatRosterSync, chatRosterSync.seasonId, ids.season],
       // A season's thank-you, one a Coordinator of the seed wrote later included (docs/slices/P4-01.md).
@@ -685,6 +691,7 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
       register_merchant: 0,
       fx_rate: 0,
       team_reconciliation: 0,
+      money_export_pack: 0,
       person: 0,
       season: 0,
       role_assignment: 0,
@@ -1558,6 +1565,16 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .onConflictDoNothing({ target: teamReconciliation.teamId })
         .returning({ id: teamReconciliation.teamId });
       inserted.team_reconciliation = written.length;
+    }
+    // The packs of receipt photographs (docs/slices/P4-09.md): with no context the guard of
+    // 0060_money_export_pack.sql keeps the state and the moments they are given.
+    if (money.packs.length > 0) {
+      const written = await db
+        .insert(moneyExportPack)
+        .values([...money.packs])
+        .onConflictDoNothing({ target: moneyExportPack.id })
+        .returning({ id: moneyExportPack.id });
+      inserted.money_export_pack = written.length;
     }
 
     // The thank-you of two seasons and Nadia's Alumni role of the archived one (docs/slices/P4-01.md), after
