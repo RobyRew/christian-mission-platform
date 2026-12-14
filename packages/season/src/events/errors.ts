@@ -6,15 +6,18 @@
  * - `invalid`: the input does not pass; `fields` says which.
  * - `stale`: the event changed since the caller read it.
  * - `no_person`: the account has no person yet, so it has no calendar of its own.
+ * - `not_public`: the event is not one to tell the newsletter: not public, not shown by the public site,
+ *   cancelled or begun (docs/slices/P4-07.md, choice 9).
  */
 
-export type EventErrorCode = 'not_found' | 'invalid' | 'stale' | 'no_person';
+export type EventErrorCode = 'not_found' | 'invalid' | 'stale' | 'no_person' | 'not_public';
 
 const MESSAGES: Readonly<Record<EventErrorCode, string>> = {
   not_found: 'There is no such event, season, region, team or feed link within reach',
   invalid: 'The input does not pass',
   stale: 'The event has changed since it was read',
   no_person: 'The account has no person yet',
+  not_public: 'The event is not a public one that has not begun',
 };
 
 export class EventError extends Error {

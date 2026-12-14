@@ -18,6 +18,7 @@ const STATUS: Readonly<Record<EventErrorCode, 404 | 409 | 422>> = {
   invalid: 422,
   stale: 409,
   no_person: 409,
+  not_public: 409,
 };
 
 export function refusalOf(error: unknown, where: { requestId: string; page: string }): Refusal {

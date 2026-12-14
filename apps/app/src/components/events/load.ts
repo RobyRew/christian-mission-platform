@@ -15,6 +15,7 @@ import {
   readEvent,
 } from '@platform/season/events/events';
 import { type FeedEvent, readFeed, readFeedLink } from '@platform/season/events/feed';
+import { type EventNotice, readEventNotice } from '@platform/season/events/newsletter';
 import { type OwnEvent, readOwnEvents } from '@platform/season/events/portal';
 import { type PublicEvent, readPublicEvents } from '@platform/season/events/public';
 import type { Locale } from '@platform/i18n';
@@ -50,11 +51,33 @@ export async function loadEventPage(
   pool: pg.Pool,
   actor: Actor,
   id: string,
-): Promise<{ event: EventRecord; choices: EventChoices }> {
+): Promise<{ event: EventRecord; choices: EventChoices; notice: EventNotice | null }> {
   return asStaff(pool, actor, 'events.manage', async (client) => {
     const event = await readEvent(client, id);
-    return { event, choices: await eventChoices(client, event.season) };
+    return {
+      event,
+      choices: await eventChoices(client, event.season),
+      // The newsletter's notice of a public event (docs/slices/P4-07.md, choice 9).
+      notice: event.visibility === 'public' ? await readEventNotice(client, id) : null,
+    };
   });
+}
+
+/**
+ * Whether the page offers to tell the newsletter's subscribers of the event: a public one, not cancelled and
+ * not begun, not told yet. The database decides again when it is asked, the season's state with it.
+ */
+export function offersNotice(
+  event: Pick<EventRecord, 'visibility' | 'cancelled' | 'startsAt'>,
+  notice: EventNotice | null,
+  now: Date = new Date(),
+): boolean {
+  return (
+    event.visibility === 'public' &&
+    !event.cancelled &&
+    event.startsAt.getTime() > now.getTime() &&
+    notice === null
+  );
 }
 
 /** The events the person may see that touch the span, in their own context. */

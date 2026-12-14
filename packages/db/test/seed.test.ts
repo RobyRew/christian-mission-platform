@@ -185,8 +185,9 @@ describe('the ids of the seed', () => {
     // applications, five locations, three teams, eight members and three roles of a team. The eight events of
     // P2-07 (./src/seed/events.ts). The five readings of the rules of P2-06 (./src/seed/checklists.ts). The
     // two travelling children of P2-04 (./src/seed/travel.ts). Those of P2-08 (./src/seed/campaigns.ts): five
-    // subscribers, three campaigns and a newsletter's notice, twenty-seven recipients and two announcements.
-    // Those of P2-12 (./src/seed/notifications.ts): four notifications and a push device. The scheduled draft
+    // subscribers, three campaigns and a newsletter's notice, twenty-seven recipients and two announcements,
+    // and P4-07's notice of an event with its four recipients. Those of P2-12 (./src/seed/notifications.ts):
+    // four notifications and a push device, and P4-07's reminder of an event and opening of a survey. The scheduled draft
     // of P2-10 (./src/seed/schedule.ts). The delegation of P2-11 (./src/seed/delegations.ts). The five
     // testimonials of P2-09 (./src/seed/showcase.ts).
     // The twenty-eight probes of P2-13 (./src/seed/reports.ts). The subscriber of P1-S3 who has not
@@ -223,8 +224,8 @@ describe('the ids of the seed', () => {
         8 +
         5 +
         2 +
-        (6 + 4 + 27 + 2) +
-        (4 + 1) +
+        (6 + 5 + 31 + 2) +
+        (6 + 1) +
         1 +
         1 +
         5 +

@@ -34,6 +34,8 @@ import {
 export type CampaignKind = 'campaign' | 'newsletter';
 export type CampaignState = 'draft' | 'scheduled' | 'sending' | 'sent';
 export type NewsletterNotice = 'announced' | 'registration_open';
+/** What a notice of the newsletter tells: a season's public state, or an event (docs/slices/P4-07.md). */
+export type CampaignNotice = NewsletterNotice | 'event';
 
 /** The statuses and the roles an audience may name (`campaign_audience_form`). */
 export const AUDIENCE_STATUSES = [
@@ -86,7 +88,7 @@ export interface Campaign {
   body: CampaignTexts;
   fallback: Locale;
   starter: Starter | null;
-  notice: NewsletterNotice | null;
+  notice: CampaignNotice | null;
   state: CampaignState;
   scheduledAt: Date | null;
   startedAt: Date | null;
@@ -116,7 +118,7 @@ interface Row {
   body: unknown;
   fallback_locale: string;
   starter: string | null;
-  notice: NewsletterNotice | null;
+  notice: CampaignNotice | null;
   state: CampaignState;
   scheduled_at: Date | null;
   started_at: Date | null;

@@ -55,6 +55,7 @@ types, and every unit, integration and browser test that exists.
 | P4-02 — data lifecycle                                                                                      | **A review first**: the erasure removes for good and the owner's functions read every table that names a person. Tests of the rules below, the erasure and the export tried end to end on staging with an invented person, the season-wide deletion of ADM-04 (not built), the public copy of an erased testimonial's photograph, the account at the identity provider (not deleted), readings.  |
 | P2-15 — the links between the parts                                                                         | Tests of the rules below (the Team Leader's read of travel is a new policy), the gallery teaser seen with pictures, the clone page seen in a browser, readings.                                                                                                                                                                                                                                  |
 | P4-06 — a season's deletion, the seed's Treasurer and minor, reminders, retention of sync rows and captures | **A review first**: the deletion of a season removes for good. Tests of the rules below, the deletion tried end to end on staging with an invented season, browser specs of its two pages, readings.                                                                                                                                                                                             |
+| P4-07 — more gaps the builders named                                                                        | Tests of the rules below, the app's integration and browser tests on the merged tree (not run before the push), browser specs, readings.                                                                                                                                                                                                                                                         |
 
 ## The rules their builders named
 
@@ -912,6 +913,32 @@ Not built in this part, as its builder listed it:
 - No seed rows in season_export or season_erasure. With the real date, the seed's 2025 season opens for deletion on 2027-08-15, so its page shows what goes and stays plus that date, but no export or delete step.
 - Season export files over 50 MB are refused (`too_large`); there is no file-store fallback.
 - A person's individual erasure does not reach a season export kept for its 7 days.
+
+### P4-07 — more gaps the builders named
+
+- event_reminder_notices tells only from 08:00 local on the day before the start until the start; once per start (a moved event is told again); never a cancelled event or one of a draft or archived season; only people who read the season's portal and whom event_visible_to lets see it — packages/db/migrations/0058_more_gaps.sql
+- event_reminder_notices and delegation_notices_due refuse any context but system 'reminders' — 0058_more_gaps.sql
+- survey_open_notify writes only in a live context and never to the person who acted; survey_reminder_notify writes only when reminders grows, and only to assignees without a sent response — 0058_more_gaps.sql
+- delegation_notify notes 'made' for an active delegation and 'waiting' for an inactive one, 'ended' on the first revocation, at most one of each per assignment, nothing outside a live context, nothing for an assignment that is not a delegation — 0058_more_gaps.sql
+- delegation_notices_due notes 'ended' for delegations whose end day passed within 2 days, gives each side (delegate and delegator, with the other's name) only with a verified address and not suspended, and marks each notice sent once — 0058_more_gaps.sql
+- delegationKey maps happened × side to the five keys and refuses unknown values; delegatedText names a one-permission delegation with its role — packages/email/src/notices/delegations.ts
+- newsletter_event_notice_request: events.manage reaching the event, else 42501; only an event in event_public that is not cancelled and not begun, else 23514 newsletter_event_notice; one notice per event — 0058_more_gaps.sql
+- askEventNotice maps the refusal to EventError not_public and returns false when the notice was already asked; offersNotice offers only for a public, not cancelled, future event with no notice — packages/season/src/events/newsletter.ts, apps/app/src/components/events/load.ts
+- campaign_kind: an event notice has event_id and no season; a season notice has a season and no event_id; event_id never changes (campaign_guard) — 0058_more_gaps.sql
+- Delivery of an event notice skips readers as unresolved when event_public no longer shows the event or it is cancelled; eventWhen writes days or a span of days for an all-day event, and day and hour with the zone otherwise — packages/email/src/campaigns/delivery.ts, newsletter.ts
+- claim_person grants Alumni only for archived seasons of the claimed record's participations, never twice, and only on the imported-record path — 0058_more_gaps.sql
+- campaignsOn reads true without a row; setCampaigns upserts in the person's own context; switchNotice accepts kind 'campaigns' for any person and still refuses staff kinds the person does not receive — packages/email/src/campaigns/choice.ts, apps/app/src/components/notifications/notices.ts
+- takePictures: 413 above 2 × MAX_IMAGE_BYTES; upload.type with no file; upload.many above 10; 429 when the bucket lacks one token per picture; a refused picture stops the post and keeps those before it — apps/app/src/components/showcase/pictures.ts
+- The upload route sends one picture to its item page and several to the waiting tab — apps/app/src/pages/admin/gallery/upload.ts
+- The unsubscribe page shows the way back only after use: the settings link for a person's token, the public box for a subscription — apps/app/src/pages/unsubscribe.astro
+
+Not built in this part, as its builder listed it:
+
+- No seed rows for delegation_notice, a gallery item or an imported record to claim. Gallery items need files in a store, which the seed does not write; a claim needs a new stand-in IdP account, which is in servers.ts, not my file.
+- Alumni is given at claim only. A record that staff merge into a person with an account gets no Alumni, and a season not yet archived gives nothing at claim.
+- The newsletter page's Season column is blank for event notices: they carry no season_id, so that two events of one season can each have a notice.
+- The delegation emails cover made, waiting and ended. The delegator is not emailed when a waiting delegation becomes active; that is still the role.activated mail owed since P1-02.
+- The kinds task_assigned and task_due are written by 0045 and are not among the kinds a person can mute (packages/email/src/notify/kinds.ts).
 
 ### Across the parts
 

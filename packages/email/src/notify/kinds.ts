@@ -1,6 +1,7 @@
 /**
- * The kinds of notification (COM-09; docs/slices/P2-12.md). The table's check in 0043_notifications_push.sql
- * holds the same list, and so does the check of `notification_pref`, where a kind is muted.
+ * The kinds of notification (COM-09; docs/slices/P2-12.md). The table's check holds the same list, and so does
+ * the check of `notification_pref`, where a kind is muted: 0043_notifications_push.sql, widened with a survey's
+ * two kinds by 0058_more_gaps.sql (docs/slices/P4-07.md).
  */
 
 /** Every kind the table takes. */
@@ -12,19 +13,25 @@ export const NOTIFY_KINDS = [
   'task_assigned',
   'task_due',
   'event_reminder',
+  'survey_open',
+  'survey_reminder',
 ] as const;
 
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 
 /**
  * The kinds something writes today, in the order the settings list them: an announcement, a decision on an
- * application, the publication of the teams. The slices of chat, tasks and reminders add theirs here when
- * they write them, so that no switch is drawn for what nothing sends yet.
+ * application, the publication of the teams, the reminder of an event and a survey opened or reminded
+ * (docs/slices/P4-07.md). The slices of chat and tasks add theirs here when they write them, so that no
+ * switch is drawn for what nothing sends yet.
  */
 export const WRITTEN_KINDS: readonly NotifyKind[] = [
   'announcement',
   'application_status',
   'team_published',
+  'event_reminder',
+  'survey_open',
+  'survey_reminder',
 ];
 
 export function isNotifyKind(value: unknown): value is NotifyKind {

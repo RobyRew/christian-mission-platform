@@ -7,14 +7,21 @@
  * rendered for its reader now, in their language or the fallback, with the season's values of now and its
  * own unsubscribe link, and queued `bulk`; the outbox's lane then holds it to the limits of P-146. A reader
  * whose text names a variable without a value is skipped (choice 4), as is a subscriber who left meanwhile.
- * A campaign with no reader left waiting is `sent`.
+ * A campaign with no reader left waiting is `sent`. A notice of an event (docs/slices/P4-07.md, choice 9) is
+ * written from the event as the public site shows it; one the site no longer shows skips its readers.
  */
 import type { Queryable } from '@platform/db/context';
 import { isLocale, type Locale } from '@platform/i18n';
 
 import { enqueue } from '../outbox.ts';
 import type { TemplateSettings } from '../settings.ts';
-import { isNewsletterNotice, noticeLayout } from './newsletter.ts';
+import {
+  eventNoticeLayout,
+  isNewsletterNotice,
+  type NoticeEvent,
+  noticeLayout,
+  readNoticeEvent,
+} from './newsletter.ts';
 import {
   type CampaignSeason,
   type CampaignTexts,
@@ -57,6 +64,7 @@ interface Sending {
   body: unknown;
   fallback_locale: string;
   notice: string | null;
+  event_id: string | null;
 }
 
 interface Waiting {
@@ -112,6 +120,7 @@ async function messageFor(
   options: {
     campaign: Sending;
     season: CampaignSeason | null;
+    event: NoticeEvent | null;
     reader: Waiting;
     settings: TemplateSettings;
   },
@@ -119,9 +128,20 @@ async function messageFor(
   | { subject: string; html: string; text: string; locale: Locale; unsubscribe: string }
   | 'unresolved'
 > {
-  const { campaign, season, reader, settings } = options;
+  const { campaign, season, event, reader, settings } = options;
   const locale: Locale = isLocale(reader.locale) ? reader.locale : 'en';
   const fallback: Locale = isLocale(campaign.fallback_locale) ? campaign.fallback_locale : 'en';
+  if (campaign.kind === 'newsletter' && campaign.notice === 'event') {
+    if (event === null) return 'unresolved';
+    const link = await makeUnsubscribe(client, {
+      appOrigin: settings.appOrigin,
+      locale,
+      campaign: campaign.id,
+      subscription: reader.subscription_id ?? undefined,
+    });
+    const message = eventNoticeLayout({ event, locale, settings, unsubscribe: link });
+    return { ...message, locale, unsubscribe: link };
+  }
   if (campaign.kind === 'newsletter') {
     if (season === null || !isNewsletterNotice(campaign.notice)) return 'unresolved';
     const link = await makeUnsubscribe(client, {
@@ -176,7 +196,8 @@ export async function deliverCampaigns(
   const run: DeliveryRun = { started: await startDue(client), queued: 0, skipped: 0, finished: 0 };
   const sending = rowsOf<Sending>(
     await client.query(
-      `select id::text as id, kind, season_id::text as season_id, subject, body, fallback_locale, notice
+      `select id::text as id, kind, season_id::text as season_id, subject, body, fallback_locale, notice,
+              event_id::text as event_id
          from campaign where state = 'sending' order by started_at, id`,
     ),
   );
@@ -185,6 +206,8 @@ export async function deliverCampaigns(
     if (room <= 0) break;
     const season =
       campaign.season_id === null ? null : await readCampaignSeason(client, campaign.season_id);
+    const event =
+      campaign.event_id === null ? null : await readNoticeEvent(client, campaign.event_id);
     const readers = rowsOf<Waiting>(
       await client.query(
         `select r.id::text as id, r.person_id::text as person_id,
@@ -208,7 +231,7 @@ export async function deliverCampaigns(
       }
       await client.query('savepoint campaign_reader');
       try {
-        const message = await messageFor(client, { campaign, season, reader, settings });
+        const message = await messageFor(client, { campaign, season, event, reader, settings });
         if (message === 'unresolved') {
           await client.query('release savepoint campaign_reader');
           await skip(client, reader.id, 'unresolved');

@@ -198,6 +198,44 @@ export const en = {
   'email.role.active.p1': 'Hello {givenName}, your role {role} for {scope} is now active.',
   'email.role.active.p2': 'You can use it the next time you sign in.',
   'email.role.active.action': 'Sign in',
+  'email.delegation.received.subject': 'A role was delegated to you',
+  'email.delegation.received.preheader': 'You can use it from its first day.',
+  'email.delegation.received.heading': 'You hold a delegated role',
+  'email.delegation.received.p1':
+    'Hello {givenName}, {personName} has delegated {role} for {scope} to you.',
+  'email.delegation.received.p2':
+    'It ends on its last day or when it is revoked. You find it under Delegations in the control panel.',
+  'email.delegation.received.action': 'Open delegations',
+  'email.delegation.waiting.subject': 'A delegated role is waiting for your second sign-in step',
+  'email.delegation.waiting.preheader': 'Add a second sign-in step to start using it.',
+  'email.delegation.waiting.heading': 'Your delegated role is waiting',
+  'email.delegation.waiting.p1':
+    'Hello {givenName}, {personName} has delegated {role} for {scope} to you.',
+  'email.delegation.waiting.p2': 'It starts once you add a second sign-in step to your account.',
+  'email.delegation.waiting.action': 'Set up sign-in',
+  'email.delegation.made.subject': 'Your delegation is saved',
+  'email.delegation.made.preheader': 'You can revoke it at any time.',
+  'email.delegation.made.heading': 'Your delegation is saved',
+  'email.delegation.made.p1':
+    'Hello {givenName}, you have delegated {role} for {scope} to {personName}.',
+  'email.delegation.made.p2':
+    'You can revoke it at any time under Delegations in the control panel.',
+  'email.delegation.made.action': 'Open delegations',
+  'email.delegation.pending.subject': 'Your delegation waits for a second sign-in step',
+  'email.delegation.pending.preheader': 'It starts once the person adds one.',
+  'email.delegation.pending.heading': 'Your delegation is waiting',
+  'email.delegation.pending.p1':
+    'Hello {givenName}, you have delegated {role} for {scope} to {personName}.',
+  'email.delegation.pending.p2':
+    'It starts once {personName} adds a second sign-in step to their account. You can revoke it at any time.',
+  'email.delegation.pending.action': 'Open delegations',
+  'email.delegation.ended.subject': 'A delegation has ended',
+  'email.delegation.ended.preheader': 'The delegated role is no longer in use.',
+  'email.delegation.ended.heading': 'A delegation has ended',
+  'email.delegation.ended.p1':
+    'Hello {givenName}, the delegation of {role} for {scope} between you and {personName} has ended.',
+  'email.delegation.ended.p2': 'Its history stays under Delegations in the control panel.',
+  'email.delegation.ended.action': 'Open delegations',
   'email.role.activated.subject': 'A role you granted is now active',
   'email.role.activated.preheader': 'The person has added a second sign-in step.',
   'email.role.activated.heading': 'A role you granted is active',
@@ -496,6 +534,10 @@ export const en = {
   'newsletter.notice.announced.dates': '{season.name} runs from {season.start} to {season.end}.',
   'newsletter.notice.announced.opens': 'Registration opens on {season.registration_opens}.',
   'newsletter.notice.announced.action': 'Read more',
+  'newsletter.notice.event.subject': 'New event: {title}',
+  'newsletter.notice.event.when': 'When: {when}',
+  'newsletter.notice.event.where': 'Where: {place}',
+  'newsletter.notice.event.action': 'See the calendar',
   'newsletter.notice.registration_open.subject': 'Registration for {season.name} is open',
   'newsletter.notice.registration_open.heading': 'Registration is open',
   'newsletter.notice.registration_open.dates':
@@ -518,6 +560,7 @@ export const en = {
   'campaign.kind.newsletter': 'Newsletter',
   'campaign.notice.announced': 'Season announced',
   'campaign.notice.registration_open': 'Registration open',
+  'campaign.notice.event': 'Event announced',
   'campaign.state.draft': 'Draft',
   'campaign.state.scheduled': 'Scheduled',
   'campaign.state.sending': 'Sending',
@@ -683,6 +726,11 @@ export const en = {
   'unsubscribe.ask.newsletterText': 'You will get no more notices of seasons from us.',
   'unsubscribe.button': 'Stop these emails',
   'unsubscribe.done.title': 'Done',
+  'unsubscribe.again.campaign': 'Changed your mind? Sign in and turn them back on in',
+  'unsubscribe.again.settings': 'your email notices.',
+  'unsubscribe.again.newsletter':
+    'Changed your mind? Give your address again and confirm it by the link we send:',
+  'unsubscribe.again.box': 'subscribe again',
   'unsubscribe.done.campaign': 'You get no more campaign emails from us.',
   'unsubscribe.done.newsletter': 'You have left the newsletter. You get no more notices from us.',
   'unsubscribe.unknown.title': 'This link does not work',
@@ -763,6 +811,11 @@ export const en = {
     'An email when messages from the contact form are addressed to you, at most every 15 minutes.',
   'settings.notifications.on': 'On',
   'settings.notifications.off': 'Off',
+  'settings.notifications.introCampaigns':
+    'Choose whether you receive campaign emails. Emails about your own applications and your account are always sent.',
+  'settings.notifications.kind.campaigns.name': 'Campaign emails',
+  'settings.notifications.kind.campaigns.text':
+    'News of the seasons you applied to, such as a welcome and the final logistics. The link at the foot of a campaign email turns them off; turn them back on here.',
   'settings.notifications.saved': 'Your choice is saved.',
   'settings.notifications.refused':
     'This choice could not be saved. Reload the page and try again.',
@@ -790,6 +843,8 @@ export const en = {
   'notifications.kind.task_assigned': 'A task was given to you',
   'notifications.kind.task_due': 'A task of yours is due',
   'notifications.kind.event_reminder': 'An event is coming up',
+  'notifications.kind.survey_open': 'A survey is waiting for your answers',
+  'notifications.kind.survey_reminder': 'Reminder: a survey still waits for your answers',
   'notifications.settings.title': 'Notification settings',
   'notifications.settings.hint': 'What you are told about, and push on your devices.',
   'notifications.settings.kinds': 'What you are told about',
@@ -809,6 +864,10 @@ export const en = {
   'notifications.type.task_due.text': 'When a task of yours is due.',
   'notifications.type.event_reminder': 'Event reminders',
   'notifications.type.event_reminder.text': 'Before an event you take part in.',
+  'notifications.type.survey_open': 'New surveys',
+  'notifications.type.survey_open.text': 'When a survey is sent to you.',
+  'notifications.type.survey_reminder': 'Survey reminders',
+  'notifications.type.survey_reminder.text': 'When a survey you have not answered is reminded.',
   'notifications.push.title': 'Push on this device',
   'notifications.push.text':
     'A notification on this device even when the portal is closed. It says only that there is news, never what.',
@@ -841,6 +900,8 @@ export const en = {
   'notifications.push.task_assigned': 'A task was given to you.',
   'notifications.push.task_due': 'A task of yours is due.',
   'notifications.push.event_reminder': 'An event is coming up.',
+  'notifications.push.survey_open': 'A survey is waiting for your answers.',
+  'notifications.push.survey_reminder': 'A survey still waits for your answers.',
 
   // The template editor (docs/slices/P1-14.md, decisions 5 to 8 and 26): the organisation's words of the
   // emails and a season's own, in the control panel.
@@ -1059,6 +1120,19 @@ export const en = {
   'events.done.cancel': 'The event is cancelled.',
   'events.done.restore': 'The event is restored.',
   'events.done.remove': 'The event was removed.',
+  'events.done.newsletter':
+    'Subscribers to the newsletter will be told of this event within a minute.',
+  'events.done.newsletterBefore':
+    'Subscribers were already told of this event. Nothing was sent again.',
+  'events.refused.not_public':
+    'Only a public event that has not begun, of a season the public site shows, is told to subscribers. Nothing was sent.',
+  'events.newsletter.title': 'Newsletter',
+  'events.newsletter.text':
+    'Tell the newsletter subscribers of this public event, once, with its day, hour and place.',
+  'events.newsletter.toldText': 'Subscribers are told of an event once.',
+  'events.newsletter.sent': 'Sent on {date} to {count} subscribers.',
+  'events.newsletter.asked': 'Asked on {date}; it is being sent.',
+  'events.button.newsletter': 'Tell newsletter subscribers',
   'events.refused.not_found':
     'That event, season, region or team was not found, or is not one you may change.',
   'events.refused.invalid': 'Some fields need another look.',
@@ -4076,6 +4150,7 @@ export const en = {
   'delegations.button.revoke': 'Revoke delegation',
   'delegations.by.title': 'Delegations you made',
   'delegations.by.empty': 'You have not delegated anything.',
+  'delegations.mail.permissionOf': '{permission}, a permission of {role}',
   'delegations.to.title': 'Delegated to you',
   'delegations.to.empty': 'Nobody has delegated anything to you.',
   'delegations.state.later': 'Starts later',
@@ -5741,6 +5816,11 @@ export const en = {
   'showcase.done.photo': 'The picture was uploaded.',
   'showcase.done.photoRemoved': 'The portrait was removed.',
   'showcase.done.upload': 'The picture was uploaded. Write its alternative text, then publish it.',
+  'showcase.done.uploadMany':
+    'The pictures were uploaded. They wait below: write the alternative text of each, then publish it.',
+  'showcase.upload.many': 'At most ten pictures go in one upload. Nothing was uploaded.',
+  'showcase.hint.pictures':
+    'JPEG, PNG, WebP or AVIF. Up to ten pictures at once, 50 MB together, each up to 25 MB. Never name a child in its words.',
   'showcase.done.sent': 'Thank you. Your testimonial waits for a look from the team.',
   'showcase.done.withdrawn': 'Your testimonial was withdrawn.',
   'showcase.gallery.title': 'Gallery',
@@ -5755,8 +5835,11 @@ export const en = {
   'showcase.gallery.noAlt': 'Picture without alternative text',
   'showcase.gallery.shown': 'On the site',
   'showcase.gallery.notShown': 'Not published',
-  'showcase.gallery.uploadTitle': 'Upload a picture',
-  'showcase.gallery.uploadText': 'One picture at a time. It is not shown until you publish it.',
+  'showcase.gallery.uploadTitle': 'Upload pictures',
+  'showcase.field.pictures': 'Pictures',
+  'showcase.button.uploadPictures': 'Upload pictures',
+  'showcase.gallery.uploadText':
+    'Up to ten pictures at a time. None is shown until you publish it.',
   'showcase.gallery.missing': 'This picture was not found',
   'showcase.gallery.back': 'Back to the gallery',
   'showcase.gallery.words': 'Words and season',

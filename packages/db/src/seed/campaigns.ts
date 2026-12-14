@@ -2,7 +2,8 @@
  * The invented campaigns, announcements and newsletter subscribers of the seed (docs/slices/P2-08.md, choice
  * 11): a welcome campaign sent to the twelve people of the teams of the featured season, a final logistics one
  * scheduled for the summer with its twelve recipients waiting, a draft for the West region, the newsletter's
- * notice of the season's announcement sent to the three subscribers of October; two announcements of
+ * notice of the season's announcement sent to the three subscribers of October, and the notice of the East's
+ * regional meeting sent to the four of December (docs/slices/P4-07.md); two announcements of
  * the featured season, one of them emailed; four subscribers of the newsletter, one who left and one from the
  * box who has not confirmed (docs/slices/P1-S3.md). Everyone is
  * named Example, every address is at example.org.
@@ -66,6 +67,10 @@ const LOGISTICS = id('0002', 2);
 const WEST_DRAFT = id('0002', 3);
 const NOTICE = id('0002', 4);
 const NOTICE_AT = new Date('2026-10-15T09:00:00.000Z');
+// The notice of the East's regional meeting (docs/slices/P4-07.md, choice 9), asked from the event's page.
+const EVENT_NOTICE = id('0002', 5);
+const EVENT_NOTICE_AT = new Date('2026-12-10T09:00:00.000Z');
+const REGIONAL_MEETING = '5eed0207-0001-4000-8000-000000000003';
 
 const CREATED_AT = new Date('2026-12-01T09:00:00.000Z');
 const SENT_AT = new Date('2026-12-03T08:00:00.000Z');
@@ -235,6 +240,22 @@ export const SEED_CAMPAIGNS: readonly SeedCampaign[] = [
     createdAt: NOTICE_AT,
     updatedAt: new Date('2026-10-15T09:01:00.000Z'),
   },
+  {
+    id: EVENT_NOTICE,
+    kind: 'newsletter',
+    name: 'event',
+    notice: 'event',
+    eventId: REGIONAL_MEETING,
+    state: 'sent',
+    scheduledAt: EVENT_NOTICE_AT,
+    scheduledBy: SAM,
+    startedAt: EVENT_NOTICE_AT,
+    sentAt: new Date('2026-12-10T09:01:00.000Z'),
+    recipients: 4,
+    createdBy: SAM,
+    createdAt: EVENT_NOTICE_AT,
+    updatedAt: new Date('2026-12-10T09:01:00.000Z'),
+  },
 ];
 
 export const SEED_CAMPAIGN_RECIPIENTS: readonly SeedCampaignRecipient[] = [
@@ -286,6 +307,28 @@ export const SEED_NOTICE_RECIPIENTS: readonly SeedCampaignRecipient[] = OCTOBER.
   }),
 );
 
+/** The four confirmed subscribers who had not left by the tenth of December. */
+const DECEMBER: readonly (readonly [number, string, 'en' | 'ro' | 'es'])[] = [
+  [1, 'friend.example@example.org', 'en'],
+  [2, 'maria.example@example.org', 'ro'],
+  [3, 'lucia.example@example.org', 'es'],
+  [4, 'sara.example@example.org', 'en'],
+];
+
+export const SEED_EVENT_NOTICE_RECIPIENTS: readonly SeedCampaignRecipient[] = DECEMBER.map(
+  ([number, email, locale]) => ({
+    id: id('0003', 300 + number),
+    campaignId: EVENT_NOTICE,
+    subscriptionId: id('0001', number),
+    email,
+    locale,
+    state: 'queued',
+    outboxId: id('0004', 300 + number),
+    createdAt: EVENT_NOTICE_AT,
+    queuedAt: new Date('2026-12-10T09:01:00.000Z'),
+  }),
+);
+
 export const SEED_ANNOUNCEMENTS: readonly SeedAnnouncement[] = [
   {
     id: id('0005', 1),
@@ -326,7 +369,11 @@ export const SEED_ANNOUNCEMENTS: readonly SeedAnnouncement[] = [
 export const SEED_CAMPAIGN_ROWS: SeedCampaigns = {
   subscriptions: SEED_SUBSCRIPTIONS,
   campaigns: SEED_CAMPAIGNS,
-  recipients: [...SEED_CAMPAIGN_RECIPIENTS, ...SEED_NOTICE_RECIPIENTS],
+  recipients: [
+    ...SEED_CAMPAIGN_RECIPIENTS,
+    ...SEED_NOTICE_RECIPIENTS,
+    ...SEED_EVENT_NOTICE_RECIPIENTS,
+  ],
   announcements: SEED_ANNOUNCEMENTS,
 };
 

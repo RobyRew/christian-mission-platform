@@ -36,6 +36,7 @@ export function stateTone(state: CampaignState): 'neutral' | 'info' | 'warn' | '
 export function campaignTitle(t: Translate, campaign: Campaign): string {
   if (campaign.notice === 'announced') return t('campaign.notice.announced');
   if (campaign.notice === 'registration_open') return t('campaign.notice.registration_open');
+  if (campaign.notice === 'event') return t('campaign.notice.event');
   return campaign.name;
 }
 

@@ -49,6 +49,13 @@ const HOLES = {
   // 6): `survey` is its title in the reader's language, `due` its closing day as their language writes it.
   'survey.invitation': ['givenName', 'survey', 'due', 'season', 'organisation'],
   'survey.reminder': ['givenName', 'survey', 'due', 'season', 'organisation'],
+  // What happened to a delegation, told to each of its two people (docs/slices/P4-07.md, choice 7):
+  // `givenName` is the reader's, `personName` the other person's, `role` what is delegated, `scope` where.
+  'delegation.received': ['givenName', 'personName', 'role', 'scope'],
+  'delegation.waiting': ['givenName', 'personName', 'role', 'scope'],
+  'delegation.made': ['givenName', 'personName', 'role', 'scope'],
+  'delegation.pending': ['givenName', 'personName', 'role', 'scope'],
+  'delegation.ended': ['givenName', 'personName', 'role', 'scope'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TemplateKey = keyof typeof HOLES;
@@ -172,6 +179,13 @@ export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.fr
   'role.waiting': entry('role.waiting', ROLE),
   'role.active': entry('role.active', ROLE),
   'role.activated': entry('role.activated', { ...ROLE, paragraphs: 1, action: 'none' }),
+  // The emails of a delegation (docs/slices/P4-07.md): notices of the platform about a role, as the code
+  // writes them, with a button to the delegations or, for a waiting one, to the second sign-in step.
+  'delegation.received': entry('delegation.received', ROLE),
+  'delegation.waiting': entry('delegation.waiting', ROLE),
+  'delegation.made': entry('delegation.made', ROLE),
+  'delegation.pending': entry('delegation.pending', ROLE),
+  'delegation.ended': entry('delegation.ended', ROLE),
   // The digest waits behind transactional mail; the alert does not (decision 11).
   'notice.application_digest': entry('notice.application_digest', {
     priority: 'digest',

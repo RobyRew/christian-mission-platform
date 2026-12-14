@@ -7,12 +7,16 @@
  * 400); then the picture is stored (`acceptImage`) and handed to `attach`, which names it in a row. A picture
  * `attach` refuses is deleted again, so that no upload is kept that nothing names. Every other outcome is a
  * redirect to the page (`?done=<done>`, or `?error=upload.<code>`), which an endpoint cannot draw.
+ *
+ * The gallery takes several pictures in one post (docs/slices/P4-07.md, choice 8): `takePictures`, up to
+ * `MOST_PICTURES`, the post at most twice the size of one picture, one upload of the limit per picture.
  */
 import type { APIContext } from 'astro';
 import type { Actor } from '@platform/core/access/authorize';
 import { createLogger } from '@platform/core/log';
 import { deleteAsset, type MediaAsset, variantKey } from '@platform/media/assets';
 import { UploadError } from '@platform/media/errors';
+import { MAX_IMAGE_BYTES } from '@platform/media/kinds';
 import type { MediaClient } from '@platform/media/assets';
 import { privateFileHeaders } from '@platform/media/serve';
 import { isShowcaseError } from '@platform/showcase/errors';
@@ -23,11 +27,13 @@ import { appStores } from '../../stores.ts';
 import {
   acceptImage,
   capUpload,
+  FORM_OVERHEAD_BYTES,
   mediaTypeOf,
   onConnection,
   plainRefusal,
   readUploadForm,
   takeUpload,
+  UPLOAD_BUCKET,
   UploadRefusal,
 } from '../../upload.ts';
 import { withQuery } from '../staff/paths.ts';
@@ -140,4 +146,91 @@ export async function takePicture(options: {
     return redirect(context, withQuery(page, context.url, { error: `upload.${code}` }));
   }
   return redirect(context, withQuery(page, context.url, { done: options.done }));
+}
+
+/** The most pictures one post of the gallery takes (docs/slices/P4-07.md, choice 8). */
+export const MOST_PICTURES = 10;
+
+/** The largest body of a post of several pictures: twice one picture, and the form's other parts. */
+export const PICTURES_MAX_BYTES = 2 * MAX_IMAGE_BYTES + FORM_OVERHEAD_BYTES;
+
+/** The pictures of a post, in its order: every `file` part that holds bytes. */
+export function picturesOf(form: FormData): File[] {
+  return form
+    .getAll('file')
+    .filter((part): part is File => typeof part !== 'string' && part.size > 0);
+}
+
+/**
+ * Takes the pictures of a post of the gallery, in their order: each stored, then named by `attach`, which
+ * gives the id of what it made. Gives the redirect to `page` with `?error=upload.<code>` (or a plain refusal)
+ * when the post is refused, else the ids made. A picture refused stops the post there: those before it stay,
+ * each named by its own row, and the answer says what stopped it.
+ */
+export async function takePictures(options: {
+  context: APIContext;
+  actor: Actor;
+  route: string;
+  page: string;
+  attach: (client: MediaClient, asset: string) => Promise<string>;
+}): Promise<{ made: string[] } | Response> {
+  const { context, actor, route, page } = options;
+  const capped = capUpload(context.request, PICTURES_MAX_BYTES);
+  if (capped !== null) return capped;
+  if (mediaTypeOf(context.request) !== 'multipart/form-data') return plainRefusal(415);
+  const limited = takeUpload(actor.person);
+  if (limited !== null) return limited;
+  let form: FormData;
+  try {
+    form = await readUploadForm(context.request, PICTURES_MAX_BYTES);
+  } catch (error) {
+    if (error instanceof UploadRefusal) return plainRefusal(error.status);
+    throw error;
+  }
+  const files = picturesOf(form);
+  if (files.length === 0) {
+    return redirect(context, withQuery(page, context.url, { error: 'upload.type' }));
+  }
+  if (files.length > MOST_PICTURES) {
+    return redirect(context, withQuery(page, context.url, { error: 'upload.many' }));
+  }
+  // The first picture took its token above; each further picture takes one more.
+  if (files.length > 1) {
+    const taken = UPLOAD_BUCKET.take(actor.person, files.length - 1);
+    if (!taken.allowed) return plainRefusal(429, taken.retryAfterSeconds);
+  }
+
+  const { pool } = context.locals.services();
+  const { requestId } = context.locals;
+  const made: string[] = [];
+  const stores = appStores();
+  try {
+    for (const file of files) {
+      const stored = await onConnection(pool, (client) =>
+        acceptImage({ client, stores, file, name: file.name, uploadedBy: actor.person }),
+      );
+      try {
+        made.push(await onConnection(pool, (client) => options.attach(client, stored.id)));
+      } catch (error) {
+        await onConnection(pool, (client) => deleteAsset({ client, stores, id: stored.id })).catch(
+          (deletion: unknown) => {
+            log.warn('upload not deleted', {
+              route,
+              requestId,
+              asset: stored.id,
+              ...failureFields(deletion),
+            });
+          },
+        );
+        throw error;
+      }
+    }
+  } catch (error) {
+    if (error instanceof UploadError && error.code === 'too_large') return plainRefusal(413);
+    const code = codeOf(error);
+    if (code === 'failed')
+      log.error('showcase upload failed', { route, requestId, ...failureFields(error) });
+    return redirect(context, withQuery(page, context.url, { error: `upload.${code}` }));
+  }
+  return { made };
 }

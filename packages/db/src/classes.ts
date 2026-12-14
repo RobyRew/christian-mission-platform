@@ -160,6 +160,8 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // docs/slices/P4-06.md: a season's export holds its people's data; its deletion names who decided.
   season_export: 'C2',
   season_erasure: 'C2',
+  // docs/slices/P4-07.md: what happened to a delegation names its assignment, and so two people.
+  delegation_notice: 'C2',
   // Events and the personal feed links (docs/slices/P2-07.md): an event may name a team, a role, a region
   // and who made it; a feed link is a person's. Each is read by its row security.
   event: 'C2',

@@ -42,6 +42,7 @@ describe('test 24: handlersFor', () => {
       'season-advance',
       'page-schedule',
       'task-due',
+      'event-reminders',
       'retention',
       'erasure',
     ]);
@@ -53,6 +54,7 @@ describe('test 24: handlersFor', () => {
 
     expect(kinds.map((kind) => kind.kind).sort()).toEqual([
       'erasure',
+      'event-reminders',
       'media-processing',
       'page-schedule',
       'retention',

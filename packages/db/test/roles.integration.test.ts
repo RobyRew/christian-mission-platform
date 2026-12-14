@@ -648,6 +648,11 @@ async function seed(url: string): Promise<void> {
       seasonId,
       must(hander.rows[0]).id,
     ]);
+    // docs/slices/P4-07.md: what happened to an assignment, as the notice of a delegation holds it.
+    await client.query(
+      `INSERT INTO delegation_notice (assignment_id, happened)
+       SELECT id, 'made' FROM role_assignment ORDER BY created_at, id LIMIT 1`,
+    );
     // docs/slices/P3-06.md: a key a device gave a write the person sent.
     await client.query(
       `INSERT INTO sync_write (person_id, key, kind, label, made_at, outcome, link)

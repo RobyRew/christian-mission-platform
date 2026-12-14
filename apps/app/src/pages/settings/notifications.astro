@@ -8,7 +8,9 @@
  * the kind and the state it asks for; the change is saved under the person's own context and the browser
  * comes back here with `?done=saved` at the switch it pressed. A person whose roles bring no notice, and an
  * account linked to no person, read a sentence saying so. While the digest is on, each season it speaks of
- * has a switch of its own (docs/slices/P2-11.md, choice 12), whose form also posts the season.
+ * has a switch of its own (docs/slices/P2-11.md, choice 12), whose form also posts the season. Every person
+ * has the switch of campaign emails first (docs/slices/P4-07.md, choice 6), which turns back on what an
+ * unsubscribe link turned off.
  *
  * A post the page does not take (another kind, a value of another form, a form it cannot read) is drawn
  * again with its status and a sentence; any other failure is logged by its name and code and answered 500.
@@ -85,12 +87,49 @@ const digestOn = page.kinds.some(({ kind, enabled }) => kind === 'application_di
             <p>{t('settings.notifications.refused')}</p>
           </div>
         )}
-        {page.kinds.length === 0 ? (
+        {page.kinds.length === 0 && page.campaigns === undefined ? (
           <p class="se-lead">{t('settings.notifications.none')}</p>
         ) : (
           <>
-            <p class="se-lead">{t('settings.notifications.intro')}</p>
+            <p class="se-lead">
+              {t(
+                page.kinds.length === 0
+                  ? 'settings.notifications.introCampaigns'
+                  : 'settings.notifications.intro',
+              )}
+            </p>
             <ul class="nt-list" aria-label={title}>
+              {page.campaigns !== undefined && (
+                <li class="nt-row" id="notice-campaigns">
+                  <div class="nt-text">
+                    <p class="nt-name" id="notice-campaigns-name">
+                      {t('settings.notifications.kind.campaigns.name')}
+                    </p>
+                    <p class="se-hint" id="notice-campaigns-text">
+                      {t('settings.notifications.kind.campaigns.text')}
+                    </p>
+                  </div>
+                  <form method="post" action={self} class="nt-form">
+                    <input type="hidden" name="kind" value="campaigns" />
+                    <input type="hidden" name="enabled" value={page.campaigns ? 'false' : 'true'} />
+                    <button
+                      type="submit"
+                      class="nt-switch"
+                      role="switch"
+                      aria-checked={page.campaigns ? 'true' : 'false'}
+                      aria-labelledby="notice-campaigns-name"
+                      aria-describedby="notice-campaigns-text"
+                    >
+                      <span class="nt-state" aria-hidden="true">
+                        {page.campaigns
+                          ? t('settings.notifications.on')
+                          : t('settings.notifications.off')}
+                      </span>
+                      <span class="nt-track" aria-hidden="true" />
+                    </button>
+                  </form>
+                </li>
+              )}
               {page.kinds.map(({ kind, enabled }) => (
                 <li class="nt-row" id={`notice-${kind}`}>
                   <div class="nt-text">
@@ -159,7 +198,7 @@ const digestOn = page.kinds.some(({ kind, enabled }) => kind === 'application_di
                 </ul>
               </section>
             )}
-            <p class="se-hint">{t('settings.notifications.address')}</p>
+            {page.kinds.length > 0 && <p class="se-hint">{t('settings.notifications.address')}</p>}
           </>
         )}
       </div>

@@ -4,16 +4,19 @@
  * the event only within the reader's reach, and answers 404 otherwise. Its form saves it; a second card
  * cancels it or takes the cancellation back, and removes it. Each posts `action` here with the version read,
  * under `events.manage` (components/events/actions.ts), and comes back with `?done=`; a removal goes to the
- * list. A refused post is drawn again with its status, the form holding what was typed. No script.
+ * list. A refused post is drawn again with its status, the form holding what was typed. A public event that
+ * has not begun offers to tell the newsletter's subscribers, once, as a season's state page does; once asked,
+ * the card says when and to how many (docs/slices/P4-07.md, choice 9). No script.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { wordsIn, wordsLang } from '@platform/season/events/calendar';
 import type { EventChoices, EventRecord } from '@platform/season/events/events';
+import type { EventNotice } from '@platform/season/events/newsletter';
 
 import EventForm from '../../../components/events/EventForm.astro';
 import Lines from '../../../components/events/Lines.astro';
 import { performEventAction } from '../../../components/events/actions.ts';
-import { loadEventPage } from '../../../components/events/load.ts';
+import { loadEventPage, offersNotice } from '../../../components/events/load.ts';
 import { EVENTS_PATH, eventPath } from '../../../components/events/paths.ts';
 import { type Refusal, refusalOf } from '../../../components/events/refusal.ts';
 import { recordValues } from '../../../components/events/values.ts';
@@ -23,6 +26,7 @@ import Card from '../../../components/panel/Card.astro';
 import Empty from '../../../components/panel/Empty.astro';
 import { postedValues, type Values } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
+import { utcText } from '../../../components/staff/words.ts';
 import Panel from '../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/events/events.css';
@@ -56,7 +60,7 @@ if (id !== undefined && Astro.request.method === 'POST') {
   }
 }
 
-let page: { event: EventRecord; choices: EventChoices } | undefined;
+let page: { event: EventRecord; choices: EventChoices; notice: EventNotice | null } | undefined;
 let missing = id === undefined;
 if (id !== undefined && Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
   try {
@@ -73,6 +77,9 @@ else if (refusal !== undefined) Astro.response.status = refusal.status;
 const self = id === undefined ? EVENTS_PATH : withQuery(eventPath(id), Astro.url);
 const title = page === undefined ? undefined : wordsIn(page.event.title, locale);
 const faults = refusal?.kind === 'refused' ? refusal.fields : [];
+const offer = page !== undefined && offersNotice(page.event, page.notice);
+const told = page?.notice ?? null;
+const toldAt = told?.sentAt ?? told?.scheduledAt ?? null;
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -141,6 +148,29 @@ const faults = refusal?.kind === 'refused' ? refusal.fields : [];
             </Action>
           </form>
         </Card>
+        {(offer || told !== null) && (
+          <Card
+            title={t('events.newsletter.title')}
+            id="event-newsletter"
+            description={t(offer ? 'events.newsletter.text' : 'events.newsletter.toldText')}
+          >
+            {told !== null ? (
+              <p>
+                {t(told.state === 'sent' ? 'events.newsletter.sent' : 'events.newsletter.asked', {
+                  date: toldAt === null ? '' : utcText(locale, toldAt),
+                  count: String(told.recipients),
+                })}
+              </p>
+            ) : (
+              <form method="post" action={self} class="ev-actions">
+                <input type="hidden" name="expected" value={String(page.event.version)} />
+                <Action name="action" value="event.newsletter" icon="send">
+                  {t('events.button.newsletter')}
+                </Action>
+              </form>
+            )}
+          </Card>
+        )}
       </>
     )}
   </Panel>

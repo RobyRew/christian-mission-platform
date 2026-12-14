@@ -5,8 +5,12 @@
  * `notification_pref` gives the person their own rows alone and the person's actor is read from their own
  * assignments. A post names a kind and the state it asks for; a kind the person does not receive, or a
  * value of another form, is a post the page does not take (`UnknownAction`, 400).
+ *
+ * Beside them, every person has the switch of campaign emails (docs/slices/P4-07.md, choice 6): the
+ * `campaigns` choice an unsubscribe link turns off, which the person turns back on here.
  */
 import { type Actor } from '@platform/core/access/authorize';
+import { campaignsOn, setCampaigns } from '@platform/email/campaigns/choice';
 import { normalId } from '@platform/core/access/scopes';
 import { readActor } from '@platform/db/actor';
 import {
@@ -47,6 +51,8 @@ export interface SeasonName {
 export interface NoticesPage {
   kinds: { kind: NotificationKind; enabled: boolean }[];
   seasons: DigestSeason[];
+  /** Whether the person receives campaign emails; absent for an account without a person. */
+  campaigns?: boolean;
 }
 
 /** The person's actor as the jobs read it: with a second factor. */
@@ -92,8 +98,9 @@ async function digestSeasons(
 
 /** The person's notices and whether each is on, and the seasons of the digest. */
 export async function loadNotices(client: pg.PoolClient, person: string): Promise<NoticesPage> {
+  const campaigns = await campaignsOn(client, person);
   const kinds = await kindsOf(client, person);
-  if (kinds.length === 0) return { kinds: [], seasons: [] };
+  if (kinds.length === 0) return { kinds: [], seasons: [], campaigns };
   const choices = await notificationsOf(client, person);
   let seasons: DigestSeason[] = [];
   if (kinds.includes('application_digest')) {
@@ -103,12 +110,12 @@ export async function loadNotices(client: pg.PoolClient, person: string): Promis
       enabled: chosen.get(season.id) ?? true,
     }));
   }
-  return { kinds: kinds.map((kind) => ({ kind, enabled: choices[kind] })), seasons };
+  return { kinds: kinds.map((kind) => ({ kind, enabled: choices[kind] })), seasons, campaigns };
 }
 
 /** A post of the page: the kind, the season for one season's digest, and the state asked for. */
 export interface NoticeChoice {
-  kind: NotificationKind;
+  kind: NotificationKind | 'campaigns';
   season?: string;
   enabled: boolean;
 }
@@ -120,7 +127,10 @@ export interface NoticeChoice {
 export function choiceOf(form: URLSearchParams): NoticeChoice {
   const kind = form.get('kind');
   const enabled = form.get('enabled');
-  if (!isNotificationKind(kind) || (enabled !== 'true' && enabled !== 'false')) {
+  if (
+    (!isNotificationKind(kind) && kind !== 'campaigns') ||
+    (enabled !== 'true' && enabled !== 'false')
+  ) {
     throw new UnknownAction();
   }
   const text = form.get('season');
@@ -140,9 +150,14 @@ export async function switchNotice(
   form: URLSearchParams,
 ): Promise<NoticeChoice> {
   const choice = choiceOf(form);
-  if (!(await kindsOf(client, person)).includes(choice.kind)) throw new UnknownAction();
+  if (choice.kind === 'campaigns') {
+    await setCampaigns(client, person, choice.enabled);
+    return choice;
+  }
+  const kind = choice.kind;
+  if (!(await kindsOf(client, person)).includes(kind)) throw new UnknownAction();
   if (choice.season === undefined) {
-    await setNotification(client, person, choice.kind, choice.enabled);
+    await setNotification(client, person, kind, choice.enabled);
     return choice;
   }
   const { season } = choice;

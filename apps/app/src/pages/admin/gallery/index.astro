@@ -1,7 +1,7 @@
 ---
 /**
  * The gallery (docs/slices/P2-09.md; PUB-08), behind `content.manage` for the organisation: an upload of a
- * picture (to `./upload`, one picture a post), then the pictures by a tab (waiting, published, all), newest
+ * picture or several (to `./upload`, up to ten a post: docs/slices/P4-07.md), then the pictures by a tab (waiting, published, all), newest
  * first, each with a small private copy, its alternative text, its source and its state, leading to its page.
  * The synced posts of the organisation's accounts are listed with their source. No script.
  */
@@ -69,7 +69,7 @@ const stateText = (item: GalleryItem): string =>
 <Panel title={t('showcase.gallery.title')} locale={locale}>
   <Fragment slot="actions">
     <Action kind="primary" icon="upload" href="#gallery-upload">
-      {t('showcase.button.upload')}
+      {t('showcase.button.uploadPictures')}
     </Action>
   </Fragment>
   {items === undefined ? (
@@ -128,9 +128,15 @@ const stateText = (item: GalleryItem): string =>
                 </Cell>
                 <Cell label={t('showcase.field.source')}>{t(SOURCE_WORDS[item.source])}</Cell>
                 <Cell label={t('showcase.field.status')}>
-                  <Badge tone={item.publishedAt === null ? 'neutral' : 'ok'}>
-                    {stateText(item)}
-                  </Badge>
+                  {item.asset.state === 'ready' ? (
+                    <Badge tone={item.publishedAt === null ? 'neutral' : 'ok'}>
+                      {stateText(item)}
+                    </Badge>
+                  ) : (
+                    // A picture still being prepared, or one that failed, is told in a sentence, which a
+                    // badge of one line cannot hold on a phone (docs/slices/P4-07.md).
+                    <span>{stateText(item)}</span>
+                  )}
                 </Cell>
               </Row>
             );
@@ -149,9 +155,9 @@ const stateText = (item: GalleryItem): string =>
         >
           <FormGroup>
             <FormRow
-              label={t('showcase.field.picture')}
+              label={t('showcase.field.pictures')}
               for="gallery-file"
-              hint={t('showcase.hint.picture')}
+              hint={t('showcase.hint.pictures')}
               hintId="gallery-file-hint"
             >
               <input
@@ -159,12 +165,13 @@ const stateText = (item: GalleryItem): string =>
                 type="file"
                 name="file"
                 accept="image/jpeg,image/png,image/webp,image/avif"
+                multiple
                 required
                 aria-describedby="gallery-file-hint"
               />
             </FormRow>
             <Fragment slot="actions">
-              <Action icon="upload">{t('showcase.button.upload')}</Action>
+              <Action icon="upload">{t('showcase.button.uploadPictures')}</Action>
             </Fragment>
           </FormGroup>
         </form>

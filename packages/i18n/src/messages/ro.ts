@@ -190,6 +190,45 @@ export const ro: Record<MessageKey, string> = {
   'email.role.active.p1': 'Bună, {givenName}! Rolul tău {role} pentru {scope} este acum activ.',
   'email.role.active.p2': 'Îl poți folosi la următoarea autentificare.',
   'email.role.active.action': 'Autentifică-te',
+  'email.delegation.received.subject': 'Ți s-a delegat un rol',
+  'email.delegation.received.preheader': 'Îl poți folosi din prima lui zi.',
+  'email.delegation.received.heading': 'Ai un rol delegat',
+  'email.delegation.received.p1':
+    'Bună, {givenName}! {personName} ți-a delegat {role} pentru {scope}.',
+  'email.delegation.received.p2':
+    'Se încheie în ultima ei zi sau când este revocată. O găsești la Delegări, în panoul de control.',
+  'email.delegation.received.action': 'Deschide delegările',
+  'email.delegation.waiting.subject': 'Un rol delegat așteaptă al doilea pas de autentificare',
+  'email.delegation.waiting.preheader':
+    'Adaugă un al doilea pas de autentificare pentru a-l folosi.',
+  'email.delegation.waiting.heading': 'Rolul delegat te așteaptă',
+  'email.delegation.waiting.p1':
+    'Bună, {givenName}! {personName} ți-a delegat {role} pentru {scope}.',
+  'email.delegation.waiting.p2':
+    'Începe după ce adaugi un al doilea pas de autentificare în contul tău.',
+  'email.delegation.waiting.action': 'Configurează autentificarea',
+  'email.delegation.made.subject': 'Delegarea ta a fost salvată',
+  'email.delegation.made.preheader': 'O poți revoca oricând.',
+  'email.delegation.made.heading': 'Delegarea ta a fost salvată',
+  'email.delegation.made.p1':
+    'Bună, {givenName}! I-ai delegat lui {personName} {role} pentru {scope}.',
+  'email.delegation.made.p2': 'O poți revoca oricând la Delegări, în panoul de control.',
+  'email.delegation.made.action': 'Deschide delegările',
+  'email.delegation.pending.subject': 'Delegarea ta așteaptă un al doilea pas de autentificare',
+  'email.delegation.pending.preheader': 'Începe după ce persoana adaugă unul.',
+  'email.delegation.pending.heading': 'Delegarea ta așteaptă',
+  'email.delegation.pending.p1':
+    'Bună, {givenName}! I-ai delegat lui {personName} {role} pentru {scope}.',
+  'email.delegation.pending.p2':
+    'Începe după ce {personName} adaugă un al doilea pas de autentificare în contul său. O poți revoca oricând.',
+  'email.delegation.pending.action': 'Deschide delegările',
+  'email.delegation.ended.subject': 'O delegare s-a încheiat',
+  'email.delegation.ended.preheader': 'Rolul delegat nu mai este folosit.',
+  'email.delegation.ended.heading': 'O delegare s-a încheiat',
+  'email.delegation.ended.p1':
+    'Bună, {givenName}! Delegarea pentru {role} în {scope} dintre tine și {personName} s-a încheiat.',
+  'email.delegation.ended.p2': 'Istoricul ei rămâne la Delegări, în panoul de control.',
+  'email.delegation.ended.action': 'Deschide delegările',
   'email.role.activated.subject': 'Un rol acordat de tine este acum activ',
   'email.role.activated.preheader': 'Persoana a adăugat al doilea pas de autentificare.',
   'email.role.activated.heading': 'Un rol acordat de tine este activ',
@@ -492,6 +531,10 @@ export const ro: Record<MessageKey, string> = {
     '{season.name} ține de pe {season.start} până pe {season.end}.',
   'newsletter.notice.announced.opens': 'Înscrierile se deschid pe {season.registration_opens}.',
   'newsletter.notice.announced.action': 'Citește mai mult',
+  'newsletter.notice.event.subject': 'Eveniment nou: {title}',
+  'newsletter.notice.event.when': 'Când: {when}',
+  'newsletter.notice.event.where': 'Unde: {place}',
+  'newsletter.notice.event.action': 'Vezi calendarul',
   'newsletter.notice.registration_open.subject': 'Înscrierile pentru {season.name} sunt deschise',
   'newsletter.notice.registration_open.heading': 'Înscrierile sunt deschise',
   'newsletter.notice.registration_open.dates':
@@ -516,6 +559,7 @@ export const ro: Record<MessageKey, string> = {
   'campaign.kind.newsletter': 'Noutăți',
   'campaign.notice.announced': 'Sezon anunțat',
   'campaign.notice.registration_open': 'Înscrieri deschise',
+  'campaign.notice.event': 'Eveniment anunțat',
   'campaign.state.draft': 'Ciornă',
   'campaign.state.scheduled': 'Programată',
   'campaign.state.sending': 'Se trimite',
@@ -685,6 +729,11 @@ export const ro: Record<MessageKey, string> = {
   'unsubscribe.ask.newsletterText': 'Nu vei mai primi noutăți despre sezoane de la noi.',
   'unsubscribe.button': 'Oprește-le',
   'unsubscribe.done.title': 'Gata',
+  'unsubscribe.again.campaign': 'Te-ai răzgândit? Autentifică-te și pornește-le din nou în',
+  'unsubscribe.again.settings': 'notificările tale prin email.',
+  'unsubscribe.again.newsletter':
+    'Te-ai răzgândit? Dă-ne din nou adresa și confirm-o prin linkul pe care ți-l trimitem:',
+  'unsubscribe.again.box': 'abonează-te din nou',
   'unsubscribe.done.campaign': 'Nu mai primești emailuri de campanie de la noi.',
   'unsubscribe.done.newsletter':
     'Ai renunțat la noutăți prin email. Nu mai primești noutăți de la noi.',
@@ -766,6 +815,11 @@ export const ro: Record<MessageKey, string> = {
     'Un email când mesaje din formularul de contact îți sunt adresate, cel mult o dată la 15 minute.',
   'settings.notifications.on': 'Pornit',
   'settings.notifications.off': 'Oprit',
+  'settings.notifications.introCampaigns':
+    'Alege dacă primești emailuri de campanie. Emailurile despre înscrierile tale și despre contul tău se trimit întotdeauna.',
+  'settings.notifications.kind.campaigns.name': 'Emailuri de campanie',
+  'settings.notifications.kind.campaigns.text':
+    'Vești despre sezoanele la care te-ai înscris, cum ar fi bun venit și logistica finală. Linkul de la finalul unui email de campanie le oprește; le pornești din nou aici.',
   'settings.notifications.saved': 'Alegerea ta a fost salvată.',
   'settings.notifications.refused':
     'Alegerea nu a putut fi salvată. Reîncarcă pagina și încearcă din nou.',
@@ -793,6 +847,8 @@ export const ro: Record<MessageKey, string> = {
   'notifications.kind.task_assigned': 'Ai primit o sarcină',
   'notifications.kind.task_due': 'O sarcină de-a ta e la termen',
   'notifications.kind.event_reminder': 'Urmează un eveniment',
+  'notifications.kind.survey_open': 'Un chestionar așteaptă răspunsurile tale',
+  'notifications.kind.survey_reminder': 'Memento: un chestionar încă așteaptă răspunsurile tale',
   'notifications.settings.title': 'Setările notificărilor',
   'notifications.settings.hint':
     'Despre ce ești anunțat și notificările push pe dispozitivele tale.',
@@ -814,6 +870,11 @@ export const ro: Record<MessageKey, string> = {
   'notifications.type.task_due.text': 'Când o sarcină de-a ta ajunge la termen.',
   'notifications.type.event_reminder': 'Mementouri pentru evenimente',
   'notifications.type.event_reminder.text': 'Înainte de un eveniment la care participi.',
+  'notifications.type.survey_open': 'Chestionare noi',
+  'notifications.type.survey_open.text': 'Când ți se trimite un chestionar.',
+  'notifications.type.survey_reminder': 'Mementouri pentru chestionare',
+  'notifications.type.survey_reminder.text':
+    'Când ți se amintește de un chestionar la care nu ai răspuns.',
   'notifications.push.title': 'Push pe acest dispozitiv',
   'notifications.push.text':
     'O notificare pe acest dispozitiv chiar și când portalul e închis. Spune doar că ai noutăți, niciodată care.',
@@ -846,6 +907,8 @@ export const ro: Record<MessageKey, string> = {
   'notifications.push.task_assigned': 'Ai primit o sarcină.',
   'notifications.push.task_due': 'O sarcină de-a ta e la termen.',
   'notifications.push.event_reminder': 'Urmează un eveniment.',
+  'notifications.push.survey_open': 'Un chestionar așteaptă răspunsurile tale.',
+  'notifications.push.survey_reminder': 'Un chestionar încă așteaptă răspunsurile tale.',
 
   // The template editor (docs/slices/P1-14.md, decisions 5 to 8 and 26): the organisation's words of the
   // emails and a season's own, in the control panel.
@@ -1066,6 +1129,18 @@ export const ro: Record<MessageKey, string> = {
   'events.done.cancel': 'Evenimentul e anulat.',
   'events.done.restore': 'Evenimentul a fost reluat.',
   'events.done.remove': 'Evenimentul a fost șters.',
+  'events.done.newsletter': 'Abonații la noutăți vor afla de acest eveniment în cel mult un minut.',
+  'events.done.newsletterBefore':
+    'Abonații au aflat deja de acest eveniment. Nu s-a trimis nimic din nou.',
+  'events.refused.not_public':
+    'Doar un eveniment public care nu a început, al unui sezon arătat pe site, se anunță abonaților. Nu s-a trimis nimic.',
+  'events.newsletter.title': 'Noutăți prin email',
+  'events.newsletter.text':
+    'Anunță abonații la noutăți despre acest eveniment public, o singură dată, cu ziua, ora și locul lui.',
+  'events.newsletter.toldText': 'Abonații află de un eveniment o singură dată.',
+  'events.newsletter.sent': 'Trimis pe {date} către {count} abonați.',
+  'events.newsletter.asked': 'Cerut pe {date}; se trimite acum.',
+  'events.button.newsletter': 'Anunță abonații la noutăți',
   'events.refused.not_found':
     'Evenimentul, sezonul, regiunea sau echipa nu a fost găsită sau nu e una pe care o poți schimba.',
   'events.refused.invalid': 'Unele câmpuri trebuie verificate.',
@@ -4118,6 +4193,7 @@ export const ro: Record<MessageKey, string> = {
   'delegations.button.revoke': 'Revocă delegarea',
   'delegations.by.title': 'Delegări făcute de tine',
   'delegations.by.empty': 'Nu ai delegat nimic.',
+  'delegations.mail.permissionOf': '{permission}, o permisiune a rolului {role}',
   'delegations.to.title': 'Delegate ție',
   'delegations.to.empty': 'Nimeni nu ți-a delegat nimic.',
   'delegations.state.later': 'Începe mai târziu',
@@ -5811,6 +5887,11 @@ export const ro: Record<MessageKey, string> = {
   'showcase.done.photo': 'Fotografia a fost încărcată.',
   'showcase.done.photoRemoved': 'Portretul a fost eliminat.',
   'showcase.done.upload': 'Fotografia a fost încărcată. Scrie textul alternativ, apoi public-o.',
+  'showcase.done.uploadMany':
+    'Fotografiile au fost încărcate. Așteaptă mai jos: scrie textul alternativ al fiecăreia, apoi public-o.',
+  'showcase.upload.many': 'Într-o încărcare intră cel mult zece fotografii. Nu s-a încărcat nimic.',
+  'showcase.hint.pictures':
+    'JPEG, PNG, WebP sau AVIF. Până la zece fotografii odată, 50 MB în total, fiecare până la 25 MB. Nu numi niciodată un copil în texte.',
   'showcase.done.sent': 'Mulțumim. Mărturia ta așteaptă să o vadă echipa.',
   'showcase.done.withdrawn': 'Mărturia ta a fost retrasă.',
   'showcase.gallery.title': 'Galerie',
@@ -5825,8 +5906,11 @@ export const ro: Record<MessageKey, string> = {
   'showcase.gallery.noAlt': 'Fotografie fără text alternativ',
   'showcase.gallery.shown': 'Pe site',
   'showcase.gallery.notShown': 'Nepublicată',
-  'showcase.gallery.uploadTitle': 'Încarcă o fotografie',
-  'showcase.gallery.uploadText': 'O fotografie pe rând. Nu apare până nu o publici.',
+  'showcase.gallery.uploadTitle': 'Încarcă fotografii',
+  'showcase.field.pictures': 'Fotografii',
+  'showcase.button.uploadPictures': 'Încarcă fotografiile',
+  'showcase.gallery.uploadText':
+    'Până la zece fotografii odată. Niciuna nu apare până nu o publici.',
   'showcase.gallery.missing': 'Fotografia nu a fost găsită',
   'showcase.gallery.back': 'Înapoi la galerie',
   'showcase.gallery.words': 'Texte și sezon',

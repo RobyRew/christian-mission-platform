@@ -4,15 +4,19 @@
  * one message (`?t=`) and by no account. `GET` (route `public`) says what the link stops and changes nothing,
  * so a mail program that opens a link stops nothing; `POST` (route `webhook`, as a mail program's one-click post
  * of RFC 8058 carries no `Origin`) stops it, whether it came from this page's button or from a mail program,
- * and says so. A token no message carried gets one page (404); the page without its database, 503. In the
+ * and says so. Once used, the page names the way back (docs/slices/P4-07.md, choice 6): the switch of campaign
+ * emails in the person's notification settings, or the newsletter box of the public site for a subscriber,
+ * whose confirmation by link makes the new subscription count. A token no message carried gets one page
+ * (404); the page without its database, 503. In the
  * language of `?lang=`, which the link carries, else the subscriber's own. Every answer is `no-store` and asks
  * not to be indexed. No script.
  */
-import { isLocale, type Locale, translator } from '@platform/i18n';
+import { isLocale, type Locale, type MessageKey, translator } from '@platform/i18n';
 
 import { performUnsubscribe } from '../components/campaigns/actions.ts';
 import { loadUnsubscribe } from '../components/campaigns/load.ts';
 import { UNSUBSCRIBE_PAGE } from '../components/campaigns/paths.ts';
+import { NOTIFICATIONS_PATH } from '../components/notifications/notices.ts';
 import { failure } from '../components/staff/refusal.ts';
 import { appPool } from '../database.ts';
 import App from '../layouts/App.astro';
@@ -60,6 +64,19 @@ const TITLES = {
 } as const;
 const title = t(TITLES[view]);
 const action = `${UNSUBSCRIBE_PAGE}?${new URLSearchParams({ t: token, lang: locale }).toString()}`;
+// The way back: the person's own switch, behind sign-in; or the public box for an address.
+const again: { text: MessageKey; label: MessageKey; href: string } =
+  kind === 'campaign'
+    ? {
+        text: 'unsubscribe.again.campaign',
+        label: 'unsubscribe.again.settings',
+        href: NOTIFICATIONS_PATH,
+      }
+    : {
+        text: 'unsubscribe.again.newsletter',
+        label: 'unsubscribe.again.box',
+        href: new URL(`/newsletter?lang=${locale}`, settings.webOrigin).href,
+      };
 ---
 
 <App title={title} locale={locale} languages={false}>
@@ -82,7 +99,14 @@ const action = `${UNSUBSCRIBE_PAGE}?${new URLSearchParams({ t: token, lang: loca
       </>
     )}
     {view === 'done' && (
-      <p>{t(kind === 'campaign' ? 'unsubscribe.done.campaign' : 'unsubscribe.done.newsletter')}</p>
+      <>
+        <p>
+          {t(kind === 'campaign' ? 'unsubscribe.done.campaign' : 'unsubscribe.done.newsletter')}
+        </p>
+        <p>
+          {t(again.text)} <a href={again.href}>{t(again.label)}</a>
+        </p>
+      </>
     )}
     {view === 'unknown' && <p>{t('unsubscribe.unknown.text')}</p>}
     {view === 'unavailable' && <p>{t('unsubscribe.unavailable.text')}</p>}
@@ -111,6 +135,13 @@ const action = `${UNSUBSCRIBE_PAGE}?${new URLSearchParams({ t: token, lang: loca
 
   p {
     margin: 0;
+  }
+
+  /* The way back after unsubscribing: a link in the text's own colour, underlined, as the portal's are. */
+  p a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.125rem;
   }
 
   /* Within `rw-btn--primary` the accent pair is the brand and its label (packages/ui/src/tokens.css), as the

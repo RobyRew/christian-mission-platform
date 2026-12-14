@@ -192,6 +192,45 @@ export const es: Record<MessageKey, string> = {
   'email.role.active.p1': 'Hola, {givenName}: tu rol {role} para {scope} ya está activo.',
   'email.role.active.p2': 'Podrás usarlo la próxima vez que inicies sesión.',
   'email.role.active.action': 'Iniciar sesión',
+  'email.delegation.received.subject': 'Se te ha delegado un rol',
+  'email.delegation.received.preheader': 'Puedes usarlo desde su primer día.',
+  'email.delegation.received.heading': 'Tienes un rol delegado',
+  'email.delegation.received.p1':
+    'Hola, {givenName}: {personName} te ha delegado {role} para {scope}.',
+  'email.delegation.received.p2':
+    'Termina en su último día o cuando se revoca. La encuentras en Delegaciones, en el panel de control.',
+  'email.delegation.received.action': 'Abrir delegaciones',
+  'email.delegation.waiting.subject': 'Un rol delegado espera tu segundo paso de inicio de sesión',
+  'email.delegation.waiting.preheader':
+    'Añade un segundo paso de inicio de sesión para empezar a usarlo.',
+  'email.delegation.waiting.heading': 'Tu rol delegado te espera',
+  'email.delegation.waiting.p1':
+    'Hola, {givenName}: {personName} te ha delegado {role} para {scope}.',
+  'email.delegation.waiting.p2':
+    'Empieza en cuanto añadas un segundo paso de inicio de sesión a tu cuenta.',
+  'email.delegation.waiting.action': 'Configurar el inicio de sesión',
+  'email.delegation.made.subject': 'Tu delegación se ha guardado',
+  'email.delegation.made.preheader': 'Puedes revocarla cuando quieras.',
+  'email.delegation.made.heading': 'Tu delegación se ha guardado',
+  'email.delegation.made.p1': 'Hola, {givenName}: has delegado {role} para {scope} a {personName}.',
+  'email.delegation.made.p2':
+    'Puedes revocarla cuando quieras en Delegaciones, en el panel de control.',
+  'email.delegation.made.action': 'Abrir delegaciones',
+  'email.delegation.pending.subject': 'Tu delegación espera un segundo paso de inicio de sesión',
+  'email.delegation.pending.preheader': 'Empieza en cuanto la persona añada uno.',
+  'email.delegation.pending.heading': 'Tu delegación está en espera',
+  'email.delegation.pending.p1':
+    'Hola, {givenName}: has delegado {role} para {scope} a {personName}.',
+  'email.delegation.pending.p2':
+    'Empieza en cuanto {personName} añada un segundo paso de inicio de sesión a su cuenta. Puedes revocarla cuando quieras.',
+  'email.delegation.pending.action': 'Abrir delegaciones',
+  'email.delegation.ended.subject': 'Una delegación ha terminado',
+  'email.delegation.ended.preheader': 'El rol delegado ya no está en uso.',
+  'email.delegation.ended.heading': 'Una delegación ha terminado',
+  'email.delegation.ended.p1':
+    'Hola, {givenName}: la delegación de {role} para {scope} entre tú y {personName} ha terminado.',
+  'email.delegation.ended.p2': 'Su historial sigue en Delegaciones, en el panel de control.',
+  'email.delegation.ended.action': 'Abrir delegaciones',
   'email.role.activated.subject': 'Un rol que asignaste ya está activo',
   'email.role.activated.preheader': 'La persona ha añadido un segundo paso de inicio de sesión.',
   'email.role.activated.heading': 'Un rol que asignaste está activo',
@@ -497,6 +536,10 @@ export const es: Record<MessageKey, string> = {
   'newsletter.notice.announced.dates': '{season.name} va del {season.start} al {season.end}.',
   'newsletter.notice.announced.opens': 'Las inscripciones se abren el {season.registration_opens}.',
   'newsletter.notice.announced.action': 'Leer más',
+  'newsletter.notice.event.subject': 'Nuevo evento: {title}',
+  'newsletter.notice.event.when': 'Cuándo: {when}',
+  'newsletter.notice.event.where': 'Dónde: {place}',
+  'newsletter.notice.event.action': 'Ver el calendario',
   'newsletter.notice.registration_open.subject': 'Inscripciones abiertas para {season.name}',
   'newsletter.notice.registration_open.heading': 'Las inscripciones están abiertas',
   'newsletter.notice.registration_open.dates':
@@ -521,6 +564,7 @@ export const es: Record<MessageKey, string> = {
   'campaign.kind.newsletter': 'Novedades',
   'campaign.notice.announced': 'Temporada anunciada',
   'campaign.notice.registration_open': 'Inscripciones abiertas',
+  'campaign.notice.event': 'Evento anunciado',
   'campaign.state.draft': 'Borrador',
   'campaign.state.scheduled': 'Programada',
   'campaign.state.sending': 'Enviándose',
@@ -687,6 +731,11 @@ export const es: Record<MessageKey, string> = {
   'unsubscribe.ask.newsletterText': 'Ya no recibirás novedades de las temporadas de nuestra parte.',
   'unsubscribe.button': 'Dejar de recibirlos',
   'unsubscribe.done.title': 'Hecho',
+  'unsubscribe.again.campaign': '¿Cambiaste de idea? Inicia sesión y vuelve a activarlos en',
+  'unsubscribe.again.settings': 'tus avisos por correo.',
+  'unsubscribe.again.newsletter':
+    '¿Cambiaste de idea? Danos de nuevo tu dirección y confírmala con el enlace que te enviamos:',
+  'unsubscribe.again.box': 'suscríbete de nuevo',
   'unsubscribe.done.campaign': 'Ya no recibes correos de campaña de nuestra parte.',
   'unsubscribe.done.newsletter':
     'Has dejado las novedades por correo. Ya no recibes novedades de nuestra parte.',
@@ -769,6 +818,11 @@ export const es: Record<MessageKey, string> = {
     'Un correo cuando te dirigen mensajes del formulario de contacto, como mucho cada 15 minutos.',
   'settings.notifications.on': 'Activado',
   'settings.notifications.off': 'Desactivado',
+  'settings.notifications.introCampaigns':
+    'Elige si recibes correos de campaña. Los correos sobre tus propias solicitudes y tu cuenta se envían siempre.',
+  'settings.notifications.kind.campaigns.name': 'Correos de campaña',
+  'settings.notifications.kind.campaigns.text':
+    'Noticias de las temporadas a las que te inscribiste, como la bienvenida y la logística final. El enlace al pie de un correo de campaña los detiene; vuelve a activarlos aquí.',
   'settings.notifications.saved': 'Tu elección se ha guardado.',
   'settings.notifications.refused':
     'No se ha podido guardar la elección. Vuelve a cargar la página e inténtalo de nuevo.',
@@ -797,6 +851,8 @@ export const es: Record<MessageKey, string> = {
   'notifications.kind.task_assigned': 'Te han dado una tarea',
   'notifications.kind.task_due': 'Una tarea tuya vence',
   'notifications.kind.event_reminder': 'Se acerca un evento',
+  'notifications.kind.survey_open': 'Una encuesta espera tus respuestas',
+  'notifications.kind.survey_reminder': 'Recordatorio: una encuesta aún espera tus respuestas',
   'notifications.settings.title': 'Ajustes de notificaciones',
   'notifications.settings.hint':
     'De qué se te avisa y las notificaciones push en tus dispositivos.',
@@ -818,6 +874,11 @@ export const es: Record<MessageKey, string> = {
   'notifications.type.task_due.text': 'Cuando vence una tarea tuya.',
   'notifications.type.event_reminder': 'Recordatorios de eventos',
   'notifications.type.event_reminder.text': 'Antes de un evento en el que participas.',
+  'notifications.type.survey_open': 'Encuestas nuevas',
+  'notifications.type.survey_open.text': 'Cuando se te envía una encuesta.',
+  'notifications.type.survey_reminder': 'Recordatorios de encuestas',
+  'notifications.type.survey_reminder.text':
+    'Cuando se recuerda una encuesta que no has respondido.',
   'notifications.push.title': 'Push en este dispositivo',
   'notifications.push.text':
     'Una notificación en este dispositivo aunque el portal esté cerrado. Solo dice que hay novedades, nunca cuáles.',
@@ -850,6 +911,8 @@ export const es: Record<MessageKey, string> = {
   'notifications.push.task_assigned': 'Te han dado una tarea.',
   'notifications.push.task_due': 'Una tarea tuya vence.',
   'notifications.push.event_reminder': 'Se acerca un evento.',
+  'notifications.push.survey_open': 'Una encuesta espera tus respuestas.',
+  'notifications.push.survey_reminder': 'Una encuesta aún espera tus respuestas.',
 
   // The template editor (docs/slices/P1-14.md, decisions 5 to 8 and 26): the organisation's words of the
   // emails and a season's own, in the control panel.
@@ -1073,6 +1136,18 @@ export const es: Record<MessageKey, string> = {
   'events.done.cancel': 'El evento está cancelado.',
   'events.done.restore': 'Se recuperó el evento.',
   'events.done.remove': 'Se borró el evento.',
+  'events.done.newsletter': 'Los suscriptores de las novedades sabrán de este evento en un minuto.',
+  'events.done.newsletterBefore':
+    'Los suscriptores ya sabían de este evento. No se envió nada de nuevo.',
+  'events.refused.not_public':
+    'Solo un evento público que no ha empezado, de una temporada que muestra el sitio público, se anuncia a los suscriptores. No se envió nada.',
+  'events.newsletter.title': 'Novedades por correo',
+  'events.newsletter.text':
+    'Avisa a los suscriptores de novedades de este evento público, una sola vez, con su día, hora y lugar.',
+  'events.newsletter.toldText': 'Los suscriptores reciben el aviso de un evento una sola vez.',
+  'events.newsletter.sent': 'Enviado el {date} a {count} suscriptores.',
+  'events.newsletter.asked': 'Pedido el {date}; se está enviando.',
+  'events.button.newsletter': 'Avisar a los suscriptores de novedades',
   'events.refused.not_found':
     'No se encontró ese evento, temporada, región o equipo, o no es uno que puedas cambiar.',
   'events.refused.invalid': 'Hay campos que revisar.',
@@ -4133,6 +4208,7 @@ export const es: Record<MessageKey, string> = {
   'delegations.button.revoke': 'Revocar delegación',
   'delegations.by.title': 'Delegaciones que has hecho',
   'delegations.by.empty': 'No has delegado nada.',
+  'delegations.mail.permissionOf': '{permission}, un permiso del rol {role}',
   'delegations.to.title': 'Delegado a ti',
   'delegations.to.empty': 'Nadie te ha delegado nada.',
   'delegations.state.later': 'Empieza más tarde',
@@ -5830,6 +5906,11 @@ export const es: Record<MessageKey, string> = {
   'showcase.done.photo': 'Se subió la foto.',
   'showcase.done.photoRemoved': 'Se quitó el retrato.',
   'showcase.done.upload': 'Se subió la foto. Escribe su texto alternativo y luego publícala.',
+  'showcase.done.uploadMany':
+    'Se subieron las fotos. Esperan abajo: escribe el texto alternativo de cada una y luego publícala.',
+  'showcase.upload.many': 'En una subida caben como mucho diez fotos. No se subió nada.',
+  'showcase.hint.pictures':
+    'JPEG, PNG, WebP o AVIF. Hasta diez fotos a la vez, 50 MB en total, cada una hasta 25 MB. Nunca nombres a un niño en sus textos.',
   'showcase.done.sent': 'Gracias. Tu testimonio espera que lo revise el equipo.',
   'showcase.done.withdrawn': 'Tu testimonio se retiró.',
   'showcase.gallery.title': 'Galería',
@@ -5844,8 +5925,11 @@ export const es: Record<MessageKey, string> = {
   'showcase.gallery.noAlt': 'Foto sin texto alternativo',
   'showcase.gallery.shown': 'En el sitio',
   'showcase.gallery.notShown': 'Sin publicar',
-  'showcase.gallery.uploadTitle': 'Subir una foto',
-  'showcase.gallery.uploadText': 'Una foto cada vez. No se muestra hasta que la publiques.',
+  'showcase.gallery.uploadTitle': 'Subir fotos',
+  'showcase.field.pictures': 'Fotos',
+  'showcase.button.uploadPictures': 'Subir las fotos',
+  'showcase.gallery.uploadText':
+    'Hasta diez fotos a la vez. Ninguna se muestra hasta que la publiques.',
   'showcase.gallery.missing': 'No se encontró esta foto',
   'showcase.gallery.back': 'Volver a la galería',
   'showcase.gallery.words': 'Textos y temporada',

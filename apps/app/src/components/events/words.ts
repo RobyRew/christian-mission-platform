@@ -29,6 +29,7 @@ const REFUSALS: Readonly<Record<EventErrorCode | 'form' | 'failed', MessageKey>>
   invalid: 'events.refused.invalid',
   stale: 'events.refused.stale',
   no_person: 'events.refused.no_person',
+  not_public: 'events.refused.not_public',
   form: 'events.refused.form',
   failed: 'error.server.text',
 };
@@ -72,6 +73,8 @@ const DONE: Readonly<Record<string, MessageKey>> = {
   'event.cancel': 'events.done.cancel',
   'event.restore': 'events.done.restore',
   'event.remove': 'events.done.remove',
+  'event.newsletter': 'events.done.newsletter',
+  'event.newsletterBefore': 'events.done.newsletterBefore',
 };
 
 /** The line of `?done=`, or nothing for a value that names no action. */

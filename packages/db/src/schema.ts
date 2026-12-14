@@ -1244,6 +1244,8 @@ export const campaign = pgTable('campaign', {
   fallbackLocale: text('fallback_locale').notNull().default('en'),
   starter: text('starter'),
   notice: text('notice'),
+  /** The event a notice of the kind `event` tells (docs/slices/P4-07.md, choice 9); no foreign key. */
+  eventId: uuid('event_id'),
   state: text('state').notNull().default('draft'),
   scheduledAt: instant('scheduled_at'),
   scheduledBy: uuid('scheduled_by').references(() => person.id),
@@ -1509,6 +1511,19 @@ export const seasonExport = pgTable('season_export', {
   entries: integer('entries').notNull(),
 });
 
+/**
+ * What happened to a delegation, for the emails to its delegate and its delegator (docs/slices/P4-07.md,
+ * choice 7): made, waiting for a second factor, or ended; when the job handled it.
+ */
+export const delegationNotice = pgTable('delegation_notice', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** The delegation, a row of `role_assignment`; no foreign key (0058_more_gaps.sql). */
+  assignmentId: uuid('assignment_id').notNull(),
+  happened: text('happened').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  sentAt: instant('sent_at'),
+});
+
 /** The deletion of one season's personal data: decided by staff, carried out by `retention` (P4-06). */
 export const seasonErasure = pgTable('season_erasure', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -1551,6 +1566,8 @@ export const event = pgTable('event', {
   createdBy: uuid('created_by').references(() => person.id),
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
+  /** The start its reminder was written for (docs/slices/P4-07.md, choice 2). */
+  remindedFor: instant('reminded_for'),
 });
 
 /** A person's feed link (docs/slices/P2-07.md, choice 7): the token's SHA-256 alone, revoked once. */
@@ -2208,6 +2225,7 @@ export const TABLES = {
   // docs/slices/P4-06.md: a season's export and the deletion of its personal data.
   season_export: seasonExport,
   season_erasure: seasonErasure,
+  delegation_notice: delegationNotice,
   event,
   calendar_feed_token: calendarFeedToken,
   church,

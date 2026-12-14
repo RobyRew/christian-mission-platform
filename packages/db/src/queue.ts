@@ -451,6 +451,37 @@ export const SURVEY_REMINDERS_JOB: JobKind<Record<string, never>> = defineJob<
   transaction: 'job',
 });
 
+/**
+ * The reminders of events (docs/slices/P4-07.md, choices 1 to 3): each run tells the people of the events that
+ * start the next day, once per start; the notifications, the marks and the job's `done` commit together.
+ */
+export const EVENT_REMINDERS_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>(
+  {
+    kind: 'event-reminders',
+    runsAs: 'reminders',
+    payload: jobPayload({}),
+    maxAttempts: 1,
+    leaseSeconds: 120,
+    transaction: 'job',
+  },
+);
+
+/**
+ * The emails of delegations (docs/slices/P4-07.md, choice 7): each run emails the delegates and delegators of
+ * the delegations made, waiting or ended since the last; the marks, the emails and the job's `done` commit
+ * together, so a failed run emails nobody and the next slot does.
+ */
+export const DELEGATION_NOTICES_JOB: JobKind<Record<string, never>> = defineJob<
+  Record<string, never>
+>({
+  kind: 'delegation-notices',
+  runsAs: 'reminders',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 120,
+  transaction: 'job',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
 export const JOB_KINDS: readonly JobKind<unknown>[] = [
   MEDIA_PROCESSING_JOB,
@@ -471,6 +502,8 @@ export const JOB_KINDS: readonly JobKind<unknown>[] = [
   RETENTION_JOB,
   ERASURE_JOB,
   SURVEY_REMINDERS_JOB,
+  EVENT_REMINDERS_JOB,
+  DELEGATION_NOTICES_JOB,
 ];
 
 // --- queueing -----------------------------------------------------------------------------------------

@@ -106,13 +106,14 @@ const COUNTS = {
   contribution: 6,
   // docs/slices/P2-08.md: five subscribers (one left), three campaigns and a newsletter's notice, the
   // twenty-seven recipients of three of them, two announcements; docs/slices/P1-S3.md: one subscriber from the
-  // box who has not confirmed.
+  // box who has not confirmed; docs/slices/P4-07.md: the notice of an event and its four recipients.
   newsletter_subscription: 6,
-  campaign: 4,
-  campaign_recipient: 27,
+  campaign: 5,
+  campaign_recipient: 31,
   announcement: 2,
-  // docs/slices/P2-12.md: four notifications of Nadia and her push device.
-  notification: 4,
+  // docs/slices/P2-12.md: four notifications of Nadia and her push device; docs/slices/P4-07.md: the reminder
+  // of an event and the opening of a survey.
+  notification: 6,
   push_subscription: 1,
   // docs/slices/P2-14.md: the featured season's roster as sent, two unread totals, two reset requests.
   chat_roster_sync: 1,

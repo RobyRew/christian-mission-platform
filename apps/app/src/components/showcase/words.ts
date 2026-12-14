@@ -95,6 +95,7 @@ const DONE: Readonly<Record<string, MessageKey>> = {
   'photo.set': 'showcase.done.photo',
   'photo.remove': 'showcase.done.photoRemoved',
   'gallery.upload': 'showcase.done.upload',
+  'gallery.uploadMany': 'showcase.done.uploadMany',
   'gallery.save': 'showcase.done.save',
   'gallery.publish': 'showcase.done.publish',
   'gallery.unpublish': 'showcase.done.unpublish',
@@ -113,6 +114,7 @@ export function doneText(t: Translate, value: string | null): string | undefined
 /** The line of `?error=upload.<code>` after an upload endpoint refused a picture. */
 const UPLOAD_ERRORS: Readonly<Record<string, MessageKey>> = {
   'upload.type': 'showcase.upload.type',
+  'upload.many': 'showcase.upload.many',
   'upload.stale': 'showcase.refused.stale',
   'upload.not_found': 'showcase.refused.not_found',
   'upload.published': 'showcase.refused.published',

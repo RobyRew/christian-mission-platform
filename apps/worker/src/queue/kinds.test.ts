@@ -53,6 +53,7 @@ describe('handlersFor', () => {
       'season-advance',
       'page-schedule',
       'task-due',
+      'event-reminders',
       'retention',
       'erasure',
     ]);
@@ -68,6 +69,7 @@ describe('handlersFor', () => {
       'season-advance',
       'page-schedule',
       'task-due',
+      'event-reminders',
       'retention',
       'erasure',
     ]);
@@ -83,6 +85,7 @@ describe('handlersFor', () => {
       'season-advance',
       'page-schedule',
       'task-due',
+      'event-reminders',
       'retention',
       'erasure',
       'application-digest',
@@ -93,11 +96,13 @@ describe('handlersFor', () => {
       'health-report',
       'statistics-report',
       'survey-reminders',
+      'delegation-notices',
     ]);
     expect(kinds()).toEqual([
       'season-advance',
       'page-schedule',
       'task-due',
+      'event-reminders',
       'retention',
       'erasure',
     ]);
@@ -171,6 +176,7 @@ describe('schedulesFor', () => {
       'campaign-delivery',
       'page-schedule',
       'task-due',
+      'event-reminders',
       'social-sync',
       'system-probe',
       'health-report',
@@ -179,12 +185,14 @@ describe('schedulesFor', () => {
       'retention',
       'erasure',
       'survey-reminders',
+      'delegation-notices',
     ]);
     expect(names()).toEqual([
       'media-processing',
       'season-advance',
       'page-schedule',
       'task-due',
+      'event-reminders',
       'social-sync',
       'retention',
       'erasure',

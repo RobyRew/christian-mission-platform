@@ -40,6 +40,11 @@ import { STATISTICS_REPORT_SCHEDULE, weeklyHandler } from '../reports/weekly.ts'
 import { PAGE_SCHEDULE_SCHEDULE, pageScheduleHandler } from './page-schedule.ts';
 import { TASK_DUE_SCHEDULE, taskDueHandler } from '../notices/task-due.ts';
 import { SURVEY_REMINDERS_SCHEDULE, surveyRemindersHandler } from '../notices/survey-reminders.ts';
+import { EVENT_REMINDERS_SCHEDULE, eventRemindersHandler } from '../notices/event-reminders.ts';
+import {
+  DELEGATION_NOTICES_SCHEDULE,
+  delegationNoticesHandler,
+} from '../notices/delegation-notices.ts';
 import { seasonAdvanceHandler } from './season-advance.ts';
 
 export interface JobHandler<P> {
@@ -82,6 +87,8 @@ export function handlersFor(options: {
   handlers.push(pageScheduleHandler());
   // The notices of tasks falling due need the database alone (docs/slices/P3-05.md).
   handlers.push(taskDueHandler());
+  // The reminders of events need the database alone too (docs/slices/P4-07.md).
+  handlers.push(eventRemindersHandler());
   // The retention periods and the erasures need the database; the private store, when there is one, loses
   // the files they freed (docs/slices/P4-02.md).
   handlers.push(retentionHandler(options.privateDir), erasureHandler(options.privateDir));
@@ -100,6 +107,8 @@ export function handlersFor(options: {
     );
     // The automatic reminders of surveys email from them too (docs/slices/P4-06.md).
     handlers.push(surveyRemindersHandler(options.notices));
+    // The emails of delegations are written from them too (docs/slices/P4-07.md).
+    handlers.push(delegationNoticesHandler(options.notices));
   }
   if (options.push !== undefined) handlers.push(pushHandler(options.push));
   if (options.chat !== undefined) handlers.push(chatProvisioningHandler(options.chat));
@@ -124,6 +133,8 @@ export const SCHEDULES: readonly Schedule<unknown>[] = [
   PAGE_SCHEDULE_SCHEDULE,
   // docs/slices/P3-05.md: the notices of tasks falling due, every 900 seconds.
   TASK_DUE_SCHEDULE,
+  // docs/slices/P4-07.md: the reminders of events, every 900 seconds.
+  EVENT_REMINDERS_SCHEDULE,
   // docs/slices/P2-12.md: the web push of notifications, every 30 seconds.
   PUSH_DELIVERY_SCHEDULE,
   SOCIAL_SYNC_SCHEDULE,
@@ -143,6 +154,8 @@ export const SCHEDULES: readonly Schedule<unknown>[] = [
   ERASURE_SCHEDULE,
   // docs/slices/P4-06.md: the automatic reminders of surveys, every hour.
   SURVEY_REMINDERS_SCHEDULE,
+  // docs/slices/P4-07.md: the emails of delegations, every 60 seconds.
+  DELEGATION_NOTICES_SCHEDULE,
 ];
 
 /** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */

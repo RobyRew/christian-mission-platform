@@ -8,6 +8,7 @@ import {
   RETENTION_JOB,
   SEASON_ADVANCE_JOB,
   TASK_DUE_JOB,
+  EVENT_REMINDERS_JOB,
 } from '@platform/db/queue';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -137,6 +138,7 @@ describe('run', () => {
       SEASON_ADVANCE_JOB.kind,
       PAGE_SCHEDULE_JOB.kind,
       TASK_DUE_JOB.kind,
+      EVENT_REMINDERS_JOB.kind,
       RETENTION_JOB.kind,
       ERASURE_JOB.kind,
     ]);
@@ -144,6 +146,7 @@ describe('run', () => {
       ['season-advance', SEASON_ADVANCE_JOB.kind],
       ['page-schedule', PAGE_SCHEDULE_JOB.kind],
       ['task-due', TASK_DUE_JOB.kind],
+      ['event-reminders', EVENT_REMINDERS_JOB.kind],
       ['retention', RETENTION_JOB.kind],
       ['erasure', ERASURE_JOB.kind],
     ]);
@@ -289,6 +292,7 @@ describe('the staff notices', () => {
       SEASON_ADVANCE_JOB.kind,
       PAGE_SCHEDULE_JOB.kind,
       TASK_DUE_JOB.kind,
+      EVENT_REMINDERS_JOB.kind,
       RETENTION_JOB.kind,
       ERASURE_JOB.kind,
     ]);
@@ -296,6 +300,7 @@ describe('the staff notices', () => {
       'season-advance',
       'page-schedule',
       'task-due',
+      'event-reminders',
       'retention',
       'erasure',
     ]);

@@ -13,6 +13,7 @@ import {
   setCancelled,
 } from '@platform/season/events/events';
 import { issueFeedLink, revokeFeedLink } from '@platform/season/events/feed';
+import { askEventNotice } from '@platform/season/events/newsletter';
 import { type EventValues, readEvent, readVersion } from '@platform/season/events/input';
 
 import { UnknownAction } from '../staff/form.ts';
@@ -36,7 +37,11 @@ export async function performNewEvent(
   return { done: 'event.add', id };
 }
 
-/** A post of an event's page: save, cancel, restore or remove what the reader read at a version. */
+/**
+ * A post of an event's page: save, cancel, restore or remove what the reader read at a version; or tell the
+ * newsletter's subscribers of a public event (docs/slices/P4-07.md, choice 9), which answers
+ * `event.newsletterBefore` when they were told already.
+ */
 export async function performEventAction(
   client: Queryable,
   id: string,
@@ -62,6 +67,8 @@ export async function performEventAction(
     case 'event.remove':
       await removeEvent(client, { id, expected: readVersion(form.get('expected')) });
       return action;
+    case 'event.newsletter':
+      return (await askEventNotice(client, id)) ? action : 'event.newsletterBefore';
     default:
       throw new UnknownAction();
   }

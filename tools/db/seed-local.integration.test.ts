@@ -81,13 +81,14 @@ const COUNTS = {
   song_lyrics: 5,
   season_setlist: 2,
   // docs/slices/P2-08.md: four campaigns with their recipients, two announcements, five subscribers;
-  // docs/slices/P1-S3.md: one subscriber from the box who has not confirmed.
-  campaign: 4,
-  campaign_recipient: 27,
+  // docs/slices/P1-S3.md: one subscriber from the box who has not confirmed; docs/slices/P4-07.md: the notice
+  // of an event and its four recipients.
+  campaign: 5,
+  campaign_recipient: 31,
   announcement: 2,
   newsletter_subscription: 6,
-  // docs/slices/P2-12.md: four notifications and a push device.
-  notification: 4,
+  // docs/slices/P2-12.md: four notifications and a push device; docs/slices/P4-07.md: two more.
+  notification: 6,
   push_subscription: 1,
   // docs/slices/P2-14.md: the featured season's roster as sent, two unread totals, two reset requests.
   chat_roster_sync: 1,

@@ -219,3 +219,103 @@ export function noticeLayout(options: {
   });
   return { subject: words.subject, ...layout };
 }
+
+/**
+ * An event told to the subscribers (docs/slices/P4-07.md, choice 9), as the delivery job reads it from the
+ * public view `event_public`: its title per language, its place, its instants and its zone.
+ */
+export interface NoticeEvent {
+  title: Record<string, string>;
+  place: string | null;
+  startsAt: Date;
+  endsAt: Date;
+  allDay: boolean;
+  timeZone: string;
+}
+
+/**
+ * When an event is, in `locale` and in the event's zone, with the zone named: a day or a span of days for an
+ * event of whole days (which ends at the midnight after its last day), else its start's day and hour.
+ */
+export function eventWhen(event: NoticeEvent, locale: Locale): string {
+  if (event.allDay) {
+    const days = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: event.timeZone });
+    const last = new Date(event.endsAt.getTime() - 1);
+    const first = days.format(event.startsAt);
+    const end = days.format(last);
+    return first === end ? first : days.formatRange(event.startsAt, last);
+  }
+  const moment = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'long',
+    timeStyle: 'short',
+    timeZone: event.timeZone,
+  }).format(event.startsAt);
+  return `${moment} (${event.timeZone})`;
+}
+
+/**
+ * The message of an event's notice: its title as the heading, when and where, a button to the public site's
+ * calendar and the unsubscribe link in the footer. The subject names the event.
+ */
+export function eventNoticeLayout(options: {
+  event: NoticeEvent;
+  locale: Locale;
+  settings: TemplateSettings;
+  unsubscribe: string;
+}): { subject: string; html: string; text: string } {
+  const { event, locale } = options;
+  const title = event.title[locale] ?? event.title['en'] ?? '';
+  const paragraphs = [
+    translate(locale, 'newsletter.notice.event.when', { when: eventWhen(event, locale) }),
+  ];
+  if (event.place !== null) {
+    paragraphs.push(translate(locale, 'newsletter.notice.event.where', { place: event.place }));
+  }
+  const layout = renderLayout({
+    locale,
+    orgName: options.settings.orgName,
+    heading: title,
+    paragraphs,
+    action: {
+      label: translate(locale, 'newsletter.notice.event.action'),
+      href: new URL('/calendar', linkOrigins(options.settings).web).href,
+    },
+    footerLink: {
+      label: translate(locale, 'campaign.mail.unsubscribe'),
+      href: options.unsubscribe,
+    },
+    allowedOrigins: options.settings.allowedOrigins,
+  });
+  return { subject: translate(locale, 'newsletter.notice.event.subject', { title }), ...layout };
+}
+
+/** The public event a notice tells, or null when the public site no longer shows it or it was cancelled. */
+export async function readNoticeEvent(
+  client: Queryable,
+  event: string,
+): Promise<NoticeEvent | null> {
+  const [row] = rowsOf<{
+    title: Record<string, string>;
+    place: string | null;
+    starts_at: Date;
+    ends_at: Date;
+    all_day: boolean;
+    time_zone: string;
+    cancelled: boolean;
+  }>(
+    await client.query(
+      `select title, place, starts_at, ends_at, all_day, time_zone, cancelled
+         from event_public where id = $1`,
+      [event],
+    ),
+  );
+  if (row === undefined || row.cancelled) return null;
+  return {
+    title: row.title,
+    place: row.place,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    allDay: row.all_day,
+    timeZone: row.time_zone,
+  };
+}
