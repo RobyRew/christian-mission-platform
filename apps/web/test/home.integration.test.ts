@@ -611,6 +611,22 @@ describe('the home page without DATABASE_WEB_URL', () => {
   }, LONG_TIMEOUT);
 
   test(
+    'the bar, its menu and the footer each lead to the sign-in: the portal at APP_ORIGIN + /home',
+    async () => {
+      const page = await visit(site, '/');
+      // The owner, 2026-12-14: the control panel had no way in from the public site.
+      const signIns = startTags(page.html, 'a').filter((anchor) => anchor.has('data-sign-in'));
+      expect(signIns.map((anchor) => anchor.get('href'))).toEqual([
+        `${APP_ORIGIN}/home`,
+        `${APP_ORIGIN}/home`,
+        `${APP_ORIGIN}/home`,
+      ]);
+      expect(linksTo(only(page.html, 'footer'), `${APP_ORIGIN}/home`)).toHaveLength(1);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
     '19: / answers 200 with the evergreen default hero and nothing else',
     async () => {
       const page = await visit(site, '/');

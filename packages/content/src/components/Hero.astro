@@ -4,16 +4,17 @@
  * the home page's (D-44): the photograph first, in a rounded frame of a fixed height (`--mp-hero-frame`,
  * `--mp-hero-frame-wide` from 48 rem) no wider than the column (05 §4: the photographs are not wide enough
  * for full bleed on a wide screen), its crop anchored at 50% across and 45% down; a panel of the canvas cut
- * into the frame's lower-left corner with the headline as the page's `h1`; then the sentence and the
- * actions. The main action follows the season (decision 3), so the page gives it in the slot `actions`; the
+ * into the frame's lower-left corner with the headline as the page's `h1` and the sentence 16 px under it
+ * (the gap of the location page's lead; the sentence follows the `h1` as its next element, which the contact
+ * spec reads); then the actions. The main action follows the season (decision 3), so the page gives it in the slot `actions`; the
  * block's own link is the quiet second action beside it, underlined, with an arrow down for a link to a
  * part of a page (an address with a fragment) and across for one to a whole page. As a page's first block
  * with a photograph, the hero sits just below the bar rather than at the section distance. A hero without
  * a picture (or whose asset is not in `images`) is its words alone, with no panel.
  *
- * The panel is at least as tall as its overlap of the frame (4, 6 and 8 rem), so the sentence starts on the
- * canvas under the frame's foot: under a headline of one line the panel had ended 24 px above the foot, and
- * the photograph covered the top of the sentence. From 64 rem the headline is at most 9 em wide, as on the
+ * The panel is at least as tall as its overlap of the frame (4, 6 and 8 rem) and holds the sentence, so the
+ * sentence always stands on the panel's canvas: under a headline of one line a shorter panel had ended 24 px
+ * above the frame's foot, and the photograph covered the top of a sentence set after the panel. From 64 rem the headline is at most 9 em wide, as on the
  * home page (17 ch, the concept's figure, measured far wider, a `ch` being the width of a zero).
  *
  * A text with a variable that has no value in `values` is missing (docs/slices/P1-01.md, decision 13): the
@@ -95,15 +96,15 @@ const arrow = link?.href.includes('#') === true ? '↓' : '→';
           {headline}
         </h1>
       )}
+      {sentence !== '' && (
+        <p
+          lang={fallbackLang(block.sentence, locale)}
+          class="mt-4 max-w-measure text-body text-pretty text-ink-2"
+        >
+          {sentence}
+        </p>
+      )}
     </div>
-    {sentence !== '' && (
-      <p
-        lang={fallbackLang(block.sentence, locale)}
-        class="mt-3.5 max-w-measure text-body text-pretty text-ink-2"
-      >
-        {sentence}
-      </p>
-    )}
     {hasActions && (
       <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
         <slot name="actions" />

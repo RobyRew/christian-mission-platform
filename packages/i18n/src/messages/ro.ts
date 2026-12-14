@@ -10,6 +10,7 @@ export const ro: Record<MessageKey, string> = {
   'shell.language': 'Limbă',
   'shell.apply': 'Înscrie-te',
   'shell.donate': 'Donează',
+  'shell.signIn': 'Autentifică-te',
 
   'nav.mission': 'Misiunea',
   'nav.about': 'Despre noi',

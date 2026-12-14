@@ -11,6 +11,7 @@ export const en = {
   'shell.language': 'Language',
   'shell.apply': 'Apply',
   'shell.donate': 'Donate',
+  'shell.signIn': 'Sign in',
 
   'nav.mission': 'Mission',
   'nav.about': 'About',

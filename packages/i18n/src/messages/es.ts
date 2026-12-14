@@ -10,6 +10,7 @@ export const es: Record<MessageKey, string> = {
   'shell.language': 'Idioma',
   'shell.apply': 'Inscríbete',
   'shell.donate': 'Dona',
+  'shell.signIn': 'Iniciar sesión',
 
   'nav.mission': 'La misión',
   'nav.about': 'Quiénes somos',

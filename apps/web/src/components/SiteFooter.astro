@@ -30,9 +30,11 @@ interface Props {
   donateButtonId?: string | undefined;
   /** The host of the other site the visitor came from, counted with a click of the donate action. */
   from?: string | undefined;
+  /** The address of the sign-in: the portal's home in app. */
+  signIn: string;
 }
 
-const { navigation, organisation, donateButtonId, from } = Astro.props;
+const { navigation, organisation, donateButtonId, from, signIn } = Astro.props;
 const { social, forms } = Astro.locals.settings;
 const t = translator(Astro.locals.locale);
 const year = new Date().getFullYear();
@@ -44,12 +46,24 @@ const networks = [
   { label: t('footer.instagram'), href: social?.instagram },
   { label: t('footer.facebook'), href: social?.facebook },
 ].flatMap(({ label, href }) => (href === undefined ? [] : [{ label, href }]));
-// The donate action ends the site's group.
+// The donate action and then the sign-in end the site's group.
 const groups = [
-  { title: t('footer.site'), links: links(navigation.site), donate: donateButtonId },
-  { title: t('footer.legal'), links: links(navigation.legal), donate: undefined },
-  { title: t('footer.social'), links: networks, donate: undefined },
-].filter((group) => group.links.length > 0 || group.donate !== undefined);
+  {
+    title: t('footer.site'),
+    links: links(navigation.site),
+    donate: donateButtonId,
+    signIn,
+  },
+  {
+    title: t('footer.legal'),
+    links: links(navigation.legal),
+    donate: undefined,
+    signIn: undefined,
+  },
+  { title: t('footer.social'), links: networks, donate: undefined, signIn: undefined },
+].filter(
+  (group) => group.links.length > 0 || group.donate !== undefined || group.signIn !== undefined,
+);
 // The box posts to the page of the box, in the language this page was opened in.
 const box = forms !== undefined && Astro.url.pathname !== NEWSLETTER_PATH;
 const language = Astro.url.searchParams.get(LANGUAGE_PARAMETER);
@@ -110,6 +124,13 @@ const boxAction =
               {group.donate && (
                 <li>
                   <Donate buttonId={group.donate} look="footer" from={from} />
+                </li>
+              )}
+              {group.signIn && (
+                <li>
+                  <a href={group.signIn} class={FOOTER_LINK} data-sign-in>
+                    {t('shell.signIn')}
+                  </a>
                 </li>
               )}
             </ul>

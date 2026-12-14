@@ -91,6 +91,9 @@ const donateButtonId = preview?.donateButtonId ?? settings.donate?.paypalButtonI
 // Where the visitor came from, for the counter of the donate action.
 const from = visitFrom(Astro.request, settings.origin);
 const organisation = preview?.organisation ?? settings.organisation;
+// The way in for the team and the volunteers: the portal's home in app, which sends a visitor without a
+// session to the sign-in and back, and leads a person whose roles open it on to the control panel.
+const signIn = new URL('/home', settings.appOrigin).href;
 ---
 
 <!doctype html>
@@ -117,6 +120,7 @@ const organisation = preview?.organisation ?? settings.organisation;
       navigation={shown}
       apply={actions.apply}
       donateButtonId={donateButtonId}
+      signIn={signIn}
       from={from}
       organisation={organisation}
     />
@@ -126,6 +130,7 @@ const organisation = preview?.organisation ?? settings.organisation;
     <SiteFooter
       navigation={shown}
       donateButtonId={donateButtonId}
+      signIn={signIn}
       from={from}
       organisation={organisation}
     />

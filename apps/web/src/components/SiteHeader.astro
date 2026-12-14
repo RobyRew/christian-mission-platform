@@ -2,9 +2,11 @@
 /**
  * The navigation bar and its menu (docs/plan/05-design.md §5, row 0).
  *
- * On a wide screen: the wordmark, at most four links, donate as a quiet link, the language control and, last,
- * the apply pill. On a phone: the wordmark, the apply pill and a menu button that opens a sheet with the
- * pages of the site, donate and the language control. The bar is clear at the top of a page and takes the glass
+ * On a wide screen: the wordmark, at most four links, donate and the sign-in as quiet links (the sign-in a
+ * person with its words from 80 rem, the person alone below), the language control and, last, the apply
+ * pill. On a phone: the wordmark, the apply pill and a menu button that opens a
+ * sheet with the pages of the site, donate, the sign-in and the language control. The sign-in leads to the
+ * portal in app (the owner, 2026-12-14: the control panel had no way in from the public site). The bar is clear at the top of a page and takes the glass
  * material once the page has scrolled: the dense glass, because photographs pass under it.
  *
  * The apply pill is hidden while the page shows an apply action of its own (the `pill-hidden` variant of
@@ -32,14 +34,14 @@ interface Props {
   donateButtonId?: string | undefined;
   /** The host of the other site the visitor came from, counted with a click of the donate action. */
   from?: string | undefined;
+  /** The address of the sign-in: the portal's home in app. */
+  signIn: string;
 }
 
-const { navigation, organisation, apply, donateButtonId, from } = Astro.props;
+const { navigation, organisation, apply, donateButtonId, from, signIn } = Astro.props;
 const t = translator(Astro.locals.locale);
 const here = Astro.locals.path;
 const MENU = 'site-menu';
-// Without a page and without donate the menu would hold the language control alone, which the footer shows.
-const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
 ---
 
 <header class="group sticky top-0 z-40 pt-[env(safe-area-inset-top)]" data-site-bar>
@@ -89,6 +91,19 @@ const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
         data-bar-links
       >
         {donateButtonId && <Donate buttonId={donateButtonId} look="quiet" from={from} />}
+        {/*
+          A person and the words from 80 rem; the person alone from 64 rem, the words then read by a screen
+          reader only: with donate, the words and the apply pill, Romanian and Spanish pressed the wordmark
+          onto a second line at 1024 px.
+        */}
+        <a
+          href={signIn}
+          class:list={[BAR_LINK, 'min-w-target justify-center gap-1.5']}
+          data-sign-in
+        >
+          <Icon name="contact" size={18} />
+          <span class="sr-only xl:not-sr-only">{t('shell.signIn')}</span>
+        </a>
         <LanguageSwitch at="bar" />
       </div>
       {apply && (
@@ -102,44 +117,43 @@ const hasMenu = navigation.site.length > 0 || donateButtonId !== undefined;
         </Button>
       )}
       {/* On a phone the menu icon is last: out by the button's padding and by the margin inside the icon. */}
-      {hasMenu && (
-        <button
-          type="button"
-          class="-me-[0.9125rem] inline-flex min-h-target min-w-target cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-small font-semibold text-ink sm:-me-3 lg:hidden"
-          commandfor={MENU}
-          command="show-modal"
-          aria-haspopup="dialog"
-          aria-controls={MENU}
-          aria-expanded="false"
-          data-menu-button
-        >
-          <Icon name="menu" size={20} />
-          <span class="sr-only sm:not-sr-only">{t('shell.menu')}</span>
-        </button>
-      )}
+      <button
+        type="button"
+        class="-me-[0.9125rem] inline-flex min-h-target min-w-target cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-small font-semibold text-ink sm:-me-3 lg:hidden"
+        commandfor={MENU}
+        command="show-modal"
+        aria-haspopup="dialog"
+        aria-controls={MENU}
+        aria-expanded="false"
+        data-menu-button
+      >
+        <Icon name="menu" size={20} />
+        <span class="sr-only sm:not-sr-only">{t('shell.menu')}</span>
+      </button>
     </div>
   </div>
 </header>
 
-{hasMenu && (
-  <GlassSheet
-    modal
-    id={MENU}
-    title={t('shell.menu')}
-    labels={{ close: t('shell.close') }}
-    class="rw-glass--dense"
-  >
-    <nav aria-label={t('shell.main')} class="grid">
-      {navigation.site.map((page) => (
-        <a href={page.path} aria-current={page.path === here ? 'page' : undefined} class={MENU_ROW}>
-          {t(page.name)}
-        </a>
-      ))}
-      {donateButtonId && <Donate buttonId={donateButtonId} look="row" from={from} />}
-    </nav>
-    <LanguageSwitch at="sheet" />
-  </GlassSheet>
-)}
+<GlassSheet
+  modal
+  id={MENU}
+  title={t('shell.menu')}
+  labels={{ close: t('shell.close') }}
+  class="rw-glass--dense"
+>
+  <nav aria-label={t('shell.main')} class="grid">
+    {navigation.site.map((page) => (
+      <a href={page.path} aria-current={page.path === here ? 'page' : undefined} class={MENU_ROW}>
+        {t(page.name)}
+      </a>
+    ))}
+    {donateButtonId && <Donate buttonId={donateButtonId} look="row" from={from} />}
+    <a href={signIn} class={MENU_ROW} data-sign-in>
+      {t('shell.signIn')}
+    </a>
+  </nav>
+  <LanguageSwitch at="sheet" />
+</GlassSheet>
 
 <script>
   /**
