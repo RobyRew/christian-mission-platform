@@ -921,7 +921,9 @@
   min-width: 0;
 }
 
-.pk-list-label {
+/* Two classes, so that a page's own heading rule (`.se-page h2` of the staff editors) does not draw a list's
+   label as a page heading. */
+.pk-list-group .pk-list-label {
   margin: 0;
   padding-inline: 1rem;
   color: var(--ink-3);
