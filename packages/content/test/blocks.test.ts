@@ -20,6 +20,7 @@ import {
   BLOCKS_MAX_BYTES,
   BUTTON_LABEL_MAX,
   FACT_LABEL_MAX,
+  FACT_NOTE_MAX,
   FACT_VALUE_MAX,
   FACTS_COUNT,
   HEADING_MAX,
@@ -35,6 +36,7 @@ import {
   REGION_MAX,
   RICH_TEXT_MAX,
   ROLE_MAX,
+  SCENE_LINE_MAX,
   SCENE_WORDS_MAX,
   SCENES_COUNT,
   SENTENCE_MAX,
@@ -521,6 +523,24 @@ const LIMIT_CASES: LimitCase[] = [
     max: FACT_VALUE_MAX,
     path: 'items.0.value',
     make: withItem('facts', 'value', { label: T('L') }),
+  },
+  {
+    name: 'fact note',
+    max: FACT_NOTE_MAX,
+    path: 'items.0.note',
+    make: withItem('facts', 'note', { label: T('L'), value: T('V') }),
+  },
+  {
+    name: 'story scene line',
+    max: SCENE_LINE_MAX,
+    path: 'scenes.0.line',
+    make: (v) => {
+      const block = valid('story') as { scenes: Raw[] };
+      return {
+        ...block,
+        scenes: [{ words: T('Teach'), line: v, picture: pic(1) }, ...block.scenes.slice(1)],
+      };
+    },
   },
   {
     name: 'story scene words',

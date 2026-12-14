@@ -82,13 +82,16 @@ export function isKnownVariable(name: string, regions: readonly string[]): boole
 /**
  * The value of every variable of decision 13 that has one for `facts` in `locale`. A name without a value
  * is absent from the map. `cost`, `cost.note` and `contact` are the values of `options.region`, and absent
- * without it.
+ * without it. `options.dateLocale` is the `Intl` locale the days and the hours are written in, `locale`
+ * without it: the public site gives English as British English, day before month and a 24-hour clock
+ * (`siteDateLocale` of `@platform/content/dates`); every other caller gives none.
  */
 export function seasonValues(
   facts: SeasonFacts,
   locale: Locale,
-  options: { region?: string } = {},
+  options: { region?: string; dateLocale?: string } = {},
 ): ReadonlyMap<string, string> {
+  const dateLocale = options.dateLocale ?? locale;
   const values = new Map<string, string>();
   const put = (name: string, value: string | null | undefined): void => {
     if (value !== null && value !== undefined && value !== '') values.set(name, value);
@@ -100,15 +103,18 @@ export function seasonValues(
   for (const [name, field] of DAY_NAMES) {
     const day = dayDate(facts[field]);
     if (day === null) continue;
-    put(name, new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(day));
+    put(
+      name,
+      new Intl.DateTimeFormat(dateLocale, { dateStyle: 'long', timeZone: 'UTC' }).format(day),
+    );
     put(
       `${name}.weekday`,
-      new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(day),
+      new Intl.DateTimeFormat(dateLocale, { weekday: 'long', timeZone: 'UTC' }).format(day),
     );
   }
 
-  put('season.start_hour', formatHour(facts.startHour ?? DEFAULT_START_HOUR, locale));
-  put('season.training_hour', formatHour(facts.trainingHour, locale));
+  put('season.start_hour', formatHour(facts.startHour ?? DEFAULT_START_HOUR, dateLocale));
+  put('season.training_hour', formatHour(facts.trainingHour, dateLocale));
   put('season.training_venue', facts.trainingVenue);
   put('season.training_address', facts.trainingAddress);
 
@@ -188,7 +194,7 @@ function dayDate(day: string | null): Date | null {
 }
 
 /** A time 'HH:MM[:SS]' in the locale's form, read on a fixed day in UTC; nothing when it is not one. */
-function formatHour(time: string | null, locale: Locale): string | undefined {
+function formatHour(time: string | null, locale: string): string | undefined {
   if (time === null) return undefined;
   const match = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(time);
   if (match === null) return undefined;

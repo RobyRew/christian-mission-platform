@@ -341,7 +341,8 @@ async function expectMainAction(page: Page, action: Action): Promise<void> {
   const toApp = top.locator(`a[href^="${APP_ORIGIN}"]`);
 
   if (action === 'apply') {
-    const apply = top.getByRole('link', { name: 'Apply', exact: true });
+    // The hero's apply action names the season's year (concept C, D-44): the seeded season starts in 2027.
+    const apply = top.getByRole('link', { name: 'Apply for 2027', exact: true });
     await expect(apply).toHaveAttribute('href', APPLY);
     await expect(apply).toHaveAttribute('data-apply-anchor');
     await expect(anchors).toHaveCount(1);

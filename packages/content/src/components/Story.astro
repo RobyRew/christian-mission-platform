@@ -1,22 +1,22 @@
 ---
 /**
  * The story (docs/plan/05-design.md §5, row 3) in its still form, which is the reduced-motion form of 05
- * §3: the scenes one after another, each its picture and its few large words, with nothing pinned and
- * nothing fading (docs/slices/P1-04.md, decision 19). The pinned scenes belong to the design pass of the
- * home page (P1-06).
+ * §3: the scenes one after another, with nothing pinned and nothing fading (docs/slices/P1-04.md, decision
+ * 19). Each scene is drawn by `Scene.astro` as the home page draws its own (concept C, D-44): its index, its
+ * few words at the scene's large size with its second line, and its photograph in a portrait frame, beside
+ * the words from 48 rem on alternating sides. The pinned scenes belong to the home page (P1-06).
  *
- * The words are set at the title size, not at the scene size of the theme: the longest scene words in
- * Romanian at the scene size are wider than a phone's column, and stepping the type down for such a
- * string is the design pass's. A picture whose asset is not in `images` is not drawn; a scene with blank
- * words and no picture is left out, and a block left with no scene is not drawn. A text with a variable
- * that has no value in `values` is missing (docs/slices/P1-01.md, decision 13): words count as blank, and
- * a picture whose alternative text is missing is left out.
+ * A picture whose asset is not in `images` is not drawn; a scene with blank words and no picture is left
+ * out, and a block left with no scene is not drawn. A text with a variable that has no value in `values` is
+ * missing (docs/slices/P1-01.md, decision 13): words and line count as blank, and a picture whose
+ * alternative text is missing is left out.
  */
 import type { Locale } from '@platform/i18n';
 import type { StoryBlock } from '../blocks.ts';
+import { storyStepped } from '../limits.ts';
 import type { PublicImage } from '../public.ts';
 import { fallbackLang, resolvedText, type Values } from '../values.ts';
-import Picture from './Picture.astro';
+import Scene from './Scene.astro';
 
 interface Props {
   block: StoryBlock;
@@ -43,9 +43,15 @@ const scenes = block.scenes
         : resolvedText(scene.picture.alt, locale, values);
     const image =
       scene.picture === undefined || alt === null ? undefined : images.get(scene.picture.asset);
+    const words = resolvedText(scene.words, locale, values) ?? '';
     return {
-      words: resolvedText(scene.words, locale, values) ?? '',
+      words,
       wordsLang: fallbackLang(scene.words, locale),
+      line:
+        words === '' || scene.line === undefined
+          ? ''
+          : (resolvedText(scene.line, locale, values) ?? ''),
+      lineLang: fallbackLang(scene.line, locale),
       image,
       alt: alt ?? '',
     };
@@ -53,28 +59,25 @@ const scenes = block.scenes
   .filter(({ words, image }) => words !== '' || image !== undefined);
 /** The scene whose picture is the first drawn: the only one fetched at once, and only in a first block. */
 const eagerScene = first ? scenes.findIndex(({ image }) => image !== undefined) : -1;
+/** One size for the words of every scene of the story. */
+const stepped = storyStepped(scenes.map(({ words }) => words));
 ---
 
 {scenes.length > 0 && (
   <section id={block.key} class:list={[classes, 'flex flex-col gap-section']}>
-    {scenes.map(({ words, wordsLang, image, alt }, index) => (
-      <figure class="flex flex-col gap-6">
-        {image !== undefined && (
-          <Picture
-            image={image}
-            alt={alt}
-            sizes="(min-width: 77rem) 75rem, 100vw"
-            eager={index === eagerScene}
-            src={src}
-            class="h-auto w-full rounded-media object-cover"
-          />
-        )}
-        {words !== '' && (
-          <figcaption lang={wordsLang} class="max-w-measure text-title text-ink">
-            {words}
-          </figcaption>
-        )}
-      </figure>
+    {scenes.map(({ words, wordsLang, line, lineLang, image, alt }, index) => (
+      <Scene
+        index={index}
+        words={words}
+        wordsLang={wordsLang}
+        line={line}
+        lineLang={lineLang}
+        image={image}
+        alt={alt}
+        src={src}
+        eager={index === eagerScene}
+        stepped={stepped}
+      />
     ))}
   </section>
 )}

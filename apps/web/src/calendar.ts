@@ -10,6 +10,7 @@
  *
  * The functions are pure apart from the readers and the clock, which a test replaces.
  */
+import { siteDateLocale } from '@platform/content/dates';
 import { fallbackLang } from '@platform/content/values';
 import { dayIn } from '@platform/core/season/time';
 import { seasonValues } from '@platform/core/season/variables';
@@ -66,7 +67,7 @@ export interface SeasonKeyDates {
 
 /** The key dates of `season` in `locale`, as they stand at `now` (decisions 5 to 8). */
 export function keyDates(season: PublicSeason, locale: Locale, now: Date): SeasonKeyDates {
-  const values = seasonValues(factsOf(season), locale);
+  const values = seasonValues(factsOf(season), locale, { dateLocale: siteDateLocale(locale) });
   const today = dayIn(now, season.timeZone);
 
   const dates = SEASON_DAYS.flatMap(({ variable, label, field }): KeyDate[] => {

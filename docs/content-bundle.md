@@ -132,8 +132,8 @@ the next, and a `type`:
 | `type`           | Fields                                                                                                                                                                                   |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `hero`           | `headline`, optional `sentence`, `picture`, `link` (`{ "label", "href" }`)                                                                                                               |
-| `facts`          | optional `heading`; `items`, each `{ "label", "value" }`                                                                                                                                 |
-| `story`          | `scenes`, each `{ "words", "picture" }`                                                                                                                                                  |
+| `facts`          | optional `heading`; `items`, each `{ "label", "value", "note" }`, the `note` optional (a line under the value, at most 60)                                                               |
+| `story`          | `scenes`, each `{ "words", "line", "picture" }`, the `line` optional (a second line under the words, at most 40)                                                                         |
 | `numbers`        | optional `heading`; `items`, each `{ "value": <number>, "label" }`                                                                                                                       |
 | `steps`          | optional `heading`; `items`, each `{ "label", "text" }`                                                                                                                                  |
 | `donate`         | `sentence`, optional `link`                                                                                                                                                              |

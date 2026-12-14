@@ -7,13 +7,12 @@
  * file once. A picture whose fitting copies are all narrow is drawn softer, not heavier.
  *
  * The frame is inset with the corners of large media and spans the column, at most `--site-max` wide
- * (decision 5). It is the last part of the hero's column and grows into the height the words, the actions
- * and the countdown leave in the first viewport (ruling 7), never below a least height that keeps it a
- * picture at the frame's width: 12 rem on a phone (about 16:9 at 375 px), 20 rem from 48 rem (about 2:1
- * at 768 px), 24 rem from 64 rem (about 3:1 at the site's width). The picture is laid over the frame, so the
- * frame's height comes from the hero alone and not from the image's proportion; the `img` covers it, its
- * crop anchored at 50% across and 35% down, which keeps the upper part of a group in frame on wide screens
- * (decision 21.3).
+ * (decision 5). It comes first in the hero, right below the bar, at the height concept C gives it (D-44):
+ * `--mp-hero-frame` on a phone (200 to 560 px, 38% of the viewport between), `--mp-hero-frame-wide` from
+ * 48 rem (320 to 560 px, half the viewport between), whatever the photograph's proportion. The picture is
+ * laid over the frame and the `img` covers it, its crop anchored at 50% across and 45% down. With the first
+ * paint the photograph settles from a scale of 106% over `--mp-duration-hero`, clipped by the frame; with
+ * reduced motion it stands still.
  */
 import type { PublicImage, PublicVariant } from '@platform/content/public';
 
@@ -41,7 +40,7 @@ const fallback = webp.at(-1) ?? avif.at(-1);
 ---
 
 {fallback !== undefined && (
-  <div class="relative mx-auto min-h-[12rem] w-full max-w-content flex-1 overflow-clip rounded-media bg-ground-2 md:min-h-[20rem] lg:min-h-[24rem]">
+  <div class="relative mx-auto h-hero-frame w-full max-w-content overflow-clip rounded-media bg-ground-2 md:h-hero-frame-wide">
     <picture class="absolute inset-0 block">
       {phone.length > 0 && (
         <source media={PHONE_MEDIA} type="image/avif" srcset={srcset(phone)} sizes={PHONE_SIZES} />
@@ -56,8 +55,26 @@ const fallback = webp.at(-1) ?? avif.at(-1);
         loading="eager"
         decoding="async"
         fetchpriority="high"
-        class="size-full object-cover object-[50%_35%]"
+        class="hero-settle size-full object-cover object-[50%_45%]"
       />
     </picture>
   </div>
 )}
+
+<style>
+  @keyframes hero-settle {
+    from {
+      transform: scale(1.06);
+    }
+  }
+
+  .hero-settle {
+    animation: hero-settle var(--mp-duration-hero) var(--rw-ease-out) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-settle {
+      animation: none;
+    }
+  }
+</style>

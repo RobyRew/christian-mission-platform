@@ -93,17 +93,31 @@
   --mp-text-heading: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
   --mp-text-body: 1.0625rem;
   --mp-text-small: 0.875rem;
+  /*
+   * Sizes of the home page's hero and story (concept C, D-44). Split: the headline beside the countdown on a
+   * wide screen. Countdown: the day figure. Unit: the hours, minutes and seconds beside their names. Verb:
+   * a scene's words beside its photograph from 48 rem, sized so the longest Romanian verb fits its column.
+   * Card: a scene's words on a phone's snap card.
+   */
+  --mp-text-split: clamp(3.5rem, 1.5rem + 3.4vw, 5rem);
+  --mp-text-countdown: clamp(4rem, 2.6rem + 6vw, 7rem);
+  --mp-text-unit: 1.5rem;
+  --mp-text-verb: clamp(3.75rem, 1rem + 8vw, 9rem);
+  --mp-text-card: clamp(3rem, 1rem + 11vw, 4.5rem);
 
   --mp-leading-display: 1.04;
   --mp-leading-scene: 0.92;
   --mp-leading-title: 1.08;
   --mp-leading-heading: 1.15;
   --mp-leading-body: 1.45;
+  --mp-leading-countdown: 0.95;
 
   --mp-tracking-display: -0.035em;
   --mp-tracking-scene: -0.05em;
   --mp-tracking-title: -0.03em;
   --mp-tracking-heading: -0.02em;
+  --mp-tracking-countdown: -0.04em;
+  --mp-tracking-unit: -0.01em;
 
   --mp-weight-display: 800;
   --mp-weight-heading: 700;
@@ -128,6 +142,14 @@
   --mp-section: clamp(4rem, 2rem + 8vw, 10rem);
   /* The smallest side of anything a finger has to hit: 44 px. */
   --mp-target: 2.75rem;
+  /*
+   * The height of a hero's photograph frame (concept C, D-44): 200 to 560 px on a phone, 320 to 560 px from
+   * 48 rem, as a share of the viewport between. The frame of a story's photograph from 48 rem is at most
+   * the viewport below the bar less 96 px, and 640 px, so a pinned scene fits the screen.
+   */
+  --mp-hero-frame: clamp(12.5rem, 38svh, 35rem);
+  --mp-hero-frame-wide: clamp(20rem, 50svh, 35rem);
+  --mp-scene-frame: min(calc(100svh - var(--mp-bar) - 6rem), 40rem);
 
   /* ---- Shape. Continuous corners for controls, cards and large media. ---- */
 

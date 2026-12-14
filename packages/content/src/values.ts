@@ -14,6 +14,7 @@ import { resolveText, type SeasonFacts, seasonValues } from '@platform/core/seas
 import { textIn, type Translated } from '@platform/forms/definition';
 import type { Locale } from '@platform/i18n';
 
+import { siteDateLocale } from './dates.ts';
 import { parseRichText, type Inline, type RichBlock } from './rich-text.ts';
 
 /**
@@ -28,17 +29,19 @@ export type Values = ReadonlyMap<string, string> & {
 const NO_VALUES: Values = new Map();
 
 /**
- * The values of `facts` for a page in `locale` (`seasonValues` with the same options), with their English
- * values beside them when `locale` is not English.
+ * The values of `facts` for a page in `locale` (`seasonValues` with the same options, its days and hours
+ * in `siteDateLocale`), with their English values beside them when `locale` is not English.
  */
 export function pageValues(
   facts: SeasonFacts,
   locale: Locale,
   options: { region?: string } = {},
 ): Values {
-  const values = seasonValues(facts, locale, options);
+  const values = seasonValues(facts, locale, { ...options, dateLocale: siteDateLocale(locale) });
   if (locale === 'en') return values;
-  return Object.assign(new Map(values), { english: seasonValues(facts, 'en', options) });
+  return Object.assign(new Map(values), {
+    english: seasonValues(facts, 'en', { ...options, dateLocale: siteDateLocale('en') }),
+  });
 }
 
 /**

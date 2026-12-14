@@ -12,6 +12,7 @@ import {
   ANSWER_MAX,
   type Count,
   FACT_LABEL_MAX,
+  FACT_NOTE_MAX,
   FACT_VALUE_MAX,
   FACTS_COUNT,
   HEADING_MAX,
@@ -27,6 +28,7 @@ import {
   ROLE_MAX,
   RULE_CARDS_COUNT,
   RULE_ITEMS_COUNT,
+  SCENE_LINE_MAX,
   SCENE_WORDS_MAX,
   SCENES_COUNT,
   SENTENCE_MAX,
@@ -45,7 +47,9 @@ export type FieldLabel =
   | 'heading'
   | 'label'
   | 'value'
+  | 'note'
   | 'words'
+  | 'secondLine'
   | 'figure'
   | 'text'
   | 'question'
@@ -194,10 +198,15 @@ export const BLOCK_FIELDS: Readonly<Record<BlockType, readonly FieldSpec[]>> = {
     list('items', 'facts', 'fact', FACTS_COUNT, [
       text('label', FACT_LABEL_MAX),
       text('value', FACT_VALUE_MAX),
+      text('note', FACT_NOTE_MAX, { optional: true }),
     ]),
   ],
   story: [
-    list('scenes', 'scenes', 'scene', SCENES_COUNT, [text('words', SCENE_WORDS_MAX), PICTURE]),
+    list('scenes', 'scenes', 'scene', SCENES_COUNT, [
+      text('words', SCENE_WORDS_MAX),
+      { ...text('line', SCENE_LINE_MAX, { optional: true }), label: 'secondLine' },
+      PICTURE,
+    ]),
   ],
   numbers: [
     HEADING,

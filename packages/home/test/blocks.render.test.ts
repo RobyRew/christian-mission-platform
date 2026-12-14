@@ -94,3 +94,37 @@ describe('decision 23: every block type of the library is drawn on the home page
     expect(markup).toContain(MARK);
   });
 });
+
+// Concept C (D-44): a scene's second line and a fact's note are drawn under their words.
+describe("a story scene's line and a fact's note", () => {
+  it('draws the line under the scene words, with the scene index hidden from screen readers', async () => {
+    const markup = await draw({
+      key: 'bstor000001',
+      type: 'story',
+      scenes: [
+        { words: { en: 'Teach' }, line: { en: 'Stories that stay.' } },
+        { words: { en: 'Play' } },
+      ],
+    });
+    expect(markup.indexOf('Stories that stay.')).toBeGreaterThan(markup.indexOf('Teach'));
+    expect(markup).toMatch(/aria-hidden="true"[^>]*>\s*01\s*</);
+    expect(markup).toMatch(/aria-hidden="true"[^>]*>\s*02\s*</);
+  });
+
+  it("draws a fact's note under its value", async () => {
+    const markup = await draw({
+      key: 'bfact000001',
+      type: 'facts',
+      items: [
+        {
+          label: { en: 'Who' },
+          value: { en: 'Teens and adults' },
+          note: { en: 'Under 18 with a guardian’s consent' },
+        },
+      ],
+    });
+    expect(markup.indexOf('Under 18 with a guardian’s consent')).toBeGreaterThan(
+      markup.indexOf('Teens and adults'),
+    );
+  });
+});

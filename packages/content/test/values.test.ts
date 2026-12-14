@@ -12,6 +12,7 @@ import { type SeasonFacts, seasonValues } from '@platform/core/season/variables'
 
 import Blocks from '../src/components/Blocks.astro';
 import { type Block } from '../src/blocks.ts';
+import { siteDateLocale } from '../src/dates.ts';
 import { fallbackLang, pageValues } from '../src/values.ts';
 
 type Locale = 'en' | 'ro' | 'es';
@@ -110,10 +111,12 @@ const FACTS: SeasonFacts = {
 };
 
 /** A calendar day written as decision 13 writes it, in `locale`. */
+/** A day as the public site writes it: English as British English, day before month (concept C, D-44). */
 function longDate(locale: Locale, year: number, month: number, day: number): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(year, month - 1, day)),
-  );
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
 function donate(): Block {
@@ -136,7 +139,11 @@ describe('test 23: a block text with a variable and the values of the season', (
       const words = { en: 'Camp starts', ro: 'Tabăra începe', es: 'El campamento empieza' }[locale];
 
       const reading = read(
-        await draw({ blocks: [hero], locale, values: seasonValues(FACTS, locale) }),
+        await draw({
+          blocks: [hero],
+          locale,
+          values: seasonValues(FACTS, locale, { dateLocale: siteDateLocale(locale) }),
+        }),
       );
 
       expect(reading.text).toContain(`${words} ${longDate(locale, 2027, 8, 2)}`);
@@ -289,7 +296,7 @@ describe('test 23: rich text', () => {
 
   it('resolves in text and in link text, and never in the address of a link', async () => {
     const block: Block = { key: RICH_KEY, type: 'rich_text', body: { en: SOURCE } };
-    const values = seasonValues(FACTS, 'en');
+    const values = seasonValues(FACTS, 'en', { dateLocale: siteDateLocale('en') });
 
     const reading = read(await draw({ blocks: [block], locale: 'en', values }));
     const links = all(reading, 'a');

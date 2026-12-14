@@ -1,0 +1,126 @@
+---
+/**
+ * One scene of a story (docs/plan/05-design.md §5, row 3), drawn as concept C draws it (D-44): its index
+ * ("01"), its few words at a very large size with an optional second line beneath, and its photograph in a
+ * frame with the corners of large media. The home page's story (`@platform/home`) and the story of a
+ * content page (`Story.astro`) both draw their scenes here, so the two look alike.
+ *
+ * - Below 48 rem: the words above the photograph, the frame at 4:5, the words at the card size.
+ * - From 48 rem: the words and the photograph side by side (5 to 6), the words on the right of the photograph
+ *   for the first and the third scene and on the left for the second and the fourth. The frame takes the
+ *   proportion and the crop of the scene's place (`LOOKS`: 4:5, 1:1, 4:5, 3:4, as the concept frames its
+ *   four portraits), at most `--mp-scene-frame` high, so a pinned scene fits the screen below the bar. No
+ *   field of a picture names its focal point, so the crop follows the place, not the photograph.
+ * - A story sets all its scenes' words one size down when any of them is longer than `SCENE_WORDS_STEP`
+ *   code points (`storyStepped`), so the words of one story keep one size; a word wider than the column
+ *   breaks.
+ *
+ * The index is hidden from screen readers: the order of the scenes says it. The frame carries
+ * `data-story-media`, the photograph inside it is laid over the frame, and every other attribute given is
+ * set on the scene's `figure`.
+ */
+import type { HTMLAttributes } from 'astro/types';
+
+import type { PublicImage } from '../public.ts';
+import Picture from './Picture.astro';
+
+interface Props extends HTMLAttributes<'figure'> {
+  /** The scene's place in its story, from 0. */
+  index: number;
+  words: string;
+  wordsLang?: 'en' | undefined;
+  /** The second line, or `''` for none. */
+  line: string;
+  lineLang?: 'en' | undefined;
+  image?: PublicImage | undefined;
+  alt: string;
+  src: (name: string) => string;
+  eager?: boolean;
+  /** Whether the story sets its words one size down (`storyStepped` over all its scenes). */
+  stepped: boolean;
+}
+
+const {
+  index,
+  words,
+  wordsLang,
+  line,
+  lineLang,
+  image,
+  alt,
+  src,
+  eager = false,
+  stepped,
+  class: classes,
+  ...attributes
+} = Astro.props;
+
+/**
+ * The frame from 48 rem by the scene's place, the four of concept C in turn: its proportion, its crop and
+ * its widest. Written out, so the style sheet finds each class.
+ */
+const LOOKS = [
+  { aspect: 'md:aspect-4/5', crop: 'object-[58%_40%]', widest: 'md:max-w-[35rem]' },
+  { aspect: 'md:aspect-square', crop: 'object-[52%_50%]', widest: 'md:max-w-[32.5rem]' },
+  { aspect: 'md:aspect-4/5', crop: 'object-[46%_40%]', widest: 'md:max-w-[35rem]' },
+  { aspect: 'md:aspect-3/4', crop: 'object-[50%_60%]', widest: 'md:max-w-[27.5rem]' },
+] as const;
+const look = LOOKS[index % LOOKS.length] ?? LOOKS[0];
+// The first and the third scene put the words after the photograph from 48 rem.
+const wordsAfter = index % 2 === 0;
+const number = String(index + 1).padStart(2, '0');
+---
+
+<figure
+  class:list={[
+    'grid content-start gap-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-center md:gap-10',
+    classes,
+  ]}
+  {...attributes}
+>
+  {(words !== '' || line !== '') && (
+    <figcaption class:list={['flex min-w-0 flex-col', wordsAfter && 'md:order-2']} data-scene-words>
+      <span
+        class="text-small font-bold tracking-[0.04em] text-ink-3 tabular-nums"
+        aria-hidden="true"
+      >
+        {number}
+      </span>
+      {words !== '' && (
+        <span
+          lang={wordsLang}
+          class:list={[
+            'mt-1 wrap-anywhere text-ink',
+            stepped ? 'text-title md:text-display' : 'text-card md:text-verb',
+          ]}
+        >
+          {words}
+        </span>
+      )}
+      {line !== '' && (
+        <span lang={lineLang} class="mt-3 text-heading text-ink-2">
+          {line}
+        </span>
+      )}
+    </figcaption>
+  )}
+  {image !== undefined && (
+    <div
+      class:list={[
+        'relative aspect-4/5 w-full justify-self-center overflow-clip rounded-media bg-ground-2 md:max-h-scene-frame',
+        look.aspect,
+        look.widest,
+      ]}
+      data-story-media
+    >
+      <Picture
+        image={image}
+        alt={alt}
+        sizes="(min-width: 48rem) 35rem, min(calc(100vw - 4.5rem), 26.25rem)"
+        eager={eager}
+        src={src}
+        class={`absolute inset-0 size-full object-cover ${look.crop}`}
+      />
+    </div>
+  )}
+</figure>

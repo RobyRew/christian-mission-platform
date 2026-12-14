@@ -17,6 +17,7 @@
 import type { Block, HeroBlock } from '@platform/content/blocks';
 import type { BlockFeeds } from '@platform/content/feeds';
 import type { PublicImage } from '@platform/content/public';
+import { siteDateLocale } from '@platform/content/dates';
 import { resolvedText } from '@platform/content/values';
 import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
 import { resolveText, seasonValues } from '@platform/core/season/variables';
@@ -91,7 +92,10 @@ if (found === null) {
 
 const season = found?.season ?? null;
 const heroBlock = found?.blocks.find((block): block is HeroBlock => block.type === 'hero');
-const values = season === null ? undefined : seasonValues(factsOf(season), locale);
+const values =
+  season === null
+    ? undefined
+    : seasonValues(factsOf(season), locale, { dateLocale: siteDateLocale(locale) });
 
 /** The hero's picture as HomeHero chooses it: the season's hero, else the hero block's picture. */
 function heroImage(): PublicImage | undefined {

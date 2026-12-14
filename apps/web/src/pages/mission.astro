@@ -7,9 +7,11 @@
  *   contribution by region, and the apply action while registration is open; then the blocks of `mission`
  *   ("how to take part", "questions").
  * - Without one: the page's name, `mission.none`, then the blocks.
- * - When the first block is a hero that carries the page's `h1`, the season's name is a second-level
- *   heading and the apply action is the hero's main action (the slot `hero-actions`), so the page keeps one
- *   `h1` and one main action.
+ * - When the first block is a hero that carries the page's `h1`, the page opens with that hero and the
+ *   season's section follows it (the slot `after-hero`, concept C, D-44): the season's name is a
+ *   second-level heading and the apply action is the hero's main action (the slot `hero-actions`), so the
+ *   page keeps one `h1` and one main action. Otherwise the season's section comes first (the slot
+ *   `before`).
  *
  * The page is "being written" only without both a published revision and a featured season (decision 5);
  * a failed reading answers with the error page and status 500. The title is the page's name, never the
@@ -63,18 +65,17 @@ const sectionApply = heroCarries ? undefined : apply;
   </Site>
 ) : heroApply !== undefined ? (
   <ContentPage result={shown} name="nav.mission">
-    <MissionSeason slot="before" facts={facts} heading="h2" />
+    <MissionSeason slot="after-hero" facts={facts} heading="h2" />
     <Button slot="hero-actions" href={heroApply} data-apply-anchor>
       {t('shell.apply')}
     </Button>
   </ContentPage>
 ) : (
   <ContentPage result={shown} name="nav.mission">
-    <MissionSeason
-      slot="before"
-      facts={facts}
-      apply={sectionApply}
-      heading={heroCarries ? 'h2' : 'h1'}
-    />
+    {heroCarries ? (
+      <MissionSeason slot="after-hero" facts={facts} apply={sectionApply} heading="h2" />
+    ) : (
+      <MissionSeason slot="before" facts={facts} apply={sectionApply} heading="h1" />
+    )}
   </ContentPage>
 )}

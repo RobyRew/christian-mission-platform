@@ -12,7 +12,9 @@
  *   is counted with a click of the donate action (docs/slices/P1-10.md, part 2). The shape is that of
  *   `SiteActions` of `web` with the two.
  * - The slot `hero-actions` is the hero's main action (decision 3: it follows the season), which the page
- *   fills.
+ *   fills. The slot `after-hero` is drawn right after a hero that is the first block, and nowhere when the
+ *   first block is of another type: the Mission page puts its season's section there, so the page opens
+ *   with its hero (concept C, D-44).
  * - `values`: the values of the page's variables by name (docs/slices/P1-01.md, decision 13), from the
  *   featured season; given to every component. Without it no variable resolves, so a text holding one is
  *   missing and a text without one is drawn as written.
@@ -78,17 +80,20 @@ const section = SECTION_CLASS;
   switch (block.type) {
     case 'hero':
       return (
-        <Hero
-          block={block}
-          locale={locale}
-          values={values}
-          images={images}
-          src={src}
-          first={first}
-          class={section}
-        >
-          <slot name="hero-actions" slot="actions" />
-        </Hero>
+        <>
+          <Hero
+            block={block}
+            locale={locale}
+            values={values}
+            images={images}
+            src={src}
+            first={first}
+            class={section}
+          >
+            <slot name="hero-actions" slot="actions" />
+          </Hero>
+          {first && <slot name="after-hero" />}
+        </>
       );
     case 'facts':
       return <Facts block={block} locale={locale} values={values} class={section} />;

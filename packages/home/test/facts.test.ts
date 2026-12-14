@@ -2,6 +2,7 @@
 // contribution for the visitor's region (decision 10).
 import { describe, expect, test } from 'vitest';
 
+import { siteDateLocale } from '@platform/content/dates';
 import type { Locale } from '@platform/i18n';
 import type { PublicSeason, PublicSeasonCost } from '@platform/season/public';
 
@@ -66,10 +67,11 @@ function season(overrides: Partial<PublicSeason> = {}): PublicSeason {
 
 /** The range of two calendar days as decision 9 names it: `formatRange`, long dates, in UTC. */
 function intlRange(startsOn: string, endsOn: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).formatRange(
-    new Date(`${startsOn}T00:00:00Z`),
-    new Date(`${endsOn}T00:00:00Z`),
-  );
+  // English is written as British English, day before month (concept C, D-44).
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  }).formatRange(new Date(`${startsOn}T00:00:00Z`), new Date(`${endsOn}T00:00:00Z`));
 }
 
 /** Every space Intl writes (narrow, thin, no-break) as a plain one, so a literal can be compared. */
@@ -99,7 +101,7 @@ describe('acceptance 3: dayRange', () => {
   });
 
   test('names each day once and the year once within one month', () => {
-    expect(plain(dayRange('2027-07-05', '2027-07-18', 'en'))).toBe('July 5 – 18, 2027');
+    expect(plain(dayRange('2027-07-05', '2027-07-18', 'en'))).toBe('5 – 18 July 2027');
     expect(plain(dayRange('2027-07-05', '2027-07-18', 'ro'))).toBe('5–18 iulie 2027');
     expect(plain(dayRange('2027-07-05', '2027-07-18', 'es'))).toBe('5–18 de julio de 2027');
   });
@@ -107,14 +109,14 @@ describe('acceptance 3: dayRange', () => {
   test('names both months and both years when the range crosses them', () => {
     expect(plain(dayRange('2027-06-28', '2027-07-10', 'ro'))).toBe('28 iunie – 10 iulie 2027');
     expect(plain(dayRange('2027-12-28', '2028-01-04', 'en'))).toBe(
-      'December 28, 2027 – January 4, 2028',
+      '28 December 2027 – 4 January 2028',
     );
   });
 
   test('counts calendar days, whatever the zone of the process', () => {
     // A day at midnight UTC read in a zone west of UTC would fall on the day before.
     expect(dayRange('2027-07-01', '2027-07-01', 'en')).not.toContain('June');
-    expect(plain(dayRange('2027-07-01', '2027-07-02', 'en'))).toBe('July 1 – 2, 2027');
+    expect(plain(dayRange('2027-07-01', '2027-07-02', 'en'))).toBe('1 – 2 July 2027');
   });
 
   test('writes the same days in a process whose zone is west of UTC', () => {
@@ -123,13 +125,13 @@ describe('acceptance 3: dayRange', () => {
     try {
       // The process reads its zone again: midnight UTC on 1 July is 30 June there.
       expect(new Date('2027-07-01T00:00:00Z').getDate()).toBe(30);
-      expect(plain(dayRange('2027-07-01', '2027-07-02', 'en'))).toBe('July 1 – 2, 2027');
+      expect(plain(dayRange('2027-07-01', '2027-07-02', 'en'))).toBe('1 – 2 July 2027');
       const facts = seasonFacts(
         season({ startsOn: '2027-07-01', endsOn: null, registrationClosesOn: '2027-06-01' }),
         'registration_open',
         'en',
       );
-      expect(facts.map((fact) => plain(fact.value))).toEqual(['July 1, 2027', 'June 1, 2027']);
+      expect(facts.map((fact) => plain(fact.value))).toEqual(['1 July 2027', '1 June 2027']);
     } finally {
       if (zone === undefined) delete process.env['TZ'];
       else process.env['TZ'] = zone;

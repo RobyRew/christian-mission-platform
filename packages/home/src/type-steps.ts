@@ -4,6 +4,7 @@
  * points and draws the size, so nothing changes after paint. A word still wider than its column breaks
  * (`overflow-wrap: anywhere`) in the component.
  */
+import { SCENE_WORDS_STEP } from '@platform/content/limits';
 
 export type TypeSlot = 'headline' | 'scene' | 'dayFigure';
 
@@ -32,7 +33,7 @@ export interface TypeStep {
  */
 export const TYPE_THRESHOLDS: Readonly<Record<TypeSlot, TypeStep>> = {
   headline: { size: 'display', smaller: 'title', threshold: 33 },
-  scene: { size: 'scene', smaller: 'display', threshold: 19 },
+  scene: { size: 'scene', smaller: 'display', threshold: SCENE_WORDS_STEP },
   dayFigure: { size: 'display', smaller: 'title', threshold: 3 },
 };
 

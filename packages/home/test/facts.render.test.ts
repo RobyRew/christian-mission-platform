@@ -333,7 +333,7 @@ describe('acceptance 13: the facts', () => {
     }
   });
 
-  it("13: draws the season's facts and the facts block's items in one description list, the season's first", async () => {
+  it("13: draws the season's facts and the facts block's items in one description list, in concept C's order", async () => {
     const block: Block = {
       key: 'bfacts00001',
       type: 'facts',
@@ -347,10 +347,14 @@ describe('acceptance 13: the facts', () => {
     const text = textOf(list);
     expect(text).toContain('Thornbury valley');
     expect(text).toContain(amount(250, 'EUR'));
-    expect(text.indexOf(amount(250, 'EUR'))).toBeLessThan(text.indexOf('Thornbury place'));
+    // When, the block's items, the contribution, the deadline (concept C, D-44).
+    expect(text.indexOf('Thornbury place')).toBeLessThan(text.indexOf(amount(250, 'EUR')));
+    expect(text.indexOf(translator('en')('home.facts.when'))).toBeLessThan(
+      text.indexOf('Thornbury place'),
+    );
   });
 
-  it("13: draws the season's dated facts first in the list, each under its label", async () => {
+  it('13: draws "When" first and the deadline last in the list, each under its label', async () => {
     const t = translator('en');
     const root = await drawFacts('en-ES');
     const [list] = byTag(root, 'dl');
@@ -359,10 +363,12 @@ describe('acceptance 13: the facts', () => {
     const when = text.indexOf(t('home.facts.when'));
     const applyBy = text.indexOf(t('home.facts.applyBy'));
     expect(when).toBeGreaterThanOrEqual(0);
-    expect(text.indexOf('July 11', when)).toBeGreaterThan(when);
+    expect(text.indexOf('July', when)).toBeGreaterThan(when);
     expect(applyBy).toBeGreaterThan(when);
-    expect(text.indexOf('May 31, 2027', applyBy)).toBeGreaterThan(applyBy);
-    expect(text.indexOf(amount(250, 'EUR'))).toBeGreaterThan(applyBy);
+    // English days are written day before month (concept C, D-44).
+    expect(text.indexOf('31 May 2027', applyBy)).toBeGreaterThan(applyBy);
+    expect(text.indexOf(amount(250, 'EUR'))).toBeLessThan(applyBy);
+    expect(text.indexOf(amount(250, 'EUR'))).toBeGreaterThan(when);
   });
 
   it('13: draws no contribution in in_mission and no facts at all in thanks', async () => {

@@ -3,6 +3,7 @@
 // here: `startTime`, the hour and the zone the key dates share with the start line.
 import { describe, expect, test } from 'vitest';
 
+import { siteDateLocale } from '@platform/content/dates';
 import { LOCALES, MESSAGES, translate, type Locale, type MessageKey } from '@platform/i18n';
 
 import { countdownView, startLine, startTime } from '../src/countdown.ts';
@@ -200,9 +201,10 @@ describe('P1-S2, decision 7: startTime', () => {
   test('gives the time and the zone the start line writes, which keeps its text', () => {
     for (const locale of LOCALES) {
       for (const timeZone of ['Europe/Bucharest', 'America/Mexico_City']) {
-        const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(
-          STARTS_AT,
-        );
+        const date = new Intl.DateTimeFormat(siteDateLocale(locale), {
+          dateStyle: 'long',
+          timeZone,
+        }).format(STARTS_AT);
         expect(startLine(STARTS_AT, timeZone, locale), `${locale} ${timeZone}`).toBe(
           translate(locale, 'home.countdown.startsZone', {
             date,
@@ -213,7 +215,7 @@ describe('P1-S2, decision 7: startTime', () => {
     }
     // The line as it was before `startTime`, written out.
     expect(startLine(STARTS_AT, 'Europe/Bucharest', 'en').replace(/\s/g, ' ')).toBe(
-      'Starts July 5, 2027 at 10:00 AM (GMT+3)',
+      'Starts 5 July 2027 at 10:00 (GMT+3)',
     );
     expect(startLine(STARTS_AT, 'Europe/Bucharest', 'ro')).toBe(
       'Începe pe 5 iulie 2027, la ora 10:00 (GMT+3)',

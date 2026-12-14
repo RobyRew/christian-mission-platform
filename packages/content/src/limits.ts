@@ -22,6 +22,25 @@ export const QUESTION_MAX = 90;
 
 // This slice's own.
 export const FACT_LABEL_MAX = 24;
+/** The note under a fact's value, set at the small size under it (design pass of concept C, D-44). */
+export const FACT_NOTE_MAX = 60;
+/** The second line of a story scene, set at the heading size under the scene's words (concept C, D-44). */
+export const SCENE_LINE_MAX = 40;
+/**
+ * The most code points a scene's words hold at the scene's own size; longer words are set one size down
+ * (docs/slices/P1-06.md, decision 13 and ruling 5). The home page's type steps and the scene of a content
+ * page both read it.
+ */
+export const SCENE_WORDS_STEP = 19;
+
+/**
+ * Whether a story sets its scenes' words one size down: when the words of any scene are longer than
+ * `SCENE_WORDS_STEP` code points. The whole story steps, so its scenes keep one size (hardening of D-44: a
+ * content page's story changed size from one scene to the next).
+ */
+export function storyStepped(words: readonly string[]): boolean {
+  return words.some((each) => Array.from(each).length > SCENE_WORDS_STEP);
+}
 export const STEP_TEXT_MAX = 160;
 export const NUMBER_LABEL_MAX = 24;
 /** The largest figure of a `numbers` block. */

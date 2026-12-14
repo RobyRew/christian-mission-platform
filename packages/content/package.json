@@ -6,6 +6,7 @@
   "exports": {
     "./blocks": "./src/blocks.ts",
     "./components/*": "./src/components/*",
+    "./dates": "./src/dates.ts",
     "./errors": "./src/errors.ts",
     "./feeds": "./src/feeds.ts",
     "./limits": "./src/limits.ts",

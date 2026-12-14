@@ -391,19 +391,18 @@ function frameOf(root: Node, id: string): Node {
   return frame;
 }
 
-describe('ruling 7: the hero picture fills what the hero leaves', () => {
+describe("ruling 7, as concept C changes it: the hero picture's frame of a fixed height", () => {
   const heroSeason = (): PublicSeason =>
     seasonIn('registration_open', { hero: { asset: HERO_ID, alt: ALT } });
 
-  it('7: the frame grows into the height left, never below its least height in rem', async () => {
+  it("7: the frame takes the theme's hero heights, whatever the words beside it", async () => {
     const classes = classesOf(
       frameOf(await drawHome({ season: heroSeason(), images: IMAGES }), HERO_ID),
     );
-    expect(classes).toContain('flex-1');
-    // 12 rem on a phone, 20 rem from 48 rem, 24 rem from 64 rem: each a picture at the frame's width.
-    expect(classes).toContain('min-h-[12rem]');
-    expect(classes).toContain('md:min-h-[20rem]');
-    expect(classes).toContain('lg:min-h-[24rem]');
+    // --mp-hero-frame on a phone, --mp-hero-frame-wide from 48 rem (concept C, D-44).
+    expect(classes).toContain('h-hero-frame');
+    expect(classes).toContain('md:h-hero-frame-wide');
+    expect(classes).not.toContain('flex-1');
   });
 
   it("7: the frame is inset at decision 5's width, with the corners of large media", async () => {
@@ -415,13 +414,13 @@ describe('ruling 7: the hero picture fills what the hero leaves', () => {
     expect(classes).toContain('rounded-media');
   });
 
-  it('7: the img covers the frame, its crop anchored at 50% across and 35% down, with no ratio of its own', async () => {
+  it('7: the img covers the frame, its crop anchored at 50% across and 45% down, with no ratio of its own', async () => {
     const root = await drawHome({ season: heroSeason(), images: IMAGES });
     const [img] = byTag(pictureOf(root, HERO_ID), 'img');
     const classes = img === undefined ? [] : classesOf(img);
     expect(classes).toContain('size-full');
     expect(classes).toContain('object-cover');
-    expect(classes).toContain('object-[50%_35%]');
+    expect(classes).toContain('object-[50%_45%]');
     expect(classes.filter((name) => /(^|:)aspect-/.test(name))).toEqual([]);
   });
 });

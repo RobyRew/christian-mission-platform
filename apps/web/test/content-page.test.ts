@@ -6,6 +6,7 @@
 import { describe, expect, test, vi } from 'vitest';
 
 import type { Block, PageKey } from '@platform/content/blocks';
+import { siteDateLocale } from '@platform/content/dates';
 import type { PublicImage, PublicVariant, PublishedPage } from '@platform/content/public';
 import { resolvedText, type Values } from '@platform/content/values';
 import { seasonValues } from '@platform/core/season/variables';
@@ -140,9 +141,10 @@ function load(
 }
 
 function expectedValues(featured: PublicSeason, locale: Locale): [string, string][] {
-  return [...seasonValues(factsOf(featured), locale).entries()].sort(([a], [b]) =>
-    a.localeCompare(b),
-  );
+  // The public site writes its days in its own date locale (English day-month, P-284).
+  return [
+    ...seasonValues(factsOf(featured), locale, { dateLocale: siteDateLocale(locale) }).entries(),
+  ].sort(([a], [b]) => a.localeCompare(b));
 }
 
 function entriesOf(values: Values): [string, string][] {
@@ -470,9 +472,10 @@ describe('test 5: the values of a page', () => {
 
   test.each(LOCALES)('with a featured season, {season.start} resolves in %s', async (locale) => {
     const values = await valuesOf(regional, locale);
-    const start = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(
-      new Date(Date.UTC(2027, 6, 11)),
-    );
+    const start = new Intl.DateTimeFormat(siteDateLocale(locale), {
+      dateStyle: 'long',
+      timeZone: 'UTC',
+    }).format(new Date(Date.UTC(2027, 6, 11)));
     // A text worded in every language, so each page draws its own words with its own values.
     const text = {
       en: 'From {season.start}',
@@ -495,9 +498,10 @@ describe('test 5: the values of a page', () => {
     'a text in English only takes the English values on a page in %s',
     async (locale) => {
       const values = await valuesOf(regional, locale);
-      const start = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(
-        new Date(Date.UTC(2027, 6, 11)),
-      );
+      const start = new Intl.DateTimeFormat(siteDateLocale('en'), {
+        dateStyle: 'long',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(2027, 6, 11)));
       expect(resolvedText({ en: 'From {season.start}' }, locale, values)).toBe(`From ${start}`);
     },
   );

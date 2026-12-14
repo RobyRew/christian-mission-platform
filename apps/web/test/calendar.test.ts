@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { type Block, PAGE_KEYS, type PageKey } from '@platform/content/blocks';
+import { siteDateLocale } from '@platform/content/dates';
 import type { PublishedPage } from '@platform/content/public';
 import { seasonValues } from '@platform/core/season/variables';
 import { startLine } from '@platform/home/countdown';
@@ -214,7 +215,8 @@ describe('test 2: the order of the days', () => {
 describe('test 3: a day as it is written', () => {
   test.each(LOCALES)('is the date and the weekday of seasonValues in %s', (locale) => {
     const given = season();
-    const values = seasonValues(factsOf(given), locale);
+    // The public site writes its days in its own date locale (English day-month, P-284).
+    const values = seasonValues(factsOf(given), locale, { dateLocale: siteDateLocale(locale) });
     const { dates } = keyDates(given, locale, BEFORE);
     expect(dates).toHaveLength(SEASON_DAYS.length);
     for (const { variable, label, field } of SEASON_DAYS) {
@@ -228,7 +230,7 @@ describe('test 3: a day as it is written', () => {
   test('is the calendar day in words: 15 July 2027, a Thursday, in each language', () => {
     const start = (locale: Locale): Dates[number] =>
       entry(keyDates(season(), locale, BEFORE).dates, 'mission.date.start');
-    expect(start('en')).toMatchObject({ date: 'July 15, 2027', weekday: 'Thursday' });
+    expect(start('en')).toMatchObject({ date: '15 July 2027', weekday: 'Thursday' });
     expect(start('ro')).toMatchObject({ date: '15 iulie 2027', weekday: 'joi' });
     expect(start('es')).toMatchObject({ date: '15 de julio de 2027', weekday: 'jueves' });
   });
@@ -307,9 +309,10 @@ describe('test 5: the start hour', () => {
         const { timeZone } = given;
         expect(startLine(given.startsAt, timeZone, locale)).toBe(
           translate(locale, 'home.countdown.startsZone', {
-            date: new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(
-              given.startsAt,
-            ),
+            date: new Intl.DateTimeFormat(siteDateLocale(locale), {
+              dateStyle: 'long',
+              timeZone,
+            }).format(given.startsAt),
             time: start.time,
             zone: start.zone,
           }),

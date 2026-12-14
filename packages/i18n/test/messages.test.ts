@@ -39,6 +39,7 @@ const BUTTON_LABELS: MessageKey[] = [
   // The home hero's main action of the season's state (HomeHero.astro).
   'home.action.signIn',
   'home.action.notify',
+  'home.action.applyFor',
   // The contact page and its forms: the send buttons, the way to a proposal and the thanks' way back.
   'contact.send',
   'proposal.send',
@@ -171,6 +172,8 @@ const BUTTON_LABELS: MessageKey[] = [
  * the longest of them, as the page draws it at its widest.
  */
 const HOLE_TEXTS: Readonly<Record<string, (locale: Locale) => string[]>> = {
+  // The season's year, four digits (HomeHero.astro's apply action).
+  year: () => ['2027'],
   // A resource item's language, named in the page's language (ResourceCard.astro).
   language: (locale) =>
     LOCALES.map((other) => MESSAGES[locale][`resources.public.language.${other}`] ?? ''),
@@ -192,6 +195,8 @@ function drawnLabel(locale: Locale, key: MessageKey): string {
 const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, string>>>> = {
   ro: {
     'nav.contact': 'Romanian names the contact page "Contact", the same word as English.',
+    'home.countdown.minutesShort': 'Romanian shortens minutes to "min", as English does.',
+    'home.countdown.secondsShort': 'Romanian shortens seconds to "sec", as English does.',
     'finance.export.format.csv': 'The name of a file format, CSV, is the same in every language.',
     'home.evergreen.headline':
       "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
@@ -235,6 +240,7 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
   },
   es: {
     'season.itemPart.variable': 'The Spanish word for a variable is "Variable", as in English.',
+    'home.countdown.minutesShort': 'Spanish shortens minutos to "min", as English does.',
     'home.evergreen.headline':
       "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
     'forms.no': 'The Spanish answer "No" is written as the English one.',

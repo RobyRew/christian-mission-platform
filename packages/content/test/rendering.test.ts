@@ -1672,6 +1672,22 @@ describe('Hero, DonateBand, Facts, Steps and Story', () => {
     expect(text.indexOf('Second scene')).toBeLessThan(text.indexOf('Third scene'));
   });
 
+  it('sets the words of every scene one size down when one scene has long words (D-44 hardening)', async () => {
+    const story = (words: string[]): Block => ({
+      key: keyOf('story'),
+      type: 'story',
+      scenes: words.map((each) => ({ words: { en: each } })),
+    });
+    const long = 'Play under the parachute'; // 24 code points, past the step of 19
+    const stepped = await draw({ blocks: [story(['Teach', long, 'Serve'])], locale: 'en' });
+    expect(stepped.split('text-title md:text-display').length - 1).toBe(3);
+    expect(stepped).not.toContain('text-card md:text-verb');
+    // Control: a story of short words keeps every scene at the scene's own size.
+    const plain = await draw({ blocks: [story(['Teach', 'Play', 'Serve'])], locale: 'en' });
+    expect(plain.split('text-card md:text-verb').length - 1).toBe(3);
+    expect(plain).not.toContain('text-title md:text-display');
+  });
+
   it('draws a donate band with its sentence and, without actions, the link alone', async () => {
     const block: Block = {
       key: keyOf('donate'),

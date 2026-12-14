@@ -34,7 +34,10 @@
   --color-accent-soft: initial;
   --color-on-accent: initial;
 
-  /* text-display, text-scene, text-title, text-heading, text-body, text-small */
+  /*
+   * text-display, text-scene, text-title, text-heading, text-body, text-small; and the home page's
+   * text-split, text-countdown, text-unit, text-verb, text-card
+   */
   --text-display: var(--mp-text-display);
   --text-display--line-height: var(--mp-leading-display);
   --text-display--letter-spacing: var(--mp-tracking-display);
@@ -51,6 +54,26 @@
   --text-heading--line-height: var(--mp-leading-heading);
   --text-heading--letter-spacing: var(--mp-tracking-heading);
   --text-heading--font-weight: var(--mp-weight-heading);
+  --text-split: var(--mp-text-split);
+  --text-split--line-height: var(--mp-leading-display);
+  --text-split--letter-spacing: var(--mp-tracking-display);
+  --text-split--font-weight: var(--mp-weight-display);
+  --text-countdown: var(--mp-text-countdown);
+  --text-countdown--line-height: var(--mp-leading-countdown);
+  --text-countdown--letter-spacing: var(--mp-tracking-countdown);
+  --text-countdown--font-weight: var(--mp-weight-display);
+  --text-unit: var(--mp-text-unit);
+  --text-unit--line-height: var(--mp-leading-heading);
+  --text-unit--letter-spacing: var(--mp-tracking-unit);
+  --text-unit--font-weight: var(--mp-weight-heading);
+  --text-verb: var(--mp-text-verb);
+  --text-verb--line-height: var(--mp-leading-scene);
+  --text-verb--letter-spacing: var(--mp-tracking-scene);
+  --text-verb--font-weight: var(--mp-weight-display);
+  --text-card: var(--mp-text-card);
+  --text-card--line-height: var(--mp-leading-scene);
+  --text-card--letter-spacing: var(--mp-tracking-scene);
+  --text-card--font-weight: var(--mp-weight-display);
   --text-body: var(--mp-text-body);
   --text-body--line-height: var(--mp-leading-body);
   --text-small: var(--mp-text-small);
@@ -61,6 +84,10 @@
   --spacing-section: var(--mp-section);
   --spacing-bar: var(--mp-bar);
   --spacing-target: var(--mp-target);
+  /* h-hero-frame, h-hero-frame-wide, max-h-scene-frame */
+  --spacing-hero-frame: var(--mp-hero-frame);
+  --spacing-hero-frame-wide: var(--mp-hero-frame-wide);
+  --spacing-scene-frame: var(--mp-scene-frame);
   --container-content: var(--site-max);
   --container-measure: var(--mp-measure);
 

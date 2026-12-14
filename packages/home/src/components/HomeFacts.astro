@@ -1,20 +1,28 @@
 ---
 /**
  * The facts of the home page (docs/slices/P1-06.md, decisions 9 and 10; 05 §5 row 2): one description list,
- * the season's facts first, then the items of the first `facts` block. Without a block the season's facts
- * are a section of their own; with neither, nothing is drawn.
+ * drawn as concept C draws it (D-44): one rule of ink over the grid, a hairline under each fact, each value
+ * at the title size with an optional note beneath. Without a block the season's facts are a section of
+ * their own; with neither, nothing is drawn.
  *
- * - The season's facts by state (`seasonFacts`): "When", "Registration opens" in `announced`, "Apply by" in
- *   `registration_open`; a missing day leaves its fact out, never shown as a dash.
+ * - The order is the concept's: "When", the items of the first `facts` block (where, who), the
+ *   contribution, then the season's deadline ("Registration opens" in `announced`, "Apply by" in
+ *   `registration_open`). A missing day leaves its fact out, never shown as a dash.
+ * - One column on a phone, two from 40 rem, three from 64 rem; the last fact takes the cells its row leaves,
+ *   so the grid ends on a full row (five facts: the deadline spans two of three columns).
  * - The contribution, in `announced`, `registration_open` and `preparation`: for the region the visitor's
  *   browser names (`regionFromLanguages`), with a disclosure of every other region; without a detected
  *   region, every region with its contribution in the regions' order, since a guess would show a wrong
- *   price as the visitor's. The disclosure is the change of region: no script, no cookie, no parameter.
- *   The detected region's name is the caption below its contribution, so it does not read as a second
- *   label; the disclosure's summary is a 44 pt line with the design system's chevron (its `chevronDown`
- *   path), turned while open, so it reads as a control that opens in place rather than a link.
- * - The block's items keep their own words; their variables resolve with the visitor's region as the
- *   `cost` region (the page's `values`). A fact whose label or value is blank is left out.
+ *   price as the visitor's: one row a region, its name at the start and its contribution at the end on one
+ *   baseline, the note under them (the rows had stacked name, amount and note, three lines a region, and
+ *   made the fact three times as tall as the others on a phone). The cost's note goes under its amount. The disclosure is the change of region:
+ *   no script, no cookie, no parameter. The detected region's name is the caption below, so it does not
+ *   read as a second label; the disclosure's summary is a 44 pt line with the design system's chevron (its
+ *   `chevronDown` path), turned while open, so it reads as a control that opens in place rather than a link.
+ * - The block's items keep their own words, and their note under the value; their variables resolve with
+ *   the visitor's region as the `cost` region (the page's `values`). A fact whose label or value is blank
+ *   is left out.
+ * - The section follows the hero at 72 px on a phone and 120 px from 64 rem, the concept's distance.
  */
 import type { FactsBlock } from '@platform/content/blocks';
 import { SECTION_CLASS } from '@platform/content/section';
@@ -58,46 +66,90 @@ const items = (block?.items ?? [])
   .map((item) => ({
     label: resolvedText(item.label, locale, values) ?? '',
     value: resolvedText(item.value, locale, values) ?? '',
+    note: item.note === undefined ? '' : (resolvedText(item.note, locale, values) ?? ''),
   }))
   .filter(({ label, value }) => label !== '' && value !== '');
 
-const drawn = dated.length > 0 || hasContribution || items.length > 0;
-const fact = 'flex min-w-0 flex-col gap-1 border-t border-hair pt-4';
+const when = dated.filter(({ key }) => key === 'when');
+const deadline = dated.filter(({ key }) => key !== 'when');
+const count = dated.length + items.length + (hasContribution ? 1 : 0);
+const drawn = count > 0;
+
+/**
+ * The span of the last fact, so the grid ends on a full row: in two columns an odd count's last fact
+ * spans both; in three, it spans what its row leaves. Written out, so the style sheet finds each class.
+ */
+const LAST_SPAN: Readonly<Record<string, string>> = {
+  'odd-0': 'sm:col-span-2 lg:col-span-1',
+  'odd-1': 'sm:col-span-2 lg:col-span-3',
+  'odd-2': 'sm:col-span-2 lg:col-span-2',
+  'even-0': '',
+  'even-1': 'lg:col-span-3',
+  'even-2': 'lg:col-span-2',
+};
+const lastSpan = LAST_SPAN[`${count % 2 === 1 ? 'odd' : 'even'}-${String(count % 3)}`] ?? '';
+const shownContribution = contribution !== null && hasContribution;
+/** Which part of the list draws the last fact. */
+const lastIs =
+  deadline.length > 0
+    ? 'deadline'
+    : shownContribution
+      ? 'contribution'
+      : items.length > 0
+        ? 'item'
+        : 'when';
+const fact = 'flex min-w-0 flex-col border-b border-hair pt-5 pb-6';
+const label = 'text-small font-semibold text-ink-3';
+const value = 'mt-1.5 text-title text-balance text-ink';
+const note = 'mt-2 max-w-measure text-small text-ink-3';
 ---
 
 {drawn && (
   <section
     id={block?.key ?? 'facts'}
-    class:list={[SECTION_CLASS, 'flex flex-col gap-8']}
+    class:list={[SECTION_CLASS.replace('pt-section', 'pt-18 lg:pt-30'), 'flex flex-col gap-8']}
     data-home-facts
   >
     {heading !== '' && <h2 class="text-title text-ink">{heading}</h2>}
-    <dl class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      {dated.map(({ label, value }) => (
-        <div class={fact}>
-          <dt class="text-small font-semibold text-ink-2">{label}</dt>
-          <dd class="text-heading text-ink">{value}</dd>
+    <dl class="grid grid-cols-1 border-t border-ink sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-3">
+      {when.map(({ label: name, value: text }) => (
+        <div class:list={[fact, lastIs === 'when' && lastSpan]}>
+          <dt class={label}>{name}</dt>
+          <dd class={value}>{text}</dd>
         </div>
       ))}
-      {contribution !== null && hasContribution && (
-        <div class={fact}>
-          <dt class="text-small font-semibold text-ink-2">{t('home.facts.contribution')}</dt>
+      {items.map(({ label: name, value: text, note: under }, index) => (
+        <div class:list={[fact, lastIs === 'item' && index === items.length - 1 && lastSpan]}>
+          <dt class={label}>{name}</dt>
+          <dd class={value}>{text}</dd>
+          {under !== '' && <dd class={note}>{under}</dd>}
+        </div>
+      ))}
+      {contribution !== null && shownContribution && (
+        <div class:list={[fact, lastIs === 'contribution' && lastSpan]}>
+          <dt class={label}>{t('home.facts.contribution')}</dt>
           {contribution.detected === null ? (
-            <dd>
-              <ul class="flex flex-col gap-2">
-                {contribution.others.map(({ name, value }) => (
-                  <li class="flex flex-col">
-                    <span class="text-small text-ink-2">{name}</span>
-                    <span class="text-heading text-ink">{value}</span>
+            <dd class="mt-2">
+              <ul class="flex flex-col gap-2.5">
+                {contribution.others.map(({ name, value: amount, note: under }) => (
+                  <li class="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <span class="text-small font-semibold text-ink-2">{name}</span>
+                    <span class="text-heading text-ink">{amount}</span>
+                    {under !== undefined && (
+                      <span class="basis-full text-end text-small text-ink-3">{under}</span>
+                    )}
                   </li>
                 ))}
               </ul>
             </dd>
           ) : (
-            <dd class="flex flex-col gap-2">
-              <span class="flex flex-col gap-1">
-                <span class="text-heading text-ink">{contribution.detected.value}</span>
-                <span class="text-small text-ink-2">{contribution.detected.name}</span>
+            <dd class="flex flex-col">
+              <span class={value}>{contribution.detected.value}</span>
+              {contribution.detected.note !== undefined && (
+                <span class={note}>{contribution.detected.note}</span>
+              )}
+              <span class="mt-2 text-small font-semibold text-ink-2">
+                {contribution.detected.name}
               </span>
               {contribution.others.length > 0 && (
                 <details class="group">
@@ -118,10 +170,11 @@ const fact = 'flex min-w-0 flex-col gap-1 border-t border-hair pt-4';
                     </svg>
                   </summary>
                   <ul class="flex flex-col gap-2 pt-2">
-                    {contribution.others.map(({ name, value }) => (
+                    {contribution.others.map(({ name, value: amount, note: under }) => (
                       <li class="flex flex-col">
                         <span class="text-small text-ink-2">{name}</span>
-                        <span class="text-body text-ink">{value}</span>
+                        <span class="text-body text-ink">{amount}</span>
+                        {under !== undefined && <span class="text-small text-ink-3">{under}</span>}
                       </li>
                     ))}
                   </ul>
@@ -131,10 +184,10 @@ const fact = 'flex min-w-0 flex-col gap-1 border-t border-hair pt-4';
           )}
         </div>
       )}
-      {items.map(({ label, value }) => (
-        <div class={fact}>
-          <dt class="text-small font-semibold text-ink-2">{label}</dt>
-          <dd class="text-heading text-ink">{value}</dd>
+      {deadline.map(({ label: name, value: text }, index) => (
+        <div class:list={[fact, index === deadline.length - 1 && lastSpan]}>
+          <dt class={label}>{name}</dt>
+          <dd class={value}>{text}</dd>
         </div>
       ))}
     </dl>

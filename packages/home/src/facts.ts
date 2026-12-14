@@ -3,6 +3,7 @@
  * by state and the contribution by region. Drawn from the season, never typed into a block (P-176). A fact
  * whose day is missing is left out, never shown as a dash or as "to be announced".
  */
+import { siteDateLocale } from '@platform/content/dates';
 import { seasonValues } from '@platform/core/season/variables';
 import { translate, type Locale, type MessageKey } from '@platform/i18n';
 import { factsOf, type PublicSeason } from '@platform/season/public';
@@ -20,6 +21,8 @@ export interface RegionContribution {
   region: string;
   name: string;
   value: string;
+  /** The cost's note when it has an amount as well ("Travel to Chișinău not included"). */
+  note?: string;
 }
 
 /** The states whose hero draws the season's facts (decision 4). */
@@ -54,9 +57,12 @@ function dayOf(day: string | null): Date | null {
   return at;
 }
 
-/** A calendar day is formatted in UTC from its UTC midnight, so no zone moves it to another day. */
+/**
+ * A calendar day is formatted in UTC from its UTC midnight, so no zone moves it to another day; in the
+ * site's date locale, the day before the month in every language (`siteDateLocale`).
+ */
 function dayFormat(locale: Locale): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
+  return new Intl.DateTimeFormat(siteDateLocale(locale), { dateStyle: 'long', timeZone: 'UTC' });
 }
 
 /**
@@ -111,7 +117,7 @@ export function seasonFacts(season: PublicSeason, state: HomeState, locale: Loca
 
 /**
  * The contribution of each region of the season (decision 10), in the regions' order: its amount from minor
- * units in `locale`, or its note when it has no amount (A-08). A region with neither is left out. With
+ * units in `locale`, or its note when it has no amount (A-08); a note given with an amount is its `note`. A region with neither is left out. With
  * `region` the visitor's detected region and a value for it, that region is `detected` and the rest are
  * `others`; otherwise nothing is detected and every region is in `others`.
  */
@@ -125,7 +131,13 @@ export function contributionOf(
     const value = values.get(`cost.${cost.region}`);
     if (value === undefined) return [];
     const name = cost.regionName[locale] ?? cost.regionName.en;
-    return [{ region: cost.region, name, value }];
+    // A note beside an amount is drawn under it; a note standing for the amount is the value itself.
+    const note = values.get(`cost.${cost.region}.note`);
+    return [
+      note === undefined || note === value
+        ? { region: cost.region, name, value }
+        : { region: cost.region, name, value, note },
+    ];
   });
   const detected = region === null ? undefined : all.find((entry) => entry.region === region);
   if (detected === undefined) return { detected: null, others: all };

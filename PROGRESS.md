@@ -1357,3 +1357,20 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
 - After it (`37cc746`): the label of a list on a person's page ("Records merged into this person") was
   drawn by the staff editors' `.se-page h2` as a page heading; the panel's list label rule takes two
   classes since.
+
+### Hardening and the design pass of 2026-12-14
+
+- `07a7ee8` (hardening review H1, access core: a delegation is not its role in the grant table; a role's
+  permissions cannot drop one a role it grants still holds; rulings in docs/hardening.md, P-283). CI run
+  49303919701 failed in `packages/db/test/actor.integration.test.ts`: its expected assignments lacked
+  the new `delegated` field. `bb0f587` adds it; that file passed locally (32 tests); CI run 49361404291 on
+  it passed and staging was brought to `bb0f587` the same evening.
+- The public site against concept C (P-284): the owner's photographs were loaded into the local database
+  only, from a private bundle; a ui-builder and a critic compared local WebKit captures with the
+  concept's captures over two rounds (8, then 5, differences of high or medium weight left), and the
+  lead added the pinned scene frame's height and one word size per story. What the critic left open:
+  the contribution with no detected region (P1-06 decision 10, the owner's call), the Romanian
+  wordmark, the pause control of the countdown (WCAG 2.2.2), the wide bar's Menu button, the phone menu
+  glyph's size, and no primary action on /about and /mission. Donate and "Get notified" draw only with
+  their deployment settings; staging has neither the photographs nor the concept's words until the
+  owner says the bundle may be loaded there.

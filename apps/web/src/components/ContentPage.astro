@@ -3,7 +3,8 @@
  * The frame of the six content pages (docs/slices/P1-07.md, decisions 4, 5, 11 and 18), inside `Site`.
  *
  * - `published`: the page's name as the `h1` unless the first block's hero carries it, the slot `before`,
- *   the page's blocks, then the slot `after`. The blocks take the page's images, the site's files, the
+ *   the page's blocks, then the slot `after`. The slot `after-hero` goes on to the blocks, which draw it
+ *   right after a first block that is a hero. The blocks take the page's images, the site's files, the
  *   season's values and the site's actions (the apply address while registration is open, the donate
  *   button of the settings). The slot `hero-actions` goes on to the hero's main action.
  * - `empty`: the page has no published revision. Its name, one plain sentence and the way home, laid out as
@@ -81,6 +82,7 @@ const heroActions = Astro.slots.has('hero-actions');
           feeds={result.view.feeds}
         >
           <slot name="hero-actions" slot="hero-actions" />
+          <slot name="after-hero" slot="after-hero" />
         </Blocks>
       ) : (
         <Blocks
@@ -91,7 +93,9 @@ const heroActions = Astro.slots.has('hero-actions');
           actions={actions}
           values={result.view.values}
           feeds={result.view.feeds}
-        />
+        >
+          <slot name="after-hero" slot="after-hero" />
+        </Blocks>
       )}
       <slot name="after" />
     </div>

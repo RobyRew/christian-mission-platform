@@ -15,6 +15,7 @@ import {
   BUTTON_LABEL_MAX,
   type Count,
   FACT_LABEL_MAX,
+  FACT_NOTE_MAX,
   FACT_VALUE_MAX,
   FACTS_COUNT,
   HEADING_MAX,
@@ -32,6 +33,7 @@ import {
   ROLE_MAX,
   RULE_CARDS_COUNT,
   RULE_ITEMS_COUNT,
+  SCENE_LINE_MAX,
   SCENE_WORDS_MAX,
   SCENES_COUNT,
   SENTENCE_MAX,
@@ -132,6 +134,8 @@ export interface HeroBlock {
 export interface FactItem {
   label: Translated;
   value: Translated;
+  /** A short line drawn under the value ("Under 18 with a guardian's consent"). */
+  note?: Translated;
 }
 
 export interface FactsBlock {
@@ -143,6 +147,8 @@ export interface FactsBlock {
 
 export interface StoryScene {
   words: Translated;
+  /** A second line drawn under the scene's few large words ("Stories that stay."). */
+  line?: Translated;
   /** Required to publish; a draft's scene may wait for its picture. */
   picture?: Picture;
 }
@@ -558,8 +564,16 @@ function blockSchemas(mode: Mode) {
     });
 
   const factItem = z
-    .strictObject({ label: required(FACT_LABEL_MAX), value: required(FACT_VALUE_MAX) })
-    .transform((value): FactItem => ({ label: value.label, value: value.value }));
+    .strictObject({
+      label: required(FACT_LABEL_MAX),
+      value: required(FACT_VALUE_MAX),
+      note: optional(FACT_NOTE_MAX),
+    })
+    .transform((value): FactItem => {
+      const item: FactItem = { label: value.label, value: value.value };
+      put(item, 'note', value.note);
+      return item;
+    });
   const facts = z
     .strictObject({
       key,
@@ -576,7 +590,11 @@ function blockSchemas(mode: Mode) {
   // A scene's picture is required to publish. The check runs whatever the scene's other fields gave, so a
   // scene whose words fail still has its missing picture named.
   const scene = z
-    .strictObject({ words: required(SCENE_WORDS_MAX), picture: picture.optional() })
+    .strictObject({
+      words: required(SCENE_WORDS_MAX),
+      line: optional(SCENE_LINE_MAX),
+      picture: picture.optional(),
+    })
     .superRefine(
       (value: unknown, ctx) => {
         if (mode === 'publish' && isRecord(value) && value['picture'] === undefined) {
@@ -587,6 +605,7 @@ function blockSchemas(mode: Mode) {
     )
     .transform((value): StoryScene => {
       const result: StoryScene = { words: value.words };
+      put(result, 'line', value.line);
       put(result, 'picture', value.picture);
       return result;
     });
@@ -981,11 +1000,13 @@ export function textsOf(block: Block): [string, Translated][] {
         ...block.items.flatMap((item, index): [string, Translated][] => [
           [`items.${index}.label`, item.label],
           [`items.${index}.value`, item.value],
+          ...optionalField(item.note, `items.${index}.note`),
         ]),
       ];
     case 'story':
       return block.scenes.flatMap((scene, index): [string, Translated][] => [
         [`scenes.${index}.words`, scene.words],
+        ...optionalField(scene.line, `scenes.${index}.line`),
         ...altOf(scene.picture, `scenes.${index}.picture.alt`),
       ]);
     case 'numbers':

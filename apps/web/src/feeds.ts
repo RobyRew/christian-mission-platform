@@ -13,6 +13,7 @@ import {
   type FeedTile,
   type FeedVoice,
 } from '@platform/content/feeds';
+import { siteDateLocale } from '@platform/content/dates';
 import { fallbackLang } from '@platform/content/values';
 import { textIn } from '@platform/forms/definition';
 import { type Locale, translator } from '@platform/i18n';
@@ -84,7 +85,7 @@ export function eventLines(events: readonly PublicEvent[], locale: Locale): Feed
     .map((event) => ({
       title: textIn(event.title, locale),
       lang: fallbackLang(event.title, locale),
-      detail: new Intl.DateTimeFormat(locale, {
+      detail: new Intl.DateTimeFormat(siteDateLocale(locale), {
         weekday: 'short',
         day: 'numeric',
         month: 'short',

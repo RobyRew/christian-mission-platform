@@ -426,31 +426,39 @@ function classesOf(node: Node): string[] {
   return (node.attributes.get('class') ?? '').split(/\s+/).filter((name) => name !== '');
 }
 
-/** The least height of the hero: the viewport's small height less the bar above it and the safe area. */
-const VIEWPORT_HEIGHT = /^min-h-\[calc\(100svh-var\(--mp-bar\)-env\(safe-area-inset-top\)\)\]$/;
+/** The first element child of `node`. */
+function firstChild(node: Node): Node | undefined {
+  return node.children.find((child): child is Node => typeof child !== 'string');
+}
 
-describe('ruling 7: the hero within the first viewport', () => {
-  it('7: with a picture, the hero is a column at least the height of the viewport below the bar', async () => {
+// Concept C (D-44) changes ruling 7: the picture comes first, in a frame of the theme's hero height, and
+// the hero no longer holds the first viewport's height.
+describe('ruling 7, as concept C changes it: the picture first, then the words', () => {
+  it("7: with a picture, the frame is the hero's first part and the hero sets no viewport height", async () => {
     for (const state of PUBLIC_STATES) {
       const root = await drawHome({
         season: seasonIn(state, { hero: { asset: PICTURE_ID, alt: PICTURE_ALT } }),
         images: new Map([[PICTURE_ID, PICTURE]]),
       });
-      const classes = classesOf(heroOf(root));
-      expect(classes, state).toContain('flex-col');
+      const hero = heroOf(root);
+      const [img] = byTag(hero, 'img');
+      const first = firstChild(hero);
+      expect(first === undefined ? [] : byTag(first, 'img'), state).toContain(img);
       expect(
-        classes.some((name) => VIEWPORT_HEIGHT.test(name)),
+        classesOf(hero).some((name) => name.includes('svh')),
         state,
-      ).toBe(true);
+      ).toBe(false);
     }
   });
 
-  it("7: the hero block's picture holds the hero to the viewport alike", async () => {
+  it("7: the hero block's picture comes first alike", async () => {
     const root = await drawHome({
       blocks: [{ ...HERO_BLOCK, picture: { asset: PICTURE_ID, alt: PICTURE_ALT } }],
       images: new Map([[PICTURE_ID, PICTURE]]),
     });
-    expect(classesOf(heroOf(root)).some((name) => VIEWPORT_HEIGHT.test(name))).toBe(true);
+    const hero = heroOf(root);
+    const first = firstChild(hero);
+    expect(first === undefined ? [] : byTag(first, 'img')).toHaveLength(1);
   });
 
   it('7: a hero of words, or one whose picture has no copy, takes only the height of its content', async () => {
@@ -464,7 +472,7 @@ describe('ruling 7: the hero within the first viewport', () => {
     expect(classesOf(heroOf(empty)).some((name) => name.includes('svh'))).toBe(false);
   });
 
-  it('7: the words, the actions and the countdown come before the picture, which is last', async () => {
+  it('7: the words, the actions and the countdown follow the picture, in that order', async () => {
     const root = await drawHome({
       season: seasonIn('registration_open', { hero: { asset: PICTURE_ID, alt: PICTURE_ALT } }),
       images: new Map([[PICTURE_ID, PICTURE]]),
@@ -473,10 +481,11 @@ describe('ruling 7: the hero within the first viewport', () => {
     const [img] = byTag(hero, 'img');
     const [anchor] = withAttribute(hero, 'data-apply-anchor');
     if (img === undefined || anchor === undefined) throw new Error('no picture or no action');
+    const [countdown] = withAttribute(hero, 'data-countdown');
+    if (countdown === undefined) throw new Error('no countdown');
+    expect(precedes(root, img, onlyHeading(root))).toBe(true);
     expect(precedes(root, onlyHeading(root), anchor)).toBe(true);
-    expect(precedes(root, anchor, img)).toBe(true);
-    const last = hero.children.filter((child): child is Node => typeof child !== 'string').at(-1);
-    expect(last === undefined ? [] : byTag(last, 'img')).toContain(img);
+    expect(precedes(root, anchor, countdown)).toBe(true);
   });
 });
 
@@ -515,23 +524,36 @@ describe("design round 1: the hero's words and its quiet link", () => {
     return link;
   }
 
-  it('sets the quiet link on the left edge of the words when no main action comes before it', async () => {
-    for (const state of ['announced', 'thanks'] as const) {
-      const root = await drawHome({ season: seasonIn(state), blocks: [LINKED] });
-      expect(classesOf(quietLink(root)), state).toContain('ps-0');
-    }
-    expect(classesOf(quietLink(await drawHome({ blocks: [LINKED] })))).toContain('ps-0');
-  });
-
-  it('keeps the quiet link padded after a main action', async () => {
-    for (const state of ['registration_open', 'preparation', 'in_mission'] as const) {
+  // Concept C draws the quiet link as underlined text with no inline padding, so it starts on the left
+  // edge of the words when it is alone and needs no padding taken off.
+  it('draws the quiet link underlined with no inline padding, alone or after a main action', async () => {
+    for (const state of ['announced', 'thanks', 'registration_open', 'in_mission'] as const) {
       const root = await drawHome({
         season: seasonIn(state),
         blocks: [LINKED],
         donateButtonId: 'HOSTEDBUTTON1',
       });
-      expect(classesOf(quietLink(root)), state).not.toContain('ps-0');
+      const classes = classesOf(quietLink(root));
+      expect(classes, state).toContain('underline');
+      expect(classes, state).toContain('min-h-target');
+      expect(
+        classes.filter((name) => /^p[xs]-/.test(name)),
+        state,
+      ).toEqual([]);
     }
+  });
+
+  it('gives the quiet link an arrow across to another page and down to a part of this one', async () => {
+    const arrowOf = (root: Node): string =>
+      textOf(quietLink(root)).replace('See the mission', '').trim();
+    expect(arrowOf(await drawHome({ blocks: [LINKED] }))).toBe('→');
+    const inPage = await drawHome({
+      blocks: [{ ...HERO_BLOCK, link: { label: { en: 'See the mission' }, href: '/#story' } }],
+    });
+    const [link] = byTag(heroOf(inPage), 'a').filter(
+      (element) => element.attributes.get('href') === '/#story',
+    );
+    expect(link === undefined ? '' : textOf(link).replace('See the mission', '').trim()).toBe('↓');
   });
 });
 
@@ -590,14 +612,13 @@ describe("design round 2: the quiet link alone, and the page's last band", () =>
     return node;
   }
 
-  it('takes the hit height beyond the line off the row when the quiet link is alone in it', async () => {
+  // Concept C sets the actions at a fixed distance below the sentence, so the row alone takes no
+  // compensating margin.
+  it('keeps one wrapper of the row whether the quiet link is alone in it or not', async () => {
     for (const state of ['announced', 'thanks'] as const) {
       const root = await drawHome({ season: seasonIn(state), blocks: [LINKED] });
-      expect(classesOf(actionsWrapper(root)), state).toContain('hero-clip--lone');
+      expect(classesOf(actionsWrapper(root)), state).toEqual(['hero-clip', 'hero-clip--ring']);
     }
-    expect(classesOf(actionsWrapper(await drawHome({ blocks: [LINKED] })))).toContain(
-      'hero-clip--lone',
-    );
   });
 
   it('keeps the row at the main action’s height when the quiet link follows one', async () => {
@@ -646,14 +667,17 @@ describe('design pass 2: rulings 19, 20, 23 and 24', () => {
       expect(textOf(root), locale).not.toMatch(
         messagePattern(t('home.state.registration_open.sentence')),
       );
-      // The headline ends the group of words, and the row of actions is the hero's next part: the
-      // hero's one gap between its parts stands between them, with nothing drawn where a sentence was.
-      const group = childHolding(hero, heading);
-      expect(elementChildren(group).at(-1), locale).toBe(childHolding(group, heading));
+      // The headline ends the panel of words, and the row of actions is the column's next part, with
+      // nothing drawn where a sentence was.
       const [anchor] = withAttribute(hero, 'data-apply-anchor');
       if (anchor === undefined) throw new Error('no action');
-      const parts = elementChildren(hero);
-      expect(parts.indexOf(childHolding(hero, anchor)), locale).toBe(parts.indexOf(group) + 1);
+      let column: Node | null = heading.parent;
+      while (column !== null && !byTag(column, 'a').includes(anchor)) column = column.parent;
+      if (column === null) throw new Error('no column holding the words and the actions');
+      const group = childHolding(column, heading);
+      expect(elementChildren(group).at(-1), locale).toBe(childHolding(group, heading));
+      const parts = elementChildren(column);
+      expect(parts.indexOf(childHolding(column, anchor)), locale).toBe(parts.indexOf(group) + 1);
     }
   });
 
@@ -681,12 +705,8 @@ describe('design pass 2: rulings 19, 20, 23 and 24', () => {
     });
     const hero = heroOf(root);
     expect(hero.parent === null ? undefined : elementChildren(hero.parent).at(-1)).toBe(hero);
-    const classes = classesOf(hero);
-    // As the last section its own bottom padding goes, and its least height is shorter by as much, so
-    // the frame's lower corners still show in the first viewport above the footer's section gap.
-    expect(classes).toContain('last:pb-0');
-    expect(
-      classes.some((name) => /^last:min-h-\[calc\(100svh-.*max\(var\(--gutter\)/.test(name)),
-    ).toBe(true);
+    // Concept C: the hero has no bottom padding and no least height, so the footer's section gap is the
+    // one space below it.
+    expect(classesOf(hero).filter((name) => /^(last:)?(pb|py|min-h)-/.test(name))).toEqual([]);
   });
 });
