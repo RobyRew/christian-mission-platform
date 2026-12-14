@@ -22,14 +22,17 @@ const LONG_TIMEOUT = 60_000;
 // the seed's rows.
 const COUNTS = {
   // docs/slices/P4-02.md: and the person an erasure left.
-  person: 27,
+  // docs/slices/P4-06.md: and the Treasurer.
+  person: 28,
   season: 2,
   // docs/slices/P2-11.md: and the delegation of Sam to Dan; docs/slices/P4-01.md: and Nadia's Alumni role.
-  role_assignment: 41,
+  // docs/slices/P4-06.md: and the Treasurer's role.
+  role_assignment: 42,
   page: 8,
   // docs/slices/P2-10.md: the eight published revisions and the scheduled draft of the mission page.
   page_revision: 9,
-  person_contact: 26,
+  // docs/slices/P4-06.md: and the Treasurer's address.
+  person_contact: 27,
   notification_pref: 1,
   region: 3,
   country_region: 5,
@@ -47,7 +50,8 @@ const COUNTS = {
   // The application's questions, and the two versions of the survey questions of P3-07.
   form_definition: 3,
   application: 19,
-  consent: 4,
+  // docs/slices/P4-06.md: and the two consents of the guardian of the teams' minor.
+  consent: 6,
   application_event: 21,
   email_outbox: 2,
   // docs/slices/P4-02.md: and Mihai's request to erase his data.

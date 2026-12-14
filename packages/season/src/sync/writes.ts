@@ -176,3 +176,26 @@ export async function listSyncWrites(client: Queryable): Promise<SyncWrite[]> {
     link: row.link,
   }));
 }
+
+/** How many days back the dashboard looks for writes the rules refused (docs/slices/P4-06.md, choice 8). */
+export const REFUSED_NOTICE_DAYS = 7;
+
+/**
+ * How many writes the person sent from a device's queue in the last `days` were refused by the rules, in their
+ * own context: what the dashboard tells them, with the way to the history.
+ */
+export async function countRefusedWrites(
+  client: Queryable,
+  days: number = REFUSED_NOTICE_DAYS,
+): Promise<number> {
+  const [row] = rowsOf<{ refused: number }>(
+    await client.query(
+      `select count(*)::integer as refused
+         from sync_write
+        where person_id = ctx_person() and queued and outcome = 'refused'
+          and sent_at > now() - make_interval(days => $1)`,
+      [days],
+    ),
+  );
+  return row?.refused ?? 0;
+}

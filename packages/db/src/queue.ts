@@ -435,6 +435,22 @@ export const ERASURE_JOB: JobKind<Record<string, never>> = defineJob<Record<stri
   transaction: 'own',
 });
 
+/**
+ * The automatic reminders of surveys (docs/slices/P4-06.md, part 5; SUR-02): each run reminds the open surveys
+ * that are due under the system context `reminders`; the marks, the emails and the job's `done` commit
+ * together, so a failed run reminds nobody and the next slot reminds them.
+ */
+export const SURVEY_REMINDERS_JOB: JobKind<Record<string, never>> = defineJob<
+  Record<string, never>
+>({
+  kind: 'survey-reminders',
+  runsAs: 'reminders',
+  payload: jobPayload({}),
+  maxAttempts: 1,
+  leaseSeconds: 300,
+  transaction: 'job',
+});
+
 /** Every kind of this build. A slice that adds a kind adds it here. */
 export const JOB_KINDS: readonly JobKind<unknown>[] = [
   MEDIA_PROCESSING_JOB,
@@ -454,6 +470,7 @@ export const JOB_KINDS: readonly JobKind<unknown>[] = [
   FX_RATES_JOB,
   RETENTION_JOB,
   ERASURE_JOB,
+  SURVEY_REMINDERS_JOB,
 ];
 
 // --- queueing -----------------------------------------------------------------------------------------

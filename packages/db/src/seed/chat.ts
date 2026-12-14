@@ -42,8 +42,9 @@ export const SEED_CHAT_SYNCS: readonly SeedChatSync[] = [
     people: 17,
     conversations: 3,
     closed: 0,
-    gated: 0,
-    supervised: 0,
+    // docs/slices/P4-06.md: Petru, under 18, waits for his guardian's consent to the chat.
+    gated: 1,
+    supervised: 1,
     triedAt: SENT_AT,
     sentAt: SENT_AT,
     failure: null,

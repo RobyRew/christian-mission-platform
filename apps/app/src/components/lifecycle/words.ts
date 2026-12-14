@@ -5,6 +5,7 @@
  */
 import type { LifecycleErrorCode } from '@platform/db/lifecycle/errors';
 import type { RunRule } from '@platform/db/lifecycle/periods';
+import type { SeasonErasureState } from '@platform/db/lifecycle/season';
 import type { ErasureState, HoldingGroup } from '@platform/db/lifecycle/subject';
 import { isLocale, type Locale, type MessageKey, translate } from '@platform/i18n';
 
@@ -20,6 +21,15 @@ export const RULE_WORDS: Readonly<Record<RunRule, { name: MessageKey; text: Mess
   },
   export_file: { name: 'lifecycle.rule.export_file', text: 'lifecycle.rule.export_file.text' },
   erasure: { name: 'lifecycle.rule.erasure', text: 'lifecycle.rule.erasure.text' },
+  sync_write: { name: 'lifecycle.rule.sync_write', text: 'lifecycle.rule.sync_write.text' },
+  unjoined_capture: {
+    name: 'lifecycle.rule.unjoined_capture',
+    text: 'lifecycle.rule.unjoined_capture.text',
+  },
+  season_erasure: {
+    name: 'lifecycle.rule.season_erasure',
+    text: 'lifecycle.rule.season_erasure.text',
+  },
 };
 
 export const GROUP_WORDS: Readonly<Record<HoldingGroup, MessageKey>> = {
@@ -66,6 +76,8 @@ export const LIFECYCLE_REFUSALS: Readonly<Record<LifecycleErrorCode, MessageKey>
   too_large: 'lifecycle.error.too_large',
   bounds: 'lifecycle.error.bounds',
   unconfirmed: 'lifecycle.error.unconfirmed',
+  early: 'lifecycle.error.early',
+  no_export: 'lifecycle.error.no_export',
 };
 
 export const LIFECYCLE_STATUS: Readonly<Record<LifecycleErrorCode, 400 | 404 | 409 | 413>> = {
@@ -78,7 +90,43 @@ export const LIFECYCLE_STATUS: Readonly<Record<LifecycleErrorCode, 400 | 404 | 4
   too_large: 413,
   bounds: 400,
   unconfirmed: 400,
+  early: 409,
+  no_export: 409,
 };
+
+/**
+ * What stays after a season's deletion (docs/slices/P4-06.md, choice 3), each with why, in the order the page
+ * lists them.
+ */
+export const SEASON_KEPT: readonly { name: MessageKey; text: MessageKey }[] = [
+  { name: 'lifecycle.season.kept.people', text: 'lifecycle.season.kept.people.text' },
+  { name: 'lifecycle.group.roles', text: 'lifecycle.season.kept.roles.text' },
+  { name: 'lifecycle.season.kept.money', text: 'lifecycle.season.kept.money.text' },
+  { name: 'lifecycle.season.kept.audit', text: 'lifecycle.season.kept.audit.text' },
+  { name: 'lifecycle.season.kept.content', text: 'lifecycle.season.kept.content.text' },
+];
+
+/** The state of a season's deletion as the pages name it, with its tone. */
+export const SEASON_ERASURE_WORDS: Readonly<Record<SeasonErasureState, MessageKey>> = {
+  scheduled: 'lifecycle.erasure.scheduled',
+  done: 'lifecycle.season.deleted',
+};
+
+/** The sentence of a refusal on a season's deletion page: the season's words where a person's would mislead. */
+export function seasonRefusal(code: LifecycleErrorCode): MessageKey {
+  switch (code) {
+    case 'exists':
+      return 'lifecycle.season.error.exists';
+    case 'erased':
+      return 'lifecycle.season.error.erased';
+    case 'not_found':
+      return 'lifecycle.season.error.not_found';
+    case 'unconfirmed':
+      return 'lifecycle.season.error.unconfirmed';
+    default:
+      return LIFECYCLE_REFUSALS[code];
+  }
+}
 
 /** The text of the export's `README.txt` in the person's language: what the file holds, and for how long. */
 export function readmeText(locale: string, organisation: string): string {
@@ -88,6 +136,21 @@ export function readmeText(locale: string, organisation: string): string {
     translate(language, 'lifecycle.readme.data'),
     translate(language, 'lifecycle.readme.files'),
     translate(language, 'lifecycle.readme.sealed'),
+    '',
+  ].join('\n\n');
+}
+
+/**
+ * The text of a season export's `README.txt` in the language of the person who made it (docs/slices/P4-06.md):
+ * what the file holds, and that it is kept seven days.
+ */
+export function seasonReadmeText(locale: string, organisation: string): string {
+  const language: Locale = isLocale(locale) ? locale : 'en';
+  return [
+    translate(language, 'lifecycle.season.readme.title', { organisation }),
+    translate(language, 'lifecycle.season.readme.data'),
+    translate(language, 'lifecycle.season.readme.files'),
+    translate(language, 'lifecycle.season.readme.sealed'),
     '',
   ].join('\n\n');
 }

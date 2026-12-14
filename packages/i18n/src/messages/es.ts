@@ -2391,6 +2391,8 @@ export const es: Record<MessageKey, string> = {
   'finance.review.notYours':
     'Este gasto no espera tu decisión: está decidido, espera a su autor o es tuyo.',
   'finance.review.back': 'Volver a la revisión',
+  'finance.review.waiting': 'Este gasto espera tu decisión en la revisión.',
+  'finance.review.open': 'Decidir',
   'finance.reconcile.intro':
     'La conciliación de cada equipo de {season}: el efectivo entregado menos lo gastado de él. El líder confirma, el Tesorero revisa, un Coordinador cierra.',
   'finance.reconcile.table': 'La conciliación de cada equipo',
@@ -2761,6 +2763,8 @@ export const es: Record<MessageKey, string> = {
   'portal.waiting.progress': '{done} de {all}',
   'portal.waiting.survey': 'Una encuesta por responder',
   'portal.waiting.allTasks': 'Todas tus tareas',
+  'portal.waiting.refused': 'Escrituras rechazadas al enviarse',
+  'portal.waiting.refused.text': 'Algo que escribiste sin conexión fue rechazado. Mira por qué.',
   'portal.waiting.spent': 'Gastado {amount}',
   'portal.home.earlier':
     'Tus solicitudes a temporadas anteriores están en la lista de tus solicitudes.',
@@ -2835,6 +2839,7 @@ export const es: Record<MessageKey, string> = {
   'panel.page.request': 'Solicitud de datos',
   'panel.page.erase': 'Borrado',
   'panel.page.lifecycle': 'Ciclo de los datos',
+  'panel.page.seasonErase': 'Datos de la temporada',
   'panel.hint.lifecycle':
     'Plazos de conservación, lo que han eliminado y los borrados de datos personales.',
   'lifecycle.intro':
@@ -2947,6 +2952,83 @@ export const es: Record<MessageKey, string> = {
   'lifecycle.error.too_large': 'La exportación es demasiado grande para un solo archivo.',
   'lifecycle.error.bounds': 'Un plazo está fuera de sus límites.',
   'lifecycle.error.unconfirmed': 'Marca la casilla para confirmar el borrado.',
+  'lifecycle.rule.sync_write': 'Escrituras sin conexión',
+  'lifecycle.rule.sync_write.text':
+    'El registro de una escritura enviada desde un dispositivo se borra 30 días después del envío.',
+  'lifecycle.rule.unjoined_capture': 'Recibos no usados',
+  'lifecycle.rule.unjoined_capture.text':
+    'Un recibo leído pero nunca unido a un gasto se borra con su foto a los 30 días.',
+  'lifecycle.rule.season_erasure': 'Borrados de temporadas',
+  'lifecycle.rule.season_erasure.text': 'Temporadas cuyos datos personales se borraron.',
+  'lifecycle.seasons.title': 'Temporadas',
+  'lifecycle.seasons.text':
+    'Los datos personales de una temporada se pueden borrar 24 meses después de que termine, una vez exportados.',
+  'lifecycle.seasons.ended': 'Terminó el {date}',
+  'lifecycle.seasons.opens': 'borrado desde el {date}',
+  'lifecycle.seasons.noEnd': 'Aún sin último día',
+  'lifecycle.seasons.open': 'Se puede borrar',
+  'lifecycle.seasons.notYet': 'Todavía no',
+  'lifecycle.season.heading': 'Datos personales de {season}',
+  'lifecycle.season.intro':
+    '24 meses después de que termine una temporada, sus datos personales se pueden borrar. Prepara y descarga antes la exportación y después decide el borrado. No se toca ninguna otra temporada.',
+  'lifecycle.season.facts': 'La temporada',
+  'lifecycle.season.endsOn': 'Último día',
+  'lifecycle.season.opensOn': 'Borrado posible desde',
+  'lifecycle.season.deleted': 'Borrado',
+  'lifecycle.season.decided': 'Decidido el {date} por {name}, tras la exportación del {exported}.',
+  'lifecycle.season.doneText': 'Hecho el {date}: {rows} filas borradas.',
+  'lifecycle.season.done.decided': 'El borrado está decidido. Se hace en menos de un minuto.',
+  'lifecycle.season.going': 'Lo que se borrará',
+  'lifecycle.season.going.footer':
+    'Las filas de esta temporada que nombran a una persona y los archivos que dio. El borrado llega a las copias de seguridad a medida que se renuevan.',
+  'lifecycle.season.nothing': 'Esta temporada no tiene datos personales.',
+  'lifecycle.season.kept.people': 'Las personas y su contacto',
+  'lifecycle.season.kept.people.text':
+    'El directorio es de la organización y una persona puede estar en otras temporadas. Una persona se borra desde su página.',
+  'lifecycle.season.kept.roles.text': 'Se conservan como historial de quién tuvo qué.',
+  'lifecycle.season.kept.money': 'Dinero',
+  'lifecycle.season.kept.money.text':
+    'Los presupuestos, anticipos, gastos y recibos se conservan como registros.',
+  'lifecycle.season.kept.audit': 'Registro de auditoría',
+  'lifecycle.season.kept.audit.text':
+    'Quién hizo qué y cuándo, y el registro de lecturas y exportaciones.',
+  'lifecycle.season.kept.content': 'La temporada misma',
+  'lifecycle.season.kept.content.text':
+    'Sus fechas, equipos, tareas, eventos, preguntas de encuestas y anuncios, que no nombran a ningún participante.',
+  'lifecycle.season.export.title': '1. Exportación',
+  'lifecycle.season.export.text':
+    'Un archivo ZIP con todas las filas de arriba, los nombres de las personas a las que se refieren y los archivos que dieron. Los datos sensibles sellados se nombran, no se abren. Se conserva siete días como mucho.',
+  'lifecycle.season.export.none': 'No se conserva ninguna exportación de esta temporada.',
+  'lifecycle.season.wait':
+    'La exportación y el borrado se abren el {date}, 24 meses después de que terminara la temporada.',
+  'lifecycle.season.noEnd':
+    'La temporada aún no tiene último día, así que su borrado no puede abrirse.',
+  'lifecycle.season.stepUp':
+    'Vuelve a iniciar sesión con tu segundo factor para exportar o borrar datos personales.',
+  'lifecycle.season.erase.title': '2. Borrado',
+  'lifecycle.season.erase.text':
+    'No se puede deshacer. El proceso de conservación lo hace en menos de un minuto.',
+  'lifecycle.season.erase.needsExport':
+    'Prepara antes la exportación: el borrado sigue a una exportación conservada en el servidor.',
+  'lifecycle.season.erase.confirm':
+    'He descargado la exportación y entiendo que los datos personales de {season} se borrarán para siempre.',
+  'lifecycle.season.erase.button': 'Borrar los datos',
+  'lifecycle.season.state': 'El borrado',
+  'lifecycle.season.readme.title':
+    'Los datos personales de una temporada que guarda {organisation}',
+  'lifecycle.season.readme.data':
+    'data.json contiene todos los registros de la temporada que nombran a una persona, agrupados por tabla, y los nombres de las personas a las que se refieren.',
+  'lifecycle.season.readme.files':
+    'La carpeta files contiene los documentos y las fotos que dieron esas personas.',
+  'lifecycle.season.readme.sealed':
+    'Los datos sensibles (médicos, del tutor, del pastor) se guardan sellados y aquí se nombran sin su contenido.',
+  'lifecycle.season.error.exists': 'El borrado de esta temporada ya está decidido.',
+  'lifecycle.season.error.erased':
+    'Los datos personales de esta temporada se borraron: no hay nada que exportar.',
+  'lifecycle.season.error.not_found': 'No se encontró esa temporada.',
+  'lifecycle.season.error.unconfirmed': 'Marca la casilla para confirmar el borrado.',
+  'lifecycle.error.early': 'La temporada terminó hace menos de 24 meses.',
+  'lifecycle.error.no_export': 'Prepara antes la exportación.',
   'panel.overview.intro': 'Lo que te espera y cada parte del panel que puedes abrir.',
   'panel.overview.glance': 'De un vistazo',
   'panel.overview.seasons': 'Temporadas',

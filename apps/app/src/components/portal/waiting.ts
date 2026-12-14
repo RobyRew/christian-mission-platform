@@ -1,7 +1,8 @@
 /**
  * What waits for the person on the dashboard (docs/slices/P2-15.md, choices 5 to 7; POR-01): travel not given,
  * each season's checklist with its progress, the next events, the open surveys not sent, the person's tasks
- * due and, for a leader, the money of their teams. Each part is read through the loader its own page uses,
+ * due, for a leader, the money of their teams, and the writes sent from a device that the rules refused
+ * (docs/slices/P4-06.md, part 6). Each part is read through the loader its own page uses,
  * in a transaction of its own and the context that page reads it in; a part the person's roles do not open
  * is empty, and a part whose read fails is empty and logged by its name and code. Nothing here decides
  * access: each page that a row leads to is guarded on its own.
@@ -12,9 +13,11 @@ import { createLogger } from '@platform/core/log';
 import type { OwnSeasonSummary } from '@platform/season/checklists/own';
 import type { OwnEvent } from '@platform/season/events/portal';
 import type { OwnSurvey } from '@platform/season/surveys/own';
+import { countRefusedWrites } from '@platform/season/sync/writes';
 import type { TaskCard } from '@platform/season/tasks/tasks';
 import type pg from 'pg';
 
+import { asOwn } from '../../applicant.ts';
 import { failureFields } from '../../database.ts';
 import { loadChecklists } from '../checklists/load.ts';
 import { loadOwnCalendar } from '../events/load.ts';
@@ -47,6 +50,8 @@ export interface Waiting {
   moreTasks: boolean;
   /** The money of the teams the person leads. */
   money: PortalTeam[];
+  /** How many writes sent from a device in the last seven days the rules refused. */
+  refused: number;
 }
 
 /** Whether nothing waits: the dashboard then draws no list. */
@@ -57,7 +62,8 @@ export function nothingWaits(waiting: Waiting): boolean {
     waiting.events.length === 0 &&
     waiting.surveys.length === 0 &&
     waiting.tasks.length === 0 &&
-    waiting.money.length === 0
+    waiting.money.length === 0 &&
+    waiting.refused === 0
   );
 }
 
@@ -143,6 +149,9 @@ export async function loadWaiting(
   const tasks = await part('tasks', [], where, async () => (await loadMyTasks(pool, person)).tasks);
   const money =
     actor === undefined ? [] : await part('money', [], where, () => loadPortalTeams(pool, actor));
+  const refused = await part('sync', 0, where, () =>
+    asOwn(pool, person, (client) => countRefusedWrites(client)),
+  );
   const due = tasksDue(tasks);
   return {
     travel: travelToGive(trips),
@@ -152,5 +161,6 @@ export async function loadWaiting(
     tasks: due.tasks,
     moreTasks: due.more,
     money,
+    refused,
   };
 }

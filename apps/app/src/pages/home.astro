@@ -11,7 +11,8 @@
  *
  * Above them, for a person something waits for, one list "Waiting for you" (docs/slices/P2-15.md, choices 5
  * to 7): travel not given, each checklist's progress, the next events, the open surveys, the tasks due and,
- * for a leader, the money of their teams; each row leads to its page (components/portal/waiting.ts).
+ * for a leader, the money of their teams; each row leads to its page (components/portal/waiting.ts). Writes
+ * sent from a device that the rules refused lead to /portal/sync (docs/slices/P4-06.md, part 6).
  *
  * It is the address the installed portal starts at, and the one page that registers the service worker
  * (decision 10): the page's one script. Read in the person's own context (components/portal/load.ts); a
@@ -35,6 +36,7 @@ import ListRow from '../components/panel/ListRow.astro';
 import Section from '../components/panel/Section.astro';
 import Stat from '../components/panel/Stat.astro';
 import { seasonChecklistPath } from '../components/checklists/paths.ts';
+import { SYNC_PATH } from '../components/sync/paths.ts';
 import { CALENDAR_PATH } from '../components/events/paths.ts';
 import { teamMoneyPath } from '../components/finance/paths.ts';
 import { moniesText } from '../components/finance/words.ts';
@@ -142,6 +144,15 @@ const others = [
     <>
       {waiting !== undefined && !nothingWaits(waiting) && (
         <List label={t('portal.waiting.title')} id="home-waiting" level={2}>
+          {waiting.refused > 0 && (
+            <ListRow
+              label={t('portal.waiting.refused')}
+              description={t('portal.waiting.refused.text')}
+              detail={String(waiting.refused)}
+              href={withQuery(SYNC_PATH, Astro.url)}
+              icon="alert"
+            />
+          )}
           {waiting.travel.map((trip) => (
             <ListRow
               label={t('portal.waiting.travel')}

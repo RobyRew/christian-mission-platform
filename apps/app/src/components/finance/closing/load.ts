@@ -162,6 +162,17 @@ export async function loadReviewExpense(
 }
 
 /**
+ * Whether the reader decides on the expense `id` in the review queue now (docs/slices/P4-06.md, part 3): the
+ * rule of the queue's own page (`reviewsExpense`), under `expenses.review` as the reader holds it. A reader who
+ * holds it nowhere opens nothing and is answered no.
+ */
+export function decidesInQueue(pool: pg.Pool, actor: Actor, id: string): Promise<boolean> {
+  return asStaffHolding(pool, actor, 'expenses.review', ['entered_by_treasurer'], (client) =>
+    reviewsExpense(client, id, actor.person),
+  );
+}
+
+/**
  * After a decision on `decided`: the next expense waiting for the reader in its season, or nothing when the
  * queue is empty.
  */

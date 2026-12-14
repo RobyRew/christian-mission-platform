@@ -245,6 +245,8 @@ const NOAH = '5eed0001-0000-4000-8000-00000000000b';
 const CLAIRE = '5eed0001-0000-4000-8000-00000000000c';
 const ANDREI = '5eed0001-0000-4000-8000-00000000000d';
 const IOAN = '5eed0001-0000-4000-8000-00000000000e';
+// docs/slices/P4-06.md: the Treasurer of the organisation, who reviews money across the teams.
+const TEO = '5eed0001-0000-4000-8000-00000000000f';
 
 const SUMMER_CAMPS = '5eed0002-0000-4000-8000-000000000001';
 const SUMMER_CAMPS_2025 = '5eed0002-0000-4000-8000-000000000002';
@@ -255,7 +257,8 @@ const AMERICAS = '5eed0006-0000-4000-8000-000000000003';
 
 /**
  * Ana and Sam are the two accounts of the stand-in identity provider (`FAKE_IDP.users` in
- * tests/e2e/support/servers.ts); the other six have no account.
+ * tests/e2e/support/servers.ts); the other six have no account. Elena and Teo, the Treasurer
+ * (docs/slices/P4-06.md), came later with accounts of their own.
  */
 export const SEED_PEOPLE: readonly SeedPerson[] = [
   {
@@ -416,6 +419,18 @@ export const SEED_PEOPLE: readonly SeedPerson[] = [
     country: 'RO',
     source: 'imported',
   },
+  // docs/slices/P4-06.md: the Treasurer, with an account of the stand-in identity provider (`user-teo`) that
+  // has a second factor, so that the money screens of P3-01 and P3-04 have their reader.
+  {
+    id: TEO,
+    givenName: 'Teo',
+    familyName: 'Example',
+    birthDate: '1983-10-09',
+    locale: 'ro',
+    country: 'RO',
+    source: 'staff',
+    accountSub: 'user-teo',
+  },
 ];
 
 /**
@@ -500,6 +515,15 @@ export const SEED_ASSIGNMENTS: readonly SeedAssignment[] = [
     role: 'coordinator',
     scopeType: 'season',
     seasonId: SUMMER_CAMPS,
+    reason: REASON,
+    active: true,
+  },
+  // docs/slices/P4-06.md: Teo, the Treasurer of the organisation.
+  {
+    id: '5eed0003-0000-4000-8000-000000000020',
+    personId: TEO,
+    role: 'treasurer',
+    scopeType: 'org',
     reason: REASON,
     active: true,
   },

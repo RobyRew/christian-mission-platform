@@ -81,9 +81,24 @@ whose roles open `/admin` (`opensPanel`).
 - No colour, size or radius of a page's own: tokens of `packages/ui`, the kit's classes, or a rule of
   `portal.css`. No `style` attribute, and no script: the one script of the portal is the registration of the
   service worker on `/home`.
-- A page of the portal is stored by no cache, and the service worker keeps none: it keeps `/offline` and its
-  style sheets only (OFF-01). Reading a page offline (OFF-02) is a later slice's, which adds what it keeps to
-  `portal/worker.ts` and names it in its slice.
+- A page of the portal is stored by no HTTP cache. The service worker (`portal/worker.ts`) keeps three
+  caches and one queue, and nothing else; a slice that adds to them names it in its slice and here:
+  - `portal-offline-1`: `/offline` and its style sheets (OFF-01), answered to a navigation the network
+    cannot answer.
+  - `portal-reading-1` (P2-05, OFF-02): the list `/portal/resources/offline` and what it names (the copy of
+    each resource the person may read, its PDFs and recordings, their style sheets), read again at most every
+    15 minutes while the portal is used online.
+  - `portal-writing-1` (P3-06, OFF-03): the pages written in without a connection, from the list
+    `/portal/sync` names: the checklists of each season the person uses, the expense form of each team they
+    enter for (`/portal/money/[team]/offline`) and their own tasks (`/portal/tasks/offline`). These copies
+    hold what is the person's own and nothing of another person.
+  - The queue, in the device's IndexedDB (`portal-sync`, store `writes`): each post the network did not
+    answer, its fields and its photograph, with the person the form was drawn for and the key the worker gave
+    it. It is sent again with the same key at the next page opened online, at a Background Sync where the
+    browser has one, and with "Send now"; the server remembers each key 30 days (`sync_write`), and a write
+    the rules refused is listed on `/portal/sync` and, for seven days, on `/home`.
+  - A sign-out forgets the reading and writing caches and the queue; nothing else behind the session is
+    stored.
 - A tab is drawn for those its root's guard lets in: Team for every person signed in (its page says when
   they are in no team), Chat for those who hold `chat.use`, Resources for those who hold `portal.read`. A new page under a tab names the
   tab's root as its `parent`, and the tab is marked while it is drawn.

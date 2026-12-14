@@ -13,13 +13,20 @@ import { iso, rowsOf } from './shared.ts';
 export const RETENTION_RULES = ['unsent_draft', 'sensitive_not_taken', 'export_file'] as const;
 export type RetentionRule = (typeof RETENTION_RULES)[number];
 
-/** Every rule a run records: the settings, the participants' sensitive parts at archiving, the erasures. */
+/**
+ * Every rule a run records: the settings, the participants' sensitive parts at archiving, the erasures; and
+ * (docs/slices/P4-06.md, choice 6) the keys of offline writes, the captures never joined, and the deletions
+ * of a season's personal data.
+ */
 export const RUN_RULES = [
   'unsent_draft',
   'sensitive_not_taken',
   'sensitive_participant',
   'export_file',
   'erasure',
+  'sync_write',
+  'unjoined_capture',
+  'season_erasure',
 ] as const;
 export type RunRule = (typeof RUN_RULES)[number];
 

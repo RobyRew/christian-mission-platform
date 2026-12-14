@@ -1,0 +1,299 @@
+---
+/**
+ * The deletion of one season's personal data (docs/slices/P4-06.md, part 1; ADM-04; 04 §4.7), behind
+ * `seasons.delete_data` held for the organisation: the season, its last day and the day its deletion opens
+ * (24 months after); what goes, by group and with its number of rows, and what stays; then, from that day and
+ * for a session that signed in recently with a second factor, the two steps: prepare and download the export,
+ * then decide the deletion with a box that confirms it. Once decided, its state, and once done, what went.
+ *
+ * A post prepares the export (`action=export`) or decides (`action=decide`) and comes back with
+ * `?done=exported` or `?done=decided`; the worker's `erasure` lane carries the deletion out within a minute.
+ * A refusal of the rules is drawn again with its status and its sentence. No script.
+ */
+import { seasonText } from '@platform/apply/application';
+import { isLifecycleError } from '@platform/db/lifecycle/errors';
+import { formatDate } from '@platform/forms/format';
+import type { MessageKey } from '@platform/i18n';
+
+import Action from '../../../../../components/panel/Action.astro';
+import Badge from '../../../../../components/panel/Badge.astro';
+import Card from '../../../../../components/panel/Card.astro';
+import Empty from '../../../../../components/panel/Empty.astro';
+import List from '../../../../../components/panel/List.astro';
+import ListRow from '../../../../../components/panel/ListRow.astro';
+import Notice from '../../../../../components/panel/Notice.astro';
+import { actOnSeason } from '../../../../../components/lifecycle/actions.ts';
+import {
+  loadSeasonErasePage,
+  type SeasonErasePage,
+} from '../../../../../components/lifecycle/load.ts';
+import {
+  LIFECYCLE_PATH,
+  seasonErasePath,
+  seasonExportPath,
+} from '../../../../../components/lifecycle/paths.ts';
+import {
+  ERASURE_TONE,
+  GROUP_WORDS,
+  LIFECYCLE_STATUS,
+  SEASON_ERASURE_WORDS,
+  SEASON_KEPT,
+  seasonRefusal,
+  sizeText,
+} from '../../../../../components/lifecycle/words.ts';
+import { stepUpAddress } from '../../../../../components/roles/paths.ts';
+import { withQuery } from '../../../../../components/staff/paths.ts';
+import { failure, formRefusalOf } from '../../../../../components/staff/refusal.ts';
+import { utcText } from '../../../../../components/staff/words.ts';
+import Panel from '../../../../../layouts/Panel.astro';
+import { readForm, staffRequest } from '../../../../../staff.ts';
+import '../../../../../components/people/people.css';
+
+export const prerender = false;
+
+const { actor, session, locale, t } = staffRequest(Astro);
+const id = Astro.params['season'] ?? '';
+const where = { requestId: Astro.locals.requestId, page: 'admin.lifecycle.season' };
+const { pool } = Astro.locals.services();
+const path = seasonErasePath(id);
+const self = withQuery(path, Astro.url);
+
+let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
+let sentence: MessageKey | undefined;
+if (Astro.request.method === 'POST') {
+  try {
+    const form = await readForm(Astro.request);
+    const done = await actOnSeason(pool, actor, {
+      season: id,
+      form,
+      organisation: Astro.locals.settings.organisation,
+      locale,
+    });
+    Astro.locals.seeOther = withQuery(path, Astro.url, { done });
+  } catch (error) {
+    if (isLifecycleError(error)) {
+      sentence = seasonRefusal(error.code);
+      refused = LIFECYCLE_STATUS[error.code];
+    } else {
+      refused =
+        formRefusalOf(error)?.status ?? failure(error, 'season erase page failed', where).status;
+    }
+  }
+}
+
+let page: SeasonErasePage | undefined;
+let missing = false;
+if (Astro.locals.seeOther === undefined && refused !== 500) {
+  try {
+    page = await loadSeasonErasePage(pool, actor, { season: id, session, now: Date.now() });
+  } catch (error) {
+    if (isLifecycleError(error)) {
+      missing = true;
+      refused = 404;
+    } else {
+      refused = failure(error, 'season erase page failed', where).status;
+    }
+  }
+}
+if (refused !== undefined) Astro.response.status = refused;
+
+const done = refused === undefined ? Astro.url.searchParams.get('done') : null;
+const season = page?.season;
+const name = season === undefined ? '' : seasonText(season.name, locale);
+const latest = page?.exports[0];
+const erasure = season?.erasure ?? null;
+const removedRows =
+  erasure === null ? 0 : Object.values(erasure.removed).reduce((sum, rows) => sum + rows, 0);
+---
+
+{Astro.locals.seeOther === undefined && (
+  <Panel
+    title={
+      page === undefined
+        ? t(missing ? 'refusedPage.notFound.title' : 'error.server.title')
+        : t('lifecycle.season.heading', { season: name })
+    }
+    documentTitle={t('panel.page.seasonErase')}
+    locale={locale}
+    names={{ '/admin/lifecycle/seasons/[season]': name }}
+  >
+    {page === undefined || season === undefined ? (
+      <Empty
+        title={t(missing ? 'lifecycle.season.error.not_found' : 'error.server.text')}
+        icon="alert"
+      >
+        <Action href={withQuery(LIFECYCLE_PATH, Astro.url)}>{t('panel.page.lifecycle')}</Action>
+      </Empty>
+    ) : (
+      <div class="pp-stack">
+        <p class="pk-section-text">{t('lifecycle.season.intro')}</p>
+        {done === 'exported' && (
+          <Notice tone="done">
+            <p>{t('lifecycle.done.exported')}</p>
+          </Notice>
+        )}
+        {done === 'decided' && (
+          <Notice tone="done">
+            <p>{t('lifecycle.season.done.decided')}</p>
+          </Notice>
+        )}
+        {refused !== undefined && (
+          <Notice tone="refused" role="alert">
+            <p>{t(sentence ?? 'lifecycle.error.invalid')}</p>
+          </Notice>
+        )}
+
+        <List label={t('lifecycle.season.facts')} id="season-facts" level={2}>
+          <ListRow
+            label={t('lifecycle.season.endsOn')}
+            detail={
+              season.endsOn === null
+                ? t('lifecycle.seasons.noEnd')
+                : formatDate(season.endsOn, locale)
+            }
+          />
+          <ListRow
+            label={t('lifecycle.season.opensOn')}
+            detail={season.opensOn === null ? '—' : formatDate(season.opensOn, locale)}
+            description={
+              erasure === null
+                ? t(season.open ? 'lifecycle.seasons.open' : 'lifecycle.seasons.notYet')
+                : t(SEASON_ERASURE_WORDS[erasure.state])
+            }
+          />
+        </List>
+
+        {erasure === null && (
+          <>
+            <List
+              label={t('lifecycle.season.going')}
+              id="season-going"
+              level={2}
+              footer={t('lifecycle.season.going.footer')}
+            >
+              {page.holdings.length === 0 ? (
+                <ListRow label={t('lifecycle.season.nothing')} />
+              ) : (
+                page.holdings.map((holding) => (
+                  <ListRow label={t(GROUP_WORDS[holding.group])} detail={String(holding.rows)} />
+                ))
+              )}
+            </List>
+            <List label={t('lifecycle.erase.staying')} id="season-staying" level={2}>
+              {SEASON_KEPT.map((kept) => (
+                <ListRow label={t(kept.name)} description={t(kept.text)} />
+              ))}
+            </List>
+          </>
+        )}
+
+        {erasure?.state !== 'done' && (
+          <Card
+            title={t('lifecycle.season.export.title')}
+            id="season-export"
+            description={t('lifecycle.season.export.text')}
+          >
+            {latest === undefined ? (
+              <p class="pk-section-text">{t('lifecycle.season.export.none')}</p>
+            ) : (
+              <p class="pk-section-text">
+                {t('lifecycle.export.ready', {
+                  date: utcText(locale, new Date(latest.createdAt)),
+                  until: utcText(locale, new Date(latest.expiresAt)),
+                  size: sizeText(latest.size, locale),
+                  name: latest.madeByName ?? '—',
+                })}
+              </p>
+            )}
+            {!season.open ? (
+              <p class="pk-section-text">
+                {season.opensOn === null
+                  ? t('lifecycle.season.noEnd')
+                  : t('lifecycle.season.wait', { date: formatDate(season.opensOn, locale) })}
+              </p>
+            ) : !page.recent ? (
+              <div class="pp-form">
+                <p>{t('lifecycle.season.stepUp')}</p>
+                <div class="pp-actions">
+                  <Action icon="lock" href={stepUpAddress(self)}>
+                    {t('roles.stepUp.link')}
+                  </Action>
+                </div>
+              </div>
+            ) : (
+              <div class="pp-actions">
+                {latest !== undefined && (
+                  <Action icon="download" href={withQuery(seasonExportPath(season.id), Astro.url)}>
+                    {t('lifecycle.export.download')}
+                  </Action>
+                )}
+                {erasure === null && (
+                  <form method="post" action={self}>
+                    <input type="hidden" name="action" value="export" />
+                    <Action kind={latest === undefined ? 'primary' : 'secondary'} icon="package">
+                      {t(latest === undefined ? 'lifecycle.export.make' : 'lifecycle.export.again')}
+                    </Action>
+                  </form>
+                )}
+              </div>
+            )}
+          </Card>
+        )}
+
+        {erasure !== null && (
+          <Card title={t('lifecycle.season.state')} id="season-erasure">
+            <p class="pk-section-text">
+              <Badge tone={ERASURE_TONE[erasure.state]}>
+                {t(SEASON_ERASURE_WORDS[erasure.state])}
+              </Badge>{' '}
+              {t('lifecycle.season.decided', {
+                date: utcText(locale, new Date(erasure.decidedAt)),
+                name: erasure.decidedByName ?? '—',
+                exported: utcText(locale, new Date(erasure.exportedAt)),
+              })}
+            </p>
+            {erasure.state === 'scheduled' && (
+              <p class="pk-section-text">{t('lifecycle.erase.soon')}</p>
+            )}
+            {erasure.state === 'done' && erasure.doneAt !== null && (
+              <p class="pk-section-text">
+                {t('lifecycle.season.doneText', {
+                  date: utcText(locale, new Date(erasure.doneAt)),
+                  rows: String(removedRows),
+                })}
+              </p>
+            )}
+          </Card>
+        )}
+
+        {erasure === null && season.open && page.recent && (
+          <Card
+            title={t('lifecycle.season.erase.title')}
+            id="season-decide"
+            description={t('lifecycle.season.erase.text')}
+          >
+            {latest === undefined ? (
+              <p class="pk-section-text">{t('lifecycle.season.erase.needsExport')}</p>
+            ) : (
+              <form method="post" action={self} class="pp-form">
+                <input type="hidden" name="action" value="decide" />
+                <label class="pp-confirm">
+                  <input type="checkbox" name="confirm" value="yes" required />
+                  <span>{t('lifecycle.season.erase.confirm', { season: name })}</span>
+                </label>
+                <div class="pp-actions">
+                  <Action kind="danger" icon="trash">
+                    {t('lifecycle.season.erase.button')}
+                  </Action>
+                  <Action kind="quiet" href={withQuery(LIFECYCLE_PATH, Astro.url)}>
+                    {t('lifecycle.erase.cancel')}
+                  </Action>
+                </div>
+              </form>
+            )}
+          </Card>
+        )}
+      </div>
+    )}
+  </Panel>
+)}

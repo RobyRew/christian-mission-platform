@@ -50,6 +50,7 @@
     "./tasks/tasks": "./src/tasks/tasks.ts",
     "./surveys/errors": "./src/surveys/errors.ts",
     "./surveys/own": "./src/surveys/own.ts",
+    "./surveys/reminders": "./src/surveys/reminders.ts",
     "./surveys/results": "./src/surveys/results.ts",
     "./surveys/surveys": "./src/surveys/surveys.ts",
     "./sync/errors": "./src/sync/errors.ts",

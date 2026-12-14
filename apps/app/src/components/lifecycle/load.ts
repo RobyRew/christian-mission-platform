@@ -17,6 +17,14 @@ import {
 } from '@platform/db/lifecycle/periods';
 import { readRequest, type RequestDetail } from '@platform/db/lifecycle/requests';
 import {
+  type LifecycleSeason,
+  listLifecycleSeasons,
+  listSeasonExports,
+  readLifecycleSeason,
+  readSeasonHoldings,
+  type SeasonExportRow,
+} from '@platform/db/lifecycle/season';
+import {
   groupHoldings,
   type HoldingSum,
   readHoldings,
@@ -88,11 +96,12 @@ export async function loadErasePage(
   });
 }
 
-/** The lifecycle's page: the periods, the latest runs, the erasures. */
+/** The lifecycle's page: the periods, the latest runs, the erasures, the seasons and their deletion. */
 export interface LifecyclePage {
   periods: Period[];
   runs: RetentionRun[];
   erasures: ErasureRow[];
+  seasons: LifecycleSeason[];
 }
 
 export async function loadLifecyclePage(pool: pg.Pool, actor: Actor): Promise<LifecyclePage> {
@@ -100,7 +109,39 @@ export async function loadLifecyclePage(pool: pg.Pool, actor: Actor): Promise<Li
     periods: await listPeriods(client),
     runs: await recentRuns(client),
     erasures: await listErasures(client),
+    seasons: await listLifecycleSeasons(client),
   }));
+}
+
+/**
+ * The page of one season's deletion (docs/slices/P4-06.md, part 1): the season with its day, what it holds
+ * of people by group, its exports still kept, and the sign-in's age.
+ */
+export interface SeasonErasePage {
+  season: LifecycleSeason;
+  holdings: HoldingSum[];
+  exports: SeasonExportRow[];
+  /** Whether the session signed in recently with a second factor, as the route's post asks. */
+  recent: boolean;
+}
+
+export async function loadSeasonErasePage(
+  pool: pg.Pool,
+  actor: Actor,
+  input: { season: string; session: Authentication; now: number },
+): Promise<SeasonErasePage> {
+  return asStaff(pool, actor, 'seasons.delete_data', async (client) => {
+    const season = await readLifecycleSeason(client, { season: input.season });
+    return {
+      season,
+      holdings:
+        season.erasure?.state === 'done'
+          ? []
+          : groupHoldings(await readSeasonHoldings(client, season.id)),
+      exports: await listSeasonExports(client, season.id),
+      recent: isRecentSignIn(input.session, input.now),
+    };
+  });
 }
 
 /** The person's own exports, those that answer their requests, in their own context. */

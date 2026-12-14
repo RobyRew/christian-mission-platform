@@ -37,6 +37,8 @@ const ANA = seeded('Ana');
 const MARA = seeded('Mara');
 const DAN = seeded('Dan');
 const SAM = seeded('Sam');
+// docs/slices/P4-06.md: the Treasurer of the organisation, a standing staff assignment too.
+const TEO = seeded('Teo');
 const LUCIA = seeded('Lucía');
 const EAST = region('east');
 const WEST = region('west');
@@ -417,8 +419,8 @@ describe('18. without a context made for seasons.manage on the season, nothing i
 });
 
 describe('18. contactCandidates', () => {
-  const eastExpected = (): string[] => [ANA, MARA, DAN, SAM, added.eastRegional ?? ''].sort();
-  const westExpected = (): string[] => [ANA, MARA, DAN, SAM, added.westRegional ?? ''].sort();
+  const eastExpected = (): string[] => [ANA, MARA, DAN, SAM, TEO, added.eastRegional ?? ''].sort();
+  const westExpected = (): string[] => [ANA, MARA, DAN, SAM, TEO, added.westRegional ?? ''].sort();
 
   test(
     '18: gives only people with a standing staff assignment in the organisation, the season or the region',

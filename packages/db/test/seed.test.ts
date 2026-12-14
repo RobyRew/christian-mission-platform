@@ -133,6 +133,7 @@ const allIds = (data: SeedData): string[] => [
   ...data.teams.people.map((row) => row.id),
   ...data.teams.seasonRoles.map((row) => row.id),
   ...data.teams.applications.map((row) => row.id),
+  ...data.teams.consents.map((row) => row.id),
   ...data.teams.locations.map((row) => row.id),
   ...data.teams.teams.map((row) => row.id),
   ...data.teams.members.map((row) => row.id),
@@ -197,7 +198,7 @@ describe('the ids of the seed', () => {
     // (./src/seed/finance.ts): four allocations, three advances, eight expenses and eleven events, and the two
     // captures of receipts of P3-02. The thirty-seven daily rates of P3-03. Those of P4-02
     // (./src/seed/lifecycle.ts): Mihai's request to erase, the person an erasure left, an export and the
-    // erasure.
+    // erasure. Those of P4-06: the Treasurer and the role, and the two consents of the minor's guardian.
     expect(ids).toHaveLength(
       6 +
         5 +
@@ -233,7 +234,8 @@ describe('the ids of the seed', () => {
         (2 + 3 + 14 + 10) +
         (4 + 3 + 8 + 11 + 2) +
         37 +
-        (1 + 1 + 1 + 1),
+        (1 + 1 + 1 + 1) +
+        (1 + 1 + 2),
     );
     for (const id of ids) expect(id).toMatch(UUID);
     expect(new Set(ids.map((id) => id.toLowerCase())).size).toBe(ids.length);
@@ -273,7 +275,7 @@ describe('the ids of the seed', () => {
       contact_reply: SEED_CONTACT_REPLIES.map((row) => row.messageId),
       form_definition: SEED_FORM_DEFINITIONS.map((row) => row.id),
       application: [...SEED_APPLICATIONS, ...SEED_TEAMS.applications].map((row) => row.id),
-      consent: SEED_CONSENTS.map((row) => row.id),
+      consent: [...SEED_CONSENTS, ...SEED_TEAMS.consents].map((row) => row.id),
       application_event: SEED_APPLICATION_EVENTS.map((row) => row.id),
       email_outbox: SEED_EMAILS.map((row) => row.id),
       location: SEED_TEAMS.locations.map((row) => row.id),
@@ -595,8 +597,9 @@ describe('the rows of the seed against the checks of 0004_base_tables.sql', () =
 
 describe('the people of the seed', () => {
   test('all have the family name Example', () => {
-    // Eight, the six of P2-01's seed with them (the five applicants of P1-13 and an imported duplicate).
-    expect(SEED_PEOPLE).toHaveLength(14);
+    // Eight, the six of P2-01's seed with them (the five applicants of P1-13 and an imported duplicate), and
+    // the Treasurer of P4-06.
+    expect(SEED_PEOPLE).toHaveLength(15);
     for (const row of SEED_PEOPLE) expect(row.familyName).toBe('Example');
   });
 
@@ -670,7 +673,7 @@ describe('the season of the seed', () => {
 describe('the role assignments of the seed', () => {
   const seasonId = first(SEED_SEASONS).id;
 
-  test('are the four the decision A-09 names', () => {
+  test('are the four the decision A-09 names, and the Treasurer of P4-06', () => {
     const summary = SEED_ASSIGNMENTS.map((row) => ({
       role: row.role,
       scopeType: row.scopeType,
@@ -682,6 +685,7 @@ describe('the role assignments of the seed', () => {
       { role: 'director', scopeType: 'org', seasonId: null },
       { role: 'system_admin', scopeType: 'org', seasonId: null },
       { role: 'system_admin', scopeType: 'org', seasonId: null },
+      { role: 'treasurer', scopeType: 'org', seasonId: null },
     ]);
   });
 

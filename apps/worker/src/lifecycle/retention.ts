@@ -2,7 +2,8 @@
  * The two lanes of the data lifecycle (docs/slices/P4-02.md), both under the system context `retention`:
  *
  * - `retention`, once a day at 03:00 UTC: the periods of 04 §4.7 and A-25 (`applyRetention`);
- * - `erasure`, every 60 seconds: the erasures staff decided (`carryOutErasures`, choice 1).
+ * - `erasure`, every 60 seconds: the erasures staff decided (`carryOutErasures`, choice 1), and the
+ *   deletions of a season's personal data (`carryOutSeasonErasures`, docs/slices/P4-06.md, part 1).
  *
  * Each removes in one transaction, which also writes its records, and after the commit removes from the
  * private store the files the removed rows were the last to name. Without a private directory the files
@@ -11,6 +12,7 @@
 import { withContext } from '@platform/db/context';
 import { carryOutErasures } from '@platform/db/lifecycle/erasure';
 import { applyRetention } from '@platform/db/lifecycle/retention';
+import { carryOutSeasonErasures } from '@platform/db/lifecycle/season';
 import { defineSchedule, ERASURE_JOB, RETENTION_JOB, type Schedule } from '@platform/db/queue';
 import { type BlobStore, directoryStore } from '@platform/media/store';
 
@@ -58,18 +60,25 @@ export function retentionHandler(
   };
 }
 
-/** The erasure lane: one `erasures carried out` line when it carried any out; none when there was none. */
+/**
+ * The erasure lane: the people's erasures and the seasons' deletions in one transaction, then one `erasures
+ * carried out` line when it carried any out; none when there was none.
+ */
 export function erasureHandler(privateDir: string | undefined): JobHandler<Record<string, never>> {
   const store = privateDir === undefined ? undefined : directoryStore(privateDir);
   return {
     kind: ERASURE_JOB,
     async handle(_job, { client, log }) {
-      const done = await withContext(client, CONTEXT, (inner) => carryOutErasures(inner));
-      if (done.length === 0) return;
-      const files = done.flatMap((each) => each.files);
+      const { people, seasons } = await withContext(client, CONTEXT, async (inner) => ({
+        people: await carryOutErasures(inner),
+        seasons: await carryOutSeasonErasures(inner),
+      }));
+      if (people.length === 0 && seasons.length === 0) return;
+      const files = [...people, ...seasons].flatMap((each) => each.files);
       const kept = await removeFiles(store, files);
       log.info('erasures carried out', {
-        erasures: done.length,
+        erasures: people.length,
+        seasons: seasons.length,
         files: files.length - kept,
         filesKept: kept,
       });

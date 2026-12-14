@@ -24,6 +24,7 @@
     "./lifecycle/periods": "./src/lifecycle/periods.ts",
     "./lifecycle/requests": "./src/lifecycle/requests.ts",
     "./lifecycle/retention": "./src/lifecycle/retention.ts",
+    "./lifecycle/season": "./src/lifecycle/season.ts",
     "./lifecycle/subject": "./src/lifecycle/subject.ts",
     "./delegations": "./src/delegations.ts",
     "./migrate": "./src/migrate.ts",

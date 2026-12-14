@@ -396,6 +396,17 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       page: true,
     },
     { path: '/admin/lifecycle', methods: { GET: 'permission', POST: 'permission' }, page: true },
+    // docs/slices/P4-06.md ("Routes and guards"): one season's deletion and the file of its export.
+    {
+      path: '/admin/lifecycle/seasons/[season]',
+      methods: { GET: 'permission', POST: 'permission' },
+      page: true,
+    },
+    {
+      path: '/admin/lifecycle/seasons/[season]/export',
+      methods: { GET: 'permission' },
+      page: false,
+    },
     { path: '/account/data/[export]', methods: { GET: 'session' }, page: false },
     // docs/slices/P2-03.md ("Routes and guards"): the locations, a season's teams, its board, one team, and a
     // member's own team page.

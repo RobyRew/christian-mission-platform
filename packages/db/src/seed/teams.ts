@@ -8,12 +8,20 @@
  * Nadia, the leader of the first team, has an account of the stand-in identity provider's form (`user-nadia`)
  * and no second factor: her Team Leader role waits, as 03 §4 says it does, and her team page says so.
  *
+ * Petru, a helper of the first team, is 17 on the season's first day (docs/slices/P4-06.md, part 2): his
+ * guardian consented to the processing of his data and to the rules, so that he could be accepted, and not
+ * to the chat, so that the chat's gate (docs/slices/P2-14.md, choice 7) holds him.
+ *
  * The ids of the season, its questions and the regions are the ones data.ts gives them; this module repeats
  * them as text so that it imports nothing of data.ts, which imports it. The rows carry fixed moments of
  * November and December 2026, as the applications of data.ts do: a history has an order.
  */
+import { textRef } from '@platform/apply/consents';
+import { translate } from '@platform/i18n';
+
 import type {
   application,
+  consent,
   location,
   person,
   personContact,
@@ -27,6 +35,7 @@ export type SeedTeamPerson = typeof person.$inferInsert & { id: string };
 export type SeedTeamContact = typeof personContact.$inferInsert;
 export type SeedTeamRole = typeof roleAssignment.$inferInsert & { id: string };
 export type SeedTeamApplication = typeof application.$inferInsert & { id: string };
+export type SeedTeamConsent = typeof consent.$inferInsert & { id: string };
 export type SeedLocation = typeof location.$inferInsert & { id: string };
 export type SeedTeam = typeof team.$inferInsert & { id: string };
 export type SeedTeamMember = typeof teamMember.$inferInsert & { id: string };
@@ -39,6 +48,8 @@ export interface SeedTeams {
   /** The applicant's and the missionary's roles of each person, written before the applications. */
   seasonRoles: readonly SeedTeamRole[];
   applications: readonly SeedTeamApplication[];
+  /** The guardian's consents of the minor among them, written after the applications. */
+  consents: readonly SeedTeamConsent[];
   locations: readonly SeedLocation[];
   teams: readonly SeedTeam[];
   members: readonly SeedTeamMember[];
@@ -122,7 +133,7 @@ const INVENTED: readonly Invented[] = [
   },
   {
     given: 'Petru',
-    birth: '2006-11-02',
+    birth: '2010-05-09',
     country: 'MD',
     city: 'Example Village',
     locale: 'ro',
@@ -294,6 +305,45 @@ export const SEED_TEAM_APPLICATIONS: readonly SeedTeamApplication[] = INVENTED.m
   }),
 );
 
+/**
+ * Petru's guardian consented, through the link of the guardian's email, to the processing of his data and to
+ * the rules, in Romanian, the language of his application; the chat was not consented to, and no row says it
+ * was (docs/slices/P4-06.md, part 2).
+ */
+const PETRU = 5;
+const GUARDIAN_CONSENTED_AT = new Date('2026-11-20T18:00:00.000Z');
+
+function guardianTextRef(
+  key: 'consent.guardian_processing.text' | 'consent.guardian_rules.text',
+): string {
+  return textRef(key, translate('ro', key));
+}
+
+export const SEED_TEAM_CONSENTS: readonly SeedTeamConsent[] = [
+  {
+    id: id('000b', 1),
+    personId: PERSON(PETRU),
+    applicationId: id('0009', PETRU),
+    kind: 'guardian_processing',
+    textRef: guardianTextRef('consent.guardian_processing.text'),
+    locale: 'ro',
+    given: true,
+    givenBy: 'guardian',
+    createdAt: GUARDIAN_CONSENTED_AT,
+  },
+  {
+    id: id('000b', 2),
+    personId: PERSON(PETRU),
+    applicationId: id('0009', PETRU),
+    kind: 'guardian_rules',
+    textRef: guardianTextRef('consent.guardian_rules.text'),
+    locale: 'ro',
+    given: true,
+    givenBy: 'guardian',
+    createdAt: GUARDIAN_CONSENTED_AT,
+  },
+];
+
 const NORTH = id('0020', 1);
 const RIVERSIDE = id('0020', 2);
 const HILL = id('0020', 3);
@@ -424,6 +474,7 @@ export const SEED_TEAMS: SeedTeams = {
   contacts: SEED_TEAM_CONTACTS,
   seasonRoles: SEED_TEAM_SEASON_ROLES,
   applications: SEED_TEAM_APPLICATIONS,
+  consents: SEED_TEAM_CONSENTS,
   locations: SEED_LOCATIONS,
   teams: SEED_TEAMS_OF_SEASON,
   members: SEED_TEAM_MEMBERS,
@@ -437,6 +488,7 @@ export const NO_TEAMS: SeedTeams = {
   contacts: [],
   seasonRoles: [],
   applications: [],
+  consents: [],
   locations: [],
   teams: [],
   members: [],

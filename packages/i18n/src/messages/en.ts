@@ -2361,6 +2361,8 @@ export const en = {
   'finance.review.notYours':
     'This expense is not waiting for your decision: it is decided, waits for its author, or is your own.',
   'finance.review.back': 'Back to the review queue',
+  'finance.review.waiting': 'This expense waits for your decision in the review queue.',
+  'finance.review.open': 'Decide on it',
   'finance.reconcile.intro':
     'The reconciliation of each team of {season}: the cash handed less what was spent from it. The leader confirms, the Treasurer reviews, a Coordinator closes.',
   'finance.reconcile.table': 'Each team’s reconciliation',
@@ -2727,6 +2729,8 @@ export const en = {
   'portal.waiting.progress': '{done} of {all}',
   'portal.waiting.survey': 'A survey to answer',
   'portal.waiting.allTasks': 'All your tasks',
+  'portal.waiting.refused': 'Writes refused when sent',
+  'portal.waiting.refused.text': 'Something you wrote offline was refused. See why.',
   'portal.waiting.spent': 'Spent {amount}',
   'portal.home.earlier':
     'Your applications to earlier seasons are in the list of your applications.',
@@ -2800,6 +2804,7 @@ export const en = {
   'panel.page.request': 'Data request',
   'panel.page.erase': 'Erasure',
   'panel.page.lifecycle': 'Data lifecycle',
+  'panel.page.seasonErase': 'Season data',
   'panel.hint.lifecycle':
     'Retention periods, what they removed, and the erasures of personal data.',
   'lifecycle.intro':
@@ -2908,6 +2913,80 @@ export const en = {
   'lifecycle.error.too_large': 'The export is too large for one file.',
   'lifecycle.error.bounds': 'A period is outside its bounds.',
   'lifecycle.error.unconfirmed': 'Tick the box to confirm the erasure.',
+  'lifecycle.rule.sync_write': 'Offline writes',
+  'lifecycle.rule.sync_write.text':
+    'The record of a write sent from a device is removed 30 days after it was sent.',
+  'lifecycle.rule.unjoined_capture': 'Receipts never used',
+  'lifecycle.rule.unjoined_capture.text':
+    'A receipt captured but never joined to an expense is removed with its photograph after 30 days.',
+  'lifecycle.rule.season_erasure': 'Season deletions',
+  'lifecycle.rule.season_erasure.text': 'Seasons whose personal data was deleted.',
+  'lifecycle.seasons.title': 'Seasons',
+  'lifecycle.seasons.text':
+    'The personal data of a season may be deleted 24 months after it ends, once it is exported.',
+  'lifecycle.seasons.ended': 'Ended {date}',
+  'lifecycle.seasons.opens': 'deletion from {date}',
+  'lifecycle.seasons.noEnd': 'No last day yet',
+  'lifecycle.seasons.open': 'Can be deleted',
+  'lifecycle.seasons.notYet': 'Not yet',
+  'lifecycle.season.heading': 'Personal data of {season}',
+  'lifecycle.season.intro':
+    '24 months after a season ends, its personal data may be deleted. Prepare and download the export first, then decide the deletion. No other season is touched.',
+  'lifecycle.season.facts': 'The season',
+  'lifecycle.season.endsOn': 'Last day',
+  'lifecycle.season.opensOn': 'Deletion possible from',
+  'lifecycle.season.deleted': 'Deleted',
+  'lifecycle.season.decided': 'Decided on {date} by {name}, after the export of {exported}.',
+  'lifecycle.season.doneText': 'Carried out on {date}: {rows} rows deleted.',
+  'lifecycle.season.done.decided': 'The deletion is decided. It is carried out within a minute.',
+  'lifecycle.season.going': 'What will be deleted',
+  'lifecycle.season.going.footer':
+    'The rows of this season that name a person, and the files they gave. The deletion reaches the backups as they rotate out.',
+  'lifecycle.season.nothing': 'This season holds no personal data.',
+  'lifecycle.season.kept.people': 'People and their contact',
+  'lifecycle.season.kept.people.text':
+    'The directory belongs to the organisation, and a person may belong to other seasons. Erase one person from their page.',
+  'lifecycle.season.kept.roles.text': 'Kept as the history of who held what.',
+  'lifecycle.season.kept.money': 'Money',
+  'lifecycle.season.kept.money.text':
+    'Budgets, advances, expenses and receipts are kept as records.',
+  'lifecycle.season.kept.audit': 'Audit trail',
+  'lifecycle.season.kept.audit.text': 'Who did what and when, and the record of reads and exports.',
+  'lifecycle.season.kept.content': 'The season itself',
+  'lifecycle.season.kept.content.text':
+    'Its dates, teams, tasks, events, survey questions and announcements, which name no participant.',
+  'lifecycle.season.export.title': '1. Export',
+  'lifecycle.season.export.text':
+    'A ZIP file with every row listed above, the names of the people they refer to and the files they gave. Sealed sensitive data is named, not opened. Kept seven days at most.',
+  'lifecycle.season.export.none': 'No export of this season is kept.',
+  'lifecycle.season.wait':
+    'The export and the deletion open on {date}, 24 months after the season ended.',
+  'lifecycle.season.noEnd': 'The season has no last day yet, so its deletion cannot open.',
+  'lifecycle.season.stepUp':
+    'Sign in again with your second factor to export or delete personal data.',
+  'lifecycle.season.erase.title': '2. Delete',
+  'lifecycle.season.erase.text':
+    'This cannot be undone. The retention job carries it out within a minute.',
+  'lifecycle.season.erase.needsExport':
+    'Prepare the export first: the deletion follows an export kept on the server.',
+  'lifecycle.season.erase.confirm':
+    'I have downloaded the export, and I understand that the personal data of {season} will be deleted for good.',
+  'lifecycle.season.erase.button': 'Delete the data',
+  'lifecycle.season.state': 'The deletion',
+  'lifecycle.season.readme.title': 'The personal data of one season held by {organisation}',
+  'lifecycle.season.readme.data':
+    'data.json holds every record of the season that names a person, grouped by table, and the names of the people they refer to.',
+  'lifecycle.season.readme.files':
+    'The folder files holds the documents and pictures those people gave.',
+  'lifecycle.season.readme.sealed':
+    'Sensitive details (medical, guardian, pastor) are stored sealed and are named here without their content.',
+  'lifecycle.season.error.exists': 'The deletion of this season is already decided.',
+  'lifecycle.season.error.erased':
+    'The personal data of this season was deleted: there is nothing to export.',
+  'lifecycle.season.error.not_found': 'That season was not found.',
+  'lifecycle.season.error.unconfirmed': 'Tick the box to confirm the deletion.',
+  'lifecycle.error.early': 'The season ended less than 24 months ago.',
+  'lifecycle.error.no_export': 'Prepare the export first.',
   'panel.overview.intro': 'What waits for you, and every part of the panel you can open.',
   'panel.overview.glance': 'At a glance',
   'panel.overview.seasons': 'Seasons',

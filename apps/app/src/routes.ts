@@ -430,6 +430,15 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
     page: true,
   },
   '/admin/lifecycle': { methods: { GET: DATA_DELETION, POST: DATA_DELETION }, page: true },
+  // docs/slices/P4-06.md ("Routes and guards"): one season's deletion, whose post asks a recent sign-in, and
+  // the file of its export, which does too.
+  '/admin/lifecycle/seasons/[season]': {
+    methods: { GET: DATA_DELETION, POST: { ...DATA_DELETION, recent: true } },
+    page: true,
+  },
+  '/admin/lifecycle/seasons/[season]/export': {
+    methods: { GET: { ...DATA_DELETION, recent: true } },
+  },
   '/account/data/[export]': { methods: { GET: SESSION } },
   // docs/slices/P2-03.md ("Routes and guards"): the catalogue of locations, held by whoever manages teams
   // anywhere (choice 2); a season's teams, read under `teams.read` and changed under `teams.manage`; the

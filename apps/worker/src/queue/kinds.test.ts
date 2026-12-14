@@ -92,6 +92,7 @@ describe('handlersFor', () => {
       'system-probe',
       'health-report',
       'statistics-report',
+      'survey-reminders',
     ]);
     expect(kinds()).toEqual([
       'season-advance',
@@ -177,6 +178,7 @@ describe('schedulesFor', () => {
       'newsletter-confirm',
       'retention',
       'erasure',
+      'survey-reminders',
     ]);
     expect(names()).toEqual([
       'media-processing',

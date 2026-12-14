@@ -638,6 +638,16 @@ async function seed(url: string): Promise<void> {
       personId,
       must(hander.rows[0]).id,
     ]);
+    // docs/slices/P4-06.md: an export of the season's personal data, and the season's deletion after it.
+    await client.query(
+      `INSERT INTO season_export (season_id, made_by, expires_at, file, entries)
+       VALUES ($1, $2, now() + interval '7 days', $3, 1)`,
+      [seasonId, must(hander.rows[0]).id, Buffer.alloc(22)],
+    );
+    await client.query(`INSERT INTO season_erasure (season_id, decided_by) VALUES ($1, $2)`, [
+      seasonId,
+      must(hander.rows[0]).id,
+    ]);
     // docs/slices/P3-06.md: a key a device gave a write the person sent.
     await client.query(
       `INSERT INTO sync_write (person_id, key, kind, label, made_at, outcome, link)

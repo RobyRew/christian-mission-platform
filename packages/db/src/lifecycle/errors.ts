@@ -11,6 +11,9 @@
  * - `too_large`: the export would pass the size a file of the table holds.
  * - `bounds`: a period out of its bounds (choice 7).
  * - `unconfirmed`: an erasure posted without the box that confirms it.
+ * - `early`: a season's export or deletion asked before 24 months have passed since it ended
+ *   (docs/slices/P4-06.md).
+ * - `no_export`: a season's deletion asked without an export of it still kept (docs/slices/P4-06.md).
  */
 
 export type LifecycleErrorCode =
@@ -22,7 +25,9 @@ export type LifecycleErrorCode =
   | 'mismatch'
   | 'too_large'
   | 'bounds'
-  | 'unconfirmed';
+  | 'unconfirmed'
+  | 'early'
+  | 'no_export';
 
 const MESSAGES: Readonly<Record<LifecycleErrorCode, string>> = {
   invalid: 'The id, the rule or the number does not pass',
@@ -34,6 +39,8 @@ const MESSAGES: Readonly<Record<LifecycleErrorCode, string>> = {
   too_large: 'The export would pass the size a file holds',
   bounds: 'The period is out of its bounds',
   unconfirmed: 'The erasure is not confirmed',
+  early: 'The season ended less than 24 months ago',
+  no_export: 'The season has no export kept',
 };
 
 export class LifecycleError extends Error {

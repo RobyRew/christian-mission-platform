@@ -1492,6 +1492,42 @@ export const erasure = pgTable('erasure', {
 });
 
 /**
+ * The export of one season's personal data as a ZIP, made before its deletion and kept for the days of
+ * `export_file` (docs/slices/P4-06.md).
+ */
+export const seasonExport = pgTable('season_export', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  seasonId: uuid('season_id')
+    .notNull()
+    .references(() => season.id),
+  madeBy: uuid('made_by')
+    .notNull()
+    .references(() => person.id),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  expiresAt: instant('expires_at').notNull(),
+  file: bytes('file').notNull(),
+  entries: integer('entries').notNull(),
+});
+
+/** The deletion of one season's personal data: decided by staff, carried out by `retention` (P4-06). */
+export const seasonErasure = pgTable('season_erasure', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** One deletion a season. */
+  seasonId: uuid('season_id')
+    .notNull()
+    .unique()
+    .references(() => season.id),
+  decidedBy: uuid('decided_by')
+    .notNull()
+    .references(() => person.id),
+  decidedAt: instant('decided_at').notNull().defaultNow(),
+  exportedAt: instant('exported_at').notNull().defaultNow(),
+  state: text('state').notNull().default('scheduled'),
+  doneAt: instant('done_at'),
+  removed: jsonb('removed').$type<Record<string, number>>().notNull().default({}),
+});
+
+/**
  * An event of the calendar (docs/slices/P2-07.md): its kind, its audience (`visibility`) with the season,
  * region, team or role that audience names, its words per language, and its instants in its zone.
  */
@@ -2169,6 +2205,9 @@ export const TABLES = {
   retention_run: retentionRun,
   data_export: dataExport,
   erasure,
+  // docs/slices/P4-06.md: a season's export and the deletion of its personal data.
+  season_export: seasonExport,
+  season_erasure: seasonErasure,
   event,
   calendar_feed_token: calendarFeedToken,
   church,

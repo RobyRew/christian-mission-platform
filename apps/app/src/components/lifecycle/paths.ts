@@ -18,6 +18,16 @@ export function erasePath(person: string): string {
   return `/admin/people/${encodeURIComponent(person)}/erase`;
 }
 
+/** The deletion of one season's personal data (docs/slices/P4-06.md). */
+export function seasonErasePath(season: string): string {
+  return `${LIFECYCLE_PATH}/seasons/${encodeURIComponent(season)}`;
+}
+
+/** The file of the newest export of a season still kept. */
+export function seasonExportPath(season: string): string {
+  return `${seasonErasePath(season)}/export`;
+}
+
 /** A person's own export, from the portal. */
 export function ownExportPath(id: string): string {
   return `/account/data/${encodeURIComponent(id)}`;

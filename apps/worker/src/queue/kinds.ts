@@ -39,6 +39,7 @@ import { probeHandler, SYSTEM_PROBE_SCHEDULE } from '../reports/probe.ts';
 import { STATISTICS_REPORT_SCHEDULE, weeklyHandler } from '../reports/weekly.ts';
 import { PAGE_SCHEDULE_SCHEDULE, pageScheduleHandler } from './page-schedule.ts';
 import { TASK_DUE_SCHEDULE, taskDueHandler } from '../notices/task-due.ts';
+import { SURVEY_REMINDERS_SCHEDULE, surveyRemindersHandler } from '../notices/survey-reminders.ts';
 import { seasonAdvanceHandler } from './season-advance.ts';
 
 export interface JobHandler<P> {
@@ -97,6 +98,8 @@ export function handlersFor(options: {
       healthHandler(options.notices),
       weeklyHandler(options.notices),
     );
+    // The automatic reminders of surveys email from them too (docs/slices/P4-06.md).
+    handlers.push(surveyRemindersHandler(options.notices));
   }
   if (options.push !== undefined) handlers.push(pushHandler(options.push));
   if (options.chat !== undefined) handlers.push(chatProvisioningHandler(options.chat));
@@ -138,6 +141,8 @@ export const SCHEDULES: readonly Schedule<unknown>[] = [
   // docs/slices/P4-02.md: the retention periods daily at 03:00 UTC, the erasures every 60 seconds.
   RETENTION_SCHEDULE,
   ERASURE_SCHEDULE,
+  // docs/slices/P4-06.md: the automatic reminders of surveys, every hour.
+  SURVEY_REMINDERS_SCHEDULE,
 ];
 
 /** The schedules whose kind has a handler among `handlers`: a schedule queues only work this worker runs. */

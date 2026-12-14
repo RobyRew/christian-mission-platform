@@ -2,17 +2,23 @@
 /**
  * The data lifecycle (docs/slices/P4-02.md, parts 2 and 3; ADM-04; 04 §4.7; A-25), behind
  * `seasons.delete_data` held for the organisation: the periods of the retention job as settings, each with
- * its bounds (choice 7); what the latest runs removed, by rule; and the erasures decided, with their state.
+ * its bounds (choice 7); what the latest runs removed, by rule; the erasures decided, with their state; and
+ * the seasons, each with the day its personal data may be deleted and the way to that page
+ * (docs/slices/P4-06.md, part 1).
  * The post sets the periods whose value changed, in one transaction, and comes back with `?done=saved`; a
  * refusal of the rules is drawn again with its status and its sentence. No script.
  */
+import { seasonText } from '@platform/apply/application';
 import { isLifecycleError } from '@platform/db/lifecycle/errors';
+import { formatDate } from '@platform/forms/format';
 import type { MessageKey } from '@platform/i18n';
 
 import Action from '../../components/panel/Action.astro';
 import Badge from '../../components/panel/Badge.astro';
 import Cell from '../../components/panel/Cell.astro';
 import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
 import FormGroup from '../../components/panel/FormGroup.astro';
 import FormRow from '../../components/panel/FormRow.astro';
 import Notice from '../../components/panel/Notice.astro';
@@ -21,13 +27,14 @@ import Section from '../../components/panel/Section.astro';
 import Table from '../../components/panel/Table.astro';
 import { savePeriods } from '../../components/lifecycle/actions.ts';
 import { type LifecyclePage, loadLifecyclePage } from '../../components/lifecycle/load.ts';
-import { erasePath, LIFECYCLE_PATH } from '../../components/lifecycle/paths.ts';
+import { erasePath, LIFECYCLE_PATH, seasonErasePath } from '../../components/lifecycle/paths.ts';
 import {
   ERASURE_TONE,
   ERASURE_WORDS,
   LIFECYCLE_REFUSALS,
   LIFECYCLE_STATUS,
   RULE_WORDS,
+  SEASON_ERASURE_WORDS,
 } from '../../components/lifecycle/words.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
@@ -142,6 +149,34 @@ const erasureColumns = [
             </Fragment>
           </FormGroup>
         </form>
+
+        <List
+          label={t('lifecycle.seasons.title')}
+          id="lifecycle-seasons"
+          level={2}
+          footer={t('lifecycle.seasons.text')}
+        >
+          {page.seasons.map((season) => (
+            <ListRow
+              label={seasonText(season.name, locale)}
+              description={
+                season.endsOn === null
+                  ? t('lifecycle.seasons.noEnd')
+                  : `${t('lifecycle.seasons.ended', { date: formatDate(season.endsOn, locale) })} · ${t(
+                      'lifecycle.seasons.opens',
+                      { date: season.opensOn === null ? '—' : formatDate(season.opensOn, locale) },
+                    )}`
+              }
+              detail={
+                season.erasure === null
+                  ? t(season.open ? 'lifecycle.seasons.open' : 'lifecycle.seasons.notYet')
+                  : t(SEASON_ERASURE_WORDS[season.erasure.state])
+              }
+              href={withQuery(seasonErasePath(season.id), Astro.url)}
+              icon="calendar"
+            />
+          ))}
+        </List>
 
         <Section
           title={t('lifecycle.runs.title')}

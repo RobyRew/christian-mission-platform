@@ -218,6 +218,16 @@ export const FAKE_IDP = {
       secondFactor: true,
       skipMfaOnSignIn: true,
     },
+    // The seed's Treasurer (docs/slices/P4-06.md): a staff account with a second factor, skipped at an
+    // ordinary sign-in as Ana's is, who reads the money screens.
+    {
+      id: 'user-teo',
+      username: 'teo_example',
+      name: 'Teo Example',
+      primaryEmail: 'teo.example@example.org',
+      secondFactor: true,
+      skipMfaOnSignIn: true,
+    },
     {
       id: 'user-lee',
       username: 'lee_example',
@@ -226,7 +236,7 @@ export const FAKE_IDP = {
     },
   ],
   /** The accounts `app` admits (`APP_SIGNIN_ALLOWED_SUBS`): every one above but Lee's. */
-  admitted: ['user-ana', 'user-sam', 'user-kit', 'user-elena', 'user-nadia'],
+  admitted: ['user-ana', 'user-sam', 'user-kit', 'user-elena', 'user-nadia', 'user-teo'],
   /** The reader of the second factors (`IDP_READER_APP_ID`, `IDP_READER_APP_SECRET`). */
   reader: { appId: 'reader-under-test', appSecret: 'reader-secret-not-for-use' },
   /** The Management API's resource indicator `app` is started with (`IDP_MANAGEMENT_RESOURCE`). */

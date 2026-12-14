@@ -319,7 +319,8 @@ export function seedIds(data: SeedData): Record<SeedTable, string[]> {
     contact_reply: [...new Set(data.contactReplies.map((row) => row.messageId))],
     form_definition: data.formDefinitions.map((row) => row.id),
     application: [...data.applications, ...data.teams.applications].map((row) => row.id),
-    consent: data.consents.map((row) => row.id),
+    // docs/slices/P4-06.md: and the guardian's consents of the teams' minor.
+    consent: [...data.consents, ...data.teams.consents].map((row) => row.id),
     application_event: data.applicationEvents.map((row) => row.id),
     email_outbox: data.emails.map((row) => row.id),
     location: data.teams.locations.map((row) => row.id),
@@ -1068,13 +1069,43 @@ export async function seed(options: SeedOptions): Promise<SeedResult> {
         .returning({ id: roleAssignment.id });
       inserted.role_assignment += written.length;
     }
+    // docs/slices/P4-06.md: a minor's application is accepted only once a guardian's consents name it, so an
+    // application the teams' consents name goes in under review a version earlier, and is accepted after them
+    // (below), a write that raises its version to the data's.
+    const consented = new Set(teams.consents.map((row) => row.applicationId));
     if (teams.applications.length > 0) {
       const written = await db
         .insert(application)
-        .values([...teams.applications])
+        .values(
+          teams.applications.map((row) =>
+            consented.has(row.id)
+              ? { ...row, status: 'in_review', version: (row.version ?? 2) - 1 }
+              : row,
+          ),
+        )
         .onConflictDoNothing({ target: application.id })
         .returning({ id: application.id });
       inserted.application += written.length;
+    }
+    if (teams.consents.length > 0) {
+      const written = await db
+        .insert(consent)
+        .values([...teams.consents])
+        .onConflictDoNothing({ target: consent.id })
+        .returning({ id: consent.id });
+      inserted.consent += written.length;
+      // The decision the consents allow, as the data gives it. In the replica role for this statement alone,
+      // the notice a decision sends (a trigger of origin changes only) tells no one: the seed decides nothing
+      // a person did. The guards, enabled always, still ask for the consents.
+      await client.query(`set local session_replication_role = replica`);
+      for (const row of teams.applications) {
+        if (!consented.has(row.id) || row.status === undefined) continue;
+        await db
+          .update(application)
+          .set({ status: row.status, version: row.version ?? 2 })
+          .where(and(eq(application.id, row.id), eq(application.status, 'in_review')));
+      }
+      await client.query(`set local session_replication_role = origin`);
     }
     if (teams.locations.length > 0) {
       const written = await db

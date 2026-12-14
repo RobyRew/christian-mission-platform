@@ -2384,6 +2384,8 @@ export const ro: Record<MessageKey, string> = {
   'finance.review.notYours':
     'Această cheltuială nu așteaptă hotărârea ta: este hotărâtă, își așteaptă autorul sau este a ta.',
   'finance.review.back': 'Înapoi la verificări',
+  'finance.review.waiting': 'Această cheltuială așteaptă hotărârea ta în verificări.',
+  'finance.review.open': 'Hotărăște',
   'finance.reconcile.intro':
     'Decontul fiecărei echipe din {season}: numerarul primit minus ce s-a cheltuit din el. Liderul confirmă, Trezorierul verifică, un Coordonator închide.',
   'finance.reconcile.table': 'Decontul fiecărei echipe',
@@ -2753,6 +2755,8 @@ export const ro: Record<MessageKey, string> = {
   'portal.waiting.progress': '{done} din {all}',
   'portal.waiting.survey': 'Un chestionar de completat',
   'portal.waiting.allTasks': 'Toate sarcinile tale',
+  'portal.waiting.refused': 'Scrieri refuzate la trimitere',
+  'portal.waiting.refused.text': 'Ceva scris fără conexiune a fost refuzat. Vezi de ce.',
   'portal.waiting.spent': 'Cheltuit {amount}',
   'portal.home.earlier': 'Înscrierile tale la sezoanele trecute sunt în lista înscrierilor tale.',
   'portal.next.send': 'Termină înscrierea',
@@ -2826,6 +2830,7 @@ export const ro: Record<MessageKey, string> = {
   'panel.page.request': 'Cerere privind datele',
   'panel.page.erase': 'Ștergere',
   'panel.page.lifecycle': 'Ciclul datelor',
+  'panel.page.seasonErase': 'Datele sezonului',
   'panel.hint.lifecycle': 'Perioadele de păstrare, ce au eliminat și ștergerile datelor personale.',
   'lifecycle.intro':
     'Datele personale se păstrează, iar cele sensibile mai puțin. În fiecare noapte, procesul de păstrare elimină ce și-a depășit perioada; o ștergere decisă aici se face în cel mult un minut.',
@@ -2937,6 +2942,81 @@ export const ro: Record<MessageKey, string> = {
   'lifecycle.error.too_large': 'Exportul e prea mare pentru un singur fișier.',
   'lifecycle.error.bounds': 'O perioadă este în afara limitelor ei.',
   'lifecycle.error.unconfirmed': 'Bifează căsuța ca să confirmi ștergerea.',
+  'lifecycle.rule.sync_write': 'Scrieri fără conexiune',
+  'lifecycle.rule.sync_write.text':
+    'Urma unei scrieri trimise de pe un dispozitiv se șterge la 30 de zile după trimitere.',
+  'lifecycle.rule.unjoined_capture': 'Bonuri nefolosite',
+  'lifecycle.rule.unjoined_capture.text':
+    'Un bon citit, dar nelegat de nicio cheltuială, se șterge cu fotografia lui după 30 de zile.',
+  'lifecycle.rule.season_erasure': 'Ștergerile sezoanelor',
+  'lifecycle.rule.season_erasure.text': 'Sezoanele ale căror date personale au fost șterse.',
+  'lifecycle.seasons.title': 'Sezoane',
+  'lifecycle.seasons.text':
+    'Datele personale ale unui sezon se pot șterge la 24 de luni după ce se termină, după ce sunt exportate.',
+  'lifecycle.seasons.ended': 'Încheiat pe {date}',
+  'lifecycle.seasons.opens': 'ștergere de la {date}',
+  'lifecycle.seasons.noEnd': 'Fără ultima zi încă',
+  'lifecycle.seasons.open': 'Se poate șterge',
+  'lifecycle.seasons.notYet': 'Încă nu',
+  'lifecycle.season.heading': 'Datele personale din {season}',
+  'lifecycle.season.intro':
+    'La 24 de luni după ce un sezon se termină, datele lui personale se pot șterge. Pregătește și descarcă mai întâi exportul, apoi hotărăște ștergerea. Niciun alt sezon nu este atins.',
+  'lifecycle.season.facts': 'Sezonul',
+  'lifecycle.season.endsOn': 'Ultima zi',
+  'lifecycle.season.opensOn': 'Ștergere posibilă de la',
+  'lifecycle.season.deleted': 'Date șterse',
+  'lifecycle.season.decided': 'Hotărâtă pe {date} de {name}, după exportul din {exported}.',
+  'lifecycle.season.doneText': 'Făcută pe {date}: {rows} rânduri șterse.',
+  'lifecycle.season.done.decided': 'Ștergerea este hotărâtă. Se face în cel mult un minut.',
+  'lifecycle.season.going': 'Ce se va șterge',
+  'lifecycle.season.going.footer':
+    'Rândurile acestui sezon care numesc o persoană și fișierele date de ea. Ștergerea ajunge în copiile de siguranță pe măsură ce acestea se înlocuiesc.',
+  'lifecycle.season.nothing': 'Acest sezon nu are date personale.',
+  'lifecycle.season.kept.people': 'Persoanele și datele lor de contact',
+  'lifecycle.season.kept.people.text':
+    'Lista de persoane este a organizației, iar o persoană poate fi și în alte sezoane. O persoană se șterge din pagina ei.',
+  'lifecycle.season.kept.roles.text': 'Păstrate ca istoric al celor care le-au avut.',
+  'lifecycle.season.kept.money': 'Bani',
+  'lifecycle.season.kept.money.text':
+    'Bugetele, avansurile, cheltuielile și bonurile se păstrează ca evidență.',
+  'lifecycle.season.kept.audit': 'Jurnalul de audit',
+  'lifecycle.season.kept.audit.text':
+    'Cine a făcut ce și când, și evidența citirilor și a exporturilor.',
+  'lifecycle.season.kept.content': 'Sezonul însuși',
+  'lifecycle.season.kept.content.text':
+    'Datele, echipele, sarcinile, evenimentele, întrebările chestionarelor și anunțurile lui, care nu numesc niciun participant.',
+  'lifecycle.season.export.title': '1. Exportul',
+  'lifecycle.season.export.text':
+    'Un fișier ZIP cu toate rândurile de mai sus, numele persoanelor la care se referă și fișierele date de ele. Datele sensibile sigilate sunt numite, nu deschise. Păstrat cel mult șapte zile.',
+  'lifecycle.season.export.none': 'Nu se păstrează niciun export al acestui sezon.',
+  'lifecycle.season.wait':
+    'Exportul și ștergerea devin posibile pe {date}, la 24 de luni după încheierea sezonului.',
+  'lifecycle.season.noEnd': 'Sezonul nu are încă ultima zi, așa că ștergerea nu poate începe.',
+  'lifecycle.season.stepUp':
+    'Autentifică-te din nou cu al doilea factor ca să exporți sau să ștergi date personale.',
+  'lifecycle.season.erase.title': '2. Ștergere',
+  'lifecycle.season.erase.text':
+    'Nu se poate anula. Procesul de păstrare o face în cel mult un minut.',
+  'lifecycle.season.erase.needsExport':
+    'Pregătește mai întâi exportul: ștergerea vine după un export păstrat pe server.',
+  'lifecycle.season.erase.confirm':
+    'Am descărcat exportul și înțeleg că datele personale din {season} vor fi șterse definitiv.',
+  'lifecycle.season.erase.button': 'Șterge datele',
+  'lifecycle.season.state': 'Ștergerea',
+  'lifecycle.season.readme.title': 'Datele personale ale unui sezon, păstrate de {organisation}',
+  'lifecycle.season.readme.data':
+    'data.json conține toate înregistrările sezonului care numesc o persoană, grupate pe tabele, și numele persoanelor la care se referă.',
+  'lifecycle.season.readme.files':
+    'Dosarul files conține documentele și fotografiile date de acele persoane.',
+  'lifecycle.season.readme.sealed':
+    'Datele sensibile (medicale, ale tutorelui, ale pastorului) sunt păstrate sigilate și sunt numite aici fără conținut.',
+  'lifecycle.season.error.exists': 'Ștergerea acestui sezon este deja hotărâtă.',
+  'lifecycle.season.error.erased':
+    'Datele personale ale acestui sezon au fost șterse: nu mai este nimic de exportat.',
+  'lifecycle.season.error.not_found': 'Sezonul nu a fost găsit.',
+  'lifecycle.season.error.unconfirmed': 'Bifează căsuța ca să confirmi ștergerea.',
+  'lifecycle.error.early': 'Sezonul s-a încheiat acum mai puțin de 24 de luni.',
+  'lifecycle.error.no_export': 'Pregătește mai întâi exportul.',
   'panel.overview.intro': 'Ce te așteaptă și fiecare parte a panoului pe care o poți deschide.',
   'panel.overview.glance': 'Pe scurt',
   'panel.overview.seasons': 'Sezoane',

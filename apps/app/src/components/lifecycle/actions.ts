@@ -17,6 +17,12 @@ import {
 } from '@platform/db/lifecycle/export';
 import { listPeriods, type Period, setPeriod } from '@platform/db/lifecycle/periods';
 import { readRequest } from '@platform/db/lifecycle/requests';
+import {
+  decideSeasonErasure,
+  makeSeasonExport,
+  readSeasonExportFile,
+  type SeasonExportFile,
+} from '@platform/db/lifecycle/season';
 import { originalKey } from '@platform/media/assets';
 import type pg from 'pg';
 
@@ -24,7 +30,7 @@ import { asOwn } from '../../applicant.ts';
 import { asStaff } from '../../staff.ts';
 import { appStores } from '../../stores.ts';
 import { UnknownAction } from '../staff/form.ts';
-import { readmeText } from './words.ts';
+import { readmeText, seasonReadmeText } from './words.ts';
 
 /** The original of an asset from the private store; `null` when there is no store or no such file. */
 export const readPrivateFile: ReadFile = async (asset) => {
@@ -130,4 +136,57 @@ export async function requestExportFile(
 /** The person's own export `id`, in their own context. */
 export function ownExportFile(pool: pg.Pool, person: string, id: string): Promise<ExportFile> {
   return asOwn(pool, person, (client) => readExportFile(client, { id }));
+}
+
+export type SeasonDone = 'exported' | 'decided';
+
+/**
+ * On a season's deletion page (docs/slices/P4-06.md, part 1), under `seasons.delete_data` for the
+ * organisation: prepare the season's export (`action=export`), or decide its deletion (`action=decide`) once
+ * the form's box `confirm` says `yes`. Refused: `unconfirmed` without the box, and the refusals of the rules.
+ */
+export async function actOnSeason(
+  pool: pg.Pool,
+  actor: Actor,
+  input: {
+    season: string;
+    form: URLSearchParams;
+    organisation: string;
+    locale: string;
+    readFile?: ReadFile;
+  },
+): Promise<SeasonDone> {
+  const action = input.form.get('action');
+  if (action === 'export') {
+    await asStaff(pool, actor, 'seasons.delete_data', (client) =>
+      makeSeasonExport(
+        client,
+        { season: input.season },
+        {
+          readFile: input.readFile ?? readPrivateFile,
+          readme: seasonReadmeText(input.locale, input.organisation),
+        },
+      ),
+    );
+    return 'exported';
+  }
+  if (action === 'decide') {
+    if (input.form.get('confirm') !== 'yes') throw new LifecycleError('unconfirmed');
+    await asStaff(pool, actor, 'seasons.delete_data', (client) =>
+      decideSeasonErasure(client, { season: input.season }),
+    );
+    return 'decided';
+  }
+  throw new UnknownAction();
+}
+
+/** The newest export of a season still kept, under `seasons.delete_data`. */
+export function seasonExportFile(
+  pool: pg.Pool,
+  actor: Actor,
+  season: string,
+): Promise<SeasonExportFile> {
+  return asStaff(pool, actor, 'seasons.delete_data', (client) =>
+    readSeasonExportFile(client, { season }),
+  );
 }

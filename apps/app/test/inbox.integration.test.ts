@@ -1156,7 +1156,8 @@ describe('26. a message, over the database', () => {
     const plainly = [ANA, MARA, DAN, NOA];
     for (const [route, readers] of [
       ['general', plainly],
-      [TREASURY, [...plainly, TESS, UMA]],
+      // The seed's own Treasurer (docs/slices/P4-06.md) reads the route beside the two of this file.
+      [TREASURY, [...plainly, TESS, UMA, seeded('Teo')]],
       [TO_TESS, [...plainly, TESS]],
     ] as const) {
       // Theo, who holds two roles, is read in the test below.

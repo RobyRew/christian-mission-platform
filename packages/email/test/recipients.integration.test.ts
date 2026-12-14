@@ -303,7 +303,11 @@ describe('inboxReaders under contact-alert (acceptance 23)', () => {
 
   test('the Treasurer role gives the Treasurer, who holds the inbox under a condition', async () => {
     const readers = await underAlert((client) => inboxReaders(client, { role: 'treasurer' }));
-    expect(seen(readers)).toEqual([expectedAdded('treasurer')]);
+    // The seed has a Treasurer of its own (docs/slices/P4-06.md), who reads beside the one added here.
+    expect(persons(readers)).toContain(seeded('Teo'));
+    expect(seen(readers.filter((reader) => reader.person !== seeded('Teo')))).toEqual([
+      expectedAdded('treasurer'),
+    ]);
   });
 
   test('a role nobody holds the inbox in gives nobody', async () => {
@@ -434,7 +438,9 @@ describe('a message addressed to a role alerts only those who hold that role now
 
   test('a revoked, an inactive, a later and an ended assignment of the role count for nothing', async () => {
     const readers = await underAlert((client) => inboxReaders(client, { role: 'treasurer' }));
-    expect(persons(readers)).toEqual([ADDED.treasurer]);
+    // The Treasurer added here and the seed's own (docs/slices/P4-06.md), and none of the four assignments
+    // that count for nothing.
+    expect(persons(readers)).toEqual([ADDED.treasurer, seeded('Teo')].sort());
   });
 
   test('each of them is still alerted to a message addressed to their standing role', async () => {

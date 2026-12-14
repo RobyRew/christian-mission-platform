@@ -552,6 +552,11 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     icon: 'clock',
     hint: 'panel.hint.lifecycle',
   },
+  // docs/slices/P4-06.md: the deletion of one season's personal data, reached from the lifecycle's seasons.
+  '/admin/lifecycle/seasons/[season]': {
+    label: 'panel.page.seasonErase',
+    parent: '/admin/lifecycle',
+  },
   // docs/slices/P2-14.md: the chat's rosters as sent, and the requests to reset a person's chat access.
   '/admin/chat': {
     label: 'panel.page.chat',
