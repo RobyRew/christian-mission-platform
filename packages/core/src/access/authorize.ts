@@ -34,6 +34,12 @@ export interface Assignment {
   staff: boolean;
   scope: Scope;
   grants: readonly HeldGrant[];
+  /**
+   * The one permission a delegation gives (docs/slices/P2-11.md, choice 1); absent for an assignment of the
+   * whole role. A delegation is not its role anywhere a role is asked for by name (the table of who grants
+   * what, `mayGrant`).
+   */
+  delegated?: string;
 }
 
 /** Who acts: a signed-in person and the roles they hold now. */
@@ -206,6 +212,7 @@ export function actorFrom(input: {
         grants: role.grants.filter(
           (grant) => readable(grant) && (only === null || grant.permission === only),
         ),
+        ...(only === null ? {} : { delegated: only }),
       });
     }
   }

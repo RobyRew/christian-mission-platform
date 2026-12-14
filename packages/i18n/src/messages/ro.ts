@@ -4201,6 +4201,8 @@ export const ro: Record<MessageKey, string> = {
     'Permisiunile administratorului de sistem nu se schimbă. Nu s-a schimbat nimic.',
   'roleDefs.refused.beyondGranter':
     'Rolul {role} acordă acest rol și nu are toate permisiunile pe care le-ai adăugat. Nu s-a schimbat nimic.',
+  'roleDefs.refused.grantedHolds':
+    'Acest rol acordă rolul {role}, care are încă o permisiune pe care ai scos-o. Nu s-a schimbat nimic.',
   'roleDefs.refused.unknownPermission':
     'O permisiune trimisă nu este din listă. Nu s-a schimbat nimic.',
   'roleDefs.refused.noPermission': 'Rolurile tale nu îți permit să schimbi definițiile rolurilor.',

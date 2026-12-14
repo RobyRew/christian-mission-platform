@@ -45,7 +45,9 @@ export interface RoleDefinition extends DefinedRole {
  * - `unknown-role`: no role has this key.
  * - `fixed`: the System Admin's permissions do not change.
  * - `unknown-permission`: a permission none of the catalogue.
- * - `beyond-granter`: a role that grants this one does not hold a permission given to it.
+ * - `beyond-granter`: a role that grants this one does not hold a permission given to it, or holds it only
+ *   under a condition the addition lacks.
+ * - `granted-holds`: a role this one grants still holds a permission taken from it.
  * - `name`: the name is empty, too long or holds a control character.
  * - `key`: the name gives no key a role can have.
  * - `taken`: a role already has that key.
@@ -58,6 +60,7 @@ export type DefinitionRefusal =
   | 'fixed'
   | 'unknown-permission'
   | 'beyond-granter'
+  | 'granted-holds'
   | 'name'
   | 'key'
   | 'taken'
@@ -104,8 +107,9 @@ export function grantersOf(role: string): RoleKey[] {
 /**
  * Whether the actor may give `role` exactly the permissions `next`. The answer lists the grants to add, as
  * `grantOfAdded` makes them, and the permissions to take away; kept ones keep their conditions and reach.
- * A permission added to a role the table grants is refused unless each role that grants it holds it
- * (choice 9), the granter named.
+ * A permission added to a role the table grants is refused unless each role that grants it holds it by a
+ * way with no condition the addition lacks (choice 9), the granter named; a permission taken from a role
+ * is refused while a role it grants still holds it, that role named.
  */
 export function checkPermissionsEdit(
   actor: Actor,
@@ -124,14 +128,42 @@ export function checkPermissionsEdit(
   const current = new Set(role.grants.map((grant) => grant.permission));
   const added = [...wanted].filter((permission) => !current.has(permission)).sort();
   const removed = [...current].filter((permission) => !wanted.has(permission)).sort();
+  const grants = added.map(grantOfAdded);
   for (const granter of grantersOf(role.key)) {
     // The System Admin holds every permission; its role is not read as an edit could leave it.
     if (granter === FIXED_ROLE) continue;
-    const holds = new Set((roles.get(granter)?.grants ?? []).map((grant) => grant.permission));
-    if (added.some((permission) => !holds.has(permission)))
+    const held = roles.get(granter)?.grants ?? [];
+    // A granter holds an added permission only by a way whose conditions the addition carries too: one
+    // that holds it only under a condition would otherwise hand it on without that condition.
+    if (grants.some((grant) => !held.some((way) => covers(way, grant))))
       return refused('beyond-granter', granter);
   }
-  return { allowed: true, added: added.map(grantOfAdded), removed };
+  // Taking a permission from a role that grants others leaves it granting what it no longer holds.
+  for (const granted of grantedBy(role.key)) {
+    if (granted === role.key) continue;
+    const holds = new Set((roles.get(granted)?.grants ?? []).map((grant) => grant.permission));
+    if (removed.some((permission) => holds.has(permission)))
+      return refused('granted-holds', granted);
+  }
+  return { allowed: true, added: grants, removed };
+}
+
+/** Whether a way a granter holds a permission is no wider than the grant `grant` adds. */
+function covers(way: RoleGrant, grant: RoleGrant): boolean {
+  return (
+    way.permission === grant.permission &&
+    way.conditions.every((condition) => grant.conditions.includes(condition))
+  );
+}
+
+/** The roles `role` grants by the table of who grants what (P-107). */
+export function grantedBy(role: string): RoleKey[] {
+  const granted = new Set<RoleKey>();
+  for (const rule of GRANT_TABLE) {
+    if (rule.granter !== role) continue;
+    for (const key of Object.keys(rule.grants)) if (isRoleKey(key)) granted.add(key);
+  }
+  return [...granted];
 }
 
 /** Whether a text holds a character of U+0000 to U+001F or U+007F. */

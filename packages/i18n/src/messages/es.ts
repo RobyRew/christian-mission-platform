@@ -4216,6 +4216,8 @@ export const es: Record<MessageKey, string> = {
     'Los permisos del administrador del sistema no cambian. No se ha cambiado nada.',
   'roleDefs.refused.beyondGranter':
     'El rol {role} asigna este rol y no tiene todos los permisos que has añadido. No se ha cambiado nada.',
+  'roleDefs.refused.grantedHolds':
+    'Este rol asigna el rol {role}, que todavía tiene un permiso que has quitado. No se ha cambiado nada.',
   'roleDefs.refused.unknownPermission':
     'Un permiso enviado no es de la lista. No se ha cambiado nada.',
   'roleDefs.refused.noPermission':

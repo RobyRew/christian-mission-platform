@@ -141,6 +141,13 @@ export function definitionRefusalOf(
           key: 'roleDefs.refused.beyondGranter',
           ...(error.granter === undefined ? {} : { role: error.granter }),
         };
+      case 'granted-holds':
+        return {
+          kind: 'sentence',
+          status: 409,
+          key: 'roleDefs.refused.grantedHolds',
+          ...(error.granter === undefined ? {} : { role: error.granter }),
+        };
     }
   }
   return failure(error, 'role editor failure', where);

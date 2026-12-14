@@ -4159,6 +4159,8 @@ export const en = {
     'The permissions of the System Admin do not change. Nothing was changed.',
   'roleDefs.refused.beyondGranter':
     'The {role} grants this role and does not hold every permission you added. Nothing was changed.',
+  'roleDefs.refused.grantedHolds':
+    'This role grants the {role}, which still holds a permission you took away. Nothing was changed.',
   'roleDefs.refused.unknownPermission':
     'A permission sent is not one of the list. Nothing was changed.',
   'roleDefs.refused.noPermission': 'Your roles do not let you change role definitions.',

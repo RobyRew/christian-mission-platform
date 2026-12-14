@@ -178,6 +178,10 @@ export function mayGrant(
   }
   let shutOut = false;
   for (const assignment of actor.assignments) {
+    // A delegation of one permission is not its role: by the table it grants nothing. Read as its role, a
+    // Coordinator of one season holding any delegation of an organisation Coordinator granted and revoked
+    // Coordinator of that season (hardening review H1, P2-11).
+    if (assignment.delegated !== undefined) continue;
     for (const rule of GRANT_TABLE) {
       if (rule.granter !== assignment.role || rule.held !== assignment.scope.type) continue;
       const where = rule.grants[request.role];
