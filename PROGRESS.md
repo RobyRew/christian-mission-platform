@@ -99,8 +99,8 @@ not be run is recorded as not run, with the reason.
 | P4-05 Camp logistics board                                                     | todo   |                       |           | Only if the owner asks                                                                                                                                                                                                                                                                                                                                             |
 | P4-06 The gaps the builders named (added 2026-12-14)                           | built  | builder, orchestrator | `eacd23b` | Spec: [docs/slices/P4-06.md](docs/slices/P4-06.md). The deletion of one season's personal data, the retention of sync rows and of captures never joined, survey reminders by a job, the expense's way to its review, the dashboard's row for refused writes, a Treasurer and a minor in the seed (migration 0057, P-279). Owed first: a review, docs/hardening.md. |
 | P4-07 More gaps the builders named (added 2026-12-14)                          | built  | builder, orchestrator | `b06a874` | Spec: [docs/slices/P4-07.md](docs/slices/P4-07.md). Event reminders by a job, subscribing again, a survey's notifications, delegation emails, several gallery pictures in one post, an event told to the subscribers, Alumni at a claim (migration 0058, P-280). Owed: docs/hardening.md.                                                                          |
-| P4-08 The owed notices (added 2026-12-14)                                      | built  | builder, orchestrator |           | Spec: [docs/slices/P4-08.md](docs/slices/P4-08.md). The `role.activated` email to whoever granted or delegated a role that becomes active, task notifications that can be muted, Alumni at a merge of an imported record (migration 0059, P-281). Owed: docs/hardening.md.                                                                                         |
-| P4-09 Romanian letters in the PDF, the export pack as a job (added 2026-12-14) | built  | builder, orchestrator |           | Spec: [docs/slices/P4-09.md](docs/slices/P4-09.md). The money report embeds Inter, so Romanian and Spanish letters print whole; the export pack of receipt photographs is made by a worker job, with its page in the money group (migration 0060, P-282). Owed: docs/hardening.md.                                                                                 |
+| P4-08 The owed notices (added 2026-12-14)                                      | built  | builder, orchestrator | `c9c1801` | Spec: [docs/slices/P4-08.md](docs/slices/P4-08.md). The `role.activated` email to whoever granted or delegated a role that becomes active, task notifications that can be muted, Alumni at a merge of an imported record (migration 0059, P-281). Owed: docs/hardening.md.                                                                                         |
+| P4-09 Romanian letters in the PDF, the export pack as a job (added 2026-12-14) | built  | builder, orchestrator | `c9c1801` | Spec: [docs/slices/P4-09.md](docs/slices/P4-09.md). The money report embeds Inter, so Romanian and Spanish letters print whole; the export pack of receipt photographs is made by a worker job, with its page in the money group (migration 0060, P-282). Owed: docs/hardening.md.                                                                                 |
 
 ## Evidence
 
@@ -1349,4 +1349,11 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   notification; a merge of an imported record gave its person the Alumni role of 2025; the money report
   in Romanian read back with ă, ș, ț and î; a pack of four receipt photographs, one missing, made by the
   worker and downloaded with its index.
-- Merged without a conflict; on the merged tree `npm run typecheck`, `format:check` and `lint:theme` exit 0. The unit, integration and browser tests of the merged tree were not run before the push.
+- Merged without a conflict; on the merged tree `npm run typecheck`, `format:check` and `lint:theme`
+  exit 0. The unit, integration and browser tests of the merged tree were not run before the push.
+- CI run 49252038233 on `c9c1801` passed in full and staging was brought to its five images; the
+  migrations 0059 and 0060 ran there (58 before) and `verify` printed `ok` for its six checks. From
+  outside, `/admin/money/export/packs` and `/admin/people` 303 to the sign-in.
+- After it (`37cc746`): the label of a list on a person's page ("Records merged into this person") was
+  drawn by the staff editors' `.se-page h2` as a page heading; the panel's list label rule takes two
+  classes since.
