@@ -115,6 +115,8 @@ async function expectedAssignments(person: string): Promise<Assignment[]> {
               reach: grant.reach,
             }) as HeldGrant,
         ),
+        // A delegation carries its one permission, so the grant table never reads it as its role (H1, P2-11).
+        ...(row.permission === null ? {} : { delegated: row.permission }),
       });
     }
     return assignments;
