@@ -228,6 +228,8 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   // docs/slices/P1-12.md, part 3 (rulings 39 to 50): applying, and a person's own applications. Each asks for
   // a session and finds the person's own rows by the session alone; the season is named by its slug, so it is
   // the page that answers 404 for one that is not there.
+  // An invitation to a role by email (0061_role_invitation.sql): a session, and the token of the link.
+  '/invite/[token]': { methods: { GET: SESSION, POST: SESSION }, page: true },
   '/apply': { methods: { GET: SESSION }, page: true },
   '/apply/[season]': { methods: { GET: SESSION, POST: SESSION }, page: true },
   '/apply/[season]/file': { methods: { POST: SESSION } },

@@ -672,8 +672,8 @@ async function seed(url: string): Promise<void> {
     );
     // An invitation to a role by email, open (0061_role_invitation.sql).
     await client.query(
-      `INSERT INTO role_invitation (token_hash, masked, role, scope_type, season_id, invited_by, expires_at)
-       VALUES (sha256('example'), 's…@example.org', 'coordinator', 'season', $1, $2, now() + interval '7 days')`,
+      `INSERT INTO role_invitation (token_hash, address_hash, masked, role, scope_type, season_id, invited_by, expires_at)
+       VALUES (sha256('example'), sha256('address'), 's…@example.org', 'coordinator', 'season', $1, $2, now() + interval '7 days')`,
       [seasonId, personId],
     );
   });

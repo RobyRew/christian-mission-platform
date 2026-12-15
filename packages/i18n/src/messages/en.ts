@@ -192,6 +192,14 @@ export const en = {
   'email.contact.reply.preheader': 'We have answered the message you sent us.',
   'email.contact.reply.heading': 'Thank you for writing',
   'email.contact.reply.p1': 'Thank you for writing to {organisation}. Here is our reply.',
+  'email.role.invitation.subject': 'You are invited to join the team',
+  'email.role.invitation.preheader': 'Open the link to accept your role.',
+  'email.role.invitation.heading': 'You are invited',
+  'email.role.invitation.p1':
+    'Hello! {inviter} invites you to {organisation}, with the role {role} for {scope}.',
+  'email.role.invitation.p2':
+    'Open the link, sign in or create an account, and accept. The link works once, within 7 days. If you did not expect this message, you can ignore it.',
+  'email.role.invitation.action': 'See the invitation',
   'email.role.waiting.subject': 'A role is waiting for your second sign-in step',
   'email.role.waiting.preheader': 'Add a second sign-in step to start using it.',
   'email.role.waiting.heading': 'Your new role is waiting',
@@ -3122,6 +3130,22 @@ export const en = {
   // link, its thanks, the page of a link that can no longer be used, the limit's page and the page shown
   // while the service cannot answer. Drawn in the language of the request (ruling 19); the four consents'
   // own words are the `consent.guardian_*.text` keys.
+  'invite.title': 'You are invited',
+  'invite.text': '{inviter} invites you to {organisation}, with the role {role} for {place}.',
+  'invite.email': 'Email',
+  'invite.emailHint': 'The address the invitation was sent to.',
+  'invite.givenName': 'Given name',
+  'invite.familyName': 'Family name',
+  'invite.accept': 'Accept',
+  'invite.gone.title': 'This invitation cannot be used',
+  'invite.gone.text':
+    'It was used, cancelled or has passed its 7 days. Ask the person who invited you for a new one.',
+  'invite.fault.address': 'Type the address the invitation was sent to.',
+  'invite.fault.names': 'Type your given name and your family name.',
+  'invite.refused.held':
+    'This address already belongs to someone here. Sign in with that account, then open the link again.',
+  'invite.refused.role':
+    'This role cannot be given to you with this link. Ask the person who invited you.',
   'guardian.title': 'Consent of a parent or guardian',
   'guardian.intro':
     '{name} has applied to take part in {season}. As {name} is under 18, the application can be accepted only with the consent of a parent or legal guardian.',
@@ -4261,6 +4285,10 @@ export const en = {
   'roles.permission.chat.use': "Use a season's chat",
   'roles.permission.roles.assign': 'Grant and revoke roles',
   'roles.done.grant': 'The role was granted and is active.',
+  'roles.done.invited':
+    'Nobody here uses this email yet, so an invitation was sent to it. The role starts once they accept, within 7 days.',
+  'roles.fault.inviteUnsent':
+    'Nobody here uses this email yet, and the invitation could not be sent. Nothing was changed. Please try again.',
   'roles.done.grantWaiting':
     'The role was granted. It waits until the person adds a second sign-in step, and they have been sent an email about it.',
   'roles.done.grantUnsent':

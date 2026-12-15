@@ -187,6 +187,8 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
   /** The routes later slices add beside those of decision 22: P1-12 part 2's guardian link. */
   const LATER = [
     { path: '/guardian/[token]', methods: { GET: 'public', POST: 'public' }, page: false },
+    // An invitation to a role by email (0061_role_invitation.sql).
+    { path: '/invite/[token]', methods: { GET: 'session', POST: 'session' }, page: true },
     // docs/slices/P1-18.md, decision 9: "More", the whole of the control panel as lists.
     { path: '/admin/more', methods: { GET: 'staff' }, page: true },
     // docs/slices/P1-01.md, part 2: the season editor and the regions (ruling 24).

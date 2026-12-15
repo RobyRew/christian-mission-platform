@@ -16,6 +16,9 @@ import type { AppSettings } from '../../settings.ts';
 import { roleName } from './words.ts';
 import { textIn } from '../staff/words.ts';
 
+/** The page of an invitation, by the token of its link. */
+export const INVITE_PATH = '/invite';
+
 /** The page the button of `role.waiting` leads to. */
 export const SECOND_FACTOR_PATH = '/account/second-factor';
 
@@ -66,6 +69,48 @@ export async function queueWaiting(
       locale,
       values: { givenName: row.given_name, role, scope },
       action: { href: new URL(SECOND_FACTOR_PATH, input.settings.origin).href },
+    },
+    templateSettings(input.settings),
+  );
+}
+
+/**
+ * Queues `role.invitation` to an address no account here uses, with the link of `token`, in the language the
+ * one who invites works in: nothing is known of the other's.
+ */
+export async function queueInvitation(
+  client: Queryable,
+  input: {
+    inviter: string;
+    recipient: string;
+    role: string;
+    scope: Scope;
+    token: string;
+    locale: Locale;
+    settings: AppSettings;
+  },
+): Promise<string> {
+  const [row] = rowsOf<{ given_name: string }>(
+    await client.query('select given_name from person where id = $1::uuid', [input.inviter]),
+  );
+  if (row === undefined) throw new TypeError('The person who invites could not be read');
+  const { locale } = input;
+  const { organisation, origin } = input.settings;
+  const href = new URL(`${INVITE_PATH}/${input.token}`, origin);
+  href.searchParams.set('lang', locale);
+  return sendTemplate(
+    client,
+    {
+      key: 'role.invitation',
+      recipient: input.recipient,
+      locale,
+      values: {
+        inviter: row.given_name,
+        organisation,
+        role: roleName(translator(locale), input.role),
+        scope: await placeIn(client, input.scope, locale, organisation),
+      },
+      action: { href: href.href },
     },
     templateSettings(input.settings),
   );

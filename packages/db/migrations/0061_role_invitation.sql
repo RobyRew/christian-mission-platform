@@ -7,6 +7,9 @@ create table role_invitation (
   -- SHA-256 of the link's token, so no row here opens a link. The message that carries the link is the
   -- outbox's, as the guardian's is; once the link is used, revoked or past its time, it opens nothing.
   token_hash bytea not null unique check (octet_length(token_hash) = 32),
+  -- SHA-256 of the token and the address, which nobody without the link can try addresses against: whoever
+  -- accepts without a person here types the address, and it is compared with this.
+  address_hash bytea not null check (octet_length(address_hash) = 32),
   -- The address with its name masked, for the list of open invitations; the address itself is the outbox's.
   masked text not null check (length(masked) between 3 and 260 and masked !~ '[[:cntrl:]]'),
   role text not null,
@@ -92,13 +95,16 @@ create policy role_invitation_owner on role_invitation for select to migrator us
 -- revoked or past its time gives no row, as an unknown one gives none.
 create function open_role_invitation(hash bytea)
   returns table (id uuid, invited_by uuid, inviter text, role text, scope_type text, season_id uuid,
-    region_id uuid, ends_at timestamptz, reason text, expires_at timestamptz)
+    region_id uuid, ends_at timestamptz, reason text, expires_at timestamptz, address_hash bytea,
+    place jsonb)
   language sql stable security definer set search_path = ''
   as $$
     select i.id, i.invited_by, p.given_name, i.role, i.scope_type, i.season_id, i.region_id, i.ends_at,
-           i.reason, i.expires_at
+           i.reason, i.expires_at, i.address_hash, coalesce(s.name, r.name)
       from public.role_invitation i
       join public.person p on p.id = i.invited_by
+      left join public.season s on s.id = i.season_id
+      left join public.region r on r.id = i.region_id
      where i.token_hash = hash
        and i.accepted_at is null
        and i.revoked_at is null

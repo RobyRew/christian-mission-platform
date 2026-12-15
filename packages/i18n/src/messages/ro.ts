@@ -184,6 +184,14 @@ export const ro: Record<MessageKey, string> = {
   'email.contact.reply.preheader': 'Am răspuns la mesajul pe care ni l-ai trimis.',
   'email.contact.reply.heading': 'Îți mulțumim că ne-ai scris',
   'email.contact.reply.p1': 'Îți mulțumim că ai scris către {organisation}. Iată răspunsul nostru.',
+  'email.role.invitation.subject': 'Ești invitat să te alături echipei',
+  'email.role.invitation.preheader': 'Deschide linkul pentru a-ți accepta rolul.',
+  'email.role.invitation.heading': 'Ai o invitație',
+  'email.role.invitation.p1':
+    'Bună! {inviter} te invită la {organisation}, cu rolul {role} pentru {scope}.',
+  'email.role.invitation.p2':
+    'Deschide linkul, conectează-te sau creează un cont și acceptă. Linkul funcționează o singură dată, timp de 7 zile. Dacă nu te așteptai la acest mesaj, îl poți ignora.',
+  'email.role.invitation.action': 'Vezi invitația',
   'email.role.waiting.subject': 'Un rol așteaptă al doilea pas de autentificare',
   'email.role.waiting.preheader': 'Adaugă un al doilea pas de autentificare pentru a-l folosi.',
   'email.role.waiting.heading': 'Noul tău rol te așteaptă',
@@ -3150,6 +3158,22 @@ export const ro: Record<MessageKey, string> = {
   'panel.more.signedIn': 'Te-ai autentificat ca @{handle}',
 
   // The guardian's page (docs/slices/P1-12.md, part 2).
+  'invite.title': 'Ai o invitație',
+  'invite.text': '{inviter} te invită la {organisation}, cu rolul {role} pentru {place}.',
+  'invite.email': 'E-mail',
+  'invite.emailHint': 'Adresa la care a fost trimisă invitația.',
+  'invite.givenName': 'Prenume',
+  'invite.familyName': 'Nume de familie',
+  'invite.accept': 'Acceptă',
+  'invite.gone.title': 'Această invitație nu poate fi folosită',
+  'invite.gone.text':
+    'A fost folosită, anulată sau au trecut cele 7 zile. Cere una nouă persoanei care te-a invitat.',
+  'invite.fault.address': 'Scrie adresa la care a fost trimisă invitația.',
+  'invite.fault.names': 'Scrie-ți prenumele și numele de familie.',
+  'invite.refused.held':
+    'Această adresă aparține deja cuiva de aici. Conectează-te cu acel cont, apoi deschide din nou linkul.',
+  'invite.refused.role':
+    'Acest rol nu ți se poate da cu acest link. Întreabă persoana care te-a invitat.',
   'guardian.title': 'Acordul unui părinte sau tutore',
   'guardian.intro':
     '{name} s-a înscris pentru {season}. Pentru că {name} are sub 18 ani, înscrierea poate fi acceptată doar cu acordul unui părinte sau tutore legal.',
@@ -4306,6 +4330,10 @@ export const ro: Record<MessageKey, string> = {
   'roles.permission.chat.use': 'Folosește chatul unui sezon',
   'roles.permission.roles.assign': 'Acordă și revocă roluri',
   'roles.done.grant': 'Rolul a fost acordat și este activ.',
+  'roles.done.invited':
+    'Nimeni de aici nu folosește încă acest e-mail, așa că i s-a trimis o invitație. Rolul începe după ce persoana acceptă, în cel mult 7 zile.',
+  'roles.fault.inviteUnsent':
+    'Nimeni de aici nu folosește încă acest e-mail, iar invitația nu a putut fi trimisă. Nu s-a schimbat nimic. Încearcă din nou.',
   'roles.done.grantWaiting':
     'Rolul a fost acordat. Așteaptă până când persoana adaugă al doilea pas de autentificare, iar ea a primit un email despre asta.',
   'roles.done.grantUnsent':

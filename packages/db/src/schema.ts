@@ -2149,6 +2149,7 @@ export const seasonMoneyClose = pgTable('season_money_close', {
 export const roleInvitation = pgTable('role_invitation', {
   id: uuid('id').primaryKey().defaultRandom(),
   tokenHash: bytes('token_hash').notNull().unique(),
+  addressHash: bytes('address_hash').notNull(),
   masked: text('masked').notNull(),
   role: text('role').notNull(),
   scopeType: text('scope_type').notNull(),

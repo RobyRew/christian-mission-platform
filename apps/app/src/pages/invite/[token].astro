@@ -1,0 +1,159 @@
+---
+/**
+ * The page the button of `role.invitation` leads to, in the frame of `app`, behind the session guard, which
+ * brings a visitor without a session back here from the sign-in. What it does is `handleInvite`
+ * (src/components/invite/handle.ts). A link that opens nothing gets one page (410) whatever the reason.
+ * The token is the key to the role, so no address it stands in is passed on (`no-referrer`) or stored.
+ */
+import { translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import { applicantRequest } from '../../applicant.ts';
+import GuardianMessage from '../../components/guardian/GuardianMessage.astro';
+import { handleInvite } from '../../components/invite/handle.ts';
+import { roleName } from '../../components/roles/words.ts';
+import App from '../../layouts/App.astro';
+import { readForm } from '../../staff.ts';
+
+export const prerender = false;
+
+const { session, person, locale } = await applicantRequest(Astro);
+const t = translator(locale);
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+
+const state = await handleInvite(Astro.locals.services().pool, {
+  token: Astro.params['token'] ?? '',
+  session,
+  person,
+  locale,
+  form: Astro.request.method === 'POST' ? await readForm(Astro.request) : undefined,
+});
+if (state.view === 'done') Astro.locals.seeOther = state.to;
+else Astro.response.status = state.status;
+
+const FAULTS = {
+  address: 'invite.fault.address',
+  names: 'invite.fault.names',
+  held: 'invite.refused.held',
+  role: 'invite.refused.role',
+} as const;
+const { organisation } = Astro.locals.settings;
+const title = t(state.view === 'gone' ? 'invite.gone.title' : 'invite.title');
+const fault = state.view === 'form' && state.fault !== undefined ? t(FAULTS[state.fault]) : '';
+---
+
+<App title={title} locale={locale} languages={false}>
+  {state.view === 'gone' && <GuardianMessage title={title} lines={[t('invite.gone.text')]} />}
+  {state.view === 'form' && (
+    <div class="invite">
+      <h1>{title}</h1>
+      <p>
+        {t('invite.text', {
+          inviter: state.invitation.inviter,
+          organisation,
+          role: roleName(t, state.invitation.role),
+          place: state.invitation.place?.[locale] ?? state.invitation.place?.['en'] ?? organisation,
+        })}
+      </p>
+      {fault !== '' && (
+        <p class="fault" id="invite-fault" role="alert">
+          {fault}
+        </p>
+      )}
+      <form method="post">
+        {state.asks.address && (
+          <label>
+            <span>{t('invite.email')}</span>
+            <input
+              type="email"
+              name="email"
+              autocomplete="email"
+              required
+              value={state.values.email}
+              aria-describedby="invite-hint"
+              aria-invalid={state.fault === 'address' ? 'true' : undefined}
+            />
+            <small id="invite-hint">{t('invite.emailHint')}</small>
+          </label>
+        )}
+        {state.asks.names && (
+          <>
+            <label>
+              <span>{t('invite.givenName')}</span>
+              <input
+                name="givenName"
+                autocomplete="given-name"
+                maxlength="100"
+                required
+                value={state.values.givenName}
+              />
+            </label>
+            <label>
+              <span>{t('invite.familyName')}</span>
+              <input
+                name="familyName"
+                autocomplete="family-name"
+                maxlength="100"
+                required
+                value={state.values.familyName}
+              />
+            </label>
+          </>
+        )}
+        <Button type="submit">{t('invite.accept')}</Button>
+      </form>
+    </div>
+  )}
+</App>
+
+<style>
+  .invite,
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    max-width: 28rem;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: var(--mp-text-title);
+    line-height: var(--mp-leading-title);
+    font-weight: var(--mp-weight-display);
+  }
+
+  p {
+    margin: 0;
+    overflow-wrap: break-word;
+  }
+
+  .fault {
+    padding: 0.75rem 1rem;
+    border: thin solid var(--ink);
+    border-radius: 0.75rem;
+  }
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    font-weight: 600;
+  }
+
+  input {
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border: thin solid var(--ink-3);
+    border-radius: 0.75rem;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 400;
+  }
+
+  small {
+    color: var(--ink-2);
+    font-size: 0.875rem;
+    font-weight: 400;
+  }
+</style>

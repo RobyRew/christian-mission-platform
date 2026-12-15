@@ -77,6 +77,7 @@ export async function rolesPage(
         pool,
         settings,
         log,
+        locale: staff.locale,
         findAccount: (email) => findAccountByEmail(reader, email),
       });
       astro.locals.seeOther = screenAddress(screen, astro.url, { done: done.done, id: done.id });

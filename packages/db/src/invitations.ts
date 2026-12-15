@@ -6,10 +6,10 @@
  * longer grant the role lets nobody in by a link sent before. The invitation is closed in the transaction of
  * the grant, so a link grants once and a refused grant leaves it open.
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { checkGrant } from '@platform/core/access/assignments';
-import { type Actor, ownContext } from '@platform/core/access/authorize';
+import type { Actor } from '@platform/core/access/authorize';
 import { normalId, type Scope } from '@platform/core/access/scopes';
 
 import { loadActor } from './actor.ts';
@@ -50,7 +50,12 @@ export interface OpenInvitation {
   role: string;
   scope: Scope;
   endsAt: Date | null;
+  reason: string | null;
   expiresAt: Date;
+  /** The name of the season or the region in each language; `null` for the organisation. */
+  place: Record<string, string> | null;
+  /** Whether an address is the one the invitation was sent to. */
+  sentTo: (address: string) => boolean;
 }
 
 /** Stands for the person an invitation has none of yet, where the rules of a grant compare people. */
@@ -60,6 +65,11 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 function hashOf(token: string): Buffer {
   if (!TOKEN.test(token)) throw new InvitationError('closed');
   return createHash('sha256').update(token, 'ascii').digest();
+}
+
+/** The hash an address is compared by: with the token in it, a row alone lets nobody try addresses. */
+function addressHash(token: string, address: string): Buffer {
+  return createHash('sha256').update(`${token}\n${address.trim().toLowerCase()}`, 'utf8').digest();
 }
 
 /** `a…@example.org` of `ana@example.org`: enough for the person who wrote it to know it again. */
@@ -104,11 +114,12 @@ export async function createInvitation(
       const [row] = rowsOf<{ id: string; expires_at: Date }>(
         await client.query(
           `insert into role_invitation
-             (token_hash, masked, role, scope_type, season_id, region_id, ends_at, reason, expires_at)
-           values ($1, $2, $3, $4, $5::uuid, $6::uuid, $7, $8, now() + make_interval(days => $9))
+             (token_hash, address_hash, masked, role, scope_type, season_id, region_id, ends_at, reason, expires_at)
+           values ($1, $2, $3, $4, $5, $6::uuid, $7::uuid, $8, $9, now() + make_interval(days => $10))
            returning id::text as id, expires_at`,
           [
             hashOf(token),
+            addressHash(token, request.address),
             masked,
             role,
             scope.type,
@@ -132,48 +143,47 @@ export async function createInvitation(
   );
 }
 
-/** What an open link is for, read by the person who holds it. Reading it changes nothing. */
+/**
+ * What an open link is for, read by whoever holds it, with or without a person here: the function answers for
+ * the token alone and needs no context. Reading it changes nothing.
+ */
 export async function readInvitation(
-  target: Queryable | Pool<Queryable>,
-  reader: Actor,
+  client: Pick<Queryable, 'query'>,
   token: string,
-): Promise<OpenInvitation & { reason: string | null }> {
-  const hash = hashOf(token);
-  return withContext<OpenInvitation & { reason: string | null }, Queryable>(
-    target,
-    { actor: ownContext(reader) },
-    async (client) => {
-      const [row] = rowsOf<{
-        id: string;
-        invited_by: string;
-        inviter: string;
-        role: string;
-        scope_type: string;
-        season_id: string | null;
-        region_id: string | null;
-        ends_at: Date | null;
-        reason: string | null;
-        expires_at: Date;
-      }>(await client.query('select * from open_role_invitation($1)', [hash]));
-      if (row === undefined) throw new InvitationError('closed');
-      const scope: Scope =
-        row.scope_type === 'season' && row.season_id !== null
-          ? { type: 'season', id: row.season_id }
-          : row.scope_type === 'region' && row.region_id !== null
-            ? { type: 'region', id: row.region_id }
-            : { type: 'org' };
-      return {
-        id: row.id,
-        invitedBy: row.invited_by,
-        inviter: row.inviter,
-        role: row.role,
-        scope,
-        endsAt: row.ends_at,
-        reason: row.reason,
-        expiresAt: row.expires_at,
-      };
-    },
-  );
+): Promise<OpenInvitation> {
+  const [row] = rowsOf<{
+    id: string;
+    invited_by: string;
+    inviter: string;
+    role: string;
+    scope_type: string;
+    season_id: string | null;
+    region_id: string | null;
+    ends_at: Date | null;
+    reason: string | null;
+    expires_at: Date;
+    address_hash: Buffer;
+    place: Record<string, string> | null;
+  }>(await client.query('select * from open_role_invitation($1)', [hashOf(token)]));
+  if (row === undefined) throw new InvitationError('closed');
+  const scope: Scope =
+    row.scope_type === 'season' && row.season_id !== null
+      ? { type: 'season', id: row.season_id }
+      : row.scope_type === 'region' && row.region_id !== null
+        ? { type: 'region', id: row.region_id }
+        : { type: 'org' };
+  return {
+    id: row.id,
+    invitedBy: row.invited_by,
+    inviter: row.inviter,
+    role: row.role,
+    scope,
+    endsAt: row.ends_at,
+    reason: row.reason,
+    expiresAt: row.expires_at,
+    place: row.place,
+    sentTo: (address) => timingSafeEqual(row.address_hash, addressHash(token, address)),
+  };
 }
 
 /**
@@ -181,11 +191,11 @@ export async function readInvitation(
  * granted one does, and the answer says so with `active: false`.
  */
 export async function acceptInvitation(
-  pool: Pool<Queryable>,
+  pool: Pool<Queryable> & Pick<Queryable, 'query'>,
   invitee: Actor,
   token: string,
 ): Promise<{ id: string; active: boolean }> {
-  const invitation = await readInvitation(pool, invitee, token);
+  const invitation = await readInvitation(pool, token);
   // The one who invited did so from a session with the factor their permission asks for (checked when the
   // invitation was written); what they may grant is read again now, from the tables.
   const inviter = await loadActor(pool, invitation.invitedBy, { secondFactor: true });

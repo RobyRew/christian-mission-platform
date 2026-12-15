@@ -76,7 +76,14 @@ export function personLine(t: Translate, person: PersonName | undefined): string
 }
 
 /** The actions whose success comes back as `?done=`. */
-export const DONE_ACTIONS = ['grant', 'grantWaiting', 'grantUnsent', 'end', 'revoke'] as const;
+export const DONE_ACTIONS = [
+  'grant',
+  'grantWaiting',
+  'grantUnsent',
+  'invited',
+  'end',
+  'revoke',
+] as const;
 
 export type DoneAction = (typeof DONE_ACTIONS)[number];
 
@@ -122,6 +129,7 @@ export function refusalSentence(t: Translate, reason: SentenceReason): string {
 export const FAULT_CODES = [
   'email',
   'notFound',
+  'inviteUnsent',
   'personUnknown',
   'role',
   'scope',

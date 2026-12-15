@@ -131,6 +131,8 @@ describe('1. every key has its words in en, ro and es', () => {
         'application.withdrawn',
         'guardian.consent_request',
         'contact.reply',
+        // To an address without an account (0061_role_invitation.sql).
+        'role.invitation',
         'role.waiting',
         'role.active',
         'role.activated',

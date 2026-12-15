@@ -27,6 +27,8 @@ const HOLES = {
   'application.withdrawn': ['givenName', 'season', 'organisation'],
   'guardian.consent_request': ['guardianName', 'applicantName', 'season', 'organisation'],
   'contact.reply': ['body', 'organisation'],
+  // To an address without an account (0061_role_invitation.sql): `inviter` is the given name of who invites.
+  'role.invitation': ['inviter', 'organisation', 'role', 'scope'],
   'role.waiting': ['givenName', 'role', 'scope'],
   'role.active': ['givenName', 'role', 'scope'],
   // `givenName` is the granter's, to whom the notice goes; `personName` is the person whose role it is.
@@ -176,6 +178,7 @@ export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.fr
     sharedSubject: false,
     recipient: 'C2',
   }),
+  'role.invitation': entry('role.invitation', { ...ROLE, action: 'required' }),
   'role.waiting': entry('role.waiting', ROLE),
   'role.active': entry('role.active', ROLE),
   'role.activated': entry('role.activated', { ...ROLE, paragraphs: 1, action: 'none' }),

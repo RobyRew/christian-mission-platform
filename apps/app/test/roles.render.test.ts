@@ -49,6 +49,8 @@ import { type MessageKey, translator } from '@platform/i18n';
 import { getSeason, listSeasons, type Season } from '@platform/season/store';
 import { LOGTO_ACR } from '@robyrew/astro-logto';
 
+import { createInvitation, revokeInvitation } from '@platform/db/invitations';
+import { queueInvitation } from '../src/components/roles/notice.ts';
 import { findAccountByEmail } from '../src/factors.ts';
 import type * as Factors from '../src/factors.ts';
 import { guard, type Loaders, type Outcome, type Session } from '../src/guard.ts';
@@ -117,6 +119,16 @@ vi.mock('@platform/db/roles', async (importOriginal) => {
     revokeAssignment: vi.fn(),
     activateWaiting: vi.fn(),
   };
+});
+
+vi.mock('@platform/db/invitations', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, createInvitation: vi.fn(), revokeInvitation: vi.fn() };
+});
+
+vi.mock('../src/components/roles/notice.ts', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, queueInvitation: vi.fn() };
 });
 
 vi.mock('@platform/season/store', async (importOriginal) => {
@@ -895,23 +907,16 @@ describe('ruling 20: post, redirect, get, and the statuses', () => {
     expect(vi.mocked(revokeAssignment)).not.toHaveBeenCalled();
   });
 
-  test('person-unknown is 422 with its sentence beside the email field, from the lookup and from the store', async () => {
+  test('person-unknown is 422 with its sentence beside the email field, from the store', async () => {
     const actor = granter(22);
     const sentence = t('roles.fault.personUnknown');
-    // The account has no person row.
-    standIn.state.person = null;
-    const unlinked = await draw({ actor, body: grantBody() });
-    expect(unlinked.status).toBe(422);
-    expect(faultOf(unlinked.body, 'grant-email')).toBe(sentence);
-    expect(vi.mocked(grantRole)).not.toHaveBeenCalled();
-    // The store found no such person.
     standIn.state.person = EVE;
     vi.mocked(grantRole).mockRejectedValue(new RoleError('person-unknown'));
     const stored = await draw({ actor, body: grantBody() });
     expect(stored.status).toBe(422);
     expect(faultOf(stored.body, 'grant-email')).toBe(sentence);
     expect(stored.seeOther).toBeUndefined();
-    for (const drawn of [unlinked, stored]) expect(carriesEmail(alertOf(drawn.body))).toBe(false);
+    expect(carriesEmail(alertOf(stored.body))).toBe(false);
   });
 
   test('a field out of its form is 422 with its fault beside the field, and nothing is looked up or granted', async () => {
@@ -1306,14 +1311,32 @@ describe('test 39: the lookup by email', () => {
     expect(carriesEmail((second as Error).message)).toBe(false);
   });
 
-  test('the screen says a lookup that finds no single account is not found, as 422 beside the email field', async () => {
-    const actor = granter(30);
-    vi.mocked(findAccountByEmail).mockResolvedValue(null);
-    const drawn = await draw({ actor, body: grantBody() });
-    expect(drawn.status).toBe(422);
-    expect(faultOf(drawn.body, 'grant-email')).toBe(t('roles.fault.notFound'));
-    expect(carriesEmail(alertOf(drawn.body))).toBe(false);
+  test('an address no account uses, or whose account has no person, is invited, and nothing is granted', async () => {
+    const made = { id: SEASON_A.id, token: 'A'.repeat(43), expiresAt: new Date() };
+    vi.mocked(createInvitation).mockResolvedValue(made);
+    vi.mocked(queueInvitation).mockResolvedValue('queued');
+    vi.mocked(findAccountByEmail).mockResolvedValueOnce(null);
+    const unknown = await draw({ actor: granter(130), body: grantBody() });
+    standIn.state.person = null;
+    const unlinked = await draw({ actor: granter(132), body: grantBody() });
+    for (const drawn of [unknown, unlinked]) {
+      expect(drawn.seeOther).toContain('done=invited');
+      expect(carriesEmail(drawn.seeOther ?? '')).toBe(false);
+    }
+    expect(vi.mocked(createInvitation)).toHaveBeenCalledTimes(2);
     expect(vi.mocked(grantRole)).not.toHaveBeenCalled();
+    expect(vi.mocked(revokeInvitation)).not.toHaveBeenCalled();
+  });
+
+  test('an invitation whose message is not queued is closed again, and the screen says so', async () => {
+    const made = { id: SEASON_A.id, token: 'A'.repeat(43), expiresAt: new Date() };
+    vi.mocked(createInvitation).mockResolvedValue(made);
+    vi.mocked(queueInvitation).mockRejectedValue(new Error('refused'));
+    vi.mocked(findAccountByEmail).mockResolvedValue(null);
+    const drawn = await draw({ actor: granter(133), body: grantBody() });
+    expect(drawn.status).toBe(422);
+    expect(faultOf(drawn.body, 'grant-email')).toBe(t('roles.fault.inviteUnsent'));
+    expect(vi.mocked(revokeInvitation).mock.calls[0]?.[2]).toBe(made.id);
   });
 
   test('the screen hands the lookup the address without case and without blanks around it', async () => {

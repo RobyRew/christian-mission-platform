@@ -185,6 +185,14 @@ export const es: Record<MessageKey, string> = {
   'email.contact.reply.preheader': 'Hemos respondido al mensaje que nos enviaste.',
   'email.contact.reply.heading': 'Gracias por escribirnos',
   'email.contact.reply.p1': 'Gracias por escribir a {organisation}. Esta es nuestra respuesta.',
+  'email.role.invitation.subject': 'Te invitan a unirte al equipo',
+  'email.role.invitation.preheader': 'Abre el enlace para aceptar tu rol.',
+  'email.role.invitation.heading': 'Tienes una invitación',
+  'email.role.invitation.p1':
+    '¡Hola! {inviter} te invita a {organisation}, con el rol {role} para {scope}.',
+  'email.role.invitation.p2':
+    'Abre el enlace, inicia sesión o crea una cuenta y acepta. El enlace funciona una sola vez, durante 7 días. Si no esperabas este mensaje, puedes ignorarlo.',
+  'email.role.invitation.action': 'Ver la invitación',
   'email.role.waiting.subject': 'Un rol espera tu segundo paso de inicio de sesión',
   'email.role.waiting.preheader':
     'Añade un segundo paso de inicio de sesión para empezar a usarlo.',
@@ -3162,6 +3170,22 @@ export const es: Record<MessageKey, string> = {
   'panel.more.signedIn': 'Has iniciado sesión como @{handle}',
 
   // The guardian's page (docs/slices/P1-12.md, part 2).
+  'invite.title': 'Tienes una invitación',
+  'invite.text': '{inviter} te invita a {organisation}, con el rol {role} para {place}.',
+  'invite.email': 'Correo electrónico',
+  'invite.emailHint': 'La dirección a la que se envió la invitación.',
+  'invite.givenName': 'Nombre',
+  'invite.familyName': 'Apellidos',
+  'invite.accept': 'Aceptar',
+  'invite.gone.title': 'Esta invitación no se puede usar',
+  'invite.gone.text':
+    'Ya se usó, se canceló o han pasado sus 7 días. Pide otra a la persona que te invitó.',
+  'invite.fault.address': 'Escribe la dirección a la que se envió la invitación.',
+  'invite.fault.names': 'Escribe tu nombre y tus apellidos.',
+  'invite.refused.held':
+    'Esta dirección ya pertenece a alguien de aquí. Inicia sesión con esa cuenta y vuelve a abrir el enlace.',
+  'invite.refused.role':
+    'Este rol no se te puede dar con este enlace. Pregunta a la persona que te invitó.',
   'guardian.title': 'Consentimiento de un padre, una madre o un tutor',
   'guardian.intro':
     '{name} ha solicitado participar en {season}. Como {name} tiene menos de 18 años, la solicitud solo puede aceptarse con el consentimiento de su padre, su madre o su tutor legal.',
@@ -4321,6 +4345,10 @@ export const es: Record<MessageKey, string> = {
   'roles.permission.chat.use': 'Usar el chat de una temporada',
   'roles.permission.roles.assign': 'Asignar y revocar roles',
   'roles.done.grant': 'Se ha asignado el rol y está activo.',
+  'roles.done.invited':
+    'Nadie usa todavía este correo aquí, así que se le ha enviado una invitación. El rol empieza cuando la persona acepte, en un plazo de 7 días.',
+  'roles.fault.inviteUnsent':
+    'Nadie usa todavía este correo aquí y no se ha podido enviar la invitación. No se ha cambiado nada. Inténtalo de nuevo.',
   'roles.done.grantWaiting':
     'Se ha asignado el rol. Espera hasta que la persona añada un segundo paso de inicio de sesión, y se le ha enviado un correo electrónico sobre ello.',
   'roles.done.grantUnsent':

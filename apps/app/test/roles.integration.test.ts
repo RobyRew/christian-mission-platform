@@ -41,6 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { type CookieOptions, LOGTO_ACR, type RouteContext } from '@robyrew/astro-logto';
 import { type FakeLogto, type FakeUser, startFakeLogto } from '@robyrew/astro-logto/testing';
 import type pg from 'pg';
+import { handleInvite, type InviteState } from '../src/components/invite/handle.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { ROLES, type RoleKey } from '../../../packages/core/src/access/catalogue.ts';
@@ -54,7 +55,6 @@ import {
   type MigratedDatabase,
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
-import { type MessageKey, translator } from '../../../packages/i18n/src/index.ts';
 import { createAuth } from '../src/session.ts';
 import { loadSettings } from '../src/settings.ts';
 
@@ -72,7 +72,6 @@ const SESSION_SECRET = 'an-invented-session-secret-of-the-roles-screen-test';
 const WEB_ORIGIN = 'https://www.example.org';
 
 const BROWSER_LANGUAGE = 'en-GB,en;q=0.9';
-const t = translator('en');
 
 const [SEASON_A_ROW, SEASON_B_ROW] = SEED_SEASONS;
 if (SEASON_A_ROW === undefined || SEASON_B_ROW === undefined)
@@ -610,18 +609,6 @@ function alertOf(markup: string): string {
   return found === null ? '' : textOf(found[2] ?? '');
 }
 
-/** The fault drawn beside a field: the element `<id>-fault`, which the field names in `aria-describedby`. */
-function faultOf(markup: string, id: string): string | undefined {
-  const field = new RegExp(`<(?:input|select|textarea)\\b[^>]*\\bid="${id}"[^>]*>`, 'i').exec(
-    markup,
-  )?.[0];
-  if (!field?.includes('aria-invalid="true"')) return undefined;
-  const fault = new RegExp(`<(\\w+)\\b[^>]*\\bid="${id}-fault"[^>]*>([\\s\\S]*?)</\\1>`, 'i').exec(
-    markup,
-  );
-  return fault === null ? undefined : textOf(fault[2] ?? '');
-}
-
 /** The guard's word when the answer is the guard's refusal (a JSON body), or nothing. */
 function refusalOf(answer: Answer): string | undefined {
   if (!headerOf(answer, 'content-type').includes('application/json')) return undefined;
@@ -1057,21 +1044,74 @@ describe('test 39: the lookup by email', () => {
     expect(made[0]?.searchParams.get('search.primaryEmail')?.toLowerCase()).toBe(UNA.email);
   });
 
-  test('a part of an address, an address two accounts share, and an account without a person are not granted to', async () => {
+  test('a part of an address, an address two accounts share, and an account without a person are invited, not granted to', async () => {
     const ana = await signIn('user-ana', true);
     const before = await written();
-    for (const [email, key] of [
-      ['ia@example.org', 'roles.fault.notFound'],
-      ['twin@example.org', 'roles.fault.notFound'],
-      ['nobody-at-all@example.org', 'roles.fault.notFound'],
-      ['ghost@example.org', 'roles.fault.personUnknown'],
-    ] as const) {
+    const addresses = [
+      'ia@example.org',
+      'twin@example.org',
+      'nobody-at-all@example.org',
+      'ghost@example.org',
+    ];
+    for (const email of addresses) {
       const answer = await post(ana, ORG_PATH, grantBody(email));
-      expect(answer.status, email).toBe(422);
-      expect(faultOf(answer.body, 'grant-email'), email).toBe(t(key as MessageKey));
-      expect(carriesEmail(alertOf(answer.body)), email).toBe(false);
+      expect(answer.status, email).toBe(303);
+      expect(headerOf(answer, 'location'), email).toContain('done=invited');
+      expect(carriesEmail(headerOf(answer, 'location')), email).toBe(false);
     }
-    expect(await written()).toEqual(before);
+    const after = await written();
+    expect(after.assignments).toBe(before.assignments);
+    expect(after.outbox).toBe(before.outbox + addresses.length);
+  });
+
+  test('the link of an invitation gives the role to an account without an address, once', async () => {
+    const ana = await signIn('user-ana', true);
+    const address = 'new-coordinator@example.org';
+    expect((await post(ana, ORG_PATH, grantBody(address))).status).toBe(303);
+    const [mail] = await withClient(database.urls.admin, async (client) => {
+      const found = await client.query<{ body_text: string }>(
+        `select body_text from email_outbox where kind = 'role.invitation' and recipient = $1`,
+        [address],
+      );
+      return found.rows;
+    });
+    const token = /\/invite\/([A-Za-z0-9_-]{43})/.exec(mail?.body_text ?? '')?.[1] ?? '';
+    expect(token).toHaveLength(43);
+    const pool = createPool(database.urls.app, 2);
+    try {
+      const open = (form?: Record<string, string>): Promise<InviteState> =>
+        handleInvite(pool, {
+          token,
+          session: {
+            sub: 'user-by-name-only',
+            signedInAt: Date.now(),
+            handle: 'newcoordinator',
+            verifiedEmail: undefined,
+          },
+          person: undefined,
+          locale: 'ro',
+          ...(form === undefined ? {} : { form: new URLSearchParams(form) }),
+        });
+      expect(await open()).toMatchObject({ view: 'form', asks: { names: true, address: true } });
+      const names = { givenName: 'Nico', familyName: 'Example' };
+      const other = await open({ ...names, email: 'someone-else@example.org' });
+      expect(other).toMatchObject({ status: 422, fault: 'address' });
+      expect(await open({ email: address })).toMatchObject({ status: 422, fault: 'names' });
+      const done = await open({ ...names, email: ` ${address.toUpperCase()} ` });
+      // A staff role waits for the second step, whose page the answer leads to.
+      expect(done).toEqual({ view: 'done', to: '/account/second-factor' });
+      const given = await withClient(database.urls.admin, async (client) => {
+        const found = await client.query(
+          `select a.role, a.active from role_assignment a join person p on p.id = a.person_id
+            where p.account_sub = 'user-by-name-only'`,
+        );
+        return found.rows as unknown[];
+      });
+      expect(given).toEqual([{ role: 'editor', active: false }]);
+      expect(await open({ ...names, email: address })).toEqual({ view: 'gone', status: 410 });
+    } finally {
+      await pool.end();
+    }
   });
 
   test('a granter has 30 lookups: the next is 429 with Retry-After, and another granter is not held by it', async () => {
@@ -1079,9 +1119,10 @@ describe('test 39: the lookup by email', () => {
     const before = await written();
     for (let lookup = 1; lookup <= 30; lookup += 1) {
       const answer = await post(dan, ORG_PATH, grantBody('nobody-at-all@example.org'));
-      expect(answer.status, `lookup ${String(lookup)}`).toBe(422);
+      expect(answer.status, `lookup ${String(lookup)}`).toBe(303);
     }
     const asked = searches().length;
+    const held = await written();
     const refused = await post(dan, ORG_PATH, grantBody('nobody-at-all@example.org'));
     expect(refused.status).toBe(429);
     const retry = Number(headerOf(refused, 'retry-after'));
@@ -1090,14 +1131,15 @@ describe('test 39: the lookup by email', () => {
       `Retry-After ${String(retry)}`,
     ).toBe(true);
     expect(searches().length, 'the refused lookup reached the provider').toBe(asked);
-    expect(await written()).toEqual(before);
+    expect(await written()).toEqual(held);
+    expect(held.assignments).toBe(before.assignments);
     // The System Admin posts from the same address and is not held by the Director's limit.
     const ana = await signIn('user-ana', true);
     const other = await post(ana, ORG_PATH, grantBody('nobody-at-all@example.org'));
-    expect(other.status).toBe(422);
+    expect(other.status).toBe(303);
   });
 
-  test('a part of exactly one account address finds nobody: the exact re-check of the lookup, not the rule of more than one', async () => {
+  test('a part of exactly one account address is invited, not granted to: the exact re-check of the lookup, not the rule of more than one', async () => {
     // The stand-in matches a part of an address: this one finds Tom alone, who has a person and a factor.
     const partial = 'om@example.org';
     expect(
@@ -1108,9 +1150,8 @@ describe('test 39: the lookup by email', () => {
     const ana = await signIn('user-ana', true);
     const before = await written();
     const answer = await post(ana, ORG_PATH, grantBody(partial));
-    expect(answer.status, alertOf(answer.body)).toBe(422);
-    expect(faultOf(answer.body, 'grant-email')).toBe(t('roles.fault.notFound'));
-    expect(await written()).toEqual(before);
+    expect(answer.status, alertOf(answer.body)).toBe(303);
+    expect((await written()).assignments).toBe(before.assignments);
   });
 
   test('a grant whose factor list is refused, cannot be read or does not answer in time is stored waiting', async () => {

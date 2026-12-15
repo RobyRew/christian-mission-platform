@@ -18,8 +18,10 @@ import { type Actor } from '@platform/core/access/authorize';
 import { normalId, type Scope } from '@platform/core/access/scopes';
 import type { Logger } from '@platform/core/log';
 import type { Queryable } from '@platform/db/context';
-import { changeAssignmentEnd, grantRole, revokeAssignment, RoleError } from '@platform/db/roles';
+import { createInvitation, revokeInvitation } from '@platform/db/invitations';
+import { changeAssignmentEnd, grantRole, revokeAssignment } from '@platform/db/roles';
 import { isMailAddress } from '@platform/email/message';
+import type { Locale } from '@platform/i18n';
 import type pg from 'pg';
 
 import { failureFields } from '../../database.ts';
@@ -40,7 +42,7 @@ import {
   zoneOf,
 } from './load.ts';
 import { LookupLimited, takeLookup } from './lookup.ts';
-import { queueWaiting } from './notice.ts';
+import { queueInvitation, queueWaiting } from './notice.ts';
 import type { Screen } from './paths.ts';
 import { NotOnScreen, type Posted, RoleFaults } from './refusal.ts';
 import type { DoneAction, FaultCode } from './words.ts';
@@ -57,6 +59,8 @@ export interface ActionInput {
   log: Logger;
   /** Finds the account of an email: `findAccountByEmail` with the reader's settings. */
   findAccount: (email: string) => Promise<FoundAccount | null>;
+  /** The language an invitation is written in: the one who invites works in it. English when absent. */
+  locale?: Locale;
   /** The moment the fields are read at; the clock's when absent. The store decides at its own moment. */
   now?: Date;
   /** Takes a token of the lookup's limit for the actor; the process's bucket when absent. */
@@ -177,6 +181,34 @@ async function personOfAccount(client: Queryable, sub: string): Promise<string |
   return row?.id ?? undefined;
 }
 
+/**
+ * Invites the address of a grant to its role. An invitation whose message cannot be queued is closed again,
+ * and the post is refused beside the address: nobody waits for a message that never left.
+ */
+async function invite(fields: GrantFields, input: ActionInput): Promise<ActionDone> {
+  const { pool, actor } = input;
+  const { email, role, scope, endsAt, reason } = fields;
+  const made = await createInvitation(pool, actor, { role, scope, address: email, endsAt, reason });
+  try {
+    await asStaff(pool, actor, PERMISSION, (client) =>
+      queueInvitation(client, {
+        inviter: actor.person,
+        recipient: email,
+        role,
+        scope,
+        token: made.token,
+        locale: input.locale ?? 'en',
+        settings: input.settings,
+      }),
+    );
+  } catch (error) {
+    input.log.error('role.invitation not queued', failureFields(error));
+    await revokeInvitation(pool, actor, made.id);
+    throw new RoleFaults(new Map([['email', 'inviteUnsent']]));
+  }
+  return { done: 'invited', id: made.id };
+}
+
 async function grant(form: URLSearchParams, input: ActionInput): Promise<ActionDone> {
   const { pool, actor, screen } = input;
   const now = input.now ?? new Date();
@@ -190,11 +222,12 @@ async function grant(form: URLSearchParams, input: ActionInput): Promise<ActionD
   const taken = (input.takeToken ?? takeLookup)(actor.person);
   if (!taken.allowed) throw new LookupLimited(taken.retryAfterSeconds);
   const account = await input.findAccount(fields.email);
-  if (account === null) throw new RoleFaults(new Map([['email', 'notFound']]));
-  const person = await asStaff(pool, actor, PERMISSION, (client) =>
-    personOfAccount(client, account.sub),
-  );
-  if (person === undefined) throw new RoleError('person-unknown');
+  const person =
+    account === null
+      ? undefined
+      : await asStaff(pool, actor, PERMISSION, (client) => personOfAccount(client, account.sub));
+  // Nobody here uses the address: it is invited, and the role is given to whoever accepts by its link.
+  if (account === null || person === undefined) return invite(fields, input);
 
   const granted = await grantRole(pool, actor, {
     role: fields.role,

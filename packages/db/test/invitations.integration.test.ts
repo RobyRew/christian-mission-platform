@@ -129,8 +129,13 @@ describe('an invitation to a role', () => {
   test('gives the role once, to whoever accepts it, as the person who invited', async () => {
     const { id, token } = await invite(await actorOf(world, world.ana));
     const eli = await actorOf(world, await addPerson(world, 'Eli'));
-    const read = await readInvitation(world.pool, eli, token);
+    const read = await readInvitation(world.pool, token);
     expect(read).toMatchObject({ id, inviter: 'Ana', role: 'coordinator' });
+    expect(read.place).toHaveProperty('en');
+    expect([read.sentTo(' Someone@Example.org'), read.sentTo('other@example.org')]).toEqual([
+      true,
+      false,
+    ]);
     const granted = await acceptInvitation(world.pool, eli, token);
     expect(granted.active).toBe(true);
     expect(
@@ -177,9 +182,9 @@ describe('an invitation to a role', () => {
       [late.id],
     );
     expect(await reasonOf(acceptInvitation(world.pool, eva, late.token))).toBe('closed');
-    expect(await reasonOf(readInvitation(world.pool, eva, late.token))).toBe('closed');
-    expect(await reasonOf(readInvitation(world.pool, eva, 'A'.repeat(43)))).toBe('closed');
-    expect(await reasonOf(readInvitation(world.pool, eva, 'short'))).toBe('closed');
+    expect(await reasonOf(readInvitation(world.pool, late.token))).toBe('closed');
+    expect(await reasonOf(readInvitation(world.pool, 'A'.repeat(43)))).toBe('closed');
+    expect(await reasonOf(readInvitation(world.pool, 'short'))).toBe('closed');
   });
 
   test('lets nobody in once the one who invited may no longer grant, and stays open', async () => {
