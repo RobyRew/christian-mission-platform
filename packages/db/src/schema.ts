@@ -2143,6 +2143,31 @@ export const seasonMoneyClose = pgTable('season_money_close', {
 });
 
 /**
+ * An invitation to a role by email (0061_role_invitation.sql): the hash of its link's token and the masked
+ * address, never the token or the address themselves.
+ */
+export const roleInvitation = pgTable('role_invitation', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tokenHash: bytes('token_hash').notNull().unique(),
+  masked: text('masked').notNull(),
+  role: text('role').notNull(),
+  scopeType: text('scope_type').notNull(),
+  seasonId: uuid('season_id'),
+  regionId: uuid('region_id'),
+  endsAt: timestamp('ends_at', { withTimezone: true }),
+  reason: text('reason'),
+  invitedBy: uuid('invited_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  acceptedBy: uuid('accepted_by'),
+  /** The assignment it became, a row of `role_assignment`; no foreign key. */
+  assignmentId: uuid('assignment_id'),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  revokedBy: uuid('revoked_by'),
+});
+
+/**
  * A pack of a season's receipt photographs (docs/slices/P4-09.md): asked in a request, made by the worker as
  * the person who asked, kept for the days of the setting `export_file`.
  */
@@ -2173,6 +2198,7 @@ export const TABLES = {
   person,
   season,
   role_assignment: roleAssignment,
+  role_invitation: roleInvitation,
   audit_event: auditEvent,
   data_access_event: dataAccessEvent,
   media_asset: mediaAsset,

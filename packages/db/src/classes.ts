@@ -22,6 +22,8 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   person: 'C2',
   season: 'C1',
   role_assignment: 'C2',
+  // Who invited whom to which role, with the address masked (0061_role_invitation.sql).
+  role_invitation: 'C2',
   // Facts about a file, not personal data: who may open it is decided by the row that refers to it.
   media_asset: 'C1',
   // Questions, not answers.

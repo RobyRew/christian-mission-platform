@@ -37,6 +37,7 @@
     "./reports/statistics": "./src/reports/statistics.ts",
     "./reports/system": "./src/reports/system.ts",
     "./role-definitions": "./src/role-definitions.ts",
+    "./invitations": "./src/invitations.ts",
     "./roles": "./src/roles.ts",
     "./schema": "./src/schema.ts",
     "./secure": "./src/secure.ts",

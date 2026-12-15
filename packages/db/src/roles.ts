@@ -159,12 +159,12 @@ export function factsOf(row: FactRecord): AssignmentFacts {
 }
 
 /** The season column of a scope: the id for a season, nothing for any other scope. */
-function seasonOf(scope: Scope): string | null {
+export function seasonOf(scope: Scope): string | null {
   return scope.type === 'season' ? scope.id : null;
 }
 
 /** The region column of a scope (docs/slices/P1-01.md, decision 4): the id for a region, nothing else. */
-function regionOf(scope: Scope): string | null {
+export function regionOf(scope: Scope): string | null {
   return scope.type === 'region' ? scope.id : null;
 }
 
@@ -182,7 +182,7 @@ async function momentOf(client: Queryable, given: Date | undefined): Promise<Dat
 }
 
 /** The context of a grant, a change, a revocation or a list: the actor's for `roles.assign`, plainly. */
-function granterContext(actor: Actor): Context {
+export function granterContext(actor: Actor): Context {
   return { actor: plainContext(actor, GRANT_PERMISSION) };
 }
 
@@ -197,7 +197,7 @@ function isUnknownPerson(error: unknown): boolean {
  * The granter as the database has them at the moment of the transaction, read after the lock. The second
  * factor is the session's, which the caller's actor carries. A person without a row holds nothing.
  */
-async function granterNow(client: Queryable, actor: Actor): Promise<Actor> {
+export async function granterNow(client: Queryable, actor: Actor): Promise<Actor> {
   const now = await readActor(client, actor.person, { secondFactor: actor.secondFactor });
   return now ?? { person: actor.person, secondFactor: actor.secondFactor, assignments: [] };
 }
@@ -259,12 +259,17 @@ export async function readRoleDefinitions(
 }
 
 /** The role `key` as the tables hold it, for the rules that read an added role; nothing for none. */
-async function definedRole(client: Queryable, key: string): Promise<RoleDefinition | undefined> {
+export async function definedRole(
+  client: Queryable,
+  key: string,
+): Promise<RoleDefinition | undefined> {
   return (await readRoleDefinitions(client, [key])).get(key);
 }
 
 /** Throws the refusal of a decision, if it is one. */
-function hold(decision: { allowed: true } | { allowed: false; reason: AssignmentRefusal }): void {
+export function hold(
+  decision: { allowed: true } | { allowed: false; reason: AssignmentRefusal },
+): void {
   if (!decision.allowed) throw new RoleError(decision.reason);
 }
 
@@ -287,7 +292,13 @@ export async function grantRole(
     reason?: string | null;
     secondFactor: boolean;
   },
-  options: { now?: Date } = {},
+  options: {
+    now?: Date;
+    /** Runs in the transaction of the grant, after its lock and before its rules; a throw undoes all. */
+    before?: (client: Queryable) => Promise<void>;
+    /** Runs in the same transaction once the assignment and its audit entry are written. */
+    after?: (client: Queryable, granted: { id: string; active: boolean }) => Promise<void>;
+  } = {},
 ): Promise<{ id: string; active: boolean }> {
   // Read before anything is sent: a refusal of the table costs no transaction. A role a System Admin added
   // (docs/slices/P2-11.md) is read in the transaction, as the tables hold it then.
@@ -309,6 +320,7 @@ export async function grantRole(
     granterContext(actor),
     async (client) => {
       await lock(client);
+      await options.before?.(client);
       const granter = await granterNow(client, actor);
       const now = await momentOf(client, options.now);
       // Which roles wait for a second factor is read from the table of roles (P-175).
@@ -371,7 +383,9 @@ export async function grantRole(
           'active',
         ],
       });
-      return { id: inserted.id, active: inserted.active };
+      const granted = { id: inserted.id, active: inserted.active };
+      await options.after?.(client, granted);
+      return granted;
     },
   );
 }
