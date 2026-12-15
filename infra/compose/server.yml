@@ -292,9 +292,11 @@ services:
       NODE_OPTIONS: --max-old-space-size=128
     volumes:
       - files-private:/var/lib/platform/files/private
-    # No way out before P0-08b.
     networks:
       - internal
+      # The way out to the mail relay (MAIL_SMTP_HOST): the internal network has none. The worker alone joins
+      # it, so no other container can reach it there, as it could on edge.
+      - egress
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -415,6 +417,10 @@ networks:
     driver: bridge
     internal: true
     name: ${DEPLOYMENT}-internal
+  # The worker's way out, joined by it alone: the mail lane reaches its relay over it.
+  egress:
+    driver: bridge
+    name: ${DEPLOYMENT}-egress
   # The existing network Traefik reaches applications on, joined by web, app and idp-provision only.
   edge:
     external: true
