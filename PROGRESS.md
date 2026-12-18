@@ -1384,3 +1384,11 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   with `apps/content-load` run inside the app container as the System Admin linked to the owner's
   account: the dry run and the load each ended 0 (created: 3 regions, 1 season, 4 pages); `report` listed
   missing ro/es texts in seeded resources only. A dump of the database was taken on the server before it.
+
+### 2026-12-18: the roles spec after the invitations
+
+- CI on `61265ab` failed in one browser test of the roles screen, which still read a grant to an unknown
+  account as refused; since `61265ab` such an address is invited. The spec reads the invitation, and
+  posts an address the outbox does not take without the form's own check to read the server's refusal.
+  Run locally before the push of (this commit): `specs/roles.spec.ts` in WebKit and in Chrome, 4 passed
+  each.

@@ -80,6 +80,11 @@ const ANA_PERSON = personOf(ANA);
 /** The grantee: the Coordinator of the seeded season, who holds no Editor's role. */
 const SAM = account('user-sam');
 const SAM_PERSON = personOf(SAM);
+/**
+ * An underscore after the @: the outbox takes no such address (`isMailAddress`). A browser's email field
+ * refuses it too, so the test posts it as a client that does not check the field does.
+ */
+const NOT_MAILED = 'lee@exam_ple.org';
 /** An account of the provider that never signed in here: no person holds it. */
 const LEE = account('user-lee');
 const SAM_EMAIL = emailOf(SAM);
@@ -415,18 +420,30 @@ test.describe(`the roles screen (roles) ${HOME_TAG}`, () => {
       await expect(page.getByRole('region', { name: en['roles.list.allTitle'] })).toBeVisible();
       await review(page, 'roles-history', width, 1);
 
-      // A grant to an account that never signed in here, posted from the screen as it is first drawn:
-      // 422, the fault beside the email, in the line above, and the values kept, the email included.
+      // A grant to an account that never signed in here: its address is invited, and the screen says so.
       await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
-      expect(await grantEditor(page, LEE_EMAIL)).toBe(422);
+      expect(await grantEditor(page, LEE_EMAIL)).toBe(303);
+      await expect(page.getByText(en['roles.done.invited'])).toBeVisible();
+      await review(page, 'invited', width, 1);
+
+      // A grant to an address the outbox does not take, posted from the screen as it is first drawn: 422,
+      // the fault beside the email, in the line above, and the values kept, the email included.
+      await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
+      // The form's own check is set aside: the refusal read here is the server's.
+      await grantForm(page)
+        .locator('xpath=ancestor-or-self::form')
+        .evaluate((form) => {
+          (form as HTMLFormElement).noValidate = true;
+        });
+      expect(await grantEditor(page, NOT_MAILED)).toBe(422);
       const email = grantForm(page).getByLabel(en['roles.field.email'], { exact: true });
-      await expect(email).toHaveValue(LEE_EMAIL);
+      await expect(email).toHaveValue(NOT_MAILED);
       await expect(email).toHaveAttribute('aria-invalid', 'true');
       await expect(email).toHaveAccessibleDescription(
-        new RegExp(en['roles.fault.personUnknown'].replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'u'),
+        new RegExp(en['roles.fault.email'].replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'u'),
       );
       await expect(page.getByRole('alert')).toContainText(en['roles.refused.invalid']);
-      await review(page, 'refused-unknown', width, 1);
+      await review(page, 'refused-address', width, 1);
 
       // A grant of a role Sam already waits for: 409, its sentence above the screen.
       await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
