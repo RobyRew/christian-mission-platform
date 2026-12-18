@@ -7,7 +7,9 @@
  *
  * Each removes in one transaction, which also writes its records, and after the commit removes from the
  * private store the files the removed rows were the last to name. Without a private directory the files
- * stay, and the line says how many.
+ * stay, and the line says how many. The erasure lane gives the people's erasures and the seasons' deletions
+ * a transaction each (docs/hardening.md, "Hardening review H1", P4-06.1): they ran in one, so a season's
+ * deletion that failed rolled back every person's erasure of the same run, at every run.
  */
 import { withContext } from '@platform/db/context';
 import { carryOutErasures } from '@platform/db/lifecycle/erasure';
@@ -60,28 +62,53 @@ export function retentionHandler(
   };
 }
 
+const SQLSTATE = /^[0-9A-Z]{5}$/;
+
+/** The database's code of a failure, and nothing of its message or detail, which may name a row. */
+function codeOf(error: unknown): string | null {
+  const { code } = (error ?? {}) as { code?: unknown };
+  return typeof code === 'string' && SQLSTATE.test(code) ? code : null;
+}
+
 /**
- * The erasure lane: the people's erasures and the seasons' deletions in one transaction, then one `erasures
- * carried out` line when it carried any out; none when there was none.
+ * The erasure lane: the people's erasures, then the seasons' deletions, each in a transaction of its own, so
+ * that one that fails holds back neither the other nor its files. A part that fails writes an `erasure part
+ * failed` line with the job's id, the part and the database's code; what it would have carried out stays
+ * scheduled for the next run. Then one `erasures carried out` line when any was carried out, and the first
+ * failure is thrown, so the run is recorded as failed.
  */
 export function erasureHandler(privateDir: string | undefined): JobHandler<Record<string, never>> {
   const store = privateDir === undefined ? undefined : directoryStore(privateDir);
   return {
     kind: ERASURE_JOB,
-    async handle(_job, { client, log }) {
-      const { people, seasons } = await withContext(client, CONTEXT, async (inner) => ({
-        people: await carryOutErasures(inner),
-        seasons: await carryOutSeasonErasures(inner),
-      }));
-      if (people.length === 0 && seasons.length === 0) return;
-      const files = [...people, ...seasons].flatMap((each) => each.files);
-      const kept = await removeFiles(store, files);
-      log.info('erasures carried out', {
-        erasures: people.length,
-        seasons: seasons.length,
-        files: files.length - kept,
-        filesKept: kept,
-      });
+    async handle(job, { client, log }) {
+      const failures: unknown[] = [];
+      async function part<T>(name: string, work: () => Promise<T[]>): Promise<T[]> {
+        try {
+          return await work();
+        } catch (error) {
+          failures.push(error);
+          log.warn('erasure part failed', { id: job.id, part: name, code: codeOf(error) });
+          return [];
+        }
+      }
+      const people = await part('people', () =>
+        withContext(client, CONTEXT, (inner) => carryOutErasures(inner)),
+      );
+      const seasons = await part('seasons', () =>
+        withContext(client, CONTEXT, (inner) => carryOutSeasonErasures(inner)),
+      );
+      if (people.length > 0 || seasons.length > 0) {
+        const files = [...people, ...seasons].flatMap((each) => each.files);
+        const kept = await removeFiles(store, files);
+        log.info('erasures carried out', {
+          erasures: people.length,
+          seasons: seasons.length,
+          files: files.length - kept,
+          filesKept: kept,
+        });
+      }
+      if (failures.length > 0) throw failures[0];
     },
   };
 }

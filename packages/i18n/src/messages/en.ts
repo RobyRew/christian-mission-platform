@@ -2969,6 +2969,8 @@ export const en = {
   'lifecycle.done.saved': 'The periods are saved.',
   'lifecycle.request.facts': 'Request',
   'lifecycle.request.closed': 'Closed',
+  'lifecycle.request.stepUp':
+    'Sign in again with your second factor to export personal data or close this request.',
   'lifecycle.holdings.title': 'What we hold',
   'lifecycle.holdings.footer': 'The rows in each part of the platform that name this person.',
   'lifecycle.group.person': 'Personal record',
@@ -3045,6 +3047,9 @@ export const en = {
     'A receipt captured but never joined to an expense is removed with its photograph after 30 days.',
   'lifecycle.rule.season_erasure': 'Season deletions',
   'lifecycle.rule.season_erasure.text': 'Seasons whose personal data was deleted.',
+  'lifecycle.rule.role_invitation': 'Role invitations not taken',
+  'lifecycle.rule.role_invitation.text':
+    'An invitation to a role that was revoked, or that ran out without being accepted, is removed 30 days later.',
   'lifecycle.seasons.title': 'Seasons',
   'lifecycle.seasons.text':
     'The personal data of a season may be deleted 24 months after it ends, once it is exported.',

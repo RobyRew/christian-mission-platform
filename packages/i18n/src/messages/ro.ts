@@ -2996,6 +2996,8 @@ export const ro: Record<MessageKey, string> = {
   'lifecycle.done.saved': 'Perioadele sunt salvate.',
   'lifecycle.request.facts': 'Cerere',
   'lifecycle.request.closed': 'Închisă',
+  'lifecycle.request.stepUp':
+    'Autentifică-te din nou cu al doilea factor ca să exporți date personale sau să închizi această cerere.',
   'lifecycle.holdings.title': 'Ce avem',
   'lifecycle.holdings.footer':
     'Rândurile din fiecare parte a platformei care numesc această persoană.',
@@ -3075,6 +3077,9 @@ export const ro: Record<MessageKey, string> = {
     'Un bon citit, dar nelegat de nicio cheltuială, se șterge cu fotografia lui după 30 de zile.',
   'lifecycle.rule.season_erasure': 'Ștergerile sezoanelor',
   'lifecycle.rule.season_erasure.text': 'Sezoanele ale căror date personale au fost șterse.',
+  'lifecycle.rule.role_invitation': 'Invitații la roluri neacceptate',
+  'lifecycle.rule.role_invitation.text':
+    'O invitație la un rol care a fost retrasă sau a expirat fără să fie acceptată se șterge după încă 30 de zile.',
   'lifecycle.seasons.title': 'Sezoane',
   'lifecycle.seasons.text':
     'Datele personale ale unui sezon se pot șterge la 24 de luni după ce se termină, după ce sunt exportate.',

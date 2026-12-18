@@ -1,6 +1,7 @@
 /**
- * What the pages of the chat do (docs/slices/P2-14.md): the panel's request to reset a person's chat access,
- * under `chat.reset_access`, and the hook where the chat service redeems a ticket, under `chat-service`.
+ * What the pages of the chat do (docs/slices/P2-14.md): the panel's search of the people the chat serves and
+ * its request to reset a person's chat access, under `chat.reset_access`, and the hook where the chat
+ * service redeems a ticket, under `chat-service`.
  */
 import type { Actor } from '@platform/core/access/authorize';
 import { withContext } from '@platform/db/context';
@@ -21,6 +22,16 @@ export const RESET_REFUSAL_STATUS: Readonly<Record<ChatErrorCode, 400 | 404 | 40
 
 export function isChatError(error: unknown): error is ChatError {
   return error instanceof ChatError;
+}
+
+/**
+ * The text of the panel's search when the post is one (`action=search`, the text in `q`), or nothing for any
+ * other post. The search is posted, as `/admin/people`'s is, so that the name typed never enters an address
+ * (04 §7 item 3; P1-13 ruling 8): it was a `GET` before, and the name went into the address, the browser's
+ * history and any log in front of `app` (hardening review H1, P2-14.1).
+ */
+export function searchOf(form: URLSearchParams): string | undefined {
+  return form.get('action') === 'search' ? (form.get('q') ?? '') : undefined;
 }
 
 /**

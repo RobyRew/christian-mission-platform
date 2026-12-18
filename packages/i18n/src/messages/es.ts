@@ -3006,6 +3006,8 @@ export const es: Record<MessageKey, string> = {
   'lifecycle.done.saved': 'Los plazos están guardados.',
   'lifecycle.request.facts': 'Solicitud',
   'lifecycle.request.closed': 'Cerrada',
+  'lifecycle.request.stepUp':
+    'Vuelve a iniciar sesión con tu segundo factor para exportar datos personales o cerrar esta solicitud.',
   'lifecycle.holdings.title': 'Lo que tenemos',
   'lifecycle.holdings.footer':
     'Las filas de cada parte de la plataforma que nombran a esta persona.',
@@ -3085,6 +3087,9 @@ export const es: Record<MessageKey, string> = {
     'Un recibo leído pero nunca unido a un gasto se borra con su foto a los 30 días.',
   'lifecycle.rule.season_erasure': 'Borrados de temporadas',
   'lifecycle.rule.season_erasure.text': 'Temporadas cuyos datos personales se borraron.',
+  'lifecycle.rule.role_invitation': 'Invitaciones a roles no aceptadas',
+  'lifecycle.rule.role_invitation.text':
+    'Una invitación a un rol que se retiró, o que caducó sin aceptarse, se borra 30 días después.',
   'lifecycle.seasons.title': 'Temporadas',
   'lifecycle.seasons.text':
     'Los datos personales de una temporada se pueden borrar 24 meses después de que termine, una vez exportados.',

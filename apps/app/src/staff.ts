@@ -104,10 +104,17 @@ export async function asStaffHolding<T>(
 
 /**
  * Runs `work` in one transaction acting for `actor` with a permission of a sensitive group of an application
- * (docs/slices/P1-13.md, part 2, decisions 14 and 15): under the first context of `contextsFor` whose
- * conditions `holds` names, made without the reason when one opens that way, else with `reason`, the id of
- * the person's live reason; with neither, under a context that opens nothing. It commits; whatever `work`
+ * (docs/slices/P1-13.md, part 2, decisions 14 and 15), under the first context of `contextsFor` whose
+ * conditions `holds` names. With `reason`, the id of the person's live reason for the application `work`
+ * acts on, that is the context made with the reason, when the actor has a way through it; else, and without
+ * a reason, the one made without it. With neither, a context that opens nothing. It commits; whatever `work`
  * throws rolls it back and is thrown on.
+ *
+ * The context with the reason fits the application whatever its season: it holds the reason, which the
+ * database takes for that one application, and the ways of the same conditions that need none. The plain
+ * context came first before, and one that reached only another season was then taken for a System Admin
+ * who also held the permission plainly there: the reason was never used, the groups drew shut and the
+ * notes said there were none (hardening review H1, P1-13.2).
  *
  * The ring of keys a group is opened with is the caller's to load before this is called (P1-12 ruling 31):
  * nothing here waits on the key holder while a connection is held.
@@ -123,12 +130,11 @@ export async function asStaffSensitive<T>(
   const fits = (candidate: ReturnType<typeof contextsFor>[number]): boolean =>
     candidate.conditions.every((condition) => held.includes(condition));
   const context =
-    contextsFor(actor, permission).find(fits) ??
     (options.reason === undefined
       ? undefined
       : contextsFor(actor, permission, { reason: options.reason }).find(
           (candidate) => candidate.reason !== undefined && fits(candidate),
-        ));
+        )) ?? contextsFor(actor, permission).find(fits);
   return withContext<T, pg.PoolClient>(
     pool,
     { actor: context ?? plainContext({ ...actor, assignments: [] }, permission) },

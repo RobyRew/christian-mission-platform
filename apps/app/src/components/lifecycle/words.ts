@@ -30,6 +30,12 @@ export const RULE_WORDS: Readonly<Record<RunRule, { name: MessageKey; text: Mess
     name: 'lifecycle.rule.season_erasure',
     text: 'lifecycle.rule.season_erasure.text',
   },
+  // The removal of invitations that ended without becoming a role (0063), a run of its own since the
+  // hardening review H1: without its words `/admin/lifecycle` read RULE_WORDS[run.rule] as undefined.
+  role_invitation: {
+    name: 'lifecycle.rule.role_invitation',
+    text: 'lifecycle.rule.role_invitation.text',
+  },
 };
 
 export const GROUP_WORDS: Readonly<Record<HoldingGroup, MessageKey>> = {

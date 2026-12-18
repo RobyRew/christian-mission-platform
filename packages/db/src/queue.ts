@@ -423,8 +423,11 @@ export const RETENTION_JOB: JobKind<Record<string, never>> = defineJob<Record<st
 });
 
 /**
- * The erasures decided (docs/slices/P4-02.md, choice 1): each run carries out the scheduled ones in one
- * transaction of `retention`, then removes the files they freed; the next slot is its retry.
+ * The erasures decided (docs/slices/P4-02.md, choice 1) and the seasons' deletions (docs/slices/P4-06.md,
+ * part 1): each run carries out the scheduled people's erasures in one transaction of `retention` and the
+ * scheduled seasons' deletions in another (apps/worker/src/lifecycle/retention.ts; docs/hardening.md,
+ * "Hardening review H1", P4-06.1: they shared one before 0064, so a failing season held back the people),
+ * then removes the files each freed; the next slot is the retry of what stayed scheduled.
  */
 export const ERASURE_JOB: JobKind<Record<string, never>> = defineJob<Record<string, never>>({
   kind: 'erasure',

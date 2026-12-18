@@ -107,6 +107,41 @@ function fileName(value: string): string {
 }
 
 /**
+ * The name of a file to add, once the application takes one more under it: the name in form, the
+ * application in reach and not one's own, at the version the page was drawn with, its row locked, and fewer
+ * than twenty files of staff. Refused: `invalid`, `not_found`, `own`, `stale`, `limit`.
+ */
+async function admitted(
+  client: Client,
+  a: { application: string; name: string; expected: number },
+): Promise<string> {
+  const name = fileName(a.name);
+  const version = await lockedVersion(client, a.application);
+  if (version !== a.expected) throw new StaffError('stale');
+  const { rows: held } = await client.query(
+    `select count(*)::integer as n from document where application_id = $1 and question_key is null`,
+    [a.application],
+  );
+  if (((held as { n: number }[])[0]?.n ?? 0) >= MOST_DOCUMENTS) throw new StaffError('limit');
+  return name;
+}
+
+/**
+ * The checks of a file to add, made before its bytes are stored (decision 19, the order of P1-08 ruling 22:
+ * the application and its version come before `acceptUpload`). In a context made for `applications.decide`;
+ * it writes nothing. `addDocument` makes them again with the row, since the application may change between
+ * the two transactions.
+ *
+ * Refused as `addDocument` is: `invalid`, `not_found`, `own`, `stale`, `limit`.
+ */
+export async function checkDocument(
+  client: Client,
+  a: { application: string; name: string; expected: number },
+): Promise<void> {
+  await admitted(client, a);
+}
+
+/**
  * Adds a stored file to the application under its name and gives the row's id, with an event and an audit
  * entry. In a context made for `applications.decide`. The application's version is compared and not raised:
  * no answer changed.
@@ -118,14 +153,7 @@ export async function addDocument(
   client: Client,
   a: { application: string; asset: string; name: string; expected: number },
 ): Promise<{ id: string }> {
-  const name = fileName(a.name);
-  const version = await lockedVersion(client, a.application);
-  if (version !== a.expected) throw new StaffError('stale');
-  const { rows: held } = await client.query(
-    `select count(*)::integer as n from document where application_id = $1 and question_key is null`,
-    [a.application],
-  );
-  if (((held as { n: number }[])[0]?.n ?? 0) >= MOST_DOCUMENTS) throw new StaffError('limit');
+  const name = await admitted(client, a);
 
   const { rows } = await client.query(
     `insert into document (application_id, asset_id, uploaded_by, name)

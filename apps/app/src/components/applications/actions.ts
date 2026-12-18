@@ -9,7 +9,7 @@
  */
 import { recordGuardianConsent } from '@platform/apply/guardian';
 import { changeStatus } from '@platform/apply/staff/decide';
-import { addDocument, removeDocument } from '@platform/apply/staff/documents';
+import { addDocument, checkDocument, removeDocument } from '@platform/apply/staff/documents';
 import { isStaffError } from '@platform/apply/staff/errors';
 import { EXPORT_IDS, exportRows, type ExportKey } from '@platform/apply/staff/export';
 import { deleteNote, writeNote } from '@platform/apply/staff/notes';
@@ -327,10 +327,12 @@ export function parseDocument(form: FormData): DocumentAction {
 }
 
 /**
- * Adds or removes a file of the application (decision 19). A file is stored first, on a connection outside
- * any transaction as `acceptUpload` asks, then named by its row under `applications.decide`; a file stored
- * for a row that could not be written is deleted again. A removed file's asset is deleted once the row is
- * gone. A deletion that fails is logged by the asset's id.
+ * Adds or removes a file of the application (decision 19). Before a file is stored, the application, its
+ * reach, whether it is one's own and its version are checked under `applications.decide` (`checkDocument`):
+ * a refusal there stores nothing. The file is then stored on a connection outside any transaction, as
+ * `acceptUpload` asks, and named by its row under `applications.decide`; a file stored for a row that could
+ * not be written is deleted again. A removed file's asset is deleted once the row is gone. A deletion that
+ * fails is logged by the asset's id.
  */
 export async function actOnDocument(
   pool: pg.Pool,
@@ -353,6 +355,15 @@ export async function actOnDocument(
     return;
   }
   if (action.name === '') throw fault('name', 'required');
+  // The checks came after acceptUpload before, so a file was stored and processed for an application out of
+  // reach, one's own, an unknown id or a stale version, and removed again only by `discard`.
+  await asStaff(pool, actor, 'applications.decide', (client) =>
+    checkDocument(client, {
+      application: a.application,
+      name: action.name,
+      expected: action.expected,
+    }),
+  );
   const stored = await onConnection(pool, (client) =>
     acceptUpload({
       client,

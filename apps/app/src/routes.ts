@@ -424,9 +424,16 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/icons/[icon]': { methods: { GET: PUBLIC } },
   '/admin/requests': { methods: { GET: REQUESTS, POST: REQUESTS }, page: true },
   // docs/slices/P4-02.md ("Routes and guards"): one request and the file of its export; a person's erasure,
-  // whose post asks a recent sign-in; the periods of retention; a person's own export.
-  '/admin/requests/[request]': { methods: { GET: REQUESTS, POST: REQUESTS }, page: true },
-  '/admin/requests/[request]/export': { methods: { GET: REQUESTS } },
+  // whose post asks a recent sign-in; the periods of retention; a person's own export. The post of a request
+  // (which makes the person's export) and the export's file ask a recent sign-in too (04 §7 item 6;
+  // docs/hardening.md, "Hardening review H1", P4-02.7). The person's own file is theirs under the session
+  // alone (the lead's ruling on P4-02.7): a `recent` on a session guard was read by nothing, since `guard`
+  // reads it in its permission branch only, and it named a rule the route did not hold.
+  '/admin/requests/[request]': {
+    methods: { GET: REQUESTS, POST: { ...REQUESTS, recent: true } },
+    page: true,
+  },
+  '/admin/requests/[request]/export': { methods: { GET: { ...REQUESTS, recent: true } } },
   '/admin/people/[person]/erase': {
     methods: { GET: DATA_DELETION, POST: { ...DATA_DELETION, recent: true } },
     page: true,

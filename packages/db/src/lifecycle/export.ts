@@ -109,7 +109,9 @@ export async function exportParts(
     if (bytes === null) missing.push(file.asset);
     else parts.push({ name: fileName(file.asset, file.name), content: bytes });
   }
-  const [own] = tables['person'] ?? [];
+  // `person` holds the records merged into the person too (0063_person_erasure.sql): the language is the one
+  // of the row of the person's own id.
+  const own = (tables['person'] ?? []).find((row) => row['id'] === person);
   const locale = typeof own?.['locale'] === 'string' ? own['locale'] : 'en';
   const data = {
     format: EXPORT_FORMAT,

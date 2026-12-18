@@ -7,15 +7,23 @@
  * for a reset of their chat access; and the reset requests with their state. Without the chat service's
  * settings the page says nothing is sent.
  *
- * The post acts in a context made for that permission and comes back with `?done=reset`; a refusal of the
- * rules is drawn again with its status and its sentence. No script.
+ * The search is a post (`action=search`, the text in `q`), as `/admin/people`'s is: the name typed is read
+ * from the form and never written into an address; its answer is drawn here with 200. The reset's post
+ * acts in a context made for that permission and comes back with `?done=reset`; a refusal of the rules is
+ * drawn again with its status and its sentence. The addresses the page draws keep its `lang` only through
+ * `withQuery`, which takes one of the three languages. No script.
  */
 import type { ChatErrorCode } from '@platform/season/chat/errors';
 import type { ResetState } from '@platform/season/chat/store';
 import type { WireFailure } from '@platform/season/chat/wire';
 import type { MessageKey } from '@platform/i18n';
 
-import { isChatError, performReset, RESET_REFUSAL_STATUS } from '../../components/chat/actions.ts';
+import {
+  isChatError,
+  performReset,
+  RESET_REFUSAL_STATUS,
+  searchOf,
+} from '../../components/chat/actions.ts';
 import {
   CHAT_PANEL_PATH,
   type ChatPanel,
@@ -68,11 +76,18 @@ const RESET_TONE: Readonly<Record<ResetState, 'neutral' | 'ok' | 'danger'>> = {
 
 let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
 let code: ChatErrorCode | undefined;
+/** The text of a posted search; nothing for a read or another post. */
+let query: string | null = null;
 if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
-    await performReset(Astro.locals.services().pool, actor, form);
-    Astro.locals.seeOther = withQuery(CHAT_PANEL_PATH, Astro.url, { done: 'reset' });
+    const searched = searchOf(form);
+    if (searched === undefined) {
+      await performReset(Astro.locals.services().pool, actor, form);
+      Astro.locals.seeOther = withQuery(CHAT_PANEL_PATH, Astro.url, { done: 'reset' });
+    } else {
+      query = searched;
+    }
   } catch (error) {
     if (isChatError(error)) {
       code = error.code;
@@ -86,11 +101,7 @@ if (Astro.request.method === 'POST') {
 let panel: ChatPanel | undefined;
 if (Astro.locals.seeOther === undefined && refused !== 500) {
   try {
-    panel = await loadChatPanel(
-      Astro.locals.services().pool,
-      actor,
-      Astro.url.searchParams.get('q'),
-    );
+    panel = await loadChatPanel(Astro.locals.services().pool, actor, query);
   } catch (error) {
     refused = failure(error, 'chat panel failed', where).status;
   }
@@ -100,7 +111,6 @@ if (refused !== undefined) Astro.response.status = refused;
 const configured = chatServiceFor(Astro.locals.settings.chatOrigin) !== undefined;
 const done = refused === undefined && Astro.url.searchParams.get('done') === 'reset';
 const self = withQuery(CHAT_PANEL_PATH, Astro.url);
-const language = Astro.url.searchParams.get('lang') ?? undefined;
 const rosterColumns = [
   { label: t('chat.panel.column.season') },
   { label: t('chat.panel.column.people'), numeric: true },
@@ -199,8 +209,8 @@ const resetColumns = [
           id="chat-reset"
           description={t('chat.panel.reset.text')}
         >
-          <form method="get" action={CHAT_PANEL_PATH} role="search">
-            {language !== undefined && <input type="hidden" name="lang" value={language} />}
+          <form method="post" action={self} role="search">
+            <input type="hidden" name="action" value="search" />
             <FormGroup>
               <FormRow
                 label={t('chat.panel.search')}

@@ -9,6 +9,11 @@
  * A post prepares the export (`action=export`) or closes the request (`action=close`) and comes back with
  * `?done=exported` or `?done=closed`; a refusal of the rules is drawn again with its status and its
  * sentence. No script.
+ *
+ * The post and the export's file ask a recent sign-in with a second factor (`recent: true` in the manifest;
+ * docs/hardening.md, "Hardening review H1", P4-02.7). For a session without one the page draws the way to
+ * the step-up, which comes back here, in place of the download, the export's form and the close form, as
+ * the erasure's page and `/admin/roles` do: the guard would otherwise refuse the button only once pressed.
  */
 import { isPortalError } from '@platform/apply/portal/errors';
 import { isLifecycleError } from '@platform/db/lifecycle/errors';
@@ -39,16 +44,20 @@ import {
   STATE_TONE,
   STATE_WORDS,
 } from '../../../components/portal/words.ts';
+import { stepUpAddress } from '../../../components/roles/paths.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../../components/staff/refusal.ts';
 import { utcText } from '../../../components/staff/words.ts';
 import Panel from '../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../staff.ts';
+import { isRecentSignIn } from '../../../step-up.ts';
 import '../../../components/people/people.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = staffRequest(Astro);
+const { actor, session, locale, t } = staffRequest(Astro);
+/** Whether the session signed in recently with a second factor, as the post and the export's file ask. */
+const recent = isRecentSignIn(session, Date.now());
 const id = Astro.params['request'] ?? '';
 const where = { requestId: Astro.locals.requestId, page: 'admin.request' };
 const { pool } = Astro.locals.services();
@@ -187,6 +196,17 @@ const title =
                 )}
                 {subject?.erasure?.state === 'done' ? (
                   <p class="pk-section-text">{t('lifecycle.error.erased')}</p>
+                ) : !recent ? (
+                  (latest !== undefined || request.state === 'open') && (
+                    <div class="pp-form">
+                      <p>{t('lifecycle.request.stepUp')}</p>
+                      <div class="pp-actions">
+                        <Action icon="lock" href={stepUpAddress(self)}>
+                          {t('roles.stepUp.link')}
+                        </Action>
+                      </div>
+                    </div>
+                  )
                 ) : (
                   <div class="pp-actions">
                     {latest !== undefined && (
@@ -257,12 +277,23 @@ const title =
                 id="request-close"
                 description={t('requests.intro')}
               >
-                <form method="post" action={self} class="pp-actions">
-                  <input type="hidden" name="action" value="close" />
-                  <Action kind="secondary" icon="check">
-                    {t('requests.close')}
-                  </Action>
-                </form>
+                {recent ? (
+                  <form method="post" action={self} class="pp-actions">
+                    <input type="hidden" name="action" value="close" />
+                    <Action kind="secondary" icon="check">
+                      {t('requests.close')}
+                    </Action>
+                  </form>
+                ) : (
+                  <div class="pp-form">
+                    <p>{t('lifecycle.request.stepUp')}</p>
+                    <div class="pp-actions">
+                      <Action icon="lock" href={stepUpAddress(self)}>
+                        {t('roles.stepUp.link')}
+                      </Action>
+                    </div>
+                  </div>
+                )}
               </Card>
             )}
           </>

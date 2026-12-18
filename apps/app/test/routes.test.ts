@@ -939,6 +939,40 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     }
   });
 
+  test('H1 P4-02.7 and P4-06.5: the exports of personal data and the season deletion hold their permission for the organisation, with a recent sign-in', () => {
+    const ID = '5ca1e000-0000-4000-8000-00000000000c';
+    const cases = [
+      ['/admin/requests/[request]', 'GET', 'exports.people', false],
+      ['/admin/requests/[request]', 'POST', 'exports.people', true],
+      ['/admin/requests/[request]/export', 'GET', 'exports.people', true],
+      ['/admin/people/[person]/erase', 'POST', 'seasons.delete_data', true],
+      ['/admin/lifecycle/seasons/[season]', 'GET', 'seasons.delete_data', false],
+      ['/admin/lifecycle/seasons/[season]', 'POST', 'seasons.delete_data', true],
+      ['/admin/lifecycle/seasons/[season]/export', 'GET', 'seasons.delete_data', true],
+    ] as const;
+    for (const [path, method, permission, recent] of cases) {
+      const taken = (routeOf(path)?.methods as Record<string, Guard | undefined> | undefined)?.[
+        method
+      ];
+      if (taken?.kind !== 'permission')
+        throw new Error(`${path} ${method} holds no permission guard.`);
+      expect([path, method, taken.permission]).toEqual([path, method, permission]);
+      expect([path, method, taken.holds ?? []]).toEqual([path, method, []]);
+      expect([path, method, taken.anywhere === true]).toEqual([path, method, false]);
+      expect([path, method, taken.recent === true]).toEqual([path, method, recent]);
+      // The organisation, whatever the address names: a season's own staff do not reach these.
+      for (const params of [{}, { request: ID }, { person: ID }, { season: ID }]) {
+        expect([path, method, taken.target(params)]).toEqual([path, method, ORGANISATION]);
+      }
+    }
+  });
+
+  test('H1 P4-02.7, the ruling: the person’s own export file is downloaded under their session alone', () => {
+    // A plain session guard, with nothing more on it: `guard` reads `recent` in its permission branch only,
+    // so a flag here would name a rule the route does not hold.
+    expect(routeOf('/account/data/[export]')).toEqual({ methods: { GET: { kind: 'session' } } });
+  });
+
   test('28: the three identity routes and the receiver are at the paths of IDENTITY_PATHS', () => {
     expect(IDENTITY_PATHS.signIn).toBe('/auth/sign-in');
     expect(IDENTITY_PATHS.callback).toBe('/auth/callback');
