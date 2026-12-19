@@ -4386,6 +4386,26 @@ export const es: Record<MessageKey, string> = {
   'roles.fault.day': 'Escribe el día como una fecha.',
   'roles.fault.end': 'Elige un día que aún no haya terminado.',
   'roles.fault.reason': 'Deja el motivo en una sola línea de 500 caracteres como máximo.',
+  'roles.invitations.title': 'Invitaciones abiertas',
+  'roles.invitations.empty': 'No hay ninguna invitación abierta.',
+  'roles.invitations.invitedBy': 'Invitación enviada por',
+  'roles.invitations.expires': 'El enlace funciona hasta',
+  'roles.invitations.cancelHint': 'Cancelar cierra el enlace en el acto.',
+  'roles.invitations.resendEmail': 'Correo electrónico al que se envió',
+  'roles.invitations.resendHint':
+    'Esta pantalla no guarda la dirección: escríbela otra vez. Se envía un enlace nuevo, abierto durante 7 días, y el antiguo se cierra.',
+  'roles.button.cancelInvitation': 'Cancelar invitación',
+  'roles.button.resendInvitation': 'Enviar otra vez',
+  'roles.done.inviteCancelled': 'Se ha cancelado la invitación. Su enlace ya no se abre.',
+  'roles.done.inviteResent':
+    'Se ha enviado otra vez la invitación con un enlace nuevo, abierto durante 7 días. El enlace antiguo ya no se abre.',
+  'roles.fault.inviteAddress': 'Esta no es la dirección a la que se envió la invitación.',
+  'roles.refused.inviteClosed':
+    'Esta invitación no está abierta en esta pantalla. No se ha cambiado nada.',
+  'roles.refused.inviteSoon':
+    'Esta invitación se envió hace menos de 5 minutos. No se ha enviado nada. Inténtalo de nuevo más tarde.',
+  'roles.refused.inviteEnded':
+    'El último día del rol de esta invitación ya ha pasado. No se ha enviado nada. Cancélala y asigna el rol otra vez.',
   // docs/slices/P1-08.md, part 2: the administration of the resources.
   'resources.admin.language.en': 'Inglés',
   'resources.admin.language.ro': 'Rumano',

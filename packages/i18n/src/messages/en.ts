@@ -4324,6 +4324,25 @@ export const en = {
   'roles.fault.day': 'Write the day as a date.',
   'roles.fault.end': 'Choose a day that is not over yet.',
   'roles.fault.reason': 'Keep the reason to one line of at most 500 characters.',
+  'roles.invitations.title': 'Open invitations',
+  'roles.invitations.empty': 'No invitation is open.',
+  'roles.invitations.invitedBy': 'Invited by',
+  'roles.invitations.expires': 'The link works until',
+  'roles.invitations.cancelHint': 'Cancelling closes the link at once.',
+  'roles.invitations.resendEmail': 'Email it was sent to',
+  'roles.invitations.resendHint':
+    'This screen does not keep the address: type it again. A new link is sent, open for 7 days, and the old one closes.',
+  'roles.button.cancelInvitation': 'Cancel invitation',
+  'roles.button.resendInvitation': 'Send again',
+  'roles.done.inviteCancelled': 'The invitation was cancelled. Its link no longer opens.',
+  'roles.done.inviteResent':
+    'The invitation was sent again with a new link, open for 7 days. The old link no longer opens.',
+  'roles.fault.inviteAddress': 'This is not the address the invitation was sent to.',
+  'roles.refused.inviteClosed': 'This invitation is not open on this screen. Nothing was changed.',
+  'roles.refused.inviteSoon':
+    'This invitation was sent less than 5 minutes ago. Nothing was sent. Please try again later.',
+  'roles.refused.inviteEnded':
+    "The last day of this invitation's role is over. Nothing was sent. Cancel it and grant the role again.",
   // docs/slices/P1-08.md, part 2: the administration of the resources.
   'resources.admin.language.en': 'English',
   'resources.admin.language.ro': 'Romanian',

@@ -6,7 +6,8 @@
  * not exist is 404.
  *
  * `POST` takes `action=grant` (a grant in this season), `action=end` with the assignment's `id`, and
- * `action=revoke` with the assignment's `id`; the guard asks a recent sign-in of each (`recent: true`). A
+ * `action=revoke` with the assignment's `id`, and `action=cancel` or `action=resend` with an open
+ * invitation's `id`; the guard asks a recent sign-in of each (`recent: true`). A
  * post naming an assignment of another scope than this season is 404. An end date is a day of the
  * season's time zone (ruling 19). After a change the browser comes back here with `?done=<action>` and the
  * assignment's id; a refused post draws the screen again with its status (ruling 20). Drawn in the control

@@ -14,6 +14,10 @@
  *   granter's lookups, and no email in a log line of the service or in an address it answers with. A grant
  *   whose factor list is refused, cannot be read or does not answer in time is stored waiting (ruling 30);
  *   a `role.waiting` that cannot be queued is logged by its name and code only (ruling 33).
+ * - The open invitations (migrations/0074_invitation_resend.sql): the list by masked address, its forms
+ *   after a step-up only; a cancel and a resend without a recent sign-in or from another origin answered as
+ *   a grant is and writing nothing; a cancelled or resent link answering as a bad token; a resend to another
+ *   address, or within five minutes, refused.
  *
  * The pages are Astro routes and the integration settings compile no `.astro` file, so the file starts the
  * build of `apps/app` (`node .`) and asks it as a browser would. The build must be current: run
@@ -42,13 +46,17 @@ import { type CookieOptions, LOGTO_ACR, type RouteContext } from '@robyrew/astro
 import { type FakeLogto, type FakeUser, startFakeLogto } from '@robyrew/astro-logto/testing';
 import type pg from 'pg';
 import { handleInvite, type InviteState } from '../src/components/invite/handle.ts';
+import { invitationKey } from '../src/components/roles/actions.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { ROLES, type RoleKey } from '../../../packages/core/src/access/catalogue.ts';
 import { expectedAccess, type Persona } from '../../../packages/core/src/access/harness.ts';
 import { ORGANISATION, type Scope, type Target } from '../../../packages/core/src/access/scopes.ts';
 import { IDENTITY_PATHS } from '../../../packages/core/src/identity.ts';
+import { en } from '../../../packages/i18n/src/messages/en.ts';
+import { loadActor } from '../../../packages/db/src/actor.ts';
 import { createPool, withClient } from '../../../packages/db/src/client.ts';
+import { createInvitation } from '../../../packages/db/src/invitations.ts';
 import { SEED_ASSIGNMENTS, SEED_PEOPLE, SEED_SEASONS } from '../../../packages/db/src/seed/data.ts';
 import { seed } from '../../../packages/db/src/seed/seed.ts';
 import {
@@ -276,6 +284,9 @@ const EMAILS: readonly string[] = [
   'nobody-at-all@example.org',
   'ia@example.org',
   'om@example.org',
+  'rosa.example@example.org',
+  'resend.example@example.org',
+  'other.example@example.org',
 ];
 
 function someone(name: string): Someone {
@@ -1020,6 +1031,192 @@ describe('test 24: a grant, a change and a revocation without a recent sign-in',
     expect(now.audit - before.audit).toBe(3);
     for (const answer of [granted, ended, revoked])
       expect(carriesEmail(headerOf(answer, 'location'))).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// The open invitations
+// ---------------------------------------------------------------------------------------------------------
+
+describe('the open invitations: listed, cancelled and sent again over HTTP', () => {
+  /** The token of the last `role.invitation` queued to `address`, read from its link. */
+  async function tokenMailedTo(address: string): Promise<string> {
+    const rows = await withClient(database.urls.admin, async (client) => {
+      const found = await client.query<{ body_text: string }>(
+        `select body_text from email_outbox where kind = 'role.invitation' and recipient = $1
+          order by created_at desc, id desc limit 1`,
+        [address],
+      );
+      return found.rows;
+    });
+    return /\/invite\/([A-Za-z0-9_-]{43})/.exec(rows[0]?.body_text ?? '')?.[1] ?? '';
+  }
+
+  async function mailsTo(address: string): Promise<number> {
+    return withClient(database.urls.admin, async (client) => {
+      const found = await client.query<{ count: string }>(
+        `select count(*)::text as count from email_outbox where kind = 'role.invitation' and recipient = $1`,
+        [address],
+      );
+      return Number(found.rows[0]?.count ?? '0');
+    });
+  }
+
+  /** What the link of `token` answers a person who opens it: a form, or the one page of a bad token. */
+  async function linkOf(token: string): Promise<InviteState['view']> {
+    const linkPool = createPool(database.urls.app, 1);
+    try {
+      const state = await handleInvite(linkPool, {
+        token,
+        session: {
+          sub: 'user-link-reader',
+          signedInAt: Date.now(),
+          handle: 'linkreader',
+          verifiedEmail: undefined,
+        },
+        person: undefined,
+        locale: 'en',
+      });
+      return state.view;
+    } finally {
+      await linkPool.end();
+    }
+  }
+
+  /** An invitation of Ana's to an Editor of the organisation, written as the screen writes one. */
+  async function invited(address: string): Promise<{ id: string; token: string }> {
+    const actor = await loadActor(pool, ANA, { secondFactor: true });
+    if (actor === undefined) throw new Error('Ana is no actor');
+    return createInvitation(pool, actor, {
+      role: 'editor',
+      scope: ORG,
+      address,
+      addressKey: invitationKey({ sessionSecret: SESSION_SECRET }),
+    });
+  }
+
+  async function age(id: string): Promise<void> {
+    await withClient(database.urls.admin, async (client) => {
+      await client.query(
+        `update role_invitation set created_at = created_at - interval '10 minutes',
+                expires_at = expires_at - interval '10 minutes' where id = $1`,
+        [id],
+      );
+    });
+  }
+
+  const cancelBody = (id: string): URLSearchParams => new URLSearchParams({ action: 'cancel', id });
+  const resendBody = (id: string, email: string): URLSearchParams =>
+    new URLSearchParams({ action: 'resend', id, email });
+
+  test('the list names each open invitation by its masked address, with its forms after a step-up only', async () => {
+    const ana = await signIn('user-ana', true);
+    const address = 'rosa.example@example.org';
+    const granted = await post(ana, ORG_PATH, grantBody(address));
+    expect(headerOf(granted, 'location')).toContain('done=invited');
+    const id = new URL(headerOf(granted, 'location'), app.origin).searchParams.get('id') ?? '';
+    const page = await view(ana, ORG_PATH);
+    expect(page.status).toBe(200);
+    expect(page.body).toMatch(new RegExp(`<h3 id="invitation-${id}">r…@example.org</h3>`));
+    expect(page.body).toMatch(
+      new RegExp(`name="action" value="cancel"[^>]*>\\s*<input[^>]*value="${id}"`),
+    );
+    expect(page.body).toMatch(
+      new RegExp(`name="action" value="resend"[^>]*>\\s*<input[^>]*value="${id}"`),
+    );
+    expect(carriesEmail(page.body)).toBe(false);
+    const plain = await view(cookieOf('system admin'), ORG_PATH);
+    expect(plain.body).toContain(`id="invitation-${id}"`);
+    expect(plain.body).not.toContain('value="cancel"');
+    // An invitation of the organisation is not on a season's screen.
+    const season = await view(await signIn('user-sam', true), seasonPath(SEASON_A));
+    expect(season.status).toBe(200);
+    expect(season.body).not.toContain(`invitation-${id}`);
+    // The grant stored the address's mark under the screen's key: the invitation is sent again.
+    await age(id);
+    const resent = await post(ana, ORG_PATH, resendBody(id, address));
+    expect(resent.status, alertOf(resent.body)).toBe(303);
+  });
+
+  test("a cancel and a resend without a recent sign-in, or from another origin, get the grant's answers and write nothing", async () => {
+    const { id } = await invited('resend.example@example.org');
+    await age(id);
+    const before = await written();
+    const bodies = [
+      grantBody(TIA.email),
+      cancelBody(id),
+      resendBody(id, 'resend.example@example.org'),
+    ];
+    const plain = cookieOf('system admin');
+    const recent = await signIn('user-ana', true);
+    const seenOfAll = async (
+      cookie: string,
+      origin: string,
+    ): Promise<{ status: number; refused: string | undefined }[]> => {
+      const seen: { status: number; refused: string | undefined }[] = [];
+      for (const body of bodies) {
+        const answer = await send(app, {
+          method: 'POST',
+          path: ORG_PATH,
+          headers: { cookie, origin, 'content-type': 'application/x-www-form-urlencoded' },
+          body: body.toString(),
+        });
+        seen.push({ status: answer.status, refused: refusalOf(answer) });
+      }
+      return seen;
+    };
+    const stale = await seenOfAll(plain, app.origin);
+    expect(stale).toEqual(bodies.map(() => ({ status: 403, refused: 'recent-sign-in' })));
+    const foreign = await seenOfAll(recent, 'https://elsewhere.example.org');
+    expect(foreign).toEqual(bodies.map(() => ({ status: 403, refused: 'origin' })));
+    expect(await written()).toEqual(before);
+    expect(await linkOf((await invited('other.example@example.org')).token)).toBe('form');
+  });
+
+  test('a cancel after a step-up closes the link, which then answers as a bad token', async () => {
+    const ana = await signIn('user-ana', true);
+    const { id, token } = await invited('resend.example@example.org');
+    expect(await linkOf(token)).toBe('form');
+    const answer = await post(ana, ORG_PATH, cancelBody(id));
+    expect(answer.status, alertOf(answer.body)).toBe(303);
+    expect(headerOf(answer, 'location')).toBe(`${ORG_PATH}?done=inviteCancelled&id=${id}`);
+    expect(await linkOf(token)).toBe(await linkOf('A'.repeat(43)));
+    const again = await post(ana, ORG_PATH, cancelBody(id));
+    expect(again.status).toBe(404);
+    expect(alertOf(again.body)).toBe(en['roles.refused.inviteClosed']);
+  });
+
+  test('a resend: another address 422, within five minutes 409, then one new link mailed and the old one closed', async () => {
+    const ana = await signIn('user-ana', true);
+    const address = 'resend.example@example.org';
+    const { id, token } = await invited(address);
+    const mailed = await mailsTo(address);
+
+    const other = await post(ana, ORG_PATH, resendBody(id, 'other.example@example.org'));
+    expect(other.status).toBe(422);
+    expect(textOf(other.body)).toContain(en['roles.fault.inviteAddress']);
+    expect(carriesEmail(textOf(other.body).replace('other.example@example.org', ''))).toBe(false);
+
+    const soon = await post(ana, ORG_PATH, resendBody(id, address));
+    expect(soon.status).toBe(409);
+    expect(alertOf(soon.body)).toBe(en['roles.refused.inviteSoon']);
+    expect(await mailsTo(address)).toBe(mailed);
+
+    await age(id);
+    const resent = await post(ana, ORG_PATH, resendBody(id, ` ${address.toUpperCase()} `));
+    expect(resent.status, alertOf(resent.body)).toBe(303);
+    const location = new URL(headerOf(resent, 'location'), app.origin);
+    expect(location.searchParams.get('done')).toBe('inviteResent');
+    expect(carriesEmail(headerOf(resent, 'location'))).toBe(false);
+    expect(await mailsTo(address)).toBe(mailed + 1);
+    const fresh = await tokenMailedTo(address);
+    expect(fresh).toHaveLength(43);
+    expect(fresh).not.toBe(token);
+    expect(await linkOf(token)).toBe('gone');
+    expect(await linkOf(fresh)).toBe('form');
+    const twice = await post(ana, ORG_PATH, resendBody(id, address));
+    expect(twice.status).toBe(409);
+    expect(await mailsTo(address)).toBe(mailed + 1);
   });
 });
 

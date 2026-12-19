@@ -6,7 +6,8 @@
  * season is changed on its season's screen, to which it links.
  *
  * `POST` takes `action=grant` (a grant in the organisation or one of its regions), `action=end` with the
- * assignment's `id`, and `action=revoke` with the assignment's `id`; the guard asks a recent sign-in of each
+ * assignment's `id`, `action=revoke` with the assignment's `id`, and `action=cancel` or `action=resend` with
+ * an open invitation's `id` (a resend with the address typed again); the guard asks a recent sign-in of each
  * (`recent: true`). A post naming an assignment of a season is 404. After a change the browser comes back
  * here with `?done=<action>` and the assignment's id; a refused post draws the screen again with its
  * status (ruling 20). Drawn in the control panel (docs/slices/P1-18.md). No script.

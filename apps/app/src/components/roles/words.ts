@@ -83,6 +83,8 @@ export const DONE_ACTIONS = [
   'invited',
   'end',
   'revoke',
+  'inviteCancelled',
+  'inviteResent',
 ] as const;
 
 export type DoneAction = (typeof DONE_ACTIONS)[number];
@@ -125,11 +127,29 @@ export function refusalSentence(t: Translate, reason: SentenceReason): string {
   return t(SENTENCES[reason]);
 }
 
+/**
+ * Why a cancel or a resend of an invitation was refused, beside the rules: not open on this screen, sent
+ * again too soon, or of a role whose last day is over.
+ */
+export type InvitationReason = 'closed' | 'soon' | 'ended';
+
+const INVITATION_SENTENCES: Readonly<Record<InvitationReason, MessageKey>> = {
+  closed: 'roles.refused.inviteClosed',
+  soon: 'roles.refused.inviteSoon',
+  ended: 'roles.refused.inviteEnded',
+};
+
+/** The sentence of a refused cancel or resend of an invitation. */
+export function invitationSentence(t: Translate, reason: InvitationReason): string {
+  return t(INVITATION_SENTENCES[reason]);
+}
+
 /** The codes of the faults drawn beside a field. */
 export const FAULT_CODES = [
   'email',
   'notFound',
   'inviteUnsent',
+  'inviteAddress',
   'personUnknown',
   'role',
   'scope',

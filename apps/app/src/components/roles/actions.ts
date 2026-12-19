@@ -1,8 +1,10 @@
 /**
- * The three posts of the roles screen (docs/slices/P1-02.md, part 2, rulings 17 to 20 and 25), each a form
- * with an `action` field: `grant`, `end` with the assignment's `id`, and `revoke` with the assignment's
- * `id`. Each acts through the functions of `packages/db/src/roles.ts` under the actor's context for
- * `roles.assign`; whatever else it reads is read in a transaction under that context too (`asStaff`).
+ * The posts of the roles screen (docs/slices/P1-02.md, part 2, rulings 17 to 20 and 25), each a form with an
+ * `action` field: `grant`, `end` with the assignment's `id`, `revoke` with the assignment's `id`, and of an
+ * open invitation `cancel` with its `id` and `resend` with its `id` and the address typed again. Each acts
+ * through the functions of `packages/db/src/roles.ts` and `packages/db/src/invitations.ts` under the
+ * actor's context for `roles.assign`; whatever else it reads is read in a transaction under that context too
+ * (`asStaff`). The guard asks every one of them for a recent sign-in and the request's own origin.
  *
  * A grant reads its fields first, then whether the actor may grant that role in that place on this
  * screen, and only then takes a token of the lookup's limit and asks the provider for the account of the
@@ -14,11 +16,18 @@
  * grant's commit. A message that could not be queued is logged by its name and code and said on the
  * screen; the grant stands.
  */
+import { createHmac } from 'node:crypto';
+
 import { type Actor } from '@platform/core/access/authorize';
 import { normalId, type Scope } from '@platform/core/access/scopes';
 import type { Logger } from '@platform/core/log';
 import type { Queryable } from '@platform/db/context';
-import { createInvitation, revokeInvitation } from '@platform/db/invitations';
+import {
+  createInvitation,
+  InvitationError,
+  resendInvitation,
+  revokeInvitation,
+} from '@platform/db/invitations';
 import { changeAssignmentEnd, grantRole, revokeAssignment } from '@platform/db/roles';
 import { isMailAddress } from '@platform/email/message';
 import type { Locale } from '@platform/i18n';
@@ -67,6 +76,17 @@ export interface ActionInput {
   takeToken?: (person: string) => { allowed: boolean; retryAfterSeconds: number };
 }
 
+/**
+ * The key of an invitation's `address_mark` (migrations/0074_invitation_resend.sql), made of the session
+ * secret for this one use, so the database never holds it. A new session secret leaves the invitations made
+ * before it without a mark that matches: they are cancelled and granted again, not resent.
+ */
+export function invitationKey(settings: Pick<AppSettings, 'sessionSecret'>): Uint8Array {
+  return createHmac('sha256', settings.sessionSecret)
+    .update('role_invitation.address_mark')
+    .digest();
+}
+
 /** What a post that succeeded did, for its redirect: `?done=<action>` and the assignment's id. */
 export interface ActionDone {
   done: DoneAction;
@@ -81,7 +101,7 @@ function rowsOf<R>(result: unknown): R[] {
 export function postedOf(form: URLSearchParams): Posted {
   const action = form.get('action');
   if (action === 'grant') return { action };
-  if (action === 'end' || action === 'revoke') {
+  if (action === 'end' || action === 'revoke' || action === 'cancel' || action === 'resend') {
     // An id is compared in the one spelling ids are written in; a text that is no id names nothing.
     const text = form.get('id') ?? '';
     return { action, id: normalId(text) ?? text };
@@ -132,6 +152,12 @@ function endOf(
   return end;
 }
 
+/** An address typed in a form: lower-cased as the outbox keeps one, unless it holds a letter outside ASCII. */
+function typedAddress(form: URLSearchParams): string {
+  const typed = (form.get('email') ?? '').trim();
+  return /^[\x20-\x7e]*$/.test(typed) ? typed.toLowerCase() : typed;
+}
+
 /** The fields of a grant, read and checked against the actor's choices on this screen. */
 interface GrantFields {
   email: string;
@@ -148,9 +174,8 @@ function readGrant(
   now: Date,
 ): GrantFields {
   const faults = new Map<string, FaultCode>();
-  const typed = (form.get('email') ?? '').trim();
-  // Lower-cased as the outbox keeps an address; one with a letter outside ASCII is refused as it is.
-  const email = /^[\x20-\x7e]*$/.test(typed) ? typed.toLowerCase() : typed;
+  // One with a letter outside ASCII is refused as it is.
+  const email = typedAddress(form);
   if (!isMailAddress(email)) faults.set('email', 'email');
 
   const role = form.get('role') ?? '';
@@ -188,7 +213,14 @@ async function personOfAccount(client: Queryable, sub: string): Promise<string |
 async function invite(fields: GrantFields, input: ActionInput): Promise<ActionDone> {
   const { pool, actor } = input;
   const { email, role, scope, endsAt, reason } = fields;
-  const made = await createInvitation(pool, actor, { role, scope, address: email, endsAt, reason });
+  const made = await createInvitation(pool, actor, {
+    role,
+    scope,
+    address: email,
+    endsAt,
+    reason,
+    addressKey: invitationKey(input.settings),
+  });
   try {
     await asStaff(pool, actor, PERMISSION, (client) =>
       queueInvitation(client, {
@@ -307,6 +339,74 @@ async function revoke(id: string, input: ActionInput): Promise<ActionDone> {
   return { done: 'revoke', id: found.id };
 }
 
+/**
+ * The invitation a post names, when it lies on this screen; else `InvitationError('closed')` (404): one the
+ * context cannot read and one of another screen are told apart by no answer. Whether it is still open is
+ * the store's to say, under the row's lock (`revokeInvitation`, `resendInvitation`): a second press of a
+ * resend finds it ended by the first, and is told it came too soon.
+ */
+async function invitationOnScreen(input: ActionInput, text: string): Promise<string> {
+  const id = normalId(text);
+  if (id === undefined) throw new InvitationError('closed');
+  const { pool, actor, screen } = input;
+  const [row] = await asStaff(pool, actor, PERMISSION, async (client) =>
+    rowsOf<{ scope_type: string; season_id: string | null; region_id: string | null }>(
+      await client.query(
+        `select i.scope_type, i.season_id::text as season_id, i.region_id::text as region_id
+           from role_invitation i where i.id = $1::uuid`,
+        [id],
+      ),
+    ),
+  );
+  const scope: Scope | undefined =
+    row === undefined
+      ? undefined
+      : row.scope_type === 'org'
+        ? { type: 'org' }
+        : row.scope_type === 'season' && row.season_id !== null
+          ? { type: 'season', id: row.season_id }
+          : row.scope_type === 'region' && row.region_id !== null
+            ? { type: 'region', id: row.region_id }
+            : undefined;
+  if (scope === undefined || !onScreen(scope, screen)) throw new InvitationError('closed');
+  return id;
+}
+
+/** Cancels an open invitation of this screen: its link answers as an unknown one from then on. */
+async function cancel(id: string, input: ActionInput): Promise<ActionDone> {
+  const found = await invitationOnScreen(input, id);
+  await revokeInvitation(input.pool, input.actor, found);
+  return { done: 'inviteCancelled', id: found };
+}
+
+/**
+ * Sends an open invitation of this screen again to the address typed, which must be the one it was sent to
+ * (`resendInvitation`); the message is queued in the resend's transaction, so a message that cannot be
+ * queued leaves the old invitation open and nothing made. The address goes into no redirect and no refusal.
+ */
+async function resend(form: URLSearchParams, id: string, input: ActionInput): Promise<ActionDone> {
+  const email = typedAddress(form);
+  if (!isMailAddress(email)) throw new RoleFaults(new Map([['email', 'email']]));
+  const found = await invitationOnScreen(input, id);
+  const { pool, actor } = input;
+  const made = await resendInvitation(
+    pool,
+    actor,
+    { id: found, address: email, addressKey: invitationKey(input.settings) },
+    (client, resent) =>
+      queueInvitation(client, {
+        inviter: actor.person,
+        recipient: email,
+        role: resent.role,
+        scope: resent.scope,
+        token: resent.token,
+        locale: input.locale ?? 'en',
+        settings: input.settings,
+      }),
+  );
+  return { done: 'inviteResent', id: made.id };
+}
+
 /** Runs the action of a post. Its refusals are thrown, for `refusalOf` to draw. */
 export async function act(
   form: URLSearchParams,
@@ -320,5 +420,9 @@ export async function act(
       return end(form, posted.id, input);
     case 'revoke':
       return revoke(posted.id, input);
+    case 'cancel':
+      return cancel(posted.id, input);
+    case 'resend':
+      return resend(form, posted.id, input);
   }
 }

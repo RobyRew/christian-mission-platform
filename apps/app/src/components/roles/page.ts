@@ -27,8 +27,16 @@ import { type Posted, type Refusal, refusalOf } from './refusal.ts';
 
 const log = createLogger({ service: 'app' });
 
-/** The refusals whose form is drawn again with its values: the screen's own, 403, 409 and 422. */
-const KEEPS_VALUES: ReadonlySet<Refusal['kind']> = new Set(['invalid', 'conflict', 'forbidden']);
+/**
+ * The refusals whose form is drawn again with its values: the screen's own, 403, 409 and 422, and those of
+ * an invitation's resend.
+ */
+const KEEPS_VALUES: ReadonlySet<Refusal['kind']> = new Set([
+  'invalid',
+  'conflict',
+  'forbidden',
+  'invitation',
+]);
 
 /** What a roles page draws, once its post, if any, has run. */
 export type RolesPage =

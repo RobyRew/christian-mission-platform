@@ -3,7 +3,10 @@
  * The page the button of `role.invitation` leads to, in the frame of `app`, behind the session guard, which
  * brings a visitor without a session back here from the sign-in. What it does is `handleInvite`
  * (src/components/invite/handle.ts). A link that opens nothing gets one page (410) whatever the reason.
- * The token is the key to the role, so no address it stands in is passed on (`no-referrer`) or stored.
+ * The token is the key to the role, so no address it stands in is passed on or stored: the policy `origin`
+ * sends the service's origin alone as the referrer of every request the page makes. `no-referrer` was set
+ * here before, and under it a browser sends `Origin: null` with the page's own post, which the origin check
+ * refuses (403 `origin`): the accept never reached the page from a browser.
  */
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
@@ -19,7 +22,7 @@ export const prerender = false;
 
 const { session, person, locale } = await applicantRequest(Astro);
 const t = translator(locale);
-Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+Astro.response.headers.set('Referrer-Policy', 'origin');
 
 const state = await handleInvite(Astro.locals.services().pool, {
   token: Astro.params['token'] ?? '',

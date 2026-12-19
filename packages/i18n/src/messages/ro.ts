@@ -4370,6 +4370,26 @@ export const ro: Record<MessageKey, string> = {
   'roles.fault.day': 'Scrie ziua ca dată.',
   'roles.fault.end': 'Alege o zi care nu s-a terminat încă.',
   'roles.fault.reason': 'Păstrează motivul pe un singur rând, de cel mult 500 de caractere.',
+  'roles.invitations.title': 'Invitații deschise',
+  'roles.invitations.empty': 'Nicio invitație nu este deschisă.',
+  'roles.invitations.invitedBy': 'Invitație trimisă de',
+  'roles.invitations.expires': 'Linkul funcționează până la',
+  'roles.invitations.cancelHint': 'Anularea închide linkul imediat.',
+  'roles.invitations.resendEmail': 'Adresa de email la care a fost trimisă',
+  'roles.invitations.resendHint':
+    'Acest ecran nu păstrează adresa: scrie-o din nou. Se trimite un link nou, valabil 7 zile, iar cel vechi se închide.',
+  'roles.button.cancelInvitation': 'Anulează invitația',
+  'roles.button.resendInvitation': 'Trimite din nou',
+  'roles.done.inviteCancelled': 'Invitația a fost anulată. Linkul ei nu se mai deschide.',
+  'roles.done.inviteResent':
+    'Invitația a fost trimisă din nou cu un link nou, valabil 7 zile. Linkul vechi nu se mai deschide.',
+  'roles.fault.inviteAddress': 'Aceasta nu este adresa la care a fost trimisă invitația.',
+  'roles.refused.inviteClosed':
+    'Această invitație nu este deschisă în acest ecran. Nu s-a schimbat nimic.',
+  'roles.refused.inviteSoon':
+    'Această invitație a fost trimisă acum mai puțin de 5 minute. Nu s-a trimis nimic. Încearcă din nou mai târziu.',
+  'roles.refused.inviteEnded':
+    'Ultima zi a rolului acestei invitații a trecut. Nu s-a trimis nimic. Anuleaz-o și acordă rolul din nou.',
   // docs/slices/P1-08.md, part 2: the administration of the resources.
   'resources.admin.language.en': 'Engleză',
   'resources.admin.language.ro': 'Română',

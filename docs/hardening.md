@@ -992,6 +992,27 @@ Not built in this part, as its builder listed it:
 - The page does not refresh itself (no script): a person reloads to see a pack become ready
 - PDF text is not shaped (no kerning or ligatures), as before
 
+### P1-S5 — a role invitation by email
+
+- The token is kept as its SHA-256 alone and the address not at all; the list draws the masked address — packages/db/migrations/0061_role_invitation.sql, packages/db/src/invitations.ts
+- Accepting grants as the inviter is at that moment, once, under the row's lock; an expired, cancelled, replaced or unknown link gets one answer — packages/db/src/invitations.ts acceptInvitation
+- GET /invite/[token] changes nothing; only the POST accepts, and it passes the origin check in WebKit and Chrome — apps/app/src/pages/invite/[token].astro, tests/e2e/specs/invitation.spec.ts
+- The open-invitations list shows only open ones (not accepted, cancelled or expired), within the actor's reach — packages/db/src/invitations.ts listOpenInvitations
+- Someone who may not grant an invitation's role in its place cannot cancel it — packages/db/src/invitations.ts revokeInvitation
+- A resend goes only to the address the invitation was sent to; the refusal does not name it — packages/db/src/invitations.ts resendInvitation
+- A resend within 5 minutes of the invitation's making, or of the resend that ended it, is refused and sends nothing — resendInvitation
+- A resend ends the old link and makes one, usable once, with the same role, place, last day and reason — resendInvitation
+- A resend is refused to an actor who can no longer grant the role, and changes nothing — resendInvitation
+- A resend whose mail cannot be queued is undone — apps/app/src/components/roles/actions.ts
+- A person's export of their invitations holds no token hash, address hash or address mark — packages/db/migrations/0074_invitation_resend.sql lifecycle_rows
+- The list draws its forms only after a recent sign-in — apps/app/src/components/roles/Invitation.astro
+- Each refused cancel or resend has its own status and sentence; another screen's invitation is 404 — apps/app/src/components/roles/refusal.ts
+- Cancel and resend without a recent sign-in, or from another origin, get the grant's answers and write nothing — apps/app/src/components/roles/actions.ts
+- A cancelled or resent link answers as a bad token — apps/app/src/components/invite/handle.ts
+
+Not built in this part: nothing tells the inviter that an invitation was accepted or ran out; an invitation
+made before 0074 cannot be sent again.
+
 ### Across the parts
 
 - The seed's Treasurer and its one team member under 18 came with P4-06; the Treasurer's screens and the chat's gate before it were tried in SQL only.

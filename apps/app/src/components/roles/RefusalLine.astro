@@ -8,7 +8,7 @@
 import { type Locale, translator } from '@platform/i18n';
 
 import type { Refusal } from './refusal.ts';
-import { faultText, refusalSentence } from './words.ts';
+import { faultText, invitationSentence, refusalSentence } from './words.ts';
 
 interface Props {
   refusal: Refusal | undefined;
@@ -30,11 +30,13 @@ const sentence =
       ? t('roles.refused.invalid')
       : refusal.kind === 'conflict' || refusal.kind === 'forbidden'
         ? refusalSentence(t, refusal.reason)
-        : refusal.kind === 'not_found'
-          ? t('roles.refused.notFound')
-          : refusal.kind === 'form'
-            ? t('roles.refused.form')
-            : undefined;
+        : refusal.kind === 'invitation'
+          ? invitationSentence(t, refusal.reason)
+          : refusal.kind === 'not_found'
+            ? t('roles.refused.notFound')
+            : refusal.kind === 'form'
+              ? t('roles.refused.form')
+              : undefined;
 ---
 
 {sentence !== undefined && (

@@ -11,19 +11,30 @@
  * - An assignment that does not exist, or that lies in another scope than the screen's, is 404.
  * - A form the page does not read keeps the status `readForm` gave it (400, 413 or 415), and a post that
  *   names no action of the screen is 400.
+ * - Of the cancel and the resend of an invitation: one that is not open on this screen is 404, a resend too
+ *   soon or of a role whose last day is over 409, each with its sentence; an address that is not the
+ *   invitation's is 422 beside the row's email field, and names no address.
  * - Anything else is logged by its name and code, never its message, and answered 500.
  *
  * No refusal names the email a granter typed.
  */
+import { InvitationError } from '@platform/db/invitations';
 import { RoleError } from '@platform/db/roles';
 
 import { failure, formRefusalOf } from '../staff/refusal.ts';
 
-import type { FaultCode, SentenceReason } from './words.ts';
+import type { FaultCode, InvitationReason, SentenceReason } from './words.ts';
 
-/** The form a post came from: the grant, or the end or the revocation of one assignment. */
+/**
+ * The form a post came from: the grant, the end or the revocation of one assignment, or the cancel or the
+ * resend of one invitation.
+ */
 export type Posted =
-  { action: 'grant' } | { action: 'end'; id: string } | { action: 'revoke'; id: string };
+  | { action: 'grant' }
+  | { action: 'end'; id: string }
+  | { action: 'revoke'; id: string }
+  | { action: 'cancel'; id: string }
+  | { action: 'resend'; id: string };
 
 /** The faults of a post, by the name of the field. */
 export type Faults = ReadonlyMap<string, FaultCode>;
@@ -53,6 +64,7 @@ export type Refusal =
   | { kind: 'conflict'; status: 409; reason: SentenceReason }
   | { kind: 'forbidden'; status: 403; reason: SentenceReason }
   | { kind: 'not_found'; status: 404 }
+  | { kind: 'invitation'; status: 404 | 409; reason: InvitationReason }
   | { kind: 'form'; status: 400 | 413 | 415 }
   | { kind: 'failed'; status: 500 };
 
@@ -73,6 +85,16 @@ export function refusalOf(
   if (form !== undefined) return form;
   if (error instanceof RoleFaults) return { kind: 'invalid', status: 422, faults: error.faults };
   if (error instanceof NotOnScreen) return { kind: 'not_found', status: 404 };
+  if (error instanceof InvitationError) {
+    switch (error.reason) {
+      case 'address':
+        return invalid('email', 'inviteAddress');
+      case 'soon':
+        return { kind: 'invitation', status: 409, reason: 'soon' };
+      case 'closed':
+        return { kind: 'invitation', status: 404, reason: 'closed' };
+    }
+  }
   if (error instanceof RoleError) {
     switch (error.reason) {
       case 'already-held':
@@ -97,8 +119,11 @@ export function refusalOf(
       case 'scope':
         return invalid('scope', 'scope');
       case 'end':
-        // Of the grant's form or of an assignment's end form: both name the field `end`.
-        if (posted !== undefined && posted.action !== 'revoke') return invalid('end', 'end');
+        // Of the grant's form or of an assignment's end form: both name the field `end`. A resend checks
+        // the invitation's own last day, which no field of its form holds.
+        if (posted?.action === 'resend')
+          return { kind: 'invitation', status: 409, reason: 'ended' };
+        if (posted?.action === 'grant' || posted?.action === 'end') return invalid('end', 'end');
         break;
     }
   }

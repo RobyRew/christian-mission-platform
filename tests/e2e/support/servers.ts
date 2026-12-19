@@ -1,28 +1,44 @@
+/**
+ * Every port of a run moves by `E2E_PORT_OFFSET` (a whole number, 0 when unset), and the database of the
+ * fifth instance takes the name `E2E_HOME_DATABASE` when it is set: two runs on one machine and one local
+ * server, each started with its own values (and its own `TMPDIR`, under which the file stores lie), share
+ * neither a port nor a database. Every service and stand-in reads its origin from here.
+ */
+const PORT_OFFSET = Number(process.env['E2E_PORT_OFFSET'] ?? '0');
+if (!Number.isInteger(PORT_OFFSET) || PORT_OFFSET < 0 || PORT_OFFSET > 50_000) {
+  throw new RangeError('E2E_PORT_OFFSET is a whole number from 0 to 50000');
+}
+
+/** The origin of a local port of the run, moved by the offset. */
+function local(port: number): string {
+  return `http://127.0.0.1:${String(port + PORT_OFFSET)}`;
+}
+
 /** Origins of the services a test run starts (see playwright.config.ts). */
-export const WEB_ORIGIN = 'http://127.0.0.1:4401';
-export const APP_ORIGIN = 'http://127.0.0.1:4402';
+export const WEB_ORIGIN = local(4401);
+export const APP_ORIGIN = local(4402);
 /** The stand-in identity provider (see fake-idp.ts). */
-export const IDP_ORIGIN = 'http://127.0.0.1:4403';
+export const IDP_ORIGIN = local(4403);
 
 /**
  * A second instance of the public site, set up as a deployment that search engines may index and that
  * counts its visits. The first one is set up as a deployment under test: hidden, counting nothing, and
  * answering the preview pages.
  */
-export const WEB_LIVE_ORIGIN = 'http://127.0.0.1:4404';
+export const WEB_LIVE_ORIGIN = local(4404);
 
 /**
  * A third instance: indexed like the second and answering the preview pages like the first. Until the site
  * has a page of its own, the preview page is the only page that is not an error page, and what an indexed
  * deployment writes in such a page is read here.
  */
-export const WEB_INDEXED_ORIGIN = 'http://127.0.0.1:4406';
+export const WEB_INDEXED_ORIGIN = local(4406);
 
 /**
  * A fourth instance, started with nothing a deployment may leave out: no preview pages, no donate action,
  * no statistics. What an answer names only when a setting asks for it is read here as absent.
  */
-export const WEB_PLAIN_ORIGIN = 'http://127.0.0.1:4407';
+export const WEB_PLAIN_ORIGIN = local(4407);
 
 /**
  * A fifth instance, the only one with a database: `HOME_DATABASE`, which the home fixture creates,
@@ -33,14 +49,14 @@ export const WEB_PLAIN_ORIGIN = 'http://127.0.0.1:4407';
  * settings of the forms: the bot check's stand-in (`BOT_CHECK`), the form secret (`FORM_SECRET`) and the
  * loopback address as a trusted proxy (`TRUSTED_PROXY`).
  */
-export const WEB_HOME_ORIGIN = 'http://127.0.0.1:4408';
+export const WEB_HOME_ORIGIN = local(4408);
 
 /**
  * A sixth instance, whose database cannot be reached: `DATABASE_WEB_URL` names a port of the local machine
  * where nothing listens (`UNREACHABLE_DATABASE_URL`), so each read fails at once with `ECONNREFUSED`. What
  * a page answers when its database is down (docs/slices/P1-07.md, acceptance test 21) is read here.
  */
-export const WEB_DOWN_ORIGIN = 'http://127.0.0.1:4410';
+export const WEB_DOWN_ORIGIN = local(4410);
 
 /** The database address of the sixth instance: an invented password, a port nothing listens on. */
 export const UNREACHABLE_DATABASE_URL = 'postgres://web_ro:not-a-real-password@127.0.0.1:1/nowhere';
@@ -50,7 +66,7 @@ export const UNREACHABLE_DATABASE_URL = 'postgres://web_ro:not-a-real-password@1
  * started with this origin as `TURNSTILE_ORIGIN`, so its form pages load the widget's script from here,
  * their policy names this origin, and the server asks here whether a token passes.
  */
-export const BOT_CHECK_ORIGIN = 'http://127.0.0.1:4409';
+export const BOT_CHECK_ORIGIN = local(4409);
 
 /**
  * What the fifth instance and the stand-in are started with. The keys are the vendor's published test
@@ -106,10 +122,13 @@ export function clientHeaders(client: number): Record<string, string> {
 
 /**
  * The database of the fifth instance, on the local server whose addresses the environment gives. One name
- * for every run: the fixture drops what a run that ended early left under it before it creates it again,
- * and two runs cannot share a machine anyway, since each starts its servers on the same ports.
+ * for every run unless `E2E_HOME_DATABASE` gives another: the fixture drops what a run that ended early left
+ * under it before it creates it again, so two runs on one server each name their own.
  */
-export const HOME_DATABASE = 'e2e_home';
+export const HOME_DATABASE = process.env['E2E_HOME_DATABASE'] ?? 'e2e_home';
+if (!/^e2e_[a-z0-9_]{1,40}$/.test(HOME_DATABASE)) {
+  throw new RangeError('E2E_HOME_DATABASE is e2e_ followed by lower-case letters, digits or _');
+}
 
 /**
  * The tag of every test that reads the fifth instance (docs/slices/P1-06.md, ruling 3, and the lead's
@@ -130,7 +149,7 @@ export const ORGANISATION = 'Harvest Road Mission';
 
 /** The statistics script the second instance is told to load. Nothing listens there: a test answers it. */
 export const ANALYTICS = {
-  script: 'http://127.0.0.1:4405/script.js',
+  script: `${local(4405)}/script.js`,
   websiteId: '0b5b4d0e-6a56-4d1c-9a55-2f7f3a2f9d10',
 } as const;
 
@@ -139,7 +158,7 @@ export const ANALYTICS = {
  * P0-02c.md, decision 29): the helper's stand-in answers nothing of second factors, so `app` is started with
  * this origin as `IDP_MANAGEMENT_ENDPOINT` and asks here for the reader's token and an account's entries.
  */
-export const FACTORS_ORIGIN = 'http://127.0.0.1:4411';
+export const FACTORS_ORIGIN = local(4411);
 
 /**
  * The stand-in of the chat service (fake-chat.ts; docs/slices/P2-14.md, "The wire"): an `app` started with
@@ -148,7 +167,7 @@ export const FACTORS_ORIGIN = 'http://127.0.0.1:4411';
  * and used nowhere else.
  */
 export const CHAT_STAND_IN = {
-  origin: 'http://127.0.0.1:4412',
+  origin: local(4412),
   secret: 'e2e-chat-service-secret-not-for-use-0001',
 } as const;
 
@@ -228,6 +247,10 @@ export const FAKE_IDP = {
       secondFactor: true,
       skipMfaOnSignIn: true,
     },
+    // An account that never signed in here, with no email the provider knows, as an account of a provider
+    // that signs up with a user name holds none: the invitation's browser test sends its link to an address
+    // of its own and signs in with this account to accept it (specs/invitation.spec.ts).
+    { id: 'user-ines', username: 'ines_example', name: 'Ines Example', primaryEmail: null },
     {
       id: 'user-lee',
       username: 'lee_example',
@@ -236,7 +259,15 @@ export const FAKE_IDP = {
     },
   ],
   /** The accounts `app` admits (`APP_SIGNIN_ALLOWED_SUBS`): every one above but Lee's. */
-  admitted: ['user-ana', 'user-sam', 'user-kit', 'user-elena', 'user-nadia', 'user-teo'],
+  admitted: [
+    'user-ana',
+    'user-sam',
+    'user-kit',
+    'user-elena',
+    'user-nadia',
+    'user-teo',
+    'user-ines',
+  ],
   /** The reader of the second factors (`IDP_READER_APP_ID`, `IDP_READER_APP_SECRET`). */
   reader: { appId: 'reader-under-test', appSecret: 'reader-secret-not-for-use' },
   /** The Management API's resource indicator `app` is started with (`IDP_MANAGEMENT_RESOURCE`). */

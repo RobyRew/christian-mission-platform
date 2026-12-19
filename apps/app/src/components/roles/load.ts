@@ -2,7 +2,9 @@
  * What the roles screen reads (docs/slices/P1-02.md, part 2, rulings 18, 19 and 21): the assignments the
  * actor can see, as `listAssignments` gives them; the names of their people, of their granters and of
  * whoever revoked them; the names of the places they lie in and the time zone of each season; and the
- * roles the actor may grant on this screen, each with the places it may be granted in.
+ * roles the actor may grant on this screen, each with the places it may be granted in; and the invitations
+ * by email that are open, of the actor's reach as `role_invitation_read` (0061) gives it, each by its masked
+ * address only (`listOpenInvitations`).
  *
  * Each read is a transaction under the actor's context for `roles.assign` (`asStaff`, and the context
  * `listAssignments` makes itself), so the database shows the actor nothing out of their reach.
@@ -14,6 +16,7 @@ import { type RoleDefinition } from '@platform/core/access/definitions';
 import { type DefinedRole, mayGrant } from '@platform/core/access/grants';
 import { sameScope, type Scope } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
+import { type InvitationView, listOpenInvitations } from '@platform/db/invitations';
 import { type AssignmentView, listAssignments, readRoleDefinitions } from '@platform/db/roles';
 import {
   getSeason,
@@ -56,6 +59,8 @@ export interface ScreenPlaces {
 /** What the screen draws. */
 export interface ScreenData extends ScreenPlaces {
   assignments: readonly AssignmentView[];
+  /** The open invitations the actor can read: of this season on a season's screen, else of every scope. */
+  invitations: readonly InvitationView[];
   /** The people the assignments name, by their id: holders, granters and revokers the actor can read. */
   people: ReadonlyMap<string, PersonName>;
   choices: readonly GrantChoice[];
@@ -204,6 +209,11 @@ export async function loadScreen(
     ...(screen.kind === 'season' ? { season: screen.season } : {}),
     include: all ? 'all' : 'standing',
   });
+  const invitations = await listOpenInvitations(
+    pool,
+    actor,
+    screen.kind === 'season' ? { season: screen.season } : {},
+  );
   const ids = new Set<string>();
   for (const assignment of assignments) {
     ids.add(assignment.person);
@@ -217,6 +227,7 @@ export async function loadScreen(
   return {
     ...places,
     assignments,
+    invitations,
     people,
     choices: grantChoices(actor, screen, places.regions, added),
     added,

@@ -2175,6 +2175,10 @@ export const roleInvitation = pgTable('role_invitation', {
   assignmentId: uuid('assignment_id'),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
   revokedBy: uuid('revoked_by'),
+  /** HMAC-SHA256 of the address under a key of `app`, for a resend (0074_invitation_resend.sql). */
+  addressMark: bytes('address_mark'),
+  /** The invitation a resend ended; no foreign key (0074_invitation_resend.sql). */
+  resentFrom: uuid('resent_from'),
 });
 
 /**

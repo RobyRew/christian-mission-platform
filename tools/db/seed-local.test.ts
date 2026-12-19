@@ -25,10 +25,11 @@ function personNamed(givenName: string): (typeof SEED_PEOPLE)[number] {
 
 /**
  * The stand-in's accounts that no person of the seed is linked to (tests/e2e/support/servers.ts;
- * docs/slices/P0-02c.md, part 2): Kit's, which has no email and no person, and Lee's, an account of the
- * provider that a deployment does not list (the lead's ruling 1).
+ * docs/slices/P0-02c.md, part 2): Kit's, which has no email and no person, Lee's, an account of the
+ * provider that a deployment does not list (the lead's ruling 1), and Ines's, which never signed in here and
+ * accepts an invitation in the browser test of docs/slices/P1-S5.md.
  */
-const STAND_IN_ACCOUNTS_WITHOUT_PERSON: readonly string[] = ['user-kit', 'user-lee'];
+const STAND_IN_ACCOUNTS_WITHOUT_PERSON: readonly string[] = ['user-ines', 'user-kit', 'user-lee'];
 
 describe('the accounts of the seed', () => {
   test('are accounts of the stand-in identity provider, and every one of its accounts with a person', () => {

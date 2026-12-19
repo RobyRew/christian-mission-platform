@@ -3,7 +3,7 @@
  * The roles screen (docs/slices/P1-02.md, part 2, rulings 15 and 18 to 21), for the organisation and its
  * regions or for one season: the line of `?done=`, the line of a refused post, the grant form, and the
  * assignments the actor can see, the waiting ones marked; `?all=1` adds the ended and the revoked, with
- * who revoked them.
+ * who revoked them; and the invitations by email that are open, each with its cancel and resend forms.
  *
  * The forms are drawn only for a recent sign-in with a second factor. Otherwise a sentence and a link to
  * the step-up, which comes back to this screen, stand where the grant form would be; the list is drawn
@@ -23,6 +23,7 @@ import { withQuery } from '../staff/paths.ts';
 import Assignment from './Assignment.astro';
 import { UTC } from './dates.ts';
 import GrantForm from './GrantForm.astro';
+import Invitation from './Invitation.astro';
 import type { ScreenData } from './load.ts';
 import {
   ALL_PARAMETER,
@@ -63,11 +64,16 @@ const zone = data.season?.timeZone ?? UTC;
 /** The id of the control of a field at fault, in the form that was posted. */
 function fieldId(name: string): string | undefined {
   if (posted === undefined) return undefined;
-  return posted.action === 'grant' ? `grant-${name}` : `assignment-${posted.id}-${name}`;
+  if (posted.action === 'grant') return `grant-${name}`;
+  if (posted.action === 'resend' || posted.action === 'cancel') {
+    return `invitation-${posted.id}-${name}`;
+  }
+  return `assignment-${posted.id}-${name}`;
 }
 
 /** The label of a field, for the summary of faults. */
 function fieldLabel(name: string): string {
+  if (posted?.action === 'resend' && name === 'email') return t('roles.invitations.resendEmail');
   switch (name) {
     case 'email':
       return t('roles.field.email');
@@ -149,6 +155,30 @@ const switchAddress = withQuery(screenPath(screen), url, all ? {} : { [ALL_PARAM
             faults={posted?.action === 'end' && posted.id === view.id ? faults : new Map()}
             locale={locale}
             added={data.added}
+            roleNames={data.roleNames}
+          />
+        ))}
+      </ul>
+    )}
+  </Card>
+
+  <Card title={t('roles.invitations.title')} id="invitations">
+    {data.invitations.length === 0 ? (
+      <p class="se-hint">{t('roles.invitations.empty')}</p>
+    ) : (
+      <ul class="ro-list">
+        {data.invitations.map((view) => (
+          <Invitation
+            view={view}
+            places={data.places}
+            zones={data.zones}
+            screen={screen}
+            recent={recent}
+            action={action}
+            seasonAddress={(season: string) => withQuery(seasonRolesPath(season), url)}
+            values={posted?.action === 'resend' && posted.id === view.id ? values : undefined}
+            faults={posted?.action === 'resend' && posted.id === view.id ? faults : new Map()}
+            locale={locale}
             roleNames={data.roleNames}
           />
         ))}

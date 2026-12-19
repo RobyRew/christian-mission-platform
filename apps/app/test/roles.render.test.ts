@@ -17,6 +17,8 @@
 // - The rulings after the review of part 2 that the screen draws: people named without a handle (29), the
 //   link to a season's screen by the season's name (37), the end form of an end that is no midnight of its
 //   zone (38), and a refused grant drawn again with what was posted (39).
+// - The open invitations (migrations/0074_invitation_resend.sql): the list drawn by masked address, its
+//   forms for a recent sign-in only, and what a cancel and a resend answer, each refusal by its sentence.
 //
 // The integration test (roles.integration.test.ts) asks the same of the built service over HTTP.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
@@ -49,7 +51,14 @@ import { type MessageKey, translator } from '@platform/i18n';
 import { getSeason, listSeasons, type Season } from '@platform/season/store';
 import { LOGTO_ACR } from '@robyrew/astro-logto';
 
-import { createInvitation, revokeInvitation } from '@platform/db/invitations';
+import {
+  createInvitation,
+  InvitationError,
+  type InvitationView,
+  listOpenInvitations,
+  resendInvitation,
+  revokeInvitation,
+} from '@platform/db/invitations';
 import { queueInvitation } from '../src/components/roles/notice.ts';
 import { findAccountByEmail } from '../src/factors.ts';
 import type * as Factors from '../src/factors.ts';
@@ -74,7 +83,10 @@ const standIn = vi.hoisted(() => {
     scope: { scope_type: string; season_id: string | null; region_id: string | null } | undefined;
     /** The rows of `person` a read of the people's names gives, each with the account it is linked to. */
     people: { id: string; given_name: string; family_name: string; account_sub: string | null }[];
-  } = { person: null, scope: undefined, people: [] };
+    /** The scope of the invitation a cancel or a resend names, or nothing for none. */
+    invitation:
+      { scope_type: string; season_id: string | null; region_id: string | null } | undefined;
+  } = { person: null, scope: undefined, people: [], invitation: undefined };
   const client = {
     query: (text: unknown, values?: unknown[]): Promise<{ rows: unknown[]; rowCount: number }> => {
       const statement = typeof text === 'string' ? text : '';
@@ -83,6 +95,12 @@ const standIn = vi.hoisted(() => {
       }
       if (statement.includes('from role_assignment a where a.id') && state.scope !== undefined) {
         return Promise.resolve({ rows: [state.scope], rowCount: 1 });
+      }
+      if (
+        statement.includes('from role_invitation i where i.id') &&
+        state.invitation !== undefined
+      ) {
+        return Promise.resolve({ rows: [state.invitation], rowCount: 1 });
       }
       if (/\bfrom person p where p\.id = any\b/.test(statement)) {
         // As the database does: only the people whose ids the read names.
@@ -123,7 +141,13 @@ vi.mock('@platform/db/roles', async (importOriginal) => {
 
 vi.mock('@platform/db/invitations', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, createInvitation: vi.fn(), revokeInvitation: vi.fn() };
+  return {
+    ...actual,
+    createInvitation: vi.fn(),
+    revokeInvitation: vi.fn(),
+    listOpenInvitations: vi.fn(),
+    resendInvitation: vi.fn(),
+  };
 });
 
 vi.mock('../src/components/roles/notice.ts', async (importOriginal) => {
@@ -607,6 +631,8 @@ beforeEach(() => {
   standIn.state.person = EVE;
   standIn.state.scope = { scope_type: 'org', season_id: null, region_id: null };
   standIn.state.people = [];
+  standIn.state.invitation = { scope_type: 'org', season_id: null, region_id: null };
+  vi.mocked(listOpenInvitations).mockResolvedValue([]);
   vi.mocked(withContext).mockImplementation(((
     _pool: unknown,
     _context: unknown,
@@ -631,6 +657,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.mocked(revokeInvitation).mockReset();
+  vi.mocked(resendInvitation).mockReset();
   vi.mocked(findAccountByEmail).mockReset();
   vi.mocked(grantRole).mockReset();
   vi.mocked(changeAssignmentEnd).mockReset();
@@ -1425,5 +1453,189 @@ describe('the rules the mutation check of part 2 found untested', () => {
     const organisation = await draw({ actor });
     expect(organisation.status).toBe(200);
     expect(hint(organisation.body)).toBe(t('roles.field.endHint', { zone: 'UTC' }));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// The open invitations
+// ---------------------------------------------------------------------------------------------------------
+
+describe('the open invitations, drawn and posted', () => {
+  const INVITATION = '5eed0003-0000-4000-8000-0000000000a1';
+  const SEASON_INVITATION = '5eed0003-0000-4000-8000-0000000000a2';
+  const RESENT = '5eed0003-0000-4000-8000-0000000000a3';
+  /** The address an invitation of this file went to; never drawn, and never kept by the screen. */
+  const SENT_TO = 'rosa.example@example.org';
+
+  function invitationOf(id: string, scope: InvitationView['scope']): InvitationView {
+    return {
+      id,
+      masked: 'r…@example.org',
+      role: scope.type === 'org' ? 'editor' : 'treasurer',
+      scope,
+      endsAt: null,
+      invitedBy: '5ca1e001-0000-4000-8000-0000000000d1',
+      inviterGivenName: 'Ana',
+      inviterFamilyName: 'Example',
+      createdAt: new Date('2026-12-10T08:00:00.000Z'),
+      expiresAt: new Date('2026-12-17T08:00:00.000Z'),
+    };
+  }
+
+  const cancelBody = (id = INVITATION): URLSearchParams =>
+    new URLSearchParams({ action: 'cancel', id });
+  const resendBody = (email = SENT_TO, id = INVITATION): URLSearchParams =>
+    new URLSearchParams({ action: 'resend', id, email });
+
+  /** The markup of one invitation of the list, by its id. */
+  function itemOf(markup: string, id: string): string {
+    const start = markup.indexOf(`<h3 id="invitation-${id}"`);
+    if (start < 0) return '';
+    const open = markup.lastIndexOf('<li', start);
+    const end = markup.indexOf('</li>', start);
+    return markup.slice(open, end);
+  }
+
+  test('the list draws each open invitation by its masked address, its role, place, inviter and end of link', async () => {
+    vi.mocked(listOpenInvitations).mockResolvedValue([
+      invitationOf(INVITATION, { type: 'org' }),
+      invitationOf(SEASON_INVITATION, { type: 'season', id: SEASON_A.id }),
+    ]);
+    const drawn = await draw({ actor: granter(140) });
+    expect(drawn.status).toBe(200);
+    expect(textOf(drawn.body)).toContain(t('roles.invitations.title'));
+    const item = itemOf(drawn.body, INVITATION);
+    const text = textOf(item);
+    expect(text).toContain('r…@example.org');
+    expect(text).toContain(`${t('roles.role.editor')} · ${t('roles.scope.org')}`);
+    expect(text).toContain(`${t('roles.invitations.invitedBy')} Ana Example`);
+    expect(text).toContain(`${t('roles.list.end')} ${t('roles.list.noEnd')}`);
+    expect(text).toContain(t('roles.invitations.expires'));
+    expect(text).toContain('Dec 17, 2026');
+    expect(item).toMatch(/name="action" value="resend"/);
+    expect(item).toMatch(/name="action" value="cancel"/);
+    expect(item).not.toContain('rw-btn--primary');
+    // One of a season, on the organisation's screen, links to that season's screen and carries no form.
+    const season = itemOf(drawn.body, SEASON_INVITATION);
+    expect(linksTo(season, `/admin/seasons/${SEASON_A.id}/roles`)).toEqual([
+      t('roles.list.toSeason', { season: 'Example Season A' }),
+    ]);
+    expect(season).not.toContain('<form');
+    expect(drawn.body).not.toContain('rosa.example');
+    // The list is read under the actor, of every scope here and of its season on a season's screen.
+    expect(vi.mocked(listOpenInvitations).mock.calls[0]?.[2]).toEqual({});
+    await draw({ actor: granter(141), season: SEASON_A.id });
+    expect(vi.mocked(listOpenInvitations).mock.calls[1]?.[2]).toEqual({ season: SEASON_A.id });
+  });
+
+  test('without a recent sign-in the list is drawn without its forms; an empty list is one quiet line', async () => {
+    vi.mocked(listOpenInvitations).mockResolvedValue([invitationOf(INVITATION, { type: 'org' })]);
+    const plain = await draw({ actor: granter(142), stepUp: false });
+    const item = itemOf(plain.body, INVITATION);
+    expect(textOf(item)).toContain('r…@example.org');
+    expect(item).not.toContain('<form');
+    vi.mocked(listOpenInvitations).mockResolvedValue([]);
+    const empty = await draw({ actor: granter(143) });
+    expect(empty.body).toMatch(
+      new RegExp(`<p class="se-hint"[^>]*>\\s*${t('roles.invitations.empty')}\\s*</p>`),
+    );
+  });
+
+  test('a cancel and a resend that succeed leave the path with ?done= and the id, and no email', async () => {
+    const actor = granter(144);
+    vi.mocked(revokeInvitation).mockResolvedValue(undefined);
+    const cancelled = await draw({ actor, body: cancelBody() });
+    expect(cancelled.seeOther).toBe(`${ORG_PATH}?done=inviteCancelled&id=${INVITATION}`);
+    expect(vi.mocked(revokeInvitation).mock.calls[0]?.[2]).toBe(INVITATION);
+
+    vi.mocked(queueInvitation).mockResolvedValue('queued');
+    vi.mocked(resendInvitation).mockImplementation(async (client, _actor, _request, queue) => {
+      const made = {
+        id: RESENT,
+        token: 'B'.repeat(43),
+        expiresAt: new Date(),
+        role: 'editor',
+        scope: { type: 'org' } as const,
+      };
+      await queue(client as never, made);
+      return made;
+    });
+    const resent = await draw({ actor, body: resendBody(`  ${SENT_TO.toUpperCase()} `) });
+    expect(resent.seeOther).toBe(`${ORG_PATH}?done=inviteResent&id=${RESENT}`);
+    expect(resent.seeOther).not.toContain('rosa');
+    const [, , request] = vi.mocked(resendInvitation).mock.calls[0] ?? [];
+    expect(request).toMatchObject({ id: INVITATION, address: SENT_TO });
+    expect(request?.addressKey).toHaveLength(32);
+    expect(vi.mocked(queueInvitation).mock.calls.at(-1)?.[1]).toMatchObject({
+      recipient: SENT_TO,
+      role: 'editor',
+      token: 'B'.repeat(43),
+    });
+    const done = await draw({ actor, query: '?done=inviteResent' });
+    expect(textOf(done.body)).toContain(t('roles.done.inviteResent'));
+  });
+
+  test('a resend to another address is 422 beside its email field, the typed address kept, the kept one never named', async () => {
+    vi.mocked(listOpenInvitations).mockResolvedValue([invitationOf(INVITATION, { type: 'org' })]);
+    vi.mocked(resendInvitation).mockRejectedValue(new InvitationError('address'));
+    const drawn = await draw({
+      actor: granter(145),
+      body: resendBody('other.example@example.org'),
+    });
+    expect(drawn.status).toBe(422);
+    expect(faultOf(drawn.body, `invitation-${INVITATION}-email`)).toBe(
+      t('roles.fault.inviteAddress'),
+    );
+    expect(valueOf(drawn.body, `invitation-${INVITATION}-email`)).toBe('other.example@example.org');
+    expect(alertOf(drawn.body)).toContain(t('roles.invitations.resendEmail'));
+    expect(drawn.body).not.toContain('rosa.example');
+    const blank = await draw({ actor: granter(146), body: resendBody('not an address') });
+    expect(blank.status).toBe(422);
+    expect(faultOf(blank.body, `invitation-${INVITATION}-email`)).toBe(t('roles.fault.email'));
+    expect(vi.mocked(resendInvitation)).toHaveBeenCalledTimes(1);
+  });
+
+  const REFUSALS: readonly (readonly [string, Error, 'cancel' | 'resend', number, MessageKey])[] = [
+    ['too soon', new InvitationError('soon'), 'resend', 409, 'roles.refused.inviteSoon'],
+    ['closed', new InvitationError('closed'), 'resend', 404, 'roles.refused.inviteClosed'],
+    ['closed', new InvitationError('closed'), 'cancel', 404, 'roles.refused.inviteClosed'],
+    ['last day over', new RoleError('end'), 'resend', 409, 'roles.refused.inviteEnded'],
+    ['not in the table', new RoleError('not-in-table'), 'resend', 403, 'roles.refused.notInTable'],
+    ['not in the table', new RoleError('not-in-table'), 'cancel', 403, 'roles.refused.notInTable'],
+  ];
+
+  for (const [name, error, action, status, key] of REFUSALS) {
+    test(`a ${action} refused as ${name} is ${String(status)} with its sentence`, async () => {
+      vi.mocked(resendInvitation).mockRejectedValue(error);
+      vi.mocked(revokeInvitation).mockRejectedValue(error);
+      const drawn = await draw({
+        actor: granter(150 + REFUSALS.findIndex((each) => each[1] === error)),
+        body: action === 'cancel' ? cancelBody() : resendBody(),
+      });
+      expect(drawn.status).toBe(status);
+      expect(drawn.seeOther).toBeUndefined();
+      expect(alertOf(drawn.body)).toBe(t(key));
+      expect(carriesEmail(drawn.body)).toBe(false);
+      expect(drawn.body).not.toContain('rosa.example');
+    });
+  }
+
+  test('an invitation of another screen, or none, is 404 and the store is not asked', async () => {
+    const actor = granter(160);
+    standIn.state.invitation = { scope_type: 'season', season_id: SEASON_A.id, region_id: null };
+    for (const body of [cancelBody(), resendBody()]) {
+      const drawn = await draw({ actor, body });
+      expect(drawn.status).toBe(404);
+      expect(alertOf(drawn.body)).toBe(t('roles.refused.inviteClosed'));
+    }
+    standIn.state.invitation = { scope_type: 'org', season_id: null, region_id: null };
+    for (const body of [cancelBody(), resendBody()]) {
+      expect((await draw({ actor, season: SEASON_A.id, body })).status).toBe(404);
+    }
+    standIn.state.invitation = undefined;
+    expect((await draw({ actor, body: cancelBody() })).status).toBe(404);
+    expect((await draw({ actor, body: cancelBody('not-an-id') })).status).toBe(404);
+    expect(vi.mocked(revokeInvitation)).not.toHaveBeenCalled();
+    expect(vi.mocked(resendInvitation)).not.toHaveBeenCalled();
   });
 });

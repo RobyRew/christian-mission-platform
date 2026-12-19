@@ -71,3 +71,12 @@
 .ro-end .se-field {
   flex: 1 1 14rem;
 }
+
+/* The resend form of an invitation, drawn as the end form is: the field takes the room, the button beside. */
+.ro-resend {
+  align-items: flex-end;
+}
+
+.ro-resend .se-field {
+  flex: 1 1 14rem;
+}

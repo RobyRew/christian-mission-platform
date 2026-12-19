@@ -1428,3 +1428,17 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   files named `rules-*`. No test showed the code doing other than its sentence; two sentences were out of
   date and were reworded. Seven rules wait for tests through the built app or an application's fixture.
 - 332 scratch databases that earlier test runs had left in the local cluster were dropped.
+
+### 2026-12-19: the invitation to a role, its owed parts (P1-S5)
+
+- The roles screen lists the open invitations with their masked addresses, cancels one and sends one again
+  (0074: an HMAC of the address under a key of the app, and the invitation a resend ended). Its rules and
+  choices are in docs/slices/P1-S5.md, its rule lines in docs/hardening.md.
+- Accepting an invitation had failed in a browser since `61265ab`: the page's referrer policy was
+  `no-referrer`, so the browser sent `Origin: null` on the page's own POST and the origin check answered 403. The earlier test called the handler directly and did not see it. The policy is `origin`; the new
+  browser spec `invitation.spec.ts` walks the whole path (invite, the link opened signed out, sign-in,
+  accept, the role waiting for its second factor, the used link, a cancelled link).
+- Cancelling now asks the right to grant the invitation's role in its place; before, the row's policy alone
+  let a season's granter cancel an invitation to a role they could not grant.
+- The browser harness reads `E2E_PORT_OFFSET`, `E2E_HOME_DATABASE` and `TMPDIR`, so that two runs on one
+  machine do not meet.

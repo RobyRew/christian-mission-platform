@@ -9,7 +9,10 @@ import {
   acceptInvitation,
   createInvitation,
   InvitationError,
+  listOpenInvitations,
   readInvitation,
+  resendInvitation,
+  type ResentInvitation,
   revokeInvitation,
 } from '../src/invitations.ts';
 import { createPool, withClient } from '../src/client.ts';
@@ -229,5 +232,241 @@ describe('an invitation to a role', () => {
       pair.map((who) => acceptInvitation(world.pool, who, token)),
     );
     expect(ends.filter((end) => end.status === 'fulfilled')).toHaveLength(1);
+  });
+});
+
+// The list of open invitations, the cancel and the resend (migrations/0074_invitation_resend.sql). Every
+// address is invented; the key of `address_mark` is one of this file.
+describe('the open invitations: listed, cancelled and sent again', () => {
+  let world: World;
+  const KEY = new Uint8Array(32).fill(7);
+  const ADDRESS = 'invited.example@example.org';
+  const admin = async (text: string, values: unknown[] = []): Promise<Record<string, unknown>[]> =>
+    withClient(world.database.urls.admin, async (client) => {
+      const result = await client.query<Record<string, unknown>>(text, values);
+      return result.rows;
+    });
+  const invite = async (
+    by: Actor,
+    options: { role?: string; season?: string; address?: string; keyed?: boolean } = {},
+  ): Promise<{ id: string; token: string }> =>
+    createInvitation(world.pool, by, {
+      role: options.role ?? 'coordinator',
+      scope: { type: 'season', id: options.season ?? world.season },
+      address: options.address ?? ADDRESS,
+      reason: 'Example: the resend test',
+      ...(options.keyed === false ? {} : { addressKey: KEY }),
+    });
+  /** Moves the making of an invitation `minutes` back, its time to run moved with it. */
+  const age = async (id: string, minutes: number): Promise<void> => {
+    await admin(
+      `update role_invitation
+          set created_at = created_at - make_interval(mins => $2),
+              expires_at = expires_at - make_interval(mins => $2)
+        where id = $1`,
+      [id, minutes],
+    );
+  };
+  const queued: ResentInvitation[] = [];
+  const queue = (_client: unknown, made: ResentInvitation): Promise<void> => {
+    queued.push(made);
+    return Promise.resolve();
+  };
+  const resend = (by: Actor, id: string, address = ADDRESS): Promise<ResentInvitation> =>
+    resendInvitation(world.pool, by, { id, address, addressKey: KEY }, queue);
+  const openIds = async (by: Actor, filter: { season?: string } = {}): Promise<string[]> =>
+    (await listOpenInvitations(world.pool, by, filter)).map((view) => view.id);
+
+  beforeAll(async () => {
+    world = await createWorld();
+  }, 120_000);
+  afterAll(async () => {
+    await world.close();
+  }, 60_000);
+
+  test('are listed to a granter within reach only, without the ended, the accepted and the expired', async () => {
+    const ana = await actorOf(world, world.ana);
+    const open = await invite(ana);
+    const other = await invite(ana, { season: world.seasonB });
+    const revoked = await invite(ana);
+    await revokeInvitation(world.pool, ana, revoked.id);
+    const accepted = await invite(ana);
+    await acceptInvitation(
+      world.pool,
+      await actorOf(world, await addPerson(world, 'Ari')),
+      accepted.token,
+    );
+    const expired = await invite(ana);
+    await admin(
+      "update role_invitation set created_at = now() - interval '8 days', expires_at = now() - interval '1 day' where id = $1",
+      [expired.id],
+    );
+
+    const listed = await listOpenInvitations(world.pool, ana);
+    expect(listed.map((view) => view.id).sort()).toEqual([open.id, other.id].sort());
+    const view = listed.find((each) => each.id === open.id);
+    expect(view).toMatchObject({
+      masked: 'i…@example.org',
+      role: 'coordinator',
+      scope: { type: 'season', id: world.season },
+      endsAt: null,
+      invitedBy: world.ana,
+      inviterGivenName: 'Ana',
+    });
+    expect(JSON.stringify(listed)).not.toContain('invited.example');
+    expect(await openIds(ana, { season: world.seasonB })).toEqual([other.id]);
+    // The Coordinator of the first season reads that season's, not the other's.
+    expect(await openIds(await actorOf(world, world.sam))).toEqual([open.id]);
+    // A person without the right to grant reads none.
+    expect(await openIds(await actorOf(world, await addPerson(world, 'Ivo')))).toEqual([]);
+  });
+
+  test('a cancel by someone who may not grant the role there is refused, and the link stays open', async () => {
+    const ana = await actorOf(world, world.ana);
+    const { id, token } = await invite(ana);
+    const plain = await actorOf(world, await addPerson(world, 'Oto'));
+    expect(await reasonOf(revokeInvitation(world.pool, plain, id))).toBe('closed');
+    // Sam coordinates the season and reads its invitations, but grants no Coordinator.
+    const sam = await actorOf(world, world.sam);
+    expect(await reasonOf(revokeInvitation(world.pool, sam, id))).toBe('not-in-table');
+    expect((await readInvitation(world.pool, token)).id).toBe(id);
+    // A Treasurer of the season, which he grants, he cancels.
+    const treasurer = await invite(ana, { role: 'treasurer' });
+    await revokeInvitation(world.pool, sam, treasurer.id);
+    expect(await reasonOf(readInvitation(world.pool, treasurer.token))).toBe('closed');
+  });
+
+  test('a resend to another address is refused, and says nothing of the kept one', async () => {
+    const ana = await actorOf(world, world.ana);
+    const { id, token } = await invite(ana);
+    await age(id, 10);
+    const refused = await resend(ana, id, 'someone.else@example.org').catch(
+      (error: unknown) => error,
+    );
+    expect(refused).toBeInstanceOf(InvitationError);
+    expect((refused as InvitationError).reason).toBe('address');
+    expect((refused as Error).message).not.toContain('invited.example');
+    expect((await readInvitation(world.pool, token)).id).toBe(id);
+    // One made without the key has no mark, and is refused alike.
+    const unkeyed = await invite(ana, { keyed: false });
+    await age(unkeyed.id, 10);
+    expect(await reasonOf(resend(ana, unkeyed.id))).toBe('address');
+  });
+
+  test('a resend within five minutes of the making is refused, and sends nothing', async () => {
+    const ana = await actorOf(world, world.ana);
+    const { id, token } = await invite(ana);
+    await age(id, 4);
+    const before = queued.length;
+    expect(await reasonOf(resend(ana, id))).toBe('soon');
+    expect(queued.length).toBe(before);
+    expect((await readInvitation(world.pool, token)).id).toBe(id);
+  });
+
+  test('a resend ends the old link and makes one, of the same role, place, last day and reason, usable once', async () => {
+    const ana = await actorOf(world, world.ana);
+    const endsAt = new Date(Date.now() + 40 * 86_400_000);
+    const old = await createInvitation(world.pool, ana, {
+      role: 'coordinator',
+      scope: { type: 'season', id: world.season },
+      address: ADDRESS,
+      endsAt,
+      reason: 'Example: the resend test',
+      addressKey: KEY,
+    });
+    await age(old.id, 10);
+    const before = queued.length;
+    const made = await resend(ana, old.id, ` ${ADDRESS.toUpperCase()} `);
+    expect(queued.slice(before)).toEqual([made]);
+    expect(made.token).not.toBe(old.token);
+    const [row] = await admin(
+      `select n.role, n.scope_type, n.season_id::text as season_id, n.ends_at, n.reason, n.masked,
+              n.resent_from::text as resent_from, n.expires_at - n.created_at = interval '7 days' as week,
+              o.revoked_by::text as revoked_by
+         from role_invitation n join role_invitation o on o.id = n.resent_from where n.id = $1`,
+      [made.id],
+    );
+    expect(row).toEqual({
+      role: 'coordinator',
+      scope_type: 'season',
+      season_id: world.season,
+      ends_at: endsAt,
+      reason: 'Example: the resend test',
+      masked: 'i…@example.org',
+      resent_from: old.id,
+      week: true,
+      revoked_by: world.ana,
+    });
+    const eli = await actorOf(world, await addPerson(world, 'Emi'));
+    expect(await reasonOf(acceptInvitation(world.pool, eli, old.token))).toBe('closed');
+    expect(await reasonOf(readInvitation(world.pool, old.token))).toBe('closed');
+    expect((await readInvitation(world.pool, made.token)).sentTo(ADDRESS)).toBe(true);
+    expect((await acceptInvitation(world.pool, eli, made.token)).active).toBe(true);
+    const other = await actorOf(world, await addPerson(world, 'Ugo'));
+    expect(await reasonOf(acceptInvitation(world.pool, other, made.token))).toBe('closed');
+    expect(
+      await admin('select action from audit_event where entity_id = $1 order by id', [old.id]),
+    ).toEqual([{ action: 'role_invitation.create' }, { action: 'role_invitation.resend' }]);
+  });
+
+  test('a button pressed twice sends one message: the second press is told it came too soon', async () => {
+    const ana = await actorOf(world, world.ana);
+    const { id } = await invite(ana);
+    await age(id, 10);
+    const before = queued.length;
+    const ends = await Promise.allSettled([resend(ana, id), resend(ana, id)]);
+    expect(ends.filter((end) => end.status === 'fulfilled')).toHaveLength(1);
+    const [refused] = ends.filter((end) => end.status === 'rejected');
+    expect((refused?.reason as InvitationError).reason).toBe('soon');
+    expect(queued.length - before).toBe(1);
+    // And a press later on the same row, which the first ended, is told the same while it is recent.
+    expect(await reasonOf(resend(ana, id))).toBe('soon');
+    expect(
+      await admin('select count(*)::int as n from role_invitation where resent_from = $1', [id]),
+    ).toEqual([{ n: 1 }]);
+  });
+
+  test('a resend by someone who may no longer grant the role is refused, and changes nothing', async () => {
+    const boss = await addPerson(world, 'Rea');
+    await admin(
+      "insert into role_assignment (person_id, role, scope_type) values ($1, 'system_admin', 'org')",
+      [boss],
+    );
+    const { id, token } = await invite(await actorOf(world, boss));
+    await age(id, 10);
+    const bossActor = await actorOf(world, boss);
+    await admin('update role_assignment set revoked_at = now() where person_id = $1', [boss]);
+    expect(await reasonOf(resend(bossActor, id))).not.toBe('not refused');
+    expect(
+      await admin('select count(*)::int as n from role_invitation where resent_from = $1', [id]),
+    ).toEqual([{ n: 0 }]);
+    expect((await readInvitation(world.pool, token)).id).toBe(id);
+  });
+
+  test('a message that cannot be queued undoes the resend', async () => {
+    const ana = await actorOf(world, world.ana);
+    const { id, token } = await invite(ana);
+    await age(id, 10);
+    await expect(
+      resendInvitation(world.pool, ana, { id, address: ADDRESS, addressKey: KEY }, () =>
+        Promise.reject(new Error('the outbox refused')),
+      ),
+    ).rejects.toThrow('the outbox refused');
+    expect((await readInvitation(world.pool, token)).id).toBe(id);
+    expect(
+      await admin('select count(*)::int as n from role_invitation where resent_from = $1', [id]),
+    ).toEqual([{ n: 0 }]);
+  });
+
+  test("a person's export of their invitations holds no mark of the address", async () => {
+    const ana = await actorOf(world, world.ana);
+    const { id } = await invite(ana);
+    const rows = await admin(
+      "select item from lifecycle_rows($1) where entity = 'role_invitation' and item ->> 'id' = $2",
+      [world.ana, id],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.['item']).not.toHaveProperty('address_mark');
+    expect(rows[0]?.['item']).toHaveProperty('masked', 'i…@example.org');
   });
 });
