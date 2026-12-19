@@ -6,8 +6,10 @@
  *
  * - `askPack`, in a context made for `exports.money`: writes the pack with its list of files, which the
  *   request decided under `money.view` (choice 2), and queues its job.
- * - `listPacks`, `packToDownload`: the season's packs, read under `exports.money`.
- * - `beginPack`, `packToMake`, `writePackZip`, `endPack`: the job's two steps, as the person who asked.
+ * - `listPacks`, `packSeason`, `packToDownload`: the season's packs, read under `exports.money`; the app
+ *   gives them only of a season whose money the reader also views.
+ * - `beginPack`, `packToMake`, `writePackZip`, `endPack`: the job's two steps, as the person who asked;
+ *   `readyPackFile`: the file a ready pack's row names, which a failed `make` leaves in the store.
  * - `expiredPacks`, `removeExpiredPack`: the packs past their day and the removal of each one's row once its
  *   file is gone, under `retention`.
  */
@@ -199,6 +201,21 @@ export async function packAskers(
 }
 
 /**
+ * The season of a pack the context reaches under `exports.money` and not yet past its day; nothing for any
+ * other id. The app asks it before anything else of the pack, to check that the reader also views the
+ * season's money (hardening review H5, P4-09.1).
+ */
+export async function packSeason(client: Queryable, id: string): Promise<string | undefined> {
+  if (!isId(id)) return undefined;
+  return rowsOf<{ season: string }>(
+    await client.query(
+      `select season_id::text as season from money_export_pack where id = $1 and expires_at > now()`,
+      [id],
+    ),
+  )[0]?.season;
+}
+
+/**
  * The stored file of a ready pack the context reaches under `exports.money`. Refuses `not_found` for a pack
  * out of reach or removed, `state` for one not ready.
  */
@@ -345,7 +362,23 @@ export async function endPack(
   );
 }
 
-/** A pack past its day, as the expiry job reads it: its file, if it was made. */
+/**
+ * The key the row of a ready pack names, read with the row locked for the rest of the caller's transaction;
+ * nothing for a pack that is not ready or out of reach. A `make` that failed reads it in a transaction of its
+ * own once its job's transaction has ended, and leaves the ZIP at `packKey(id)` when the row names it: the
+ * queue may begin another attempt of the job beside one that outran its lease, and that attempt may have
+ * written the ZIP and committed the pack ready (hardening review H5, P4-09.2, second round: the failed
+ * attempt removed the file a ready row named, and the download answered 404 until the pack's day). The lock
+ * makes a read that comes while the other attempt's update is not yet committed wait for its end.
+ */
+export async function readyPackFile(client: Queryable, id: string): Promise<string | null> {
+  const row = rowsOf<{ state: PackState; file: string | null }>(
+    await client.query(`select state, file from money_export_pack where id = $1 for update`, [id]),
+  )[0];
+  return row?.state === 'ready' ? row.file : null;
+}
+
+/** A pack past its day, as the expiry job reads it: the file its row names, if it names one. */
 export interface ExpiredPack {
   id: string;
   file: string | null;
@@ -353,8 +386,10 @@ export interface ExpiredPack {
 
 /**
  * The packs past their day, under `retention`, the oldest first. The job removes each one's file first and
- * its row after (`removeExpiredPack`), so that no file is left without its row: the row is the only record
- * of the file's key (P3-04.4 of docs/hardening.md).
+ * its row after (`removeExpiredPack`), so that no file is left without its row (P3-04.4 of
+ * docs/hardening.md). The file removed is the one at the pack's own key, `packKey(id)`, whether or not the
+ * row names it: a ZIP written by a `make` whose transaction then failed is in the store at that key while
+ * the row's `file` is null (hardening review H5, P4-09.2).
  */
 export async function expiredPacks(client: Queryable): Promise<ExpiredPack[]> {
   return rowsOf<ExpiredPack>(

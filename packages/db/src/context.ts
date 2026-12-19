@@ -39,6 +39,9 @@ export const SYSTEM_CONTEXTS = [
   'chat-service',
   // The job that fetches the daily exchange rates (docs/slices/P3-03.md).
   'fx-rates',
+  // The address of a person's calendar feed, which uses the link's token (docs/slices/P2-07.md, choice 7;
+  // the hardening review H5, P2-07.3): the feed's functions answer only under it.
+  'calendar-feed',
 ] as const;
 
 export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];

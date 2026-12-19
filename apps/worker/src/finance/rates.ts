@@ -5,8 +5,11 @@
  * keeping it. Each stored rate is in the audit trail as the job's; the database then rates again the
  * expenses not yet decided that the new rates reach.
  *
- * What is read and what is written are two transactions; the network is asked between them, in none. A day
- * the source does not answer is asked again at the next slot.
+ * What is read is one transaction, and each day's rates are stored in a transaction of their own; the network
+ * is asked between them, in none. A day the source does not answer, answers out of form, or whose rates the
+ * database refuses is counted as failed and asked again at the next slot, and the other days keep theirs:
+ * the rates of the whole round were stored in one transaction, so one day the database refused (a list that
+ * stated `31.02.2026`) cost every other day of the round its rates (hardening review H5, P3-03.5).
  */
 import { withContext } from '@platform/db/context';
 import { defineSchedule, FX_RATES_JOB, type Schedule } from '@platform/db/queue';
@@ -59,14 +62,20 @@ export function fxRatesHandler(
           failed += 1;
         }
       }
-      const stored =
-        read.length === 0
-          ? 0
-          : await withContext(client, CONTEXT, async (inner) => {
-              let count = 0;
-              for (const each of read) count += await storeBankRates(inner, each.day, each.rates);
-              return count;
-            });
+      let stored = 0;
+      for (const each of read) {
+        try {
+          stored += await withContext(client, CONTEXT, (inner) =>
+            storeBankRates(inner, each.day, each.rates),
+          );
+        } catch (error) {
+          failed += 1;
+          log.warn('rates not stored', {
+            day: each.day,
+            error: error instanceof Error ? error.name : 'unknown',
+          });
+        }
+      }
       log.info('rates fetched', { asked: days.length, stored, failed });
     },
   };

@@ -834,7 +834,7 @@ function keyOf(asset: MediaAsset | null): string | null {
  * the other season's file (hardening review H2, P3-04.2). And an asked season out of reach was answered with
  * the featured one (P3-04.3).
  */
-async function exportedSeason(
+export async function exportedSeason(
   pool: pg.Pool,
   actor: Actor,
   asked: string | null,
@@ -846,7 +846,7 @@ async function exportedSeason(
 }
 
 /** `season` as the context of `money.view` lists it; nothing when it reaches no money of it. */
-async function viewedSeason(
+export async function viewedSeason(
   client: pg.PoolClient,
   season: MoneySeason,
 ): Promise<MoneySeason | undefined> {

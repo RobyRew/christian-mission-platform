@@ -171,7 +171,8 @@ service's own database.
   audit entries: `digest`, `campaign-delivery`, `reminders` (events, surveys, tasks due), `season-advance`,
   `retention`, `import-link`, `guardian-consent` (the guardian's confirmation link), `idp-webhook`,
   `mail-webhook`, `social-sync`, `media-processing` *(P-122)*, `mail-delivery` *(P-140)*, `contact-alert`
-  (the alerts of contact messages to the staff they are addressed to; docs/slices/P1-14.md). There is no general
+  (the alerts of contact messages to the staff they are addressed to; docs/slices/P1-14.md), `calendar-feed`
+  (a person's calendar feed, read by its link's token; docs/slices/P2-07.md). There is no general
   bypass for application
   code.
 - Updates and deletes on the record tables are refused by trigger for every role.

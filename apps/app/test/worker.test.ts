@@ -13,6 +13,8 @@
  *   such an answer the reading and writing caches are now forgotten and what waits stays, marked with its
  *   person; it is sent when that person is signed in again, and dropped at a sign-out post or when a list
  *   names another person signed in on the device. The sign-in's callback lets go of both caches.
+ * - Review H5, P2-02.1: the sign-out on every device (a post of action=everywhere to the sessions page) left
+ *   both caches and what waits on the device. The worker now forgets them at that post as at the sign-out's.
  *
  * Every id and name is invented.
  */
@@ -22,6 +24,7 @@ import { describe, expect, test } from 'vitest';
 
 import { IDENTITY_PATHS } from '@platform/core/identity';
 
+import { SESSIONS_PATH } from '../src/components/portal/words.ts';
 import { SYNC_PATH } from '../src/components/sync/paths.ts';
 import {
   OFFLINE_CACHE,
@@ -29,6 +32,7 @@ import {
   READING_CACHE,
   READING_LIST,
   serviceWorkerScript,
+  SIGN_OUT_EVERYWHERE,
   WRITING_CACHE,
 } from '../src/portal/worker.ts';
 
@@ -475,6 +479,45 @@ describe('the device forgets what the session leaves and keeps what its person w
     expect(running.queue.size).toBe(0);
     expect(running.caches.named.has(WRITING_CACHE)).toBe(false);
     expect(running.caches.named.has(READING_CACHE)).toBe(false);
+  });
+
+  test('the sign-out on every device forgets what waits and both caches (P2-02.1)', async () => {
+    const running = startWorker(() => new Response(null, { status: 303 }));
+    await keptFor(running, FIRST, 60 * 1000);
+    await readingKept(running, 60 * 1000);
+    running.queue.set('w1', waitingOf(FIRST, 'w1'));
+
+    // The page's form posts to its own address with the query it was opened with (withQuery).
+    const request = new Request(new URL(`${SESSIONS_PATH}?lang=es`, ORIGIN), {
+      method: 'POST',
+      body: new URLSearchParams({ action: SIGN_OUT_EVERYWHERE }),
+    });
+    Object.defineProperty(request, 'mode', { value: 'navigate' });
+    await running.dispatch('fetch', { request });
+
+    expect(running.queue.size).toBe(0);
+    expect(running.caches.named.has(WRITING_CACHE)).toBe(false);
+    expect(running.caches.named.has(READING_CACHE)).toBe(false);
+    // The post itself still goes to the server.
+    expect(running.fetched).toContainEqual({ path: SESSIONS_PATH, method: 'POST' });
+  });
+
+  test('a post to the sessions page that names another action forgets nothing (P2-02.1)', async () => {
+    const running = startWorker(() => new Response(null, { status: 400 }));
+    await keptFor(running, FIRST, 60 * 1000);
+    await readingKept(running, 60 * 1000);
+    running.queue.set('w1', waitingOf(FIRST, 'w1'));
+
+    const request = new Request(new URL(SESSIONS_PATH, ORIGIN), {
+      method: 'POST',
+      body: new URLSearchParams({ action: 'session.end', session: SECOND }),
+    });
+    Object.defineProperty(request, 'mode', { value: 'navigate' });
+    await running.dispatch('fetch', { request });
+
+    expect(running.queue.has('w1')).toBe(true);
+    expect(running.caches.named.has(WRITING_CACHE)).toBe(true);
+    expect(running.caches.named.has(READING_CACHE)).toBe(true);
   });
 
   test("the sign-in's callback lets go of the kept copies and pages of whoever was signed in before", async () => {

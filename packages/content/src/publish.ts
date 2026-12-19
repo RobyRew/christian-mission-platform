@@ -92,8 +92,10 @@ const ACT_AS_PERSON = `select set_config('platform.at', now()::text, true),
  * permission: the audit entry `record` writes through `recordChange` takes its actor from the context
  * (0003_records.sql), so it names that person for every caller of `publishPage` (docs/slices/P1-15.md,
  * ruling 20). Without one the entry has no actor and the table refuses it. Every setting is written, the
- * others empty, so that nothing set on the connection for its whole session is read with the person. No
- * statement of the mark reads a table under row security.
+ * others empty, so that nothing set on the connection for its whole session is read with the person. One
+ * statement of the mark reaches a table under row security: `endSchedule` deletes from `page_schedule`,
+ * which is open to `app_rw` for `content.manage` only, so it names that permission for its one statement
+ * and puts the permissions back to none after it.
  */
 async function actAsPerson(client: MediaClient, personId: string): Promise<void> {
   await client.query(ACT_AS_PERSON, [personId]);
@@ -163,10 +165,29 @@ export async function readDraft(
 }
 
 /**
+ * Removes the schedule that names the draft `revisionId`, in the mark's transaction (docs/slices/P2-10.md,
+ * choice 2: publishing now ends the schedule). docs/hardening.md, review H5, P2-10.3: the mark left the row,
+ * since only a discard removed it (its `on delete cascade`), so the schedule stayed until its moment, up to
+ * 366 days, naming the person who made it, and the job then dropped it and recorded a drop of a schedule the
+ * staff member had ended by publishing.
+ *
+ * `page_schedule` is read under forced row security, open to `app_rw` for `content.manage` only
+ * (0041_page_schedule_season_clone.sql), and the mark acts for the person with no permission. The editor
+ * publishes only on routes whose target is `content.manage` (docs/slices/P1-04.md, decision 22), so the
+ * context names that permission for this one statement and is put back to none after it: `record` and
+ * every other statement of the mark run as before.
+ */
+async function endSchedule(client: MediaClient, revisionId: string): Promise<void> {
+  await client.query(`select set_config('platform.permissions', 'content.manage', true)`);
+  await client.query(`delete from page_schedule where revision_id = $1`, [revisionId]);
+  await client.query(`select set_config('platform.permissions', '', true)`);
+}
+
+/**
  * Step 3, in one transaction acting for the person who publishes: the lock of the page key, the mark lock
  * shared, the draft locked and compared with what step 1 read, each picture still public (one withdrawn in
- * between is `not_ready`, and a later call publishes it again), the draft marked published, the candidates
- * of the withdrawal read, then `record`.
+ * between is `not_ready`, and a later call publishes it again), the draft marked published, its schedule
+ * removed (`endSchedule`), the candidates of the withdrawal read, then `record`.
  *
  * The pictures are read `for share`, in the order of their ids (ruling 16): a withdrawal under way by
  * `withdrawAsset` alone, which takes no lock of the pages, holds the row, so the mark waits for it to end
@@ -228,6 +249,7 @@ async function markPublished(options: {
     );
     const [mark] = marked.rows;
     if (mark === undefined) throw new ContentError('stale');
+    await endSchedule(client, row.id);
     const revision = await getRevision(client, key, mark.number);
     if (revision === null) throw new ContentError('not_found');
 
@@ -270,8 +292,12 @@ export async function assetInPublicUse(client: MediaClient, id: string): Promise
  *
  * It throws nothing: a candidate whose question or withdrawal fails is in `notWithdrawn`. Step 4 runs after
  * the commit, when the page is published, and a throw would tell the caller the publication failed.
+ *
+ * Scheduling a draft (apps/app/src/components/page-editor/schedule.ts) undoes with it the pictures its first
+ * part made public when its second part is refused (review H5, P2-10.4); `assetInPublicUse` keeps a picture
+ * a scheduled draft uses (`page_scheduled_asset`, 0041).
  */
-async function withdrawUnused(options: {
+export async function withdrawUnused(options: {
   client: MediaClient;
   stores: MediaStores;
   candidates: readonly string[];
@@ -303,8 +329,8 @@ async function withdrawUnused(options: {
  *    picture an image that is `ready` (`not_ready`, the block and field named);
  * 2. `publishAsset` for each picture not public;
  * 3. one transaction that acts for the person `personId` (a context of that person, with no permission),
- *    marks the draft published and calls `record` when given, so that the audit entry `record` writes names
- *    the person;
+ *    marks the draft published, removes the schedule that names it (`endSchedule`) and calls `record` when
+ *    given, so that the audit entry `record` writes names the person;
  * 4. `withdrawAsset` for each public picture named by a published revision of the page that is not the
  *    new one, that the current revision of no page uses.
  *

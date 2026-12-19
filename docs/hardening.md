@@ -101,7 +101,7 @@ tests are written later by someone who has not read the code.
 - A form is drawn only where its POST would pass the route's guard (mayUse mirrors the guard; conditions not held count as closed) — load.ts mayUse/tableRights/detailRights
 - A group's way is plain, reason or none by authorize with its held conditions; none draws nothing, and one's own application gets none for every group — load.ts groupWay/detailRights
 - A group is read only when open=<group> names it, or for notes held plainly; each read runs in its own asStaffSensitive transaction, and a failure draws 'failed' in that group only — load.ts readGroups
-- asStaffSensitive takes a context without the reason first, then one with it; with neither it opens nothing — staff.ts
+- asStaffSensitive, given a reason, takes a context that carries it first, then one without; with neither it opens nothing — staff.ts
 - Moves come from STAFF_MOVES minus Accept when consent is missing, and none for own or archived; the next step is in_review from submitted, accepted from in_review or waitlisted — moves.ts
 - StaffError and ApplyError map to 422 (invalid, limit, too_many), 409 (stale, move, own, consent, address, archived), 403 (reason) and 404 (not_found); anything else is logged by name and code and answered 500 — refusal.ts
 - Detail form redirects drop open= and keep the view; a refused note, reason or consent keeps what was typed — pages/admin/applications/[application]/*.astro
@@ -908,7 +908,7 @@ Not built or not tried in this part, as its builder listed it:
 - actOnSeason refuses `unconfirmed` without the box and an unknown action as UnknownAction — apps/app/src/components/lifecycle/actions.ts
 - The /admin/lifecycle/seasons/[season] POST and its /export GET require a recent sign-in; GET requires seasons.delete_data for the organisation — apps/app/src/routes.ts
 - Seed: Petru's application ends accepted and minor with two guardian consents and no guardian_chat; a second seed run writes nothing — packages/db/src/seed/seed.ts and teams.ts
-- The erasure lane carries out people and seasons in one retention transaction and removes the freed files — apps/worker/src/lifecycle/retention.ts
+- The erasure lane carries out people and seasons in a transaction each, both under the retention context, and removes the freed files of both — apps/worker/src/lifecycle/retention.ts
 
 Not built in this part, as its builder listed it:
 
@@ -1151,3 +1151,89 @@ A second round, 0071 and the app, on what the verifiers found:
 | The device deleted every queued write when its session was gone                                                                                                                                                                     | The caches are forgotten and the queued writes stay for the person who made them; they go at a sign-out or when another person signs in                                                     |
 | The leader's new-task page and the export of a survey's results were left as they were                                                                                                                                              | The page passes the actions it draws; the export carries the page's team                                                                                                                    |
 | The notification settings read the actor as if a second factor were present                                                                                                                                                         | Read with the session's own                                                                                                                                                                 |
+
+## Hardening review H5 (2026-12-19)
+
+Eleven read-only reviewers: resources and songs, checklists, events and feeds, receipt capture, exchange rates, the newsletter box and saved views, the two waves of gaps, the export pack, the portal's shell, scheduled publication and the season clone. Resources, checklists and the owed notices came back with no finding. The lead's rulings.
+
+| Finding | Weight | The fault                                                                                                                                                                  | Ruling                                                                                                                                  |
+| ------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| P2-07.1 | high   | The calendar feed of a suspended person still answered every event their roles reach, while the portal shows them nothing.                                                 | Fix in 0072: the feed answers as an unknown link while its person is suspended.                                                         |
+| P2-07.2 | high   | The guard of feed tokens refused every delete, so the erasure of a person who ever made a feed link failed, and with it every other erasure of the run.                    | Fix in 0072: the guard lets `retention_runs()` delete; a test erases a person, and a season, with a row in every table that names them. |
+| P2-07.3 | medium | The feed read the tables of events and people with no context.                                                                                                             | Fix in 0072: a named system context, `calendar-feed`, which the feed's functions ask for.                                               |
+| P3-02.1 | medium | The day of a receipt link was also taken as DD-MM-YYYY and with mixed separators; the slice names three forms.                                                             | Fix: the three forms of the slice; anything else is unrecognised.                                                                       |
+| P3-02.2 | low    | A receipt's photograph could be a file its uploader had already given to another record, which readers of the expense then read.                                           | Fix in 0073: a receipt's file is one that no other record names.                                                                        |
+| P3-03.1 | medium | An expense rated provisionally kept the mark when the rate of a later day arrived.                                                                                         | Fix in 0073: a new rate re-rates the undecided provisional expenses of earlier days too.                                                |
+| P3-03.2 | medium | Any session that set the system value `fx-rates` could write a rate marked as the bank's.                                                                                  | Fix in 0073: the bank's source asks for the system value and a session of the worker, the owner or a superuser.                         |
+| P3-03.3 | medium | The rates job followed a redirect to any host.                                                                                                                             | Fix: a redirect is an error.                                                                                                            |
+| P3-03.4 | medium | The call to the central bank was missing from the list of third parties.                                                                                                   | Done by the lead: docs/plan/04-security-privacy.md, section 5, lists it (a date, no personal data).                                     |
+| P3-03.5 | low    | An impossible stated date in the bank's answer failed the whole round, the well-formed days with it.                                                                       | Fix: such an answer is malformed, and a failed day does not cost the others their rates.                                                |
+| P1-S3.1 | medium | A submission id of the newsletter box was known only until the job took its request, so one form token could stand behind several requests.                                | Fix in 0073: the id stays known for as long as a form token is valid, without the address.                                              |
+| P1-S3.2 | low    | The policies of saved views asked what the context was made for, not that it holds the permission.                                                                         | Fix in 0073: they ask both.                                                                                                             |
+| P4-07.1 | low    | The reminder of an event told suspended people.                                                                                                                            | Fix in 0072: a suspended person gets no notice; the other notice functions of 0058 and 0059 are read for the same.                      |
+| P4-09.1 | high   | The list of a season's export packs, their askers and the download asked for `exports.money` alone; asking a pack and the file export also ask to view the season's money. | Fix: the list, the askers and the download ask both.                                                                                    |
+| P4-09.2 | high   | A ZIP written before its row recorded it stayed in the private store when the job failed after the write.                                                                  | Fix: the expiry and the failure remove the file at the pack's own key, whether or not the row names it.                                 |
+| P2-02.1 | medium | Signing out on every device left the device's caches and its queue.                                                                                                        | Fix: the worker forgets them at that post too.                                                                                          |
+| P2-10.1 | medium | The worker's right to mark a revision published held outside the scheduling job and for a draft with no schedule.                                                          | Fix in 0073: a guard: the worker publishes only a draft whose schedule is due, under `page-schedule`.                                   |
+| P2-10.2 | low    | The worker could read `page_revision_media`, which the job never reads.                                                                                                    | Fix in 0073: revoked.                                                                                                                   |
+| P2-10.3 | low    | Publishing a scheduled draft at once left its schedule row until its moment.                                                                                               | Fix: publishing removes it.                                                                                                             |
+| P2-10.4 | low    | A refused scheduling left the draft's pictures public.                                                                                                                     | Fix: they are withdrawn, as a refused publication's are.                                                                                |
+
+Owed across the parts, from this review: every guard and policy that trusts a system value is to name the
+session that may set it (0071 did so for `retention`, 0073 for `fx-rates`); every reader and notice is to
+leave a suspended person out. Each gets a review of its own.
+
+### H5, the fixes (2026-12-19)
+
+Two SQL fixers in sequence and two app fixers, each read by a verifier: 0072 (the calendar feed and
+suspended people, the feed's own system context, the guard of feed tokens against the erasure, the notices
+of events and surveys), 0073 (a receipt's file, the re-rating of provisional expenses, the bank's source,
+the export packs' readers, the newsletter box's submission ids, saved views, the worker on pages), the
+money code (the packs' list and download, the ZIP of a failed pack, the receipt link's day, the rates job)
+and the portal and pages code (the sign-out on every device, the schedule of a draft). Each finding has a
+test that fails with its fix taken out. 0072 comes with a test that gives one person, and one season, a row
+in every table that names them and carries out the erasure of each: no other guard refused.
+
+How three rulings were held:
+
+- Saved views (P1-S3.2): the policies ask that the context was made for `applications.read` and that it
+  holds the permission plainly or for a season, a region or a team; the permission alone would have shut out
+  a Coordinator who holds it for a season.
+- The export packs (P4-09.1): the app's loaders ask what asking a pack asks; the policy also asks
+  `money.view` of the whole season for another person's pack.
+- Publishing a scheduled draft at once (P2-10.3) removes the schedule's row in the statement of the mark,
+  whose callers have already been asked for `content.manage`.
+
+A second round, on what the verifiers found:
+
+| What the verifiers found                                                                                                                        | Ruling                                                                                                                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0073 held the worker's publishing by a new table that kept the id of who scheduled, with no foreign key, which a person's erasure did not reach | No such table. The job takes a due schedule by locking its row, marks the draft while the row is there and deletes it at the end; the guard on `page_revision` reads `page_schedule`: the system value `page-schedule`, a draft becoming published, a due row that names the revision and its publisher |
+| A failing attempt of the pack job removed the ZIP that another attempt, begun beside it, had recorded as ready                                  | An attempt with others left removes nothing; the last one marks the pack failed and removes the file unless a committed ready row names it; the expiry removes whatever is left at the pack's key                                                                                                       |
+| Seven of the first rule tests passed when run and did not typecheck                                                                             | Their types were corrected, no assertion changed; a tester's gates now include the typecheck of its workspaces                                                                                                                                                                                          |
+
+Left as it is: a session of the worker under `page-schedule` could mark a due draft, as the person who
+scheduled it, without holding the row's lock (the job always locks first); the job and the editor take the
+page's lock and the schedule's row in opposite orders, so one of two at the same moment on one page is
+aborted and, if it is the job, the schedule is taken at the next run.
+
+## Tests of the rules, written from the sentences
+
+One tester per part, who did not build it, takes the lines of "The rules their builders named" one by one:
+a line that an existing test already holds is left; otherwise a test is written from the sentence, with the
+control beside it, and the rule is then taken out in a second copy of the tree to see the test fail. A rule
+held by two layers (a policy and the function above it) fails its test only with both taken out; the
+testers' notes say where. The files are named `rules-<part>*.test.ts`.
+
+### The first five parts (2026-12-19)
+
+| Part  | Tested | Already held | Not tested | What is owed                                                                                                                                                                                      |
+| ----- | ------ | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P2-11 | 21     | 2            | 1          | `application_opens_sensitive` and `c3_access_reason_give` under a one-permission delegation (they need an application's fixture).                                                                 |
+| P2-14 | 23     | 0            | 0          | Nothing.                                                                                                                                                                                          |
+| P4-02 | 20     | 2            | 0          | Nothing.                                                                                                                                                                                          |
+| P4-06 | 15     | 2            | 0          | Nothing. The sentence on the erasure lane said one transaction; since 0064 it is a transaction each, which an earlier test holds.                                                                 |
+| P1-13 | 17     | 0            | 6          | Six rules that live in a page's own code (the status page, the detail's redirects, the documents post, the file route, the export page, the season editor's action): tests through the built app. |
+
+No test showed the code doing other than its sentence. Two sentences of the list were out of date and were
+reworded: the order in which `asStaffSensitive` takes its contexts, and the erasure lane's transactions.

@@ -1,10 +1,10 @@
 /**
  * `GET /feeds/<token>.ics` (docs/slices/P2-07.md, choice 7; POR-05): a person's events as a calendar file,
  * for a calendar subscribed to their secret link, in the person's language. Public: the token is the only key,
- * and no session is read. A token that is not one in form, unknown or revoked is a 404 without a body, with
- * nothing said of why. The answer is stored by no cache and indexed by no engine. A failure is logged by its
- * name and code under the route's pattern, never with the token, and answered 503 when the database did not
- * answer, else 500.
+ * and no session is read; the loader reads under the system context `calendar-feed`. A token that is not one
+ * in form, unknown or revoked, or a suspended person's, is a 404 without a body, with nothing said of why.
+ * The answer is stored by no cache and indexed by no engine. A failure is logged by its name and code under
+ * the route's pattern, never with the token, and answered 503 when the database did not answer, else 500.
  */
 import type { APIRoute } from 'astro';
 import { createLogger } from '@platform/core/log';

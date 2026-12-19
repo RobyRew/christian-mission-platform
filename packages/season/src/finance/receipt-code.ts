@@ -25,7 +25,7 @@ export const CODE_TEXT_MOST = 2000;
 
 const HOST = 'mev.sfs.md';
 const LINK =
-  /^(?:https?:\/\/)?(?:www\.)?mev\.sfs\.md\/receipt-verifier\/([A-Za-z0-9]{1,40})\/([0-9]{1,9}(?:[.,][0-9]{1,2})?)\/([A-Za-z0-9]{1,40})\/([0-9]{2}[.-][0-9]{2}[.-][0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8})\/?(?:[?#].*)?$/i;
+  /^(?:https?:\/\/)?(?:www\.)?mev\.sfs\.md\/receipt-verifier\/([A-Za-z0-9]{1,40})\/([0-9]{1,9}(?:[.,][0-9]{1,2})?)\/([A-Za-z0-9]{1,40})\/([0-9]{2}\.[0-9]{2}\.[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8})\/?(?:[?#].*)?$/i;
 
 /** A day that exists, `YYYY-MM-DD`, or nothing. */
 function realDay(year: string, month: string, day: string): string | undefined {
@@ -37,11 +37,13 @@ function realDay(year: string, month: string, day: string): string | undefined {
 }
 
 /**
- * The day of a link: `DD.MM.YYYY` or `DD-MM-YYYY`, `YYYY-MM-DD`, or eight digits read as `DDMMYYYY` and, when
- * that is no day, as `YYYYMMDD`.
+ * The day of a link, in the three forms of docs/slices/P3-02.md choice 3 and no other: `DD.MM.YYYY`,
+ * `YYYY-MM-DD`, or eight digits read as `DDMMYYYY` and, when that is no day, as `YYYYMMDD`. `DD-MM-YYYY` and
+ * a day with mixed separators (`DD.MM-YYYY`) are unrecognised: they used to be taken too, and filled the form
+ * from a form the slice does not name (hardening review H5, P3-02.1).
  */
 function dayOf(part: string): string | undefined {
-  const dotted = /^([0-9]{2})[.-]([0-9]{2})[.-]([0-9]{4})$/.exec(part);
+  const dotted = /^([0-9]{2})\.([0-9]{2})\.([0-9]{4})$/.exec(part);
   if (dotted !== null) return realDay(dotted[3] ?? '', dotted[2] ?? '', dotted[1] ?? '');
   const iso = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(part);
   if (iso !== null) return realDay(iso[1] ?? '', iso[2] ?? '', iso[3] ?? '');

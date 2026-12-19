@@ -675,9 +675,10 @@ describe('the rights of app_rw', () => {
 
 // The worker reads page and page_revision since docs/slices/P1-12.md, ruling 15
 // (0024_application_review.sql): a season's readiness asks whether the privacy notice is published. Since
-// docs/slices/P2-10.md (0041_page_schedule_season_clone.sql) it reads page_revision_media too and marks a
-// scheduled draft published, by column: the job of scheduled publications.
-const WORKER_READS: readonly string[] = ['page', 'page_revision', 'page_revision_media'];
+// docs/slices/P2-10.md (0041_page_schedule_season_clone.sql) it marks a scheduled draft published, by
+// column: the job of scheduled publications. 0041 also let it read page_revision_media, which no job reads;
+// 0073_money_content_rules.sql revoked that (hardening review H5, P2-10.2).
+const WORKER_READS: readonly string[] = ['page', 'page_revision'];
 const WORKER_UPDATES: Readonly<Record<string, readonly string[]>> = {
   page_revision: ['published_at', 'published_by', 'status', 'updated_at', 'version'],
 };

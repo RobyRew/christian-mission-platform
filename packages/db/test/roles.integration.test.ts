@@ -424,6 +424,10 @@ async function seed(url: string): Promise<void> {
       `INSERT INTO newsletter_request (id, submission_id, email, locale, consent_version)
        VALUES (gen_random_uuid(), gen_random_uuid(), 'box.example@example.org', 'en', '1')`,
     );
+    // The hardening review H5, P1-S3.1 (0073): a submission id the box has seen.
+    await client.query(
+      `INSERT INTO newsletter_submission_seen (submission_id) VALUES (gen_random_uuid())`,
+    );
     await client.query(
       `INSERT INTO saved_view (owner_id, screen, query, name) VALUES ($1, 'applications', 'status=submitted', 'Example view')`,
       [personId],

@@ -58,6 +58,8 @@ export interface JobHandler<P> {
    * Does the job's work. For a kind whose `transaction` is `'job'`, `client` is inside the job's
    * transaction, which carries `context` and in which the loop marks the job done; for an `'own'` kind it
    * is in no transaction, and the handler opens `withContext` with `context` where it needs one.
+   * A `'job'` handler that ends that transaction itself (the money pack's failure, which reads the pack's
+   * row afresh in one of its own) opens a plain one again before it returns or throws, for the loop to end.
    */
   handle(
     job: { id: string; payload: P; attempt: number },

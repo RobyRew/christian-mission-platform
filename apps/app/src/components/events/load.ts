@@ -1,10 +1,11 @@
 /**
  * What the events' pages read (docs/slices/P2-07.md), each in one transaction: under `events.manage` for the
  * panel, whose rows the database gives by the reader's reach; in the person's own context for the portal's
- * calendar and feed link; by a token's digest alone for a feed; and the view of public events for the public
- * file. The rules are `@platform/season/events/*`; nothing here decides access.
+ * calendar and feed link; by a token's digest, under the system context `calendar-feed`, for a feed; and the
+ * view of public events for the public file. The rules are `@platform/season/events/*`; nothing here decides access.
  */
 import type { Actor } from '@platform/core/access/authorize';
+import { withContext } from '@platform/db/context';
 import {
   type EventChoices,
   eventChoices,
@@ -97,12 +98,15 @@ export async function loadFeedLink(
   return asOwn(pool, person, (client) => readFeedLink(client));
 }
 
-/** The feed of a token's digest, read by the digest alone; null for no live token. */
+/**
+ * The feed of a token's digest, read under the system context `calendar-feed`, which the feed's functions
+ * ask for (the hardening review H5, P2-07.3); null for no live token.
+ */
 export async function loadFeed(
   pool: pg.Pool,
   hash: Uint8Array,
 ): Promise<{ locale: Locale; events: FeedEvent[] } | null> {
-  return readFeed(pool, hash);
+  return withContext(pool, { system: 'calendar-feed' }, (client) => readFeed(client, hash));
 }
 
 /** The public events from 90 days back, for the public file. */

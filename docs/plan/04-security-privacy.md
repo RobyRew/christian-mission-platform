@@ -92,6 +92,7 @@ trail.
 | PayPal | The donor leaves the site; the platform sends nothing about the person. |
 | Instagram / Facebook interfaces | Requests for the organisation's own posts. No visitor data. |
 | Receipt-reading provider | Receipt images. |
+| National Bank of Moldova | The day whose exchange rates are asked for. No personal data. |
 | Off-site backup storage | Encrypted backups. |
 | Push services of browser vendors | An opaque subscription and a payload without message content. |
 

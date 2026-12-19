@@ -59,8 +59,10 @@ describe('withContext', () => {
     // The ten of docs/plan/03-data-and-permissions.md §3, the image pipeline's (docs/slices/P0-09.md), and
     // the unsubscribe link's (docs/slices/P2-08.md), the pages' schedule's (docs/slices/P2-10.md) and web
     // push's (docs/slices/P2-12.md), the newsletter box's confirmations (docs/slices/P1-S3.md), and the chat
-    // service's (docs/slices/P2-14.md).
-    expect(SYSTEM_CONTEXTS).toHaveLength(19);
+    // service's (docs/slices/P2-14.md), the exchange rates' (docs/slices/P3-03.md) and the calendar feed's
+    // (the hardening review H5, P2-07.3).
+    expect(SYSTEM_CONTEXTS).toHaveLength(20);
+    expect(SYSTEM_CONTEXTS).toContain('calendar-feed');
     expect(SYSTEM_CONTEXTS).toContain('newsletter-confirm');
     expect(SYSTEM_CONTEXTS).toContain('contact-alert');
     expect(SYSTEM_CONTEXTS).toContain('mail-unsubscribe');

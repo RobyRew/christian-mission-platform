@@ -806,3 +806,57 @@ describe('the audit entry record writes in the marking transaction', () => {
     LONG_TIMEOUT,
   );
 });
+
+// docs/hardening.md, review H5, P2-10.3 (docs/slices/P2-10.md, choice 2): publishing now ends the schedule.
+// The mark left the row, which only a discard removed, so the job dropped it at its moment and recorded the
+// drop of a schedule the staff member had ended by publishing.
+describe('publishing a scheduled draft at once', () => {
+  const key: PageKey = 'calendar';
+
+  async function scheduleRows(): Promise<{ revision_id: string }[]> {
+    return withClient(database.urls.admin, async (client) => {
+      const result = await client.query<{ revision_id: string }>(
+        `select s.revision_id from page_schedule s join page p on p.id = s.page_id where p.key = $1`,
+        [key],
+      );
+      return result.rows;
+    });
+  }
+
+  async function scheduled(draft: Revision): Promise<void> {
+    await withClient(database.urls.admin, async (client) => {
+      await client.query(
+        `insert into page_schedule (page_id, revision_id, version, publish_at, scheduled_by)
+         select p.id, $2, $3, now() + interval '1 day', $4 from page p where p.key = $1`,
+        [key, draft.id, draft.version, person],
+      );
+    });
+  }
+
+  test(
+    'keeps the schedule when the mark is refused, and removes it in the mark that publishes',
+    async () => {
+      const draft = await draftOf(key, [richText(1, 'Example dates')]);
+      await scheduled(draft);
+
+      // A refused mark rolls back: the schedule stays with the draft.
+      const failure = new Error('the audit entry was refused');
+      expect(
+        await rejectionOf(publish(key, draft.version, { record: () => Promise.reject(failure) })),
+      ).toBe(failure);
+      expect(await scheduleRows()).toEqual([{ revision_id: draft.id }]);
+
+      // The mark that publishes removes it; until the commit every other connection still reads it.
+      const outside: number[] = [];
+      const result = await publish(key, draft.version, {
+        record: async () => {
+          outside.push((await scheduleRows()).length);
+        },
+      });
+      expect(result.revision.status).toBe('published');
+      expect(outside).toEqual([1]);
+      expect(await scheduleRows()).toEqual([]);
+    },
+    LONG_TIMEOUT,
+  );
+});

@@ -31,7 +31,8 @@
  *
  * The reading copies are drawn without the account's name or handle; the pages kept for writing hold what is
  * the person's own and nothing of another person (docs/slices/P3-06.md, choice 7). No other page behind the
- * session is stored. The second and third caches and what waits are forgotten at a sign-out; the second and
+ * session is stored. The second and third caches and what waits are forgotten at a sign-out, the post of
+ * the sessions page that signs out on every device included (review H5, P2-02.1); the second and
  * third caches are forgotten when the server answers that the session is gone, and the reading cache when its
  * list answers that the person may read nothing. Every other request goes to the network as if there were no
  * worker. Its activation removes the caches of its earlier versions.
@@ -55,9 +56,16 @@
  */
 import { IDENTITY_PATHS } from '@platform/core/identity';
 
+import { SESSIONS_PATH } from '../components/portal/words.ts';
 import { SYNC_PATH, SYNC_RECORDED_HEADER, SYNC_REPLAY_HEADER } from '../components/sync/paths.ts';
 
 import { PORTAL_PAGES } from './nav.ts';
+
+/**
+ * The value of the field `action` of the sessions page's post that signs out on every device
+ * (src/pages/account/sessions.astro); the worker forgets its caches and its queue at that post.
+ */
+export const SIGN_OUT_EVERYWHERE = 'everywhere';
 
 /** The page a navigation without a connection is answered with. */
 export const OFFLINE_PATH = '/offline';
@@ -108,6 +116,8 @@ const EVERY = ${JSON.stringify(READING_EVERY_MS)};
 const SIGN_OUT = ${JSON.stringify(IDENTITY_PATHS.signOut)};
 const SIGN_IN = ${JSON.stringify(IDENTITY_PATHS.signIn)};
 const CALLBACK = ${JSON.stringify(IDENTITY_PATHS.callback)};
+const SESSIONS = ${JSON.stringify(SESSIONS_PATH)};
+const EVERYWHERE = ${JSON.stringify(SIGN_OUT_EVERYWHERE)};
 const PUSH_ICON = ${JSON.stringify(PUSH_ICON)};
 const PUSH_FALLBACK = ${JSON.stringify(PUSH_FALLBACK)};
 const WRITING = ${JSON.stringify(WRITING_CACHE)};
@@ -651,6 +661,16 @@ self.addEventListener('fetch', (event) => {
   if (request.method === 'POST' && url.pathname === SIGN_OUT) {
     event.waitUntil(Promise.all([forget(), forgetWriting()]));
     return;
+  }
+  // docs/hardening.md, review H5, P2-02.1: the sign-out on every device posts action=everywhere to the
+  // sessions page, which ends this session too, and the worker forgot nothing there, so the caches and the
+  // queue, receipt photographs included, stayed on the device. A copy of the body is read; the post itself
+  // goes on below as before. A post there that names another action forgets nothing.
+  if (request.method === 'POST' && url.pathname === SESSIONS) {
+    event.waitUntil(request.clone().formData().then(
+      (form) => form.get('action') === EVERYWHERE ? Promise.all([forget(), forgetWriting()]) : undefined,
+      () => undefined,
+    ));
   }
   // A new session is made here: the kept copies and pages are of whoever was signed in before, and are let go,
   // so the next page of the portal reads the lists of the person now signed in. What waits stays until a list

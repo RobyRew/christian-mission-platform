@@ -144,6 +144,9 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   // The requests of the newsletter box (docs/slices/P1-S3.md) and the saved views of a staff screen
   // (docs/slices/P1-S4.md): addresses, and a view that names its owner.
   newsletter_request: 'C2',
+  // The submission ids the box has seen, with their moment and no address, kept two days (hardening review
+  // H5, P1-S3.1): read through its functions alone, under forced row security.
+  newsletter_submission_seen: 'C2',
   saved_view: 'C2',
   // The chat's tickets, unread totals and reset requests are a person's; the state of a season's roster as
   // sent holds counts alone (docs/slices/P2-14.md).

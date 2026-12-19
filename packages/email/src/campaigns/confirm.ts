@@ -288,6 +288,9 @@ export async function confirmRequests(
   options: { now?: Date; onFailure?: (request: string, error: unknown) => void } = {},
 ): Promise<ConfirmRun> {
   const now = options.now ?? new Date();
+  // The box's submission ids stay known for two days after their request is taken, so that a form token
+  // posted again is a duplicate (hardening review H5, P1-S3.1); the older ones are forgotten here.
+  await client.query('select newsletter_submissions_forget()');
   const requests = rowsOf<RequestRow>(
     await client.query(
       `select id::text as id, submission_id::text as submission_id, email, locale, consent_version,

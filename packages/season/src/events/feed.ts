@@ -2,7 +2,8 @@
  * A person's feed link (docs/slices/P2-07.md, choice 7; POR-05): one live link a person, made, shown once and
  * revoked in their own context; only the SHA-256 of its token is kept (`calendar_feed_token` of
  * 0038_events.sql). A feed is read by the token alone (`calendar_feed_locale`, `calendar_feed_events`), with
- * no session and no context. Raw SQL with bound values only.
+ * no session, under the system context `calendar-feed`: the two functions answer nothing outside it, and
+ * nothing for a suspended person (0072_feed_suspension.sql). Raw SQL with bound values only.
  *
  * A token is 32 random bytes written as 43 characters of base64url, as the guardian's link is.
  */
@@ -131,7 +132,8 @@ export interface FeedEvent {
 
 /**
  * The feed of a live token's digest: the person's language and their events; null for a digest of no live
- * token. Needs no context: the token is the key.
+ * token, for a suspended person's, and outside the system context `calendar-feed`, which the caller sets on
+ * `client`: the token is the key.
  */
 export async function readFeed(
   client: Queryable,

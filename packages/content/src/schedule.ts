@@ -187,13 +187,18 @@ interface DueRow {
 /**
  * The job's work (docs/slices/P2-10.md, choices 2 and 4): each due schedule in a transaction of its own
  * (`run`, which carries the job's context), the oldest first, at most `SCHEDULE_RUN_MOST`. In each: the
- * schedule claimed by removing it (the job's role may remove a schedule and change none, so it takes no row
- * lock of its own; a schedule another run removed first is not found again, and a failure rolls the removal
- * back), the page's lock and the lock of public use taken shared as a publication takes them, the draft
- * locked and compared with the version scheduled, its blocks checked in `publish` mode, each picture still
- * public and ready; then the draft marked published as the person who scheduled it, and `record` called. A
- * schedule whose draft fails any of these stays removed and is recorded as dropped. The pictures the earlier
- * revision used are left to the next publication of the page, which withdraws them (publish.ts, step 4).
+ * schedule taken by locking its row (`for update skip locked`: a schedule another run holds is passed over,
+ * so two runs never take one; the job's role may lock a schedule and change none, policy
+ * `page_schedule_job_lock` of 0073), the page's lock and the lock of public use taken shared as a publication
+ * takes them, the draft locked and compared with the version scheduled, its blocks checked in `publish` mode,
+ * each picture still public and ready; then the draft marked published as the person who scheduled it, the
+ * schedule's row removed, and `record` called. A schedule whose draft fails any of these is removed too and
+ * recorded as dropped; a failure rolls the whole back and leaves the schedule for the next run.
+ *
+ * The row stays until the end because `page_revision_guard` (0073, hardening review H5, P2-10.1) lets the
+ * worker mark a draft only while a due schedule names it, made by the publisher. The job took a schedule by
+ * deleting it first, and the guard then had no row to read. The pictures the earlier revision used are left
+ * to the next publication of the page, which withdraws them (publish.ts, step 4).
  */
 export async function publishDueSchedules(options: {
   run: <T>(work: (client: MediaClient) => Promise<T>) => Promise<T>;
@@ -203,20 +208,17 @@ export async function publishDueSchedules(options: {
   for (let count = 0; count < SCHEDULE_RUN_MOST; count += 1) {
     const outcome = await options.run(async (client) => {
       const due = await client.query<DueRow>(
-        `with claimed as (
-           delete from page_schedule
-            where page_id = (select page_id from page_schedule
-                              where publish_at <= now()
-                              order by publish_at, page_id
-                              limit 1)
-            returning page_id, revision_id, version, scheduled_by
-         )
-         select c.page_id, p.key, c.revision_id, c.version, c.scheduled_by
-           from claimed c join page p on p.id = c.page_id`,
+        `select s.page_id, p.key, s.revision_id, s.version, s.scheduled_by
+           from page_schedule s join page p on p.id = s.page_id
+          where s.publish_at <= now()
+          order by s.publish_at, s.page_id
+          limit 1
+          for update of s skip locked`,
       );
       const [row] = due.rows;
       if (row === undefined) return null;
       const done = await publishOne(client, row);
+      await client.query(`delete from page_schedule where page_id = $1`, [row.page_id]);
       await options.record(client, done);
       return done;
     });

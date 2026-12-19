@@ -1406,4 +1406,25 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   `lint:theme`, `check:deps`, `check:contrast`, `typecheck` and `build` exit 0; `test:unit` 9037 passed and
   1 skipped; `test:integration` 3609 passed; the browser tests in WebKit 273 passed, then 176 passed. CI
   passed; staging was brought to its images, 0066 to 0068 ran there and `verify` printed `ok`.
-- H4's fixes are 0069 to 0071 and the app, in (this commit), after two rounds of fixers and verifiers.
+- H4's fixes are 0069 to 0071 and the app, in `d58ba3b`, after two rounds of fixers and verifiers.
+  Every gate on a copy of the tree before the push: `format:check`, `lint`, `lint:theme`, `check:deps`,
+  `check:contrast`, `typecheck` and `build` exit 0; `test:unit` 9117 passed and 1 skipped;
+  `test:integration` 3672 passed; the browser tests in WebKit 273 passed, then 176 passed. `npm audit`
+  could not reach the registry from that machine. CI passed; staging was brought to its images, 0069 to
+  0071 ran there and `verify` printed `ok`.
+
+### Hardening, 2026-12-19: the review H5 and its fixes; the first tests written from the rules
+
+- H5: eleven read-only reviews (resources and songs, checklists, events and feeds, receipt capture, exchange
+  rates, the newsletter box and saved views, the two waves of gaps, the export pack, the portal's shell,
+  scheduled publication and the season clone): 20 findings (4 high, 8 medium, 8 low); three parts came back
+  with none. Ruled in docs/hardening.md, decision P-288.
+- Its fixes are 0072 and 0073 and the app, in (this commit), after a second round on what the verifiers
+  found. The erasure of a person who had ever made a calendar feed link failed on the guard of feed tokens,
+  and took the run's other erasures with it; 0072 lets the retention run delete, and a test now carries out
+  the erasure of a person and of a season that have a row in every table that names them.
+- Tests written from the sentences of "The rules their builders named", by testers who did not build the
+  parts, each seen to fail with its rule taken out: P2-11, P2-14, P4-02, P4-06 and P1-13 part 2, fifteen
+  files named `rules-*`. No test showed the code doing other than its sentence; two sentences were out of
+  date and were reworded. Seven rules wait for tests through the built app or an application's fixture.
+- 332 scratch databases that earlier test runs had left in the local cluster were dropped.

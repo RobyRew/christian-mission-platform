@@ -1217,6 +1217,15 @@ export const newsletterRequest = pgTable('newsletter_request', {
   createdAt: instant('created_at').notNull().defaultNow(),
 });
 
+/**
+ * A submission id the newsletter box has seen, without its address, for two days (hardening review H5,
+ * P1-S3.1; 0073_money_content_rules.sql): a form token posted again is a duplicate after its request is gone.
+ */
+export const newsletterSubmissionSeen = pgTable('newsletter_submission_seen', {
+  submissionId: uuid('submission_id').primaryKey(),
+  seenAt: instant('seen_at').notNull().defaultNow(),
+});
+
 /** A saved view of a staff screen (docs/slices/P1-S4.md; APL-15). */
 export const savedView = pgTable('saved_view', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -2272,6 +2281,7 @@ export const TABLES = {
   task_check_item: taskCheckItem,
   newsletter_subscription: newsletterSubscription,
   newsletter_request: newsletterRequest,
+  newsletter_submission_seen: newsletterSubmissionSeen,
   saved_view: savedView,
   campaign,
   campaign_recipient: campaignRecipient,

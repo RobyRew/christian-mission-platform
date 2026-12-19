@@ -82,13 +82,31 @@ function perUnit(value: string, nominal: number): string {
   return (Number(value) / nominal).toFixed(6);
 }
 
+/** `YYYY-MM-DD` when it names a day of the calendar; nothing for `2026-02-31` and the like. */
+function calendarDay(year: string, month: string, date: string): string | undefined {
+  const text = `${year}-${month}-${date}`;
+  const moment = new Date(`${text}T00:00:00Z`);
+  return Number.isNaN(moment.getTime()) || moment.toISOString().slice(0, 10) !== text
+    ? undefined
+    : text;
+}
+
 /**
  * The day and the EUR, USD and RON rates of a list in the bank's XML form. A currency whose value or nominal
  * is out of form, zero, or too large is left out; a currency named twice keeps its first.
+ *
+ * A list that states a day the calendar does not have (`31.02.2026`) is malformed, and refused with a
+ * `RateSourceError` of reason `form`: its day was checked for its digits only, and the job filed the round's
+ * rates under `2026-02-31`, which the database then refused in the transaction of the whole round
+ * (hardening review H5, P3-03.5).
  */
 export function parseDailyRates(text: string): DailyRates {
   const stated = /<ValCurs[^>]*\bDate="([0-9]{2})\.([0-9]{2})\.([0-9]{4})"/.exec(text);
-  const day = stated === null ? null : `${stated[3] ?? ''}-${stated[2] ?? ''}-${stated[1] ?? ''}`;
+  let day: string | null = null;
+  if (stated !== null) {
+    day = calendarDay(stated[3] ?? '', stated[2] ?? '', stated[1] ?? '') ?? null;
+    if (day === null) throw new RateSourceError('form');
+  }
   const rates: BankRate[] = [];
   const seen = new Set<RateCurrency>();
   for (const match of text.matchAll(/<Valute\b[^>]*>([\s\S]*?)<\/Valute>/g)) {
@@ -103,20 +121,23 @@ export function parseDailyRates(text: string): DailyRates {
     seen.add(code);
     rates.push({ currency: code, mdlPerUnit });
   }
-  return { day: day !== null && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day) ? day : null, rates };
+  return { day, rates };
 }
 
 /** What the job needs of a fetch: the platform's own `fetch` or the stand-in below. */
 export type RateFetcher = (
   address: string,
-  init: { signal: AbortSignal; headers: Record<string, string> },
+  init: { signal: AbortSignal; headers: Record<string, string>; redirect: 'error' },
 ) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
-/** Why a day's list was not read: an answer other than 2xx, no answer in time, or an answer too long. */
+/**
+ * Why a day's list was not read: an answer other than 2xx, no answer in time (or a redirect), an answer too
+ * long, or a list out of form (a stated day the calendar does not have).
+ */
 export class RateSourceError extends Error {
-  readonly reason: 'status' | 'network' | 'size';
+  readonly reason: 'status' | 'network' | 'size' | 'form';
 
-  constructor(reason: 'status' | 'network' | 'size') {
+  constructor(reason: 'status' | 'network' | 'size' | 'form') {
     super(`The list of rates was not read: ${reason}`);
     this.name = 'RateSourceError';
     this.reason = reason;
@@ -129,6 +150,10 @@ export const RATE_TIMEOUT_MS = 15_000;
 /**
  * Asks the source for the list of `day` and reads it; a `RateSourceError` when it cannot. The address names
  * the day only; nothing of a person goes out.
+ *
+ * A redirect is an error (`redirect: 'error'`, as the platform's other outbound calls ask): the fetch
+ * followed it by default, so a 3xx of the configured host had the job ask any other host, plain `http` on
+ * one off the machine included, and store its answer as the bank's (hardening review H5, P3-03.3).
  */
 export async function fetchDailyRates(
   settings: RateSourceSettings,
@@ -141,6 +166,7 @@ export async function fetchDailyRates(
     answer = await fetcher(rateAddress(settings, day), {
       signal: AbortSignal.timeout(timeoutMs),
       headers: { accept: 'application/xml, text/xml' },
+      redirect: 'error',
     });
   } catch {
     throw new RateSourceError('network');
