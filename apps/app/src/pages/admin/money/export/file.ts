@@ -2,9 +2,10 @@
  * The file of the export pack (docs/slices/P3-04.md; FIN-13), `GET`, behind `exports.money` held anywhere with
  * a recent sign-in: the season, the filters, the columns and the format the address names
  * (components/finance/closing/export.ts), in the reader's language, answered as an attachment stored by no
- * one. The rows are read under `money.view` and the export is recorded in the same transaction. A format that
- * is none is 400, a season out of reach 404; a refusal answers its status, anything else is logged by its
- * name and code and answered 500. The photographs are a pack the worker makes (docs/slices/P4-09.md): an
+ * one. The season is one the reader reaches under `exports.money`; the rows are read under `money.view` and
+ * the export is recorded in the same transaction. A format that is none is 400, a season asked out of the
+ * reach of `exports.money` 404 (it was answered with another season's file before, hardening review H2,
+ * P3-04.3); a refusal answers its status, anything else is logged by its name and code and answered 500. The photographs are a pack the worker makes (docs/slices/P4-09.md): an
  * address of `format=zip` leads to the packs, with the same scope, where one is asked.
  */
 import type { APIRoute } from 'astro';

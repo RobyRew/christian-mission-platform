@@ -1,8 +1,9 @@
 /**
  * The file of the export pack (docs/slices/P3-04.md; FIN-13): the season and the filter of the expense list
  * (the slice's choice 10), the ledger's columns and the format, all in the address, read under `money.view`
- * (choice 9) and recorded as an export in the same transaction. The words are the reader's language; the
- * cells are neutralised by `packages/sheet`.
+ * (choice 9) and recorded as an export in the same transaction. The season is one the reader reaches under
+ * `exports.money` (`exportedSeason`); a season asked out of that reach gives nothing, which the route answers
+ * 404. The words are the reader's language; the cells are neutralised by `packages/sheet`.
  *
  * - `xlsx`: a workbook of six sheets: Summary, Ledger, By team, By category, Rates, Receipt index.
  * - `csv`: the ledger, separated by `,` or, with `?separator=semicolon`, by `;`.
@@ -21,7 +22,7 @@ import {
   type ExpenseFilter,
 } from '@platform/season/finance/expenses';
 import {
-  chosenMoneySeason,
+  askedMoneySeason,
   listMoneySeasons,
   type Money,
   type MoneySeason,
@@ -823,8 +824,38 @@ function keyOf(asset: MediaAsset | null): string | null {
 }
 
 /**
+ * The season an ask names among those whose money the reader exports, read under `exports.money` in a
+ * transaction of its own, before the rows are read; nothing when it is not listed. An address with no season
+ * gives the season a page would show of that list. The read under `money.view` then finds it again among the
+ * seasons it reaches (`viewedSeason`).
+ *
+ * The season used to be chosen among those the reader reaches under `money.view` alone, which takes in the
+ * seasons of a team they lead: someone who exports one season's money and leads a team in another was given
+ * the other season's file (hardening review H2, P3-04.2). And an asked season out of reach was answered with
+ * the featured one (P3-04.3).
+ */
+async function exportedSeason(
+  pool: pg.Pool,
+  actor: Actor,
+  asked: string | null,
+): Promise<MoneySeason | undefined> {
+  const exported = await asStaff(pool, actor, 'exports.money', (client) =>
+    listMoneySeasons(client, 'exports.money'),
+  );
+  return askedMoneySeason(exported, asked);
+}
+
+/** `season` as the context of `money.view` lists it; nothing when it reaches no money of it. */
+async function viewedSeason(
+  client: pg.PoolClient,
+  season: MoneySeason,
+): Promise<MoneySeason | undefined> {
+  return (await listMoneySeasons(client, 'money.view')).find((each) => each.id === season.id);
+}
+
+/**
  * The file an ask gives the actor, read under `money.view` and recorded as an export; nothing when the
- * season is not one whose money the reader reaches.
+ * season is not one whose money the reader exports (`exportedSeason`).
  */
 export async function makeExport(
   pool: pg.Pool,
@@ -833,9 +864,10 @@ export async function makeExport(
   locale: Locale,
 ): Promise<ExportFile | undefined> {
   const t = translator(locale);
+  const exported = await exportedSeason(pool, actor, ask.season);
+  if (exported === undefined) return undefined;
   const read = await asStaff(pool, actor, 'money.view', async (client) => {
-    const seasons = await listMoneySeasons(client, 'money.view');
-    const season = chosenMoneySeason(seasons, ask.season);
+    const season = await viewedSeason(client, exported);
     if (season === undefined) return undefined;
     const report = await readReport(client, season.id, ask.filter);
     await recordExport(client, report, ask.format);
@@ -892,8 +924,8 @@ const IN_ZIP_COLUMN = 7;
  * Asks a pack of the photographs an ask names (docs/slices/P4-09.md): the scope read under `money.view` in
  * the reader's reach and recorded as an export of the format `zip`, then the pack, with its files' names and
  * keys and the receipt index in the reader's language, written under `exports.money` with its job. Gives the
- * season and the pack; nothing when the season is not one whose money the reader reaches. A pack still
- * waiting of the same season and person is refused (`waiting`).
+ * season and the pack; nothing when the season is not one whose money the reader exports
+ * (`exportedSeason`). A pack still waiting of the same season and person is refused (`waiting`).
  */
 export async function askPackFor(
   pool: pg.Pool,
@@ -902,9 +934,10 @@ export async function askPackFor(
   locale: Locale,
 ): Promise<{ season: string; pack: string } | undefined> {
   const t = translator(locale);
+  const exported = await exportedSeason(pool, actor, ask.season);
+  if (exported === undefined) return undefined;
   const read = await asStaff(pool, actor, 'money.view', async (client) => {
-    const seasons = await listMoneySeasons(client, 'money.view');
-    const season = chosenMoneySeason(seasons, ask.season);
+    const season = await viewedSeason(client, exported);
     if (season === undefined) return undefined;
     const report = await readReport(client, season.id, ask.filter);
     const words: Words = { t, locale, report, season };

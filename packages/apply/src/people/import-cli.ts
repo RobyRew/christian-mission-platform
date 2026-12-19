@@ -9,8 +9,8 @@
  * person `--as`, who holds `system.manage` (a System Admin); with `--dry-run` everything is done in one
  * transaction and rolled back, so the counts say what a run would write. Standard output carries the counts
  * and one line per value or row left out, by its line and field; nothing printed holds a value of the file.
- * Exit codes: 0 done, 1 refused (no such person or season, or the person may not import), 2 the command
- * line, the setting or the file cannot be used.
+ * Exit codes: 0 done, 1 refused (no such person or season, a suspended person, or the person may not
+ * import), 2 the command line, the setting or the file cannot be used.
  */
 import { readFile } from 'node:fs/promises';
 
@@ -111,8 +111,9 @@ async function main(argv: readonly string[]): Promise<number> {
   const pool = createPool(address, 2);
   try {
     const actor = await loadActor(pool, options.as, { secondFactor: true });
+    // `loadActor` gives no actor for a suspended person (P2-01.1), whose id `--as` once passed.
     if (actor === undefined) {
-      complain('no person has that id');
+      complain('no person has that id, or the person is suspended');
       return 1;
     }
     if (!authorize(actor, 'system.manage', ORGANISATION).allowed) {

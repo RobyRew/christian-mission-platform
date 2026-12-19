@@ -93,6 +93,10 @@ export interface ContributionRow {
   givenName: string;
   familyName: string;
   region: string | null;
+  /**
+   * The country of the application, given only to a context that also reaches the application under
+   * `applications.read` (0067); null for the others, a Treasurer's among them.
+   */
   country: string | null;
   state: ContributionState;
   /** The season's cost for the region of the application, when it has an amount. */
@@ -158,8 +162,9 @@ function contributionRowOf(row: ListRow): ContributionRow {
 
 /**
  * The accepted people of the season whose contributions the context reaches, by family name and given
- * name, through `contribution_list` (0035), which gives names and nothing else of the application. The
- * reading is recorded with its season and its number of rows.
+ * name, through `contribution_list` (0035; 0067), which gives names and nothing else of the application, and
+ * its country only where the context may read the application. The reading is recorded with its season and
+ * its number of rows.
  */
 export async function readSeasonContributions(
   client: Queryable,
@@ -316,8 +321,10 @@ export interface ContributionChange {
 
 /**
  * Sets the state and the amount of an accepted person's contribution, in a context made for
- * `contributions.set`. Refused: `not_found` for an application the context does not reach, `self` for one's
- * own, `not_accepted` and `archived` as the database holds them, `stale` when it changed since it was read.
+ * `contributions.set`. Refused: `not_found` for an application the context does not reach, whatever it is
+ * (missing, not accepted, archived, one's own: `contribution_guard` checks the reach before it reads the
+ * application, 0067), then `self` for one's own, `not_accepted` and `archived` as the database holds them,
+ * `stale` when it changed since it was read.
  */
 export async function setContribution(
   client: Queryable,

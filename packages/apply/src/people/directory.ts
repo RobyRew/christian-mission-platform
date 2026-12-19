@@ -5,7 +5,7 @@
  * Every function runs on the connection `withContext` gives, in a context made for `applications.read` for the
  * organisation (the directory's policies, 0032_people.sql), and sends raw SQL with bound values only. A list
  * and a person's page each write one record of the read: the filters as keys, a search as `true`, never a typed
- * text.
+ * text; a person's page names the person and each candidate for a merge it read, and counts them all.
  */
 import { recordAccess } from '@platform/db/records';
 
@@ -364,11 +364,14 @@ export async function readPerson(client: Client, id: string): Promise<PersonPage
         )
       : { rows: [] };
 
+  // The record names and counts every person the page read: the person, and the candidates for a merge,
+  // whose names, address, birth date and city the page draws too (P2-01.2: they were read unrecorded).
+  const candidateIds = (candidates.rows as { id: string }[]).map((candidate) => candidate.id);
   await recordAccess(client, {
     kind: 'read',
     subject: 'person',
-    filter: { id: person },
-    rowCount: 1,
+    filter: { id: person, candidates: candidateIds },
+    rowCount: 1 + candidateIds.length,
   });
 
   const named = (key: string | null, given: string | null, family: string | null): Named | null =>

@@ -5,16 +5,17 @@
  * `@platform/season/teams/*`; nothing here decides access beyond saying whether the reader may also change
  * what they read, which only decides whether a form is drawn: the post is guarded on its own.
  */
-import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
+import { type Actor, authorize, contextsFor, isPlain } from '@platform/core/access/authorize';
 import { type Board, type BoardTeam, readBoard } from '@platform/season/teams/board';
 import { TeamError } from '@platform/season/teams/errors';
 import { listLocations, type Location } from '@platform/season/teams/locations';
 import { type OwnTeam, readOwnTeams } from '@platform/season/teams/portal';
 import { readTeamTravel, type TravelDetails } from '@platform/apply/trip/travel';
+import { withContext } from '@platform/db/context';
 import type pg from 'pg';
 
 import { asOwn } from '../../applicant.ts';
-import { asStaff, asStaffSensitive } from '../../staff.ts';
+import { asStaff } from '../../staff.ts';
 
 /** Whether the actor holds `teams.manage` plainly for the season. */
 export function managesSeason(actor: Actor, season: string): boolean {
@@ -102,31 +103,61 @@ export function readsTeamTravel(
 }
 
 /**
- * The travel of the members of each team the actor reads it for, by team and then by person, in one
- * transaction made for `applications.read` under `assignments_published`. A team the actor does not read it
- * for is not in the map; a member without travel details is not in their team's.
+ * The travel of the members of each team the actor reads it for, by team and then by person. A team is read
+ * under the context of the way the actor holds `applications.read` for it (docs/slices/P2-15.md, choice 4):
+ * the plain context where they hold it plainly for the team, else the context held under
+ * `assignments_published`, which carries the teams their Team Leader role names. One transaction for each
+ * of the two that is needed. A team the actor does not read it for is not in the map; a member without
+ * travel details is not in their team's.
+ *
+ * The read used to run under the first context of `contextsFor` that fitted `assignments_published`, which
+ * is the plain one whenever the actor holds the permission plainly anywhere: a Regional Coordinator leading a
+ * team then read the team's travel under their region alone, and members of other regions were drawn as
+ * having given none (hardening review H2, P2-04.3).
  */
 export async function loadTeamTravel(
   pool: pg.Pool,
   actor: Actor | undefined,
   teams: readonly OwnTeam[],
 ): Promise<Map<string, Map<string, TravelDetails>>> {
-  const led = teams.filter((team) =>
-    readsTeamTravel(actor, { season: team.season.id, team: team.team }),
-  );
-  if (actor === undefined || led.length === 0) return new Map();
-  return asStaffSensitive(
-    pool,
-    actor,
-    'applications.read',
-    { holds: ['assignments_published'] },
-    async (client) => {
-      const found = new Map<string, Map<string, TravelDetails>>();
-      for (const team of led) {
-        const members = team.roster.map((entry) => entry.person);
-        found.set(team.team, await readTeamTravel(client, team.season.id, members));
-      }
-      return found;
-    },
-  );
+  const found = new Map<string, Map<string, TravelDetails>>();
+  if (actor === undefined) return found;
+  const byConditions = new Map<string, OwnTeam[]>();
+  for (const team of teams) {
+    const key = travelWayOf(actor, { season: team.season.id, team: team.team });
+    if (key === undefined) continue;
+    byConditions.set(key, [...(byConditions.get(key) ?? []), team]);
+  }
+  const contexts = contextsFor(actor, 'applications.read');
+  for (const [key, led] of byConditions) {
+    const context = contexts.find((candidate) => candidate.conditions.join(',') === key);
+    if (context === undefined) continue;
+    const read = await withContext<[string, Map<string, TravelDetails>][], pg.PoolClient>(
+      pool,
+      { actor: context },
+      async (client) => {
+        const travels: [string, Map<string, TravelDetails>][] = [];
+        for (const team of led) {
+          const members = team.roster.map((entry) => entry.person);
+          travels.push([team.team, await readTeamTravel(client, team.season.id, members)]);
+        }
+        return travels;
+      },
+    );
+    for (const [team, travel] of read) found.set(team, travel);
+  }
+  return found;
+}
+
+/**
+ * The conditions, joined as `contextsFor` keys its contexts, of the way the actor reads a team's travel:
+ * '' for a plain way, 'assignments_published' for the Team Leader's; nothing when they read it by neither.
+ */
+function travelWayOf(actor: Actor, team: { season: string; team: string }): string | undefined {
+  const decision = authorize(actor, 'applications.read', { season: team.season, team: team.team });
+  if (!decision.allowed) return undefined;
+  const keys = decision.alternatives
+    .filter((way) => way.conditions.every((condition) => condition === 'assignments_published'))
+    .map((way) => [...new Set(way.conditions)].sort().join(','));
+  return keys.includes('') ? '' : keys[0];
 }

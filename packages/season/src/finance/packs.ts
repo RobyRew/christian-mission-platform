@@ -8,7 +8,8 @@
  *   request decided under `money.view` (choice 2), and queues its job.
  * - `listPacks`, `packToDownload`: the season's packs, read under `exports.money`.
  * - `beginPack`, `packToMake`, `writePackZip`, `endPack`: the job's two steps, as the person who asked.
- * - `expirePacks`: the packs past their day, under `retention`.
+ * - `expiredPacks`, `removeExpiredPack`: the packs past their day and the removal of each one's row once its
+ *   file is gone, under `retention`.
  */
 import { isId } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
@@ -344,15 +345,34 @@ export async function endPack(
   );
 }
 
-/** Removes the packs past their day, under `retention`; gives the keys of the files they freed. */
-export async function expirePacks(
-  client: Queryable,
-): Promise<{ removed: number; files: string[] }> {
-  const removed = rowsOf<{ file: string | null }>(
-    await client.query(`delete from money_export_pack where expires_at <= now() returning file`),
+/** A pack past its day, as the expiry job reads it: its file, if it was made. */
+export interface ExpiredPack {
+  id: string;
+  file: string | null;
+}
+
+/**
+ * The packs past their day, under `retention`, the oldest first. The job removes each one's file first and
+ * its row after (`removeExpiredPack`), so that no file is left without its row: the row is the only record
+ * of the file's key (P3-04.4 of docs/hardening.md).
+ */
+export async function expiredPacks(client: Queryable): Promise<ExpiredPack[]> {
+  return rowsOf<ExpiredPack>(
+    await client.query(
+      `select id::text as id, file from money_export_pack
+        where expires_at <= now()
+        order by expires_at, id`,
+    ),
   );
-  return {
-    removed: removed.length,
-    files: removed.flatMap((row) => (row.file === null ? [] : [row.file])),
-  };
+}
+
+/** Removes the row of a pack past its day, under `retention`, once its file is gone; whether it was there. */
+export async function removeExpiredPack(client: Queryable, id: string): Promise<boolean> {
+  const removed = rowsOf<{ id: string }>(
+    await client.query(
+      `delete from money_export_pack where id = $1 and expires_at <= now() returning id::text as id`,
+      [id],
+    ),
+  );
+  return removed.length > 0;
 }

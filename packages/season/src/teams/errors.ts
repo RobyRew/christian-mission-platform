@@ -2,7 +2,8 @@
  * The refusals of the teams of a season (docs/slices/P2-03.md). A message names its code and fields, never a
  * value a person typed.
  *
- * - `not_found`: no such season, location, team, member or person within reach.
+ * - `not_found`: no such season, location, team, member or person within reach, or a change no context made
+ *   for `teams.manage` reaches (a person's row but their level, a team role by hand).
  * - `invalid`: the input does not pass; `fields` says which.
  * - `stale`: the location or the team changed since the caller read it.
  * - `taken`: the name is another location's or another team's of the season, or the location already has a
@@ -64,17 +65,27 @@ const TAKEN: Readonly<Record<string, string>> = {
   team_member_one_team: 'person',
 };
 
-/** The refusal each named guard of 0033_teams.sql stands for. */
+/** The refusal each named guard of 0033_teams.sql and 0066_team_access.sql stands for. */
 const GUARDS: Readonly<Record<string, TeamErrorCode>> = {
   team_member_self: 'self',
   team_member_candidate: 'not_candidate',
   team_member_archived: 'archived',
   person_experience_guard: 'self',
+  // 0066 (hardening review H2, P4-01): a team, a publication or an announcement of an archived season.
+  team_archived: 'archived',
+  team_publication_archived: 'archived',
+  // 0066 (P2-03.1 and P2-03.5): a change that is out of every hand's reach under teams.manage, as row
+  // security keeps a row out of reach: a column of a person but the level, the level but through
+  // `team_set_level`, and a team role but through the sync of its team. Unnamed, they were `invalid`, which
+  // the pages tell as fields to correct.
+  person_team_guard: 'not_found',
+  role_assignment_team: 'not_found',
 };
 
 /**
  * The refusal a database error stands for, or nothing for one this module does not name: a unique name or
- * place (`taken`), a named guard of 0033 (`self`, `not_candidate`, `archived`), another check (`invalid`), a
+ * place (`taken`), a named guard of 0033 or 0066 (`self`, `not_candidate`, `archived`, `not_found`), another
+ * check (`invalid`), a
  * foreign key (`not_found` for a member's team or person, `in_use` for what still refers to a row), row
  * security (`not_found`: what the context does not reach is not there for it), and a value the database
  * cannot read (`invalid`). The driver's message is never passed on.

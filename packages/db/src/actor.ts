@@ -73,20 +73,26 @@ function assignmentOf(row: AssignmentRecord): AssignmentRow {
 
 /**
  * The actor a person is at the moment of the transaction `client` is in, read on that connection, or
- * nothing for an id with no person. The transaction's context has to name the person, as their own context
- * does and as every context made for a permission of theirs does: the person's own policies answer it. A
- * change that depends on what its actor holds reads the actor this way inside its own transaction, after
- * its lock, so that a role revoked a moment before no longer counts (docs/slices/P1-02.md, "After the
- * review").
+ * nothing for an id with no person and for a suspended person (docs/slices/P2-01.md, choice 3): a
+ * suspension leaves no actor to act as, whoever asks for one by id (the import command, a job, the routes
+ * that read the actor again after their lock). The transaction's context has to name the person, as their
+ * own context does and as every context made for a permission of theirs does: the person's own policies
+ * answer it. A change that depends on what its actor holds reads the actor this way inside its own
+ * transaction, after its lock, so that a role revoked a moment before no longer counts
+ * (docs/slices/P1-02.md, "After the review").
  */
 export async function readActor(
   client: Queryable,
   id: string,
   options: { secondFactor: boolean },
 ): Promise<Actor | undefined> {
-  // The moment the assignments are compared with is the one their `starts_at` came from.
+  // The moment the assignments are compared with is the one their `starts_at` came from. A suspended
+  // person's row gives none: `person_of_account` (0032) already gives no person for their account, and an
+  // actor read by id (the import's `--as`, a job's person) was not checked against the suspension before.
   const [here] = rowsOf<{ now: Date }>(
-    await client.query('select now() as now from person where id = $1', [id]),
+    await client.query('select now() as now from person where id = $1 and suspended_at is null', [
+      id,
+    ]),
   );
   if (here === undefined) return undefined;
 
@@ -144,11 +150,11 @@ export async function readActor(
 }
 
 /**
- * The actor a person is now, or nothing for a text that is no id and for an id with no person. Read in one
- * transaction under a context that names the person and nothing more, which the person's own policies
- * answer: the moment of the database, the person's assignments, and what the roles those name are and
- * give. `secondFactor` is the caller's to say: a session's, or a job's (docs/slices/P0-02c.md, decision
- * 14).
+ * The actor a person is now, or nothing for a text that is no id, for an id with no person and for a
+ * suspended person (`readActor`). Read in one transaction under a context that names the person and
+ * nothing more, which the person's own policies answer: the moment of the database, the person's
+ * assignments, and what the roles those name are and give. `secondFactor` is the caller's to say: a
+ * session's, or a job's (docs/slices/P0-02c.md, decision 14).
  */
 export async function loadActor(
   target: Queryable | Pool<Queryable>,

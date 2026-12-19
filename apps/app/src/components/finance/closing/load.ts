@@ -2,7 +2,8 @@
  * What the pages of the review queue, the reconciliations, the summary and the export's form read
  * (docs/slices/P3-04.md), each in one transaction: the queue under `expenses.review`, plainly or under
  * `entered_by_treasurer` (`asStaffHolding`); the rest under `money.view`, a portal page for the team its
- * address names. The rules are `@platform/season/finance/*`; what a reader may do here only decides whether a
+ * address names. The export's form lists its seasons under `exports.money` first, in a transaction of its
+ * own. The rules are `@platform/season/finance/*`; what a reader may do here only decides whether a
  * form is drawn: each post is guarded on its own, and the database decides.
  */
 import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
@@ -384,27 +385,34 @@ export interface ExportFormPage extends SeasonChoice {
 }
 
 /**
- * What the form of the export pack offers for the season `asked` names: its teams, categories and the people
- * its money rows name, under `money.view`, which every holder of `exports.money` holds (the slice's choice 9).
+ * What the form of the export pack offers: the seasons whose money the reader exports, read under
+ * `exports.money` in a transaction of its own, as the file and the pack read theirs; the one `asked` names
+ * among them (or the one a page would show); and that season's teams, categories and the people its money
+ * rows name, under `money.view`, which every holder of `exports.money` holds (the slice's choice 9).
+ *
+ * The form used to list the seasons reached under `money.view`, which takes in the seasons of a team the
+ * reader leads: it offered seasons whose file is answered 404, since an export is made only for a season
+ * reached under `exports.money` (hardening review H2, P3-04.2).
  */
 export async function loadExportForm(
   pool: pg.Pool,
   actor: Actor,
   asked: string | null,
 ): Promise<ExportFormPage> {
-  return asStaff(pool, actor, 'money.view', async (client) => {
-    const choice = await chooseSeason(client, 'money.view', asked);
-    if (choice.season === undefined) {
-      return { ...choice, teams: [], categories: [], names: new Map() };
-    }
-    const season = choice.season.id;
-    return {
-      ...choice,
-      teams: await listMoneyTeams(client, season),
-      categories: await listCategories(client, season),
-      names: await moneyNames(client, season),
-    };
-  });
+  const seasons = await asStaff(pool, actor, 'exports.money', (client) =>
+    listMoneySeasons(client, 'exports.money'),
+  );
+  const season = chosenMoneySeason(seasons, asked);
+  if (season === undefined) {
+    return { seasons, season, teams: [], categories: [], names: new Map() };
+  }
+  return asStaff(pool, actor, 'money.view', async (client) => ({
+    seasons,
+    season,
+    teams: await listMoneyTeams(client, season.id),
+    categories: await listCategories(client, season.id),
+    names: await moneyNames(client, season.id),
+  }));
 }
 
 export interface PortalReconciliationPage {

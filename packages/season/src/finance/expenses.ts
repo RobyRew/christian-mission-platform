@@ -576,7 +576,24 @@ export async function reviseExpense(
   });
 }
 
-/** Moves an expense by an event, against the version read. */
+/**
+ * The version of an expense the context reaches, read under the row's lock (`expense_lock`, 0068), which
+ * the caller's transaction holds to its end: a revision or an event of another transaction waits for it,
+ * and this waits for one under way. `not_found` for an expense the context does not reach.
+ */
+async function lockedVersion(client: Queryable, expense: string): Promise<number> {
+  const [row] = rowsOf<{ version: number | null }>(
+    await client.query(`select expense_lock($1) as version`, [expense]),
+  );
+  if (row === undefined || row.version === null) throw new FinanceError('not_found');
+  return row.version;
+}
+
+/**
+ * Moves an expense by an event, against the version read. The version is compared under the row's lock
+ * (P3-01.2 of docs/hardening.md): a plain read let an author's revision committed between the comparison and
+ * the event through, under a version the reviewer had not read.
+ */
 async function move(
   client: Queryable,
   change: { expense: string; expected: number },
@@ -584,7 +601,7 @@ async function move(
   note: string | null,
 ): Promise<void> {
   if (!isId(change.expense)) throw new FinanceError('not_found');
-  if ((await versionNow(client, change.expense)) !== change.expected) {
+  if ((await lockedVersion(client, change.expense)) !== change.expected) {
     throw new FinanceError('stale');
   }
   await writeEvent(client, change.expense, kind, note);

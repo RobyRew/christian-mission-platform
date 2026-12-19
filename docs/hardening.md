@@ -1086,3 +1086,49 @@ Seven read-only reviewers: the people directory, the control panel, teams, trave
 | P3-04.2 | medium | An export could be made for a season reached under money.view alone.                                                      | Fix: the season is one reached under exports.money.                                                                            |
 | P3-04.3 | medium | An asked season out of reach was answered with another season's export.                                                   | Fix: 404.                                                                                                                      |
 | P3-04.4 | low    | The expiry of export packs removed the rows before the files, and stopped at the first file that failed.                  | Fix: a failed removal leaves its row for the next run.                                                                         |
+
+### H2 and H3, the fixes (2026-12-18)
+
+Three SQL fixers in sequence and an app fixer, each read by a verifier: 0066 (teams and the archive), 0067
+(people, contributions, the claim), 0068 (money: advances, the row's lock of an expense's steps, the team's
+lock, the packs), and the app (the trail, the places of refused posts, the context of a team's travel, the
+season of an export). Each finding has a test that fails with its fix taken out.
+
+Rulings made on the way: under teams.manage a person's experience level changes through one function of the
+owner and nothing else of the person does; `team_own_role` counts a live assignment, a waiting one too (the
+activation reads the team's name through it); a team role changes only by the sync of its team; the mark that
+a member was told may be set on the announcer's own row, since it moves nobody and gives no role.
+
+A second round on what the verifiers found: an announcement by a staff member placed in a team of the season
+failed and completes now; the second team-role branch of the role guard has its test; the new refusals have
+their words; the export form offers the seasons an export is made for.
+
+## Hardening review H4 (2026-12-18)
+
+Eight read-only reviewers: notifications and web push, statistics and audit, offline writing, surveys, campaigns and the newsletter, testimonials and the gallery, tasks, the links between the parts. The lead's rulings.
+
+| Finding | Weight | The fault                                                                                                               | Ruling                                                                                                                                |
+| ------- | ------ | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| P2-15.1 | high   | The portal read a person's actor as if a second factor were present, and the dashboard drew rows from it.               | Fix: the portal reads the actor with the session's own second factor.                                                                 |
+| P2-12.1 | low    | The push handler checked an address by its first characters, before resolving it.                                       | Fix: the resolved address is checked.                                                                                                 |
+| P2-13.1 | medium | The record of a read of the audit lists kept the page cursor in its filter.                                             | Fix: the cursor is left out.                                                                                                          |
+| P3-06.1 | medium | The device forgot its queue and its writing cache only at a sign-out post; a session that ended another way left them.  | Fix: they are forgotten when the server answers that the session is gone, and a queued write is sent only for the person who made it. |
+| P3-07.1 | medium | A survey of an archived season could still be answered.                                                                 | Fix in 0069: the season's state is checked.                                                                                           |
+| P3-07.2 | medium | A draft survey of an archived season could be removed at the database.                                                  | Fix in 0069.                                                                                                                          |
+| P3-07.3 | low    | A person outside a survey's audience could be added to it while it is open.                                             | Fix in 0069: an assignment names a person of the audience.                                                                            |
+| P3-07.4 | low    | The export of results ignored the team the page showed.                                                                 | Fix: the export carries the page's team, and its button says what it exports.                                                         |
+| P3-07.5 | low    | Four guards of the surveys had no words.                                                                                | Fix: named in the map of refusals.                                                                                                    |
+| P2-08.1 | medium | A campaign scheduled ahead read who opted out once, at scheduling.                                                      | Fix: the delivery reads it again before each message.                                                                                 |
+| P2-08.2 | low    | A recipient could be written into a draft campaign by hand, with any address.                                           | Fix in 0069: recipients are written by the scheduling alone.                                                                          |
+| P2-08.3 | low    | The contacts of a season were given to a campaigns.send context that does not reach the season.                         | Fix in 0069.                                                                                                                          |
+| P2-08.4 | low    | An announcement of an archived season could be removed.                                                                 | Fix in 0069.                                                                                                                          |
+| P2-09.1 | medium | The consent's giver and means could be changed without the consent's checks.                                            | Fix in 0070: the checks hold for every change of the consent's columns.                                                               |
+| P2-09.2 | medium | A minor's own testimonial was marked as consented by the minor, and could be published.                                 | Fix in 0070: a minor's testimonial is publishable only with a guardian's consent recorded by staff.                                   |
+| P2-09.3 | low    | The moment of a consent came from the statement.                                                                        | Fix in 0070: the database writes it.                                                                                                  |
+| P2-09.4 | low    | Withdrawing a declined testimonial changed nothing and said nothing.                                                    | Fix: refused by name.                                                                                                                 |
+| P2-09.5 | low    | Reading a private portrait or picture in the panel left no access record.                                               | Fix: recorded.                                                                                                                        |
+| P3-05.1 | medium | Who ticked an item, and when a task was done, could be rewritten while it stayed done.                                  | Fix in 0070: fixed once set.                                                                                                          |
+| P3-05.2 | medium | The season's task pages took every manager action, and a removal there left the attachment's file.                      | Fix: the pages take the actions they draw and discard the file.                                                                       |
+| P3-05.3 | medium | The retention exemptions of several guards held for any role that set the system value.                                 | Fix in 0070: each holds for the owner's function alone, as 0065 did for one.                                                          |
+| P3-05.4 | low    | A post to one season's task page could act on a task of another season in reach.                                        | Fix: the season is checked on the post.                                                                                               |
+| P2-15.2 | low    | The limit of the calendar feed and the unsubscribe page counted by address alone, which hosted calendar services share. | Fix: counted by token and address.                                                                                                    |

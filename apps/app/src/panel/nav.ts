@@ -868,25 +868,32 @@ function nameOf(context: NavContext, pattern: string, names: Readonly<Record<str
 
 /**
  * The trail of the page drawn (decision 7): the overview, each page above, and the page itself last, a
- * record's page by the name `names` gives it.
+ * record's page by the name `names` gives it. A step above links only when the person sees its page for
+ * the record the address names (decision 4); one they do not see is drawn as its words alone. The steps
+ * used to link every page above, so a Coordinator of one season was led to the list of seasons, which
+ * refuses them.
  */
 export function trailOf(context: NavContext, names: Readonly<Record<string, string>>): Crumb[] {
   const chain = chainOf(context.place.pattern);
   return chain.map((pattern, index) => {
     const path = pathOf(pattern, context.place.params);
+    const linked =
+      index !== chain.length - 1 &&
+      path !== undefined &&
+      sees(context.actor, pattern, context.place.params);
     return {
       label: nameOf(context, pattern, names),
-      href:
-        index === chain.length - 1 || path === undefined ? undefined : withQuery(path, context.url),
+      href: linked ? withQuery(path, context.url) : undefined,
     };
   });
 }
 
 /**
- * The link back on a phone (decision 7): to the parent, by its name. A page that is the root of a tab has
- * none. An item of the side bar whose parent is the overview is reached on a phone from "More", so its link
- * back leads there. `back`, given by a page that is a step of another page's flow, leads elsewhere, under
- * the plain word.
+ * The link back on a phone (decision 7): to the nearest page above that the person sees (decision 4), by
+ * its name; it used to lead to the parent whether or not the person may open it. A page that is the root of
+ * a tab has none. An item of the side bar whose parent is the overview is reached on a phone from "More",
+ * so a link back that would reach the overview from such an item leads there. `back`, given by a page that
+ * is a step of another page's flow, leads elsewhere, under the plain word.
  */
 export function backOf(
   context: NavContext,
@@ -896,10 +903,22 @@ export function backOf(
   const page = panelPageOf(context.place.pattern);
   if (page === undefined || page.tab !== undefined || page.parent === undefined) return undefined;
   if (back !== undefined) return { label: context.t('panel.back'), href: back };
-  const parent = page.parent === PANEL_HOME && page.group !== undefined ? PANEL_MORE : page.parent;
-  const path = pathOf(parent, context.place.params);
-  if (path === undefined) return undefined;
-  return { label: nameOf(context, parent, names), href: withQuery(path, context.url) };
+  let below: PanelPage = page;
+  let above: string | undefined = page.parent;
+  const passed = new Set<string>([context.place.pattern]);
+  while (above !== undefined && !passed.has(above)) {
+    passed.add(above);
+    const target = above === PANEL_HOME && below.group !== undefined ? PANEL_MORE : above;
+    const path = pathOf(target, context.place.params);
+    if (path !== undefined && sees(context.actor, target, context.place.params)) {
+      return { label: nameOf(context, target, names), href: withQuery(path, context.url) };
+    }
+    const next = panelPageOf(above);
+    if (next === undefined) return undefined;
+    below = next;
+    above = next.parent;
+  }
+  return undefined;
 }
 
 /**

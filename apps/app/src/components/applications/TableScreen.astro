@@ -52,9 +52,12 @@ const pages = page === undefined ? 1 : Math.max(1, Math.ceil(page.total / PAGE_S
 const view = page?.view;
 ---
 
+{/* The place is the table's page also where a refused selection draws it again at
+/admin/applications/status, which the manifest read as an application named "status". */}
 <Panel
   title={page === undefined ? t('error.server.title') : t('panel.page.applications')}
   locale={locale}
+  place="/admin/applications"
 >
   {page !== undefined && view !== undefined && (
     <Fragment slot="actions">

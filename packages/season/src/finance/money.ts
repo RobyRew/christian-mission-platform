@@ -174,6 +174,21 @@ export function chosenMoneySeason(
   );
 }
 
+/**
+ * The season an export names: the one asked when it is listed, nothing when it is not. Only an address with
+ * no season falls back as `chosenMoneySeason` does. An export used to take `chosenMoneySeason`, which answers
+ * an asked season out of the list with the featured one, so a season out of reach was answered with another
+ * season's file, recorded as that season's export (hardening review H2, P3-04.3).
+ */
+export function askedMoneySeason(
+  seasons: readonly MoneySeason[],
+  asked: string | null,
+): MoneySeason | undefined {
+  if (asked === null) return chosenMoneySeason(seasons, null);
+  const id = normalId(asked);
+  return id === undefined ? undefined : seasons.find((season) => season.id === id);
+}
+
 /** A team of a season whose money the context reaches. */
 export interface MoneyTeam {
   id: string;

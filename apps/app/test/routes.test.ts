@@ -1040,3 +1040,27 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     expect(outcome).toMatchObject({ pass: false, status: 403, error: 'origin' });
   });
 });
+
+// Hardening review H2, P3-04.2: the routes of the money export ask `exports.money`, never `money.view`, and
+// the file, the ask of a pack and a pack's ZIP a recent sign-in. The season each is made for is then held to
+// the reach of `exports.money` by components/finance/closing/export.ts (apps/app/test/money-export.test.ts).
+describe('the guards of the money export', () => {
+  function permissionGuard(pattern: string, method: 'GET' | 'POST') {
+    const found = ROUTES[pattern]?.methods[method];
+    if (found?.kind !== 'permission') throw new Error(`${pattern} ${method} asks no permission`);
+    return found;
+  }
+
+  test.each([
+    ['/admin/money/export', 'GET', false],
+    ['/admin/money/export/file', 'GET', true],
+    ['/admin/money/export/packs', 'GET', false],
+    ['/admin/money/export/packs', 'POST', true],
+    ['/admin/money/export/packs/[pack]', 'GET', true],
+  ] as const)('%s %s asks exports.money in any place', (pattern, method, recent) => {
+    const found = permissionGuard(pattern, method);
+    expect(found.permission).toBe('exports.money');
+    expect(found.anywhere).toBe(true);
+    expect(found.recent === true).toBe(recent);
+  });
+});

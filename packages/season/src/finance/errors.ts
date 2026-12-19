@@ -107,6 +107,9 @@ const GUARDS: Readonly<Record<string, [FinanceErrorCode, string?]>> = {
   cash_advance_self: ['self'],
   cash_advance_confirm: ['not_yours'],
   cash_advance_done: ['done'],
+  // 0068_money_guards.sql (hardening review H3, P3-01.1): a void in a context that does not reach
+  // advances.record for the season, told as what is out of reach; unnamed, it was `invalid`.
+  cash_advance_void_reach: ['not_found'],
   expense_author: ['not_yours'],
   expense_state: ['state'],
   expense_self: ['self'],

@@ -336,15 +336,17 @@ export async function setLevel(
   client: Queryable,
   change: { person: string; level: Level | null },
 ): Promise<void> {
-  const changed = rowsOf<{ id: string }>(
+  // Through the owner's function of 0066: a context made for teams.manage reads and writes no column of a
+  // person itself, so that it changes the level and nothing else.
+  const [changed] = rowsOf<{ changed: boolean }>(
     await refusing(() =>
-      client.query(
-        `update person set experience_level = $2 where id = $1 returning id::text as id`,
-        [change.person, change.level],
-      ),
+      client.query(`select team_set_level($1::uuid, $2::smallint) as changed`, [
+        change.person,
+        change.level,
+      ]),
     ),
   );
-  if (changed[0] === undefined) throw new TeamError('not_found');
+  if (changed?.changed !== true) throw new TeamError('not_found');
   await recordChange(client, {
     action: 'person.level',
     entity: 'person',

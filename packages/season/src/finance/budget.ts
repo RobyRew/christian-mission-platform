@@ -7,7 +7,7 @@
  */
 import { isId } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
-import { recordChange } from '@platform/db/records';
+import { recordAccess, recordChange } from '@platform/db/records';
 
 import { FinanceError, refusing } from './errors.ts';
 import { type Currency, rowsOf } from './money.ts';
@@ -60,7 +60,10 @@ export interface BudgetView {
   linedMinor: number;
 }
 
-/** The budget, the lines and the allocations of `season` the context reaches. */
+/**
+ * The budget, the lines and the allocations of `season` the context reaches. The reading is recorded, as
+ * `listAdvances` and `listExpenses` record theirs: each row names who set it (C2; 03 §5, note 6).
+ */
 export async function readBudget(client: Queryable, season: string): Promise<BudgetView> {
   if (!isId(season)) throw new FinanceError('not_found');
   const [head] = rowsOf<{
@@ -120,6 +123,12 @@ export async function readBudget(client: Queryable, season: string): Promise<Bud
     setAt: row.set_at,
     version: row.version,
   }));
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'budget',
+    filter: { season_id: season },
+    rowCount: (head === undefined ? 0 : 1) + lines.length + allocations.length,
+  });
   return {
     budget:
       head === undefined

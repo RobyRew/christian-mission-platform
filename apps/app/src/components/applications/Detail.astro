@@ -158,11 +158,15 @@ const sections = [
 ].map((section) => ({ ...section, current: false }));
 ---
 
+{/* The place is the application's page also where a refused post of one of its actions (status, notes,
+consent, reason, documents) draws it again: those addresses are no page of the manifest, and the panel
+stood at the overview there, with no trail and no link back. */}
 <Panel
   title={page === undefined ? t('error.server.title') : t('panel.page.application')}
   locale={locale}
   names={name === undefined ? {} : { '/admin/applications/[application]': name }}
   back={back}
+  place="/admin/applications/[application]"
 >
   <Fragment slot="actions">
     {detail !== undefined && next !== undefined && (

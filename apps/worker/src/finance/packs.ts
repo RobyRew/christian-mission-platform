@@ -5,8 +5,10 @@
  *   `exports.money` (choice 3), in two steps: `begin` marks the pack "being made" and queues `make`; `make`
  *   writes the ZIP to the private store, one photograph at a time, and marks the pack ready. A `make` that
  *   throws is tried again while it has attempts; its last marks the pack failed.
- * - `money-pack-expiry`, hourly under `retention`: removes the packs past their day (choice 6), then their
- *   files from the store.
+ * - `money-pack-expiry`, hourly under `retention`: removes the packs past their day (choice 6), each one's
+ *   file from the store first and its row after. A file that cannot be removed keeps its row, which the next
+ *   run tries again, and the others still go (P3-04.4 of docs/hardening.md: the rows were removed first and
+ *   the loop stopped at the first file that failed, which left files with no row to find them by).
  */
 import { withContext } from '@platform/db/context';
 import {
@@ -19,8 +21,9 @@ import { directoryStore } from '@platform/media/store';
 import {
   beginPack,
   endPack,
-  expirePacks,
+  expiredPacks,
   packToMake,
+  removeExpiredPack,
   writePackZip,
 } from '@platform/season/finance/packs';
 
@@ -72,18 +75,42 @@ export function moneyPackHandler(
   };
 }
 
-/** The handler of `money-pack-expiry`, which removes the packs' files from the store at `privateDir`. */
+/**
+ * The handler of `money-pack-expiry`, which removes the packs past their day: each one's file from the store
+ * at `privateDir`, then its row, in a transaction of its own under `retention`. A file whose removal fails is
+ * logged by its pack and keeps its row for the next run; the others still go.
+ */
 export function moneyPackExpiryHandler(privateDir: string): JobHandler<Record<string, never>> {
   const store = directoryStore(privateDir);
   return {
     kind: MONEY_PACK_EXPIRY_JOB,
     async handle(_job, { client, log }) {
       const expired = await withContext(client, { system: 'retention' }, (inner) =>
-        expirePacks(inner),
+        expiredPacks(inner),
       );
-      if (expired.removed === 0) return;
-      for (const file of expired.files) await store.delete(file);
-      log.info('money packs expired', { packs: expired.removed, files: expired.files.length });
+      if (expired.length === 0) return;
+      let removed = 0;
+      let kept = 0;
+      for (const pack of expired) {
+        try {
+          if (pack.file !== null) await store.delete(pack.file);
+        } catch (error) {
+          kept += 1;
+          log.warn('money pack file not removed', {
+            pack: pack.id,
+            error: error instanceof Error ? error.name : 'unknown',
+          });
+          continue;
+        }
+        if (
+          await withContext(client, { system: 'retention' }, (inner) =>
+            removeExpiredPack(inner, pack.id),
+          )
+        ) {
+          removed += 1;
+        }
+      }
+      log.info('money packs expired', { packs: removed, kept });
     },
   };
 }

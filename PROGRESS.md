@@ -1392,3 +1392,13 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   posts an address the outbox does not take without the form's own check to read the server's refusal.
   Run locally before the push of `67a4aee`: `specs/roles.spec.ts` in WebKit and in Chrome, 4 passed
   each.
+
+### Hardening, 2026-12-18: the fixes of H1; the reviews H2, H3 and H4
+
+- H1's fixes (`e4bbef8`: 0062 to 0065 and the app): every gate was run on a copy of the tree before the
+  push: `format:check`, `lint`, `lint:theme`, `check:deps`, `check:contrast`, `typecheck` and `build` exit
+  0; `test:unit` 9007 passed and 1 skipped; `test:integration` 3563 passed; the browser tests in WebKit 273
+  passed, then 176 passed. `npm audit` could not reach the registry from that machine. CI run 50399655803
+  passed; staging was brought to its images, 0062 to 0065 ran there and `verify` printed `ok`.
+- H2 and H3: seven read-only reviews, 22 findings (2 high); their fixes are 0066 to 0068 and the app, in
+  (this commit). H4: eight reviews, 23 findings (1 high), ruled in docs/hardening.md and not yet fixed.
