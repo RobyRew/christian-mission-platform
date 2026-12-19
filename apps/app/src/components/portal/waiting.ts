@@ -123,9 +123,18 @@ async function part<T>(
 }
 
 /**
- * What waits for `person`, whose actor (read with a second factor, as the dashboard reads it) is `actor`:
- * the checklists under `checklists.use` held plainly, the money under `money.view`, the rest in the person's
- * own context.
+ * What waits for `person`, whose actor is `actor`, read with the second factor the session has
+ * (`loadHome`, docs/hardening.md, review H4, P2-15.1): the checklists under `checklists.use` held plainly,
+ * the money under `money.view`, the rest in the person's own context. Two rows are drawn from the actor's
+ * roles, and a staff role counts in them only when the session has a second factor:
+ *
+ * - `money`: only a staff role gives `money.view` (a Team Leader's for their teams), so a leader whose
+ *   session has no second factor is shown no money;
+ * - `checklists`: a staff role's `checklists.use` (a Team Leader's or a coordinator's) then does not count,
+ *   and the seasons are those of the person's other roles (missionary, applicant).
+ *
+ * The travel, the events, the surveys, the tasks and the refused writes are read in the person's own
+ * context and do not depend on it.
  */
 export async function loadWaiting(
   pool: pg.Pool,

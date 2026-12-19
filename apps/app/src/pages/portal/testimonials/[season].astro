@@ -7,6 +7,11 @@
  * declined or withdrawn, what became of it. Each form posts `action` here and comes back with `?done=`; a
  * refused post is drawn again with its status, the form holding what was typed. A season out of reach is
  * 404. No script.
+ *
+ * An author under 18 (`OwnPage.guardianConsent`, 0070) is told, before they send and while it waits, that a
+ * guardian's consent, recorded by the team, is needed before it is published; not once the team recorded a
+ * guardian's. docs/hardening.md, review H4, P2-09.2: a minor's own send is no consent since 0070, and the
+ * page said nothing of it, so the testimonial waited with no word of why.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { LANGUAGES, NAME_MOST, PLACE_MOST, QUOTE_MOST, wordsIn } from '@platform/showcase/input';
@@ -76,6 +81,9 @@ else if (refusal !== undefined) Astro.response.status = refusal.status;
 const own = page?.testimonial ?? null;
 const name = page === undefined ? undefined : wordsIn(page.season.name, locale);
 const open = own === null || own.status === 'pending';
+/** Whether the page says a guardian's consent is needed: an author under 18, before one is recorded. */
+const guardianNeeded =
+  page?.guardianConsent === true && open && own?.consent?.givenBy !== 'guardian';
 const words = own === null ? null : wordsIn(own.quote, own.originalLocale);
 const stored: Values =
   own === null
@@ -111,6 +119,11 @@ const fault = (field: string): string | undefined =>
     ) : (
       <>
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        {guardianNeeded && (
+          <p class="pk-section-text" id="own-guardian">
+            {t('showcase.own.guardian')}
+          </p>
+        )}
         {own !== null && (
           <List label={t('showcase.own.yours')} level={2}>
             <ListRow label={t('showcase.field.status')} detail={t(STATUS_WORDS[own.status])} />

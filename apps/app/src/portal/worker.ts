@@ -31,9 +31,27 @@
  *
  * The reading copies are drawn without the account's name or handle; the pages kept for writing hold what is
  * the person's own and nothing of another person (docs/slices/P3-06.md, choice 7). No other page behind the
- * session is stored. The second and third caches and what waits are forgotten at a sign-out; a cache is
- * forgotten when its list answers that the person is signed out or may read nothing. Every other request
- * goes to the network as if there were no worker. Its activation removes the caches of its earlier versions.
+ * session is stored. The second and third caches and what waits are forgotten at a sign-out; the second and
+ * third caches are forgotten when the server answers that the session is gone, and the reading cache when its
+ * list answers that the person may read nothing. Every other request goes to the network as if there were no
+ * worker. Its activation removes the caches of its earlier versions.
+ *
+ * docs/hardening.md, review H4, P3-06.1: a session can end without a sign-out post (it expires, or it is ended
+ * from another device), and the worker forgot what waits and the writing cache only at that post, so another
+ * person signing in on the device could be shown the kept pages of the first and have the first's writes sent
+ * with their own session (and held as refused). Before what waits is sent, the list is read again to learn who
+ * is signed in now, and only that person's writes are sent.
+ *
+ * The second round of review H4 (the lead's ruling): the first round also deleted every queued write when the
+ * server answered that the session was gone, so a person whose session lapsed while offline lost what they
+ * wrote, photographs of receipts included, at the first page opened online before signing in again. Now, at
+ * an answer that the session is gone (a redirect to the sign-in or a 401, on either list, on `/portal/sync` or
+ * on a write sent from the queue), the reading and the writing caches are forgotten and what waits stays,
+ * each write marked with the person who made it (`owner`). A write is sent only when that same person is
+ * signed in again. The writes are dropped at a sign-out post, and those of every other person when a list
+ * read from the server names the person signed in now (`dropOthers`). A navigation to the sign-in's callback,
+ * where a new session is made, lets go of both caches, so the next page of the portal reads the lists of the
+ * person now signed in, and with them lets go of another person's writes.
  */
 import { IDENTITY_PATHS } from '@platform/core/identity';
 
@@ -88,6 +106,8 @@ const READING = ${JSON.stringify(READING_CACHE)};
 const LIST = ${JSON.stringify(READING_LIST)};
 const EVERY = ${JSON.stringify(READING_EVERY_MS)};
 const SIGN_OUT = ${JSON.stringify(IDENTITY_PATHS.signOut)};
+const SIGN_IN = ${JSON.stringify(IDENTITY_PATHS.signIn)};
+const CALLBACK = ${JSON.stringify(IDENTITY_PATHS.callback)};
 const PUSH_ICON = ${JSON.stringify(PUSH_ICON)};
 const PUSH_FALLBACK = ${JSON.stringify(PUSH_FALLBACK)};
 const WRITING = ${JSON.stringify(WRITING_CACHE)};
@@ -157,7 +177,11 @@ async function refresh() {
   } catch {
     return;
   }
-  if (list.type === 'opaqueredirect' || [401, 403, 404].includes(list.status)) {
+  if (gone(list)) {
+    await forgetSession();
+    return;
+  }
+  if ([403, 404].includes(list.status)) {
     await forget();
     return;
   }
@@ -216,16 +240,55 @@ const keepWrite = (entry) => inQueue('readwrite', (store) => store.put(entry));
 const dropWrite = (id) => inQueue('readwrite', (store) => store.delete(id));
 const dropWrites = () => inQueue('readwrite', (store) => store.clear());
 
+// At a sign-out post: the kept pages and every write that waits or is held.
 async function forgetWriting() {
   await caches.delete(WRITING);
   try { await dropWrites(); } catch { /* no queue was made */ }
 }
 
-// The person whose list was read last: only their writes are sent.
-async function ownerNow() {
-  const cache = await caches.open(WRITING);
-  const found = await cache.match(OWNER);
-  return found ? await found.text() : '';
+// At an answer that the session is gone: the kept copies for reading and the kept pages for writing. What
+// waits stays, each write marked with its person, and is sent when that person is signed in again.
+async function forgetSession() {
+  await Promise.all([caches.delete(READING), caches.delete(WRITING)]);
+}
+
+// Lets go of the writes, waiting or held, of every person but the owner given, whom a list read from the
+// server names as the person signed in now: another person signed in on the device. Nothing when no person is
+// named.
+async function dropOthers(owner) {
+  if (!owner) return;
+  let entries;
+  try { entries = await waitingWrites(); } catch { return; }
+  for (const entry of entries) {
+    if (entry.owner !== owner) await dropWrite(entry.id);
+  }
+}
+
+// Whether an answer of the server says the session is gone: a redirect (a page's read without a session is
+// sent to the sign-in) or a 401 (a post without a session).
+function gone(answer) {
+  return answer.type === 'opaqueredirect' || answer.status === 401 ||
+    (answer.redirected && new URL(answer.url).pathname === SIGN_IN);
+}
+
+// The person signed in now, read from the list of writing at this moment: '' when the session is gone, in
+// which case the kept pages are forgotten and what waits stays; null when the list could not be read. The
+// writes of every other person are let go.
+async function signedIn() {
+  let list;
+  try {
+    list = await fetch(SYNC, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' });
+  } catch {
+    return null;
+  }
+  if (gone(list)) {
+    await forgetSession();
+    return '';
+  }
+  if (list.status !== 200) return null;
+  const owner = (OWNER_MARK.exec(await list.text()) || [])[1] || '';
+  await dropOthers(owner);
+  return owner;
 }
 
 // Reads the list of writing and keeps the pages it names, read again each time since they change; a list
@@ -240,13 +303,18 @@ async function refreshWriting() {
   } catch {
     return;
   }
-  if (list.type === 'opaqueredirect' || [401, 403, 404].includes(list.status)) {
+  if (gone(list)) {
+    await forgetSession();
+    return;
+  }
+  if ([403, 404].includes(list.status)) {
     await caches.delete(WRITING);
     return;
   }
   if (list.status !== 200) return;
   const text = await list.clone().text();
   const owner = (OWNER_MARK.exec(text) || [])[1] || '';
+  await dropOthers(owner);
   const wanted = new Set(
     [...text.matchAll(/data-keep="([^"]+)"/g)].map((found) => found[1])
       .filter((path) => KEEP_WRITING.test(path) && path !== SYNC),
@@ -340,20 +408,25 @@ async function carry(request) {
   }
 }
 
-// Sends what waits for the person whose list was read last, oldest first, stopping at the first write the
-// network does not take. A write the server answered (it led on, or said it remembered the key) is let go;
-// one refused before the rules are asked is held with its reason; any other is sent again later.
+// Sends what waits for the person signed in now, oldest first, stopping at the first write the network does
+// not take. A write the server answered (it led on, or said it remembered the key) is let go; one refused
+// before the rules are asked is held with its reason; any other is sent again later. An answer that the
+// session is gone forgets the kept pages and leaves what waits for the same person's next session.
 async function sendWaiting() {
-  const owner = await ownerNow();
-  if (owner === '') return;
-  const entries = (await waitingWrites())
-    .filter((entry) => entry.state === 'waiting' && entry.owner === owner)
-    .sort((a, b) => a.at - b.at);
+  const waiting = (await waitingWrites()).filter((entry) => entry.state === 'waiting');
+  if (waiting.length === 0) return;
+  const owner = await signedIn();
+  if (!owner) return;
+  const entries = waiting.filter((entry) => entry.owner === owner).sort((a, b) => a.at - b.at);
   for (const entry of entries) {
     let answer;
     try {
       answer = await send(entry.path, entry.type, entry.fields, true);
     } catch {
+      return;
+    }
+    if (gone(answer)) {
+      await forgetSession();
       return;
     }
     const landed = answer.redirected && answer.ok && new URL(answer.url).origin === self.location.origin;
@@ -367,7 +440,6 @@ async function sendWaiting() {
       await keepWrite({ ...entry, state: 'held', reason });
       continue;
     }
-    if (status === 401) return;
   }
 }
 
@@ -390,6 +462,7 @@ function templateOf(text, kind, name) {
 async function withDevice(page) {
   const text = await page.text();
   const owner = (OWNER_MARK.exec(text) || [])[1] || '';
+  try { await dropOthers(owner); } catch { /* drawn as the queue holds it */ }
   // theme-lint-allow: a pattern that reads the page's language, not a root element of a page
   const lang = (/<html[^>]* lang="([a-z]{2})"/.exec(text) || [])[1] || 'en';
   let entries = [];
@@ -434,6 +507,7 @@ async function syncPage(request) {
     page = await cache.match(SYNC);
     if (!page) return (await caches.match(OFFLINE, { cacheName: CACHE })) ?? Response.error();
   }
+  if (gone(page)) await forgetSession();
   return page.ok ? withDevice(page) : page;
 }
 
@@ -516,6 +590,21 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+// The address a push leads to: the payload's, resolved on this origin, when its path is under the
+// notifications; the notifications otherwise. It is checked once resolved (docs/hardening.md, review H4,
+// P2-12.1): a test of its first characters let '/notifications/../admin' through, which resolves elsewhere.
+function pushTarget(asked) {
+  let resolved;
+  try {
+    resolved = new URL(asked, self.location.origin);
+  } catch {
+    return PUSH_FALLBACK;
+  }
+  if (resolved.origin !== self.location.origin) return PUSH_FALLBACK;
+  if (!resolved.pathname.startsWith(PUSH_FALLBACK + '/')) return PUSH_FALLBACK;
+  return resolved.pathname + resolved.search + resolved.hash;
+}
+
 // A push names its heading, its sentence, the address of its notification and its tag (docs/slices/P2-12.md);
 // an address outside the notifications is not followed.
 self.addEventListener('push', (event) => {
@@ -526,7 +615,7 @@ self.addEventListener('push', (event) => {
     data = {};
   }
   const text = (value) => (typeof value === 'string' ? value : '');
-  const url = text(data.url).startsWith(PUSH_FALLBACK + '/') ? text(data.url) : PUSH_FALLBACK;
+  const url = pushTarget(text(data.url));
   const options = { body: text(data.body), icon: PUSH_ICON, badge: PUSH_ICON, data: { url } };
   if (text(data.tag) !== '') options.tag = text(data.tag);
   event.waitUntil(self.registration.showNotification(text(data.title) || self.location.host, options));
@@ -541,7 +630,7 @@ self.addEventListener('notificationclick', (event) => {
   const asked = event.notification.data && typeof event.notification.data.url === 'string'
     ? event.notification.data.url
     : PUSH_FALLBACK;
-  const target = new URL(asked, self.location.origin);
+  const target = new URL(pushTarget(asked), self.location.origin);
   event.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of open) {
@@ -561,6 +650,13 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (request.method === 'POST' && url.pathname === SIGN_OUT) {
     event.waitUntil(Promise.all([forget(), forgetWriting()]));
+    return;
+  }
+  // A new session is made here: the kept copies and pages are of whoever was signed in before, and are let go,
+  // so the next page of the portal reads the lists of the person now signed in. What waits stays until a list
+  // names that person: sent if they made it, let go if another person did.
+  if (request.method === 'GET' && request.mode === 'navigate' && url.pathname === CALLBACK) {
+    event.waitUntil(forgetSession());
     return;
   }
   if (request.method === 'POST' && request.mode === 'navigate') {

@@ -6,7 +6,12 @@
  * then), and queues at most `batch` messages, the campaigns that started first first. Each message is
  * rendered for its reader now, in their language or the fallback, with the season's values of now and its
  * own unsubscribe link, and queued `bulk`; the outbox's lane then holds it to the limits of P-146. A reader
- * whose text names a variable without a value is skipped (choice 4), as is a subscriber who left meanwhile.
+ * whose text names a variable without a value is skipped (choice 4). Before each message the job asks the
+ * database again whether the reader may still be written to (`campaign_recipient_stop`, 0069): a person who
+ * stopped campaigns since the schedule is skipped `opted_out`, a subscriber who left `left`, an address put on
+ * the suppression list `refused`. The schedule fixed the recipients up to a year ahead, and a campaign is
+ * sent over several runs, so the opt-out read at the schedule alone let a later one through (docs/hardening.md,
+ * P2-08.1).
  * A campaign with no reader left waiting is `sent`. A notice of an event (docs/slices/P4-07.md, choice 9) is
  * written from the event as the public site shows it; one the site no longer shows skips its readers.
  */
@@ -75,7 +80,18 @@ interface Waiting {
   locale: string;
   region_key: string | null;
   given_name: string | null;
-  left: boolean;
+}
+
+/** Why no message goes to a waiting reader now, as `campaign_recipient_stop` (0069) answers the job. */
+type Stop = 'opted_out' | 'left' | 'refused';
+
+/** Asks the database whether `reader` stopped campaigns, left or is suppressed since the schedule. */
+async function stopOf(client: Queryable, reader: string): Promise<Stop | null> {
+  const [row] = rowsOf<{ stop: string | null }>(
+    await client.query(`select campaign_recipient_stop($1) as stop`, [reader]),
+  );
+  const stop = row?.stop ?? null;
+  return stop === 'opted_out' || stop === 'left' || stop === 'refused' ? stop : null;
 }
 
 /** Starts the campaigns that are due; a notice fixes the live, confirmed subscribers as its recipients. */
@@ -211,10 +227,8 @@ export async function deliverCampaigns(
     const readers = rowsOf<Waiting>(
       await client.query(
         `select r.id::text as id, r.person_id::text as person_id,
-                r.subscription_id::text as subscription_id, r.email, r.locale, r.region_key, r.given_name,
-                coalesce(s.unsubscribed_at is not null, false) as left
+                r.subscription_id::text as subscription_id, r.email, r.locale, r.region_key, r.given_name
            from campaign_recipient r
-           left join newsletter_subscription s on s.id = r.subscription_id
           where r.campaign_id = $1 and r.state = 'waiting'
           order by r.created_at, r.id
           limit $2
@@ -224,8 +238,9 @@ export async function deliverCampaigns(
     );
     for (const reader of readers) {
       room -= 1;
-      if (reader.left) {
-        await skip(client, reader.id, 'left');
+      const stop = await stopOf(client, reader.id);
+      if (stop !== null) {
+        await skip(client, reader.id, stop);
         run.skipped += 1;
         continue;
       }

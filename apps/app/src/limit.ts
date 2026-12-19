@@ -10,6 +10,8 @@
  * (P0-10 decision 7, P0-07 decision 12). A refusal is answered by `tooManyRequests`: 429 with
  * `Retry-After`.
  */
+import { createHash } from 'node:crypto';
+
 import {
   type LimitContext,
   limitKey,
@@ -73,22 +75,73 @@ export function takeApply(
 
 /**
  * The limit of the addresses a link of an email or a calendar opens without a session (docs/slices/
- * P2-15.md, choice 11): `/feeds/[token].ics` and `/unsubscribe`, one bucket in the process apart from the
- * sign-in's, 120 at once and 120 more an hour per client address. A calendar that polls a feed then never
- * takes from the tokens of a person's sign-ins, and a token cannot be guessed at speed.
+ * P2-15.md, choice 11): `/feeds/[token].ics` and `/unsubscribe`, two buckets in the process apart from the
+ * sign-in's. A calendar that polls a feed then never takes from the tokens of a person's sign-ins. Each request
+ * takes from both:
+ *
+ * - `LINK_LIMIT`, per client address and token together: 120 at once and 120 more an hour. A hosted calendar
+ *   or a mail provider fetches the links of many people from the same addresses, so one party polling its own
+ *   link through such a service does not use up what every other link fetched through it relies on
+ *   (docs/hardening.md, review H4, P2-15.2: the key was the address alone).
+ * - `LINK_ADDRESS_LIMIT`, per client address alone, for every token together: 3,000 at once and 3,000 more an
+ *   hour, room for a hosted calendar service that polls a few thousand people's feeds from one address. The
+ *   key by token alone let one address send any number of requests, each with a token it made up and each a
+ *   lookup in the database (docs/hardening.md, review H4, second round); this bucket bounds them again.
+ *
+ * The bucket by token is taken first, so one link fetched past its own budget is refused without spending the
+ * address's. A link's token is a random secret (the feed's 32 bytes, the message's own), so counting per token
+ * does not let one be guessed.
  */
 export const LINK_LIMIT = { capacity: 120, refillPerSecond: 120 / 3600, maxKeys: 10_000 } as const;
 
-/** A bucket with the figures of `LINK_LIMIT`, on the clock `now` (milliseconds; the system clock by default). */
-export function linkBucket(now?: () => number): TokenBucket {
-  return new TokenBucket({ ...LINK_LIMIT, ...(now === undefined ? {} : { now }) });
+/** The budget of one client address for every link together. */
+export const LINK_ADDRESS_LIMIT = {
+  capacity: 3_000,
+  /** Three thousand tokens an hour. */
+  refillPerSecond: 3_000 / 3600,
+  maxKeys: 10_000,
+} as const;
+
+/** The two buckets of the linked addresses: by address and token, and by address alone. */
+export interface LinkBuckets {
+  token: TokenBucket;
+  address: TokenBucket;
 }
 
-/** Takes one token for a request to a linked address from `bucket`, as `takeSignIn` does. */
+/**
+ * The buckets of `LINK_LIMIT` and `LINK_ADDRESS_LIMIT`, on the clock `now` (milliseconds; the system clock by
+ * default).
+ */
+export function linkBuckets(now?: () => number): LinkBuckets {
+  const clock = now === undefined ? {} : { now };
+  return {
+    token: new TokenBucket({ ...LINK_LIMIT, ...clock }),
+    address: new TokenBucket({ ...LINK_ADDRESS_LIMIT, ...clock }),
+  };
+}
+
+/**
+ * The key of a request to a linked address in the bucket by token: the client address and a digest of the
+ * token the address carries, so the bucket holds no token itself. A request with no token keys by the address
+ * alone.
+ */
+export function linkKey(context: LimitContext, trusted: TrustedProxies, token: string): string {
+  const address = limitKey(context, trusted);
+  if (token === '') return address;
+  return `${address} ${createHash('sha256').update(token).digest('base64url')}`;
+}
+
+/**
+ * Takes one token for a request to a linked address: from `buckets.token` keyed by `linkKey`, then, when that
+ * one allows it, from `buckets.address` keyed by the client address alone. Refused when either is empty.
+ */
 export function takeLink(
   context: LimitContext,
   trusted: TrustedProxies,
-  bucket: TokenBucket,
+  buckets: LinkBuckets,
+  token: string,
 ): TakeResult {
-  return bucket.take(limitKey(context, trusted));
+  const byToken = buckets.token.take(linkKey(context, trusted, token));
+  if (!byToken.allowed) return byToken;
+  return buckets.address.take(limitKey(context, trusted));
 }

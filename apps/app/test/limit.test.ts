@@ -3,7 +3,15 @@ import { tooManyRequests } from '@platform/core/http/rate-limit';
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import { describe, expect, test } from 'vitest';
 
-import { SIGN_IN_LIMIT, signInBucket, takeSignIn } from '../src/limit.ts';
+import {
+  LINK_ADDRESS_LIMIT,
+  LINK_LIMIT,
+  linkBuckets,
+  SIGN_IN_LIMIT,
+  signInBucket,
+  takeLink,
+  takeSignIn,
+} from '../src/limit.ts';
 
 // docs/slices/P0-02c.md, part 2, decision 26 and acceptance 39: one in-process bucket for the sign-in and
 // the callback, 20 tokens and 20 more an hour, at most 10,000 addresses, keyed by the client's address as
@@ -170,5 +178,55 @@ describe('the sign-in limit (P0-02c acceptance 39)', () => {
       takeSignIn(contextOf(address), NONE, bucket);
     }
     expect(takeSignIn(contextOf('198.51.100.14'), NONE, bucket).allowed).toBe(false);
+  });
+});
+
+// docs/hardening.md, review H4, P2-15.2 and its second round: the links' bucket counted by address and token
+// alone, so one address could send any number of requests to /feeds/<token>.ics or /unsubscribe?t=<token>,
+// each with a token it made up. A budget by address for every token together now bounds them, and the budget
+// by address and token stays.
+describe('the limit of the linked addresses (P2-15.2, second round)', () => {
+  test('holds its figures: 120 an hour per address and token, 3,000 an hour per address', () => {
+    expect(LINK_LIMIT).toMatchObject({ capacity: 120, maxKeys: 10_000 });
+    expect(LINK_LIMIT.refillPerSecond * 3600).toBeCloseTo(120, 9);
+    expect(LINK_ADDRESS_LIMIT).toMatchObject({ capacity: 3_000, maxKeys: 10_000 });
+    expect(LINK_ADDRESS_LIMIT.refillPerSecond * 3600).toBeCloseTo(3_000, 9);
+  });
+
+  test('one address sending a new token each time is refused past the budget of the address', () => {
+    const time = clock();
+    const buckets = linkBuckets(time.now);
+    const peer = contextOf('198.51.100.61', { path: '/unsubscribe' });
+    for (let index = 1; index <= LINK_ADDRESS_LIMIT.capacity; index += 1) {
+      expect(
+        takeLink(peer, NONE, buckets, `made-up-${String(index)}`).allowed,
+        `token ${index}`,
+      ).toBe(true);
+    }
+    const refused = takeLink(peer, NONE, buckets, 'made-up-once-more');
+    expect(refused.allowed).toBe(false);
+    expect(refused.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+
+    // Another address is not touched, and the address's budget comes back with time.
+    expect(takeLink(contextOf('198.51.100.62'), NONE, buckets, 'made-up-1').allowed).toBe(true);
+    time.advance(HOUR_MS);
+    expect(takeLink(peer, NONE, buckets, 'made-up-after-an-hour').allowed).toBe(true);
+  });
+
+  test('one token past its own budget is refused without spending the budget of the address', () => {
+    const buckets = linkBuckets(clock().now);
+    const peer = contextOf('198.51.100.63');
+    for (let index = 1; index <= LINK_LIMIT.capacity; index += 1) {
+      expect(takeLink(peer, NONE, buckets, 'one-feed').allowed, `request ${index}`).toBe(true);
+    }
+    for (let index = 1; index <= 1_000; index += 1) {
+      expect(takeLink(peer, NONE, buckets, 'one-feed').allowed).toBe(false);
+    }
+    // 120 taken from the address so far: another person's feed through it still has the rest.
+    let passed = 0;
+    for (let index = 1; index <= LINK_ADDRESS_LIMIT.capacity; index += 1) {
+      if (takeLink(peer, NONE, buckets, `feed-${String(index % 25)}`).allowed) passed += 1;
+    }
+    expect(passed).toBe(LINK_ADDRESS_LIMIT.capacity - LINK_LIMIT.capacity);
   });
 });

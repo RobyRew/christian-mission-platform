@@ -6036,6 +6036,8 @@ export const es: Record<MessageKey, string> = {
   'showcase.own.consent':
     'Acepto que estas palabras se publiquen en el sitio con mi nombre, la temporada y el lugar.',
   'showcase.own.consentNeeded': 'Marca la casilla para enviar tu testimonio.',
+  'showcase.own.guardian':
+    'Tienes menos de 18 años, así que tu testimonio se publica solo cuando el equipo haya registrado el consentimiento de tu madre, padre o tutor.',
   'showcase.own.sent': 'Tus palabras',
   'showcase.own.photoText':
     'Una foto tuya, si quieres. Se muestra en un círculo pequeño junto a tus palabras.',

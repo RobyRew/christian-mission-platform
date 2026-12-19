@@ -539,8 +539,72 @@ describe("the role guard's branch for an erasure holds for the owner's statement
     expect(await revokeUnderRetention(SCHEDULED, 'migrator')).toEqual({ rows: 1 });
   });
 
+  // Under the rule of 0071 (`retention_runs`) the branch holds for the worker's role, the owner and a
+  // superuser; this test asked it as the superuser, which the rule lets through. It now asks it of `app_rw`:
+  // a superuser that set the role, and a session of its own. Policies that open the assignments of the test
+  // to `app_rw` (which holds the update of `revoked_at`) leave the guard alone to answer; they are dropped
+  // after. The session of its own reads an invented person whose erasure is scheduled for good (an erasure
+  // is never removed), so that the person of the other tests keeps none.
   test('a statement that is not the owner’s is refused, also of a person whose erasure is scheduled', async () => {
-    expect(await revokeUnderRetention(SCHEDULED, undefined)).toEqual(REFUSED);
+    const other = await addPerson('Emil');
+    const otherAssignment = await adminValue<string>(
+      `insert into role_assignment (person_id, role, scope_type, season_id, active)
+       values ($1, 'coordinator', 'season', $2, true) returning id::text as value`,
+      [other, open],
+    );
+    await adminRows(SCHEDULED, [other, actor]);
+    // The guard reads the person and the erasure as the role of the statement: two more policies let `app_rw`
+    // read the rows of the two people, so that `retention_runs` alone stands between it and the exemption.
+    const people = `('${person}'::uuid, '${other}'::uuid)`;
+    await adminRows(
+      `create policy h2_people_open on role_assignment for all to app_rw
+         using (id in ('${assignment}'::uuid, '${otherAssignment}'::uuid))
+         with check (id in ('${assignment}'::uuid, '${otherAssignment}'::uuid))`,
+    );
+    await adminRows(
+      `create policy h2_people_open on person for select to app_rw using (id in ${people})`,
+    );
+    await adminRows(
+      `create policy h2_people_open on erasure for select to app_rw using (person_id in ${people})`,
+    );
+    /** The revocation the erasure makes, on `url` (as `role` when one is named), rolled back. */
+    const revoke = (url: string, role?: string): Promise<Answer> =>
+      withClient(url, async (client) => {
+        await client.query('begin');
+        try {
+          if (role !== undefined) await client.query(`set local role ${role}`);
+          await client.query(
+            `select set_config('platform.at', now()::text, true), set_config('platform.system', 'retention', true)`,
+          );
+          return await answerOf(() =>
+            client.query('update role_assignment set revoked_at = now() where id = $1', [
+              otherAssignment,
+            ]),
+          );
+        } finally {
+          await client.query('rollback');
+        }
+      });
+    try {
+      expect(await revokeUnderRetention(SCHEDULED, 'app_rw')).toEqual(REFUSED);
+      expect(await revoke(database.urls.app)).toEqual(REFUSED);
+      // The controls: the owner's statement of the same assignment passes, and so does the owner's function
+      // the worker's job runs, which carries the erasure out and revokes the role.
+      expect(await revoke(database.urls.admin, 'migrator')).toEqual({ rows: 1 });
+      await withContext(worker, RETENTION, (client) =>
+        client.query('select person from erasure_carry_out()'),
+      );
+      expect(
+        await adminValue<boolean>(
+          'select revoked_at is not null as value from role_assignment where id = $1',
+          [otherAssignment],
+        ),
+      ).toBe(true);
+    } finally {
+      await adminRows('drop policy h2_people_open on role_assignment');
+      await adminRows('drop policy h2_people_open on person');
+      await adminRows('drop policy h2_people_open on erasure');
+    }
   });
 
   test("the owner's statement is refused for a person with no erasure, or one already carried out", async () => {

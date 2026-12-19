@@ -153,11 +153,16 @@ function sinceOf(days: number | undefined, now: Date): string | null {
   return days === undefined ? null : new Date(now.getTime() - days * 86_400_000).toISOString();
 }
 
-/** What the record of a read names of a filter: its fields as given, never a name. */
+/**
+ * What the record of a read names of a filter: its fields as given, never a name, and never the page cursor
+ * `before` (docs/hardening.md, P2-13): the cursor is the id of a row of the page before, not a narrowing of
+ * the list, and it went into `data_access_event.filter` on every page after the first.
+ */
 function recordedFilter(filter: AuditFilter | AccessTrailFilter): AccessFilter {
   return Object.fromEntries(
     Object.entries(filter).filter(
-      (entry): entry is [string, string | number] => entry[1] !== undefined,
+      (entry): entry is [string, string | number] =>
+        entry[0] !== 'before' && entry[1] !== undefined,
     ),
   );
 }

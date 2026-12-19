@@ -5,6 +5,11 @@
  * date. Posted here as `task.add` under `tasks.manage`, it leads to the task's page of changes, where it is
  * given to people and gets its checklist and file. A refused post is drawn again with what was typed. No
  * script.
+ *
+ * docs/hardening.md, review H4, P3-05.2: the page passed its post to every manager's action, so a hand-made
+ * `task.remove` or `task.detach` posted here removed a task or cleared its file and left the file with nothing
+ * naming it. The page draws `task.add` alone and now holds its post to that action (`DRAWN`); another is
+ * `UnknownAction` (400). No season is named in its address, so the post is held to the leader's reach alone.
  */
 import type { TaskTeam } from '@platform/season/tasks/tasks';
 import { normalId } from '@platform/core/access/scopes';
@@ -26,6 +31,9 @@ import '../../../../components/tasks/tasks.css';
 
 export const prerender = false;
 
+/** The one action the page draws: a new task. */
+const DRAWN = ['task.add'] as const;
+
 const { actor, locale, t } = await leaderRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'tasks.new' };
 const pool = Astro.locals.services().pool;
@@ -39,7 +47,7 @@ if (Astro.request.method === 'POST') {
     form = await readForm(Astro.request);
     const body = form;
     const done = await asStaff(pool, actor, 'tasks.manage', (client) =>
-      performManageAction(client, body),
+      performManageAction(client, body, { actions: DRAWN }),
     );
     Astro.locals.seeOther = withQuery(portalEditPath(done.task ?? ''), Astro.url, {
       done: done.done,

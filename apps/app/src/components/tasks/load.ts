@@ -167,12 +167,3 @@ export function loadOwnAttachment(
 ): Promise<TaskFile | null> {
   return asOwn(pool, person, (client) => attachmentOf(client, task));
 }
-
-/** The file of a task under `tasks.manage`, or null. */
-export function loadManagedAttachment(
-  pool: pg.Pool,
-  actor: Actor,
-  task: string,
-): Promise<TaskFile | null> {
-  return asStaff(pool, actor, 'tasks.manage', (client) => attachmentOf(client, task));
-}

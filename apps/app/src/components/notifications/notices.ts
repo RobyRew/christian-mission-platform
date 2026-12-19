@@ -12,7 +12,6 @@
 import { type Actor } from '@platform/core/access/authorize';
 import { campaignsOn, setCampaigns } from '@platform/email/campaigns/choice';
 import { normalId } from '@platform/core/access/scopes';
-import { readActor } from '@platform/db/actor';
 import {
   digestSeasonsOf,
   isNotificationKind,
@@ -25,6 +24,7 @@ import {
 } from '@platform/email/notifications';
 import type pg from 'pg';
 
+import { loadMore } from '../portal/load.ts';
 import { UnknownAction } from '../staff/form.ts';
 
 /** The path of the page. */
@@ -55,9 +55,21 @@ export interface NoticesPage {
   campaigns?: boolean;
 }
 
-/** The person's actor as the jobs read it: with a second factor. */
+/**
+ * The person's actor with the second factor the session has, read as the portal reads it (`loadMore` of
+ * components/portal/load.ts, which the middleware gives the request's factor), with a staff role's
+ * assignments left out unless that factor is `true`. `noticesOf` and `digestSeasonsOf` read an actor as the
+ * jobs do, as if it had a second factor, so a staff role counts there only through this.
+ *
+ * docs/hardening.md, review H4, P2-15.1 and its second round: the actor was read with `secondFactor: true`
+ * whatever the session held, so a person whose session had no second factor, or whose factor the provider
+ * could not answer, was listed and could switch the notices of a staff role and read the names of the seasons
+ * of its digest, as the portal read the team's travel and money before the first round.
+ */
 async function actorOf(client: pg.PoolClient, person: string): Promise<Actor | undefined> {
-  return readActor(client, person, { secondFactor: true });
+  const { actor } = await loadMore(client, person);
+  if (actor === undefined || actor.secondFactor) return actor;
+  return { ...actor, assignments: actor.assignments.filter((assignment) => !assignment.staff) };
 }
 
 /** The kinds the person's roles bring them, as the jobs read the roles. */

@@ -17,11 +17,12 @@ import { createLogger } from '@platform/core/log';
 import { defineMiddleware, sequence } from 'astro:middleware';
 import type pg from 'pg';
 
+import { withSessionFactor } from './components/portal/load.ts';
 import { appPool } from './database.ts';
 import { eventActivation } from './activation.ts';
 import { factorCache, type FactorCache, managementFactors } from './factors.ts';
 import { guard, type Outcome, refusal, type Refusal } from './guard.ts';
-import { linkBucket, signInBucket, takeLink, takeSignIn } from './limit.ts';
+import { type LinkBuckets, linkBuckets, signInBucket, takeLink, takeSignIn } from './limit.ts';
 import { requestLoaders } from './loaders.ts';
 import { toPublicSite } from './pages/index.ts';
 import { idpReceiver } from './receiver.ts';
@@ -41,8 +42,11 @@ export interface AppServices {
   receiver: (request: Request) => Promise<Response>;
   /** The bucket of the sign-in and the callback (decision 26). */
   signIns: TokenBucket;
-  /** The bucket of the linked addresses (docs/slices/P2-15.md, choice 11), apart from the sign-in's. */
-  links: TokenBucket;
+  /**
+   * The buckets of the linked addresses (docs/slices/P2-15.md, choice 11), apart from the sign-in's: by
+   * address and token, and by address alone.
+   */
+  links: LinkBuckets;
   /** Whether the deployment admits an account (decision 32). */
   admits: (sub: string) => boolean;
 }
@@ -109,7 +113,7 @@ function servicesOf(): AppServices {
         ...(allowed === undefined ? {} : { admits: admitted }),
       }),
       signIns: signInBucket(),
-      links: linkBucket(),
+      links: linkBuckets(),
       admits: admitted,
     };
   }
@@ -246,10 +250,22 @@ const guarded = defineMiddleware(async (context, next) => {
     if (!taken.allowed) return tooManyRequests(taken.retryAfterSeconds);
   }
   if (LINKED.has(pattern)) {
-    const taken = takeLink(context, settings.trustedProxies, servicesOf().links);
+    // Counted per address and token (docs/hardening.md, review H4, P2-15.2), and per address for every token
+    // together (review H4, second round): the feed's token is in its path, the unsubscribe's in `?t=`.
+    const token =
+      pattern === '/unsubscribe'
+        ? (context.url.searchParams.get('t') ?? '')
+        : (context.params['token'] ?? '');
+    const taken = takeLink(context, settings.trustedProxies, servicesOf().links, token);
     if (!taken.allowed) return tooManyRequests(taken.retryAfterSeconds);
   }
-  const response = await next();
+  // The route reads the session's second factor as the guard asks it (docs/hardening.md, review H4,
+  // P2-15.1): the portal's routes, guarded by the session alone, draw a staff role's rows only with it.
+  const { session } = outcome.access;
+  const response = await withSessionFactor(
+    () => (session === undefined ? Promise.resolve(false) : loaders.secondFactor(session)),
+    () => next(),
+  );
   // A page that changed something on a post leaves where the browser goes next (docs/slices/P1-12.md,
   // decision 14; docs/slices/P1-01.md, ruling 26): its body is dropped and the answer is a 303 there.
   const location = context.locals.seeOther;

@@ -198,6 +198,81 @@ describe('the middleware applies the sign-in limit (ruling 13, decision 26)', ()
   );
 });
 
+/**
+ * docs/slices/P2-15.md, choice 11, and docs/hardening.md, review H4, P2-15.2: the links' bucket counts per
+ * client address and token together, so one caller behind an address that a hosted calendar or a mail
+ * provider shares cannot spend the tokens of another person's link fetched through the same address; and a
+ * second bucket counts per address for every token together, so made-up tokens from one address are bounded.
+ */
+describe('the links buckets count by address and token, and by address (P2-15.2)', () => {
+  /** The figure of choice 11: 120 requests at once. */
+  const LINKS = 120;
+
+  /** A stand-in context for a request to a linked address, with its token where the route reads it. */
+  function linkOf(kind: 'feed' | 'unsubscribe', token: string, peer: string): APIContext {
+    const feed = kind === 'feed';
+    const url = new URL(
+      feed ? `/feeds/${token}.ics` : `/unsubscribe?t=${encodeURIComponent(token)}`,
+      ORIGIN,
+    );
+    const context = {
+      request: new Request(url),
+      url,
+      params: feed ? { token } : {},
+      routePattern: feed ? '/feeds/[token].ics' : '/unsubscribe',
+      locals: {},
+      clientAddress: peer,
+    };
+    return context as unknown as APIContext;
+  }
+
+  test.each([
+    ['the calendar feed', 'feed', '198.51.100.51'],
+    ['the unsubscribe page', 'unsubscribe', '198.51.100.52'],
+  ] as const)(
+    '%s: one token spent from an address leaves another token from that address untouched',
+    async (_name, kind, peer) => {
+      const { next, reached } = route();
+      for (let index = 1; index <= LINKS; index += 1) {
+        const passed = await answer(linkOf(kind, 'token-of-one-caller-0001', peer), next);
+        expect(passed.status, `request ${index}`).toBe(ROUTE_STATUS);
+      }
+      expect((await answer(linkOf(kind, 'token-of-one-caller-0001', peer), next)).status).toBe(429);
+
+      // Another person's link fetched through the same address still passes.
+      expect((await answer(linkOf(kind, 'token-of-another-0002', peer), next)).status).toBe(
+        ROUTE_STATUS,
+      );
+      expect(reached()).toBe(LINKS + 1);
+    },
+  );
+
+  /** The figure of the second round: 3,000 requests at once from one address, every token together. */
+  const ADDRESS = 3_000;
+
+  // docs/hardening.md, review H4, second round: counted by address and token alone, one address could send
+  // any number of requests with tokens it made up. The address's budget for every token now bounds them.
+  test.each([
+    ['the calendar feed', 'feed', '198.51.100.53'],
+    ['the unsubscribe page', 'unsubscribe', '198.51.100.54'],
+  ] as const)(
+    '%s: one address sending a new token each time is refused past the budget of the address',
+    async (_name, kind, peer) => {
+      const { next, reached } = route();
+      for (let index = 1; index <= ADDRESS; index += 1) {
+        const passed = await answer(linkOf(kind, `made-up-token-${String(index)}`, peer), next);
+        expect(passed.status, `request ${index}`).toBe(ROUTE_STATUS);
+      }
+
+      const refused = await answer(linkOf(kind, 'made-up-token-once-more', peer), next);
+
+      expect(refused.status).toBe(429);
+      expect(Number(refused.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+      expect(reached()).toBe(ADDRESS);
+    },
+  );
+});
+
 describe('the middleware past the guard (decisions 22 and 32)', () => {
   test('22: `/` is answered by the middleware with 303 to WEB_ORIGIN, and the route is not reached', async () => {
     const { next, reached } = route();

@@ -4,7 +4,10 @@
  * `tasks.manage` for the season the address names: a board of three columns from 1024 pixels and a list
  * grouped by state on a phone, filtered by team and state (`?team=`, `?state=`), the overdue and those due
  * today marked; each card moves its task (`task.state`); the form of a new task (`task.add`), which leads to the
- * task's page. Each posts here under `tasks.manage` (components/tasks/actions.ts). No script.
+ * task's page. Each posts here under `tasks.manage` (components/tasks/actions.ts), which takes these two actions
+ * only and a task or a team of the address's season only (docs/hardening.md, review H4, P3-05.2 and P3-05.4: it
+ * took every manager's action, a removal or a detachment among them, whose file was then left with nothing
+ * naming it); a file a post lets go is deleted after the commit. No script.
  */
 import { LANGUAGE_PARAMETER } from '@platform/i18n';
 import { normalId } from '@platform/core/access/scopes';
@@ -16,7 +19,8 @@ import Empty from '../../../../../components/panel/Empty.astro';
 import Toolbar from '../../../../../components/panel/Toolbar.astro';
 import { postedValues, type Values } from '../../../../../components/staff/form.ts';
 import { languageOf, withQuery } from '../../../../../components/staff/paths.ts';
-import { performManageAction } from '../../../../../components/tasks/actions.ts';
+import { type ManageAction, performManageAction } from '../../../../../components/tasks/actions.ts';
+import { discardAsset } from '../../../../../components/tasks/attachment.ts';
 import Board from '../../../../../components/tasks/Board.astro';
 import Lines from '../../../../../components/tasks/Lines.astro';
 import { loadSeasonTasks, type SeasonTasksPage } from '../../../../../components/tasks/load.ts';
@@ -30,6 +34,10 @@ import { asStaff, readForm, staffRequest } from '../../../../../staff.ts';
 import '../../../../../components/tasks/tasks.css';
 
 export const prerender = false;
+
+const ROUTE = '/admin/seasons/[season]/tasks';
+/** The actions this page draws: a card's move and a new task. */
+const DRAWN: readonly ManageAction[] = ['task.state', 'task.add'];
 
 const { actor, locale, t } = staffRequest(Astro);
 const season = normalId(Astro.params['season'] ?? '');
@@ -54,8 +62,9 @@ if (Astro.request.method === 'POST') {
     form = await readForm(Astro.request);
     const body = form;
     const done = await asStaff(pool, actor, 'tasks.manage', (client) =>
-      performManageAction(client, body),
+      performManageAction(client, body, { actions: DRAWN, season }),
     );
+    await discardAsset(pool, done.discard, { route: ROUTE, requestId: Astro.locals.requestId });
     Astro.locals.seeOther =
       done.done === 'task.add' && done.task !== undefined
         ? withQuery(panelTaskPath(season, done.task), Astro.url, { done: done.done })

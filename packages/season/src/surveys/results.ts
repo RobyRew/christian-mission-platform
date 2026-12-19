@@ -431,18 +431,29 @@ export function missionDays(survey: Pick<Survey, 'startsOn' | 'endsOn' | 'dailyN
 
 /**
  * The survey as a sheet: one row per person it was sent to, with their team, state and moment of sending,
- * every question's answer as `formatAnswer` writes it, and each mission day's note. Recorded as an export of
- * personal data (choice 9).
+ * every question's answer as `formatAnswer` writes it, and each mission day's note. Narrowed to one team (its
+ * id, or `none` for the people in no team) when `team` names one of the survey's, as `surveyResults` is; a
+ * team the survey does not have gives every team, as the results page does. Recorded as an export of
+ * personal data (choice 9), with the team in its filter.
+ *
+ * docs/hardening.md, review H4, P3-07.4: the sheet held every team whatever the results page showed, so the
+ * download of a page narrowed to one team gave the named answers and notes of every team. `team` is that
+ * page's team, and the sheet gives which team it holds (`team`, null for every team).
  */
 export async function resultsSheet(
   client: Queryable,
   id: string,
-  options: { locale: Locale; words: SheetWords },
-): Promise<{ survey: Survey; sheet: Sheet }> {
+  options: { locale: Locale; words: SheetWords; team?: string | null | undefined },
+): Promise<{ survey: Survey; sheet: Sheet; team: string | null }> {
   const survey = await getSurvey(client, id);
   if (survey === null) throw new SurveyError('not_found');
   const definition = await askedDefinition(client, survey);
-  const respondents = await readRespondents(client, id);
+  const everyone = await readRespondents(client, id);
+  const asked = options.team ?? null;
+  const team =
+    asked !== null && everyone.some((each) => (each.team ?? 'none') === asked) ? asked : null;
+  const respondents =
+    team === null ? everyone : everyone.filter((each) => (each.team ?? 'none') === team);
   const responses = definition === null ? [] : await sentResponses(client, id);
   const byAssignment = new Map(responses.map((response) => [response.assignment, response]));
   const { words, locale } = options;
@@ -472,11 +483,12 @@ export async function resultsSheet(
   await recordAccess(client, {
     kind: 'export',
     subject: 'survey_response',
-    filter: { survey: id },
+    filter: team === null ? { survey: id } : { survey: id, team },
     rowCount: rows.length,
   });
   return {
     survey,
+    team,
     sheet: {
       name: words.sheet,
       columns: [

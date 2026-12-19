@@ -27,7 +27,10 @@ function rowsOf<R>(result: unknown): R[] {
 export interface OwnSurvey {
   survey: Survey;
   assignment: string;
-  /** Whether it takes answers now: open, and its closing day not passed. */
+  /**
+   * Whether it takes answers now: open, its closing day not passed, and its season not archived (the
+   * database refuses a response of an archived season since 0069, `survey_response_closed`).
+   */
   open: boolean;
   /** `none` before a first save. */
   state: 'none' | 'draft' | 'sent';
@@ -46,7 +49,7 @@ function ownOf(row: unknown): OwnSurvey {
   return {
     survey,
     assignment: own.assignment,
-    open: survey.state === 'open' && !survey.ended,
+    open: survey.state === 'open' && !survey.ended && survey.seasonState !== 'archived',
     state:
       own.response_state === 'sent' || own.response_state === 'draft' ? own.response_state : 'none',
     sentAt: own.response_sent_at,

@@ -7,6 +7,12 @@
  * average and range, the texts with who wrote them; and a table of the teams with each rating's average. The
  * charts are drawn by the server (components/reports/Bars.astro). Every read is recorded (choice 9). No
  * script.
+ *
+ * The download (`export.ts`) holds the team the page shows: one row per person of that team the survey was
+ * sent to, or of every team on the page of every team. Its link carries the page's `?team=`, and on a survey of
+ * more than one team its button names what it holds, "Download (Team …)" or "Download (All teams)".
+ * docs/hardening.md, review H4, P3-07.4: the link carried no team, so the file of a page narrowed to one team
+ * held the named answers and notes of every team, under a button that read "Download" alone.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { type Question, textIn } from '@platform/forms/definition';
@@ -85,6 +91,21 @@ const teamTabs =
           current: results?.team === (each.team ?? 'none'),
         })),
       ];
+/** The team the download holds: the page's (an id or `none`), every team when the page shows every team. */
+const exportQuery: Record<string, string> =
+  results === undefined || results.team === null ? {} : { team: results.team };
+/** The words of what the download holds, on a survey of more than one team: the page's team or every team. */
+const exportHolds =
+  results === undefined || results.teams.length < 2
+    ? undefined
+    : results.team === null
+      ? t('survey.results.allTeams')
+      : (results.teams.find((each) => (each.team ?? 'none') === results?.team)?.name ??
+        t('survey.page.noTeam'));
+const exportLabel =
+  exportHolds === undefined
+    ? t('survey.button.export')
+    : `${t('survey.button.export')} (${exportHolds})`;
 const questions = results?.definition?.questions ?? [];
 /** The number of each rating question in the order asked: the columns of the table of teams. */
 const ratingNumbers = questions
@@ -127,8 +148,12 @@ function bars(result: QuestionResult) {
 >
   {survey !== undefined && survey.state !== 'draft' && (
     <Fragment slot="actions">
-      <Action kind="quiet" icon="download" href={withQuery(exportPath(survey.id), Astro.url)}>
-        {t('survey.button.export')}
+      <Action
+        kind="quiet"
+        icon="download"
+        href={withQuery(exportPath(survey.id), Astro.url, exportQuery)}
+      >
+        {exportLabel}
       </Action>
     </Fragment>
   )}

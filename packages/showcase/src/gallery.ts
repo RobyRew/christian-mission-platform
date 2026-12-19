@@ -155,12 +155,23 @@ export async function getGalleryItem(client: Queryable, id: string): Promise<Gal
   return itemOf(row);
 }
 
-/** The asset of a picture, for its private copy; `null` when there is no such picture. */
+/**
+ * The asset of a picture, for its private copy; `null` when there is no such picture. A picture found is
+ * recorded as read (class C2: a picture shows people): the panel's image route served it with no record
+ * before.
+ */
 export async function galleryAsset(client: Queryable, id: string): Promise<string | null> {
   const row = rowsOf<{ asset_id: string }>(
     await client.query(`select asset_id from gallery_item where id = $1`, [id]),
   )[0];
-  return row?.asset_id ?? null;
+  if (row === undefined) return null;
+  await recordAccess(client, {
+    kind: 'read',
+    subject: 'gallery_item_image',
+    filter: { id },
+    rowCount: 1,
+  });
+  return row.asset_id;
 }
 
 /** The seasons a picture may name, newest first. */

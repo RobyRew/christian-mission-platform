@@ -5947,6 +5947,8 @@ export const en = {
   'showcase.own.consent':
     'I agree that these words may be published on the site with my first name, the season and the place.',
   'showcase.own.consentNeeded': 'Tick the box to send your testimonial.',
+  'showcase.own.guardian':
+    'You are under 18, so your testimonial is published only once the team has recorded the consent of your parent or guardian.',
   'showcase.own.sent': 'Your words',
   'showcase.own.photoText':
     'A photo of you, if you wish. It is shown in a small circle beside your words.',

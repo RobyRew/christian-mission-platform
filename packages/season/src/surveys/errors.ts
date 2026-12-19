@@ -61,18 +61,32 @@ interface DatabaseRefusal {
   constraint?: unknown;
 }
 
-/** The refusal each named guard of 0049_surveys.sql stands for. */
-const GUARDS: Readonly<Record<string, SurveyErrorCode>> = {
-  survey_not_draft: 'not_draft',
-  survey_archived: 'archived',
-  survey_state: 'not_open',
-  survey_fixed: 'not_draft',
-  survey_questions: 'no_questions',
-  survey_assignment_open: 'not_open',
-  survey_response_sent: 'sent',
-  survey_response_closed: 'closed',
-  survey_response_assignment: 'not_found',
-  survey_response_version: 'stale',
+/**
+ * The refusal each named guard of 0049_surveys.sql (and 0069_surveys_campaigns.sql) stands for, with the
+ * fields at fault where the guard names one. Four guards of 0049 had no entry here (docs/hardening.md,
+ * P3-07.5) and fell to the generic check, `invalid` with the guard's name as its field.
+ */
+const GUARDS: Readonly<Record<string, { code: SurveyErrorCode; fields?: readonly string[] }>> = {
+  survey_not_draft: { code: 'not_draft' },
+  survey_archived: { code: 'archived' },
+  survey_state: { code: 'not_open' },
+  survey_fixed: { code: 'not_draft' },
+  survey_questions: { code: 'no_questions' },
+  survey_assignment_open: { code: 'not_open' },
+  // The people of a survey are fixed when it opens: an assignment keeps its survey, person and team.
+  survey_assignment_fixed: { code: 'not_draft' },
+  // An assignment names a person of the survey's audience (0069): one who left it since the page was read.
+  survey_assignment_audience: { code: 'stale' },
+  survey_response_sent: { code: 'sent' },
+  survey_response_closed: { code: 'closed' },
+  survey_response_assignment: { code: 'not_found' },
+  survey_response_version: { code: 'stale' },
+  // A response is never removed: it stays as it was written.
+  survey_response_kept: { code: 'sent' },
+  // A response keeps its survey, its person and its version: written against another, the page is stale.
+  survey_response_fixed: { code: 'stale' },
+  // A note for a day that is not a mission day of a survey that takes them.
+  survey_response_days: { code: 'invalid', fields: ['days'] },
 };
 
 /**
@@ -87,10 +101,10 @@ export function surveyRefusalOf(error: unknown): SurveyError | undefined {
   const name = typeof constraint === 'string' ? constraint : '';
   switch (code) {
     case '23514': {
-      const known = GUARDS[name];
+      const known = Object.hasOwn(GUARDS, name) ? GUARDS[name] : undefined;
       return known === undefined
         ? new SurveyError('invalid', name === '' ? [] : [name])
-        : new SurveyError(known);
+        : new SurveyError(known.code, known.fields);
     }
     case '23505':
       return new SurveyError('stale');

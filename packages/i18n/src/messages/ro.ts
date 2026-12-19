@@ -6017,6 +6017,8 @@ export const ro: Record<MessageKey, string> = {
   'showcase.own.consent':
     'Sunt de acord ca aceste cuvinte să fie publicate pe site cu prenumele meu, sezonul și locul.',
   'showcase.own.consentNeeded': 'Bifează căsuța ca să trimiți mărturia.',
+  'showcase.own.guardian':
+    'Ai sub 18 ani, așa că mărturia ta poate fi publicată doar după ce echipa înregistrează acordul unui părinte sau al tutorelui tău.',
   'showcase.own.sent': 'Cuvintele tale',
   'showcase.own.photoText':
     'O fotografie cu tine, dacă vrei. Apare într-un cerc mic lângă cuvintele tale.',

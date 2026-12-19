@@ -331,10 +331,22 @@ export async function setDecision(
 /** The states the panel's tabs show, in order. */
 export const MODERATION_TABS: readonly Status[] = STATUSES;
 
-/** The portrait a testimonial of the reach names, for its private copy; `null` for none. */
+/**
+ * The portrait a testimonial of the reach names, for its private copy; `null` for none. A portrait found is
+ * recorded as read (03 §5 note 6): the panel's portrait route served it with no record before.
+ */
 export async function testimonialPhoto(client: Queryable, id: string): Promise<string | null> {
   const row = rowsOf<{ photo_asset_id: string | null }>(
     await client.query(`select photo_asset_id from testimonial where id = $1`, [id]),
   )[0];
-  return row?.photo_asset_id ?? null;
+  const photo = row?.photo_asset_id ?? null;
+  if (photo !== null) {
+    await recordAccess(client, {
+      kind: 'read',
+      subject: 'testimonial_photo',
+      filter: { id },
+      rowCount: 1,
+    });
+  }
+  return photo;
 }

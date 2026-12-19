@@ -73,7 +73,10 @@ interface DatabaseRefusal {
   constraint?: unknown;
 }
 
-/** What each named check of 0040_showcase.sql stands for: a code of its own, or `invalid` on a field. */
+/**
+ * What each named check of 0040_showcase.sql and 0070_consent_tasks_retention.sql stands for: a code of its
+ * own, or `invalid` on a field.
+ */
 const CHECKS: Readonly<Record<string, ShowcaseError>> = {
   testimonial_shown: new ShowcaseError('published'),
   testimonial_deleted: new ShowcaseError('published'),
@@ -82,6 +85,8 @@ const CHECKS: Readonly<Record<string, ShowcaseError>> = {
   testimonial_visible: new ShowcaseError('not_visible', ['season']),
   gallery_item_visible: new ShowcaseError('not_visible', ['season']),
   testimonial_publishable: new ShowcaseError('no_consent'),
+  // 0070: the author is under 18, so the consent is a guardian's, which the form names as its giver.
+  testimonial_minor_consent: new ShowcaseError('invalid', ['givenBy']),
   gallery_item_publishable: new ShowcaseError('invalid', ['alt']),
   testimonial_original: new ShowcaseError('invalid', ['quote']),
   testimonial_quote_check: new ShowcaseError('invalid', ['quote']),

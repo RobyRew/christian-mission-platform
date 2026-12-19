@@ -4,6 +4,8 @@
  * page (`asStaff` of src/staff.ts). The rules are packages/apply/src/portal; this module joins them to what a
  * page draws.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { type Dashboard, readDashboard } from '@platform/apply/portal/dashboard';
 import { type Profile, readProfile } from '@platform/apply/portal/profile';
 import {
@@ -19,9 +21,40 @@ import type pg from 'pg';
 
 import { opensPanel } from '../../portal/nav.ts';
 
-/** The person's actor, as the jobs and the notices read it: with a second factor, for what it holds. */
+/** Whether the session of the request has a second factor, as the guard asks it (src/guard.ts, `Loaders`). */
+export type SessionFactor = () => Promise<boolean | 'unknown'>;
+
+/**
+ * The second factor of the request being answered, set by the middleware around each request's route
+ * (`withSessionFactor`). The portal's routes are guarded by the session alone, so the guard hands them no
+ * actor; this is how the portal reads the factor the guard would read, without each page passing it.
+ */
+const requestFactor = new AsyncLocalStorage<SessionFactor>();
+
+/**
+ * Runs `work` with `ask` as the request's second factor. `ask` is called at most once, and only when an
+ * actor read under it holds a staff role, as the guard asks it (src/guard.ts).
+ */
+export function withSessionFactor<T>(ask: SessionFactor, work: () => T): T {
+  let asked: Promise<boolean | 'unknown'> | undefined;
+  return requestFactor.run(() => (asked ??= ask()), work);
+}
+
+/**
+ * The person's actor, with the second factor the session has (docs/hardening.md, review H4, P2-15.1). It was
+ * read as if a second factor were present, whatever the session held, and two reads took that actor: the
+ * team's travel on /portal/team (under the Team Leader's `applications.read`) and the teams' money on the
+ * dashboard (under `money.view`), both staff permissions. A person whose session has no second factor, or
+ * whose factor the provider could not answer, then read what the control panel refuses them. The actor is
+ * now read as the guard reads it: as without a second factor, and with one only when it holds a staff role
+ * and the session's factor is `true`; outside a request (no factor set) it is read without one.
+ */
 async function actorOf(client: pg.PoolClient, person: string): Promise<Actor | undefined> {
-  return readActor(client, person, { secondFactor: true });
+  const actor = await readActor(client, person, { secondFactor: false });
+  if (!actor?.assignments.some((assignment) => assignment.staff)) return actor;
+  const ask = requestFactor.getStore();
+  const factor = ask === undefined ? false : await ask();
+  return factor === true ? { ...actor, secondFactor: true } : actor;
 }
 
 /**
