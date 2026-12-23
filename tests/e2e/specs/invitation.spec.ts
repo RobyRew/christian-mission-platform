@@ -35,8 +35,11 @@ import {
 // invitations shows it by its masked address only. The link of the queued message, opened signed out, leads
 // through the sign-in of an account that never signed in here (Ines, support/servers.ts) and back to the
 // invitation; reading it changes nothing, the post accepts, and the Editor's role, a staff role, waits for
-// the second factor (docs/slices/P1-02.md, decision 7). The list then no longer shows it, and the same link
-// answers as a bad token does. A second invitation, cancelled from the list, answers so too.
+// the second factor (docs/slices/P1-02.md, decision 7). Ines's provider holds no address, so she types the
+// one the link came to; a wrong one is refused first (docs/hardening.md, review H6, P1-S5.1). The list then
+// no longer shows it, and the same link answers as a bad token does. A second invitation, opened by Ana,
+// whose provider holds another address, tells her it was sent to another address and draws no form (H6,
+// P1-S5.1); cancelled from the list, it answers as a bad token too.
 //
 // Tagged `@home`: it writes in the home database, so it runs in the invocation of one worker. Every
 // invitation and assignment it writes carries `MARK` as its reason, and both are closed after the run.
@@ -243,9 +246,18 @@ test.describe(`an invitation to a role by email (invitation) ${HOME_TAG}`, () =>
     // Reading it changed nothing.
     expect(await stateOf(id)).toEqual({ accepted: false, roles: [] });
 
-    // The post accepts: the address the link came to and the names, and the Editor's role waits.
+    // An address that is not the one the link came to is refused, and nothing is accepted.
     // The label of the address holds its hint too, so each field is found by its name.
     const accept = page.locator('main form');
+    await typeInto(page, accept.locator('input[name="email"]'), `other.${address}`);
+    await typeInto(page, accept.locator('input[name="givenName"]'), 'Ines');
+    await typeInto(page, accept.locator('input[name="familyName"]'), 'Example');
+    const wrong = await submit(page, page.getByRole('button', { name: en['invite.accept'] }));
+    expect(wrong.status()).toBe(422);
+    await expect(page.getByRole('alert')).toHaveText(en['invite.fault.address']);
+    expect(await stateOf(id)).toEqual({ accepted: false, roles: [] });
+
+    // The post accepts: the address the link came to and the names, and the Editor's role waits.
     await typeInto(page, accept.locator('input[name="email"]'), address);
     await typeInto(page, accept.locator('input[name="givenName"]'), 'Ines');
     await typeInto(page, accept.locator('input[name="familyName"]'), 'Example');
@@ -271,7 +283,12 @@ test.describe(`an invitation to a role by email (invitation) ${HOME_TAG}`, () =>
     const second = `ines.${randomUUID().slice(0, 8)}@example.org`;
     const secondId = await invite(page, second);
     const secondLink = await linkMailedTo(second);
-    expect((await answerOf(page, secondLink)).status).toBe(200);
+    // Ana's provider holds her own address, not the invited one: she is told so, and given no form.
+    expect(await answerOf(page, secondLink)).toEqual({
+      status: 403,
+      heading: en['invite.elsewhere.title'],
+    });
+    await expect(page.locator('main form')).toHaveCount(0);
     await page.goto(`${APP_ORIGIN}${ROLES_PATH}`);
     const cancelled = await submit(
       page,

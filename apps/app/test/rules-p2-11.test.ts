@@ -8,6 +8,7 @@ import { ROLE_GRANTS } from '@platform/core/access/matrix';
 import { delegate, DelegationError, readDelegationSources } from '@platform/db/delegations';
 import { readActor } from '@platform/db/actor';
 import { digestSeasonsOf } from '@platform/email/notifications';
+import { translator } from '@platform/i18n';
 import type pg from 'pg';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -155,6 +156,35 @@ describe('the delegation page refuses a post without a recent sign-in (actOnDele
     await expect(actOnDelegation(form({ what: SOURCE }), input(true))).resolves.toBe('delegate');
     const revoke = actOnDelegation(new URLSearchParams({ action: 'revoke', id: '' }), input(true));
     await expect(revoke).rejects.toBeInstanceOf(DelegationError);
+  });
+});
+
+// docs/hardening.md, review H6, second round: the database's refusal of a delegation to a suspended person
+// (0076) was drawn as a failure of the server.
+describe('a delegation to a suspended person (delegationRefusalOf)', () => {
+  test('is a conflict with its own sentence, not a failure', async () => {
+    vi.mocked(delegate).mockRejectedValue(new DelegationError('suspended'));
+    const refused = await actOnDelegation(form({ what: SOURCE }), input(true)).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(delegationRefusalOf(refused, PAGES)).toEqual({
+      kind: 'sentence',
+      status: 409,
+      key: 'delegations.refused.suspended',
+    });
+  });
+
+  test.each([
+    ['en', 'suspended'],
+    ['ro', 'suspendată'],
+    ['es', 'suspendida'],
+  ] as const)('has its sentence in %s', (locale, word) => {
+    const sentence = translator(locale)('delegations.refused.suspended');
+    expect(sentence).toContain(word);
+    if (locale !== 'en') {
+      expect(sentence).not.toBe(translator('en')('delegations.refused.suspended'));
+    }
   });
 });
 

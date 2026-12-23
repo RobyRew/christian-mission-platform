@@ -7,11 +7,12 @@
  * rendered for its reader now, in their language or the fallback, with the season's values of now and its
  * own unsubscribe link, and queued `bulk`; the outbox's lane then holds it to the limits of P-146. A reader
  * whose text names a variable without a value is skipped (choice 4). Before each message the job asks the
- * database again whether the reader may still be written to (`campaign_recipient_stop`, 0069): a person who
- * stopped campaigns since the schedule is skipped `opted_out`, a subscriber who left `left`, an address put on
- * the suppression list `refused`. The schedule fixed the recipients up to a year ahead, and a campaign is
- * sent over several runs, so the opt-out read at the schedule alone let a later one through (docs/hardening.md,
- * P2-08.1).
+ * database again whether the reader may still be written to (`campaign_recipient_stop`, 0069 and 0076): a
+ * person who stopped campaigns since the schedule is skipped `opted_out`, a subscriber who left `left`, and
+ * `refused` an address put on the suppression list or a person suspended since (docs/hardening.md, review H6,
+ * X-suspended.4). A message the outbox does not take is skipped `refused` too. The schedule fixed the
+ * recipients up to a year ahead, and a campaign is sent over several runs, so the opt-out read at the schedule
+ * alone let a later one through (docs/hardening.md, P2-08.1).
  * A campaign with no reader left waiting is `sent`. A notice of an event (docs/slices/P4-07.md, choice 9) is
  * written from the event as the public site shows it; one the site no longer shows skips its readers.
  */
@@ -82,10 +83,13 @@ interface Waiting {
   given_name: string | null;
 }
 
-/** Why no message goes to a waiting reader now, as `campaign_recipient_stop` (0069) answers the job. */
+/**
+ * Why no message goes to a waiting reader now, as `campaign_recipient_stop` (0076) answers the job: `refused`
+ * is a suppressed address or a suspended person.
+ */
 type Stop = 'opted_out' | 'left' | 'refused';
 
-/** Asks the database whether `reader` stopped campaigns, left or is suppressed since the schedule. */
+/** Asks the database whether `reader` stopped campaigns, left, or is suppressed or suspended since the schedule. */
 async function stopOf(client: Queryable, reader: string): Promise<Stop | null> {
   const [row] = rowsOf<{ stop: string | null }>(
     await client.query(`select campaign_recipient_stop($1) as stop`, [reader]),

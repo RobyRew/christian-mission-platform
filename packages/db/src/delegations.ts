@@ -26,8 +26,12 @@ import { type Pool, type Queryable, withContext } from './context.ts';
 import { recordChange } from './records.ts';
 import { FACT_COLUMNS, type FactRecord, factsOf, lock, readRoleDefinitions } from './roles.ts';
 
-/** The refusals of delegation, and `person-unknown` for an id that names no person. */
-export type DelegationErrorReason = DelegationRefusal | 'person-unknown' | 'unknown-role';
+/**
+ * The refusals of delegation, `person-unknown` for an id that names no person, and `suspended`, which the
+ * database gives (0076: `role_assignment_suspended`) for a delegation to a suspended person.
+ */
+export type DelegationErrorReason =
+  DelegationRefusal | 'person-unknown' | 'unknown-role' | 'suspended';
 
 /** A delegation refused by the rules. The message names the reason and nothing that was given. */
 export class DelegationError extends Error {
@@ -177,6 +181,13 @@ function isUnknownPerson(error: unknown): boolean {
   return code === '23503' && constraint === 'role_assignment_person_id_fkey';
 }
 
+/** Whether a database error is the refusal of a delegation to a suspended person (0076). */
+function isSuspendedPerson(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { code, constraint } = error as { code?: unknown; constraint?: unknown };
+  return code === '23514' && constraint === 'role_assignment_suspended';
+}
+
 /**
  * Delegates from the person's assignment `source` to the person `to` the whole role (`permission` null) or
  * one permission of it, from `startsAt` (now when null) until `endsAt` (the source's end when null). A
@@ -257,6 +268,9 @@ export async function delegate(
       );
     } catch (error) {
       if (isUnknownPerson(error)) throw new DelegationError('person-unknown');
+      // The guard of the table refuses a delegation to a suspended person (0076); without this name the page
+      // drew the refusal as a failure of the server.
+      if (isSuspendedPerson(error)) throw new DelegationError('suspended');
       throw error;
     }
     if (inserted === undefined) throw new TypeError('The insert of a delegation gave no row');

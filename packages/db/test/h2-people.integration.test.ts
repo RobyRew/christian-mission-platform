@@ -567,30 +567,52 @@ describe("the role guard's branch for an erasure holds for the owner's statement
     await adminRows(
       `create policy h2_people_open on erasure for select to app_rw using (person_id in ${people})`,
     );
-    /** The revocation the erasure makes, on `url` (as `role` when one is named), rolled back. */
-    const revoke = (url: string, role?: string): Promise<Answer> =>
+    /**
+     * The revocation the erasure makes, on `url` (as `role` when one is named), under the system value
+     * `system` (none for the empty text), rolled back; with what `ctx_system()` and `retention_runs()` read.
+     */
+    const revoke = (
+      url: string,
+      role?: string,
+      system = 'retention',
+    ): Promise<{ answer: Answer; system: string | null; runs: boolean }> =>
       withClient(url, async (client) => {
         await client.query('begin');
         try {
           if (role !== undefined) await client.query(`set local role ${role}`);
           await client.query(
-            `select set_config('platform.at', now()::text, true), set_config('platform.system', 'retention', true)`,
+            `select set_config('platform.at', now()::text, true), set_config('platform.system', $1, true)`,
+            [system],
           );
-          return await answerOf(() =>
+          const { rows } = await client.query<{ system: string | null; runs: boolean }>(
+            'select ctx_system() as system, retention_runs() as runs',
+          );
+          const answer = await answerOf(() =>
             client.query('update role_assignment set revoked_at = now() where id = $1', [
               otherAssignment,
             ]),
           );
+          return { answer, system: rows[0]?.system ?? null, runs: rows[0]?.runs ?? false };
         } finally {
           await client.query('rollback');
         }
       });
     try {
       expect(await revokeUnderRetention(SCHEDULED, 'app_rw')).toEqual(REFUSED);
-      expect(await revoke(database.urls.app)).toEqual(REFUSED);
+      // Since 0075 a session of `app_rw` is not given the value `retention`, which only the worker runs: its
+      // hand-written value reads as no value, the exemption stays closed, and the statement is answered as
+      // one with no context at all, which the test's own policy above opens (before 0075 the guard refused
+      // it as a system context's revocation).
+      const handWritten = await revoke(database.urls.app);
+      expect(handWritten).toMatchObject({ system: null, runs: false });
+      expect(handWritten.answer).toEqual((await revoke(database.urls.app, undefined, '')).answer);
       // The controls: the owner's statement of the same assignment passes, and so does the owner's function
       // the worker's job runs, which carries the erasure out and revokes the role.
-      expect(await revoke(database.urls.admin, 'migrator')).toEqual({ rows: 1 });
+      expect(await revoke(database.urls.admin, 'migrator')).toEqual({
+        answer: { rows: 1 },
+        system: 'retention',
+        runs: true,
+      });
       await withContext(worker, RETENTION, (client) =>
         client.query('select person from erasure_carry_out()'),
       );

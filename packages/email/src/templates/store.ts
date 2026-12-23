@@ -47,7 +47,7 @@ export interface OverrideTexts {
 }
 
 export type OverrideErrorCode =
-  'blank' | 'too_long' | 'markup' | 'hole' | 'subject_hole' | 'subject_too_long';
+  'blank' | 'too_long' | 'markup' | 'hole' | 'subject_hole' | 'subject_too_long' | 'address';
 
 /**
  * A text refused by `checkOverride`. `part` is `subject`, `preheader`, `heading`, `action`, `paragraphs`
@@ -441,6 +441,77 @@ function longestHtml(entry: TemplateEntry, texts: OverrideTexts, locale: Locale)
   }).html;
 }
 
+// --- addresses in a text (hardening review H6, P1-14.2) -------------------------------------------------
+
+/**
+ * An address as a mail program turns it into a link: a scheme followed by `://`, or a host that begins with
+ * `www.` and is not the end of an email address or of a longer name. It runs to the next space, `<`, `>` or
+ * `"`. An email address (`name@example.org`) and a scheme with no `//` (`javascript:`, `mailto:`) are not
+ * addresses in this sense.
+ */
+const ADDRESS = /[a-z][a-z0-9+.-]*:\/\/[^\s<>"]*|(?<![\w@.-])www\.[^\s<>"]*/giu;
+
+/** Punctuation that closes a sentence after an address and that a mail program leaves out of the link. */
+const TRAILING = /[.,;:!?)\]}'"]+$/u;
+
+/**
+ * Whether an address found in a text leads to one of `origins`, the origins a button's address is checked
+ * against (`linkAddress` of layout.ts): its origin is one of them and it carries no user name or password.
+ * A `www.` address is read as `https://` followed by it. An address that does not parse, or that holds a
+ * backslash, leads nowhere allowed.
+ */
+function allowedAddress(found: string, origins: ReadonlySet<string>): boolean {
+  const address = found.replace(TRAILING, '');
+  // `new URL` reads a backslash as a slash, and another reader takes what follows it for the host.
+  if (address.includes('\\')) return false;
+  const absolute = /^www\./iu.test(address) ? `https://${address}` : address;
+  let url: URL;
+  try {
+    url = new URL(absolute);
+  } catch {
+    return false;
+  }
+  return url.username === '' && url.password === '' && origins.has(url.origin);
+}
+
+/** The origins as `URL` writes them, so that `https://Example.org/` and `https://example.org` are one. */
+function originSet(allowedOrigins: readonly string[]): Set<string> {
+  const set = new Set<string>();
+  for (const origin of allowedOrigins) {
+    try {
+      set.add(new URL(origin).origin);
+    } catch {
+      // An origin that does not parse allows nothing.
+    }
+  }
+  return set;
+}
+
+/**
+ * The faults `address` of an override's words: each text, in each language, that holds an address whose
+ * origin is not one of `allowedOrigins`. A season's editor could otherwise put a link to another host into
+ * an applicant's email, as a mail program turns such text into a link (P1-14.2).
+ */
+function addressFaults(
+  entry: TemplateEntry,
+  texts: OverrideTexts,
+  allowedOrigins: readonly string[],
+): OverrideError[] {
+  const origins = originSet(allowedOrigins);
+  const errors: OverrideError[] = [];
+  for (const part of partsOf(texts, entry)) {
+    for (const locale of LOCALES) {
+      const text = part.text[locale];
+      if (text === undefined) continue;
+      const found = text.match(ADDRESS) ?? [];
+      if (found.some((address) => !allowedAddress(address, origins))) {
+        errors.push({ part: part.name, locale, code: 'address' });
+      }
+    }
+  }
+  return errors;
+}
+
 /**
  * The faults of an override's words, and the parts that lack a Romanian or Spanish text. Each text is
  * normalised as `normaliseText` does it and counted in code points; an English text must be there; a hole
@@ -449,14 +520,19 @@ function longestHtml(entry: TemplateEntry, texts: OverrideTexts, locale: Locale)
  * 200. A key other than the six `application.*` ones needs a subject (`blank` at `subject`). The override
  * is then laid out in each language with every hole at its longest, and refused (`too_long` at
  * `paragraphs`, in that language) when its HTML passes `HTML_BUDGET`: a message the outbox would take
- * badly at the sender's change is refused at the save instead (the review's ruling 4).
+ * badly at the sender's change is refused at the save instead (the review's ruling 4). A text that holds
+ * an address (a scheme followed by `://`, or a host that begins with `www.`) whose origin is not one of
+ * `allowedOrigins`, the origins a button's address is checked against, is refused with `address` (hardening
+ * review H6, P1-14.2). Words already stored are read as they are: only a save is checked.
  */
 export function checkOverride(
   key: TemplateKey,
   texts: OverrideTexts,
+  allowedOrigins: readonly string[],
 ): { errors: OverrideError[]; missing: MissingText[] } {
-  const { errors, missing } = inspect(entryOf(key), texts, true);
-  return { errors, missing };
+  const entry = entryOf(key);
+  const { errors, missing, clean } = inspect(entry, texts, true);
+  return { errors: [...errors, ...addressFaults(entry, clean, allowedOrigins)], missing };
 }
 
 // --- rows ----------------------------------------------------------------------------------------------

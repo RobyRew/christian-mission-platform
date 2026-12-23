@@ -1043,6 +1043,8 @@ export const es: Record<MessageKey, string> = {
     'Aquí solo pueden nombrarse la temporada y la organización.',
   'templates.editor.fault.subject_too_long':
     'Con los nombres más largos este asunto quedaría cortado. Acórtalo.',
+  'templates.editor.fault.address':
+    'Aquí solo puedes escribir direcciones del sitio y de la aplicación de la organización. Quita la otra dirección.',
   'templates.editor.fault.invalid': 'Este texto no se puede usar.',
 
   // P1-07: the tone of a `rule_cards` card, said to a screen reader beside its title (decision 9).
@@ -3191,6 +3193,9 @@ export const es: Record<MessageKey, string> = {
     'Esta dirección ya pertenece a alguien de aquí. Inicia sesión con esa cuenta y vuelve a abrir el enlace.',
   'invite.refused.role':
     'Este rol no se te puede dar con este enlace. Pregunta a la persona que te invitó.',
+  'invite.elsewhere.title': 'Esta invitación se envió a otra dirección',
+  'invite.elsewhere.text':
+    'La cuenta con la que has iniciado sesión tiene otra dirección. {inviter} puede darte el rol directamente en la dirección de esta cuenta.',
   'guardian.title': 'Consentimiento de un padre, una madre o un tutor',
   'guardian.intro':
     '{name} ha solicitado participar en {season}. Como {name} tiene menos de 18 años, la solicitud solo puede aceptarse con el consentimiento de su padre, su madre o su tutor legal.',
@@ -4295,6 +4300,8 @@ export const es: Record<MessageKey, string> = {
   'delegations.refused.self': 'No puedes delegarte a ti mismo.',
   'delegations.refused.alreadyHeld':
     'Esta persona ya lo tiene de ti, o lo tendrá. No se ha cambiado nada.',
+  'delegations.refused.suspended':
+    'Esta persona está suspendida y no puedes delegarle nada mientras lo esté. No se ha cambiado nada.',
   'delegations.refused.notFound': 'Esta delegación no la has hecho tú. No se ha cambiado nada.',
   'delegations.refused.ended':
     'Esta delegación ha terminado o se ha revocado. No se ha cambiado nada.',
@@ -4376,6 +4383,8 @@ export const es: Record<MessageKey, string> = {
   'roles.refused.scopeNotStored': 'Todavía no se pueden asignar roles en este tipo de lugar.',
   'roles.refused.secondFactor':
     'Esto necesita una sesión con un segundo paso de inicio de sesión. Vuelve a iniciar sesión con él y luego inténtalo de nuevo.',
+  'roles.refused.suspended':
+    'Esta persona está suspendida y no se le asigna ningún rol mientras lo esté. No se ha cambiado nada.',
   'roles.fault.email': 'Escribe una dirección de correo electrónico.',
   'roles.fault.notFound':
     'No hay una única cuenta con este correo electrónico. Comprueba la dirección con la persona.',

@@ -273,6 +273,47 @@ describe('the links buckets count by address and token, and by address (P2-15.2)
   );
 });
 
+// docs/hardening.md, review H6, P1-S5.5: the page of an invitation's link takes a token of its own buckets
+// for every request, read or post, before the guard: a request without a session is sent to the sign-in,
+// and counts as well.
+describe('the page of an invitation is limited by address and token (H6, P1-S5.5)', () => {
+  /** The figure of the invitation's limit: 20 requests at once of one link from one address. */
+  const INVITES = 20;
+
+  function inviteOf(token: string, method: 'GET' | 'POST', peer: string): APIContext {
+    const url = new URL(`/invite/${token}`, ORIGIN);
+    const headers = new Headers(method === 'POST' ? { origin: ORIGIN, host: url.host } : {});
+    const context = {
+      request: new Request(url, { method, headers }),
+      url,
+      params: { token },
+      routePattern: '/invite/[token]',
+      locals: {},
+      clientAddress: peer,
+    };
+    return context as unknown as APIContext;
+  }
+
+  test('reads and posts of one link from one address: 20 are let past the limit, the 21st is 429', async () => {
+    const { next } = route();
+    const peer = '198.51.100.81';
+    const token = 'T'.repeat(43);
+    for (let index = 1; index <= INVITES; index += 1) {
+      const method = index % 2 === 0 ? 'POST' : 'GET';
+      const passed = await answer(inviteOf(token, method, peer), next);
+      expect(passed.status, `request ${index}`).not.toBe(429);
+    }
+    const refused = await answer(inviteOf(token, 'POST', peer), next);
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+    expect((await answer(inviteOf(token, 'GET', peer), next)).status).toBe(429);
+
+    // Another link from the same address, and the same link from another address, are not held by it.
+    expect((await answer(inviteOf('U'.repeat(43), 'GET', peer), next)).status).not.toBe(429);
+    expect((await answer(inviteOf(token, 'GET', '198.51.100.82'), next)).status).not.toBe(429);
+  });
+});
+
 describe('the middleware past the guard (decisions 22 and 32)', () => {
   test('22: `/` is answered by the middleware with 303 to WEB_ORIGIN, and the route is not reached', async () => {
     const { next, reached } = route();

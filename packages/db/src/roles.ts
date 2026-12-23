@@ -41,7 +41,13 @@ import { recordChange } from './records.ts';
  */
 export const ROLE_ASSIGNMENT_LOCK = '8402615937';
 
-const MESSAGES: Readonly<Record<AssignmentRefusal, string>> = {
+/**
+ * The refusals of a change of assignments: those of the rules of the core package, and `suspended`, which the
+ * database gives (0076: `role_assignment_suspended`) for a grant to a suspended person.
+ */
+export type RoleRefusal = AssignmentRefusal | 'suspended';
+
+const MESSAGES: Readonly<Record<RoleRefusal, string>> = {
   'unknown-role': 'Refused (unknown-role): the role is none of the catalogue',
   person: 'Refused (person): the person is named by no id',
   automatic: 'Refused (automatic): the role follows something else and is never granted by hand',
@@ -58,13 +64,14 @@ const MESSAGES: Readonly<Record<AssignmentRefusal, string>> = {
   'last-system-admin':
     'Refused (last-system-admin): no System Admin would remain standing without an end',
   'person-unknown': 'Refused (person-unknown): no person has this id',
+  suspended: 'Refused (suspended): the person is suspended, and no role is granted to them',
 };
 
 /** A change of assignments refused by the rules. The message names the reason and nothing that was given. */
 export class RoleError extends Error {
-  readonly reason: AssignmentRefusal;
+  readonly reason: RoleRefusal;
 
-  constructor(reason: AssignmentRefusal) {
+  constructor(reason: RoleRefusal) {
     super(MESSAGES[reason]);
     this.name = 'RoleError';
     this.reason = reason;
@@ -191,6 +198,13 @@ function isUnknownPerson(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   const { code, constraint } = error as { code?: unknown; constraint?: unknown };
   return code === '23503' && constraint === 'role_assignment_person_id_fkey';
+}
+
+/** Whether a database error is the refusal of a grant to a suspended person (0076). */
+function isSuspendedPerson(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { code, constraint } = error as { code?: unknown; constraint?: unknown };
+  return code === '23514' && constraint === 'role_assignment_suspended';
 }
 
 /**
@@ -363,6 +377,9 @@ export async function grantRole(
         );
       } catch (error) {
         if (isUnknownPerson(error)) throw new RoleError('person-unknown');
+        // The guard of the table refuses a grant to a suspended person (0076), so that no role is stored
+        // for them and no notice of a waiting role is mailed.
+        if (isSuspendedPerson(error)) throw new RoleError('suspended');
         throw error;
       }
       if (inserted === undefined) throw new TypeError('The insert of an assignment gave no row');

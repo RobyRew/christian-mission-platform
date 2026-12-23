@@ -239,13 +239,19 @@ describe('enqueue and the actor of a job', () => {
 });
 
 describe('a statement outside a context', () => {
+  // A system context each service runs (0075: `ctx_system()` gives a value only to a session of a role that
+  // runs it, and `digest` is the worker's alone).
+  const OWN_SYSTEM = { app: 'idp-webhook', worker: 'digest' } as const;
+
   test.each(['app', 'worker'] as const)(
     '%s_rw cannot insert into job with no live context',
     async (which) => {
       const url = db().urls[which];
       // A positive control: the same statement inside a context is accepted.
-      await withContext(which === 'app' ? app() : worker(), { system: 'digest' }, (client) =>
-        client.query(`insert into job (kind) values ('control')`),
+      await withContext(
+        which === 'app' ? app() : worker(),
+        { system: OWN_SYSTEM[which] },
+        (client) => client.query(`insert into job (kind) values ('control')`),
       );
       expect(await jobs()).toHaveLength(1);
 
@@ -260,7 +266,7 @@ describe('a statement outside a context', () => {
     '%s_rw cannot insert on a connection that holds a context left by an earlier transaction',
     async (which) => {
       await withClient(db().urls[which], async (client) => {
-        await withContext(client, { system: 'digest' }, (inner) =>
+        await withContext(client, { system: OWN_SYSTEM[which] }, (inner) =>
           inner.query(`insert into job (kind) values ('inside')`),
         );
         const error = await rejection(client.query(`insert into job (kind) values ('after')`));

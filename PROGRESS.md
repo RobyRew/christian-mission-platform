@@ -1419,7 +1419,7 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   rates, the newsletter box and saved views, the two waves of gaps, the export pack, the portal's shell,
   scheduled publication and the season clone): 20 findings (4 high, 8 medium, 8 low); three parts came back
   with none. Ruled in docs/hardening.md, decision P-288.
-- Its fixes are 0072 and 0073 and the app, in (this commit), after a second round on what the verifiers
+- Its fixes are 0072 and 0073 and the app, in `fb4ca6b`, after a second round on what the verifiers
   found. The erasure of a person who had ever made a calendar feed link failed on the guard of feed tokens,
   and took the run's other erasures with it; 0072 lets the retention run delete, and a test now carries out
   the erasure of a person and of a season that have a row in every table that names them.
@@ -1442,3 +1442,23 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   let a season's granter cancel an invitation to a role they could not grant.
 - The browser harness reads `E2E_PORT_OFFSET`, `E2E_HOME_DATABASE` and `TMPDIR`, so that two runs on one
   machine do not meet.
+- `fb4ca6b` and `11923cb`, before the push: every gate on a copy of the tree: `format:check`, `lint`,
+  `lint:theme`, `check:deps`, `check:contrast`, `typecheck` and `build` exit 0; `test:integration` 3858
+  passed; the browser tests in WebKit 273 passed, then 177 passed. `test:unit` failed there in one test, the
+  seed's list of the stand-in's accounts without a person, which the new account of the invitation's spec
+  was missing from; with the list corrected the unit project passed in the tree, 9333 passed and 1 skipped.
+  `npm audit` could not reach the registry from that machine.
+- CI run 50455299170 on `11923cb`: every test job passed, WebKit and Chromium included; the image jobs of
+  `app` and `worker` failed at the registry's push ("unknown blob") and passed when those two jobs were run
+  again. Staging was brought to its images, 0072 to 0074 ran there and `verify` printed `ok`.
+
+### Hardening, 2026-12-19 to 2026-12-23: the review H6 and its fixes
+
+- H6: five read-only reviews (the pages moved into the panel, the notices and the template editor, the
+  invitation to a role, every opening made for a system value, everything that reaches a suspended person): 24
+  findings (6 high). Ruled in docs/hardening.md, decision P-290.
+- Its fixes are 0075 to 0078 and the app, in (this commit), after a second round on what the verifiers found.
+  `ctx_system()` gives a value only in a session of a role that runs that context; a suspended person is left
+  out of every list, notice and push, and is granted and invited to nothing; an invitation is accepted by the
+  invited address alone; an address verified by a link gives way to the provider's, and opens no row kept by
+  address.

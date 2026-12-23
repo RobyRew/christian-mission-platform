@@ -4,7 +4,13 @@
  * is the account's verified email, else a new person when both names are given, else none.
  *
  * The address is the provider's verified claim, never a value of a form (APL-04 "verified email
- * (locked)"). The function runs before the guard knows the person (P-134), so it needs no context.
+ * (locked)"), with one exception: the page of an invitation to a role, whose account's provider holds no
+ * address, takes the one typed and compared with the invitation's, and says so with `byLink`. Such a claim
+ * never links an imported person (docs/hardening.md, review H6, P1-S5.2; migrations/0077_invitation_accept.sql):
+ * the account gets or keeps a person of its own, and the address is recorded for it as the link verified it.
+ * An address verified by a link gives way to the provider: a claim without `byLink` sets the other person's
+ * contact back to unverified and goes on (migrations/0078_address_by_link.sql).
+ * The function runs before the guard knows the person (P-134), so it needs no context.
  */
 import { type Locale, isLocale } from '@platform/i18n';
 
@@ -29,8 +35,9 @@ function isHeld(error: unknown): boolean {
 
 /**
  * The id of the account's person, made or linked when there is none, or `null` when there is none and no
- * names were given to make one. An address another person holds verified is refused as `email-held`, an
- * `ApplyError` that holds no address; any other refusal of the database is thrown as it came.
+ * names were given to make one. An address another person holds verified, by the provider, or by a link when
+ * this claim is by a link too, is refused as `email-held`, an `ApplyError` that holds no address; any other
+ * refusal of the database is thrown as it came.
  */
 export async function claimPerson(
   client: Client,
@@ -40,17 +47,20 @@ export async function claimPerson(
     givenName?: string | undefined;
     familyName?: string | undefined;
     locale: Locale;
+    /** The address was typed on an invitation's page, not given by the provider: no imported person is linked. */
+    byLink?: boolean | undefined;
   },
 ): Promise<string | null> {
   const locale: Locale = isLocale(a.locale) ? a.locale : 'en';
   let rows: unknown[];
   try {
-    ({ rows } = await client.query(`select claim_person($1, $2, $3, $4, $5)::text as person`, [
+    ({ rows } = await client.query(`select claim_person($1, $2, $3, $4, $5, $6)::text as person`, [
       a.sub,
       a.email,
       a.givenName ?? null,
       a.familyName ?? null,
       locale,
+      a.byLink === true,
     ]));
   } catch (error) {
     // The database's own refusal names the constraint and never the address; it is replaced so that

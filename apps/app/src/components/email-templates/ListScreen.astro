@@ -7,6 +7,7 @@
 import { type Locale, translator } from '@platform/i18n';
 
 import Panel from '../../layouts/Panel.astro';
+import type { EmptyBack } from '../form-builder/empty-back.ts';
 import Action from '../panel/Action.astro';
 import Empty from '../panel/Empty.astro';
 import { withQuery } from '../staff/paths.ts';
@@ -21,9 +22,11 @@ interface Props {
   result: ListResult;
   locale: Locale;
   url: URL;
+  /** The link of the empty state, for someone who may open the list of seasons (`listBack`). */
+  back: EmptyBack | undefined;
 }
 
-const { level, result, locale, url } = Astro.props;
+const { level, result, locale, url, back } = Astro.props;
 const t = translator(locale);
 const { data, refusal } = result;
 const name = data?.season === undefined ? undefined : textIn(data.season.name, locale);
@@ -44,7 +47,7 @@ const title = missing
 >
   {missing ? (
     <Empty title={t('templates.editor.refused.seasonMissing')} icon="calendar">
-      <Action href={withQuery('/admin/seasons', url)}>{t('season.page.back')}</Action>
+      {back !== undefined && <Action href={withQuery(back.path, url)}>{t(back.words)}</Action>}
     </Empty>
   ) : data === undefined ? (
     <Empty title={t('error.server.text')} icon="alert" />

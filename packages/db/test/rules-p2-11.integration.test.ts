@@ -785,6 +785,41 @@ describe('what the code over the tables refuses', () => {
     expect((second as DelegationError).reason).toBe('already-held');
   });
 
+  // docs/hardening.md, review H6, second round: the guard of 0076 refuses the row, and `delegate` names it.
+  test('a delegate who is suspended is refused as suspended, and nothing is written', async () => {
+    const to = await addPerson('Sela');
+    const by = await addPerson('Ari');
+    await asAdmin(async (client) => {
+      await client.query('begin');
+      // The guard of `person` lets a suspension be written under `system.manage` alone (0032).
+      await client.query(
+        `select set_config('platform.at', now()::text, true), set_config('platform.person', $1, true),
+                set_config('platform.permissions', 'system.manage', true)`,
+        [by],
+      );
+      await client.query(
+        'update person set suspended_at = now(), suspended_by = $2 where id = $1',
+        [to, by],
+      );
+      await client.query('commit');
+    });
+    const error = await refusal(
+      delegate(pool, coordinatorActor, {
+        source,
+        to,
+        permission: null,
+        startsAt: null,
+        endsAt: null,
+        secondFactor: true,
+      }),
+    );
+    expect(error).toBeInstanceOf(DelegationError);
+    expect((error as DelegationError).reason).toBe('suspended');
+    expect(await adminRows('select id from role_assignment where person_id = $1', [to])).toEqual(
+      [],
+    );
+  });
+
   test('a delegate who holds one permission is refused that permission and taken for another', async () => {
     const to = await addPerson('HeldOne');
     const ask = { source, to, startsAt: null, endsAt: null, secondFactor: true };

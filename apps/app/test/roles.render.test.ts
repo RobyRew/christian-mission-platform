@@ -72,13 +72,15 @@ import { RECENT_SIGN_IN_MS, SIGN_IN_FAILED_PATH, STEP_UP_PATH } from '../src/ste
 
 /**
  * The stand-ins of the database: a connection whose answers are set per test. It answers the person of an
- * account (`person_of_account`), the scope of an assignment a change names and the rows of `person` the
+ * account (`person_of_account`), whether that account's person is suspended (`account_person_suspended`), the scope of an assignment a change names and the rows of `person` the
  * screen reads for the names it draws; every other statement gets no row.
  */
 const standIn = vi.hoisted(() => {
   const state: {
     /** The person `person_of_account` gives, or null for an account linked to no person. */
     person: string | null;
+    /** Whether `account_person_suspended` answers that the account's person is suspended. */
+    suspended: boolean;
     /** The scope of the assignment a change or a revocation names, or nothing for none. */
     scope: { scope_type: string; season_id: string | null; region_id: string | null } | undefined;
     /** The rows of `person` a read of the people's names gives, each with the account it is linked to. */
@@ -86,12 +88,15 @@ const standIn = vi.hoisted(() => {
     /** The scope of the invitation a cancel or a resend names, or nothing for none. */
     invitation:
       { scope_type: string; season_id: string | null; region_id: string | null } | undefined;
-  } = { person: null, scope: undefined, people: [], invitation: undefined };
+  } = { person: null, suspended: false, scope: undefined, people: [], invitation: undefined };
   const client = {
     query: (text: unknown, values?: unknown[]): Promise<{ rows: unknown[]; rowCount: number }> => {
       const statement = typeof text === 'string' ? text : '';
       if (statement.includes('person_of_account')) {
         return Promise.resolve({ rows: [{ id: state.person }], rowCount: 1 });
+      }
+      if (statement.includes('account_person_suspended')) {
+        return Promise.resolve({ rows: [{ suspended: state.suspended }], rowCount: 1 });
       }
       if (statement.includes('from role_assignment a where a.id') && state.scope !== undefined) {
         return Promise.resolve({ rows: [state.scope], rowCount: 1 });
@@ -629,6 +634,7 @@ let lines: string[] = [];
 beforeEach(() => {
   lines = [];
   standIn.state.person = EVE;
+  standIn.state.suspended = false;
   standIn.state.scope = { scope_type: 'org', season_id: null, region_id: null };
   standIn.state.people = [];
   standIn.state.invitation = { scope_type: 'org', season_id: null, region_id: null };
@@ -900,6 +906,32 @@ describe('ruling 20: post, redirect, get, and the statuses', () => {
       }
     });
   }
+
+  test('suspended (0076, a grant to a suspended person) is 409 with its sentence and names no email', async () => {
+    const actor = granter(37);
+    vi.mocked(grantRole).mockRejectedValue(new RoleError('suspended'));
+    const drawn = await draw({ actor, body: grantBody() });
+    expect(drawn.status).toBe(409);
+    expect(drawn.seeOther).toBeUndefined();
+    const alert = alertOf(drawn.body);
+    expect(alert).toContain(t('roles.refused.suspended'));
+    expect(carriesEmail(alert)).toBe(false);
+  });
+
+  test("the address of a suspended person's account (0078) is answered the same, and nobody is invited or granted to", async () => {
+    const actor = granter(38);
+    standIn.state.person = null;
+    standIn.state.suspended = true;
+    const drawn = await draw({ actor, body: grantBody() });
+    expect(drawn.status).toBe(409);
+    expect(drawn.seeOther).toBeUndefined();
+    const alert = alertOf(drawn.body);
+    expect(alert).toContain(t('roles.refused.suspended'));
+    expect(carriesEmail(alert)).toBe(false);
+    expect(vi.mocked(createInvitation)).not.toHaveBeenCalled();
+    expect(vi.mocked(queueInvitation)).not.toHaveBeenCalled();
+    expect(vi.mocked(grantRole)).not.toHaveBeenCalled();
+  });
 
   test('an assignment that does not exist is 404, whether the screen or the store finds none', async () => {
     const actor = granter(20);
@@ -1593,6 +1625,24 @@ describe('the open invitations, drawn and posted', () => {
     expect(blank.status).toBe(422);
     expect(faultOf(blank.body, `invitation-${INVITATION}-email`)).toBe(t('roles.fault.email'));
     expect(vi.mocked(resendInvitation)).toHaveBeenCalledTimes(1);
+  });
+
+  // docs/hardening.md, review H6, P1-S5.3: each resend compares an address, and takes a token of the
+  // granter's lookups first, so tries of a wrong address run out.
+  test('a granter has 30 resends in the lookups limit: the next is 429 and the store is not asked', async () => {
+    const actor = granter(170);
+    vi.mocked(resendInvitation).mockRejectedValue(new InvitationError('address'));
+    for (let attempt = 1; attempt <= 30; attempt += 1) {
+      const drawn = await draw({ actor, body: resendBody(`guess-${String(attempt)}@example.org`) });
+      expect(drawn.status, `attempt ${String(attempt)}`).toBe(422);
+    }
+    expect(vi.mocked(resendInvitation)).toHaveBeenCalledTimes(30);
+    const refused = await draw({ actor, body: resendBody('guess-once-more@example.org') });
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+    expect(vi.mocked(resendInvitation)).toHaveBeenCalledTimes(30);
+    // Another granter is not held by it.
+    expect((await draw({ actor: granter(171), body: resendBody() })).status).toBe(422);
   });
 
   const REFUSALS: readonly (readonly [string, Error, 'cancel' | 'resend', number, MessageKey])[] = [

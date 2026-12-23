@@ -145,3 +145,36 @@ export function takeLink(
   if (!byToken.allowed) return byToken;
   return buckets.address.take(limitKey(context, trusted));
 }
+
+/**
+ * The limit of the page of an invitation to a role, `/invite/[token]` (docs/hardening.md, review H6,
+ * P1-S5.5): two buckets in the process apart from the links' and the sign-in's, taken as the links' are
+ * (`takeLink`), by client address and token, then by client address alone, for every request, read or post.
+ * The page takes one more for each typed address that is not the invitation's, so whoever holds a link and
+ * tries addresses runs out after about ten tries an hour.
+ *
+ * - `INVITE_LIMIT`, per client address and token: 20 at once and 20 more an hour. A person opens their link a
+ *   few times: through the sign-in and back, then the post.
+ * - `INVITE_ADDRESS_LIMIT`, per client address for every token together: 300 at once and 300 more an hour,
+ *   which bounds made-up tokens, each a lookup in the database, as `LINK_ADDRESS_LIMIT` does.
+ */
+export const INVITE_LIMIT = { capacity: 20, refillPerSecond: 20 / 3600, maxKeys: 10_000 } as const;
+
+/** The budget of one client address for every invitation's link together. */
+export const INVITE_ADDRESS_LIMIT = {
+  capacity: 300,
+  refillPerSecond: 300 / 3600,
+  maxKeys: 10_000,
+} as const;
+
+/**
+ * The buckets of `INVITE_LIMIT` and `INVITE_ADDRESS_LIMIT`, on the clock `now` (milliseconds; the system clock
+ * by default), in the shape `takeLink` takes.
+ */
+export function inviteBuckets(now?: () => number): LinkBuckets {
+  const clock = now === undefined ? {} : { now };
+  return {
+    token: new TokenBucket({ ...INVITE_LIMIT, ...clock }),
+    address: new TokenBucket({ ...INVITE_ADDRESS_LIMIT, ...clock }),
+  };
+}

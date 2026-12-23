@@ -577,7 +577,7 @@ describe('7. checkOverride', () => {
   }
 
   function errorsOf(patch: Partial<Texts>): unknown {
-    return checkOverride(KEY, texts(patch)).errors;
+    return checkOverride(KEY, texts(patch), SETTINGS.allowedOrigins).errors;
   }
 
   function missingOf(result: unknown): unknown {
@@ -585,7 +585,7 @@ describe('7. checkOverride', () => {
   }
 
   test('7. a complete override in three languages has no error and nothing missing', () => {
-    const result = checkOverride(KEY, texts());
+    const result = checkOverride(KEY, texts(), SETTINGS.allowedOrigins);
     expect(result.errors).toEqual([]);
     const missing = missingOf(result);
     expect(missing === undefined || (Array.isArray(missing) && missing.length === 0)).toBe(true);
@@ -651,6 +651,7 @@ describe('7. checkOverride', () => {
         heading: { en: 'Hello {guardianName}', es: 'Hola, {guardianName}' },
         paragraphs: [{ en: 'You have a place for {season}.', ro: 'Ai un loc pentru {season}.' }],
       }),
+      SETTINGS.allowedOrigins,
     );
     expect(result.errors).toEqual([]);
     const missing = missingOf(result);
@@ -659,6 +660,83 @@ describe('7. checkOverride', () => {
     expect(entries(missing, 'es', /paragraph/)).toHaveLength(1);
     expect(entries(missing, 'es', /heading/)).toHaveLength(0);
     expect(entries(missing, 'ro', /paragraph/)).toHaveLength(0);
+  });
+});
+
+describe('hardening H6, P1-14.2: an address in an override is on an allowed origin', () => {
+  const KEY = 'application.accepted' as const;
+
+  /** The faults of an override of `application.accepted` whose one paragraph is `paragraph`. */
+  function faultsOf(paragraph: { en: string; ro?: string; es?: string }): unknown {
+    return checkOverride(
+      KEY,
+      { heading: { en: 'Hello {givenName}' }, paragraphs: [paragraph], action: { en: 'Open' } },
+      SETTINGS.allowedOrigins,
+    ).errors;
+  }
+
+  test.each([
+    'Pay your fee now at https://pay.elsewhere.example/login',
+    'Pay your fee now at http://elsewhere.example',
+    'Pay your fee now at www.elsewhere.example/login.',
+    'Pay your fee now at WWW.elsewhere.example',
+    'Open ftp://elsewhere.example/file',
+    'Open https://app.example.org@elsewhere.example/login',
+    'Open https://user:secret@app.example.org/apply',
+    'Open https://{season}.example.org/apply',
+    'Open https://app.example.org:8443/apply',
+    // A backslash, which one reader takes for a slash and another for part of a user name.
+    'Open https://app.example.org\\@elsewhere.example/login',
+  ])('a text holding an address off the allowed origins is refused: %s', (text) => {
+    expect(faultsOf({ en: text })).toEqual([
+      { part: 'paragraphs.0', locale: 'en', code: 'address' },
+    ]);
+  });
+
+  test('the fault names the language the address is in', () => {
+    expect(
+      faultsOf({ en: 'A place for {season}.', es: 'Paga en https://elsewhere.example/pago' }),
+    ).toEqual([{ part: 'paragraphs.0', locale: 'es', code: 'address' }]);
+  });
+
+  test('a heading and a label are checked too', () => {
+    const result = checkOverride(
+      KEY,
+      {
+        heading: { en: 'See www.elsewhere.example' },
+        paragraphs: [{ en: 'A place for {season}.' }],
+        action: { en: 'https://elsewhere.example' },
+      },
+      SETTINGS.allowedOrigins,
+    );
+    expect(result.errors).toEqual([
+      { part: 'heading', locale: 'en', code: 'address' },
+      { part: 'action', locale: 'en', code: 'address' },
+    ]);
+  });
+
+  test.each([
+    'Read more at https://app.example.org/apply/status.',
+    'Read more at https://example.org (our site).',
+    'Read more at https://APP.example.org/',
+    'Write to office@example.org or to office@www.example.org.',
+    'No link here: javascript:alert(1) and mailto:office@example.org are not addresses.',
+    'A place for {season} with {organisation}.',
+  ])('a text with no address off the allowed origins is kept: %s', (text) => {
+    expect(faultsOf({ en: text })).toEqual([]);
+  });
+
+  test('with no allowed origin, any address is refused', () => {
+    const result = checkOverride(
+      KEY,
+      {
+        heading: { en: 'Hello' },
+        paragraphs: [{ en: 'Read more at https://app.example.org/apply.' }],
+        action: { en: 'Open' },
+      },
+      [],
+    );
+    expect(result.errors).toEqual([{ part: 'paragraphs.0', locale: 'en', code: 'address' }]);
   });
 });
 
@@ -814,31 +892,43 @@ describe('the review of P1-14 (rulings 1 to 6, 9 and 10)', () => {
   });
 
   test('3. an application override with no subject and no preheader has no error', () => {
-    const result = checkOverride('application.accepted', {
-      heading: { en: 'Hello {givenName}' },
-      paragraphs: [{ en: 'A place for {season}.' }],
-      action: { en: 'Open' },
-    });
+    const result = checkOverride(
+      'application.accepted',
+      {
+        heading: { en: 'Hello {givenName}' },
+        paragraphs: [{ en: 'A place for {season}.' }],
+        action: { en: 'Open' },
+      },
+      SETTINGS.allowedOrigins,
+    );
     expect(result.errors).toEqual([]);
   });
 
   test('3. the guardian override still needs a subject', () => {
-    const result = checkOverride('guardian.consent_request', {
-      heading: { en: 'Hello {guardianName}' },
-      paragraphs: [{ en: 'A request for {season}.' }],
-      action: { en: 'Open' },
-    });
+    const result = checkOverride(
+      'guardian.consent_request',
+      {
+        heading: { en: 'Hello {guardianName}' },
+        paragraphs: [{ en: 'A request for {season}.' }],
+        action: { en: 'Open' },
+      },
+      SETTINGS.allowedOrigins,
+    );
     expect(result.errors).toContainEqual({ part: 'subject', locale: 'en', code: 'blank' });
   });
 
   test('3. a preheader is held to the holes of a subject', () => {
-    const result = checkOverride('guardian.consent_request', {
-      subject: { en: 'A request for {season}' },
-      preheader: { en: 'From {organisation}', ro: 'Pentru {guardianName}' },
-      heading: { en: 'Hello {guardianName}' },
-      paragraphs: [{ en: 'A request for {season}.' }],
-      action: { en: 'Open' },
-    });
+    const result = checkOverride(
+      'guardian.consent_request',
+      {
+        subject: { en: 'A request for {season}' },
+        preheader: { en: 'From {organisation}', ro: 'Pentru {guardianName}' },
+        heading: { en: 'Hello {guardianName}' },
+        paragraphs: [{ en: 'A request for {season}.' }],
+        action: { en: 'Open' },
+      },
+      SETTINGS.allowedOrigins,
+    );
     expect(result.errors).toEqual([{ part: 'preheader', locale: 'ro', code: 'subject_hole' }]);
   });
 
@@ -851,20 +941,28 @@ describe('the review of P1-14 (rulings 1 to 6, 9 and 10)', () => {
     // 1000 code points hold 111 holes; each filled with 200 code points of two bytes is 400 bytes.
     const long = holeParagraph(100);
     expect(Array.from(long).length).toBeLessThanOrEqual(1000);
-    const result = checkOverride('application.accepted', {
-      heading: { en: 'Hello' },
-      paragraphs: [{ en: 'A place.', ro: long }],
-      action: { en: 'Open' },
-    });
+    const result = checkOverride(
+      'application.accepted',
+      {
+        heading: { en: 'Hello' },
+        paragraphs: [{ en: 'A place.', ro: long }],
+        action: { en: 'Open' },
+      },
+      SETTINGS.allowedOrigins,
+    );
     expect(result.errors).toEqual([{ part: 'paragraphs', locale: 'ro', code: 'too_long' }]);
   });
 
   test('4. an override within the budget with every hole at its longest has no error', () => {
-    const result = checkOverride('application.accepted', {
-      heading: { en: 'Hello' },
-      paragraphs: [{ en: holeParagraph(40), ro: holeParagraph(40), es: holeParagraph(40) }],
-      action: { en: 'Open' },
-    });
+    const result = checkOverride(
+      'application.accepted',
+      {
+        heading: { en: 'Hello' },
+        paragraphs: [{ en: holeParagraph(40), ro: holeParagraph(40), es: holeParagraph(40) }],
+        action: { en: 'Open' },
+      },
+      SETTINGS.allowedOrigins,
+    );
     expect(result.errors).toEqual([]);
   });
 

@@ -33,7 +33,7 @@ import {
   YEAR_CHOICES,
 } from '../../../../components/season-editor/clone.ts';
 import { NO_FAULTS } from '../../../../components/season-editor/form.ts';
-import { seasonPath, SEASONS_PATH } from '../../../../components/season-editor/paths.ts';
+import { seasonPath } from '../../../../components/season-editor/paths.ts';
 import RefusalLine from '../../../../components/season-editor/RefusalLine.astro';
 import { type Refusal, refusalOf } from '../../../../components/season-editor/refusal.ts';
 import { stateName } from '../../../../components/season-editor/words.ts';
@@ -41,12 +41,15 @@ import { postedValues } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import { textIn, utcText } from '../../../../components/staff/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
+import { listBack } from '../../../../components/form-builder/empty-back.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
 
 export const prerender = false;
 
 const { actor, locale, t } = staffRequest(Astro);
+// The empty state links the list of seasons only for someone its guard lets in (hardening review H6).
+const back = listBack(actor);
 const seasonId = normalId(Astro.params['season'] ?? '');
 // The guard reads the same parameter: a text that is no id never reaches here.
 if (seasonId === undefined) throw new Error('The clone page was reached without a season id');
@@ -112,7 +115,9 @@ const LANGUAGES = ['en', 'ro', 'es'] as const;
       <Empty title={t('error.server.text')} icon="alert" />
     ) : missing || page === undefined ? (
       <Empty title={t('season.refused.missing')} icon="calendar">
-        <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+        {back !== undefined && (
+          <Action href={withQuery(back.path, Astro.url)}>{t(back.words)}</Action>
+        )}
       </Empty>
     ) : (
       <div class="se-page">

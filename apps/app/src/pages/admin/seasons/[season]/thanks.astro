@@ -22,7 +22,6 @@ import FormRow from '../../../../components/panel/FormRow.astro';
 import List from '../../../../components/panel/List.astro';
 import ListRow from '../../../../components/panel/ListRow.astro';
 import Notice from '../../../../components/panel/Notice.astro';
-import { SEASONS_PATH } from '../../../../components/season-editor/paths.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import { languageLabel, utcText } from '../../../../components/staff/words.ts';
 import { performThanksAction } from '../../../../components/thanks/actions.ts';
@@ -37,6 +36,7 @@ import {
   refusalText,
 } from '../../../../components/thanks/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
+import { listBack } from '../../../../components/form-builder/empty-back.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
 import '../../../../components/campaigns/campaigns.css';
@@ -45,6 +45,8 @@ import '../../../../components/thanks/thanks.css';
 export const prerender = false;
 
 const { actor, locale, t } = staffRequest(Astro);
+// The empty state links the list of seasons only for someone its guard lets in (hardening review H6).
+const back = listBack(actor);
 const season = normalId(Astro.params['season'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (season === undefined) throw new Error('A thanks page was reached without a season id');
@@ -117,7 +119,9 @@ const title =
       <Empty title={t('error.server.text')} icon="alert" />
     ) : page === undefined ? (
       <Empty title={t('season.refused.missing')} icon="calendar">
-        <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+        {back !== undefined && (
+          <Action href={withQuery(back.path, Astro.url)}>{t(back.words)}</Action>
+        )}
       </Empty>
     ) : (
       <div class="th-stack">

@@ -16,14 +16,16 @@
  * on the trail, the draft a card with its publish and discard, its previews an inset list, the questions a
  * section of cards, and the versions a card beside them on a wide screen, after them on a phone. What the
  * request does and the editor itself are shared with a survey's questions (docs/slices/P3-07.md):
- * components/form-builder/request.ts and QuestionsScreen.astro.
+ * components/form-builder/request.ts and QuestionsScreen.astro. With no page to show, the empty state links
+ * the list of seasons only for someone who may open it, else the season's own page (components/form-builder/
+ * empty-back.ts; hardening review H6, P1-18-pages.1).
  */
 import { normalId } from '@platform/core/access/scopes';
 
+import { emptyBack } from '../../../../../components/form-builder/empty-back.ts';
 import { questionsPath } from '../../../../../components/form-builder/paths.ts';
 import QuestionsScreen from '../../../../../components/form-builder/QuestionsScreen.astro';
 import { questionsRequest } from '../../../../../components/form-builder/request.ts';
-import { SEASONS_PATH } from '../../../../../components/season-editor/paths.ts';
 import Action from '../../../../../components/panel/Action.astro';
 import Empty from '../../../../../components/panel/Empty.astro';
 import { withQuery } from '../../../../../components/staff/paths.ts';
@@ -62,6 +64,7 @@ const title =
         ? t('questions.refused.not_allowed')
         : t('season.refused.missing')
       : t('questions.page.title', { name });
+const back = emptyBack(actor, Astro.params['season']);
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -74,7 +77,9 @@ const title =
       <Empty title={t('error.server.text')} icon="alert" />
     ) : page === null || season === undefined ? (
       <Empty title={title} icon="calendar">
-        <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+        {back !== undefined && (
+          <Action href={withQuery(back.path, Astro.url)}>{t(back.words)}</Action>
+        )}
       </Empty>
     ) : (
       <QuestionsScreen

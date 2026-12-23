@@ -22,7 +22,14 @@ import { appPool } from './database.ts';
 import { eventActivation } from './activation.ts';
 import { factorCache, type FactorCache, managementFactors } from './factors.ts';
 import { guard, type Outcome, refusal, type Refusal } from './guard.ts';
-import { type LinkBuckets, linkBuckets, signInBucket, takeLink, takeSignIn } from './limit.ts';
+import {
+  inviteBuckets,
+  type LinkBuckets,
+  linkBuckets,
+  signInBucket,
+  takeLink,
+  takeSignIn,
+} from './limit.ts';
 import { requestLoaders } from './loaders.ts';
 import { toPublicSite } from './pages/index.ts';
 import { idpReceiver } from './receiver.ts';
@@ -47,6 +54,11 @@ export interface AppServices {
    * address and token, and by address alone.
    */
   links: LinkBuckets;
+  /**
+   * The buckets of the page of an invitation's link (docs/hardening.md, review H6, P1-S5.5), apart from the
+   * links': by address and token, and by address alone. The page takes one more for a wrong typed address.
+   */
+  invites: LinkBuckets;
   /** Whether the deployment admits an account (decision 32). */
   admits: (sub: string) => boolean;
 }
@@ -114,6 +126,7 @@ function servicesOf(): AppServices {
       }),
       signIns: signInBucket(),
       links: linkBuckets(),
+      invites: inviteBuckets(),
       admits: admitted,
     };
   }
@@ -132,6 +145,9 @@ const LIMITED: ReadonlySet<string> = new Set([
  * the links' bucket before its handler runs (docs/slices/P2-15.md, choice 11).
  */
 const LINKED: ReadonlySet<string> = new Set(['/feeds/[token].ics', '/unsubscribe']);
+
+/** The page of an invitation's link to a role, whose every request takes a token of its own buckets. */
+const INVITATION = '/invite/[token]';
 
 /** The proxy's id of the request when it is in form, a new one otherwise; sent back with the answer. */
 const requestIds = defineMiddleware(async (context, next) => {
@@ -215,6 +231,18 @@ const guarded = defineMiddleware(async (context, next) => {
   // decodes an address before it matches it.
   const pattern = context.routePattern;
   const entry = routeOf(pattern);
+  if (pattern === INVITATION) {
+    // Counted by address and token, and by address (docs/hardening.md, review H6, P1-S5.5), read or post,
+    // before the guard: a request past the limit reads no session, and one the guard sends to the sign-in
+    // counts as well.
+    const taken = takeLink(
+      context,
+      settings.trustedProxies,
+      servicesOf().invites,
+      context.params['token'] ?? '',
+    );
+    if (!taken.allowed) return tooManyRequests(taken.retryAfterSeconds);
+  }
   // Made only for a route that reads a session: a `public` or `webhook` route, and the probe, read none.
   const loaders = lazyLoaders(context.request);
   const outcome = await guard({

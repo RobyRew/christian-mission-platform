@@ -6,6 +6,7 @@
  * and the seasons with words of their own (components/email-templates/). No script.
  */
 import ListScreen from '../../../components/email-templates/ListScreen.astro';
+import { listBack } from '../../../components/form-builder/empty-back.ts';
 import { templateListPage } from '../../../components/email-templates/page.ts';
 import { ORGANISATION_LEVEL } from '../../../components/email-templates/paths.ts';
 import { staffRequest } from '../../../staff.ts';
@@ -18,4 +19,10 @@ const staff = staffRequest(Astro);
 const result = await templateListPage(Astro, staff, ORGANISATION_LEVEL, 'templates.list');
 ---
 
-<ListScreen level={ORGANISATION_LEVEL} result={result} locale={staff.locale} url={Astro.url} />
+<ListScreen
+  level={ORGANISATION_LEVEL}
+  result={result}
+  locale={staff.locale}
+  url={Astro.url}
+  back={listBack(staff.actor)}
+/>

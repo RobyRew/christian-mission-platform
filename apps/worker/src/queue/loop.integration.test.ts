@@ -81,6 +81,9 @@ const SYSTEM_PAYLOAD = { subject: SUBJECT };
 
 let database: Migrated;
 let app: pg.Pool;
+// The pool a system job is queued on: a system kind is queued by the worker's schedules, and since 0075
+// `ctx_system()` gives `digest` and `retention` only to a session of the worker.
+let worker: pg.Pool;
 let admin: pg.Pool;
 let lines: Line[];
 let stops: (() => Promise<void>)[];
@@ -89,11 +92,13 @@ let pools: pg.Pool[];
 beforeAll(async () => {
   database = await migratedDatabase();
   app = createPool(database.urls.app, 4);
+  worker = createPool(database.urls.worker, 4);
   admin = createPool(database.urls.admin, 4);
 }, LONG_TIMEOUT);
 
 afterAll(async () => {
   await app.end();
+  await worker.end();
   await admin.end();
   await database.drop();
 }, LONG_TIMEOUT);
@@ -205,7 +210,9 @@ async function queue<P>(
   as: Context = SYSTEM,
   options?: { runAt?: Date; dedupeKey?: string },
 ): Promise<string> {
-  const queued = await withContext(app, as, (client) => enqueue(client, kind, payload, options));
+  const queued = await withContext('system' in as ? worker : app, as, (client) =>
+    enqueue(client, kind, payload, options),
+  );
   return queued.id;
 }
 
@@ -1009,7 +1016,7 @@ describe('startQueue, schedules and the purge', () => {
 describe('startQueue, the actor a job is recorded under', () => {
   // A plain insert, as a caller that caught the refusal of `enqueue` and committed would leave the row.
   async function insertAs(as: Context, kind: string, payload: unknown): Promise<string> {
-    return withContext(app, as, async (client) => {
+    return withContext('system' in as ? worker : app, as, async (client) => {
       const result = (await client.query(
         'insert into job (kind, payload) values ($1, $2::jsonb) returning id::text as id',
         [kind, JSON.stringify(payload)],

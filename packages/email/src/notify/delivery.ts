@@ -4,7 +4,8 @@
  *
  * 1. `claimPushes`, in a transaction under the system context `push-delivery`: takes the oldest
  *    notifications not pushed yet, marks them pushed, and gives each with its person's devices; one older
- *    than a day is marked and not given.
+ *    than a day, or of a person who is suspended (`push_receiver`, 0076), is marked and not given. A
+ *    suspended person's devices are kept for the day the suspension is lifted.
  * 2. `sendPushes`, outside a transaction: posts each to each device, a few at a time.
  * 3. `recordPushes`, in a second transaction under the same context: a device that took its push is
  *    marked sent with no failure; a failure is counted, and at five in a row the device is removed; a device
@@ -44,7 +45,11 @@ function rowsOf<R>(result: unknown): R[] {
   return (result as { rows: R[] }).rows;
 }
 
-/** Takes what is due and gives the pushes to make. */
+/**
+ * Takes what is due and gives the pushes to make. A notice of a suspended person is marked and given to no
+ * device (`push_receiver`, 0076): before, a notice written before the suspension was pushed to the devices
+ * they had stored.
+ */
 export async function claimPushes(
   client: Queryable,
   now: Date,
@@ -75,6 +80,7 @@ export async function claimPushes(
          from due
          join push_subscription s on s.person_id = due.person_id
         where due.created_at > $2::timestamptz - $3::integer * interval '1 hour'
+          and push_receiver(due.person_id)
         order by due.created_at, due.id, s.id`,
       [most, now.toISOString(), PUSH_HOURS],
     ),

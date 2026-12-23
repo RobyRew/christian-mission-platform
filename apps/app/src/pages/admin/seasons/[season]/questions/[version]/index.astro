@@ -6,17 +6,19 @@
  * them; a season, a number out of form or a version that does not exist is 404. No form and no script.
  *
  * Drawn in the control panel (docs/slices/P1-18.md): the season's name and the version on the trail, the
- * previews an inset list, each question a card of the kit.
+ * previews an inset list, each question a card of the kit. With no version to show, the empty state links
+ * the list of seasons only for someone who may open it, else the season's own page (components/form-builder/
+ * empty-back.ts; hardening review H6, P1-18-pages.1).
  */
 import { normalId } from '@platform/core/access/scopes';
 import { LOCALES } from '@platform/i18n';
 
+import { emptyBack } from '../../../../../../components/form-builder/empty-back.ts';
 import { loadVersion, type VersionPage } from '../../../../../../components/form-builder/load.ts';
 import { previewPath, versionNumberOf } from '../../../../../../components/form-builder/paths.ts';
 import QuestionFacts from '../../../../../../components/form-builder/QuestionFacts.astro';
 import { type Refusal, refusalOf } from '../../../../../../components/form-builder/refusal.ts';
 import { versionText } from '../../../../../../components/form-builder/words.ts';
-import { SEASONS_PATH } from '../../../../../../components/season-editor/paths.ts';
 import Action from '../../../../../../components/panel/Action.astro';
 import Empty from '../../../../../../components/panel/Empty.astro';
 import List from '../../../../../../components/panel/List.astro';
@@ -61,6 +63,7 @@ const title =
         ? t('questions.refused.not_allowed')
         : t('questions.version.notFound')
       : t('questions.version.title', { number: String(page.version.version), name });
+const back = emptyBack(actor, Astro.params['season']);
 ---
 
 <Panel
@@ -81,7 +84,9 @@ const title =
     <Empty title={t('error.server.text')} icon="alert" />
   ) : page === null ? (
     <Empty title={title} icon="checklist">
-      <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+      {back !== undefined && (
+        <Action href={withQuery(back.path, Astro.url)}>{t(back.words)}</Action>
+      )}
     </Empty>
   ) : (
     <div class="se-page">

@@ -62,6 +62,11 @@ export type EditorResult =
       posted: Values | undefined;
       /** The question asked before a reset. */
       confirm: 'reset' | undefined;
+      /**
+       * The version the question's form carries: the one the reset was posted with, not the one read
+       * afresh (hardening review H6, P1-14.1).
+       */
+      confirmExpected: string | undefined;
     };
 
 /** Runs the request of the editor of the key `named` at `level`, and sets the answer's status. */
@@ -77,12 +82,22 @@ export async function templateEditorPage(
   if (key === undefined) {
     astro.response.status = 404;
     const refusal: Refusal = { kind: 'not_found', status: 404 };
-    return { kind: 'draw', key, data: undefined, refusal, posted: undefined, confirm: undefined };
+    return {
+      kind: 'draw',
+      key,
+      data: undefined,
+      refusal,
+      posted: undefined,
+      confirm: undefined,
+      confirmExpected: undefined,
+    };
   }
   const { pool } = astro.locals.services();
   let refusal: Refusal | undefined;
   let posted: Values | undefined;
   let confirm: 'reset' | undefined;
+  let confirmExpected: string | undefined;
+  const settings = templateSettings(astro.locals.settings);
 
   if (astro.request.method === 'POST') {
     let form: URLSearchParams | undefined;
@@ -90,10 +105,17 @@ export async function templateEditorPage(
       const read = await readForm(astro.request, TEMPLATE_FORM_MAX_BYTES);
       form = read;
       const outcome: Outcome = await asStaff(pool, staff.actor, 'seasons.manage', (client) =>
-        performPost(client, { level, key, form: read, personId: staff.actor.person }),
+        performPost(client, {
+          level,
+          key,
+          form: read,
+          personId: staff.actor.person,
+          allowedOrigins: settings.allowedOrigins,
+        }),
       );
       if ('confirm' in outcome) {
         confirm = outcome.confirm;
+        confirmExpected = outcome.expected;
       } else {
         astro.locals.seeOther = keyAddress(level, key, astro.url, { done: outcome.done });
         return { kind: 'redirect' };
@@ -107,7 +129,6 @@ export async function templateEditorPage(
   let data: EditorPage | undefined;
   if (refusal?.kind !== 'failed') {
     try {
-      const settings = templateSettings(astro.locals.settings);
       data = await asStaff(pool, staff.actor, 'seasons.manage', (client) =>
         loadEditor(client, level, key, settings),
       );
@@ -122,6 +143,13 @@ export async function templateEditorPage(
     posted = undefined;
     refusal = { kind: 'stale', status: 409 };
   }
+  // The same for the question before a reset: words saved between the comparison and this reading are
+  // not the words the person chose to remove, so the reset is answered as stale and nothing is asked.
+  if (confirm !== undefined && data !== undefined && confirmExpected !== data.expected) {
+    confirm = undefined;
+    confirmExpected = undefined;
+    refusal = { kind: 'stale', status: 409 };
+  }
   if (refusal !== undefined) astro.response.status = refusal.status;
-  return { kind: 'draw', key, data, refusal, posted, confirm };
+  return { kind: 'draw', key, data, refusal, posted, confirm, confirmExpected };
 }

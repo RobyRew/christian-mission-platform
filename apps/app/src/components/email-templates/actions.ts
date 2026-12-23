@@ -9,7 +9,10 @@
  * organisation's level) and, for a save, the parts that hold words.
  *
  * The version the editor read travels as `expected`, the time the level's words were saved; a form drawn
- * without them carries none, and a save then refuses to write over words saved meanwhile.
+ * without them carries none, and a save then refuses to write over words saved meanwhile. A reset compares
+ * it with the stored version before it asks, and its question carries the version that was posted
+ * (hardening review H6, P1-14.1): the question used to be asked without the comparison and to carry the
+ * version read afresh, so a confirmed reset removed words saved meanwhile, which the person never saw.
  */
 import { EmailError } from '@platform/email/errors';
 import {
@@ -20,6 +23,7 @@ import {
 import {
   checkOverride,
   type OverrideTexts,
+  readOverrides,
   resetOverride,
   saveOverride,
 } from '@platform/email/templates/store';
@@ -38,8 +42,11 @@ import type { Level } from './paths.ts';
  */
 export const TEMPLATE_FORM_MAX_BYTES = 196_608;
 
-/** What a post did: an action done, or the question asked before a reset. */
-export type Outcome = { done: 'save' | 'reset' } | { confirm: 'reset' };
+/**
+ * What a post did: an action done, or the question asked before a reset, with the version the reset was
+ * posted with (`expected` as the form wrote it), which the question's form carries.
+ */
+export type Outcome = { done: 'save' | 'reset' } | { confirm: 'reset'; expected: string };
 
 export interface PostInput {
   level: Level;
@@ -47,6 +54,11 @@ export interface PostInput {
   form: URLSearchParams;
   /** The person who acts, recorded as the words' last writer. */
   personId: string;
+  /**
+   * The origins an address in the words may lead to: those a button's address is checked against
+   * (`TemplateSettings.allowedOrigins`).
+   */
+  allowedOrigins: readonly string[];
 }
 
 /** An instant as `Date.toISOString` writes it, the form `expected` is drawn in. */
@@ -116,11 +128,15 @@ export function postedTexts(entry: TemplateEntry, form: URLSearchParams): Posted
 /**
  * The faults of a save's words by the name of the field in the form: `<part>.<locale>` for a text, the
  * paragraph named by the field it came from, and `paragraphs` for the list as a whole. The first fault of
- * a field is kept.
+ * a field is kept. An address off `allowedOrigins` is the fault `address` (P1-14.2).
  */
-export function faultsOfTexts(key: TemplateKey, posted: PostedTexts): Map<string, string> {
+export function faultsOfTexts(
+  key: TemplateKey,
+  posted: PostedTexts,
+  allowedOrigins: readonly string[],
+): Map<string, string> {
   const faults = new Map<string, string>();
-  for (const error of checkOverride(key, posted.texts).errors) {
+  for (const error of checkOverride(key, posted.texts, allowedOrigins).errors) {
     let part = error.part;
     const paragraph = /^paragraphs\.([0-9]+)$/.exec(part);
     if (paragraph !== null) {
@@ -145,7 +161,7 @@ async function save(
 ): Promise<Outcome> {
   const entry = TEMPLATES[input.key];
   const posted = postedTexts(entry, input.form);
-  const faults = faultsOfTexts(input.key, posted);
+  const faults = faultsOfTexts(input.key, posted, input.allowedOrigins);
   if (faults.size > 0) throw new FieldFaults(faults);
   const expected = expectedOf(input.form);
   const saved = await saveOverride(client, {
@@ -178,7 +194,14 @@ async function reset(
   const expected = expectedOf(input.form);
   // A form drawn without the level's own words has nothing to remove: someone removed them meanwhile.
   if (expected === undefined) throw new EmailError('invalid', 'stale');
-  if (input.form.get('confirm') !== 'yes') return { confirm: 'reset' };
+  // The version is compared before the question is asked: words saved or removed since the editor read
+  // them are refused as stale, and the question is never asked of words the person did not see.
+  const stored = await readOverrides(client, input.key, season ?? undefined);
+  const own = season === null ? stored.org : stored.season;
+  if (own?.updatedAt.getTime() !== expected.getTime()) throw new EmailError('invalid', 'stale');
+  if (input.form.get('confirm') !== 'yes') {
+    return { confirm: 'reset', expected: expected.toISOString() };
+  }
   await resetOverride(client, { key: input.key, seasonId: season, expected });
   await recordChange(client, {
     action: 'email_template.reset',

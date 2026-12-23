@@ -3,9 +3,9 @@
  * `roles.*`: a role's name, a place's name, a person's name, the line of `?done=`, and the sentence of each
  * refusal. No sentence names the email a granter typed.
  */
-import type { AssignmentRefusal } from '@platform/core/access/assignments';
 import { isRoleKey, type RoleKey } from '@platform/core/access/catalogue';
 import type { Scope } from '@platform/core/access/scopes';
+import type { RoleRefusal } from '@platform/db/roles';
 import { type Locale, type MessageKey, type Translate } from '@platform/i18n';
 
 import { isMessageKey, textIn } from '../staff/words.ts';
@@ -98,7 +98,7 @@ export function doneLine(t: Translate, done: string | null): string | undefined 
 
 /** The refusals of the rules drawn as one sentence above the screen (ruling 20). */
 export type SentenceReason = Extract<
-  AssignmentRefusal,
+  RoleRefusal,
   | 'already-held'
   | 'last-system-admin'
   | 'ended'
@@ -108,6 +108,7 @@ export type SentenceReason = Extract<
   | 'not-in-table'
   | 'scope-not-stored'
   | 'second-factor'
+  | 'suspended'
 >;
 
 const SENTENCES: Readonly<Record<SentenceReason, MessageKey>> = {
@@ -120,6 +121,7 @@ const SENTENCES: Readonly<Record<SentenceReason, MessageKey>> = {
   'not-in-table': 'roles.refused.notInTable',
   'scope-not-stored': 'roles.refused.scopeNotStored',
   'second-factor': 'roles.refused.secondFactor',
+  suspended: 'roles.refused.suspended',
 };
 
 /** The sentence of a refusal of the rules. */

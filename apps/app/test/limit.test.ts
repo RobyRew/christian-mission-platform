@@ -4,6 +4,9 @@ import { IDENTITY_PATHS } from '@platform/core/identity';
 import { describe, expect, test } from 'vitest';
 
 import {
+  INVITE_ADDRESS_LIMIT,
+  INVITE_LIMIT,
+  inviteBuckets,
   LINK_ADDRESS_LIMIT,
   LINK_LIMIT,
   linkBuckets,
@@ -228,5 +231,45 @@ describe('the limit of the linked addresses (P2-15.2, second round)', () => {
       if (takeLink(peer, NONE, buckets, `feed-${String(index % 25)}`).allowed) passed += 1;
     }
     expect(passed).toBe(LINK_ADDRESS_LIMIT.capacity - LINK_LIMIT.capacity);
+  });
+});
+
+// docs/hardening.md, review H6, P1-S5.5: the page of an invitation's link is limited by address and token,
+// and by address, in buckets of its own; the page takes one more for a wrong typed address.
+describe('the limit of the page of an invitation (H6, P1-S5.5)', () => {
+  test('holds its figures: 20 an hour per address and token, 300 an hour per address', () => {
+    expect(INVITE_LIMIT).toMatchObject({ capacity: 20, maxKeys: 10_000 });
+    expect(INVITE_LIMIT.refillPerSecond * 3600).toBeCloseTo(20, 9);
+    expect(INVITE_ADDRESS_LIMIT).toMatchObject({ capacity: 300, maxKeys: 10_000 });
+    expect(INVITE_ADDRESS_LIMIT.refillPerSecond * 3600).toBeCloseTo(300, 9);
+  });
+
+  test('one link from one address is refused past 20, another link from it is not, nor the links of feeds', () => {
+    const time = clock();
+    const invites = inviteBuckets(time.now);
+    const links = linkBuckets(time.now);
+    const peer = contextOf('198.51.100.71', { path: '/invite/x' });
+    for (let index = 1; index <= INVITE_LIMIT.capacity; index += 1) {
+      expect(takeLink(peer, NONE, invites, 'one-invitation').allowed, `request ${index}`).toBe(
+        true,
+      );
+    }
+    const refused = takeLink(peer, NONE, invites, 'one-invitation');
+    expect(refused.allowed).toBe(false);
+    expect(refused.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+    expect(takeLink(peer, NONE, invites, 'another-invitation').allowed).toBe(true);
+    // The links' buckets are apart: the address's feeds are not held by its invitation's tries.
+    expect(takeLink(peer, NONE, links, 'one-invitation').allowed).toBe(true);
+    time.advance(HOUR_MS);
+    expect(takeLink(peer, NONE, invites, 'one-invitation').allowed).toBe(true);
+  });
+
+  test('made-up tokens from one address are refused past 300', () => {
+    const invites = inviteBuckets(clock().now);
+    const peer = contextOf('198.51.100.72', { path: '/invite/x' });
+    for (let index = 1; index <= INVITE_ADDRESS_LIMIT.capacity; index += 1) {
+      expect(takeLink(peer, NONE, invites, `made-up-${String(index)}`).allowed).toBe(true);
+    }
+    expect(takeLink(peer, NONE, invites, 'made-up-once-more').allowed).toBe(false);
   });
 });

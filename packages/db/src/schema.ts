@@ -488,6 +488,12 @@ export const personContact = pgTable('person_contact', {
   updatedAt: instant('updated_at').notNull().defaultNow(),
   /** E.164, copied from the person's application when it is sent. */
   phone: text('phone'),
+  /**
+   * Where the verification came from, read only where `verifiedAt` is set: `provider` (the identity
+   * provider's verified claim) or `link` (an address typed on an invitation's page), which gives way to the
+   * provider's (migrations/0078_address_by_link.sql).
+   */
+  verifiedBy: text('verified_by').notNull().default('provider'),
 });
 
 /** When a person was last alerted to contact messages (docs/slices/P1-14.md, decision 20). */

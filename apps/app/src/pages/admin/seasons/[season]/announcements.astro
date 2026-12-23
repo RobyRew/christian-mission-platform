@@ -28,17 +28,19 @@ import {
 } from '../../../../components/campaigns/load.ts';
 import { announcementsPath, PORTAL_HOME_PATH } from '../../../../components/campaigns/paths.ts';
 import { type Refusal, refusalOf } from '../../../../components/campaigns/refusal.ts';
-import { SEASONS_PATH } from '../../../../components/season-editor/paths.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import { languageLabel, textIn, utcText } from '../../../../components/staff/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { templateSettings } from '../../../../mail.ts';
+import { listBack } from '../../../../components/form-builder/empty-back.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
 import '../../../../components/campaigns/campaigns.css';
 
 export const prerender = false;
 
 const { actor, locale, t } = staffRequest(Astro);
+// The empty state links the list of seasons only for someone its guard lets in (hardening review H6).
+const back = listBack(actor);
 const season = normalId(Astro.params['season'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (season === undefined) throw new Error('An announcements page was reached without a season id');
@@ -111,7 +113,9 @@ const title =
       <Empty title={t('error.server.text')} icon="alert" />
     ) : page === undefined ? (
       <Empty title={t('season.refused.missing')} icon="calendar">
-        <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+        {back !== undefined && (
+          <Action href={withQuery(back.path, Astro.url)}>{t(back.words)}</Action>
+        )}
       </Empty>
     ) : (
       <div class="se-page">

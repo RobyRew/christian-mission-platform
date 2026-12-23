@@ -125,6 +125,8 @@ export function delegationRefusalOf(
         return { kind: 'sentence', status: 403, key: 'roles.refused.secondFactor' };
       case 'already-held':
         return { kind: 'sentence', status: 409, key: 'delegations.refused.alreadyHeld' };
+      case 'suspended':
+        return { kind: 'sentence', status: 409, key: 'delegations.refused.suspended' };
       case 'not-found':
         return { kind: 'sentence', status: 404, key: 'delegations.refused.notFound' };
       case 'revoked':

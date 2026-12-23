@@ -6,10 +6,16 @@
  * longer grant the role lets nobody in by a link sent before. The invitation is closed in the transaction of
  * the grant, so a link grants once and a refused grant leaves it open.
  *
+ * The link is read under the named context `role-invitation` (migrations/0077_invitation_accept.sql), the
+ * one context `open_role_invitation` answers under. An acceptance names the address it is made by: the one
+ * the account's provider verified, or one typed on the page; either is compared with the invitation's in the
+ * transaction of the grant, under the row's lock, so no caller grants by a link without it (docs/hardening.md,
+ * review H6, P1-S5.1 and P1-S5.4).
+ *
  * A resend (`resendInvitation`, migrations/0074_invitation_resend.sql) ends an open invitation and makes
  * another for the same address in one transaction, the message queued in it too. The address is typed
  * again and compared with `address_mark`, an HMAC of the address under a key the caller holds and the
- * database never sees.
+ * database never sees; whether the actor may grant the role is asked before it (review H6, P1-S5.3).
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
@@ -38,11 +44,18 @@ export const INVITATION_DAYS = 7;
 export const RESEND_MINUTES = 5;
 
 /**
- * `closed`: unknown, accepted, revoked or past its time, which one answer says alike. `address`: an address
- * that is not the invitation's. `soon`: a resend within `RESEND_MINUTES` of the invitation's making, or of
- * the resend that ended it.
+ * `closed`: unknown, accepted, revoked or past its time, which one answer says alike. `address`: a typed
+ * address that is not the invitation's. `elsewhere`: the address the account's provider verified is not the
+ * invitation's, so the account does not accept it. `soon`: a resend within `RESEND_MINUTES` of the
+ * invitation's making, or of the resend that ended it.
  */
-export type InvitationRefusal = 'closed' | 'address' | 'soon';
+export type InvitationRefusal = 'closed' | 'address' | 'elsewhere' | 'soon';
+
+/**
+ * The address an acceptance is made by: `verified`, the one the account's provider holds verified; `typed`,
+ * one typed on the page by an account whose provider holds none.
+ */
+export type AcceptedBy = { verified: string } | { typed: string };
 
 export class InvitationError extends Error {
   readonly reason: InvitationRefusal;
@@ -83,6 +96,15 @@ function hashOf(token: string): Buffer {
 function addressHash(token: string, address: string): Buffer {
   return createHash('sha256').update(`${token}\n${address.trim().toLowerCase()}`, 'utf8').digest();
 }
+
+/** Whether `kept`, an `address_hash`, is the hash of `address` with `token`, compared in constant time. */
+function sameAddress(kept: Buffer, token: string, address: string): boolean {
+  const given = addressHash(token, address);
+  return kept.length === given.length && timingSafeEqual(kept, given);
+}
+
+/** The named context the link of an invitation is read under (migrations/0077_invitation_accept.sql). */
+const LINK_CONTEXT = { system: 'role-invitation' } as const;
 
 /**
  * The mark an address is compared by at a resend: HMAC-SHA256 under `key`, which the database never holds,
@@ -185,27 +207,31 @@ export async function createInvitation(
 }
 
 /**
- * What an open link is for, read by whoever holds it, with or without a person here: the function answers for
- * the token alone and needs no context. Reading it changes nothing.
+ * What an open link is for, read by whoever holds it, with or without a person here, in a transaction of
+ * its own under the named context `role-invitation`: `open_role_invitation` answers for the token alone and
+ * under no other context (docs/hardening.md, review H6, P1-S5.4). Reading it changes nothing.
  */
 export async function readInvitation(
-  client: Pick<Queryable, 'query'>,
+  target: Queryable | Pool<Queryable>,
   token: string,
 ): Promise<OpenInvitation> {
-  const [row] = rowsOf<{
-    id: string;
-    invited_by: string;
-    inviter: string;
-    role: string;
-    scope_type: string;
-    season_id: string | null;
-    region_id: string | null;
-    ends_at: Date | null;
-    reason: string | null;
-    expires_at: Date;
-    address_hash: Buffer;
-    place: Record<string, string> | null;
-  }>(await client.query('select * from open_role_invitation($1)', [hashOf(token)]));
+  const hash = hashOf(token);
+  const [row] = await withContext(target, LINK_CONTEXT, async (client) =>
+    rowsOf<{
+      id: string;
+      invited_by: string;
+      inviter: string;
+      role: string;
+      scope_type: string;
+      season_id: string | null;
+      region_id: string | null;
+      ends_at: Date | null;
+      reason: string | null;
+      expires_at: Date;
+      address_hash: Buffer;
+      place: Record<string, string> | null;
+    }>(await client.query('select * from open_role_invitation($1)', [hash])),
+  );
   if (row === undefined) throw new InvitationError('closed');
   const scope = scopeOfRecord(row);
   return {
@@ -218,20 +244,27 @@ export async function readInvitation(
     reason: row.reason,
     expiresAt: row.expires_at,
     place: row.place,
-    sentTo: (address) => timingSafeEqual(row.address_hash, addressHash(token, address)),
+    sentTo: (address) => sameAddress(row.address_hash, token, address),
   };
 }
 
 /**
- * Gives the role of an open link to the person who accepts it. A staff role waits for the second factor as a
- * granted one does, and the answer says so with `active: false`.
+ * Gives the role of an open link to the person who accepts it, by the address `by`. A staff role waits for
+ * the second factor as a granted one does, and the answer says so with `active: false`.
+ *
+ * The address is compared with the invitation's `address_hash` in the transaction of the grant, under the
+ * row's lock, in constant time (docs/hardening.md, review H6, P1-S5.1): one the provider verified that is
+ * not the invitation's is refused with `elsewhere`, a typed one with `address`, and nothing is granted.
  */
 export async function acceptInvitation(
   pool: Pool<Queryable> & Pick<Queryable, 'query'>,
   invitee: Actor,
   token: string,
+  by: AcceptedBy,
 ): Promise<{ id: string; active: boolean }> {
   const invitation = await readInvitation(pool, token);
+  const typed = 'typed' in by;
+  const address = typed ? by.typed : by.verified;
   // The one who invited did so from a session with the factor their permission asks for (checked when the
   // invitation was written); what they may grant is read again now, from the tables.
   const inviter = await loadActor(pool, invitation.invitedBy, { secondFactor: true });
@@ -249,13 +282,18 @@ export async function acceptInvitation(
     },
     {
       before: async (client) => {
-        const open = await client.query(
-          `select 1 from role_invitation
-            where id = $1::uuid and accepted_at is null and revoked_at is null and expires_at > now()
-              for update`,
-          [invitation.id],
+        const [open] = rowsOf<{ address_hash: Buffer }>(
+          await client.query(
+            `select address_hash from role_invitation
+              where id = $1::uuid and accepted_at is null and revoked_at is null and expires_at > now()
+                for update`,
+            [invitation.id],
+          ),
         );
-        if (rowsOf(open).length === 0) throw new InvitationError('closed');
+        if (open === undefined) throw new InvitationError('closed');
+        if (!sameAddress(open.address_hash, token, address)) {
+          throw new InvitationError(typed ? 'address' : 'elsewhere');
+        }
       },
       after: async (client, granted) => {
         await client.query(
@@ -417,11 +455,12 @@ export interface ResentInvitation {
  * then runs `queue` with what it made, so the message goes or stays with the change. A throw of `queue`
  * undoes all.
  *
- * Refused with `closed` for an invitation that is not open within reach; with `soon` within
- * `RESEND_MINUTES` of its making, or of the resend that ended it (a second press of one button, which finds
- * it ended by the first); with `address` when `address` is not the one it was sent to, which the refusal
- * does not name; and with the refusal of the rules when the actor, as the tables hold them now, may not
- * grant its role there. The row is locked first, so two resends of one invitation make one.
+ * Refused with `closed` for an invitation that is not open within reach; then with the refusal of the rules
+ * when the actor, as the tables hold them now, may not grant its role there, whatever address was typed;
+ * then with `address` when `address` is not the one it was sent to, which the refusal does not name; and
+ * with `soon` within `RESEND_MINUTES` of its making, or of the resend that ended it (a second press of one
+ * button, which finds it ended by the first). The row is locked first, so two resends of one invitation
+ * make one.
  */
 export async function resendInvitation(
   target: Queryable | Pool<Queryable>,
@@ -455,13 +494,9 @@ export async function resendInvitation(
       );
       throw new InvitationError(rowsOf(resent).length > 0 ? 'soon' : 'closed');
     }
-    const mark = row.address_mark;
-    const typed = addressMark(request.addressKey, request.address);
-    // An invitation made without the key, or under another, has no mark that matches.
-    const matches = mark?.length === typed.length && timingSafeEqual(mark, typed);
-    if (!matches) throw new InvitationError('address');
-    if (row.recent) throw new InvitationError('soon');
-
+    // Whether the actor may grant the role there is asked before the address is compared, so that someone
+    // who reads the invitation but may not grant its role gets one answer for any address and learns
+    // nothing of the kept one (docs/hardening.md, review H6, P1-S5.3).
     const scope = scopeOfRecord(row);
     const granter = await granterNow(client, actor);
     const defined = await definedRole(client, row.role);
@@ -475,6 +510,13 @@ export async function resendInvitation(
         defined,
       ),
     );
+
+    const mark = row.address_mark;
+    const typed = addressMark(request.addressKey, request.address);
+    // An invitation made without the key, or under another, has no mark that matches.
+    const matches = mark?.length === typed.length && timingSafeEqual(mark, typed);
+    if (!matches) throw new InvitationError('address');
+    if (row.recent) throw new InvitationError('soon');
 
     await client.query(
       `update role_invitation set revoked_at = now(), revoked_by = $2::uuid where id = $1::uuid`,

@@ -28,7 +28,7 @@ import {
   resendInvitation,
   revokeInvitation,
 } from '@platform/db/invitations';
-import { changeAssignmentEnd, grantRole, revokeAssignment } from '@platform/db/roles';
+import { changeAssignmentEnd, grantRole, revokeAssignment, RoleError } from '@platform/db/roles';
 import { isMailAddress } from '@platform/email/message';
 import type { Locale } from '@platform/i18n';
 import type pg from 'pg';
@@ -198,12 +198,23 @@ function readGrant(
   return { email, role, scope, endsAt, reason: given === '' ? null : given };
 }
 
-/** The person an account is linked to, or `undefined` for an account that never signed in here. */
+/**
+ * The person an account is linked to, or `undefined` for an account that never signed in here.
+ * `person_of_account` (0032) gives nothing for a suspended person's account either, and that account was then
+ * invited as one nobody here has. `account_person_suspended`
+ * (packages/db/migrations/0078_address_by_link.sql) tells the two apart: the grant to a suspended person is
+ * refused as `grantRole` refuses it, and nothing is sent.
+ */
 async function personOfAccount(client: Queryable, sub: string): Promise<string | undefined> {
   const [row] = rowsOf<{ id: string | null }>(
     await client.query('select person_of_account($1)::text as id', [sub]),
   );
-  return row?.id ?? undefined;
+  if (row !== undefined && row.id !== null) return row.id;
+  const [asked] = rowsOf<{ suspended: boolean }>(
+    await client.query('select account_person_suspended($1) as suspended', [sub]),
+  );
+  if (asked?.suspended === true) throw new RoleError('suspended');
+  return undefined;
 }
 
 /**
@@ -381,14 +392,21 @@ async function cancel(id: string, input: ActionInput): Promise<ActionDone> {
 
 /**
  * Sends an open invitation of this screen again to the address typed, which must be the one it was sent to
- * (`resendInvitation`); the message is queued in the resend's transaction, so a message that cannot be
- * queued leaves the old invitation open and nothing made. The address goes into no redirect and no refusal.
+ * (`resendInvitation`, which asks first whether the actor may grant its role); the message is queued in the
+ * resend's transaction, so a message that cannot be queued leaves the old invitation open and nothing made.
+ * The address goes into no redirect and no refusal.
+ *
+ * Each resend that reaches the store compares an address, so it takes a token of the granter's lookups
+ * first, as a grant's lookup does: tries of addresses are limited to the lookups' 30 in ten minutes
+ * (docs/hardening.md, review H6, P1-S5.3).
  */
 async function resend(form: URLSearchParams, id: string, input: ActionInput): Promise<ActionDone> {
   const email = typedAddress(form);
   if (!isMailAddress(email)) throw new RoleFaults(new Map([['email', 'email']]));
   const found = await invitationOnScreen(input, id);
   const { pool, actor } = input;
+  const taken = (input.takeToken ?? takeLookup)(actor.person);
+  if (!taken.allowed) throw new LookupLimited(taken.retryAfterSeconds);
   const made = await resendInvitation(
     pool,
     actor,

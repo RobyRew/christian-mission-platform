@@ -1028,6 +1028,8 @@ export const en = {
   'templates.editor.fault.subject_hole': 'Here only the season and the organisation may be named.',
   'templates.editor.fault.subject_too_long':
     'With the longest names this subject would be cut. Shorten it.',
+  'templates.editor.fault.address':
+    'Only addresses of the organisation’s own site and app may be written here. Remove the other address.',
   'templates.editor.fault.invalid': 'This text cannot be used.',
 
   // P1-07: the tone of a `rule_cards` card, said to a screen reader beside its title (decision 9).
@@ -3151,6 +3153,9 @@ export const en = {
     'This address already belongs to someone here. Sign in with that account, then open the link again.',
   'invite.refused.role':
     'This role cannot be given to you with this link. Ask the person who invited you.',
+  'invite.elsewhere.title': 'This invitation was sent to another address',
+  'invite.elsewhere.text':
+    'The account you are signed in with has another address. {inviter} can give the role to the address of this account directly.',
   'guardian.title': 'Consent of a parent or guardian',
   'guardian.intro':
     '{name} has applied to take part in {season}. As {name} is under 18, the application can be accepted only with the consent of a parent or legal guardian.',
@@ -4237,6 +4242,8 @@ export const en = {
   'delegations.refused.self': 'You cannot delegate to yourself.',
   'delegations.refused.alreadyHeld':
     'This person already holds this from you, or will. Nothing was changed.',
+  'delegations.refused.suspended':
+    'This person is suspended, and nothing is delegated to them while they are. Nothing was changed.',
   'delegations.refused.notFound': 'This delegation is not one you made. Nothing was changed.',
   'delegations.refused.ended': 'This delegation has ended or was revoked. Nothing was changed.',
   'delegations.refused.recent': 'Confirm it is you first, then try again. Nothing was changed.',
@@ -4315,6 +4322,8 @@ export const en = {
   'roles.refused.scopeNotStored': 'Roles cannot be granted in this kind of place yet.',
   'roles.refused.secondFactor':
     'This needs a session with a second sign-in step. Sign in again with it, then try again.',
+  'roles.refused.suspended':
+    'This person is suspended, and no role is granted to them while they are. Nothing was changed.',
   'roles.fault.email': 'Type an email address.',
   'roles.fault.notFound': 'No single account uses this email. Check the address with the person.',
   'roles.fault.personUnknown':

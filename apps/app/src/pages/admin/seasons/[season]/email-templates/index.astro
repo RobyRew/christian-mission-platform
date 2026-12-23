@@ -8,6 +8,7 @@
 import { normalId } from '@platform/core/access/scopes';
 
 import ListScreen from '../../../../../components/email-templates/ListScreen.astro';
+import { listBack } from '../../../../../components/form-builder/empty-back.ts';
 import { templateListPage } from '../../../../../components/email-templates/page.ts';
 import type { Level } from '../../../../../components/email-templates/paths.ts';
 import { staffRequest } from '../../../../../staff.ts';
@@ -25,4 +26,10 @@ const level: Level = { kind: 'season', season };
 const result = await templateListPage(Astro, staff, level, 'templates.seasonList');
 ---
 
-<ListScreen level={level} result={result} locale={staff.locale} url={Astro.url} />
+<ListScreen
+  level={level}
+  result={result}
+  locale={staff.locale}
+  url={Astro.url}
+  back={listBack(staff.actor)}
+/>

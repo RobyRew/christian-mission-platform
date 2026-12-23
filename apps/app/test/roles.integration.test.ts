@@ -18,6 +18,9 @@
  *   after a step-up only; a cancel and a resend without a recent sign-in or from another origin answered as
  *   a grant is and writing nothing; a cancelled or resent link answering as a bad token; a resend to another
  *   address, or within five minutes, refused.
+ * - A grant to an address whose account is a suspended person's
+ *   (packages/db/migrations/0078_address_by_link.sql) is refused by name and mails nothing. The screen's action is
+ *   called from its source, not over HTTP.
  *
  * The pages are Astro routes and the integration settings compile no `.astro` file, so the file starts the
  * build of `apps/app` (`node .`) and asks it as a browser would. The build must be current: run
@@ -46,7 +49,9 @@ import { type CookieOptions, LOGTO_ACR, type RouteContext } from '@robyrew/astro
 import { type FakeLogto, type FakeUser, startFakeLogto } from '@robyrew/astro-logto/testing';
 import type pg from 'pg';
 import { handleInvite, type InviteState } from '../src/components/invite/handle.ts';
-import { invitationKey } from '../src/components/roles/actions.ts';
+import { act, type ActionDone, invitationKey } from '../src/components/roles/actions.ts';
+import type { Screen } from '../src/components/roles/paths.ts';
+import { refusalOf as screenRefusalOf } from '../src/components/roles/refusal.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { ROLES, type RoleKey } from '../../../packages/core/src/access/catalogue.ts';
@@ -65,6 +70,7 @@ import {
 } from '../../../packages/db/test/support/database.ts';
 import { createAuth } from '../src/session.ts';
 import { loadSettings } from '../src/settings.ts';
+import { createLogger } from '../../../packages/core/src/log.ts';
 
 const LONG_TIMEOUT = 180_000;
 
@@ -1443,5 +1449,259 @@ describe('test 39: the lookup by email', () => {
     const output = app.output();
     const lines = output.split('\n').filter((line) => carriesEmail(line));
     expect(lines, 'log lines that carry an email').toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Who accepts an invitation (docs/hardening.md, review H6, P1-S5.1, P1-S5.2 and P1-S5.5)
+// ---------------------------------------------------------------------------------------------------------
+
+describe('who accepts an invitation: the address the provider holds, or the one typed', () => {
+  /** An invitation of Ana's to an Editor of the organisation, sent to `address`. */
+  async function invitedTo(address: string): Promise<{ id: string; token: string }> {
+    const actor = await loadActor(pool, ANA, { secondFactor: true });
+    if (actor === undefined) throw new Error('Ana is no actor');
+    return createInvitation(pool, actor, { role: 'editor', scope: ORG, address });
+  }
+
+  async function adminRows(text: string, values: unknown[] = []): Promise<unknown[]> {
+    return withClient(
+      database.urls.admin,
+      async (client) => (await client.query(text, values)).rows as unknown[],
+    );
+  }
+
+  /** The roles the person of `account` holds, as `role:active`. */
+  async function rolesOfAccount(account: string): Promise<unknown[]> {
+    return adminRows(
+      `select a.role || ':' || a.active::text as role from role_assignment a
+         join person p on p.id = a.person_id where p.account_sub = $1 and a.revoked_at is null`,
+      [account],
+    );
+  }
+
+  /** Opens the link of `token` as the account `sub`, with the provider's address `verifiedEmail`. */
+  function opener(
+    token: string,
+    who: { sub: string; verifiedEmail?: string; person?: string },
+    missed?: () => void,
+  ): (form?: Record<string, string>) => Promise<InviteState> {
+    return (form) =>
+      handleInvite(pool, {
+        token,
+        session: {
+          sub: who.sub,
+          signedInAt: Date.now(),
+          handle: who.sub.replace(/-/g, ''),
+          verifiedEmail: who.verifiedEmail,
+        },
+        person: who.person,
+        locale: 'en',
+        ...(form === undefined ? {} : { form: new URLSearchParams(form) }),
+        ...(missed === undefined ? {} : { missed }),
+      });
+  }
+
+  const NAMES = { givenName: 'Ada', familyName: 'Example' };
+
+  test('an account whose provider holds another address is told so, read or post, and is given nothing', async () => {
+    const { id, token } = await invitedTo('invited.h6.one@example.org');
+    const open = opener(token, {
+      sub: 'user-h6-other-address',
+      verifiedEmail: 'other.h6@example.org',
+    });
+    expect(await open()).toEqual({ view: 'elsewhere', status: 403, inviter: 'Ana' });
+    expect(await open({ ...NAMES, email: 'invited.h6.one@example.org' })).toEqual({
+      view: 'elsewhere',
+      status: 403,
+      inviter: 'Ana',
+    });
+    expect(await rolesOfAccount('user-h6-other-address')).toEqual([]);
+    expect(await adminRows('select accepted_at from role_invitation where id = $1', [id])).toEqual([
+      { accepted_at: null },
+    ]);
+    // The account whose provider holds the invited address accepts, and is asked no address.
+    const own = opener(token, {
+      sub: 'user-h6-same-address',
+      verifiedEmail: 'invited.h6.one@example.org',
+    });
+    expect(await own()).toMatchObject({ view: 'form', asks: { names: true, address: false } });
+    expect(await own(NAMES)).toEqual({ view: 'done', to: '/account/second-factor' });
+    expect(await rolesOfAccount('user-h6-same-address')).toEqual([{ role: 'editor:false' }]);
+  });
+
+  test('an account with a person here and no address at the provider types the invited one', async () => {
+    const [made] = (await adminRows(
+      `insert into person (given_name, family_name, source, account_sub)
+       values ('Ezra', 'Example', 'self', 'user-h6-with-person') returning id::text as id`,
+    )) as { id: string }[];
+    const person = made?.id ?? '';
+    const { token } = await invitedTo('invited.h6.two@example.org');
+    let misses = 0;
+    const open = opener(token, { sub: 'user-h6-with-person', person }, () => {
+      misses += 1;
+    });
+    expect(await open()).toMatchObject({ view: 'form', asks: { names: false, address: true } });
+    expect(await open({ email: 'not.invited.h6@example.org' })).toMatchObject({
+      view: 'form',
+      status: 422,
+      fault: 'address',
+    });
+    expect(await open({})).toMatchObject({ status: 422, fault: 'address' });
+    expect(misses).toBe(2);
+    expect(await rolesOfAccount('user-h6-with-person')).toEqual([]);
+    expect(await open({ email: ' INVITED.H6.TWO@example.org ' })).toEqual({
+      view: 'done',
+      to: '/account/second-factor',
+    });
+    expect(misses).toBe(2);
+    expect(await rolesOfAccount('user-h6-with-person')).toEqual([{ role: 'editor:false' }]);
+    // The typed address is recorded for the account's own person, as the link verified it.
+    expect(
+      await adminRows(
+        'select email, verified_at is not null as verified from person_contact where person_id = $1',
+        [person],
+      ),
+    ).toEqual([{ email: 'invited.h6.two@example.org', verified: true }]);
+  });
+
+  test('an acceptance by a typed address links no imported person: the account gets its own', async () => {
+    const [alumna] = (await adminRows(
+      `insert into person (given_name, family_name, source) values ('Iris', 'Example', 'imported')
+       returning id::text as id`,
+    )) as { id: string }[];
+    await adminRows('insert into person_contact (person_id, email) values ($1, $2)', [
+      alumna?.id,
+      'alumna.h6@example.org',
+    ]);
+    const { token } = await invitedTo('alumna.h6@example.org');
+    const open = opener(token, { sub: 'user-h6-forwarded' });
+    expect(await open({ ...NAMES, email: 'alumna.h6@example.org' })).toEqual({
+      view: 'done',
+      to: '/account/second-factor',
+    });
+    expect(await adminRows('select account_sub from person where id = $1', [alumna?.id])).toEqual([
+      { account_sub: null },
+    ]);
+    expect(
+      await adminRows(
+        `select p.source, p.given_name, c.email, c.verified_at is not null as verified
+           from person p join person_contact c on c.person_id = p.id where p.account_sub = $1`,
+        ['user-h6-forwarded'],
+      ),
+    ).toEqual([
+      { source: 'self', given_name: 'Ada', email: 'alumna.h6@example.org', verified: true },
+    ]);
+    expect(await rolesOfAccount('user-h6-forwarded')).toEqual([{ role: 'editor:false' }]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// A suspended person is not invited (docs/hardening.md, review H6, second round; migrations/0078)
+// ---------------------------------------------------------------------------------------------------------
+
+describe('a grant to the address of a suspended person', () => {
+  const SUSPENDED = 'user-h6-suspended';
+  const ADDRESS = 'suspended.h6@example.org';
+
+  beforeAll(async () => {
+    // Suspended under `system.manage`, which the guard of `person` asks of every writer (0032).
+    await withClient(database.urls.admin, async (client) => {
+      const made = await client.query<{ id: string }>(
+        `insert into person (given_name, family_name, source, account_sub)
+         values ('Sela', 'Example', 'self', $1) returning id::text as id`,
+        [SUSPENDED],
+      );
+      await client.query('begin');
+      await client.query(
+        `select set_config('platform.at', now()::text, true), set_config('platform.person', $1, true),
+                set_config('platform.permissions', 'system.manage', true)`,
+        [ANA],
+      );
+      await client.query(
+        'update person set suspended_at = now(), suspended_by = $2 where id = $1',
+        [made.rows[0]?.id, ANA],
+      );
+      await client.query('commit');
+    });
+  });
+
+  /** The grant of the screen's form, posted by `granter`, with `account` found at the provider. */
+  async function granted(
+    granter: string,
+    account: string,
+    email: string,
+    place: { screen: Screen; scope: string; role: string },
+  ): Promise<ActionDone> {
+    const actor = await loadActor(pool, granter, { secondFactor: true });
+    if (actor === undefined) throw new Error('The granter is no actor');
+    const posted = { action: 'grant' } as const;
+    return act(
+      new URLSearchParams({ ...posted, email, role: place.role, scope: place.scope }),
+      posted,
+      {
+        screen: place.screen,
+        actor,
+        pool,
+        settings: loadSettings(settingsOf(app.origin)),
+        log: createLogger({ service: 'app', write: () => undefined }),
+        findAccount: () => Promise.resolve({ sub: account, secondFactor: true }),
+        takeToken: () => ({ allowed: true, retryAfterSeconds: 0 }),
+      },
+    );
+  }
+
+  const PLACES = [
+    {
+      name: 'the organisation, by its System Admin',
+      granter: ANA,
+      place: { screen: { kind: 'org' }, scope: 'org', role: 'editor' },
+    },
+    {
+      // A season's granter reads only the people who hold an assignment in it: the person is none of them.
+      name: 'a season, by its Coordinator',
+      granter: SAM,
+      place: {
+        screen: { kind: 'season', season: SEASON_A },
+        scope: `season:${SEASON_A}`,
+        role: 'treasurer',
+      },
+    },
+  ] as const;
+
+  /** Every invitation and every message, which a refused grant leaves as they were. */
+  async function sent(): Promise<unknown> {
+    return withClient(database.urls.admin, async (client) => {
+      const found = await client.query<object>(
+        `select (select count(*)::integer from role_invitation) as invitations,
+                (select count(*)::integer from email_outbox) as messages,
+                (select count(*)::integer from role_assignment) as assignments`,
+      );
+      return found.rows[0];
+    });
+  }
+
+  test.each(PLACES)('in $name is refused by name, and nobody is invited', async (each) => {
+    const before = await sent();
+    const refused = await granted(each.granter, SUSPENDED, ADDRESS, each.place).then(
+      (done) => done,
+      (error: unknown) => error,
+    );
+    expect(
+      screenRefusalOf(
+        refused,
+        { action: 'grant' },
+        { requestId: 'example-request', page: 'roles' },
+      ),
+    ).toEqual({ kind: 'conflict', status: 409, reason: 'suspended' });
+    expect(String(refused)).not.toContain('example.org');
+    expect(await sent()).toEqual(before);
+  });
+
+  test('an account nobody here has is still invited (the control)', async () => {
+    const [organisation] = PLACES;
+    expect(
+      await granted(ANA, 'user-h6-nobody', 'nobody.h6@example.org', organisation.place),
+    ).toMatchObject({ done: 'invited' });
   });
 });

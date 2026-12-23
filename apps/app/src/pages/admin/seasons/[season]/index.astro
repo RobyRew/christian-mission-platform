@@ -41,7 +41,6 @@ import {
   heroPath,
   REGIONS_PATH,
   seasonPath,
-  SEASONS_PATH,
 } from '../../../../components/season-editor/paths.ts';
 import { postedValues } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
@@ -65,6 +64,7 @@ import {
   ERROR_SOURCES,
 } from '../../../../components/season-editor/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
+import { listBack } from '../../../../components/form-builder/empty-back.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
 import '../../../../components/season-editor/editor.css';
@@ -73,6 +73,8 @@ import { textIn } from '../../../../components/staff/words.ts';
 export const prerender = false;
 
 const { actor, locale, t } = staffRequest(Astro);
+// The empty state links the list of seasons only for someone its guard lets in (hardening review H6).
+const back = listBack(actor);
 const id = normalId(Astro.params['season'] ?? '');
 const where = { requestId: Astro.locals.requestId, page: 'season' };
 
@@ -221,7 +223,9 @@ const preview = (() => {
       <Empty title={t('error.server.text')} icon="alert" />
     ) : page === null || season === undefined ? (
       <Empty title={t('season.refused.missing')} icon="calendar">
-        <Action href={withQuery(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+        {back !== undefined && (
+          <Action href={withQuery(back.path, Astro.url)}>{t(back.words)}</Action>
+        )}
       </Empty>
     ) : (
       <div class="se-page">

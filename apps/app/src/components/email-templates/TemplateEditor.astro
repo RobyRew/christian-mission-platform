@@ -7,7 +7,9 @@
  *
  * The form is drawn from the level's own words, else from the words that apply now, so that a first save
  * starts from them. A refused save is drawn again with the values posted and each fault beside its field,
- * listed above the form with a link to each; a removal asks first. One primary button: the save. No script.
+ * listed above the form with a link to each; a removal asks first, and its question carries the version the
+ * removal was posted with (hardening review H6, P1-14.1), not the one read afresh. One primary button: the
+ * save. No script.
  */
 import { LOCALES, type Locale, translator } from '@platform/i18n';
 
@@ -45,7 +47,7 @@ interface Props {
 
 const { level, result, locale, url } = Astro.props;
 const t = translator(locale);
-const { data, refusal, confirm } = result;
+const { data, refusal, confirm, confirmExpected } = result;
 const { entry, key } = data;
 const values = result.posted ?? data.values;
 const faults = faultsOf(refusal);
@@ -113,7 +115,7 @@ const sharedSubject = entry.sharedSubject
     </Notice>
   )}
 
-  {confirm === 'reset' && data.own !== undefined && (
+  {confirm === 'reset' && confirmExpected !== undefined && data.own !== undefined && (
     <section class="se-alert" role="alert" aria-labelledby="reset-heading">
       <h2 id="reset-heading">{t('templates.editor.reset.title')}</h2>
       <p>
@@ -123,7 +125,7 @@ const sharedSubject = entry.sharedSubject
       </p>
       <form method="post" action={self} class="se-inline">
         <input type="hidden" name="action" value="reset" />
-        <input type="hidden" name="expected" value={data.expected} />
+        <input type="hidden" name="expected" value={confirmExpected} />
         <input type="hidden" name="confirm" value="yes" />
         <Action kind="danger">{t('templates.editor.button.reset')}</Action>
         <a class="se-link" href={self}>

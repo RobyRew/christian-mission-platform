@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { Actor } from '@platform/core/access/authorize';
 import type pg from 'pg';
@@ -16,6 +16,7 @@ import {
   revokeInvitation,
 } from '../src/invitations.ts';
 import { createPool, withClient } from '../src/client.ts';
+import { withContext } from '../src/context.ts';
 import { RoleError } from '../src/roles.ts';
 import { SEED_ASSIGNMENTS, SEED_PEOPLE, SEED_SEASONS } from '../src/seed/data.ts';
 import { seed } from '../src/seed/seed.ts';
@@ -115,11 +116,14 @@ describe('an invitation to a role', () => {
       const result = await client.query<Record<string, unknown>>(text, values);
       return result.rows;
     });
+  const ADDRESS = 'someone@example.org';
+  /** The invitation's own address, typed on its page. */
+  const BY = { typed: ADDRESS };
   const invite = async (by: Actor, role = 'coordinator'): Promise<{ id: string; token: string }> =>
     createInvitation(world.pool, by, {
       role,
       scope: { type: 'season', id: world.season },
-      address: 'someone@example.org',
+      address: ADDRESS,
     });
 
   beforeAll(async () => {
@@ -129,7 +133,7 @@ describe('an invitation to a role', () => {
     await world.close();
   }, 60_000);
 
-  test('gives the role once, to whoever accepts it, as the person who invited', async () => {
+  test('gives the role once, to whoever accepts it by its address, as the person who invited', async () => {
     const { id, token } = await invite(await actorOf(world, world.ana));
     const eli = await actorOf(world, await addPerson(world, 'Eli'));
     const read = await readInvitation(world.pool, token);
@@ -139,7 +143,7 @@ describe('an invitation to a role', () => {
       true,
       false,
     ]);
-    const granted = await acceptInvitation(world.pool, eli, token);
+    const granted = await acceptInvitation(world.pool, eli, token, BY);
     expect(granted.active).toBe(true);
     expect(
       await admin('select person_id, role, granted_by, active from role_assignment where id = $1', [
@@ -149,7 +153,7 @@ describe('an invitation to a role', () => {
       { person_id: eli.person, role: 'coordinator', granted_by: world.ana, active: true },
     ]);
     const other = await actorOf(world, await addPerson(world, 'Noa'));
-    expect(await reasonOf(acceptInvitation(world.pool, other, token))).toBe('closed');
+    expect(await reasonOf(acceptInvitation(world.pool, other, token, BY))).toBe('closed');
     expect(
       await admin('select 1 from role_assignment where person_id = $1', [other.person]),
     ).toEqual([]);
@@ -159,7 +163,7 @@ describe('an invitation to a role', () => {
     const { token } = await invite(await actorOf(world, world.ana));
     const person = await addPerson(world, 'Ida');
     const ida = await actorOf(world, person, false);
-    expect((await acceptInvitation(world.pool, ida, token)).active).toBe(false);
+    expect((await acceptInvitation(world.pool, ida, token, BY)).active).toBe(false);
   });
 
   test('keeps neither the token nor the address', async () => {
@@ -178,13 +182,13 @@ describe('an invitation to a role', () => {
     const eva = await actorOf(world, await addPerson(world, 'Eva'));
     const revoked = await invite(ana);
     await revokeInvitation(world.pool, ana, revoked.id);
-    expect(await reasonOf(acceptInvitation(world.pool, eva, revoked.token))).toBe('closed');
+    expect(await reasonOf(acceptInvitation(world.pool, eva, revoked.token, BY))).toBe('closed');
     const late = await invite(ana);
     await admin(
       "update role_invitation set created_at = now() - interval '8 days', expires_at = now() - interval '1 day' where id = $1",
       [late.id],
     );
-    expect(await reasonOf(acceptInvitation(world.pool, eva, late.token))).toBe('closed');
+    expect(await reasonOf(acceptInvitation(world.pool, eva, late.token, BY))).toBe('closed');
     expect(await reasonOf(readInvitation(world.pool, late.token))).toBe('closed');
     expect(await reasonOf(readInvitation(world.pool, 'A'.repeat(43)))).toBe('closed');
     expect(await reasonOf(readInvitation(world.pool, 'short'))).toBe('closed');
@@ -199,7 +203,7 @@ describe('an invitation to a role', () => {
     const { id, token } = await invite(await actorOf(world, boss));
     await admin('update role_assignment set revoked_at = now() where person_id = $1', [boss]);
     const leo = await actorOf(world, await addPerson(world, 'Leo'));
-    expect(await reasonOf(acceptInvitation(world.pool, leo, token))).not.toBe('not refused');
+    expect(await reasonOf(acceptInvitation(world.pool, leo, token, BY))).not.toBe('not refused');
     expect(await admin('select 1 from role_assignment where person_id = $1', [leo.person])).toEqual(
       [],
     );
@@ -229,9 +233,122 @@ describe('an invitation to a role', () => {
       ['Bea', 'Teo'].map(async (name) => actorOf(world, await addPerson(world, name))),
     );
     const ends = await Promise.allSettled(
-      pair.map((who) => acceptInvitation(world.pool, who, token)),
+      pair.map((who) => acceptInvitation(world.pool, who, token, BY)),
     );
     expect(ends.filter((end) => end.status === 'fulfilled')).toHaveLength(1);
+  });
+
+  // docs/hardening.md, review H6, P1-S5.1: the address is compared inside the acceptance, not only by the
+  // page, so a caller that leaves the page's check out grants nothing.
+  test('grants nothing by an address that is not the invitation, and stays open for the right one', async () => {
+    const { id, token } = await invite(await actorOf(world, world.ana));
+    const kai = await actorOf(world, await addPerson(world, 'Kai'));
+    expect(
+      await reasonOf(acceptInvitation(world.pool, kai, token, { verified: 'kai@example.org' })),
+    ).toBe('elsewhere');
+    expect(
+      await reasonOf(acceptInvitation(world.pool, kai, token, { typed: 'kai@example.org' })),
+    ).toBe('address');
+    expect(await admin('select 1 from role_assignment where person_id = $1', [kai.person])).toEqual(
+      [],
+    );
+    expect(await admin('select accepted_at from role_invitation where id = $1', [id])).toEqual([
+      { accepted_at: null },
+    ]);
+    const granted = await acceptInvitation(world.pool, kai, token, {
+      verified: ' Someone@Example.org ',
+    });
+    expect(granted.active).toBe(true);
+  });
+
+  // docs/hardening.md, review H6, P1-S5.4: the definer function reads a C2 table, and answers only under the
+  // named context of the link's page.
+  test('open_role_invitation gives no row outside the context role-invitation', async () => {
+    const { id, token } = await invite(await actorOf(world, world.ana));
+    const hash = createHash('sha256').update(token, 'ascii').digest();
+    const read = async (client: pg.PoolClient): Promise<string[]> =>
+      (
+        await client.query<{ id: string }>('select id::text as id from open_role_invitation($1)', [
+          hash,
+        ])
+      ).rows.map((row) => row.id);
+    const ids = async (context?: Parameters<typeof withContext>[1]): Promise<string[]> => {
+      const client = await world.pool.connect();
+      try {
+        return context === undefined
+          ? await read(client)
+          : await withContext(client, context, read);
+      } finally {
+        client.release();
+      }
+    };
+    expect(await ids()).toEqual([]);
+    expect(await ids({ system: 'calendar-feed' })).toEqual([]);
+    expect(
+      await ids({
+        actor: {
+          person: world.ana,
+          permissions: ['roles.assign'],
+          regions: [],
+          seasons: [],
+          teams: [],
+        },
+      }),
+    ).toEqual([]);
+    expect(await ids({ system: 'role-invitation' })).toEqual([id]);
+  });
+
+  // docs/hardening.md, review H6, P1-S5.2: a claim by an address typed on an invitation's page links no
+  // imported person; the provider's verified address still does.
+  test('a claim by a typed address keeps the imported person apart and records the address for its own', async () => {
+    const imported = async (givenName: string, email: string): Promise<string> =>
+      withClient(world.database.urls.admin, async (client) => {
+        const made = await client.query<{ id: string }>(
+          `insert into person (given_name, family_name, source) values ($1, 'Example', 'imported')
+           returning id::text as id`,
+          [givenName],
+        );
+        const person = made.rows[0]?.id ?? '';
+        await client.query('insert into person_contact (person_id, email) values ($1, $2)', [
+          person,
+          email,
+        ]);
+        return person;
+      });
+    const claim = async (sub: string, email: string, byLink?: boolean): Promise<string> => {
+      const values: unknown[] = [sub, email, 'Lia', 'Example', 'en'];
+      if (byLink !== undefined) values.push(byLink);
+      const placeholders = values.map((_, index) => `$${String(index + 1)}`).join(', ');
+      const result = await world.pool.query<{ id: string }>(
+        `select claim_person(${placeholders})::text as id`,
+        values,
+      );
+      return result.rows[0]?.id ?? '';
+    };
+    const alumna = await imported('Lia', 'lia.typed.h6@example.org');
+    const byLink = await claim('sub-typed-lia-0001', 'lia.typed.h6@example.org', true);
+    expect(byLink).not.toBe(alumna);
+    expect(
+      await admin(
+        `select p.source, p.account_sub, c.email, c.verified_at is not null as verified
+           from person p join person_contact c on c.person_id = p.id where p.id = $1`,
+        [byLink],
+      ),
+    ).toEqual([
+      {
+        source: 'self',
+        account_sub: 'sub-typed-lia-0001',
+        email: 'lia.typed.h6@example.org',
+        verified: true,
+      },
+    ]);
+    expect(await admin('select account_sub from person where id = $1', [alumna])).toEqual([
+      { account_sub: null },
+    ]);
+    // The control: an address the provider verified, five arguments as every other caller sends, links the
+    // imported person as before.
+    const other = await imported('Ion', 'ion.provider.h6@example.org');
+    expect(await claim('sub-provider-ion-0002', 'ion.provider.h6@example.org')).toBe(other);
   });
 });
 
@@ -295,6 +412,7 @@ describe('the open invitations: listed, cancelled and sent again', () => {
       world.pool,
       await actorOf(world, await addPerson(world, 'Ari')),
       accepted.token,
+      { typed: ADDRESS },
     );
     const expired = await invite(ana);
     await admin(
@@ -398,12 +516,18 @@ describe('the open invitations: listed, cancelled and sent again', () => {
       revoked_by: world.ana,
     });
     const eli = await actorOf(world, await addPerson(world, 'Emi'));
-    expect(await reasonOf(acceptInvitation(world.pool, eli, old.token))).toBe('closed');
+    expect(await reasonOf(acceptInvitation(world.pool, eli, old.token, { typed: ADDRESS }))).toBe(
+      'closed',
+    );
     expect(await reasonOf(readInvitation(world.pool, old.token))).toBe('closed');
     expect((await readInvitation(world.pool, made.token)).sentTo(ADDRESS)).toBe(true);
-    expect((await acceptInvitation(world.pool, eli, made.token)).active).toBe(true);
+    expect((await acceptInvitation(world.pool, eli, made.token, { typed: ADDRESS })).active).toBe(
+      true,
+    );
     const other = await actorOf(world, await addPerson(world, 'Ugo'));
-    expect(await reasonOf(acceptInvitation(world.pool, other, made.token))).toBe('closed');
+    expect(
+      await reasonOf(acceptInvitation(world.pool, other, made.token, { typed: ADDRESS })),
+    ).toBe('closed');
     expect(
       await admin('select action from audit_event where entity_id = $1 order by id', [old.id]),
     ).toEqual([{ action: 'role_invitation.create' }, { action: 'role_invitation.resend' }]);
@@ -424,6 +548,27 @@ describe('the open invitations: listed, cancelled and sent again', () => {
     expect(
       await admin('select count(*)::int as n from role_invitation where resent_from = $1', [id]),
     ).toEqual([{ n: 1 }]);
+  });
+
+  // docs/hardening.md, review H6, P1-S5.3: the right to grant is asked before the address is compared, so a
+  // reader who may not grant the role learns nothing of the address from the answer.
+  test('a resend by a reader who may not grant the role gets one answer for the right and a wrong address', async () => {
+    const ana = await actorOf(world, world.ana);
+    const { id } = await invite(ana);
+    await age(id, 10);
+    // Sam coordinates the season and reads its invitations, but grants no Coordinator.
+    const sam = await actorOf(world, world.sam);
+    const right = await reasonOf(resend(sam, id, ADDRESS));
+    const wrong = await reasonOf(resend(sam, id, 'guessed.example@example.org'));
+    expect([right, wrong]).toEqual(['not-in-table', 'not-in-table']);
+    // Within five minutes of the making, too: the answer is the grant's, not `soon`.
+    const fresh = await invite(ana);
+    expect(await reasonOf(resend(sam, fresh.id, ADDRESS))).toBe('not-in-table');
+    expect(
+      await admin('select count(*)::int as n from role_invitation where resent_from = any ($1)', [
+        [id, fresh.id],
+      ]),
+    ).toEqual([{ n: 0 }]);
   });
 
   test('a resend by someone who may no longer grant the role is refused, and changes nothing', async () => {

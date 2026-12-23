@@ -194,6 +194,9 @@ const PERSON_CONTEXT: Context = {
   actor: { person: ACTOR, permissions: [], regions: [], seasons: [], teams: [] },
 };
 const SYSTEM_CONTEXT: Context = { system: 'retention' };
+// A system context both services run (0075: `ctx_system()` gives a value only to a session of a role that
+// runs it, and `retention` is the worker's alone).
+const SHARED_SYSTEM_CONTEXT: Context = { system: 'chat-service' };
 const TEAM = '8c1d5e42-6f0b-4f43-9a3e-1b7d2c9e4a55';
 
 interface AuditRow {
@@ -283,13 +286,13 @@ describe('recordChange and recordAccess against the record tables', () => {
     async (which) => {
       const entity = `example_change_system_${which}`;
       await withClient(database.urls[which], (client) =>
-        withContext(client, SYSTEM_CONTEXT, (inside) =>
+        withContext(client, SHARED_SYSTEM_CONTEXT, (inside) =>
           recordChange(inside, { action: 'example_change.purge', entity }),
         ),
       );
       expect(only(await auditRows(entity))).toEqual({
         actor_person: null,
-        actor_system: 'retention',
+        actor_system: 'chat-service',
         action: 'example_change.purge',
         entity,
         entity_id: null,

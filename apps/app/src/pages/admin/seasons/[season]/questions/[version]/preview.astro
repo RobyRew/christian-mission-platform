@@ -16,12 +16,15 @@
  * Drawn in the control panel (docs/slices/P1-18.md): the season's name and the version on the trail, the
  * band above the form, which keeps its own canvas, the questions as an applicant has them. The panel's one
  * language control keeps the address's other parameters, so it changes the preview's language and keeps
- * `editor`; the phone's link back leads to the version in the language it was left in.
+ * `editor`; the phone's link back leads to the version in the language it was left in. With no version to
+ * show, the empty state links the list of seasons only for someone who may open it, else the season's own
+ * page (components/form-builder/empty-back.ts; hardening review H6, P1-18-pages.1).
  */
 import { normalId } from '@platform/core/access/scopes';
 import FormFields from '@platform/forms/components/FormFields.astro';
 import { LOCALES } from '@platform/i18n';
 
+import { emptyBack } from '../../../../../../components/form-builder/empty-back.ts';
 import { loadVersion, type VersionPage } from '../../../../../../components/form-builder/load.ts';
 import {
   previewPath,
@@ -32,7 +35,6 @@ import {
 import { type Refusal, refusalOf } from '../../../../../../components/form-builder/refusal.ts';
 import { missingCounts, versionText } from '../../../../../../components/form-builder/words.ts';
 import { backPath, editorLanguageOf } from '../../../../../../components/staff/paths.ts';
-import { SEASONS_PATH } from '../../../../../../components/season-editor/paths.ts';
 import Action from '../../../../../../components/panel/Action.astro';
 import Empty from '../../../../../../components/panel/Empty.astro';
 import { languageLabel, textIn } from '../../../../../../components/staff/words.ts';
@@ -82,6 +84,7 @@ const version =
   page === null
     ? undefined
     : backPath(versionPath(page.season.id, page.version.version), Astro.url);
+const emptyLink = emptyBack(actor, Astro.params['season']);
 ---
 
 <Panel
@@ -103,7 +106,9 @@ const version =
     <Empty title={t('error.server.text')} icon="alert" />
   ) : page === null ? (
     <Empty title={title} icon="checklist">
-      <Action href={backPath(SEASONS_PATH, Astro.url)}>{t('season.page.back')}</Action>
+      {emptyLink !== undefined && (
+        <Action href={backPath(emptyLink.path, Astro.url)}>{t(emptyLink.words)}</Action>
+      )}
     </Empty>
   ) : (
     <>

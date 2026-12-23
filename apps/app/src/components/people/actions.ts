@@ -76,6 +76,10 @@ export async function performMerge(
  * A suspension (`suspend=yes`) or its lifting (`suspend=no`) posted from the page of `person`, with the box
  * that confirms it. After a suspension the account's sessions are dropped through `revoke`; a failure there
  * is logged, and the suspension stands, as no person is found for the account any more.
+ *
+ * The chat's roster is not asked for here: the `chat-provisioning` job builds every season's roster each
+ * round (60 seconds) and sends the one whose digest changed, and since 0076 a roster leaves a suspended person
+ * out, so the job's next round sends it without them, and with them again once the suspension is lifted.
  */
 export async function performSuspension(
   pool: pg.Pool,

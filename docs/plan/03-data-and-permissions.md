@@ -172,7 +172,9 @@ service's own database.
   `retention`, `import-link`, `guardian-consent` (the guardian's confirmation link), `idp-webhook`,
   `mail-webhook`, `social-sync`, `media-processing` *(P-122)*, `mail-delivery` *(P-140)*, `contact-alert`
   (the alerts of contact messages to the staff they are addressed to; docs/slices/P1-14.md), `calendar-feed`
-  (a person's calendar feed, read by its link's token; docs/slices/P2-07.md). There is no general
+  (a person's calendar feed, read by its link's token; docs/slices/P2-07.md), `role-invitation` (an
+  invitation's page; docs/slices/P1-S5.md). The value is given only in a session of a role that runs that
+  context (`system_context_roles()`, 0075). There is no general
   bypass for application
   code.
 - Updates and deletes on the record tables are refused by trigger for every role.

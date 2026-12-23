@@ -4,7 +4,9 @@
  *
  * - A field out of its form, and `person-unknown`, are 422 with the fault beside the field of the form
  *   that was posted, its values kept.
- * - `already-held`, `last-system-admin`, `ended` (and `revoked`, which is ended by hand) are 409;
+ * - `already-held`, `last-system-admin`, `ended` (and `revoked`, which is ended by hand) and `suspended` (a
+ *   grant to a suspended person, which the database refuses: 0076; the screen refuses it before that when
+ *   the account's person is suspended, and invites nobody: 0078) are 409;
  *   `self`, `automatic`, `not-in-table`, `scope-not-stored` and `second-factor` are 403. Each is one
  *   sentence above the screen, and the form that was posted keeps its values (ruling 39 after the review
  *   of part 2).
@@ -13,7 +15,10 @@
  *   names no action of the screen is 400.
  * - Of the cancel and the resend of an invitation: one that is not open on this screen is 404, a resend too
  *   soon or of a role whose last day is over 409, each with its sentence; an address that is not the
- *   invitation's is 422 beside the row's email field, and names no address.
+ *   invitation's is 422 beside the row's email field, and names no address. The store asks whether the actor
+ *   may grant the role before it compares the address, so an actor who may not is answered 403 for any
+ *   address (docs/hardening.md, review H6, P1-S5.3); a granter past the lookups' limit is answered 429 by
+ *   the page before the store is asked.
  * - Anything else is logged by its name and code, never its message, and answered 500.
  *
  * No refusal names the email a granter typed.
@@ -91,7 +96,9 @@ export function refusalOf(
         return invalid('email', 'inviteAddress');
       case 'soon':
         return { kind: 'invitation', status: 409, reason: 'soon' };
+      // `elsewhere` is given by an acceptance alone, never by a cancel or a resend; drawn as a closed one.
       case 'closed':
+      case 'elsewhere':
         return { kind: 'invitation', status: 404, reason: 'closed' };
     }
   }
@@ -101,6 +108,7 @@ export function refusalOf(
       case 'last-system-admin':
       case 'ended':
       case 'revoked':
+      case 'suspended':
         return { kind: 'conflict', status: 409, reason: error.reason };
       case 'self':
       case 'automatic':

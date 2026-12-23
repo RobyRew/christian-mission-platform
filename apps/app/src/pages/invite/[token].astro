@@ -7,6 +7,11 @@
  * sends the service's origin alone as the referrer of every request the page makes. `no-referrer` was set
  * here before, and under it a browser sends `Origin: null` with the page's own post, which the origin check
  * refuses (403 `origin`): the accept never reached the page from a browser.
+ *
+ * Every request takes a token of the invitation's buckets in the middleware, by client address and token
+ * (docs/hardening.md, review H6, P1-S5.5); a typed address that is not the invitation's takes one more here
+ * (`missed`), so tries of addresses run out sooner than reads. An account whose provider's address is not
+ * the invitation's is told so, with no form (`elsewhere`, 403).
  */
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
@@ -14,6 +19,7 @@ import Button from '@platform/ui/components/Button.astro';
 import { applicantRequest } from '../../applicant.ts';
 import GuardianMessage from '../../components/guardian/GuardianMessage.astro';
 import { handleInvite } from '../../components/invite/handle.ts';
+import { takeLink } from '../../limit.ts';
 import { roleName } from '../../components/roles/words.ts';
 import App from '../../layouts/App.astro';
 import { readForm } from '../../staff.ts';
@@ -24,12 +30,17 @@ const { session, person, locale } = await applicantRequest(Astro);
 const t = translator(locale);
 Astro.response.headers.set('Referrer-Policy', 'origin');
 
-const state = await handleInvite(Astro.locals.services().pool, {
-  token: Astro.params['token'] ?? '',
+const token = Astro.params['token'] ?? '';
+const services = Astro.locals.services();
+const state = await handleInvite(services.pool, {
+  token,
   session,
   person,
   locale,
   form: Astro.request.method === 'POST' ? await readForm(Astro.request) : undefined,
+  missed: () => {
+    takeLink(Astro, Astro.locals.settings.trustedProxies, services.invites, token);
+  },
 });
 if (state.view === 'done') Astro.locals.seeOther = state.to;
 else Astro.response.status = state.status;
@@ -41,12 +52,24 @@ const FAULTS = {
   role: 'invite.refused.role',
 } as const;
 const { organisation } = Astro.locals.settings;
-const title = t(state.view === 'gone' ? 'invite.gone.title' : 'invite.title');
+const title = t(
+  state.view === 'gone'
+    ? 'invite.gone.title'
+    : state.view === 'elsewhere'
+      ? 'invite.elsewhere.title'
+      : 'invite.title',
+);
 const fault = state.view === 'form' && state.fault !== undefined ? t(FAULTS[state.fault]) : '';
 ---
 
 <App title={title} locale={locale} languages={false}>
   {state.view === 'gone' && <GuardianMessage title={title} lines={[t('invite.gone.text')]} />}
+  {state.view === 'elsewhere' && (
+    <GuardianMessage
+      title={title}
+      lines={[t('invite.elsewhere.text', { inviter: state.inviter })]}
+    />
+  )}
   {state.view === 'form' && (
     <div class="invite">
       <h1>{title}</h1>

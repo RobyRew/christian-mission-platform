@@ -56,6 +56,8 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   notification_pref: 'C2',
   // The daily digest of one season a person switched off (docs/slices/P2-11.md): their own choice.
   notification_season_pref: 'C2',
+  // The address, its phone, and when and by what (the provider or an invitation's link: 0078) it was
+  // verified: all of it the person's, of the table's class.
   person_contact: 'C2',
   notification_state: 'C2',
   // Seasons, their regions, costs, words and history: the organisation's facts, no person's data.

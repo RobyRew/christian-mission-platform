@@ -1037,6 +1037,8 @@ export const ro: Record<MessageKey, string> = {
   'templates.editor.fault.subject_hole': 'Aici pot fi numite doar sezonul și organizația.',
   'templates.editor.fault.subject_too_long':
     'Cu cele mai lungi nume, acest subiect ar fi tăiat. Scurtează-l.',
+  'templates.editor.fault.address':
+    'Aici poți scrie doar adresele site-ului și ale aplicației organizației. Șterge cealaltă adresă.',
   'templates.editor.fault.invalid': 'Acest text nu poate fi folosit.',
 
   // P1-07: the tone of a `rule_cards` card, said to a screen reader beside its title (decision 9).
@@ -3179,6 +3181,9 @@ export const ro: Record<MessageKey, string> = {
     'Această adresă aparține deja cuiva de aici. Conectează-te cu acel cont, apoi deschide din nou linkul.',
   'invite.refused.role':
     'Acest rol nu ți se poate da cu acest link. Întreabă persoana care te-a invitat.',
+  'invite.elsewhere.title': 'Această invitație a fost trimisă la altă adresă',
+  'invite.elsewhere.text':
+    'Contul cu care ești conectat are altă adresă. {inviter} îți poate da rolul direct pe adresa acestui cont.',
   'guardian.title': 'Acordul unui părinte sau tutore',
   'guardian.intro':
     '{name} s-a înscris pentru {season}. Pentru că {name} are sub 18 ani, înscrierea poate fi acceptată doar cu acordul unui părinte sau tutore legal.',
@@ -4280,6 +4285,8 @@ export const ro: Record<MessageKey, string> = {
   'delegations.refused.self': 'Nu poți delega către tine.',
   'delegations.refused.alreadyHeld':
     'Această persoană are deja acest lucru de la tine, sau îl va avea. Nu s-a schimbat nimic.',
+  'delegations.refused.suspended':
+    'Această persoană este suspendată și nu îi poți delega nimic cât timp este suspendată. Nu s-a schimbat nimic.',
   'delegations.refused.notFound': 'Această delegare nu este făcută de tine. Nu s-a schimbat nimic.',
   'delegations.refused.ended':
     'Această delegare s-a terminat sau a fost revocată. Nu s-a schimbat nimic.',
@@ -4361,6 +4368,8 @@ export const ro: Record<MessageKey, string> = {
   'roles.refused.scopeNotStored': 'Încă nu se pot acorda roluri în acest fel de loc.',
   'roles.refused.secondFactor':
     'Pentru asta e nevoie de o sesiune cu al doilea pas de autentificare. Autentifică-te din nou cu el, apoi încearcă din nou.',
+  'roles.refused.suspended':
+    'Această persoană este suspendată și nu i se acordă niciun rol cât timp este suspendată. Nu s-a schimbat nimic.',
   'roles.fault.email': 'Scrie o adresă de email.',
   'roles.fault.notFound': 'Nu există exact un cont cu acest email. Verifică adresa cu persoana.',
   'roles.fault.personUnknown':
