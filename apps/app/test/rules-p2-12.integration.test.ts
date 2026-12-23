@@ -1,0 +1,144 @@
+/**
+ * The rules of notifications that live in the code of `app` (docs/hardening.md, P2-12): the answer of
+ * /notifications/<id> for an id that is not the person's, the posts the settings accept, and the count of the
+ * bell. The database is this file's own, with invented people written through the superuser.
+ */
+import { createPool, withClient } from '@platform/db/client';
+import type pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+
+import {
+  type MigratedDatabase,
+  migratedDatabase,
+} from '../../../packages/db/test/support/database.ts';
+import { asOwn } from '../src/applicant.ts';
+import { settingsAction } from '../src/components/notifications/actions.ts';
+import { bellCount } from '../src/components/notifications/load.ts';
+import { formRefusalOf } from '../src/components/staff/refusal.ts';
+import { UnknownAction } from '../src/components/staff/form.ts';
+import { GET as openNotification } from '../src/pages/notifications/[notification].ts';
+
+const LONG_TIMEOUT = 90_000;
+const FIRST = '5eed0014-0000-4000-8000-000000000601';
+const SECOND = '5eed0014-0000-4000-8000-000000000602';
+
+let database: MigratedDatabase;
+let app: pg.Pool;
+
+async function admin(text: string, values: unknown[] = []): Promise<pg.QueryResult> {
+  return withClient(database.urls.admin, (client) => client.query(text, values));
+}
+
+beforeAll(async () => {
+  database = await migratedDatabase({ environment: 'ci' });
+  app = createPool(database.urls.app, 4);
+  await admin(
+    `insert into person (id, given_name, family_name, source) values
+       ($1, 'First', 'Example', 'staff'), ($2, 'Second', 'Example', 'staff')`,
+    [FIRST, SECOND],
+  );
+}, LONG_TIMEOUT);
+
+afterAll(async () => {
+  await app.end();
+  await database.drop();
+}, LONG_TIMEOUT);
+
+beforeEach(async () => {
+  await admin('delete from notification');
+  await admin('delete from notification_pref');
+});
+
+async function addNotification(person: string): Promise<string> {
+  const result = await admin(
+    `insert into notification (person_id, kind) values ($1, 'application_status') returning id::text as id`,
+    [person],
+  );
+  return (result.rows as { id: string }[])[0]?.id ?? '';
+}
+
+describe('/notifications/<id>', () => {
+  async function open(person: string | undefined, id: string): Promise<Response> {
+    const locals = {
+      access: { person },
+      services: () => ({ pool: app }),
+      requestId: 'example-request',
+    };
+    const url = new URL(`https://app.example.org/notifications/${id}`);
+    return openNotification({ params: { notification: id }, locals, url } as unknown as Parameters<
+      typeof openNotification
+    >[0]);
+  }
+
+  test('leads the person on from their own notification, and is 404 for another person’s id', async () => {
+    const mine = await addNotification(FIRST);
+    const theirs = await addNotification(SECOND);
+
+    const own = await open(FIRST, mine);
+    expect(own.status).toBe(303);
+    expect(own.headers.get('Location')).toBe('/applications');
+
+    const other = await open(FIRST, theirs);
+    expect(other.status).toBe(404);
+    const unread = await admin(`select read_at from notification where id = $1`, [theirs]);
+    expect(unread.rows).toEqual([{ read_at: null }]);
+  });
+
+  test('is 404 for an id of another form and for a request without a person', async () => {
+    const mine = await addNotification(FIRST);
+    expect((await open(FIRST, 'not-an-id')).status).toBe(404);
+    expect((await open(undefined, mine)).status).toBe(404);
+  });
+});
+
+describe('the settings post (settingsAction)', () => {
+  const post = (fields: Record<string, string>): Promise<string> =>
+    asOwn(app, FIRST, (client) => settingsAction(client, FIRST, new URLSearchParams(fields), 'en'));
+
+  async function muted(): Promise<{ kind: string; enabled: boolean }[]> {
+    const rows = await admin(
+      `select kind, enabled from notification_pref where person_id = $1 order by kind`,
+      [FIRST],
+    );
+    return rows.rows as { kind: string; enabled: boolean }[];
+  }
+
+  test('takes mute for a written kind with muted=true or muted=false', async () => {
+    expect(await post({ action: 'mute', kind: 'announcement', muted: 'true' })).toBe('saved');
+    expect(await muted()).toEqual([{ kind: 'announcement', enabled: false }]);
+    expect(await post({ action: 'mute', kind: 'announcement', muted: 'false' })).toBe('saved');
+    expect(await muted()).toEqual([{ kind: 'announcement', enabled: true }]);
+  });
+
+  test.each([
+    ['a kind that nothing writes yet', { action: 'mute', kind: 'chat_message', muted: 'true' }],
+    ['a kind that is none', { action: 'mute', kind: 'bogus', muted: 'true' }],
+    ['no kind', { action: 'mute', muted: 'true' }],
+    ['muted spelled another way', { action: 'mute', kind: 'announcement', muted: 'yes' }],
+    ['muted left out', { action: 'mute', kind: 'announcement' }],
+    ['an action the page does not know', { action: 'erase', kind: 'announcement', muted: 'true' }],
+    ['no action', { kind: 'announcement', muted: 'true' }],
+  ])('refuses %s with a 400 and writes nothing', async (_label, fields) => {
+    const error = await post(fields).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(UnknownAction);
+    expect(formRefusalOf(error)).toEqual({ kind: 'form', status: 400 });
+    expect(await muted()).toEqual([]);
+  });
+});
+
+describe('the count of the bell (bellCount)', () => {
+  test('is the number of unread notifications of the person', async () => {
+    await addNotification(FIRST);
+    await addNotification(FIRST);
+    await addNotification(SECOND);
+    expect(await bellCount(app, FIRST)).toBe(2);
+  });
+
+  test('is nothing, and does not throw, when it cannot be read', async () => {
+    const closed = createPool(database.urls.app, 1);
+    await closed.end();
+    expect(await bellCount(closed, FIRST)).toBeUndefined();
+    expect(await bellCount(undefined, FIRST)).toBeUndefined();
+    expect(await bellCount(app, undefined)).toBeUndefined();
+  });
+});

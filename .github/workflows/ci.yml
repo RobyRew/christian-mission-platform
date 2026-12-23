@@ -336,7 +336,13 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.ref }}
         run: |
-          docker push "$IMAGE"
+          # The registry has answered "unknown blob" while the five images are pushed at the same time and
+          # share layers; a later push of the same image completes it. The third refusal stops the job.
+          for attempt in 1 2 3; do
+            if docker push "$IMAGE"; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 15))
+          done
           digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
           echo "\`$digest\`" >> "$GITHUB_STEP_SUMMARY"
 

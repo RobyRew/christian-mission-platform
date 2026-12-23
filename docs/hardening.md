@@ -644,7 +644,7 @@ Not built in this part, as its builder listed it:
 Not built in this part, as its builder listed it:
 
 - No review screen: FIN-09 review is in the rules (reviewExpense) and the database, but the queue and the review buttons are P3-04's, as the task said
-- The seed has no Treasurer, and the provider stand-in has no Treasurer account. The entered_by_treasurer paths were checked only in SQL
+- The entered_by_treasurer paths were checked only in SQL
 - Season clone (packages/season/src/clone.ts) does not copy a season's hidden categories, which 01-product says a clone carries. I left it alone (not my file)
 - docs/panel.md still lists the side bar groups without 'money' (not my file)
 
@@ -792,7 +792,7 @@ Not built or not tried in this part, as its builder listed it:
 - recordExport writes a data_access_event of kind export with season, format and filter — report.ts
 - exportAskOf refuses an unknown format (400); a season out of reach gives 404; the file route needs a recent sign-in — closing/export.ts, pages/admin/money/export/file.ts, routes.ts
 - writeWorkbook([sheet]) produces the same bytes as before; refuses no sheets and duplicate names; writeZip refuses non-ASCII, absolute and '..' names — packages/sheet/src/xlsx.ts
-- encodeText folds marks outside WinAnsi and maps number-format spaces; writePdf's xref offsets point at each object — packages/sheet/src/pdf.ts
+- glyphsOf folds a character the embedded font lacks to its bare letter, or to ?, and keeps no-break spaces as spaces; writePdf's xref offsets point at each object — packages/sheet/src/pdf.ts
 
 Not built or not tried in this part, as its builder listed it:
 
@@ -1329,3 +1329,41 @@ testers' notes say where. The files are named `rules-<part>*.test.ts`.
 
 No test showed the code doing other than its sentence. Two sentences of the list were out of date and were
 reworded: the order in which `asStaffSensitive` takes its contexts, and the erasure lane's transactions.
+
+### Three more waves (2026-12-19 to 2026-12-23)
+
+| Part  | Tested | Already held | Not tested | What is owed                                                                                    |
+| ----- | ------ | ------------ | ---------- | ----------------------------------------------------------------------------------------------- |
+| P2-01 | 15     | 0            | 2          | The posts of a merge and of a suspension, and who sees the suspension's form.                   |
+| P1-18 | 19     | 2            | 0          | Nothing.                                                                                        |
+| P2-03 | 29     | 1            | 0          | Nothing.                                                                                        |
+| P2-04 | 19     | 2            | 0          | Nothing.                                                                                        |
+| P4-01 | 15     | 0            | 1          | The dashboard's thank-you.                                                                      |
+| P3-01 | 24     | 0            | 0          | Nothing.                                                                                        |
+| P3-04 | 23     | 0            | 0          | Nothing.                                                                                        |
+| P2-12 | 16     | 1            | 0          | Nothing.                                                                                        |
+| P2-13 | 18     | 0            | 0          | Nothing.                                                                                        |
+| P3-06 | 16     | 0            | 1          | The post of an expense kept on a device.                                                        |
+| P3-07 | 21     | 1            | 0          | Nothing.                                                                                        |
+| P2-08 | 21     | 2            | 0          | The state page's notice and that opening the unsubscribe page changes nothing are held in part. |
+| P2-09 | 20     | 1            | 0          | Nothing.                                                                                        |
+| P3-05 | 17     | 0            | 0          | Nothing.                                                                                        |
+| P2-15 | 15     | 2            | 0          | Nothing.                                                                                        |
+| P2-05 | 19     | 0            | 1          | Browser specs: the portal's resources, a song, the set lists, reading offline.                  |
+| P2-06 | 16     | 0            | 1          | Browser specs of the checklists.                                                                |
+| P2-07 | 20     | 0            | 0          | Nothing.                                                                                        |
+| P3-02 | 16     | 0            | 0          | Nothing.                                                                                        |
+| P3-03 | 24     | 0            | 0          | Nothing.                                                                                        |
+| P1-S3 | 13     | 0            | 1          | The return of the page of saved views after a post.                                             |
+
+One test showed the code doing other than its sentence: the longest announcement (P2-08). Its rule is eight
+paragraphs of 1,000 characters; the table also held the whole text to 8,000, the breaks between the paragraphs
+included, and refused what the form took. 0079 lets the table take the longest text of the rule, and the form
+writes one blank line between two paragraphs, so that the two bounds are one; the season's thank-you uses the
+same check. A comment that named another refusal than an author gets for a second withdrawal of a testimonial
+was brought to the code, and two sentences of the list that were out of date were reworded.
+
+Since 0075 the digest's figures open in the worker's session alone, and the worker may run only those its two
+emails read (the statuses, the visits and donations, the files, the mail, the suppressions, the probes); the
+tests of P2-13 say so. A rule's line names the migration that first held it; a later migration may hold the latest definition of the
+same function (0041, 0070 and 0071 re-created several). A test that takes a rule out does so in the latest.

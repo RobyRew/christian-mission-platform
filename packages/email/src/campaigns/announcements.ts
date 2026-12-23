@@ -28,7 +28,7 @@ export interface Announcement {
   createdAt: Date;
 }
 
-/** The longest title and the bounds of a body (`announcement_body` of 0039): 8 paragraphs of 1,000. */
+/** The longest title and the bounds of a body (`announcement_body`, 0079): 8 paragraphs of 1,000. */
 const TITLE_LONGEST = 120;
 const PARAGRAPHS = 8;
 const PARAGRAPH_LONGEST = 1000;
@@ -134,7 +134,8 @@ export function readAnnouncement(given: {
           : paragraphsOf(normal.text).length <= PARAGRAPHS &&
             paragraphsOf(normal.text).every((part) => charCount(part) <= PARAGRAPH_LONGEST);
       if (!fits) faults.push(`${field}.${locale}`);
-      else texts[locale] = normal.text;
+      // One blank line between two paragraphs, so that the longest body is the longest the table takes.
+      else texts[locale] = field === 'body' ? paragraphsOf(normal.text).join('\n\n') : normal.text;
     }
     if (texts.en === undefined && !faults.includes(`${field}.en`)) faults.push(`${field}.en`);
     return texts;

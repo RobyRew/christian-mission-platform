@@ -1457,8 +1457,22 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
 - H6: five read-only reviews (the pages moved into the panel, the notices and the template editor, the
   invitation to a role, every opening made for a system value, everything that reaches a suspended person): 24
   findings (6 high). Ruled in docs/hardening.md, decision P-290.
-- Its fixes are 0075 to 0078 and the app, in (this commit), after a second round on what the verifiers found.
+- Its fixes are 0075 to 0078 and the app, in `61a5dc9`, after a second round on what the verifiers found.
   `ctx_system()` gives a value only in a session of a role that runs that context; a suspended person is left
   out of every list, notice and push, and is granted and invited to nothing; an invitation is accepted by the
   invited address alone; an address verified by a link gives way to the provider's, and opens no row kept by
   address.
+- `61a5dc9`, before the push: on a copy of the tree `format:check`, `lint:theme`, `check:deps`,
+  `check:contrast`, `typecheck` and `build` exit 0; `test:unit` 9379 passed and 1 skipped; `test:integration`
+  3911 passed; the browser tests in WebKit 273 passed, then 177 passed. `lint` failed there on four lines of two
+  new test files; with them corrected `lint` exits 0 and the two files pass in the tree. `npm audit` could not
+  reach the registry from that machine.
+
+### 2026-12-23: the tests of the rules of twenty-one more parts; the second reading of the texts
+
+- Tests written from the sentences of the rules, by testers who did not build the parts, each seen to fail
+  with its rule taken out: 396 rules of twenty-one parts, 76 files. One showed a fault, the longest
+  announcement, corrected with 0079. What is owed is in docs/hardening.md.
+- The Romanian and Spanish texts of the interface were read by a second, native reader, all but the
+  application's, which its new form replaces: 706 corrections in Romanian and 891 in Spanish, and 37 English
+  texts made clearer. The readings are recorded in `packages/i18n/reviewed.json`.

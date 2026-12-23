@@ -267,9 +267,10 @@ export async function publishTestimonial(
 /**
  * Takes a testimonial off the site: staff move a published one back to waiting (`pending`), so that it can be
  * changed and published again; its author withdraws theirs (`withdrawn`, for good), one that waits or is
- * shown: a declined one is refused (`forbidden`), one withdrawn already is `stale`. One transaction marks it;
- * then its portrait is withdrawn unless something in public use names it. A mark that changed no row is
- * `stale`, and nothing is recorded.
+ * shown: a declined one is refused (`forbidden`), one withdrawn already is `not_found`, as the author's policy
+ * (`testimonial_own_change`) no longer reaches it for the lock. One transaction marks it; then its portrait is
+ * withdrawn unless something in public use names it. A mark that changed no row is `stale`, and nothing is
+ * recorded.
  */
 async function takeDown(
   base: Base,

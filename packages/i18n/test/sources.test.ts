@@ -270,5 +270,6 @@ describe('acceptance 3: dates, numbers and time zones follow the locale', () => 
     // The scan reads the calls it judges: the sources write dates with Intl.DateTimeFormat today.
     expect(dateTimeFormats).toBeGreaterThan(0);
     expect(found).toEqual([]);
-  });
+    // It reads every source of the repository, which takes longer than the default five seconds on a busy machine.
+  }, 60_000);
 });

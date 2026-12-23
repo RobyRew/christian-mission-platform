@@ -335,7 +335,7 @@ export const en = {
   'survey.field.season': 'Season',
   'survey.field.starter': 'Start from',
   'survey.field.starterHint':
-    'The leader evaluation is for the team leaders, takes a note for each mission day and, when the season has no survey questions yet, starts them with its eighteen questions.',
+    'The leader evaluation is for team leaders and takes a note for each mission day. If the season has no survey questions yet, it adds its own eighteen.',
   'survey.field.closesOn': 'Closing day',
   'survey.field.closesOnHint': 'The last day answers are taken, in the season’s time zone.',
   'survey.field.dailyNotes': 'Notes per mission day',
@@ -373,7 +373,7 @@ export const en = {
   'survey.page.reminders': '{time} ({count} in all)',
   'survey.page.words': 'Words',
   'survey.page.audienceHint':
-    'Everyone in the season, narrowed by what you tick: a person must match every kind of list you use. People picked by hand are added. With nothing ticked, the survey goes to everyone in the season.',
+    'With nothing ticked, the survey goes to everyone in the season. If you tick something, it goes only to people who match every kind of list you use. People picked by hand are added.',
   'survey.page.reach': 'People it reaches now: {count}',
   'survey.page.reachHint':
     'With an email address: {emailed}; the others find the survey in the portal. The list is fixed when you send it.',
@@ -649,7 +649,7 @@ export const en = {
   'campaign.preview.fallback':
     'There is no text in this language: this reader gets the {language} one.',
   'campaign.preview.unresolved':
-    'These variables have no value for this reader: {names}. A reader without a value is skipped when it is sent.',
+    'These variables have no value for this reader: {names}. Readers without a value do not get the campaign.',
   'campaign.preview.noWords': 'Nothing to show yet',
   'campaign.preview.noWordsText': 'Write a subject and a text in the fallback language first.',
   'campaign.preview.fixed': 'Fixed when it was scheduled',
@@ -882,7 +882,8 @@ export const en = {
   'notifications.type.survey_open': 'New surveys',
   'notifications.type.survey_open.text': 'When a survey is sent to you.',
   'notifications.type.survey_reminder': 'Survey reminders',
-  'notifications.type.survey_reminder.text': 'When a survey you have not answered is reminded.',
+  'notifications.type.survey_reminder.text':
+    'When you are reminded of a survey you have not answered.',
   'notifications.push.title': 'Push on this device',
   'notifications.push.text':
     'A notification on this device even when the portal is closed. It says only that there is news, never what.',
@@ -927,7 +928,7 @@ export const en = {
   'templates.editor.list.title': 'Email templates',
   'templates.editor.list.seasonTitle': 'Emails of {season}',
   'templates.editor.list.intro':
-    "The words of the emails the platform sends. An email uses its season's words when the season has its own, else the organisation's, else the words written in the platform.",
+    "The words of the emails the platform sends. An email uses the season's words if there are any, then the organisation's, then the platform's.",
   'templates.editor.list.seasonIntro':
     "Words written here are used for this season alone. Without them, the organisation's words apply.",
   'templates.editor.list.caption': 'Email templates',
@@ -1142,7 +1143,7 @@ export const en = {
   'events.done.newsletterBefore':
     'Subscribers were already told of this event. Nothing was sent again.',
   'events.refused.not_public':
-    'Only a public event that has not begun, of a season the public site shows, is told to subscribers. Nothing was sent.',
+    'Subscribers are told only of public events that have not begun, in a season the public site shows. Nothing was sent.',
   'events.newsletter.title': 'Newsletter',
   'events.newsletter.text':
     'Tell the newsletter subscribers of this public event, once, with its day, hour and place.',
@@ -1712,7 +1713,7 @@ export const en = {
     'Every season with sent applications you can see. Open a season for its own figures.',
   'statistics.compare.curve': 'Applications since registration opened',
   'statistics.compare.curveText':
-    'Applications sent up to each week since the season opened registration, the latest six seasons.',
+    'Total applications sent, week by week since registration opened, for the latest six seasons.',
   'statistics.compare.week': 'Week {week}',
   'statistics.compare.table': 'Applications by season and status',
   'statistics.period': '{days} days',
@@ -1803,7 +1804,7 @@ export const en = {
   'system.certificate.unread': 'Could not be read',
   'system.backup.title': 'Backups',
   'system.backup.empty': 'No backup is recorded',
-  'system.backup.emptyText': 'The host records each nightly backup here once its step writes it.',
+  'system.backup.emptyText': 'Nightly backups appear here once the server records them.',
   'system.backup.ok': 'Done',
   'system.backup.failed': 'Failed',
   'system.mail.title': 'Email',
@@ -2112,7 +2113,7 @@ export const en = {
   'sync.title': 'Writing offline',
   'sync.hint': 'What works without a connection, and what waits to be sent.',
   'sync.intro':
-    'Some pages keep working on this device without a connection: what you send from them waits here and is sent once you are online. The server checks each one as it would online, and says why when it refuses one.',
+    'Some pages keep working on this device without a connection. What you send from them waits here and goes out once you are online. If something is refused, you are told why.',
   'sync.send': 'Send now',
   'sync.refused.form': 'The form could not be read. Open the page again and send it once more.',
   'sync.refused.other': 'Refused by the rules of the platform.',
@@ -2156,9 +2157,8 @@ export const en = {
   'sync.tasks.open': 'Open the task',
   'sync.expense.title': 'New expense, offline',
   'sync.expense.intro':
-    'An expense of {team} with the photograph of its receipt, in one form that works without a connection. Without one it waits on this device and is sent once you are online; its amount in the season’s currency is reckoned when it arrives.',
-  'sync.expense.photoAgain':
-    'Choose the photograph again: a form that comes back does not keep it.',
+    'An expense of {team} with the photograph of its receipt. Without a connection it waits on this device and is sent once you are online; its amount in the season’s currency is worked out then.',
+  'sync.expense.photoAgain': 'Choose the photograph again: the form did not keep it.',
   'sync.expense.busy':
     'Too many photographs were sent in a short time. Wait a minute and send again.',
   'finance.state.draft': 'Draft',
@@ -2181,14 +2181,14 @@ export const en = {
   'finance.refused.not_found': 'This is not here any more, or not within your reach.',
   'finance.refused.invalid': 'Some fields are not right. Look at them and send again.',
   'finance.refused.stale': 'Someone changed this a moment ago. Look at it again.',
-  'finance.refused.taken': 'That name or that team already has one.',
+  'finance.refused.taken': 'There is already one with that name or for that team.',
   'finance.refused.archived': 'The season is archived: its money no longer changes.',
   'finance.refused.over_budget':
     'The allocations would pass the budget. Write why in the reason, then save again.',
   'finance.refused.under_budget':
     'The total would be below what is allocated. Write why in the reason, then save again.',
   'finance.refused.currency_fixed':
-    'The currency no longer changes: something is allocated or lined in it.',
+    'The currency no longer changes: it already has allocations or lines.',
   'finance.refused.not_leader': 'An advance goes to a leader of the team.',
   'finance.refused.self': 'Nobody records an advance to themselves or reviews their own expense.',
   'finance.refused.not_yours': 'Only its author, or the leader it was handed to, does this.',
@@ -2225,7 +2225,7 @@ export const en = {
   'finance.field.archived': 'In the catalogue',
   'finance.fault.amount': 'Write an amount such as 125.50, above zero.',
   'finance.fault.currency': 'Choose one of the four currencies.',
-  'finance.fault.spentOn': 'Choose a day that has come.',
+  'finance.fault.spentOn': 'Choose today or an earlier day.',
   'finance.fault.category': 'Choose a category this season uses.',
   'finance.fault.merchant': 'Write the name on one line, in 120 characters at most.',
   'finance.fault.document': 'Choose the kind of document.',
@@ -2429,7 +2429,7 @@ export const en = {
   'finance.done.reconcileClose':
     'The reconciliation is closed. The team’s money no longer changes.',
   'finance.done.seasonClose': 'The season’s money is closed.',
-  'finance.done.packAsked': 'The pack is asked: it is made in the background and listed below.',
+  'finance.done.packAsked': 'Pack requested: it is made in the background and listed below.',
   'finance.filter.from': 'From',
   'finance.filter.to': 'To',
   'finance.filter.currency': 'Currency',
@@ -2555,7 +2555,7 @@ export const en = {
     'A file of the money of {season}: choose what it holds, its columns and its kind.',
   'finance.export.scope': 'What it holds',
   'finance.export.scopeText':
-    'The ledger keeps the expenses these filters keep; the summary and the teams are the whole season.',
+    'The ledger holds only the expenses that match the filters; the summary and the teams cover the whole season.',
   'finance.export.format': 'Kind of file',
   'finance.export.formatText': 'Choose one.',
   'finance.export.format.xlsx': 'Workbook',
@@ -2566,13 +2566,14 @@ export const en = {
   'finance.export.format.pdf': 'PDF report',
   'finance.export.format.pdfHint': 'A cover, the season summary and one page per team to sign.',
   'finance.export.format.zip': 'Receipt photographs',
-  'finance.export.format.zipHint': 'A ZIP named by team, day, shop and amount.',
+  'finance.export.format.zipHint':
+    'A ZIP of the photographs, each named by team, day, shop and amount.',
   'finance.export.semicolon': 'Separate with semicolons',
   'finance.export.semicolonHint': 'For programs that write decimals with a comma.',
   'finance.export.columns': 'Columns of the ledger',
   'finance.export.columnsText': 'For the workbook and the CSV.',
   'finance.export.recorded':
-    'The file names people: it is recorded as an export, and asks a recent sign-in.',
+    'The file names people: it is recorded as an export and needs a recent sign-in.',
   'finance.export.download': 'Download',
   'finance.export.sheet.summary': 'Summary',
   'finance.export.sheet.ledger': 'Ledger',
@@ -2612,9 +2613,9 @@ export const en = {
   'finance.pack.intro':
     'The receipt photographs of {season}, gathered into ZIP files in the background. Each pack is kept for a few days, then removed.',
   'finance.pack.toExport': 'Export form',
-  'finance.pack.table': 'Packs asked',
-  'finance.pack.none': 'No pack asked yet',
-  'finance.pack.noneText': 'Ask one below, or from the export form with its filters.',
+  'finance.pack.table': 'Packs requested',
+  'finance.pack.none': 'No pack requested yet',
+  'finance.pack.noneText': 'Ask for one below, or from the export form with its filters.',
   'finance.pack.col.asked': 'Asked',
   'finance.pack.col.by': 'Asked by',
   'finance.pack.col.state': 'State',
@@ -2628,7 +2629,7 @@ export const en = {
   'finance.pack.waitingText': 'Reload the page to see when it is ready.',
   'finance.pack.askTitle': 'Ask for a pack',
   'finance.pack.askText':
-    'A pack of every receipt photograph of the season. It is recorded as an export and asks a recent sign-in.',
+    'A pack of every receipt photograph of the season. It is recorded as an export and needs a recent sign-in.',
   'finance.pack.ask': 'Ask for the pack',
   'finance.pack.askFiltered': 'Choose filters first',
   'finance.pack.formText':
@@ -2688,8 +2689,7 @@ export const en = {
   'finance.receipt.addHint': 'Up to six for one expense. A picture or a PDF.',
   'finance.receipt.error.type': 'Only a picture (JPEG, PNG, WebP, AVIF) or a PDF is taken.',
   'finance.receipt.error.empty': 'Choose a photograph, or give the link of the code.',
-  'finance.receipt.error.code':
-    'The link of the code is too long, or holds characters it cannot hold.',
+  'finance.receipt.error.code': 'The link of the code is too long or has invalid characters.',
   'finance.receipt.error.place': 'Choose the team, or the season pot.',
   'finance.receipt.error.failed': 'The photograph could not be kept. Try again in a moment.',
   'finance.source.code': 'Filled from the code on the receipt.',
@@ -2855,7 +2855,7 @@ export const en = {
   'portal.waiting.progress': '{done} of {all}',
   'portal.waiting.survey': 'A survey to answer',
   'portal.waiting.allTasks': 'All your tasks',
-  'portal.waiting.refused': 'Writes refused when sent',
+  'portal.waiting.refused': 'Changes refused when sent',
   'portal.waiting.refused.text': 'Something you wrote offline was refused. See why.',
   'portal.waiting.spent': 'Spent {amount}',
   'portal.home.earlier':
@@ -2934,7 +2934,7 @@ export const en = {
   'panel.hint.lifecycle':
     'Retention periods, what they removed, and the erasures of personal data.',
   'lifecycle.intro':
-    'Personal data is kept, and sensitive data for less. Every night the retention job removes what is past its period; an erasure decided here is carried out within a minute.',
+    'Personal data is kept for a limited time, and sensitive data for less. Every night the retention job removes what is past its period; an erasure decided here is carried out within a minute.',
   'lifecycle.periods.title': 'Retention periods',
   'lifecycle.periods.text': 'Each period can be made shorter, never longer than the policy allows.',
   'lifecycle.periods.bounds': 'From {least} to {most} days.',
@@ -3975,7 +3975,7 @@ export const en = {
     'The draft has changed since it was scheduled for {time}, so that schedule will not publish it. Schedule it again.',
   'content.schedule.label': 'Publish on (UTC)',
   'content.schedule.hint':
-    'The draft as it is now is published at this moment. An edit made afterwards stops the schedule.',
+    'The draft as it is now is published at that moment. Editing it afterwards stops the schedule.',
   'content.done.publish': 'The page was published.',
 
   'content.refused.invalid': 'Some fields need attention.',
@@ -4185,7 +4185,7 @@ export const en = {
   'roleDefs.button.add': 'Add role',
   'roleDefs.edit.title': 'Permissions',
   'roleDefs.edit.intro':
-    'Tick what the role holds. A permission you add reaches the place the role is held in; one that opens sensitive data asks for a recorded reason first.',
+    'Tick the permissions of the role. Each one applies where the role is granted; one that opens sensitive data asks for a recorded reason first.',
   'roleDefs.edit.fixed': 'The System Admin holds every permission. This set does not change.',
   'roleDefs.edit.limited': 'With conditions',
   'roleDefs.edit.held': 'Held',
@@ -4193,7 +4193,7 @@ export const en = {
   'roleDefs.button.save': 'Save permissions',
   'roleDefs.stale.title': 'Granted by someone who could not grant it now',
   'roleDefs.stale.intro':
-    'Whoever granted these does not hold every permission of the role there any more. Revoke them on the roles screen if they should not stand.',
+    'Whoever granted these no longer holds every permission of the role there. Revoke them on the roles screen if they should not stand.',
   'roleDefs.stale.empty': 'Every grant of this role could still be made today.',
   'roleDefs.stale.link': 'Open the roles screen',
   'roleDefs.done.saved': 'The permissions were saved.',
@@ -4241,7 +4241,7 @@ export const en = {
   'delegations.refused.source': 'You can no longer delegate from this role. Nothing was changed.',
   'delegations.refused.self': 'You cannot delegate to yourself.',
   'delegations.refused.alreadyHeld':
-    'This person already holds this from you, or will. Nothing was changed.',
+    'You already delegated this to this person, now or for later. Nothing was changed.',
   'delegations.refused.suspended':
     'This person is suspended, and nothing is delegated to them while they are. Nothing was changed.',
   'delegations.refused.notFound': 'This delegation is not one you made. Nothing was changed.',
@@ -4509,7 +4509,7 @@ export const en = {
   'chat.panel.off':
     'The chat service is not set up on this server: no roster is sent, and the Chat tab says the chat is not available yet.',
   'chat.panel.done.reset':
-    'The reset was asked. The chat service emails the person, who can cancel it; it takes effect after 24 hours.',
+    'The reset was requested. The chat service emails the person, who can cancel it; it takes effect after 24 hours.',
   'chat.panel.refused.invalid': 'The form could not be read. Nothing was changed. Try again.',
   'chat.panel.refused.outside_chat':
     'This person is in no roster the chat serves. Nothing was changed.',
@@ -5361,7 +5361,7 @@ export const en = {
   'applications.filter.age.from_26': '26 to 40',
   'applications.filter.age.from_41': '41 and over',
   'applications.filter.flag': 'Flags',
-  'applications.filter.noChoice': 'No application holds one yet.',
+  'applications.filter.noChoice': 'No application has one yet.',
   'applications.filter.apply': 'Apply filters',
   'applications.filter.clear': 'Clear filters',
   'applications.columns.title': 'Columns',
@@ -5429,7 +5429,7 @@ export const en = {
   'applications.refused.archived': 'The season is archived: none of its applications changes now.',
   'applications.refused.not_found': 'This application is not there, or is not one you can open.',
   'applications.refused.invalid': 'Check the fields marked below.',
-  'applications.refused.limit': 'The application holds as many as it can take.',
+  'applications.refused.limit': 'This application has reached its limit.',
   'applications.refused.reason':
     'Give a reason first: it opens this application to you for 30 minutes.',
   'applications.refused.form':
@@ -5563,7 +5563,7 @@ export const en = {
   'applications.history.mail.waiting': 'Email waiting to go',
   'applications.history.mail.sent': 'Email sent',
   'applications.history.mail.undelivered': 'Email not delivered',
-  'applications.history.mail.lost': 'Email unknown',
+  'applications.history.mail.lost': 'Not known if the email was sent',
   'applications.export.intro':
     'A spreadsheet of the applications of the view, or of the ones you ticked. No sensitive data is ever exported.',
   'applications.export.what': 'What is exported',
@@ -5640,7 +5640,7 @@ export const en = {
     'This account has been suspended since {date}, by {name}. The person cannot sign in to use the platform.',
   'people.facts.title': 'Details',
   'people.facts.birthDate': 'Date of birth',
-  'people.facts.source': 'Known as',
+  'people.facts.source': 'Source',
   'people.facts.account': 'Account',
   'people.facts.hasAccount': 'Has an account',
   'people.facts.since': 'Known since',
@@ -5693,7 +5693,7 @@ export const en = {
   'people.refused.invalid': 'Tick the box that confirms it, then try again.',
   'churches.title': 'Churches',
   'churches.intro':
-    'The churches the application form suggests as people type. When the same church is written in two ways, merge the spelling into the right one: it is no longer suggested, and still names that church.',
+    'The churches the application form suggests as people type. When one church is written in two ways, merge the wrong spelling into the right one: it is no longer suggested, but is still recognised.',
   'churches.add.title': 'Add a church',
   'churches.add.button': 'Add church',
   'churches.name': 'Name',
@@ -5740,7 +5740,7 @@ export const en = {
   'thanks.closed.teams': 'Changes to the teams.',
   'thanks.closed.announcements': 'New announcements.',
   'thanks.refused.invalid':
-    'Some words do not fit: a title of at most 120 characters, and a text of 1 to 8 paragraphs of at most 1,000 characters each, in English at least.',
+    'Some texts are too long or missing: a title of up to 120 characters and 1 to 8 paragraphs of up to 1,000 characters each. English is required.',
   'thanks.refused.stale':
     'The thank-you changed since this page was opened. Here it is as it is now: check it and save again.',
   'thanks.refused.archived': 'The season is archived: its thank-you no longer changes.',
@@ -5902,7 +5902,7 @@ export const en = {
   'showcase.refused.not_found': 'That was not found. It may have been deleted a moment ago.',
   'showcase.refused.invalid': 'Some fields need another look.',
   'showcase.refused.stale': 'Someone changed this a moment ago. Look at it again.',
-  'showcase.refused.exists': 'You already sent a testimonial of this season.',
+  'showcase.refused.exists': 'You have already sent a testimonial for this season.',
   'showcase.refused.no_consent': 'Record a consent before publishing.',
   'showcase.refused.not_visible':
     'Its season is still a draft. Publish it once the season is announced.',
