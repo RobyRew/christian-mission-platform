@@ -48,6 +48,17 @@ Adding a dependency means adding its row in the same change. Removing the last u
 | `gsap`                   | `packages/home`                                                                                                                                                       | The animation library of the stack (02 §2): the home page's pinned story scenes on wide screens load GSAP and its ScrollTrigger plugin after first paint, and nothing else in the platform does (docs/slices/P1-06.md, decision 12). Its licence is the publisher's Standard "No Charge" licence, free for commercial use and not an OSI licence; the package's metadata names it.                                                                                                                                                                                                                                                      |
 | `drizzle-orm`            | `packages/db`                                                                                                                                                         | Describes the tables for queries (`docs/plan/02-architecture.md` §2). The migrations are SQL written by hand (P-45); a test compares the two.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
+## Pinned beneath another package
+
+`overrides` in `package.json` names a version that a package's own range does not take. Each is there for a
+reason with an end: when the package above takes the version itself, the line goes.
+
+- `css-select` 7 and `css-what` 8.1 beneath `svgo` 4.1.0, and `domutils` 4.1.2 (2026-12-23). Astro depends on
+  `svgo`, whose newest release asks for `css-select` 6 and `css-what` 7; those, and `domutils` up to 4.0.2,
+  are inside advisories published that day (GHSA-42h4-gpjh-8xhf, high, among them), about documents nested
+  deeply on purpose. The repository's own drawings are the only ones `svgo` could be given, at build. To
+  revisit at the next release of `svgo`.
+
 ## Data files
 
 - `apps/idp-provision/src/blocked-email-domains.json` — the list of disposable email domains the
