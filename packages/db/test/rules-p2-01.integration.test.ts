@@ -483,21 +483,19 @@ describe('a suspension is made under system.manage, never of one own account, na
     });
   });
 
-  test('setSuspension refuses one own account, a person without an account and a state already so, and gives the account', async () => {
+  test('setSuspension refuses oneself and a state already so, and gives the account', async () => {
     const holder = await addHolder('example-set');
-    const withoutAccount = await addPerson('imported');
     const context = staff(actor, 'system.manage');
     const reason = (work: () => Promise<unknown>): Promise<string> =>
       work().then(
         () => 'none',
         (error: unknown) => (isPeopleError(error) ? error.reason : 'other'),
       );
-    const run = (person: string, who: string, flag: boolean): Promise<{ sub: string }> =>
+    const run = (person: string, who: string, flag: boolean): Promise<{ sub: string | null }> =>
       withContext(app, context, (client) =>
         setSuspension(client, { person, actor: who, suspended: flag }),
       );
     expect(await reason(() => run(actor, actor, true))).toBe('own');
-    expect(await reason(() => run(withoutAccount, actor, true))).toBe('account');
     expect(await reason(() => run(holder, actor, false))).toBe('state');
     const done = await run(holder, actor, true);
     expect(done.sub).toMatch(/^example-set-/);
@@ -505,6 +503,54 @@ describe('a suspension is made under system.manage, never of one own account, na
     expect(await reason(() => run(holder, actor, true))).toBe('state');
     await run(holder, actor, false);
     expect(await suspended(holder)).toBe(false);
+  });
+
+  test('setSuspension suspends a person without an account and lifts it, with the same record and no account to give', async () => {
+    const bare = await addPerson('imported');
+    const run = (flag: boolean): Promise<{ sub: string | null }> =>
+      withContext(app, staff(actor, 'system.manage'), (client) =>
+        setSuspension(client, { person: bare, actor, suspended: flag }),
+      );
+    expect(await run(true)).toEqual({ sub: null });
+    expect(await suspended(bare)).toBe(true);
+    expect(await run(false)).toEqual({ sub: null });
+    expect(await suspended(bare)).toBe(false);
+    expect(
+      await adminRows(
+        `select action, actor_person::text as actor, fields from audit_event
+          where entity = 'person' and entity_id = $1 order by id`,
+        [bare],
+      ),
+    ).toEqual([
+      { action: 'person.suspend', actor, fields: ['suspended_at', 'suspended_by'] },
+      { action: 'person.reinstate', actor, fields: ['suspended_at', 'suspended_by'] },
+    ]);
+  });
+
+  test('a suspended record without an account is not folded into another person', async () => {
+    const target = await addPerson('imported');
+    const source = await addPerson('imported');
+    await adminRows(`update person set suspended_at = now(), suspended_by = $2 where id = $1`, [
+      source,
+      actor,
+    ]);
+    const merge = (): Promise<unknown> =>
+      withContext(app, staff(actor, 'applications.decide'), (client) =>
+        mergePerson(client, { person: source, into: target }),
+      ).catch((error: unknown) => error);
+    expect(isPeopleError(await merge(), 'merge')).toBe(true);
+    // Past the function's own check, the database refuses it.
+    expect(
+      await tryAsApp(
+        staff(actor, 'applications.decide'),
+        'update person set merged_into = $2, merged_at = now() where id = $1',
+        [source, target],
+      ),
+    ).toEqual({ code: '23514', constraint: 'person_merge' });
+    await adminRows(`update person set suspended_at = null, suspended_by = null where id = $1`, [
+      source,
+    ]);
+    expect(await merge()).toMatchObject({ moved: 0 });
   });
 });
 

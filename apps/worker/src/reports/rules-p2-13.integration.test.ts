@@ -2,7 +2,7 @@
  * Rules of P2-13 (docs/hardening.md, "The rules their builders named") for the three jobs of the reports: the
  * health email goes to daily readers every slot and to weekly readers on Mondays in UTC, the statistics email
  * only on Mondays, and the probe marks a certificate by trust and days left and removes the probes past 40
- * days but never a backup's. Rows are invented and written through the superuser; the handlers run on the
+ * days, and a backup's past two years but for the last good one. Rows are invented and written through the superuser; the handlers run on the
  * worker's role under `digest`, as the loop runs them. The handshake of a certificate is a stand-in.
  */
 import { EventEmitter } from 'node:events';
@@ -217,14 +217,17 @@ describe('the probe', () => {
     expect(await probeCertificate('http://app.example.org', NOW)).toBeUndefined();
   });
 
-  test('removes the probes past 40 days, never a backup, and keeps the newer ones', async () => {
+  test('removes the probes past 40 days and the ends of copies past two years, but the last good copy', async () => {
     await admin('delete from system_probe');
     await admin(
       `insert into system_probe (kind, target, ok, value, observed_at) values
          ('uptime', 'old.example.org', true, 5, now() - interval '41 days'),
          ('certificate', 'old.example.org', true, 30, now() - interval '41 days'),
          ('uptime', 'new.example.org', true, 5, now() - interval '39 days'),
-         ('backup', 'vault', true, 1000, now() - interval '400 days')`,
+         ('backup', 'last-good', true, 1000, now() - interval '900 days'),
+         ('backup', 'older-good', true, 1000, now() - interval '901 days'),
+         ('backup', 'old-failed', false, null, now() - interval '800 days'),
+         ('backup', 'new-failed', false, null, now() - interval '700 days')`,
     );
     const handler = probeHandler(NO_ORIGINS);
     const client = await worker.connect();
@@ -240,7 +243,8 @@ describe('the probe', () => {
       'select kind, target from system_probe order by kind, target',
     );
     expect(kept).toEqual([
-      { kind: 'backup', target: 'vault' },
+      { kind: 'backup', target: 'last-good' },
+      { kind: 'backup', target: 'new-failed' },
       { kind: 'uptime', target: 'new.example.org' },
     ]);
   });

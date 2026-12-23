@@ -1,19 +1,21 @@
 ---
 /**
  * The system panels (docs/slices/P2-13.md; SYS-01), behind `system.manage` for the organisation: uptime and
- * certificates from the probe, backups, email volume and bounces of 30 days and the suppression list, storage
+ * certificates from the probe, the last good backup with a warning when it is older than 36 hours or the latest
+ * failed, email volume and bounces of 30 days and the suppression list, storage
  * by kind and by person, active accounts by country, the queue's jobs of the last day with their errors, and
  * the versions. Aggregates only, no message and no form's content; the list of storage by person is recorded
  * as a read. The health email (SYS-02) is chosen here; the post goes through components/reports/actions.ts
  * and the browser comes back with `?done=`. No script.
  */
-import { uptimeOf } from '@platform/db/reports/system';
+import { backupWarnings, uptimeOf } from '@platform/db/reports/system';
 
 import Badge from '../../components/panel/Badge.astro';
 import Cell from '../../components/panel/Cell.astro';
 import Empty from '../../components/panel/Empty.astro';
 import List from '../../components/panel/List.astro';
 import ListRow from '../../components/panel/ListRow.astro';
+import Notice from '../../components/panel/Notice.astro';
 import Row from '../../components/panel/Row.astro';
 import Section from '../../components/panel/Section.astro';
 import Stat from '../../components/panel/Stat.astro';
@@ -31,6 +33,7 @@ import {
   countryText,
   storageKindText,
   dayText,
+  nearText,
   numberText,
   shareText,
 } from '../../components/reports/words.ts';
@@ -72,7 +75,8 @@ if (refusal !== undefined) Astro.response.status = refusal.status;
 const count = (value: number): string => numberText(locale, value);
 const uptime = page?.probes.filter((probe) => probe.kind === 'uptime') ?? [];
 const certificates = page?.probes.filter((probe) => probe.kind === 'certificate') ?? [];
-const backups = page?.probes.filter((probe) => probe.kind === 'backup') ?? [];
+const backup = page?.backup;
+const warned = page?.backup === undefined ? undefined : backupWarnings(page.backup, page.now);
 const storageTotal = (page?.storage ?? []).reduce(
   (sum, row) => ({ files: sum.files + row.files, bytes: sum.bytes + row.bytes }),
   { files: 0, bytes: 0 },
@@ -187,28 +191,46 @@ const shareOrNone = (probes: number, ok: number): string => {
         </Section>
 
         <Section title={t('system.backup.title')} id="backups">
-          {backups.length === 0 ? (
+          {backup === undefined || warned === undefined ? (
             <Empty
               title={t('system.backup.empty')}
               text={t('system.backup.emptyText')}
               icon="archive"
             />
           ) : (
-            <List>
-              {backups.map((probe) => (
-                <ListRow
-                  label={probe.target}
-                  description={utcText(locale, probe.latestAt)}
-                  detail={
-                    probe.latestValue === null ? undefined : bytesText(locale, probe.latestValue)
-                  }
-                >
-                  <Badge tone={probe.latestOk ? 'ok' : 'danger'}>
-                    {probe.latestOk ? t('system.backup.ok') : t('system.backup.failed')}
-                  </Badge>
-                </ListRow>
-              ))}
-            </List>
+            <>
+              {(warned.failed || warned.late) && (
+                <Notice tone="refused">
+                  {warned.failed && (
+                    <p>
+                      {t('system.backup.failedText', { when: utcText(locale, backup.latest.at) })}
+                    </p>
+                  )}
+                  {warned.late && <p>{t('system.backup.lateText')}</p>}
+                </Notice>
+              )}
+              <List>
+                {backup.good === undefined ? (
+                  <ListRow label={t('system.backup.noneGood')}>
+                    <Badge tone="danger">{t('system.backup.failed')}</Badge>
+                  </ListRow>
+                ) : (
+                  <ListRow
+                    label={[
+                      nearText(locale, backup.good.at, page.now),
+                      ...(backup.good.bytes === null ? [] : [bytesText(locale, backup.good.bytes)]),
+                    ].join(' · ')}
+                    description={[utcText(locale, backup.good.at), backup.good.copy]
+                      .filter((each) => each !== null)
+                      .join(' · ')}
+                  >
+                    <Badge tone={warned.late ? 'danger' : 'ok'}>
+                      {t(warned.late ? 'system.backup.late' : 'system.backup.ok')}
+                    </Badge>
+                  </ListRow>
+                )}
+              </List>
+            </>
           )}
         </Section>
 

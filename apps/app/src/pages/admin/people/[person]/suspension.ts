@@ -2,7 +2,8 @@
  * A suspension, or its lifting, posted from a person's page (docs/slices/P2-01.md, choice 3; ADM-03), `POST`
  * only, behind `system.manage` for the organisation and a recent sign-in. The form names `suspend` (`yes` or
  * `no`) and the box `confirm`. After a suspension the account's sessions are dropped through the session
- * helper. The answer is 303 back to the page with `?done=suspend`, `?done=reinstate` or `?error=<reason>`
+ * helper. The answer is 303 back to the page with `?done=suspend`, `?done=suspendPerson` (a person without an
+ * account), `?done=reinstate` or `?error=<reason>`
  * (`performSuspension`, components/people/actions.ts); a form the page does not read keeps the status
  * `readForm` gives it; any other failure is 500 without a body.
  */

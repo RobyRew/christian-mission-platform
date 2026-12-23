@@ -497,7 +497,8 @@ A timer of the server runs it in the compose application's directory, once a nig
 whenever it does not exit 0; the deployer runs it before it writes a new file. It prints the copy's name and
 counts, how many copies were kept and removed, and what no copy holds. It stops without touching anything
 when another run holds the lock, or when the disk has no room for twice the last copy (for the first one, twice
-the database and the stores).
+the database and the stores). How it ended is recorded for the panel's **System** page and the health email,
+which warn when the last good copy is older than 36 hours or the latest failed.
 
 It then keeps the newest copy of each of the last 30 days and of each of the last 12 months, every copy of the
 last 24 hours, and the newest whatever its age. Erased data has left the copies within 12 months. Each copy is

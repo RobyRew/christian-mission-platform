@@ -1841,6 +1841,10 @@ export const es: Record<MessageKey, string> = {
   'system.backup.emptyText': 'El servidor anotará aquí cada copia nocturna cuando la haga.',
   'system.backup.ok': 'Hecha',
   'system.backup.failed': 'Fallida',
+  'system.backup.late': 'Demasiado antigua',
+  'system.backup.noneGood': 'Todavía no se ha completado ninguna copia de seguridad',
+  'system.backup.lateText': 'La última copia de seguridad correcta tiene más de 36 horas.',
+  'system.backup.failedText': 'La última copia de seguridad falló: {when}.',
   'system.mail.title': 'Correo',
   'system.mail.text': 'Mensajes creados en los últimos 30 días, por día y por tipo.',
   'system.mail.empty': 'Ningún correo en los últimos 30 días',
@@ -1909,8 +1913,10 @@ export const es: Record<MessageKey, string> = {
   'email.report.health.suppressed': 'Nuevas direcciones bloqueadas: {count}.',
   'email.report.health.storage': 'Almacenamiento: {files} archivos, {size}.',
   'email.report.health.noBackup': 'Copias de seguridad: ninguna registrada.',
-  'email.report.health.backup': 'Última copia de seguridad: {day}, {size}.',
-  'email.report.health.backupFailed': 'La última copia de seguridad falló: {day}.',
+  'email.report.health.backup': 'Última copia de seguridad correcta: {when} UTC · {size}.',
+  'email.report.health.backupFailed': 'Atención: la última copia de seguridad falló: {when} UTC.',
+  'email.report.health.backupLate':
+    'Atención: la última copia de seguridad correcta tiene más de 36 horas.',
   'email.report.health.noCertificate': 'Certificados: no se leyó ninguno.',
   'email.report.health.certificate': 'Certificado de {target}: días restantes, {days}.',
   'email.report.health.certificateBad': 'Certificado de {target}: necesita atención.',
@@ -4157,9 +4163,11 @@ export const es: Record<MessageKey, string> = {
   'account.secondFactor.waiting.text':
     'Estos roles esperan hasta que inicies sesión con un segundo paso:',
   'account.secondFactor.none': 'Ningún rol tuyo espera un segundo paso de inicio de sesión.',
+  'account.secondFactor.goOn': 'Volver a la página que has abierto',
   'account.secondFactor.unknown':
     'No se ha podido preguntar al servicio de inicio de sesión si tu cuenta tiene un segundo paso. Vuelve a intentarlo dentro de unos minutos.',
   'account.secondFactor.item': '{role}, {scope}',
+  'account.secondFactor.itemFrom': '{role}, {scope}, desde el {date}',
   'account.secondFactor.scope.org': 'para la organización',
   'account.secondFactor.scope.season': 'para la temporada {name}',
   'account.secondFactor.scope.region': 'para la región {name}',
@@ -5196,7 +5204,7 @@ export const es: Record<MessageKey, string> = {
   'applyPage.notice.texts':
     'El texto de un consentimiento ha cambiado desde que abriste este paso, así que no se ha guardado nada. Léelo y responde de nuevo.',
   'applyPage.notice.held':
-    'La dirección de correo de tu cuenta ya nos consta como la de otra persona, así que no se ha guardado nada. Escríbenos y lo arreglaremos.',
+    'No podemos usar la dirección de correo de tu cuenta para esta solicitud, así que no se ha guardado nada. Escríbenos y lo miraremos.',
   'applyPage.notice.failed':
     'Tus respuestas no se han podido guardar ahora. Siguen aquí: vuelve a intentarlo dentro de unos minutos.',
   'applyPage.notice.changed':
@@ -5372,6 +5380,9 @@ export const es: Record<MessageKey, string> = {
   'refusedPage.secondFactor.text':
     'Tu rol solo la abre cuando inicias sesión con un segundo paso, como un código de una aplicación.',
   'refusedPage.secondFactor.link': 'Añadir el paso',
+  'refusedPage.roleWaits.title': 'Tu rol espera un segundo paso de inicio de sesión',
+  'refusedPage.roleWaits.text':
+    'Se activa cuando inicias sesión con un segundo paso, como un código de una aplicación. Añádelo ahora y luego vuelve a esta página.',
   'refusedPage.recent.title': 'Vuelve a iniciar sesión para continuar',
   'refusedPage.recent.text':
     'Esta página pide un inicio de sesión reciente con un segundo paso. Después volverás aquí.',
@@ -5742,7 +5753,7 @@ export const es: Record<MessageKey, string> = {
   'people.state.standing': 'Todas',
   'people.state.account': 'Con cuenta',
   'people.state.no_account': 'Sin cuenta',
-  'people.state.suspended': 'Cuentas suspendidas',
+  'people.state.suspended': 'Personas suspendidas',
   'people.state.merged': 'Registros fusionados',
   'people.badge.noAccount': 'Sin cuenta',
   'people.badge.suspended': 'Suspendida',
@@ -5754,6 +5765,8 @@ export const es: Record<MessageKey, string> = {
   'people.merged.into': 'Este registro se fusionó el {date} con',
   'people.suspended.since':
     '{name} suspendió esta cuenta el {date}. La persona no puede entrar en la plataforma.',
+  'people.suspended.sinceNoAccount':
+    '{name} suspendió a esta persona el {date}. Ninguna cuenta puede vincularse a este registro hasta que se levante la suspensión.',
   'people.facts.title': 'Datos',
   'people.facts.birthDate': 'Fecha de nacimiento',
   'people.facts.source': 'Tipo',
@@ -5782,20 +5795,29 @@ export const es: Record<MessageKey, string> = {
   'people.merge.button': 'Fusionar',
   'people.merge.here': 'Fusionar aquí',
   'people.suspend.title': 'Cuenta',
+  'people.suspend.titleNoAccount': 'Suspensión',
   'people.suspend.text':
     'Al suspender una cuenta, se cierra su sesión en todos los dispositivos y no puede usar la plataforma hasta que se levante la suspensión.',
+  'people.suspend.textNoAccount':
+    'Esta persona no tiene cuenta. Mientras esté suspendida, se rechaza cualquier cuenta nueva con su correo, nadie puede asignarle un rol y no recibe avisos.',
   'people.suspend.confirm': 'Suspender esta cuenta ahora.',
+  'people.suspend.confirmNoAccount': 'Suspender a esta persona ahora.',
   'people.suspend.stepUp':
     'Para suspender una cuenta o levantar una suspensión, confirma que eres tú con tu segundo paso de inicio de sesión. La confirmación dura 15 minutos.',
   'people.suspend.button': 'Suspender cuenta',
+  'people.suspend.buttonNoAccount': 'Suspender',
   'people.reinstate.text':
     'Al levantar la suspensión, la persona puede volver a iniciar sesión y usar la plataforma.',
+  'people.reinstate.textNoAccount':
+    'Al levantar la suspensión, una cuenta nueva con este correo puede volver a vincularse al registro.',
   'people.reinstate.confirm': 'Levantar la suspensión de esta cuenta.',
+  'people.reinstate.confirmNoAccount': 'Levantar la suspensión de esta persona.',
   'people.reinstate.button': 'Levantar suspensión',
   'people.done.merge': 'Se han fusionado los registros.',
   'people.done.mergeAlumni':
     'Se han fusionado los registros. Esta persona tiene ahora el rol de antiguo participante en las temporadas pasadas en las que participó el registro fusionado.',
   'people.done.suspend': 'Se ha suspendido la cuenta y se ha cerrado su sesión.',
+  'people.done.suspendPerson': 'Se ha suspendido a la persona.',
   'people.done.reinstate': 'Se ha levantado la suspensión.',
   'people.refused.not_found':
     'No se ha encontrado a esa persona. Abre la lista y vuelve a intentarlo.',
@@ -5803,8 +5825,7 @@ export const es: Record<MessageKey, string> = {
   'people.refused.merge':
     'Solo puede fusionarse un registro sin cuenta, solicitud ni rol, y solo con una persona que no esté fusionada. No se ha cambiado nada.',
   'people.refused.own': 'No puedes suspender tu propia cuenta.',
-  'people.refused.account': 'Esta persona no tiene una cuenta que suspender.',
-  'people.refused.state': 'Alguien acaba de cambiar esta cuenta. Vuelve a mirarla.',
+  'people.refused.state': 'Alguien acaba de cambiar este registro. Vuelve a mirarlo.',
   'people.refused.taken': 'Ese nombre ya está en uso.',
   'people.refused.stale': 'Alguien acaba de cambiar esto. Vuelve a mirarlo.',
   'people.refused.invalid': 'Marca la casilla que lo confirma y vuelve a intentarlo.',
@@ -5832,7 +5853,6 @@ export const es: Record<MessageKey, string> = {
   'churches.refused.same': 'Elige dos iglesias distintas para fusionar.',
   'churches.refused.merge': 'Elige dos iglesias distintas para fusionar.',
   'churches.refused.own': 'No se ha encontrado esa iglesia. Quizá se acaba de fusionar.',
-  'churches.refused.account': 'No se ha encontrado esa iglesia. Quizá se acaba de fusionar.',
   'churches.refused.state': 'Alguien acaba de cambiar la lista. Vuelve a mirarla.',
   'churches.refused.taken':
     'Ese nombre ya está en la lista, como iglesia o como otra forma de escribir una.',

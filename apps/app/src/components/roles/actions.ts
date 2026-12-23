@@ -218,12 +218,25 @@ async function personOfAccount(client: Queryable, sub: string): Promise<string |
 }
 
 /**
+ * Refuses the address of a suspended person who has no account, by name as the grant to one with an account:
+ * no account leads to them, and their address was invited and mailed (`address_person_suspended`,
+ * packages/db/migrations/0080_loose_ends.sql).
+ */
+async function refuseSuspended(client: Queryable, email: string): Promise<void> {
+  const [asked] = rowsOf<{ suspended: boolean }>(
+    await client.query('select address_person_suspended($1) as suspended', [email]),
+  );
+  if (asked?.suspended === true) throw new RoleError('suspended');
+}
+
+/**
  * Invites the address of a grant to its role. An invitation whose message cannot be queued is closed again,
  * and the post is refused beside the address: nobody waits for a message that never left.
  */
 async function invite(fields: GrantFields, input: ActionInput): Promise<ActionDone> {
   const { pool, actor } = input;
   const { email, role, scope, endsAt, reason } = fields;
+  await asStaff(pool, actor, PERMISSION, (client) => refuseSuspended(client, email));
   const made = await createInvitation(pool, actor, {
     role,
     scope,
@@ -394,7 +407,8 @@ async function cancel(id: string, input: ActionInput): Promise<ActionDone> {
  * Sends an open invitation of this screen again to the address typed, which must be the one it was sent to
  * (`resendInvitation`, which asks first whether the actor may grant its role); the message is queued in the
  * resend's transaction, so a message that cannot be queued leaves the old invitation open and nothing made.
- * The address goes into no redirect and no refusal.
+ * The address goes into no redirect and no refusal. Whether it is a suspended person's is asked in that
+ * transaction too, once it was found to be the invitation's.
  *
  * Each resend that reaches the store compares an address, so it takes a token of the granter's lookups
  * first, as a grant's lookup does: tries of addresses are limited to the lookups' 30 in ten minutes
@@ -411,8 +425,9 @@ async function resend(form: URLSearchParams, id: string, input: ActionInput): Pr
     pool,
     actor,
     { id: found, address: email, addressKey: invitationKey(input.settings) },
-    (client, resent) =>
-      queueInvitation(client, {
+    async (client, resent) => {
+      await refuseSuspended(client, email);
+      return queueInvitation(client, {
         inviter: actor.person,
         recipient: email,
         role: resent.role,
@@ -420,7 +435,8 @@ async function resend(form: URLSearchParams, id: string, input: ActionInput): Pr
         token: resent.token,
         locale: input.locale ?? 'en',
         settings: input.settings,
-      }),
+      });
+    },
   );
   return { done: 'inviteResent', id: made.id };
 }

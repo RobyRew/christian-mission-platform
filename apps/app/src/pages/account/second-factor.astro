@@ -22,15 +22,26 @@
  * leaves the page as it is: the roles are active. The factor list is asked only for a
  * person whose roles wait, so a reader with nothing waiting costs no call to the provider.
  *
+ * With roles activated, the session's verified email is recorded as the person's (`recordOwnAddress`), and so
+ * it is on a later visit while someone with an active staff role has no verified address here. Where `?returnTo=` names a page of this service, as the refusal of a page of the panel does, the page leads back
+ * there once nothing waits.
+ *
  * A provider that cannot be asked is answered 503 with a sentence to try again; any other failure is
  * logged by its name and code and answered 500. No script.
  */
 import { createLogger } from '@platform/core/log';
-import { activateOwn, announceActive, type OwnRole, waitingRoles } from '../../activation.ts';
+import {
+  activateOwn,
+  announceActive,
+  lacksAddress,
+  type OwnRole,
+  recordOwnAddress,
+  waitingRoles,
+} from '../../activation.ts';
 import { applicantRequest } from '../../applicant.ts';
 import Empty from '../../components/panel/Empty.astro';
 import RoleList from '../../components/second-factor/RoleList.astro';
-import { stepUpAddress } from '../../components/second-factor/words.ts';
+import { returnOf, stepUpAddress } from '../../components/second-factor/words.ts';
 import { failure } from '../../components/staff/refusal.ts';
 import Portal from '../../layouts/Portal.astro';
 import { isRecentSignIn } from '../../step-up.ts';
@@ -63,13 +74,19 @@ let enrolled = false;
 if (person !== undefined) {
   try {
     const { pool, factors } = Astro.locals.services();
+    const logger = createLogger({ service: 'app' }).child({
+      requestId: Astro.locals.requestId,
+      page: 'account.secondFactor',
+    });
     const waiting = await waitingRoles(pool, person);
+    let activatedNow = false;
     if (waiting.length > 0) {
       const answer = stepped ? true : await factors.hasSecondFactor(session);
       if (answer === true) {
         enrolled = !stepped;
         const activated = await activateOwn(pool, person);
         found = activated.length > 0 ? { kind: 'activated', roles: activated } : { kind: 'none' };
+        activatedNow = activated.length > 0;
         await announceActive({
           pool,
           person,
@@ -77,16 +94,16 @@ if (person !== undefined) {
           recipient: session.verifiedEmail,
           queuedBy: 'person',
           settings: Astro.locals.settings,
-          logger: createLogger({ service: 'app' }).child({
-            requestId: Astro.locals.requestId,
-            page: 'account.secondFactor',
-          }),
+          logger,
         });
       } else if (answer === 'unknown') {
         found = { kind: 'unknown', roles: waiting };
       } else {
         found = { kind: 'waiting', roles: waiting };
       }
+    }
+    if (activatedNow || (await lacksAddress(pool, person))) {
+      await recordOwnAddress(pool, { sub: session.sub, email: session.verifiedEmail }, logger);
     }
   } catch (error) {
     failure(error, 'second factor page failed', {
@@ -101,6 +118,8 @@ if (found.kind === 'unknown') Astro.response.status = 503;
 
 const title = t('account.secondFactor.title');
 const stepUp = stepUpAddress(Astro.url);
+const onward =
+  found.kind === 'activated' || found.kind === 'none' ? returnOf(Astro.url) : undefined;
 ---
 
 <Portal title={found.kind === 'failed' ? t('error.server.title') : title} locale={locale}>
@@ -149,6 +168,13 @@ const stepUp = stepUpAddress(Astro.url);
         </section>
       )}
       {found.kind === 'none' && <p>{t('account.secondFactor.none')}</p>}
+      {onward !== undefined && (
+        <div class="sf-action">
+          <a class="se-button rw-btn--primary" href={onward}>
+            {t('account.secondFactor.goOn')}
+          </a>
+        </div>
+      )}
     </div>
   )}
 </Portal>

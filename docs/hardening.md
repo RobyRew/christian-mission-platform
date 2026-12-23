@@ -529,7 +529,6 @@ Not built in this part, as its builder listed it:
 Not built in this part, as its builder listed it:
 
 - The job that copies visit totals from the analytics service (Umami) into visit_day is not built; it needs the service's API address and key in the worker settings. Until then production shows 'No visit figures yet' and the seed's rows are the only visits
-- Nothing writes backup rows into system_probe yet (kind 'backup'). The host's backup step has no database role to insert with, so the panel and the email say none is recorded
 - Sign-in anomalies: the platform does not read the identity provider's log; the health email says so in one line
 - The season comparison draws a single line in the seed because only one season has applications; adding a past season's applications would mean touching other builders' seed modules
 - Money statistics (statistics.money, the Treasurer) have no screen; left for P3 as choice 9
@@ -1305,7 +1304,7 @@ A second round, on what the verifiers found:
 | An address verified by a link counted among a person's own, so what is kept by address alone (contact messages, newsletter subscriptions) of its real owner went into a stranger's export and was removed with the stranger's erasure | It does not count until the provider verifies it (0078, `lifecycle_own_addresses`); until then staff handle such rows by hand                                                                                                    |
 
 Left as it is: an invitation that was open before its address's person was suspended can be sent again (its
-acceptance is refused); when an owner's sign-in and a link's acceptance of the same address fall in the same
+acceptance is refused), but not to a person without an account, whose address is refused by name since 0080; when an owner's sign-in and a link's acceptance of the same address fall in the same
 moment, the owner may be refused once and is taken at the next try; roles the database gives by itself (the Missionary's on acceptance, a team's, the Alumni's)
 are not refused for a suspended person; they open nothing while the suspension stands.
 

@@ -2,8 +2,8 @@
  * The `system-probe` job (docs/slices/P2-13.md, choice 7): every five minutes, whether the application and
  * the public site answer `/healthz` and how fast, and how many days the certificate of each `https` origin
  * has left. The network is asked first, with a time limit, outside any transaction; then one transaction under
- * the job's context writes what was seen and removes the probes past 40 days. A backup's rows are the host's
- * and are kept.
+ * the job's context writes what was seen and removes the probes past 40 days, and the ends of copies past two
+ * years but for the last good one, which the System page and the health email name whatever its age.
  */
 import { connect } from 'node:tls';
 
@@ -26,6 +26,8 @@ const PROBE_TIMEOUT_MS = 10_000;
 export const CERTIFICATE_DAYS = 14;
 /** How long probes are kept. */
 const KEPT_DAYS = 40;
+/** How long the ends of copies are kept. */
+const COPIES_KEPT_DAYS = 730;
 
 export interface Probe {
   kind: 'uptime' | 'certificate';
@@ -122,6 +124,15 @@ export function probeHandler(settings: TemplateSettings): JobHandler<Record<stri
           `delete from system_probe
             where kind <> 'backup' and observed_at < now() - make_interval(days => $1::integer)`,
           [KEPT_DAYS],
+        );
+        await transaction.query(
+          `delete from system_probe p
+            where p.kind = 'backup' and p.observed_at < now() - make_interval(days => $1::integer)
+              and (not p.ok or exists (
+                select from system_probe later
+                 where later.kind = 'backup' and later.ok and later.observed_at > p.observed_at
+              ))`,
+          [COPIES_KEPT_DAYS],
         );
       });
       const faults = probes.filter((probe) => !probe.ok).length;

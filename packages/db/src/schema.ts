@@ -1078,6 +1078,8 @@ export const systemProbe = pgTable('system_probe', {
   ok: boolean('ok').notNull(),
   value: bigint('value', { mode: 'number' }),
   observedAt: instant('observed_at').notNull().defaultNow(),
+  // The name of a copy, for a backup alone (0080_loose_ends.sql).
+  copy: text('copy'),
 });
 
 /** A place teams go to, reused across seasons (docs/slices/P2-03.md, TEA-01). */

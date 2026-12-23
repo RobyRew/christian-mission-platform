@@ -1493,3 +1493,16 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   database and found eight faults, corrected in the same slice; a copy of 2,500 files was restored by two runs
   at once, one of which is refused. No image was built on that machine: CI builds the image of `ops` and starts
   the two programs in it.
+- `84397ac` (P1-20), before the push: `lint`, `lint:theme` and `typecheck` exit 0, `test:unit` 9887 passed and 1
+  skipped, `test:integration` 4803 passed. CI passed, the image of `ops` with PostgreSQL's programs included;
+  staging was brought to its images and to the compose file of that commit, and `verify` printed `ok`.
+- On staging, 2026-12-23: `backup` wrote a copy in 21 seconds (28 people, 19 applications, 3 seasons, 290
+  files, 36 MB) and `restore --check` restored it into a scratch database with the same counts. No timer runs it
+  there yet.
+
+### 2026-12-23: loose ends of the reviews (0080)
+
+- Someone whose staff role waits for the second step is told so when the panel refuses them, with the way there
+  and back; their verified address is recorded. `ops backup` records the end of each copy, and the panel and the
+  health email read it. A person without an account can be suspended. A verifier found seven faults, corrected in
+  the same slice (P-293).

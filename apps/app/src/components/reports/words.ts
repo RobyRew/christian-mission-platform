@@ -10,7 +10,7 @@ import type { Locale, Translate } from '@platform/i18n';
 
 import type { RegionNames } from './load.ts';
 
-export { bytesText, numberText, shareText } from '@platform/email/reports/format';
+export { bytesText, nearText, numberText, shareText } from '@platform/email/reports/format';
 
 export function statusText(t: Translate, status: SentStatus): string {
   return t(`applications.status.${status}`);

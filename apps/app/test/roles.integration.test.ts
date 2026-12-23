@@ -19,8 +19,9 @@
  *   a grant is and writing nothing; a cancelled or resent link answering as a bad token; a resend to another
  *   address, or within five minutes, refused.
  * - A grant to an address whose account is a suspended person's
- *   (packages/db/migrations/0078_address_by_link.sql) is refused by name and mails nothing. The screen's action is
- *   called from its source, not over HTTP.
+ *   (packages/db/migrations/0078_address_by_link.sql), or to the address of a suspended person who has no account
+ *   (0080_loose_ends.sql), is refused by name and mails nothing; so is a resend to the latter. The screen's
+ *   action is called from its source, not over HTTP.
  *
  * The pages are Astro routes and the integration settings compile no `.astro` file, so the file starts the
  * build of `apps/app` (`node .`) and asks it as a browser would. The build must be current: run
@@ -1629,7 +1630,7 @@ describe('a grant to the address of a suspended person', () => {
   /** The grant of the screen's form, posted by `granter`, with `account` found at the provider. */
   async function granted(
     granter: string,
-    account: string,
+    account: string | null,
     email: string,
     place: { screen: Screen; scope: string; role: string },
   ): Promise<ActionDone> {
@@ -1645,7 +1646,8 @@ describe('a grant to the address of a suspended person', () => {
         pool,
         settings: loadSettings(settingsOf(app.origin)),
         log: createLogger({ service: 'app', write: () => undefined }),
-        findAccount: () => Promise.resolve({ sub: account, secondFactor: true }),
+        findAccount: () =>
+          Promise.resolve(account === null ? null : { sub: account, secondFactor: true }),
         takeToken: () => ({ allowed: true, retryAfterSeconds: 0 }),
       },
     );
@@ -1696,6 +1698,113 @@ describe('a grant to the address of a suspended person', () => {
     ).toEqual({ kind: 'conflict', status: 409, reason: 'suspended' });
     expect(String(refused)).not.toContain('example.org');
     expect(await sent()).toEqual(before);
+  });
+
+  /** Suspends, as Ana, an imported person without an account who holds `email`. */
+  async function suspendedImport(email: string): Promise<void> {
+    await withClient(database.urls.admin, async (client) => {
+      const made = await client.query<{ id: string }>(
+        `insert into person (given_name, family_name, source) values ('Ivo', 'Example', 'imported')
+         returning id::text as id`,
+      );
+      const id = made.rows[0]?.id;
+      await client.query('insert into person_contact (person_id, email) values ($1, $2)', [
+        id,
+        email,
+      ]);
+      await client.query('begin');
+      await client.query(
+        `select set_config('platform.at', now()::text, true), set_config('platform.person', $1, true),
+                set_config('platform.permissions', 'system.manage', true)`,
+        [ANA],
+      );
+      await client.query(
+        'update person set suspended_at = now(), suspended_by = $2 where id = $1',
+        [id, ANA],
+      );
+      await client.query('commit');
+    });
+  }
+
+  test.each(PLACES)(
+    'in $name, of a person without an account: refused by name, and nobody is invited',
+    async (each) => {
+      const email = `import.${randomUUID()}@example.org`;
+      await suspendedImport(email);
+      const before = await sent();
+      // Nobody at the provider has the address, or an account that is new here has it.
+      for (const account of [null, 'user-h6-new']) {
+        await expect(granted(each.granter, account, email, each.place)).rejects.toMatchObject({
+          reason: 'suspended',
+        });
+      }
+      expect(await sent()).toEqual(before);
+    },
+  );
+
+  test('an account that accepts such an invitation is told that the role cannot be given, not that the address is held', async () => {
+    const actor = await loadActor(pool, ANA, { secondFactor: true });
+    if (actor === undefined) throw new Error('Ana is no actor');
+    const email = `import.${randomUUID()}@example.org`;
+    const { token } = await createInvitation(pool, actor, {
+      role: 'editor',
+      scope: ORG,
+      address: email,
+    });
+    await suspendedImport(email);
+    expect(
+      await handleInvite(pool, {
+        token,
+        session: {
+          sub: 'user-h6-new',
+          signedInAt: Date.now(),
+          handle: 'userh6new',
+          verifiedEmail: email,
+        },
+        person: undefined,
+        locale: 'en',
+        form: new URLSearchParams({ givenName: 'Ada', familyName: 'Example' }),
+      }),
+    ).toMatchObject({ view: 'form', status: 409, fault: 'role' });
+  });
+
+  test('an invitation sent before the suspension of a person without an account is not sent again', async () => {
+    const actor = await loadActor(pool, ANA, { secondFactor: true });
+    if (actor === undefined) throw new Error('Ana is no actor');
+    const settings = loadSettings(settingsOf(app.origin));
+    const email = `import.${randomUUID()}@example.org`;
+    const { id } = await createInvitation(pool, actor, {
+      role: 'editor',
+      scope: ORG,
+      address: email,
+      addressKey: invitationKey(settings),
+    });
+    await withClient(database.urls.admin, (client) =>
+      client.query(
+        `update role_invitation set created_at = created_at - interval '10 minutes' where id = $1`,
+        [id],
+      ),
+    );
+    const posted = { action: 'resend', id } as const;
+    const resent = (): Promise<ActionDone> =>
+      act(new URLSearchParams({ ...posted, email }), posted, {
+        screen: { kind: 'org' },
+        actor,
+        pool,
+        settings,
+        log: createLogger({ service: 'app', write: () => undefined }),
+        findAccount: () => Promise.resolve(null),
+        takeToken: () => ({ allowed: true, retryAfterSeconds: 0 }),
+      });
+    await suspendedImport(email);
+    const before = await sent();
+    await expect(resent()).rejects.toMatchObject({ reason: 'suspended' });
+    expect(await sent()).toEqual(before);
+    // The invitation is still open, and is sent once the suspension is lifted.
+    await withClient(database.urls.admin, async (client) => {
+      await client.query('delete from person_contact where email = $1', [email]);
+    });
+    expect(await resent()).toMatchObject({ done: 'inviteResent' });
   });
 
   test('an account nobody here has is still invited (the control)', async () => {

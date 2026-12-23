@@ -317,6 +317,55 @@ export async function readVersions(client: Queryable): Promise<Versions | undefi
   };
 }
 
+/** The copies of the platform that ended (0080_loose_ends.sql): the latest, and the last that succeeded. */
+export interface BackupFigures {
+  latest: { at: Date; ok: boolean };
+  /** None while no copy has succeeded. The name is missing from a row written without one. */
+  good: { at: Date; bytes: number | null; copy: string | null } | undefined;
+}
+
+/** What `ops backup` recorded, whenever it was; nothing when it never recorded a copy. */
+export async function readBackup(client: Queryable): Promise<BackupFigures | undefined> {
+  const [row] = rowsOf<{
+    latest_at: Date;
+    latest_ok: boolean;
+    good_at: Date | null;
+    good_bytes: string | null;
+    good_copy: string | null;
+  }>(
+    await client.query(
+      `select latest_at, latest_ok, good_at, good_bytes::text as good_bytes, good_copy
+         from backup_figures()`,
+    ),
+  );
+  if (row === undefined) return undefined;
+  return {
+    latest: { at: row.latest_at, ok: row.latest_ok },
+    good:
+      row.good_at === null
+        ? undefined
+        : {
+            at: row.good_at,
+            bytes: row.good_bytes === null ? null : Number(row.good_bytes),
+            copy: row.good_copy,
+          },
+  };
+}
+
+/** A copy is made each night: one older than this at a reading says that a night was missed. */
+export const BACKUP_LATE_MS = 36 * 3_600_000;
+
+/** What there is to warn of at `now`: the latest copy failed, the last good one is older than 36 hours. */
+export function backupWarnings(
+  backup: BackupFigures,
+  now: Date,
+): { failed: boolean; late: boolean } {
+  return {
+    failed: !backup.latest.ok,
+    late: backup.good !== undefined && now.getTime() - backup.good.at.getTime() > BACKUP_LATE_MS,
+  };
+}
+
 /** How many probes of a target answered, as a share of 1; none without a probe. */
 export function uptimeOf(probe: Pick<ProbeRow, 'probes' | 'ok'>): number | undefined {
   return probe.probes === 0 ? undefined : probe.ok / probe.probes;

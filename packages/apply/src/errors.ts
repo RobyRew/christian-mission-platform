@@ -20,7 +20,7 @@ import type { StepKey } from './steps.ts';
  * - `not-editable`: the status no longer takes changes from the applicant.
  * - `limit`: a limit of saves or of guardian requests was reached.
  * - `gone`: a guardian's link that can no longer be used.
- * - `email-held`: the verified address is held by another person.
+ * - `email-held`: the verified address is held by another person, or is a suspended one's.
  */
 export type ApplyErrorCode =
   | 'not-found'
@@ -82,6 +82,18 @@ export class ApplyError extends Error {
     this.fields = fields.map((error) => ({ field: error.field, code: error.code }));
     this.steps = [...steps];
     this.retryAfterSeconds = detail.retryAfterSeconds;
+  }
+}
+
+/**
+ * The claim of a suspended person's account, or of the address of a suspended person who has no account
+ * (`claim_person`, packages/db/migrations/0080_loose_ends.sql). To whoever claims it is an address held here,
+ * `email-held`: only the staff are told of a suspension. Its name tells the two apart in a log.
+ */
+export class SuspendedPersonError extends ApplyError {
+  constructor() {
+    super('email-held');
+    this.name = 'SuspendedPersonError';
   }
 }
 

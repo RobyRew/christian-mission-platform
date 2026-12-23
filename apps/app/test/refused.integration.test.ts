@@ -44,17 +44,27 @@ let applicant: Member;
 let admin: Member;
 let unenrolled: Member;
 let unknown: Member;
+/** A System Admin whose role waits for the second factor. */
+let waiting: Member;
 let hidden: TestSeason;
 
-/** A person who holds the role System Admin for the organisation, the factors of the account as given. */
-async function staff(factors: Factors): Promise<Member> {
+/**
+ * A person who holds the role System Admin for the organisation, the factors of the account as given. With
+ * `waits`, the role waits for the second factor, as `ops first-admin` writes the first one (P1-20); `begins`
+ * is the start of the role in SQL.
+ */
+async function staff(
+  factors: Factors,
+  waits = false,
+  begins = `now() - interval '1 day'`,
+): Promise<Member> {
   const who = await member(world, { givenName: 'Staff' });
   world.factors.set(who.sub, factors);
   await asAdmin(world, (client) =>
     client.query(
-      `insert into role_assignment (person_id, role, scope_type, granted_by, reason, active)
-       values ($1, 'system_admin', 'org', $2, 'A role of the refusal test', true)`,
-      [who.person, world.staff],
+      `insert into role_assignment (person_id, role, scope_type, granted_by, reason, active, starts_at)
+       values ($1, 'system_admin', 'org', $2, 'A role of the refusal test', $3, ${begins})`,
+      [who.person, world.staff, !waits],
     ),
   );
   return who;
@@ -67,6 +77,7 @@ beforeAll(async () => {
   admin = await staff('totp');
   unenrolled = await staff('none');
   unknown = await staff('fault');
+  waiting = await staff('none', true);
   hidden = await season(world, {
     state: 'draft',
     opensOn: await dayIn(world, 'Europe/Bucharest', 5),
@@ -215,6 +226,101 @@ describe('ruling 51: the pages of the other refusals', () => {
         expect(paths).not.toContain(SECOND_FACTOR);
         expect(paths).toContain('/admin');
         expect(answer.body).not.toContain('/refused');
+      }
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'forbidden for someone whose staff role waits: 403 that says so, with one way to the second step and back',
+    async () => {
+      const plain = pageOf(await applicant.get('/admin'), 403);
+      for (const path of ['/admin', '/admin/people?state=suspended', '/admin/roles']) {
+        const answer = await waiting.get(path);
+        const page = pageOf(answer, 403);
+        expect(page.title).not.toBe(plain.title);
+        expectFrameOf(answer, waiting);
+        const ways = linksOf(mainOf(answer.body), new URL(path, world.app.origin));
+        expect(ways.map((way) => way.href.pathname)).toEqual([SECOND_FACTOR]);
+        expect(ways[0]?.href.searchParams.get('returnTo')).toBe(path);
+      }
+      // The guard's word is the same, and what is no page of the panel says nothing of a role.
+      const word = await waiting.get('/admin', { accept: 'application/json' });
+      expect([word.status, wordOf(word)]).toEqual([403, { error: 'forbidden' }]);
+      const elsewhere = pageOf(await waiting.get('/portal/resources'), 403);
+      expect(elsewhere.title).toBe(plain.title);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'forbidden is as before for a waiting role that has not begun, and for one that does not open the page',
+    async () => {
+      const plain = pageOf(await applicant.get('/admin'), 403);
+      const later = await staff('none', true, `now() + interval '10 days'`);
+      expect(pageOf(await later.get('/admin'), 403).title).toBe(plain.title);
+
+      const editor = await member(world, { givenName: 'Editor' });
+      world.factors.set(editor.sub, 'totp');
+      await asAdmin(world, (client) =>
+        client.query(
+          `insert into role_assignment (person_id, role, scope_type, season_id, granted_by, reason, active)
+           values ($1, 'editor', 'org', null, $2, 'A role of the refusal test', true),
+                  ($1, 'treasurer', 'season', $3, $2, 'A role of the refusal test', false)`,
+          [editor.person, world.staff, hidden.id],
+        ),
+      );
+      expect(pageOf(await editor.get('/admin/system'), 403).title).toBe(plain.title);
+      // The control: a page the treasurer's role opens.
+      const opened = pageOf(await editor.get('/admin/money'), 403);
+      expect(opened.title).not.toBe(plain.title);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'forbidden is as before for an ended or a revoked role that waited, and when the roles cannot be read',
+    async () => {
+      const plain = pageOf(await applicant.get('/admin'), 403);
+      for (const change of [
+        `ends_at = now() - interval '1 hour'`,
+        `revoked_at = now(), revoked_by = '${world.staff}'`,
+      ]) {
+        const who = await staff('none', true);
+        await asAdmin(world, (client) =>
+          client.query(`update role_assignment set ${change} where person_id = $1`, [who.person]),
+        );
+        expect(pageOf(await who.get('/admin'), 403).title).toBe(plain.title);
+      }
+      // The guard reads the one row of the assignment first; the read for the page's words fails.
+      await asAdmin(world, async (client) => {
+        await client.query('create sequence test_reads');
+        await client.query('grant usage on sequence test_reads to app_rw');
+        await client.query(`create function test_second_read() returns boolean language plpgsql as $$
+          begin
+            if nextval('public.test_reads') > 1 then
+              raise exception 'refused by the test' using errcode = '58030';
+            end if;
+            return true;
+          end $$`);
+        await client.query(`create policy test_second_read on role_assignment as restrictive
+          for select to app_rw using (person_id <> '${waiting.person}' or test_second_read())`);
+      });
+      try {
+        expect(pageOf(await waiting.get('/admin'), 403).title).toBe(plain.title);
+        const [reads] = await asAdmin(
+          world,
+          async (client) =>
+            (await client.query<{ n: string }>('select last_value::text as n from test_reads'))
+              .rows,
+        );
+        expect(reads?.n).toBe('2');
+      } finally {
+        await asAdmin(world, async (client) => {
+          await client.query('drop policy test_second_read on role_assignment');
+          await client.query('drop function test_second_read()');
+          await client.query('drop sequence test_reads');
+        });
       }
     },
     LONG_TIMEOUT,

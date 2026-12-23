@@ -24,7 +24,7 @@ import { mayUse } from '../applications/load.ts';
 export interface PersonRights {
   /** Merge records (`applications.decide` for the organisation). */
   merge: boolean;
-  /** Suspend an account (`system.manage`), never the reader's own. */
+  /** Suspend a person (`system.manage`), never the reader. */
   suspend: boolean;
   /**
    * Whether the session signed in recently with a second factor, as the route of a suspension asks

@@ -151,6 +151,19 @@ function heldWays(
 }
 
 /**
+ * Whether a read of a route would pass for `actor` in a session with a second factor. Asked of the actor a
+ * refused reader would be once their waiting roles are active, for the words of the refusal; it lets nobody in.
+ */
+export function wouldOpen(entry: RouteEntry | undefined, params: Params, actor: Actor): boolean {
+  const taken = entry?.methods.GET;
+  if (taken?.kind === 'staff') return actor.assignments.some((assignment) => assignment.staff);
+  if (taken?.kind !== 'permission') return false;
+  const target = taken.anywhere === true ? 'anywhere' : taken.target(params);
+  if (target === undefined || (target !== 'anywhere' && !namesOnlyIds(target))) return false;
+  return heldWays({ ...actor, secondFactor: true }, taken, target).length > 0;
+}
+
+/**
  * Whether a request passes the guard of the route it reached, and what its route is handed.
  *
  * A request that changes something has to come from a page of this service: `origin` is the answer of the

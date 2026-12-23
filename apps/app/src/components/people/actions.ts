@@ -74,8 +74,9 @@ export async function performMerge(
 
 /**
  * A suspension (`suspend=yes`) or its lifting (`suspend=no`) posted from the page of `person`, with the box
- * that confirms it. After a suspension the account's sessions are dropped through `revoke`; a failure there
- * is logged, and the suspension stands, as no person is found for the account any more.
+ * that confirms it. After a suspension the sessions of the account, when the person has one, are dropped
+ * through `revoke`; a failure there is logged, and the suspension stands, as no person is found for the
+ * account any more.
  *
  * The chat's roster is not asked for here: the `chat-provisioning` job builds every season's roster each
  * round (60 seconds) and sends the one whose digest changed, and since 0076 a roster leaves a suspended person
@@ -85,12 +86,12 @@ export async function performSuspension(
   pool: pg.Pool,
   actor: Actor,
   a: { person: string; form: URLSearchParams; revoke: (sub: string) => Promise<void> },
-): Promise<Outcome<'suspend' | 'reinstate'>> {
+): Promise<Outcome<'suspend' | 'suspendPerson' | 'reinstate'>> {
   const wanted = a.form.get('suspend');
   if (wanted !== 'yes' && wanted !== 'no') return { refused: 'invalid' };
   if (a.form.get('confirm') !== 'yes') return { refused: 'invalid' };
   const suspended = wanted === 'yes';
-  let sub: string;
+  let sub: string | null;
   try {
     ({ sub } = await asStaff(pool, actor, 'system.manage', (client) =>
       setSuspension(client, { person: a.person, actor: actor.person, suspended }),
@@ -98,14 +99,14 @@ export async function performSuspension(
   } catch (error) {
     return refusedOr(error, 'people.suspension');
   }
-  if (suspended) {
-    try {
-      await a.revoke(sub);
-    } catch (error) {
-      log.error('sessions of a suspended account not dropped', failureFields(error));
-    }
+  if (!suspended) return { done: 'reinstate' };
+  if (sub === null) return { done: 'suspendPerson' };
+  try {
+    await a.revoke(sub);
+  } catch (error) {
+    log.error('sessions of a suspended account not dropped', failureFields(error));
   }
-  return { done: suspended ? 'suspend' : 'reinstate' };
+  return { done: 'suspend' };
 }
 
 /** The actions of the list of churches. */

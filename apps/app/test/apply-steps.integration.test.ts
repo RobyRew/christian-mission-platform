@@ -523,6 +523,37 @@ describe('2 and 40. the person is made by the first save and not before', () => 
     ).toEqual([]);
   });
 
+  test('the address of a suspended person without an account is refused as one held, with a way to write, and logged as a refusal', async () => {
+    const browser = await newBrowser(service);
+    const imported = await seedPerson(service.world, {
+      source: 'imported',
+      verified: false,
+      ...(browser.email === undefined ? {} : { email: browser.email }),
+    });
+    await asAdmin(service.world, async (client) => {
+      await client.query('begin');
+      await client.query(
+        `select set_config('platform.at', now()::text, true), set_config('platform.person', $1, true),
+                set_config('platform.permissions', 'system.manage', true)`,
+        [service.world.staff],
+      );
+      await client.query(
+        'update person set suspended_at = now(), suspended_by = $2 where id = $1',
+        [imported, service.world.staff],
+      );
+      await client.query('commit');
+    });
+    const from = service.main.output().length;
+    const answer = await fillStep(service, browser, pageOf(), 'next', typedAbout());
+    expect(answer.status).toBe(409);
+    expect(noticed(answer.page, 'held')).toContain(t('applyPage.notice.held'));
+    expect(noticed(answer.page, 'held')).toContain(t('applyPage.contact'));
+    expect(await personsOf(browser.sub)).toEqual([]);
+    const lines = service.main.output().slice(from);
+    expect(lines).toContain('"reason":"held"');
+    expect(lines).not.toContain('application save failed');
+  });
+
   test('the verified address is shown, and no field takes one in its place', async () => {
     const { browser } = await draftAt('church');
     const pages = [

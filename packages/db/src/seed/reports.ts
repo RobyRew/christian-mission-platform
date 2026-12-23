@@ -114,6 +114,8 @@ export function seedReportRows(now: number): SeedReports {
   }
   for (const back of [2, 1]) {
     number += 1;
+    // Begun four minutes before it ended, which is the moment recorded.
+    const begun = new Date(today - back * DAY_MS + 3 * HOUR_MS - 240_000);
     probes.push({
       id: id('0001', number),
       kind: 'backup',
@@ -121,6 +123,7 @@ export function seedReportRows(now: number): SeedReports {
       ok: true,
       value: 1_240_000_000 + back * 3_500_000,
       observedAt: new Date(today - back * DAY_MS + 3 * HOUR_MS),
+      copy: `${begun.toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`,
     });
   }
 

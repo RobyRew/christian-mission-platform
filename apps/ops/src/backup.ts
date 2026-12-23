@@ -7,6 +7,10 @@
  * read-only transaction whose snapshot `pg_dump` is given, so the counts are those of the dump whatever is
  * written meanwhile. The database comes first and the files after it (choice 1).
  *
+ * How each copy ended is recorded through `record_backup` (0080_loose_ends.sql), the one thing `backup_ro` may
+ * have written, on a connection of its own: its name, its size and whether it succeeded, where the System page
+ * and the health email read it. A run that cannot record it says so in a line and ends as it would have.
+ *
  * One run at a time: a lock of the database's, held by the session that holds the snapshot. Under it, what a
  * run that was cut short left behind is removed before the new copy is begun.
  */
@@ -34,6 +38,7 @@ import {
   STORES,
   type StoreName,
 } from './copies.ts';
+import { describe } from './errors.ts';
 import { dump } from './postgres.ts';
 import {
   BACKUPS,
@@ -45,6 +50,7 @@ import {
   Refusal,
   required,
   requireAddress,
+  secretsOf,
   requireDirectory,
   SERVICE_ADDRESSES,
   valueOf,
@@ -209,6 +215,38 @@ async function prune(directory: string, now: Date): Promise<{ kept: number; remo
   return { kept: kept.size, removed: past.length };
 }
 
+/** What a run came to, for its record: the copy's name once there is one, and its size when it succeeded. */
+interface Ended {
+  copy: string | null;
+  bytes: number | null;
+}
+
+/** A refusal that says nothing of a copy, and is not recorded as one that failed. */
+class NoCopy extends Refusal {}
+
+/**
+ * Records how a copy ended. The failure of the record is a line and nothing more: a copy that was made stays
+ * made, and one that failed is told by its own error. As `backup_ro` alone, whatever the address leads to.
+ */
+async function recordEnd(
+  env: Env,
+  url: string,
+  ended: Ended & { ok: boolean },
+  write: (line: string) => void,
+): Promise<void> {
+  try {
+    await withClient(url, async (client) => {
+      await client.query(`set statement_timeout = '10s'`);
+      await client.query(
+        'select record_backup($1::text, $2::bigint, $3::boolean) where current_user = $4',
+        [ended.copy, ended.bytes, ended.ok, BACKUP_ROLE],
+      );
+    });
+  } catch (error) {
+    write(`the end of this copy is not recorded: ${describe(error, secretsOf(env))}`);
+  }
+}
+
 export async function backupCommand(
   env: Env,
   write: (line: string) => void,
@@ -219,10 +257,36 @@ export async function backupCommand(
   requireAddress(BACKUP, url);
   for (const name of [BACKUPS, PRIVATE_FILES, PUBLIC_FILES] as const) {
     requireDirectory(name, settings[name]);
-    await requireThere(name, settings[name]);
   }
   if (placeOf(url).host !== settings[HOST]) {
     throw new Refusal(`${BACKUP} names another host than ${HOST}`);
+  }
+  const ended: Ended = { copy: null, bytes: null };
+  try {
+    await copyAndPrune(env, settings, ended, write, machine);
+  } catch (error) {
+    // A copy with a size was made and recorded: what failed came after it.
+    if (ended.bytes === null && !(error instanceof NoCopy)) {
+      await recordEnd(env, url, { ...ended, ok: false }, write);
+    }
+    throw error;
+  }
+}
+
+/** The run itself; `ended` is filled as it goes, and a copy that succeeded is recorded before the pruning. */
+async function copyAndPrune(
+  env: Env,
+  settings: Record<
+    typeof BACKUP | typeof BACKUPS | typeof PRIVATE_FILES | typeof PUBLIC_FILES,
+    string
+  >,
+  ended: Ended,
+  write: (line: string) => void,
+  machine: Machine,
+): Promise<void> {
+  const url = settings[BACKUP];
+  for (const name of [BACKUPS, PRIVATE_FILES, PUBLIC_FILES] as const) {
+    await requireThere(name, settings[name]);
   }
   const directory = settings[BACKUPS];
   const stores: Record<StoreName, string> = {
@@ -232,13 +296,13 @@ export async function backupCommand(
 
   await withClient(url, async (client) => {
     const { role } = await one<{ role: string }>(client, 'select current_user::text as role');
-    if (role !== BACKUP_ROLE) throw new Refusal(`${BACKUP} is not the address of ${BACKUP_ROLE}`);
+    if (role !== BACKUP_ROLE) throw new NoCopy(`${BACKUP} is not the address of ${BACKUP_ROLE}`);
     // Held by the session, so it goes with this connection whatever happens.
     const lock = await client.query<{ held: boolean }>(
       'select pg_try_advisory_lock($1::bigint) as held',
       [BACKUP_LOCK],
     );
-    if (lock.rows[0]?.held !== true) throw new Refusal('another backup is running');
+    if (lock.rows[0]?.held !== true) throw new NoCopy('another backup is running');
 
     await sweep(directory);
     const [last] = await copiesIn(directory);
@@ -246,6 +310,7 @@ export async function backupCommand(
 
     const taken = machine.now();
     const name = nameOf(taken);
+    ended.copy = name;
     const partial = join(directory, `${PARTIAL}${name}`);
     await mkdir(partial, { mode: 0o700 });
     let manifest: Manifest;
@@ -258,7 +323,9 @@ export async function backupCommand(
       await rm(partial, { recursive: true, force: true }).catch(() => undefined);
       throw error;
     }
-    write(`copy ${name}: ${countsLine(manifest.counts)}, ${String(sizeOf(manifest))} bytes`);
+    ended.bytes = sizeOf(manifest);
+    write(`copy ${name}: ${countsLine(manifest.counts)}, ${String(ended.bytes)} bytes`);
+    await recordEnd(env, url, { ...ended, ok: true }, write);
     const { kept, removed } = await prune(directory, taken);
     write(`copies kept: ${String(kept)}, removed: ${String(removed)}`);
     write(NOT_IN_A_COPY);

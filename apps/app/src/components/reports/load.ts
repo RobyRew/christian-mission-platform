@@ -37,10 +37,12 @@ import {
   type SitePeriod,
 } from '@platform/db/reports/statistics';
 import {
+  type BackupFigures,
   type JobFigures,
   type MailFigures,
   type ProbeRow,
   readAccounts,
+  readBackup,
   readJobs,
   readMail,
   readProbes,
@@ -173,6 +175,8 @@ const MAIL_DAYS = 30;
 export interface SystemPage {
   now: Date;
   probes: ProbeRow[];
+  /** What `ops backup` recorded; none when it never recorded a copy. */
+  backup: BackupFigures | undefined;
   jobs: JobFigures;
   mail: MailFigures;
   suppressions: SuppressionRow[];
@@ -193,6 +197,7 @@ export async function loadSystem(pool: pg.Pool, actor: Actor, now: Date): Promis
     return {
       now,
       probes: await readProbes(client, day),
+      backup: await readBackup(client),
       jobs: await readJobs(client, day),
       mail: await readMail(client, new Date(now.getTime() - MAIL_DAYS * DAY_MS)),
       suppressions: await readSuppressions(client, new Date(now.getTime() - MAIL_DAYS * DAY_MS)),

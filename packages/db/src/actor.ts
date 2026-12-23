@@ -80,11 +80,14 @@ function assignmentOf(row: AssignmentRecord): AssignmentRow {
  * answer it. A change that depends on what its actor holds reads the actor this way inside its own
  * transaction, after its lock, so that a role revoked a moment before no longer counts
  * (docs/slices/P1-02.md, "After the review").
+ *
+ * With `waiting`, the assignments that wait for the second factor count as active: what the person would
+ * hold after the step (the page of a refusal). An access is never decided on such an actor.
  */
 export async function readActor(
   client: Queryable,
   id: string,
-  options: { secondFactor: boolean },
+  options: { secondFactor: boolean; waiting?: boolean },
 ): Promise<Actor | undefined> {
   // The moment the assignments are compared with is the one their `starts_at` came from. A suspended
   // person's row gives none: `person_of_account` (0032) already gives no person for their account, and an
@@ -143,7 +146,9 @@ export async function readActor(
   return actorFrom({
     person: id,
     secondFactor: options.secondFactor,
-    assignments: assignments.map(assignmentOf),
+    assignments: assignments
+      .map(assignmentOf)
+      .map((row) => (options.waiting === true ? { ...row, active: true } : row)),
     roles,
     now: here.now,
   });
@@ -154,12 +159,12 @@ export async function readActor(
  * suspended person (`readActor`). Read in one transaction under a context that names the person and
  * nothing more, which the person's own policies answer: the moment of the database, the person's
  * assignments, and what the roles those name are and give. `secondFactor` is the caller's to say: a
- * session's, or a job's (docs/slices/P0-02c.md, decision 14).
+ * session's, or a job's (docs/slices/P0-02c.md, decision 14). `waiting` is `readActor`'s.
  */
 export async function loadActor(
   target: Queryable | Pool<Queryable>,
   person: string,
-  options: { secondFactor: boolean },
+  options: { secondFactor: boolean; waiting?: boolean },
 ): Promise<Actor | undefined> {
   const id = normalId(person);
   if (id === undefined) return undefined;

@@ -1832,6 +1832,10 @@ export const ro: Record<MessageKey, string> = {
     'Copiile de siguranță făcute noaptea apar aici după ce serverul le înregistrează.',
   'system.backup.ok': 'Reușită',
   'system.backup.failed': 'Eșuată',
+  'system.backup.late': 'Prea veche',
+  'system.backup.noneGood': 'Nicio copie de siguranță nu a reușit încă',
+  'system.backup.lateText': 'Ultima copie de siguranță reușită are mai mult de 36 de ore.',
+  'system.backup.failedText': 'Ultima copie de siguranță a eșuat: {when}.',
   'system.mail.title': 'Email',
   'system.mail.text': 'Mesajele create în ultimele 30 de zile, pe zile și pe tipuri.',
   'system.mail.empty': 'Niciun email în ultimele 30 de zile',
@@ -1898,8 +1902,10 @@ export const ro: Record<MessageKey, string> = {
   'email.report.health.suppressed': 'Adrese adăugate pe lista de blocare: {count}.',
   'email.report.health.storage': 'Stocare: {size}; fișiere: {files}.',
   'email.report.health.noBackup': 'Copii de siguranță: niciuna înregistrată.',
-  'email.report.health.backup': 'Ultima copie de siguranță: {day}, {size}.',
-  'email.report.health.backupFailed': 'Ultima copie de siguranță a eșuat: {day}.',
+  'email.report.health.backup': 'Ultima copie de siguranță reușită: {when} UTC · {size}.',
+  'email.report.health.backupFailed': 'Atenție: ultima copie de siguranță a eșuat: {when} UTC.',
+  'email.report.health.backupLate':
+    'Atenție: ultima copie de siguranță reușită are mai mult de 36 de ore.',
   'email.report.health.noCertificate': 'Certificate: niciunul citit.',
   'email.report.health.certificate': 'Certificatul pentru {target} (zile rămase: {days}).',
   'email.report.health.certificateBad': 'Certificatul pentru {target} are nevoie de atenție.',
@@ -4134,9 +4140,11 @@ export const ro: Record<MessageKey, string> = {
   'account.secondFactor.waiting.text':
     'Aceste roluri așteaptă până te autentifici cu al doilea pas:',
   'account.secondFactor.none': 'Niciun rol al tău nu așteaptă al doilea pas de autentificare.',
+  'account.secondFactor.goOn': 'Înapoi la pagina pe care ai deschis-o',
   'account.secondFactor.unknown':
     'Serviciul de autentificare nu a putut fi întrebat dacă contul tău are al doilea pas. Încearcă din nou peste câteva minute.',
   'account.secondFactor.item': '{role}, {scope}',
+  'account.secondFactor.itemFrom': '{role}, {scope}, din {date}',
   'account.secondFactor.scope.org': 'pentru organizație',
   'account.secondFactor.scope.season': 'pentru sezonul {name}',
   'account.secondFactor.scope.region': 'pentru regiunea {name}',
@@ -5171,7 +5179,7 @@ export const ro: Record<MessageKey, string> = {
   'applyPage.notice.texts':
     'Textul unui acord s-a schimbat după ce ai deschis acest pas, așa că nu s-a salvat nimic. Citește-l și răspunde din nou.',
   'applyPage.notice.held':
-    'Adresa de email a contului tău apare deja la noi pentru altă persoană, așa că nu s-a salvat nimic. Scrie-ne și rezolvăm.',
+    'Nu putem folosi adresa de email a contului tău pentru această înscriere, așa că nu s-a salvat nimic. Scrie-ne și vedem ce e de făcut.',
   'applyPage.notice.failed':
     'Răspunsurile tale nu au putut fi salvate acum. Au rămas aici: încearcă din nou peste câteva minute.',
   'applyPage.notice.changed':
@@ -5347,6 +5355,9 @@ export const ro: Record<MessageKey, string> = {
   'refusedPage.secondFactor.text':
     'Rolul tău o deschide doar când te autentifici cu un al doilea pas, cum ar fi un cod dintr-o aplicație.',
   'refusedPage.secondFactor.link': 'Configurează pasul',
+  'refusedPage.roleWaits.title': 'Rolul tău așteaptă al doilea pas de autentificare',
+  'refusedPage.roleWaits.text':
+    'Devine activ după ce te autentifici cu un al doilea pas, cum ar fi un cod dintr-o aplicație. Configurează-l acum, apoi revii la această pagină.',
   'refusedPage.recent.title': 'Autentifică-te din nou ca să continui',
   'refusedPage.recent.text':
     'Această pagină cere o autentificare recentă cu al doilea pas. După aceea vei reveni aici.',
@@ -5713,7 +5724,7 @@ export const ro: Record<MessageKey, string> = {
   'people.state.standing': 'Toată lumea',
   'people.state.account': 'Cu cont',
   'people.state.no_account': 'Fără cont',
-  'people.state.suspended': 'Conturi suspendate',
+  'people.state.suspended': 'Persoane suspendate',
   'people.state.merged': 'Înregistrări unite',
   'people.badge.noAccount': 'Fără cont',
   'people.badge.suspended': 'Suspendat',
@@ -5725,6 +5736,8 @@ export const ro: Record<MessageKey, string> = {
   'people.merged.into': 'Această înregistrare a fost unită pe {date} cu',
   'people.suspended.since':
     'Acest cont este suspendat din {date}, de {name}. Persoana nu se poate autentifica pentru a folosi platforma.',
+  'people.suspended.sinceNoAccount':
+    'Suspendare din {date}, făcută de {name}. Niciun cont nu poate prelua această înregistrare până nu se ridică suspendarea.',
   'people.facts.title': 'Detalii',
   'people.facts.birthDate': 'Data nașterii',
   'people.facts.source': 'Sursă',
@@ -5753,28 +5766,37 @@ export const ro: Record<MessageKey, string> = {
   'people.merge.button': 'Unește cu cealaltă',
   'people.merge.here': 'Unește cu aceasta',
   'people.suspend.title': 'Cont',
+  'people.suspend.titleNoAccount': 'Suspendare',
   'people.suspend.text':
     'Un cont suspendat este deconectat peste tot și nu poate folosi platforma până nu se ridică suspendarea.',
+  'people.suspend.textNoAccount':
+    'Această persoană nu are cont. Cât timp este suspendată, un cont nou cu emailul ei este refuzat, nimeni nu îi poate da un rol și nu primește anunțuri.',
   'people.suspend.confirm': 'Suspendă acest cont acum.',
+  'people.suspend.confirmNoAccount': 'Suspendă această persoană acum.',
   'people.suspend.stepUp':
     'Ca să suspenzi un cont sau să ridici o suspendare, confirmă că ești tu cu al doilea pas de autentificare. Confirmarea durează 15 minute.',
   'people.suspend.button': 'Suspendă contul',
+  'people.suspend.buttonNoAccount': 'Suspendă',
   'people.reinstate.text':
     'Când ridici suspendarea, persoana se poate autentifica și poate folosi din nou platforma.',
+  'people.reinstate.textNoAccount':
+    'Când ridici suspendarea, un cont nou cu acest email poate prelua din nou înregistrarea.',
   'people.reinstate.confirm': 'Ridică suspendarea acestui cont.',
+  'people.reinstate.confirmNoAccount': 'Ridică suspendarea acestei persoane.',
   'people.reinstate.button': 'Ridică suspendarea',
   'people.done.merge': 'Înregistrările au fost unite.',
   'people.done.mergeAlumni':
     'Înregistrările au fost unite. Persoana are acum rolul de fost participant pentru sezoanele trecute la care a luat parte înregistrarea unită.',
   'people.done.suspend': 'Contul a fost suspendat și deconectat.',
+  'people.done.suspendPerson': 'Persoana a fost suspendată.',
   'people.done.reinstate': 'Suspendarea a fost ridicată.',
   'people.refused.not_found': 'Persoana nu a fost găsită. Deschide lista și încearcă din nou.',
   'people.refused.same': 'O înregistrare nu poate fi unită cu ea însăși.',
   'people.refused.merge':
     'Se poate uni doar o înregistrare fără cont, înscriere sau rol, și doar cu o persoană care nu este unită. Nu s-a schimbat nimic.',
   'people.refused.own': 'Nu îți poți suspenda propriul cont.',
-  'people.refused.account': 'Această persoană nu are cont de suspendat.',
-  'people.refused.state': 'Cineva a schimbat acest cont chiar acum. Uită-te din nou la el.',
+  'people.refused.state':
+    'Cineva a schimbat această înregistrare chiar acum. Uită-te din nou la ea.',
   'people.refused.taken': 'Numele acesta este deja folosit.',
   'people.refused.stale': 'Cineva a schimbat asta chiar acum. Uită-te din nou.',
   'people.refused.invalid': 'Bifează căsuța de confirmare, apoi încearcă din nou.',
@@ -5802,7 +5824,6 @@ export const ro: Record<MessageKey, string> = {
   'churches.refused.same': 'Alege două biserici diferite ca să le unești.',
   'churches.refused.merge': 'Alege două biserici diferite ca să le unești.',
   'churches.refused.own': 'Biserica nu a fost găsită. Poate a fost unită chiar acum.',
-  'churches.refused.account': 'Biserica nu a fost găsită. Poate a fost unită chiar acum.',
   'churches.refused.state': 'Cineva a schimbat lista chiar acum. Uită-te din nou la ea.',
   'churches.refused.taken': 'Numele acesta este deja o biserică din listă sau o variantă a ei.',
   'churches.refused.stale': 'Cineva a schimbat această biserică chiar acum. Uită-te din nou.',

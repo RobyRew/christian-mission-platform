@@ -4,8 +4,8 @@
  * organisation: their facts, their seasons (sent applications and the participations the import wrote), the
  * records merged into them, and the people who may be the same person. Who may merge sees the forms that fold a
  * record without an account into another (`/merge`, `applications.decide`); a System Admin sees the form that
- * suspends the account or lifts the suspension (`/suspension`, `system.manage`), on anyone's page but their
- * own; who deletes personal data sees the way to the erasure (`/erase`, `seasons.delete_data`, P4-02). The
+ * suspends the person or lifts the suspension (`/suspension`, `system.manage`), on anyone's page but their
+ * own, with what it stops for someone who has no account; who deletes personal data sees the way to the erasure (`/erase`, `seasons.delete_data`, P4-02). The
  * line after one of those comes from `?done=` and `?error=`. An unknown person is 404. No script.
  */
 import { isPeopleError } from '@platform/apply/people/errors';
@@ -71,6 +71,8 @@ const line = outcomeLine(t, 'people', Astro.url);
 const countries = new Map(countryNames(locale).map((country) => [country.code, country.name]));
 const person = page?.person;
 const name = person === undefined ? '' : fullName(person);
+// The words of a suspension: of an account, or of a person who has none.
+const kind = person?.account === false ? 'NoAccount' : '';
 const targets = page === undefined || !page.person.mergeable ? [] : page.candidates;
 const sources = page?.candidates.filter((candidate) => candidate.mergeable) ?? [];
 const canMerge =
@@ -114,7 +116,7 @@ const canMerge =
       {person.suspendedAt !== null && (
         <Notice tone="refused">
           <p>
-            {t('people.suspended.since', {
+            {t(`people.suspended.since${kind}`, {
               date: utcText(locale, person.suspendedAt),
               name:
                 person.suspendedBy === null
@@ -371,12 +373,14 @@ const canMerge =
         </Card>
       )}
 
-      {rights.suspend && person.account && (
+      {rights.suspend && (
         <Card
-          title={t('people.suspend.title')}
+          title={t(`people.suspend.title${kind}`)}
           id="person-suspend"
           description={t(
-            person.suspendedAt === null ? 'people.suspend.text' : 'people.reinstate.text',
+            person.suspendedAt === null
+              ? `people.suspend.text${kind}`
+              : `people.reinstate.text${kind}`,
           )}
         >
           {!rights.recent ? (
@@ -407,8 +411,8 @@ const canMerge =
                 <span>
                   {t(
                     person.suspendedAt === null
-                      ? 'people.suspend.confirm'
-                      : 'people.reinstate.confirm',
+                      ? `people.suspend.confirm${kind}`
+                      : `people.reinstate.confirm${kind}`,
                   )}
                 </span>
               </label>
@@ -416,7 +420,7 @@ const canMerge =
                 <Action kind={person.suspendedAt === null ? 'danger' : 'secondary'} icon="lock">
                   {t(
                     person.suspendedAt === null
-                      ? 'people.suspend.button'
+                      ? `people.suspend.button${kind}`
                       : 'people.reinstate.button',
                   )}
                 </Action>

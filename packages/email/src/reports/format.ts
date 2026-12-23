@@ -1,6 +1,7 @@
 /**
  * How the reports write a figure in a reader's language (docs/slices/P2-13.md; I18N-03): a whole number, a
- * share as a percentage, a size in bytes with the unit `Intl.NumberFormat` gives the locale. The panel's
+ * share as a percentage, a size in bytes with the unit `Intl.NumberFormat` gives the locale, a moment near
+ * now by its day and hour. The panel's
  * pages and the two emails write figures through these alone.
  */
 import type { Locale } from '@platform/i18n';
@@ -33,4 +34,25 @@ export function bytesText(locale: Locale, bytes: number): string {
     unitDisplay: 'short',
     maximumFractionDigits: unit === 0 ? 0 : 1,
   }).format(value);
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * A moment as `Today, 03:10` or `Yesterday, 03:10`, else by its date, read at `now`. In UTC, as every hour the
+ * panel writes; what shows it names the zone.
+ */
+export function nearText(locale: Locale, at: Date, now: Date): string {
+  const back = Math.floor(now.getTime() / DAY_MS) - Math.floor(at.getTime() / DAY_MS);
+  const day =
+    back === 0 || back === 1
+      ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-back, 'day')
+      : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(at);
+  const hour = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(at);
+  return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)}, ${hour}`;
 }

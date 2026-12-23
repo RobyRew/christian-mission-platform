@@ -7,16 +7,21 @@
  * Each refusal has its heading, what it means, and the one way on: the public site for an address that names
  * nothing, in the same words for what does not exist and what is not the reader's; the account's page for
  * an account that may not open the page, named by its handle, with the sign-out in the frame's bar; the
- * second-factor page; the step-up, which comes back to the address asked for; and the sentence of a
- * provider that does not answer. Nothing of the address asked for is written on the page but in the
- * step-up's `returnTo`.
+ * second-factor page, also for an account whose staff role still waits for that step (`roleWaits`), with the
+ * address asked for to come back to; the step-up, which comes back to the address asked for; and the sentence of a
+ * provider that does not answer. Nothing of the address asked for is written on the page but in a
+ * `returnTo`.
  */
 import { inLanguage, LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
 import Message from '../components/application/Message.astro';
 import { stepUpAddress } from '../components/roles/paths.ts';
-import { ACCOUNT_PATH, SECOND_FACTOR_PATH } from '../components/second-factor/words.ts';
+import {
+  ACCOUNT_PATH,
+  RETURN_PARAMETER,
+  SECOND_FACTOR_PATH,
+} from '../components/second-factor/words.ts';
 import { withQuery } from '../components/staff/paths.ts';
 import App from '../layouts/App.astro';
 import '../styles/site.css';
@@ -55,6 +60,14 @@ const words = {
     ],
     link: { href: withQuery(ACCOUNT_PATH, Astro.url), text: t('refusedPage.account') },
   },
+  'role-waits': {
+    title: t('refusedPage.roleWaits.title'),
+    lines: [t('refusedPage.roleWaits.text')],
+    link: {
+      href: withQuery(SECOND_FACTOR_PATH, Astro.url, { [RETURN_PARAMETER]: asked }),
+      text: t('refusedPage.secondFactor.link'),
+    },
+  },
   'second-factor': {
     title: t('refusedPage.secondFactor.title'),
     lines: [t('refusedPage.secondFactor.text')],
@@ -73,7 +86,7 @@ const words = {
     lines: [t('refusedPage.provider.text')],
     link: undefined,
   },
-}[refused.error];
+}[refused.roleWaits === true ? 'role-waits' : refused.error];
 ---
 
 <App title={words.title} locale={locale} handle={handle}>

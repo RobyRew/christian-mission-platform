@@ -23,6 +23,11 @@
  * `delegation-notices` job emails its granter under `reminders` after the activation committed
  * (docs/slices/P4-08.md, choice 1).
  *
+ * After it too, `recordOwnAddress` records the address the provider holds verified for the account as the
+ * person's, through `claim_person`: someone given a role by their account alone, the first System Admin among
+ * them (docs/slices/P1-20.md), had none here, so no email of the platform reached them. The second-factor page
+ * asks again (`lacksAddress`) while such a person has none, whatever became of the first try.
+ *
  * The message that follows an activation by the provider's event is a job that acts for the person
  * (docs/plan/03-data-and-permissions.md §3; P-244, the lead's ruling 32 after the review of part 2): the
  * provider sends the event because the person enrolled a factor, and the message is to them about their
@@ -31,6 +36,7 @@
  * Nothing is written under that context: the activation and the messages are written under `idp-webhook`.
  * An account whose person waits for nothing opens no context of that person.
  */
+import { claimPerson } from '@platform/apply/person';
 import { ownContext } from '@platform/core/access/authorize';
 import { normalId } from '@platform/core/access/scopes';
 import { IDENTITY_PATHS } from '@platform/core/identity';
@@ -72,11 +78,14 @@ export interface OwnRole {
   /** The role's key. */
   role: string;
   scope: RoleScope;
+  /** When the role begins, for one that has not begun: active or not, it opens nothing before. */
+  begins?: Date;
 }
 
 interface RoleRecord {
   id: string;
   role: string;
+  begins_at: Date | null;
   scope_type: string;
   season_name: unknown;
   region_name: unknown;
@@ -90,7 +99,8 @@ interface RoleRecord {
 const WAITS = `not a.active and a.revoked_at is null and (a.ends_at is null or a.ends_at > now())`;
 
 /** The columns and the joins of a staff assignment with the names of its scope. */
-const ROLE_SELECT = `select a.id::text as id, a.role, a.scope_type, s.name as season_name,
+const ROLE_SELECT = `select a.id::text as id, a.role, a.scope_type,
+    case when a.starts_at > now() then a.starts_at end as begins_at, s.name as season_name,
     g.name as region_name, m.name as team_name
   from role_assignment a
   join role r on r.key = a.role and r.staff
@@ -135,7 +145,8 @@ function scopeOf(record: RoleRecord): RoleScope {
 }
 
 function ownRoleOf(record: RoleRecord): OwnRole {
-  return { id: record.id, role: record.role, scope: scopeOf(record) };
+  const own: OwnRole = { id: record.id, role: record.role, scope: scopeOf(record) };
+  return record.begins_at === null ? own : { ...own, begins: record.begins_at };
 }
 
 /** The context of the provider's event (decision 7). */
@@ -194,6 +205,50 @@ async function ownRolesAmong(
 export async function activateOwn(pool: pg.Pool, person: string): Promise<OwnRole[]> {
   const id = personId(person);
   return ownRolesAmong(pool, id, await activateWaiting(pool, { person: id }));
+}
+
+/**
+ * Records `email`, the address the provider holds verified for the account `sub`, as the address of the
+ * account's person, once roles of theirs were activated. The claim is `claim_person`'s own, with its rules on
+ * an address another person holds and on a suspended account, and passes no names: it makes nobody. It runs
+ * after the activation committed and throws nothing: a refusal is logged by its code and changes no role.
+ */
+export async function recordOwnAddress(
+  pool: pg.Pool,
+  account: { sub: string; email: string | undefined },
+  logger: Logger,
+): Promise<void> {
+  const { sub, email } = account;
+  if (email === undefined) return;
+  try {
+    // In lower case, as `claim_person` keeps an address; the language is that of a person it would make.
+    await claimPerson(pool, { sub, email: email.trim().toLowerCase(), locale: 'en' });
+  } catch (refused) {
+    logger.warn('address of an activated person not recorded', failureFields(refused));
+  }
+}
+
+/**
+ * Whether the person holds an active staff role and has no verified address here: the claim after the
+ * activation was refused or failed, or the provider's event carried no email. Read under their own context.
+ */
+export async function lacksAddress(pool: pg.Pool, person: string): Promise<boolean> {
+  const id = personId(person);
+  return withContext<boolean, pg.PoolClient>(pool, ownOf(id), async (client) => {
+    const [row] = rowsOf<{ lacks: boolean }>(
+      await client.query(
+        `select exists (
+           select 1 from role_assignment a join role r on r.key = a.role and r.staff
+            where a.person_id = $1::uuid and a.active and a.revoked_at is null
+              and (a.ends_at is null or a.ends_at > now())
+         ) and not exists (
+           select 1 from person_contact c where c.person_id = $1::uuid and c.verified_at is not null
+         ) as lacks`,
+        [id],
+      ),
+    );
+    return row?.lacks === true;
+  });
 }
 
 /** What `role.active` needs of the person: their given name and their language. */
@@ -370,6 +425,7 @@ export function eventActivation(
     const { person, ids } = activated;
     // A count, never the account's or the person's id.
     logger.info('roles activated by the provider event', { count: ids.length });
+    await recordOwnAddress(pool, { sub, email }, logger);
     if (settings === undefined) {
       logger.warn('role.active not queued', { reason: 'no-settings', count: ids.length });
       return;

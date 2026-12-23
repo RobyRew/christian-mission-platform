@@ -1815,6 +1815,10 @@ export const en = {
   'system.backup.emptyText': 'Nightly backups appear here once the server records them.',
   'system.backup.ok': 'Done',
   'system.backup.failed': 'Failed',
+  'system.backup.late': 'Too old',
+  'system.backup.noneGood': 'No backup has succeeded yet',
+  'system.backup.lateText': 'The last good backup is more than 36 hours old.',
+  'system.backup.failedText': 'The latest backup failed: {when}.',
   'system.mail.title': 'Email',
   'system.mail.text': 'Messages made in the last 30 days, by day and by kind.',
   'system.mail.empty': 'No email in the last 30 days',
@@ -1880,8 +1884,9 @@ export const en = {
   'email.report.health.suppressed': 'Addresses added to the suppression list: {count}.',
   'email.report.health.storage': 'Storage: {files} files, {size}.',
   'email.report.health.noBackup': 'Backups: none is recorded.',
-  'email.report.health.backup': 'Latest backup: {day}, {size}.',
-  'email.report.health.backupFailed': 'The latest backup failed: {day}.',
+  'email.report.health.backup': 'Last good backup: {when} UTC · {size}.',
+  'email.report.health.backupFailed': 'Warning: the latest backup failed: {when} UTC.',
+  'email.report.health.backupLate': 'Warning: the last good backup is more than 36 hours old.',
   'email.report.health.noCertificate': 'Certificates: none was read.',
   'email.report.health.certificate': 'Certificate of {target}: {days} days left.',
   'email.report.health.certificateBad': 'Certificate of {target}: needs attention.',
@@ -4081,9 +4086,11 @@ export const en = {
   'account.secondFactor.waiting.title': 'Roles waiting',
   'account.secondFactor.waiting.text': 'These roles wait until you sign in with a second step:',
   'account.secondFactor.none': 'No role of yours is waiting for a second sign-in step.',
+  'account.secondFactor.goOn': 'Back to the page you opened',
   'account.secondFactor.unknown':
     'The sign-in service could not be asked whether your account has a second step. Try again in a few minutes.',
   'account.secondFactor.item': '{role}, {scope}',
+  'account.secondFactor.itemFrom': '{role}, {scope}, from {date}',
   'account.secondFactor.scope.org': 'for the organisation',
   'account.secondFactor.scope.season': 'for the season {name}',
   'account.secondFactor.scope.region': 'for the region {name}',
@@ -5101,7 +5108,7 @@ export const en = {
   'applyPage.notice.texts':
     'The text of a consent has changed since you opened this step, so nothing was saved. Read it and answer again.',
   'applyPage.notice.held':
-    'We already know the email address of your account under another person, so nothing was saved. Write to us and we will put it right.',
+    'We cannot use the email address of your account for this application, so nothing was saved. Write to us and we will look into it.',
   'applyPage.notice.failed':
     'Your answers could not be saved right now. They are still here: try again in a few minutes.',
   'applyPage.notice.changed':
@@ -5275,6 +5282,9 @@ export const en = {
   'refusedPage.secondFactor.text':
     'Your role opens it only when your account signs in with a second step, such as a code from an app.',
   'refusedPage.secondFactor.link': 'Set up the step',
+  'refusedPage.roleWaits.title': 'Your role is waiting for a second sign-in step',
+  'refusedPage.roleWaits.text':
+    'It becomes active once you sign in with a second step, such as a code from an app. Set it up now, then come back to this page.',
   'refusedPage.recent.title': 'Sign in again to continue',
   'refusedPage.recent.text':
     'This page asks for a recent sign-in with a second step. You will come back here afterwards.',
@@ -5634,7 +5644,7 @@ export const en = {
   'people.state.standing': 'Everyone',
   'people.state.account': 'With an account',
   'people.state.no_account': 'Without an account',
-  'people.state.suspended': 'Suspended accounts',
+  'people.state.suspended': 'Suspended people',
   'people.state.merged': 'Merged records',
   'people.badge.noAccount': 'No account',
   'people.badge.suspended': 'Suspended',
@@ -5646,6 +5656,8 @@ export const en = {
   'people.merged.into': 'This record was merged on {date} into',
   'people.suspended.since':
     'This account has been suspended since {date}, by {name}. The person cannot sign in to use the platform.',
+  'people.suspended.sinceNoAccount':
+    'Suspended since {date}, by {name}. No account can take this record over until the suspension is lifted.',
   'people.facts.title': 'Details',
   'people.facts.birthDate': 'Date of birth',
   'people.facts.source': 'Source',
@@ -5674,28 +5686,36 @@ export const en = {
   'people.merge.button': 'Merge there',
   'people.merge.here': 'Merge here',
   'people.suspend.title': 'Account',
+  'people.suspend.titleNoAccount': 'Suspension',
   'people.suspend.text':
     'A suspended account is signed out everywhere and cannot use the platform until the suspension is lifted.',
+  'people.suspend.textNoAccount':
+    'This person has no account. While they are suspended, a new account with their email is refused, nobody can give them a role, and they get no announcements.',
   'people.suspend.confirm': 'Suspend this account now.',
+  'people.suspend.confirmNoAccount': 'Suspend this person now.',
   'people.suspend.stepUp':
     'To suspend an account or lift a suspension, confirm it is you with your second sign-in step. The confirmation lasts 15 minutes.',
   'people.suspend.button': 'Suspend account',
+  'people.suspend.buttonNoAccount': 'Suspend',
   'people.reinstate.text':
     'Lifting the suspension lets the person sign in and use the platform again.',
+  'people.reinstate.textNoAccount':
+    'Lifting the suspension lets a new account with this email claim the record again.',
   'people.reinstate.confirm': 'Lift the suspension of this account.',
+  'people.reinstate.confirmNoAccount': 'Lift the suspension of this person.',
   'people.reinstate.button': 'Lift suspension',
   'people.done.merge': 'The records were merged.',
   'people.done.mergeAlumni':
     'The records were merged. This person now holds the Alumni role of the past seasons the merged record took part in.',
   'people.done.suspend': 'The account was suspended and signed out.',
+  'people.done.suspendPerson': 'The person was suspended.',
   'people.done.reinstate': 'The suspension was lifted.',
   'people.refused.not_found': 'That person was not found. Open the list and try again.',
   'people.refused.same': 'A record cannot be merged into itself.',
   'people.refused.merge':
     'Only a record without an account, application or role can be merged, and only into a person who is not merged. Nothing was changed.',
   'people.refused.own': 'You cannot suspend your own account.',
-  'people.refused.account': 'This person has no account to suspend.',
-  'people.refused.state': 'Someone changed this account a moment ago. Look at it again.',
+  'people.refused.state': 'Someone changed this record a moment ago. Look at it again.',
   'people.refused.taken': 'That name is already in use.',
   'people.refused.stale': 'Someone changed this a moment ago. Look at it again.',
   'people.refused.invalid': 'Tick the box that confirms it, then try again.',
@@ -5723,7 +5743,6 @@ export const en = {
   'churches.refused.same': 'Choose two different churches to merge.',
   'churches.refused.merge': 'Choose two different churches to merge.',
   'churches.refused.own': 'That church was not found. It may have been merged a moment ago.',
-  'churches.refused.account': 'That church was not found. It may have been merged a moment ago.',
   'churches.refused.state': 'Someone changed the list a moment ago. Look at it again.',
   'churches.refused.taken': 'That name is already a church of the list or one of its spellings.',
   'churches.refused.stale': 'Someone changed this church a moment ago. Look at it again.',

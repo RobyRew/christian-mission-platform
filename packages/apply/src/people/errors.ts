@@ -12,9 +12,8 @@ import type { FieldError } from '../core.ts';
  * - `same`: a person or a church merged into itself.
  * - `merge`: the person has an account, an application or a role, or is merged already, or the other person
  *   is merged.
- * - `own`: the acting person's own account.
- * - `account`: the person has no account to suspend.
- * - `state`: the account is suspended already, or is not.
+ * - `own`: a suspension of the acting person.
+ * - `state`: the person is suspended already, or is not.
  * - `taken`: the name is another church's, or one of its spellings.
  * - `stale`: the church changed since the caller read it.
  * - `invalid`: what was typed was refused; `fields` names each field and why.
@@ -24,7 +23,6 @@ export const PEOPLE_ERROR_REASONS = [
   'same',
   'merge',
   'own',
-  'account',
   'state',
   'taken',
   'stale',

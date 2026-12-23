@@ -219,7 +219,7 @@ export interface PersonFacts extends Named {
   mergedInto: Named | null;
   mergedAt: Date | null;
   createdAt: Date;
-  /** Whether the record may be folded into another (no account, application or role; not merged). */
+  /** Whether it may be folded into another (no account, application or role; not suspended nor merged). */
   mergeable: boolean;
 }
 

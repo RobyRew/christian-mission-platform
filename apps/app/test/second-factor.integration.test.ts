@@ -286,6 +286,35 @@ const HAL: Someone = {
   binds: false,
   waiting: [{ role: 'editor', scope: ORG }],
 };
+/** The way on from a refused page of the panel: a role waits, and the step-up binds a factor. */
+const VAL: Someone = {
+  person: '5eed0038-0000-4000-8000-000000000016',
+  given: 'Val',
+  account: 'user-val',
+  email: 'val@example.org',
+  factor: false,
+  binds: true,
+  waiting: [{ role: 'editor', scope: ORG }],
+};
+/** A role waits, and the address of the account is held, verified, by another person: by the page, by an event. */
+const MIA: Someone = {
+  person: '5eed0038-0000-4000-8000-000000000017',
+  given: 'Mia',
+  account: 'user-mia',
+  email: 'mia@example.org',
+  factor: true,
+  binds: false,
+  waiting: [{ role: 'editor', scope: ORG }],
+};
+const SOL: Someone = {
+  person: '5eed0038-0000-4000-8000-000000000018',
+  given: 'Sol',
+  account: 'user-sol',
+  email: 'sol@example.org',
+  factor: true,
+  binds: false,
+  waiting: [{ role: 'editor', scope: ORG }],
+};
 
 const EVERYONE: readonly Someone[] = [
   WES,
@@ -303,6 +332,9 @@ const EVERYONE: readonly Someone[] = [
   IDA,
   JON,
   HAL,
+  VAL,
+  MIA,
+  SOL,
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -798,6 +830,33 @@ async function writtenSince(since: Mark): Promise<{ audit: AuditEntry[]; outbox:
         .map((row) => ({ kind: row.kind, recipient: row.recipient, queuedBy: row.queued_by })),
     };
   });
+}
+
+/** The address the platform holds for `who`, with whose word it was verified on; none when it holds none. */
+async function addressOf(who: Someone): Promise<{ email: string; by: string | null } | undefined> {
+  return withClient(database.urls.admin, async (client) => {
+    const { rows } = await client.query<{ email: string; by: string | null }>(
+      `select email, case when verified_at is not null then verified_by end as by
+         from person_contact where person_id = $1`,
+      [who.person],
+    );
+    return rows[0];
+  });
+}
+
+/** Gives another person `who`'s address, verified by the provider. */
+async function holdAddressOf(who: Someone): Promise<void> {
+  await withClient(database.urls.admin, (client) =>
+    client.query(
+      'insert into person_contact (person_id, email, verified_at) values ($1, $2, now())',
+      [holderOf(who), who.email],
+    ),
+  );
+}
+
+/** Someone of this file with an account and no address: one per address held. */
+function holderOf(who: Someone): string {
+  return who === MIA ? IDA.person : NED.person;
 }
 
 /** The text of each message queued to `who`. */
@@ -1349,6 +1408,32 @@ describe('/account/second-factor: what waits, its language, and a database that 
     expect(pageText, 'the role that was revoked').not.toContain(forTheOrganisation('director'));
   });
 
+  test('a role that has not begun is written with the day it begins', async () => {
+    await withClient(database.urls.admin, (client) =>
+      client.query(
+        `insert into role_assignment
+           (id, person_id, role, scope_type, granted_by, reason, active, starts_at)
+         values ($1, $2, 'coordinator', 'org', $3, 'Example: a role that begins later', false,
+                 '2031-01-03T09:00:00Z')`,
+        [randomUUID(), GIL.person, ANA],
+      ),
+    );
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, IDENTITY_PATHS.signIn, GIL.account);
+    const page = await browse(jar, SECOND_FACTOR_PATH);
+    expect(page.status).toBe(200);
+    const pageText = textOf(page.body);
+    expect(pageText).toContain(
+      t('account.secondFactor.itemFrom', {
+        role: t('roles.role.coordinator'),
+        scope: t('account.secondFactor.scope.org'),
+        date: 'January 3, 2031',
+      }),
+    );
+    expect(pageText, 'a role that has begun carries no day').toContain(TREASURER_OF_SEASON_A);
+    expect(pageText).not.toContain(`${TREASURER_OF_SEASON_A}, from`);
+  });
+
   test('a person whose only roles ended or were revoked is told that none waits, the provider is not asked, and nothing is written', async () => {
     const jar: Jar = new Map();
     await signInOverHttp(jar, IDENTITY_PATHS.signIn, IDA.account);
@@ -1518,6 +1603,113 @@ describe('/account/second-factor: what waits, its language, and a database that 
         await client.query('drop function if exists test_refuse_hal()');
       });
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// From a refused page of the panel to the step and back, and the address an activation records
+// ---------------------------------------------------------------------------------------------------------
+
+/** The links of the main region of a page, by their path and query. */
+function waysOf(markup: string): string[] {
+  const main = /<main\b[\s\S]*?<\/main>/i.exec(markup)?.[0] ?? '';
+  return [...main.matchAll(/<a\b[^>]*\bhref="([^"]*)"/gi)].map((found) => decoded(found[1] ?? ''));
+}
+
+describe('a waiting role: the way from a refused page, and the address', () => {
+  test('the refusal leads to the step, the step back to the page, and the page opens; the address is recorded', async () => {
+    const asked = '/admin/pages?lang=en';
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, IDENTITY_PATHS.signIn, VAL.account);
+    const refused = await send({
+      path: asked,
+      headers: { ...cookieHeader(jar), accept: 'text/html', 'x-forwarded-for': clientOf(jar) },
+    });
+    expect(refused.status).toBe(403);
+    const text = textOf(refused.body);
+    expect(text).toContain(t('refusedPage.roleWaits.title'));
+    expect(text).not.toContain(t('refusedPage.forbidden.title'));
+    const [way = '', ...others] = waysOf(refused.body);
+    expect(others).toEqual([]);
+
+    // Nothing is active and no address is recorded before the step.
+    const page = await browse(jar, way);
+    expect(textOf(page.body)).toContain(t('account.secondFactor.waiting.title'));
+    expect(waysOf(page.body)).not.toContain(asked);
+    expect(await addressOf(VAL)).toBeUndefined();
+
+    const link = stepUpLinkOf(page.body);
+    const back = await signInOverHttp(jar, `${link.pathname}${link.search}`, VAL.account);
+    const returned = await browse(jar, back);
+    expect(textOf(returned.body)).toContain(t('account.secondFactor.activated.title'));
+    expect(waysOf(returned.body)).toContain(asked);
+    expect((await browse(jar, asked)).status).toBe(200);
+    expect(await addressOf(VAL)).toEqual({ email: VAL.email, by: 'provider' });
+
+    // Read again, nothing waits and the way back is there still.
+    expect(waysOf((await browse(jar, back)).body)).toContain(asked);
+  });
+
+  test('a page to go back to that is not of this service is left out', async () => {
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, IDENTITY_PATHS.signIn, IDA.account);
+    for (const foreign of [
+      '//example.net',
+      'https://example.net/',
+      '/\\example.net',
+      '/\t/a.net',
+    ]) {
+      const page = await browse(
+        jar,
+        `${SECOND_FACTOR_PATH}?returnTo=${encodeURIComponent(foreign)}`,
+      );
+      expect(page.status).toBe(200);
+      expect(textOf(page.body)).not.toContain(t('account.secondFactor.goOn'));
+      expect(waysOf(page.body)).not.toContain(foreign);
+      expect(stepUpLinkOf(page.body).searchParams.get('returnTo')).toBe(SECOND_FACTOR_PATH);
+    }
+  });
+
+  test('an address another person holds stays theirs, and the role becomes active all the same: on the page and by the event', async () => {
+    await holdAddressOf(MIA);
+    await holdAddressOf(SOL);
+    const from = app.output().length;
+    const jar: Jar = new Map();
+    await signInOverHttp(jar, STEP_UP_TO_THE_PAGE, MIA.account);
+    const page = await browse(jar, SECOND_FACTOR_PATH);
+    expect(page.status).toBe(200);
+    expect(textOf(page.body)).toContain(t('account.secondFactor.activated.title'));
+    const event = await userDataUpdated(SOL, SOL.email);
+    expect(event.status, event.body).toBe(200);
+    for (const who of [MIA, SOL]) {
+      expect(await assignmentsOf(who)).toMatchObject([{ role: 'editor', active: true }]);
+      expect(await addressOf(who)).toBeUndefined();
+      expect(app.output().slice(from)).not.toContain(who.email);
+    }
+    const lines = await linesOf(from, 'address of an activated person not recorded');
+    expect(lines.map((line) => line['code'])).toEqual(['email-held', 'email-held']);
+  });
+
+  test('an event records the address it carries, and none when it carries none', async () => {
+    expect(await addressOf(RAE)).toEqual({ email: RAE.email, by: 'provider' });
+    expect(await addressOf(UMA)).toBeUndefined();
+  });
+
+  test('a later visit records the address that was not recorded, though nothing waits, and none for someone whose role still waits', async () => {
+    const before = await mark();
+    for (const [who, words] of [
+      [UMA, 'account.secondFactor.none'],
+      [GIL, 'account.secondFactor.waiting.title'],
+    ] as const) {
+      const jar: Jar = new Map();
+      await signInOverHttp(jar, IDENTITY_PATHS.signIn, who.account);
+      const page = await browse(jar, SECOND_FACTOR_PATH);
+      expect(page.status).toBe(200);
+      expect(textOf(page.body)).toContain(t(words));
+    }
+    expect(await addressOf(UMA)).toEqual({ email: UMA.email, by: 'provider' });
+    expect(await addressOf(GIL)).toBeUndefined();
+    expect((await writtenSince(before)).outbox).toEqual([]);
   });
 });
 

@@ -6,7 +6,10 @@
  */
 import type { Queryable } from '@platform/db/context';
 import {
+  type BackupFigures,
+  backupWarnings,
   type JobError,
+  readBackup,
   readJobs,
   readMail,
   readProbes,
@@ -21,7 +24,7 @@ import type { QueuedMessage } from '../message.ts';
 import type { Recipient } from '../notices/recipients.ts';
 import type { TemplateSettings } from '../settings.ts';
 import { TEMPLATES, wordsOf } from '../templates/catalogue.ts';
-import { bytesText, numberText, shareText } from './format.ts';
+import { bytesText, nearText, numberText, shareText } from './format.ts';
 
 const KEY = 'notice.health_report';
 
@@ -38,9 +41,11 @@ const MOST_ERRORS = 5;
 
 export interface HealthFigures {
   window: HealthWindow;
+  /** The moment the figures were read at. */
+  at: Date;
   uptime: { target: string; share: number | undefined; probes: number }[];
   certificates: { target: string; days: number | null; ok: boolean }[];
-  backup: { at: Date; ok: boolean; bytes: number | null } | undefined;
+  backup: BackupFigures | undefined;
   jobsDead: number;
   jobErrors: JobError[];
   mail: { total: number; sent: number; undelivered: number };
@@ -60,22 +65,16 @@ export async function readHealth(
   const mail = await readMail(client, since);
   const suppressions = await readSuppressions(client, since);
   const storage = await readStorage(client);
-  const backups = probes
-    .filter((probe) => probe.kind === 'backup')
-    .sort((one, other) => other.latestAt.getTime() - one.latestAt.getTime());
-  const latestBackup = backups[0];
   return {
     window,
+    at: now,
     uptime: probes
       .filter((probe) => probe.kind === 'uptime')
       .map((probe) => ({ target: probe.target, share: uptimeOf(probe), probes: probe.probes })),
     certificates: probes
       .filter((probe) => probe.kind === 'certificate')
       .map((probe) => ({ target: probe.target, days: probe.latestValue, ok: probe.latestOk })),
-    backup:
-      latestBackup === undefined
-        ? undefined
-        : { at: latestBackup.latestAt, ok: latestBackup.latestOk, bytes: latestBackup.latestValue },
+    backup: await readBackup(client),
     jobsDead: jobs.dead,
     jobErrors: jobs.errors.slice(0, MOST_ERRORS),
     mail: {
@@ -141,14 +140,22 @@ export function healthLines(locale: Locale, figures: HealthFigures): string[] {
   if (figures.backup === undefined) {
     lines.push(say('email.report.health.noBackup'));
   } else {
-    lines.push(
-      say(figures.backup.ok ? 'email.report.health.backup' : 'email.report.health.backupFailed', {
-        day: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
-          figures.backup.at,
-        ),
-        size: figures.backup.bytes === null ? '' : bytesText(locale, figures.backup.bytes),
-      }),
-    );
+    // As the System page says it (apps/app/src/pages/admin/system.astro): the last good copy, then the warnings.
+    const { good, latest } = figures.backup;
+    const { failed, late } = backupWarnings(figures.backup, figures.at);
+    if (good !== undefined) {
+      lines.push(
+        say('email.report.health.backup', {
+          when: nearText(locale, good.at, figures.at),
+          size: good.bytes === null ? '—' : bytesText(locale, good.bytes),
+        }),
+      );
+    }
+    if (failed) {
+      const when = nearText(locale, latest.at, figures.at);
+      lines.push(say('email.report.health.backupFailed', { when }));
+    }
+    if (late) lines.push(say('email.report.health.backupLate'));
   }
   if (figures.certificates.length === 0) lines.push(say('email.report.health.noCertificate'));
   for (const each of figures.certificates) {

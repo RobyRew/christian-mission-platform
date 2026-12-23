@@ -636,11 +636,32 @@ describe('what backup refuses, and what it leaves', () => {
   const env = (extra: Record<string, string> = {}): Record<string, string> =>
     settingsFor(source, 'staging', { ...here.settings, ...extra });
 
-  test('it takes no other role than backup_ro, and nothing is written', async () => {
+  /** What the database was told of the copies that ended, the oldest first. */
+  const recorded = async (database = source): Promise<object[]> =>
+    query(
+      inside(database),
+      `select ok, value::text as bytes, copy from system_probe
+        where kind = 'backup' and target = 'platform' order by observed_at, id`,
+    );
+
+  test('it takes no other role than backup_ro, and nothing is written or recorded', async () => {
+    await query(inside(source), `delete from system_probe where kind = 'backup'`);
     const { code, lines } = await ops(['backup'], env({ DATABASE_BACKUP_URL: inside(source) }));
     expect(lines).toEqual(['DATABASE_BACKUP_URL is not the address of backup_ro']);
     expect(code).toBe(EXIT_REFUSED);
     expect(readdirSync(here.backups)).toEqual([]);
+    expect(await recorded()).toEqual([]);
+  });
+
+  test('a run that fails as another role than backup_ro records nothing', async () => {
+    await query(inside(source), `delete from system_probe where kind = 'backup'`);
+    // The store is looked at before the role is asked, so what refuses the run is no matter of the role.
+    const { code } = await ops(
+      ['backup'],
+      env({ DATABASE_BACKUP_URL: inside(source), FILES_PUBLIC_DIR: join(here.root, 'none') }),
+    );
+    expect(code).toBe(EXIT_REFUSED);
+    expect(await recorded()).toEqual([]);
   });
 
   test('an address of another host is refused before anything is sent', async () => {
@@ -751,6 +772,83 @@ describe('what backup refuses, and what it leaves', () => {
       );
       expect(manifest?.commit).toBe(commit);
       expect(manifest?.taken).toBe('2026-12-24T03:15:00Z');
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'how a copy ended is recorded: a good one by its name and size, a failed one by its name',
+    async () => {
+      await query(inside(source), `delete from system_probe where kind = 'backup'`);
+      expect((await ops(['backup'], env())).code).toBe(EXIT_DONE);
+      const [copy] = await copiesIn(here.backups);
+      const size = Object.values(copy?.manifest.parts ?? {}).reduce((sum, p) => sum + p.bytes, 0);
+      const good = { ok: true, bytes: String(size), copy: copy?.name };
+      expect(await recorded()).toEqual([good]);
+
+      // It fails with the copy begun, then before it has a name.
+      expect((await ops(['backup'], env({ PLATFORM_PGBIN: here.root }))).code).toBe(EXIT_REFUSED);
+      const unmounted = env({ FILES_PUBLIC_DIR: join(here.root, 'none') });
+      expect((await ops(['backup'], unmounted)).code).toBe(EXIT_REFUSED);
+      expect(await recorded()).toEqual([
+        good,
+        { ok: false, bytes: null, copy: expect.stringMatching(/^\d{8}T\d{6}Z$/) as string },
+        { ok: false, bytes: null, copy: null },
+      ]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'a copy that was made stays a good one when what follows it fails',
+    async () => {
+      await query(inside(source), `delete from system_probe where kind = 'backup'`);
+      await withCopy();
+      // The copy past its time cannot be put aside: a directory of that name is there, and holds a file.
+      const old = '20240101T031500Z';
+      await cp(join(here.backups, taken.name), join(here.backups, old), { recursive: true });
+      const { bin, began, goOn } = paused('pg_dump');
+      const running = ops(['backup'], env({ PLATFORM_PGBIN: bin }));
+      await began();
+      mkdirSync(join(here.backups, `.removed-${old}`));
+      writeFileSync(join(here.backups, `.removed-${old}`, 'held'), 'held');
+      goOn();
+      expect((await running).code).toBe(EXIT_REFUSED);
+      expect(await recorded()).toMatchObject([{ ok: true }]);
+    },
+    LONG_TIMEOUT,
+  );
+
+  test('a run that finds another one running records nothing of a copy', async () => {
+    await query(inside(source), `delete from system_probe where kind = 'backup'`);
+    const holder = new pg.Client({ connectionString: inside(source) });
+    await holder.connect();
+    try {
+      await holder.query('select pg_advisory_lock($1::bigint)', [BACKUP_LOCK]);
+      expect((await ops(['backup'], env())).code).toBe(EXIT_REFUSED);
+    } finally {
+      await holder.end();
+    }
+    expect(await recorded()).toEqual([]);
+  });
+
+  test(
+    'a record that is refused is one line, and the copy is made and kept',
+    async () => {
+      const execute = 'execute on function record_backup(text, bigint, boolean)';
+      await query(inside(source), `revoke ${execute} from backup_ro`);
+      try {
+        const { code, lines } = await ops(['backup'], env());
+        expect(code).toBe(EXIT_DONE);
+        expect(lines).toContain('the end of this copy is not recorded: code 42501');
+        expect(lines.at(-1)).toBe(NOT_IN_A_COPY);
+        expect(await copiesIn(here.backups)).toHaveLength(1);
+
+        const failed = await ops(['backup'], env({ PLATFORM_PGBIN: here.root }));
+        expect(failed.lines.at(-1)).toBe('pg_dump is not installed here');
+      } finally {
+        await query(inside(source), `grant ${execute} to backup_ro`);
+      }
     },
     LONG_TIMEOUT,
   );

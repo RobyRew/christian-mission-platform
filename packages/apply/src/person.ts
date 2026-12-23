@@ -14,7 +14,7 @@
  */
 import { type Locale, isLocale } from '@platform/i18n';
 
-import { ApplyError } from './errors.ts';
+import { ApplyError, SuspendedPersonError } from './errors.ts';
 
 /** What the functions of this module send statements through: a connection, or one in a context. */
 interface Client {
@@ -27,17 +27,22 @@ const HELD = 'person_contact_verified_email';
 /** The SQLSTATE of a unique violation. */
 const UNIQUE_VIOLATION = '23505';
 
-function isHeld(error: unknown): boolean {
+/** What `claim_person` refuses a suspended person with (0080_loose_ends.sql). */
+const SUSPENDED = 'person_suspended';
+const INSUFFICIENT_PRIVILEGE = '42501';
+
+function isRefusal(error: unknown, state: string, name: string): boolean {
   if (typeof error !== 'object' || error === null) return false;
   const { code, constraint } = error as { code?: unknown; constraint?: unknown };
-  return code === UNIQUE_VIOLATION && constraint === HELD;
+  return code === state && constraint === name;
 }
 
 /**
  * The id of the account's person, made or linked when there is none, or `null` when there is none and no
  * names were given to make one. An address another person holds verified, by the provider, or by a link when
- * this claim is by a link too, is refused as `email-held`, an `ApplyError` that holds no address; any other
- * refusal of the database is thrown as it came.
+ * this claim is by a link too, is refused as `email-held`, an `ApplyError` that holds no address; so is a
+ * suspended person's account or address, as a `SuspendedPersonError`. Any other refusal of the database is
+ * thrown as it came.
  */
 export async function claimPerson(
   client: Client,
@@ -65,7 +70,8 @@ export async function claimPerson(
   } catch (error) {
     // The database's own refusal names the constraint and never the address; it is replaced so that
     // nothing of the driver's error (the statement's values among its fields) travels further.
-    if (isHeld(error)) throw new ApplyError('email-held');
+    if (isRefusal(error, UNIQUE_VIOLATION, HELD)) throw new ApplyError('email-held');
+    if (isRefusal(error, INSUFFICIENT_PRIVILEGE, SUSPENDED)) throw new SuspendedPersonError();
     throw error;
   }
   const [row] = rows as { person: string | null }[];

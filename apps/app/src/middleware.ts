@@ -14,14 +14,23 @@ import { checkOrigin } from '@platform/core/http/origin-check';
 import { requestId } from '@platform/core/http/request-id';
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import { createLogger } from '@platform/core/log';
+import { loadActor } from '@platform/db/actor';
 import { defineMiddleware, sequence } from 'astro:middleware';
 import type pg from 'pg';
 
 import { withSessionFactor } from './components/portal/load.ts';
-import { appPool } from './database.ts';
+import { appPool, failureFields } from './database.ts';
 import { eventActivation } from './activation.ts';
 import { factorCache, type FactorCache, managementFactors } from './factors.ts';
-import { guard, type Outcome, refusal, type Refusal } from './guard.ts';
+import {
+  guard,
+  type Loaders,
+  type Outcome,
+  refusal,
+  type Refusal,
+  type Session,
+  wouldOpen,
+} from './guard.ts';
 import {
   inviteBuckets,
   type LinkBuckets,
@@ -33,7 +42,7 @@ import {
 import { requestLoaders } from './loaders.ts';
 import { toPublicSite } from './pages/index.ts';
 import { idpReceiver } from './receiver.ts';
-import { routeOf } from './routes.ts';
+import { type Params, type RouteEntry, routeOf } from './routes.ts';
 import { admits, type AppAuth, createAuth } from './session.ts';
 import { type AppSettings, loadSettings } from './settings.ts';
 import { seeOther } from './staff.ts';
@@ -195,6 +204,8 @@ export interface Refused {
     Refusal,
     'not-found' | 'forbidden' | 'second-factor' | 'recent-sign-in' | 'identity-provider-unavailable'
   >;
+  /** With `forbidden` on a page of the panel: a staff role of the reader that waits would open it. */
+  roleWaits?: true;
 }
 
 /** The page that draws a refusal (src/pages/refused.astro). */
@@ -220,6 +231,30 @@ function refusedPage(request: Request, outcome: Outcome): Refused | undefined {
       return status === 503 ? { status, error } : undefined;
     default:
       return undefined;
+  }
+}
+
+/**
+ * Whether the page of the panel the reader was refused would open with their staff roles that wait for the
+ * second factor (docs/slices/P1-02.md, decisions 6 and 7), so that the page says so and leads to the step. A
+ * role that has not begun, or that does not open this page, promises nothing: after the step the reader would
+ * be refused the same. Read under their own context, after the guard's decision, which it does not change;
+ * when it cannot be read, the refusal is the one of someone with nothing waiting.
+ */
+async function roleWaits(
+  session: Session,
+  loaders: Loaders,
+  entry: RouteEntry | undefined,
+  params: Params,
+): Promise<boolean> {
+  try {
+    const person = await loaders.person(session.sub);
+    if (person === undefined) return false;
+    const after = await loadActor(servicesOf().pool, person, { secondFactor: true, waiting: true });
+    return after !== undefined && wouldOpen(entry, params, after);
+  } catch (failure) {
+    log.error('waiting roles not read', failureFields(failure));
+    return false;
   }
 }
 
@@ -259,6 +294,9 @@ const guarded = defineMiddleware(async (context, next) => {
     // Who is refused is named in the frame, with the sign-out. An address that names nothing is answered
     // without reading a session, as before.
     const session = refused.error === 'not-found' ? undefined : await loaders.session();
+    if (refused.error === 'forbidden' && session !== undefined && /^\/admin(\/|$)/.test(pattern)) {
+      if (await roleWaits(session, loaders, entry, context.params)) refused.roleWaits = true;
+    }
     context.locals.access = {
       session,
       person: undefined,

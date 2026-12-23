@@ -138,6 +138,17 @@ const CASES: Case[] = [
     links: [{ text: t('refusedPage.account'), href: '/account?lang=en' }],
   },
   {
+    refused: { status: 403, error: 'forbidden', roleWaits: true },
+    title: 'refusedPage.roleWaits.title',
+    lines: [t('refusedPage.roleWaits.text')],
+    links: [
+      {
+        text: t('refusedPage.secondFactor.link'),
+        href: `/account/second-factor?returnTo=${encodeURIComponent(ASKED)}&lang=en`,
+      },
+    ],
+  },
+  {
     refused: { status: 403, error: 'second-factor' },
     title: 'refusedPage.secondFactor.title',
     lines: [t('refusedPage.secondFactor.text')],

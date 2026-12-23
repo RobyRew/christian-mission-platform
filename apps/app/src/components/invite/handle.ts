@@ -17,7 +17,7 @@
  *
  * `acceptInvitation` compares the address again, in the grant's own transaction under the row's lock.
  */
-import { isApplyError } from '@platform/apply/errors';
+import { isApplyError, SuspendedPersonError } from '@platform/apply/errors';
 import { claimPerson } from '@platform/apply/person';
 import {
   acceptInvitation,
@@ -53,15 +53,6 @@ export type InviteState =
     };
 
 const NAME_MAX = 100;
-
-/** The SQLSTATE `claim_person` refuses a suspended account with. */
-const SUSPENDED = '42501';
-
-function isSuspended(error: unknown): boolean {
-  return (
-    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === SUSPENDED
-  );
-}
 
 /** A name of a form: trimmed, of one line and of a length a person's name is kept in; else none. */
 function nameOf(form: URLSearchParams, field: string): string | undefined {
@@ -138,8 +129,8 @@ export async function handleInvite(
       if (made === null) return drawn(422, 'names');
       accepting = made;
     } catch (error) {
+      if (error instanceof SuspendedPersonError) return drawn(409, 'role');
       if (isApplyError(error) && error.code === 'email-held') return drawn(409, 'held');
-      if (isSuspended(error)) return drawn(409, 'role');
       throw error;
     }
   }

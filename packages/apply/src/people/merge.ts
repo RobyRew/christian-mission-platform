@@ -3,8 +3,8 @@
  * linking imported records"). Runs in a context made for `applications.decide` for the organisation; the
  * database holds the same rules for every role (`person_directory_guard`, 0032_people.sql).
  *
- * The record folded in has no account, no application and no role, and is not merged itself; the person it is
- * folded into stands. Its participations move to that person, one per season; the records once merged into
+ * The record folded in has no account, no application and no role, and is not merged itself nor suspended
+ * (0080_loose_ends.sql); the person it is folded into stands. Its participations move to that person, one per season; the records once merged into
  * it follow it; it keeps its names and its address, so that the history still names who it was, and the
  * directory lists it under "merged". A sign-in with its address then leads to the person it was merged into
  * when that one is imported and has no account (`claim_person`).
