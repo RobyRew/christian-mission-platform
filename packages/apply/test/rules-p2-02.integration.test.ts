@@ -1,0 +1,350 @@
+/**
+ * Rules of P2-02 (docs/hardening.md, "The rules their builders named", "P2-02 — the portal's shell") that
+ * live in the code of packages/apply/src/portal over a database: the refusals of the requests about one's
+ * data, the language, and the dashboard's reading of seasons; and, with no database, the next step of an
+ * application and the dates the dashboard keeps. Rows are written as the superuser; the
+ * functions run as `app_rw` in a context made by the helpers of this folder. Names are invented. A refusal is
+ * asked beside the same call by someone the rule allows.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+
+import { withClient } from '../../db/src/client.ts';
+import { type Context, withContext } from '../../db/src/context.ts';
+import type { ApplicationStatus } from '../src/application.ts';
+import { comingDates, type NextStep, nextStepOf, readDashboard } from '../src/portal/dashboard.ts';
+import { isPortalError, type PortalErrorCode } from '../src/portal/errors.ts';
+import { setLanguage } from '../src/portal/profile.ts';
+import { askRequest, closeRequest, withdrawRequest } from '../src/portal/requests.ts';
+import {
+  adminRow,
+  adminRows,
+  asApp,
+  insertApplication,
+  LONG_TIMEOUT,
+  makeWorld,
+  openSeason,
+  own,
+  seedPerson,
+  type World,
+} from './support.ts';
+
+let world: World;
+
+beforeAll(async () => {
+  world = await makeWorld();
+}, LONG_TIMEOUT);
+
+afterAll(async () => {
+  await world.database.drop();
+}, LONG_TIMEOUT);
+
+/** A context made for `exports.people`, held for the organisation. */
+function exporter(person: string): Context {
+  return {
+    actor: {
+      person,
+      purpose: 'exports.people',
+      permissions: ['exports.people'],
+      regions: [],
+      seasons: [],
+      teams: [],
+    },
+  };
+}
+
+/** The same permission held for one region only. */
+function regional(person: string): Context {
+  return {
+    actor: {
+      person,
+      purpose: 'exports.people',
+      permissions: [],
+      regions: ['5eed0202-0000-4000-8000-000000000001'],
+      seasons: [],
+      teams: [],
+    },
+  };
+}
+
+/** The code of the refusal a promise ends in, or `ok` when it does not refuse. */
+async function codeOf(promise: Promise<unknown>): Promise<PortalErrorCode | 'ok'> {
+  try {
+    await promise;
+    return 'ok';
+  } catch (error) {
+    if (isPortalError(error)) return error.code;
+    throw error;
+  }
+}
+
+/** Changes a season as the superuser, in a context and with the season's guard off for the statement. */
+async function changeSeason(person: string, text: string, values: unknown[]): Promise<void> {
+  await withClient(world.database.urls.admin, (client) =>
+    withContext(client, own(person), async (inner) => {
+      await inner.query('alter table season disable trigger season_guard');
+      await inner.query(text, values);
+      await inner.query('alter table season enable trigger season_guard');
+    }),
+  );
+}
+
+async function openRequestOf(person: string, kind: 'export' | 'erasure' = 'export') {
+  const row = await adminRow<{ id: string }>(
+    world,
+    `insert into data_request (person_id, kind) values ($1, $2) returning id::text as id`,
+    [person, kind],
+  );
+  return row.id;
+}
+
+describe('askRequest (requests.ts)', () => {
+  test('a second ask of a kind is refused as exists and makes no second request; another kind is taken', async () => {
+    const person = await seedPerson(world);
+    const first = await asApp(world, own(person), (client) =>
+      askRequest(client, person, { kind: 'export' }),
+    );
+    expect(first).toMatchObject({ kind: 'export', state: 'open', closedAt: null });
+    expect(
+      await codeOf(
+        asApp(world, own(person), (client) => askRequest(client, person, { kind: 'export' })),
+      ),
+    ).toBe('exists');
+    expect(
+      await adminRows(
+        world,
+        `select id from data_request where person_id = $1 and kind = 'export'`,
+        [person],
+      ),
+    ).toHaveLength(1);
+    expect(
+      await codeOf(
+        asApp(world, own(person), (client) => askRequest(client, person, { kind: 'erasure' })),
+      ),
+    ).toBe('ok');
+  });
+});
+
+describe('withdrawRequest (requests.ts)', () => {
+  test('another person’s request gives not_found, a closed one gives closed, an open one of the person is withdrawn', async () => {
+    const person = await seedPerson(world);
+    const other = await seedPerson(world);
+    const mine = await openRequestOf(person, 'export');
+    const done = await openRequestOf(person, 'erasure');
+    await adminRows(world, `update data_request set state = 'done', closed_by = $2 where id = $1`, [
+      done,
+      other,
+    ]);
+    const withdraw = (who: string, id: string) =>
+      asApp(world, own(who), (client) => withdrawRequest(client, who, { id }));
+    expect(await codeOf(withdraw(other, mine))).toBe('not_found');
+    expect(await codeOf(withdraw(person, done))).toBe('closed');
+    const result = await withdraw(person, mine);
+    expect(result).toMatchObject({ id: mine, state: 'withdrawn' });
+    // Once withdrawn, it is closed.
+    expect(await codeOf(withdraw(person, mine))).toBe('closed');
+  });
+});
+
+describe('closeRequest (requests.ts)', () => {
+  test('refuses the staff member’s own request as own, and closes another person’s', async () => {
+    const boss = await seedPerson(world, { givenName: 'Boss' });
+    const asker = await seedPerson(world);
+    const mine = await openRequestOf(boss);
+    const theirs = await openRequestOf(asker);
+    const close = (id: string) =>
+      asApp(world, exporter(boss), (client) => closeRequest(client, boss, { id }));
+    expect(await codeOf(close(mine))).toBe('own');
+    const closed = await close(theirs);
+    expect(closed).toMatchObject({ id: theirs, state: 'done' });
+    expect(closed.closedAt).not.toBeNull();
+    expect(await codeOf(close(theirs))).toBe('closed');
+  });
+
+  test('a region-scoped holder reaches no request: not_found', async () => {
+    const boss = await seedPerson(world, { givenName: 'Boss' });
+    const asker = await seedPerson(world);
+    const request = await openRequestOf(asker);
+    expect(
+      await codeOf(
+        asApp(world, regional(boss), (client) => closeRequest(client, boss, { id: request })),
+      ),
+    ).toBe('not_found');
+  });
+});
+
+describe('setLanguage (profile.ts)', () => {
+  const localeOf = async (person: string) =>
+    (await adminRow<{ locale: string }>(world, `select locale from person where id = $1`, [person]))
+      .locale;
+
+  test('takes en, ro and es, changes the person’s own locale, and records the field', async () => {
+    const person = await seedPerson(world);
+    for (const locale of ['ro', 'es', 'en'] as const) {
+      expect(
+        await asApp(world, own(person), (client) => setLanguage(client, person, { locale })),
+      ).toBe(locale);
+      expect(await localeOf(person)).toBe(locale);
+    }
+    const recorded = await adminRows<{ fields: string[] }>(
+      world,
+      `select fields from audit_event where action = 'person.language' and entity_id = $1`,
+      [person],
+    );
+    expect(recorded).toHaveLength(3);
+    expect(recorded[0]?.fields).toEqual(['locale']);
+  });
+
+  test('refuses any other language as invalid and leaves the locale as it was', async () => {
+    const person = await seedPerson(world, { locale: 'es' });
+    for (const locale of ['fr', 'EN', '', 'en-GB', 3, undefined, null]) {
+      expect(
+        await codeOf(
+          asApp(world, own(person), (client) => setLanguage(client, person, { locale })),
+        ),
+      ).toBe('invalid');
+    }
+    expect(await localeOf(person)).toBe('es');
+  });
+
+  test('does not change another person’s locale, nor the own one in a context made for a purpose', async () => {
+    const person = await seedPerson(world, { locale: 'en' });
+    const other = await seedPerson(world, { locale: 'en' });
+    expect(
+      await codeOf(
+        asApp(world, own(person), (client) => setLanguage(client, other, { locale: 'ro' })),
+      ),
+    ).toBe('not_found');
+    expect(await localeOf(other)).toBe('en');
+    expect(
+      await codeOf(
+        asApp(world, exporter(person), (client) => setLanguage(client, person, { locale: 'ro' })),
+      ),
+    ).toBe('not_found');
+    expect(await localeOf(person)).toBe('en');
+    // The control: the same call in the person's own context.
+    expect(
+      await codeOf(
+        asApp(world, own(person), (client) => setLanguage(client, person, { locale: 'ro' })),
+      ),
+    ).toBe('ok');
+  });
+});
+
+describe('readDashboard (dashboard.ts)', () => {
+  test('leaves out archived seasons and counts them as earlier, orders by start date, and records the read', async () => {
+    const person = await seedPerson(world);
+    const later = await openSeason(world, { startsOn: '2040-09-10' });
+    const sooner = await openSeason(world, { startsOn: '2040-07-10' });
+    const archived = await openSeason(world, { startsOn: '2040-05-10' });
+    // The later season is applied to first, so the order of the applications is not the order of the start.
+    await insertApplication(world, { season: later.id, person, definition: later.definition });
+    await insertApplication(world, { season: sooner.id, person, definition: sooner.definition });
+    await insertApplication(world, {
+      season: archived.id,
+      person,
+      definition: archived.definition,
+    });
+    await changeSeason(person, `update season set state = 'archived' where id = $1`, [archived.id]);
+    const before = await adminRow<{ n: string }>(
+      world,
+      `select count(*) as n from data_access_event where subject = 'application'`,
+    );
+    const dashboard = await asApp(world, own(person), (client) =>
+      readDashboard(client, person, new Date()),
+    );
+    expect(dashboard.seasons.map((entry) => entry.season)).toEqual([sooner.id, later.id]);
+    expect(dashboard.earlier).toBe(1);
+    const after = await adminRow<{ n: string }>(
+      world,
+      `select count(*) as n from data_access_event where subject = 'application'`,
+    );
+    expect(Number(after.n) - Number(before.n)).toBe(1);
+    const read = await adminRow<{ row_count: number }>(
+      world,
+      `select row_count from data_access_event where subject = 'application' order by occurred_at desc limit 1`,
+    );
+    expect(read.row_count).toBe(3);
+  });
+
+  test('keeps the dates of a season from today on in the season’s own zone', async () => {
+    const person = await seedPerson(world);
+    // At 12:00 UTC on the closing day it is still that day at UTC-11 and already the next at UTC+14.
+    const west = await openSeason(world, { zone: 'Pacific/Pago_Pago', startsOn: '2040-09-10' });
+    const east = await openSeason(world, { zone: 'Pacific/Kiritimati', startsOn: '2040-09-10' });
+    for (const season of [west, east]) {
+      await insertApplication(world, { season: season.id, person, definition: season.definition });
+      await changeSeason(
+        person,
+        `update season set registration_closes_on = '2040-06-01', registration_opens_on = '2040-01-01'
+          where id = $1`,
+        [season.id],
+      );
+    }
+    const dashboard = await asApp(world, own(person), (client) =>
+      readDashboard(client, person, new Date('2040-06-01T12:00:00Z')),
+    );
+    const datesOf = (id: string) =>
+      dashboard.seasons.find((entry) => entry.season === id)?.dates.map((entry) => entry.date);
+    expect(datesOf(west.id)).toEqual(['registrationCloses', 'start', 'end']);
+    expect(datesOf(east.id)).toEqual(['start', 'end']);
+  });
+});
+
+describe('nextStepOf (dashboard.ts)', () => {
+  test('a draft maps to send while the season takes applications and to closed when it does not', () => {
+    expect(nextStepOf('draft', true)).toBe('send');
+    expect(nextStepOf('draft', false)).toBe('closed');
+  });
+
+  test('each other status maps to its own step, whether or not the season takes applications', () => {
+    const steps: [ApplicationStatus, NextStep][] = [
+      ['submitted', 'sent'],
+      ['in_review', 'review'],
+      ['accepted', 'accepted'],
+      ['waitlisted', 'waitlisted'],
+      ['declined', 'declined'],
+      ['withdrawn', 'withdrawn'],
+    ];
+    for (const [status, step] of steps) {
+      expect([status, nextStepOf(status, true)]).toEqual([status, step]);
+      expect([status, nextStepOf(status, false)]).toEqual([status, step]);
+    }
+  });
+});
+
+describe('comingDates (dashboard.ts)', () => {
+  const ROW = {
+    registration_closes_on: '2027-03-09',
+    training_day: '2027-03-10',
+    starts_on: '2027-03-15',
+    ends_on: '2027-03-12',
+    evaluation_day: '2027-03-12',
+  };
+
+  test('keeps the dates from today on, the day itself included, and drops the earlier ones', () => {
+    const kept = comingDates(ROW, '2027-03-10').map((entry) => entry.date);
+    expect(kept).toContain('trainingDay');
+    expect(kept).not.toContain('registrationCloses');
+    // The control: a day earlier, the earlier date is kept as well.
+    expect(comingDates(ROW, '2027-03-09').map((entry) => entry.date)).toContain(
+      'registrationCloses',
+    );
+  });
+
+  test('lists them in the order of the calendar, and on one day in the order of the season’s columns', () => {
+    expect(comingDates(ROW, '2027-03-10')).toEqual([
+      { date: 'trainingDay', day: '2027-03-10' },
+      { date: 'end', day: '2027-03-12' },
+      { date: 'evaluationDay', day: '2027-03-12' },
+      { date: 'start', day: '2027-03-15' },
+    ]);
+  });
+
+  test('leaves out a date the season has not set', () => {
+    expect(
+      comingDates({ ...ROW, training_day: null, evaluation_day: null }, '2027-03-10').map(
+        (entry) => entry.date,
+      ),
+    ).toEqual(['end', 'start']);
+  });
+});

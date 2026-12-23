@@ -1506,3 +1506,6 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   and back; their verified address is recorded. `ops backup` records the end of each copy, and the panel and the
   health email read it. A person without an account can be suspended. A verifier found seven faults, corrected in
   the same slice (P-293).
+- `b58fcb3`, before the push: `format:check`, `lint`, `lint:theme`, `check:deps`, `check:contrast`, `typecheck` and
+  `build` exit 0, `test:unit` 9895 passed and 1 skipped, `test:integration` 4849 passed. The browser tests ran in
+  CI, which passed; staging was brought to it and `verify` printed `ok`.

@@ -89,7 +89,7 @@ tests are written later by someone who has not read the code.
 - Escape inside an open list closes only that list and focuses its summary, and leaves the menu sheet open; a click outside closes every open list — LanguageSwitch.astro script
 - Without a script the details still opens, and each row is a plain link to ?lang=<code> — LanguageSwitch.astro
 - The footer list opens above its trigger and stays inside the screen; the bar list sits under the trigger at the trigger's width — LanguageSwitch.astro PLACE map
-- The sheet holds the language control only when it has a page or donate (hasMenu); otherwise the footer is the only control on phones — SiteHeader.astro
+- The sheet holds the language control whatever pages the site has: the sign-in is in the sheet always — SiteHeader.astro
 
 ### P1-13 part 2 — the screens of staff applications
 
@@ -1355,7 +1355,7 @@ reworded: the order in which `asStaffSensitive` takes its contexts, and the eras
 | P3-03 | 24     | 0            | 0          | Nothing.                                                                                        |
 | P1-S3 | 13     | 0            | 1          | The return of the page of saved views after a post.                                             |
 
-One test showed the code doing other than its sentence: the longest announcement (P2-08). Its rule is eight
+One test of these waves showed the code doing other than its sentence: the longest announcement (P2-08). Its rule is eight
 paragraphs of 1,000 characters; the table also held the whole text to 8,000, the breaks between the paragraphs
 included, and refused what the form took. 0079 lets the table take the longest text of the rule, and the form
 writes one blank line between two paragraphs, so that the two bounds are one; the season's thank-you uses the
@@ -1366,3 +1366,22 @@ Since 0075 the digest's figures open in the worker's session alone, and the work
 emails read (the statuses, the visits and donations, the files, the mail, the suppressions, the probes); the
 tests of P2-13 say so. A rule's line names the migration that first held it; a later migration may hold the latest definition of the
 same function (0041, 0070 and 0071 re-created several). A test that takes a rule out does so in the latest.
+
+### The last wave (2026-12-23)
+
+| Part        | Tested | Already held | Not tested | What is owed                                                                                                |
+| ----------- | ------ | ------------ | ---------- | ----------------------------------------------------------------------------------------------------------- |
+| P4-07       | 15     | 0            | 0          | An event notice's delivery that skips its readers once the event is cancelled or gone from the public list. |
+| P4-08       | 8      | 0            | 0          | Nothing.                                                                                                    |
+| P4-09       | 18     | 3            | 0          | The refusal of an archive past 4 GiB.                                                                       |
+| P2-10       | 16     | 0            | 0          | That a season's clone copies no message and no checklist: the test's season has none.                       |
+| P1-S5       | 1      | 14           | 0          | Nothing.                                                                                                    |
+| P1-14       | 15     | 0            | 0          | That the readers of the inbox's notices are those the database's functions name.                            |
+| P2-02       | 21     | 0            | 0          | Nothing.                                                                                                    |
+| P1-18 lang  | 7      | 0            | 1          | Browser specs of the lists: Escape and a press outside.                                                     |
+| P1-18 pages | 7      | 3            | 0          | Nothing; two of its lines are held by browser specs.                                                        |
+
+No test showed the code doing other than its sentence. One sentence was out of date and was reworded: the sheet
+of the site's header holds the language control always.
+The rules of P1-20 and of 0080 have their tests from the slices themselves: those of 0080, and the later
+corrections of P1-20, were each seen to fail with the rule taken out.
