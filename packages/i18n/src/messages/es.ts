@@ -251,6 +251,14 @@ export const es: Record<MessageKey, string> = {
   'email.role.activated.heading': 'Un rol que asignaste está activo',
   'email.role.activated.p1':
     'Hola, {givenName}: {personName} ha añadido un segundo paso de inicio de sesión, así que el rol {role} para {scope} que asignaste ya está activo.',
+  'email.role.instance.subject': 'Se ha añadido un administrador del sistema desde el servidor',
+  'email.role.instance.preheader': 'Comprueba si lo esperabas.',
+  'email.role.instance.heading': 'Se ha añadido un administrador del sistema desde el servidor',
+  'email.role.instance.p1':
+    'Hola, {givenName}: {personName} ha recibido el rol Administrador del sistema de {organisation} mediante un comando en el servidor, no de una persona en el panel de control.',
+  'email.role.instance.p2':
+    'El motivo está en el registro de auditoría. Si no lo esperabas, habla hoy con quien se ocupa del servidor.',
+  'email.role.instance.action': 'Abrir el registro de auditoría',
   'email.notice.application_digest.subject': 'Resumen diario de solicitudes nuevas',
   'email.notice.application_digest.preheader': 'Hay solicitudes nuevas pendientes de revisión.',
   'email.notice.application_digest.heading': 'Solicitudes nuevas',

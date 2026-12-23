@@ -33,6 +33,9 @@ const HOLES = {
   'role.active': ['givenName', 'role', 'scope'],
   // `givenName` is the granter's, to whom the notice goes; `personName` is the person whose role it is.
   'role.activated': ['givenName', 'personName', 'role', 'scope'],
+  // `givenName` is the reader's; `personName` is who the server's own command made a System Admin
+  // (docs/slices/P1-20.md).
+  'role.instance': ['givenName', 'personName', 'organisation'],
   'notice.application_digest': [],
   'notice.contact_alert': [],
   // `givenName` is the reader's; `personName` is who gave the reason. No applicant and no reason is a hole.
@@ -182,6 +185,7 @@ export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.fr
   'role.waiting': entry('role.waiting', ROLE),
   'role.active': entry('role.active', ROLE),
   'role.activated': entry('role.activated', { ...ROLE, paragraphs: 1, action: 'none' }),
+  'role.instance': entry('role.instance', { ...ROLE, action: 'required' }),
   // The emails of a delegation (docs/slices/P4-07.md): notices of the platform about a role, as the code
   // writes them, with a button to the delegations or, for a waiting one, to the second sign-in step.
   'delegation.received': entry('delegation.received', ROLE),

@@ -3,6 +3,10 @@
  *
  *   node tools/compose/check.ts <config.json> <compose file> <ci workflow> [<web settings> <env example>]
  *
+ * Called with the first three alone, as CI calls it, it also reads the modules `app` and the worker take
+ * their settings from (`SETTINGS_MODULES`; docs/slices/P1-20.md) and names each setting the file does not
+ * pass them.
+ *
  * `config.json` is the output of `docker compose config --format json` on `infra/compose/server.yml` with
  * the example environment; the compose file is read as written, for names written in it; the workflow
  * gives the PostgreSQL image of CI. The module of web's settings and the example environment default to
@@ -30,7 +34,8 @@ export type FaultCode =
   | 'db_image'
   | 'label_path'
   | 'literal_name'
-  | 'web_setting';
+  | 'web_setting'
+  | 'service_setting';
 
 export interface Fault {
   code: FaultCode;
@@ -49,8 +54,8 @@ export interface ComposeFacts {
 }
 
 /**
- * Every service of the file by name, the three profiled ones included: a render leaves out a service whose
- * profile is not enabled, and CI renders with all three (ruling 10).
+ * Every service of the file by name, the profiled ones included: a render leaves out a service whose
+ * profile is not enabled, and CI renders with every one (ruling 10).
  */
 const REQUIRED_SERVICES = [
   'db',
@@ -61,6 +66,9 @@ const REQUIRED_SERVICES = [
   'worker',
   'seed',
   'verify',
+  'first-admin',
+  'backup',
+  'restore',
   'idp-provision',
 ] as const;
 const LASTING_SERVICES = ['db', 'web', 'app', 'worker'] as const;
@@ -450,13 +458,13 @@ function variablesIn(value: string): string[] {
 }
 
 /**
- * The environment of the service `web` as written in the compose file: each name passed, with the
+ * The environment of the service `named` as written in the compose file: each name passed, with the
  * variables its value reads. Both block forms are read: the map (`NAME: value`, `NAME:`) and the list
  * (`- NAME=value`, `- NAME`, quoted or not). A name without a value is passed from the environment of
  * the deployment, so it reads the variable of its own name. An inline form (`environment: [...]` or
  * `{...}`) is not read, and passes nothing.
  */
-function webEnvironment(composeText: string): Map<string, string[]> {
+function environmentIn(composeText: string, named: string): Map<string, string[]> {
   const passed = new Map<string, string[]>();
   let top = '';
   let serviceIndent: number | undefined;
@@ -489,7 +497,7 @@ function webEnvironment(composeText: string): Map<string, string[]> {
     } else if (top === 'services' && key !== undefined) {
       serviceIndent ??= indent;
       if (indent === serviceIndent) service = key;
-      else if (service === 'web' && key === 'environment' && /:\s*$/.test(line)) {
+      else if (service === named && key === 'environment' && /:\s*$/.test(line)) {
         environmentIndent = indent;
       }
     }
@@ -521,7 +529,7 @@ export function checkWebSettings(
   composeText: string,
   envExample: string,
 ): Fault[] {
-  const passed = webEnvironment(composeText);
+  const passed = environmentIn(composeText, 'web');
   const listed = listedIn(envExample);
   const faults: Fault[] = [];
   const unlisted = new Set<string>();
@@ -539,6 +547,90 @@ export function checkWebSettings(
     faults.push({ code: 'web_setting', where: `server.env.example ${variable}` });
   }
   return faults;
+}
+
+/** The two services whose settings are read in several modules. */
+export type SettingsService = 'app' | 'worker';
+
+/**
+ * Where `app` and the worker read their settings, as paths from the repository's root, and the names a module
+ * they share gives to one of them alone. A new module that reads the environment gets a line here
+ * (server-files.test.ts finds one that has none).
+ */
+export const SETTINGS_MODULES: Readonly<
+  Record<SettingsService, { modules: readonly string[]; names: readonly string[] }>
+> = {
+  app: {
+    modules: [
+      'apps/app/src/settings.ts',
+      'packages/media/src/settings.ts',
+      'packages/season/src/chat/settings.ts',
+      'packages/season/src/finance/reader.ts',
+    ],
+    // The two settings of the master key are named in app's own module as well. Of web push `app` reads the public key alone; the private one must not reach it.
+    names: ['LOG_LEVEL', 'PUSH_VAPID_PUBLIC_KEY'],
+  },
+  worker: {
+    modules: [
+      'apps/worker/src/config.ts',
+      'apps/worker/src/mail/config.ts',
+      'packages/email/src/settings.ts',
+      'packages/email/src/notify/settings.ts',
+      'packages/season/src/chat/settings.ts',
+      'packages/season/src/finance/source.ts',
+    ],
+    names: [],
+  },
+};
+
+/** An upper-case name of two words or more, as every setting of the platform is named. */
+const SETTING_NAME = '[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+';
+
+/**
+ * The settings a module of settings names: the keys of a schema wherever they stand on a line, and every
+ * name written in quotes (`valueOf(env, 'CHAT_ORIGIN')`, a list of names, the fault of a missing one). The
+ * reading is lexical and wide: a module of settings holds no other text in that form.
+ */
+export function settingsNamedIn(source: string): string[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const names = new Set<string>();
+  for (const pattern of [`(?:^|[{,])[ \\t]*(${SETTING_NAME})[ \\t]*:`, `'(${SETTING_NAME})'`]) {
+    for (const match of code.matchAll(new RegExp(pattern, 'gm'))) {
+      if (match[1] !== undefined) names.add(match[1]);
+    }
+  }
+  return [...names].sort();
+}
+
+/**
+ * "every setting `app` and the worker read is passed to them and listed in `server.env.example`": as
+ * `checkWebSettings`, for the settings `names`. A setting left out of the file reaches the service as unset,
+ * and the part that needs it is off without a word: web push, the exchange rates and the chat were.
+ */
+export function checkServiceSettings(
+  service: SettingsService,
+  names: readonly string[],
+  composeText: string,
+  envExample: string,
+): Fault[] {
+  const passed = environmentIn(composeText, service);
+  const listed = listedIn(envExample);
+  const missing = names.filter((name) => !passed.has(name)).map((name) => `${service} ${name}`);
+  const unlisted = names
+    .flatMap((name) => passed.get(name) ?? [])
+    .filter((variable) => !listed.has(variable))
+    .map((variable) => `server.env.example ${variable}`);
+  return [...missing, ...new Set(unlisted)].map((where) => ({ code: 'service_setting', where }));
+}
+
+/** The names `SETTINGS_MODULES` gives a service, read from the files of the repository `root`. */
+export async function settingsOf(service: SettingsService, root: string): Promise<string[]> {
+  const { modules, names } = SETTINGS_MODULES[service];
+  const found = new Set(names);
+  for (const path of modules) {
+    for (const name of settingsNamedIn(await readFile(join(root, path), 'utf8'))) found.add(name);
+  }
+  return [...found].sort();
 }
 
 /**
@@ -634,6 +726,12 @@ export async function main(argv: readonly string[]): Promise<number> {
     ...checkSource(composeText),
     ...checkWebSettings(settingsText, composeText, exampleText),
   ];
+  if (argv.length === 3) {
+    for (const service of ['app', 'worker'] as const) {
+      const names = await settingsOf(service, REPOSITORY);
+      faults.push(...checkServiceSettings(service, names, composeText, exampleText));
+    }
+  }
   for (const fault of faults) process.stdout.write(`${fault.code} ${fault.where}\n`);
   return faults.length === 0 ? 0 : 1;
 }

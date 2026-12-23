@@ -9,7 +9,7 @@
  * a command that tried it would wait instead of answering at once.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { SECOND_FACTOR_PATH } from '../src/first-admin.ts';
 import { EXIT_REFUSED, EXIT_USAGE, run } from '../src/run.ts';
 import { Refusal, refuseElsewhere, targetOf } from '../src/settings.ts';
 
@@ -143,7 +144,15 @@ describe('usage', () => {
       const { code, lines } = await ops(argv, settings());
       expect(code).toBe(EXIT_USAGE);
       const text = lines.join('\n');
-      for (const command of ['bootstrap', 'migrate', 'seed', 'verify']) {
+      for (const command of [
+        'bootstrap',
+        'migrate',
+        'seed',
+        'verify',
+        'first-admin',
+        'backup',
+        'restore',
+      ]) {
         expect(text).toContain(command);
       }
       expect(server.connections()).toBe(0);
@@ -168,6 +177,15 @@ describe('usage', () => {
     [['verify', '--keys']],
     [['seed', '--wait', '5']],
     [['verify', '--wait', '5']],
+    [['backup', '--check']],
+    [['backup', '20261223T031500Z']],
+    [['restore']],
+    [['restore', '--check']],
+    [['restore', '--check', '--check', '20261223T031500Z']],
+    [['restore', '20261223T031500Z', '20261222T031500Z']],
+    [['restore', '/20261223T031500Z']],
+    [['first-admin']],
+    [['first-admin', 'acc_1', '--given-name', 'Ana', '--family-name', 'Example']],
   ])('an option the command does not take (%j) exits 2 before any connection', async (argv) => {
     const { code, lines } = await ops(argv, settings());
     expect(code).toBe(EXIT_USAGE);
@@ -175,6 +193,20 @@ describe('usage', () => {
     expect(server.connections()).toBe(0);
   });
 });
+
+test.each(['latest', '../20261223T031500Z', '20261323T031500Z'])(
+  'restore takes the name of a copy and nothing else (%s), and does not repeat what it was given',
+  async (word) => {
+    for (const argv of [
+      ['restore', word],
+      ['restore', '--check', word],
+    ]) {
+      const { code, lines } = await ops(argv, settings());
+      expect(code).toBe(EXIT_USAGE);
+      expect(lines).toEqual(['restore takes the name of a copy, as 20261223T031500Z']);
+    }
+  },
+);
 
 describe('settings', () => {
   test.each([
@@ -192,8 +224,16 @@ describe('settings', () => {
     ['verify', 'DATABASE_WORKER_URL'],
     ['verify', 'DATABASE_BACKUP_URL'],
     ['verify', 'PLATFORM_DB_ENVIRONMENT'],
+    ['first-admin --account a --given-name b --family-name c', 'DATABASE_ADMIN_URL'],
+    ['first-admin --account a --given-name b --family-name c', 'PLATFORM_DB_ENVIRONMENT'],
+    ['backup', 'DATABASE_BACKUP_URL'],
+    ['backup', 'BACKUP_DIR'],
+    ['backup', 'FILES_PRIVATE_DIR'],
+    ['backup', 'FILES_PUBLIC_DIR'],
+    ['restore --check 20261223T031500Z', 'BACKUP_DIR'],
+    ['restore --check 20261223T031500Z', 'DATABASE_ADMIN_URL'],
   ])('%s without %s prints one line naming it and exits 2', async (command, name) => {
-    const { code, lines } = await ops([command], settings({ [name]: undefined }));
+    const { code, lines } = await ops(command.split(' '), settings({ [name]: undefined }));
     expect(code).toBe(EXIT_USAGE);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain(name);
@@ -517,4 +557,10 @@ describe("verify refuses a role's address that leads elsewhere before any connec
       expectNothingSecret(lines);
     },
   );
+});
+
+test('the page first-admin sends its person to is a route of app', () => {
+  // Read as text: the routes import what only Vite resolves.
+  const routes = readFileSync(new URL('../../app/src/routes.ts', import.meta.url), 'utf8');
+  expect(routes).toContain(`'${SECOND_FACTOR_PATH}': {`);
 });

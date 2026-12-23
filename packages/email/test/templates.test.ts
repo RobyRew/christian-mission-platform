@@ -47,7 +47,12 @@ const STATUS_KEYS: readonly TemplateKey[] = [
   'application.declined',
   'application.withdrawn',
 ];
-const ROLE_KEYS: readonly TemplateKey[] = ['role.waiting', 'role.active', 'role.activated'];
+const ROLE_KEYS: readonly TemplateKey[] = [
+  'role.waiting',
+  'role.active',
+  'role.activated',
+  'role.instance',
+];
 const SUBJECT_HOLES = new Set(['organisation', 'season']);
 
 /** Romanian words with diacritics, cut to a number of code points, never ending on a space. */
@@ -120,7 +125,7 @@ function textsOf(key: TemplateKey, locale: Locale): Record<string, string | unde
 const encoder = new TextEncoder();
 
 describe('1. every key has its words in en, ro and es', () => {
-  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13), the assignment of a team (P2-03), the announcement of a season (P2-08), the two reports (P2-13), the invitation and reminder of a survey (P3-07) and the five emails of a delegation (P4-07)', () => {
+  test('1. the catalogue holds the thirteen keys of decision 2, the notice of a reason (P1-13), the assignment of a team (P2-03), the announcement of a season (P2-08), the two reports (P2-13), the invitation and reminder of a survey (P3-07), the System Admin the server made (P1-20) and the five emails of a delegation (P4-07)', () => {
     expect([...KEYS].sort()).toEqual(
       [
         'application.received',
@@ -136,6 +141,8 @@ describe('1. every key has its words in en, ro and es', () => {
         'role.waiting',
         'role.active',
         'role.activated',
+        // The server's own command made a System Admin (P1-20).
+        'role.instance',
         'notice.application_digest',
         'notice.contact_alert',
         'notice.c3_reason',

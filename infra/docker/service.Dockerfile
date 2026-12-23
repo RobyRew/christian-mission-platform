@@ -16,6 +16,10 @@
 # compose file) so that a stop signal reaches Node as an ordinary process rather than as process 1.
 
 ARG NODE_IMAGE=node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+# The programs of the server's own PostgreSQL, for the image of `ops` alone. The Alpine release in the tag is the
+# one NODE_IMAGE is built on (3.24), so that the programs find the libraries they were linked with; the two
+# lines move together. The major version is the one of `postgres` in infra/compose/server.yml.
+ARG POSTGRES_IMAGE=postgres:19-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
 
 # Installs every workspace from the lockfile and builds the one service.
 FROM ${NODE_IMAGE} AS build
@@ -41,6 +45,17 @@ RUN if [ "$SERVICE" = "worker" ]; then \
       mkdir -p /natives/node_modules; \
     fi
 
+# `pg_dump` and `pg_restore` with their own `libpq`, for `ops`; an empty directory for every other service, so that
+# the runtime stage copies the same path for each. Alpine 3.24 packages PostgreSQL up to 18, whose `pg_dump`
+# refuses a server of 19.
+FROM ${POSTGRES_IMAGE} AS postgres-programs
+ARG SERVICE
+RUN mkdir -p /programs/bin /programs/lib \
+ && if [ "$SERVICE" = "ops" ]; then \
+      cp /usr/local/bin/pg_dump /usr/local/bin/pg_restore /programs/bin/ \
+      && cp -P /usr/local/lib/libpq.so.5* /programs/lib/; \
+    fi
+
 FROM ${NODE_IMAGE} AS runtime
 ARG SERVICE
 # The day of the build, given by CI. A layer is reused from the build cache while its text and the values
@@ -53,6 +68,14 @@ RUN echo "packages upgraded on ${PATCHED_ON}" \
  && apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
            /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
+# The programs the copies are made and restored with (docs/slices/P1-20.md), in the image of `ops` alone. The
+# libraries `libpq` and the two programs are linked with come from this image's own distribution, so that its
+# upgrades and its scan reach them. Asking each its version stops the build when one of them is missing.
+COPY --from=postgres-programs /programs /usr/local
+RUN if [ "$SERVICE" = "ops" ]; then \
+      apk add --no-cache krb5-libs libldap libssl3 libcrypto3 lz4-libs zstd-libs zlib \
+      && pg_dump --version && pg_restore --version; \
+    fi
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8080
@@ -64,8 +87,12 @@ COPY --from=build /natives/node_modules ./node_modules
 # The two file stores (docs/slices/P0-07.md, decision 9). The images run as `node` on a read-only root, and
 # an empty named volume takes the owner of the image's directory at its first mount: made here and given
 # to `node`, a volume mounted on either starts writable by the service.
-RUN mkdir -p /var/lib/platform/files/private /var/lib/platform/files/public \
+# The third is where `ops backup` writes, mounted in `backup` and `restore` alone.
+RUN mkdir -p /var/lib/platform/files/private /var/lib/platform/files/public /var/lib/platform/backups \
  && chown -R node:node /var/lib/platform
+# The commit CI built, which the manifest of a copy names. Last, so that no layer above is built again for it.
+ARG COMMIT=
+ENV PLATFORM_COMMIT=${COMMIT}
 USER node
 EXPOSE 8080
 HEALTHCHECK NONE

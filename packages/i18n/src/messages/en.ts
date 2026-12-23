@@ -256,6 +256,14 @@ export const en = {
   'email.role.activated.heading': 'A role you granted is active',
   'email.role.activated.p1':
     'Hello {givenName}, {personName} has added a second sign-in step, so the role {role} for {scope} that you granted is now active.',
+  'email.role.instance.subject': 'A System Admin was added from the server',
+  'email.role.instance.preheader': 'Check that this was expected.',
+  'email.role.instance.heading': 'A System Admin was added from the server',
+  'email.role.instance.p1':
+    'Hello {givenName}, {personName} has been given the role System Admin of {organisation} by a command on the server, not by a person in the control panel.',
+  'email.role.instance.p2':
+    'The reason is in the audit trail. If you did not expect this, speak today to whoever looks after the server.',
+  'email.role.instance.action': 'Open the audit trail',
   'email.notice.application_digest.subject': 'Daily summary of new applications',
   'email.notice.application_digest.preheader': 'New applications are waiting for review.',
   'email.notice.application_digest.heading': 'New applications',

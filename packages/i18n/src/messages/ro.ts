@@ -249,6 +249,14 @@ export const ro: Record<MessageKey, string> = {
   'email.role.activated.heading': 'Un rol acordat de tine este activ',
   'email.role.activated.p1':
     'Bună, {givenName}! {personName} a adăugat al doilea pas de autentificare, așa că rolul {role} pentru {scope}, acordat de tine, este acum activ.',
+  'email.role.instance.subject': 'Un administrator de sistem a fost adăugat de pe server',
+  'email.role.instance.preheader': 'Verifică dacă te așteptai la asta.',
+  'email.role.instance.heading': 'Un administrator de sistem a fost adăugat de pe server',
+  'email.role.instance.p1':
+    'Bună, {givenName}! {personName} a primit rolul Administrator de sistem în {organisation} printr-o comandă de pe server, nu de la o persoană din panoul de control.',
+  'email.role.instance.p2':
+    'Motivul se află în jurnalul de audit. Dacă nu te așteptai la asta, vorbește astăzi cu persoana care se ocupă de server.',
+  'email.role.instance.action': 'Deschide jurnalul de audit',
   'email.notice.application_digest.subject': 'Rezumatul zilnic al înscrierilor noi',
   'email.notice.application_digest.preheader': 'Înscrieri noi așteaptă evaluarea.',
   'email.notice.application_digest.heading': 'Înscrieri noi',

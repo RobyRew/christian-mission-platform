@@ -102,7 +102,7 @@ function profiledOps(profile: string, command: string): Service {
 }
 
 /**
- * The nine services of the stack, the three profiled ones included, as CI renders them with their
+ * The twelve services of the stack, the profiled ones included, as CI renders them with their
  * profiles. The lasting limits are 192 + 160 + 192 + 240 = 784 MiB, under 800 MiB; `db` carries no cap_drop
  * and no init, which the rules ask of every service but `db`.
  */
@@ -167,6 +167,9 @@ function soundConfig(): Config {
       },
       seed: profiledOps('seed', 'seed'),
       verify: profiledOps('verify', 'verify'),
+      'first-admin': profiledOps('first-admin', 'first-admin'),
+      backup: profiledOps('backup', 'backup'),
+      restore: profiledOps('restore', 'restore'),
       'idp-provision': {
         ...hardened(),
         profiles: ['idp'],
@@ -369,7 +372,7 @@ describe('checkConfig, acceptance 1', () => {
   });
 
   // Ruling 10: a render leaves out a service whose profile is not enabled, so the check asks for all nine.
-  test.each(['seed', 'verify', 'idp-provision'])(
+  test.each(['seed', 'verify', 'idp-provision', 'first-admin', 'backup', 'restore'])(
     'ruling 10: a render without the profiled service %s is a shape fault',
     (name) => {
       const config = soundConfig();

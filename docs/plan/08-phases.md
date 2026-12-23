@@ -71,6 +71,7 @@ Stretch slices: built before launch only if the slices above are done, otherwise
 | P1-S3 Newsletter box and confirmation | PUB-11 | P1-14 |
 | P1-S4 Saved views | APL-15 (saved views) | P1-13 |
 | P1-S5 A role invitation by email | The owner's request of 2026-12-15 (P-289) | P1-02, P1-14 |
+| P1-20 What production needs: the first System Admin, copies and their restore | P0-07's remainder; the owner's request of 2026-12-23 | P0-07, P1-02 |
 
 At launch the home page hides the sections whose pages do not exist yet ([05-design.md](05-design.md) §5).
 

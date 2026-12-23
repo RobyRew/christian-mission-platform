@@ -161,6 +161,21 @@ export function refuseElsewhere(
   }
 }
 
+/** The three directories a copy is written to and read from (docs/slices/P1-20.md), each a mount of the file. */
+export const BACKUPS = 'BACKUP_DIR';
+export const PRIVATE_FILES = 'FILES_PRIVATE_DIR';
+export const PUBLIC_FILES = 'FILES_PUBLIC_DIR';
+
+/** An absolute path of letters, digits and `. _ - /` without a `..` segment, as packages/media reads its two. */
+const DIRECTORY = /^\/[A-Za-z0-9._/-]*$/;
+
+/** Refuses a directory out of form: the paths below it are written into and removed. */
+export function requireDirectory(name: string, path: string): void {
+  if (!DIRECTORY.test(path) || path.split('/').includes('..') || /^\/+$/.test(path)) {
+    throw new SettingFault(`${name} is not an absolute path of a directory`);
+  }
+}
+
 /**
  * The parts of the settings no output line may hold: each address whole, its password as written and as
  * read, its host, and the master key. A message that holds one of them is not printed.

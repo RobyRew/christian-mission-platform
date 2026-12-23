@@ -12,6 +12,8 @@
   "dependencies": {
     "@platform/core": "*",
     "@platform/db": "*",
+    "@platform/email": "*",
+    "@platform/forms": "*",
     "pg": "^8.23.1",
     "pg-connection-string": "^2.14.1"
   },

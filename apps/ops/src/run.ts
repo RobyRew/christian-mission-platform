@@ -1,10 +1,14 @@
 /**
- * The commands of the `ops` image (docs/slices/P0-07.md, the piece "apps/ops"):
+ * The commands of the `ops` image (docs/slices/P0-07.md, the piece "apps/ops"; docs/slices/P1-20.md):
  *
  *   bootstrap [--wait <seconds>]          the roles, the database, its mark (bootstrap.ts)
  *   migrate [--keys] [--wait <seconds>]   the migrations, then the missing data keys (migrate.ts)
  *   seed                                  the invented organisation, by hand (seed.ts)
  *   verify                                a read-only check of the roles (verify.ts)
+ *   first-admin --account <id> --given-name <name> --family-name <name> [--admin-gone <reason>]
+ *                                         production's first System Admin, or one beside (first-admin.ts)
+ *   backup                                a copy of the database and the files (backup.ts)
+ *   restore [--check] <copy>              a copy put back, or its rehearsal (restore.ts)
  *
  * `--wait` tries the first connection again every 2 seconds for at most that many seconds (wait.ts).
  * Every line goes to `write`; none holds an address, a password, a host or a key (P-185).
@@ -14,9 +18,13 @@ import { fileURLToPath } from 'node:url';
 import { MigrationError } from '@platform/db/migrate';
 import { SeedError } from '@platform/db/seed';
 
+import { backupCommand } from './backup.ts';
 import { bootstrapCommand } from './bootstrap.ts';
+import { momentOf } from './copies.ts';
 import { describe } from './errors.ts';
+import { checkedArguments, firstAdminCommand, GONE, isGone } from './first-admin.ts';
 import { migrateCommand } from './migrate.ts';
+import { checkCommand, restoreCommand } from './restore.ts';
 import { seedCommand } from './seed.ts';
 import { type Env, Refusal, secretsOf, SettingFault } from './settings.ts';
 import { verifyCommand } from './verify.ts';
@@ -39,22 +47,29 @@ export interface RunOptions {
 }
 
 const USAGE =
-  'usage: ops bootstrap [--wait <seconds>] | migrate [--keys] [--wait <seconds>] | seed | verify';
+  'usage: ops bootstrap [--wait <seconds>] | migrate [--keys] [--wait <seconds>] | seed | verify' +
+  ' | first-admin --account <id> --given-name <name> --family-name <name> [--admin-gone <reason>]' +
+  ' | backup | restore [--check] <copy>';
 
+/** The options each command takes: those that stand alone, those with a value, and one word beside them. */
 const COMMANDS = {
-  bootstrap: { keys: false, wait: true },
-  migrate: { keys: true, wait: true },
-  seed: { keys: false, wait: false },
-  verify: { keys: false, wait: false },
-} as const;
+  bootstrap: { flags: [], values: ['--wait'], word: false },
+  migrate: { flags: ['--keys'], values: ['--wait'], word: false },
+  seed: { flags: [], values: [], word: false },
+  verify: { flags: [], values: [], word: false },
+  'first-admin': {
+    flags: [],
+    values: ['--account', '--given-name', '--family-name', '--admin-gone'],
+    word: false,
+  },
+  backup: { flags: [], values: [], word: false },
+  restore: { flags: ['--check'], values: [], word: true },
+} as const satisfies Record<
+  string,
+  { flags: readonly string[]; values: readonly string[]; word: boolean }
+>;
 
 type Command = keyof typeof COMMANDS;
-
-interface Parsed {
-  command: Command;
-  keys: boolean;
-  wait: number;
-}
 
 /** A whole number of seconds, written in digits only. */
 const SECONDS = /^\d{1,6}$/;
@@ -63,29 +78,118 @@ function isCommand(value: string | undefined): value is Command {
   return value !== undefined && Object.hasOwn(COMMANDS, value);
 }
 
-/** The arguments, or the line that refuses them. A fault never repeats what was typed. */
-function parse(argv: readonly string[]): Parsed | { fault: string } {
+interface Given {
+  command: Command;
+  flags: ReadonlySet<string>;
+  values: ReadonlyMap<string, string>;
+  word: string | undefined;
+}
+
+/** The words of the command line sorted by what the command takes; anything else, or twice, is the usage. */
+function sorted(argv: readonly string[]): Given | { fault: string } {
   const [command, ...rest] = argv;
   if (!isCommand(command)) return { fault: USAGE };
-  const accepts = COMMANDS[command];
-  let keys = false;
-  let wait: number | undefined;
+  const accepts: { flags: readonly string[]; values: readonly string[]; word: boolean } =
+    COMMANDS[command];
+  const flags = new Set<string>();
+  const values = new Map<string, string>();
+  let word: string | undefined;
   for (let index = 0; index < rest.length; index += 1) {
-    const argument = rest[index];
-    if (argument === '--keys' && accepts.keys && !keys) {
-      keys = true;
-    } else if (argument === '--wait' && accepts.wait && wait === undefined) {
-      const value = rest[index + 1];
-      if (value === undefined || !SECONDS.test(value)) {
-        return { fault: '--wait takes a whole number of seconds' };
-      }
-      wait = Number(value);
+    const argument = rest[index] ?? '';
+    if (accepts.flags.includes(argument) && !flags.has(argument)) {
+      flags.add(argument);
+    } else if (accepts.values.includes(argument) && !values.has(argument)) {
+      values.set(argument, rest[index + 1] ?? '');
       index += 1;
+    } else if (accepts.word && word === undefined && !argument.startsWith('-')) {
+      word = argument;
     } else {
       return { fault: USAGE };
     }
   }
-  return { command, keys, wait: wait ?? 0 };
+  return { command, flags, values, word };
+}
+
+/** What a command does, its arguments read; the work of it is left for the call. */
+type Work = (options: {
+  env: Env;
+  migrationsDirectory: string;
+  write: (line: string) => void;
+}) => Promise<boolean>;
+
+interface Parsed {
+  command: Command;
+  work: Work;
+}
+
+/** Wraps a command that is done when it returns; `verify` alone answers whether its checks passed. */
+function done(work: (options: Parameters<Work>[0]) => Promise<void>): Work {
+  return async (options) => {
+    await work(options);
+    return true;
+  };
+}
+
+/** The arguments, or the line that refuses them. A fault never repeats what was typed. */
+function parse(argv: readonly string[]): Parsed | { fault: string } {
+  const given = sorted(argv);
+  if ('fault' in given) return given;
+  const { command, flags, values, word } = given;
+  const seconds = values.get('--wait') ?? '0';
+  if (!SECONDS.test(seconds)) return { fault: '--wait takes a whole number of seconds' };
+  const wait = Number(seconds);
+  switch (command) {
+    case 'bootstrap':
+      return { command, work: done(({ env, write }) => bootstrapCommand(env, wait, write)) };
+    case 'migrate': {
+      const keys = flags.has('--keys');
+      return {
+        command,
+        work: done(({ env, migrationsDirectory, write }) =>
+          migrateCommand(env, { keys, wait, migrationsDirectory }, write),
+        ),
+      };
+    }
+    case 'seed':
+      return { command, work: done(({ env, write }) => seedCommand(env, write)) };
+    case 'verify':
+      return {
+        command,
+        work: ({ env, migrationsDirectory, write }) =>
+          verifyCommand(env, migrationsDirectory, write),
+      };
+    case 'first-admin': {
+      const account = values.get('--account');
+      const givenName = values.get('--given-name');
+      const familyName = values.get('--family-name');
+      const gone = values.get('--admin-gone');
+      if (account === undefined || givenName === undefined || familyName === undefined) {
+        return { fault: USAGE };
+      }
+      if (gone !== undefined && !isGone(gone)) {
+        return { fault: `--admin-gone takes one of: ${GONE.join(', ')}` };
+      }
+      const checked = checkedArguments({ account, givenName, familyName, gone });
+      if ('fault' in checked) return checked;
+      return { command, work: done(({ env, write }) => firstAdminCommand(env, checked, write)) };
+    }
+    case 'backup':
+      return { command, work: done(({ env, write }) => backupCommand(env, write)) };
+    case 'restore': {
+      if (word === undefined) return { fault: USAGE };
+      if (momentOf(word) === undefined) {
+        return { fault: 'restore takes the name of a copy, as 20261223T031500Z' };
+      }
+      return {
+        command,
+        work: done(({ env, migrationsDirectory, write }) =>
+          flags.has('--check')
+            ? checkCommand(env, word, write)
+            : restoreCommand(env, word, migrationsDirectory, write),
+        ),
+      };
+    }
+  }
 }
 
 function standardOutput(line: string): void {
@@ -112,29 +216,13 @@ export async function run(options: RunOptions): Promise<number> {
     write(parsed.fault);
     return EXIT_USAGE;
   }
-  const { command } = parsed;
+  const { command, work } = parsed;
   const migrationsDirectory =
     options.migrationsDirectory ?? fileURLToPath(new URL('./migrations/', import.meta.url));
   try {
-    switch (command) {
-      case 'bootstrap':
-        await bootstrapCommand(options.env, parsed.wait, write);
-        return EXIT_DONE;
-      case 'migrate':
-        await migrateCommand(
-          options.env,
-          { keys: parsed.keys, wait: parsed.wait, migrationsDirectory },
-          write,
-        );
-        return EXIT_DONE;
-      case 'seed':
-        await seedCommand(options.env, write);
-        return EXIT_DONE;
-      case 'verify':
-        return (await verifyCommand(options.env, migrationsDirectory, write))
-          ? EXIT_DONE
-          : EXIT_REFUSED;
-    }
+    return (await work({ env: options.env, migrationsDirectory, write }))
+      ? EXIT_DONE
+      : EXIT_REFUSED;
   } catch (error) {
     write(lineOf(command, error, options.env));
     return error instanceof SettingFault ? EXIT_USAGE : EXIT_REFUSED;

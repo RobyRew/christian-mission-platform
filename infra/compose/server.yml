@@ -1,6 +1,7 @@
 # The platform's stack on a server (docs/slices/P0-07.md): the database, the one-shot bootstrap and
-# migration that run before the services at every deploy, the three services, and the one-shot steps run
-# by hand behind profiles (seed, verify, idp).
+# migration that run before the services at every deploy, the three services, the one-shot steps run
+# by hand behind profiles (seed, verify, idp, first-admin, restore), and the copy the server's timer runs
+# (backup; docs/slices/P1-20.md).
 #
 # This file names no host, no domain, no address and no secret. A deployment gives every variable: the
 # ones written ${NAME:?} refuse to start without a value, the ones written ${NAME:-} are optional settings
@@ -192,7 +193,14 @@ services:
       WEB_ORIGIN: ${WEB_ORIGIN:?}
       ORG_NAME: ${ORG_NAME:?}
       IDP_ENDPOINT: ${IDP_ENDPOINT:-}
+      # The chat's two settings go to app and to the worker alike; without either the Chat tab says that the
+      # chat is not available yet.
       CHAT_ORIGIN: ${CHAT_ORIGIN:-}
+      CHAT_SERVICE_SECRET: ${CHAT_SERVICE_SECRET:-}
+      # The public half of web push, for the browser that subscribes; its pair is the worker's alone.
+      PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
+      # Which service reads a photographed receipt. Empty: none, and the person types the fields.
+      RECEIPT_READER: ${RECEIPT_READER:-}
       DATABASE_APP_URL: ${DATABASE_APP_URL:?}
       # The mount points below, which the image creates owned by node (decision 9).
       FILES_PRIVATE_DIR: /var/lib/platform/files/private
@@ -287,6 +295,18 @@ services:
       MAIL_SMTP_PASSWORD: ${MAIL_SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_DAILY_CAP: ${MAIL_DAILY_CAP:-}
+      MAIL_SIGNIN_RESERVE: ${MAIL_SIGNIN_RESERVE:-}
+      MAIL_RATE_PER_MINUTE: ${MAIL_RATE_PER_MINUTE:-}
+      # app's own value: the messages of an address whose row was emptied are counted under it.
+      MAIL_ADDRESS_SECRET: ${MAIL_ADDRESS_SECRET:-}
+      # Web push: all three or none. The chat service: both or neither. The exchange rates: one address. The
+      # worker does not start with one of a group missing, and runs without the job when none is set.
+      PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
+      PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
+      PUSH_VAPID_SUBJECT: ${PUSH_VAPID_SUBJECT:-}
+      CHAT_ORIGIN: ${CHAT_ORIGIN:-}
+      CHAT_SERVICE_SECRET: ${CHAT_SERVICE_SECRET:-}
+      FX_RATES_URL: ${FX_RATES_URL:-}
       QUEUE_POLL_SECONDS: ${QUEUE_POLL_SECONDS:-}
       LOG_LEVEL: ${LOG_LEVEL:-}
       NODE_OPTIONS: --max-old-space-size=128
@@ -294,7 +314,8 @@ services:
       - files-private:/var/lib/platform/files/private
     networks:
       - internal
-      # The way out to the mail relay (MAIL_SMTP_HOST): the internal network has none. The worker alone joins
+      # The way out to the mail relay (MAIL_SMTP_HOST), the browsers' push services, the chat service and the
+      # exchange rates' list: the internal network has none. The worker alone joins
       # it, so no other container can reach it there, as it could on edge.
       - egress
     depends_on:
@@ -356,6 +377,91 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Production's first System Admin, or one beside the old when the only one is gone; run by hand with its own
+  # words: `run --rm first-admin first-admin --account ...` (docs/slices/P1-20.md). The last three settings
+  # are what the notices to the other System Admins and the Directors are written with.
+  first-admin:
+    profiles: [first-admin]
+    image: ${OPS_IMAGE:?}
+    mem_limit: 128m
+    pids_limit: 32
+    environment:
+      DATABASE_ADMIN_URL: ${DATABASE_ADMIN_URL:?}
+      DATABASE_MIGRATOR_URL: ${DATABASE_MIGRATOR_URL:?}
+      PLATFORM_DB_ENVIRONMENT: ${PLATFORM_DB_ENVIRONMENT:?}
+      PLATFORM_DB_HOST: db
+      ORG_NAME: ${ORG_NAME:?}
+      APP_ORIGIN: ${APP_ORIGIN:?}
+      WEB_ORIGIN: ${WEB_ORIGIN:?}
+    networks:
+      - internal
+    command: [first-admin]
+    restart: 'no'
+    read_only: true
+    cap_drop: [ALL]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
+  # One copy of the database and of the files into the volume `backups`, run by the server's timer every night
+  # and before a deploy (docs/slices/P1-20.md). It reads as backup_ro, mounts both stores read-only and is
+  # given no other address. What leaves the server is the server's own work (docs/deployment.md, "Copies").
+  backup:
+    profiles: [backup]
+    image: ${OPS_IMAGE:?}
+    mem_limit: 192m
+    pids_limit: 32
+    environment:
+      DATABASE_BACKUP_URL: ${DATABASE_BACKUP_URL:?}
+      PLATFORM_DB_HOST: db
+      # The mount points below, which the image creates owned by node.
+      BACKUP_DIR: /var/lib/platform/backups
+      FILES_PRIVATE_DIR: /var/lib/platform/files/private
+      FILES_PUBLIC_DIR: /var/lib/platform/files/public
+      NODE_OPTIONS: --max-old-space-size=96
+    volumes:
+      - backups:/var/lib/platform/backups
+      - files-private:/var/lib/platform/files/private:ro
+      - files-public:/var/lib/platform/files/public:ro
+    networks:
+      - internal
+    command: [backup]
+    restart: 'no'
+    read_only: true
+    cap_drop: [ALL]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
+  # A copy put back into an empty database and empty stores, or its rehearsal in a scratch database; run by
+  # hand with its own words: `run --rm restore restore --check <copy>`. The copies are mounted read-only.
+  restore:
+    profiles: [restore]
+    image: ${OPS_IMAGE:?}
+    mem_limit: 192m
+    pids_limit: 32
+    environment:
+      DATABASE_ADMIN_URL: ${DATABASE_ADMIN_URL:?}
+      DATABASE_MIGRATOR_URL: ${DATABASE_MIGRATOR_URL:?}
+      PLATFORM_DB_HOST: db
+      BACKUP_DIR: /var/lib/platform/backups
+      FILES_PRIVATE_DIR: /var/lib/platform/files/private
+      FILES_PUBLIC_DIR: /var/lib/platform/files/public
+      NODE_OPTIONS: --max-old-space-size=96
+    volumes:
+      - backups:/var/lib/platform/backups:ro
+      - files-private:/var/lib/platform/files/private
+      - files-public:/var/lib/platform/files/public
+    networks:
+      - internal
+    command: [restore]
+    restart: 'no'
+    read_only: true
+    cap_drop: [ALL]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
   # Configures the identity provider, run by hand per change of its settings. Its settings carry empty
   # defaults because the file is filled in for every service, profiled ones included: a required mark here
   # would make every deploy need the provisioning credentials. The script refuses a missing one itself.
@@ -410,6 +516,9 @@ volumes:
     name: ${DEPLOYMENT}-files-private
   files-public:
     name: ${DEPLOYMENT}-files-public
+  # The copies `backup` makes: what the server sends off, encrypted, is read from here.
+  backups:
+    name: ${DEPLOYMENT}-backups
 
 networks:
   # A bridge with no way out: the database and every service of the platform.

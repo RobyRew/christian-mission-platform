@@ -1476,3 +1476,20 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
 - The Romanian and Spanish texts of the interface were read by a second, native reader, all but the
   application's, which its new form replaces: 706 corrections in Romanian and 891 in Spanish, and 37 English
   texts made clearer. The readings are recorded in `packages/i18n/reviewed.json`.
+- `fb00eda` pins the releases of three packages beneath `svgo` that are outside the advisories of that day;
+  CI passed on it (one image's push was run again), staging was brought to its images, 0075 to 0078 ran there
+  and `verify` printed `ok`.
+- `d0a49ef` (the tests of the rules, 0079, the texts), before the push: on a copy of the tree `format:check`,
+  `lint`, `lint:theme`, `check:deps`, `check:contrast`, `typecheck` and `build` exit 0; `test:unit` 9808 passed, 1
+  skipped, and one ended at its five seconds on a busy machine, which has a longer limit now and passes;
+  `test:integration` 4748 passed and 8 failed, all of one file that asked the digest's figures in the app's
+  session, which 0075 refuses: they ask in the worker's now, 42 passed; the browser tests in WebKit 273 passed,
+  then all of the second pass in three runs. `npm audit` could not reach the registry from that machine.
+
+### 2026-12-23: what production needs (P1-20), the handbook
+
+- `ops first-admin`, `ops backup`, `ops restore` and their services, the settings `server.yml` did not pass, a
+  runbook of the first production deploy, and docs/handbook.md. A verifier restored copies on a scratch
+  database and found eight faults, corrected in the same slice; a copy of 2,500 files was restored by two runs
+  at once, one of which is refused. No image was built on that machine: CI builds the image of `ops` and starts
+  the two programs in it.

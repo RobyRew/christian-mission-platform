@@ -1868,17 +1868,21 @@ Images are re-encoded by the worker (`plan/02-architecture.md` §5).
 Two more images come from the same container file, for the one-shot steps of a server
 ([slices/P0-07.md](slices/P0-07.md), decision 3):
 
-- **`ops`** (`apps/ops`): the commands `bootstrap`, `migrate`, `seed` and `verify` of a server, bundled into
-  `dist/main.js`. Its build copies `packages/db/migrations/*.sql` into `dist/migrations` with
+- **`ops`** (`apps/ops`): the commands `bootstrap`, `migrate`, `seed`, `verify`, `first-admin`, `backup` and
+  `restore` of a server, bundled into `dist/main.js`. Its build copies `packages/db/migrations/*.sql` into `dist/migrations` with
   `tools/image/copy-migrations.ts`, so the image holds the SQL files beside the bundle and no build
   toolchain. Its bootstrap calls `packages/db/src/bootstrap.ts`, the code `tools/db/local.ts` calls on a
   development machine, with the server's check of an address and the server's mark. Exit codes 0 (done), 1
   (refused or failed), 2 (usage or a setting). Its tests are `apps/ops/test/run.test.ts` (no database) and
   `apps/ops/test/ops.integration.test.ts` (the local cluster, a database per test).
+  The last three commands are of [slices/P1-20.md](slices/P1-20.md): `backup` and `restore` start `pg_dump` and
+  `pg_restore`, which the image holds and a machine names with `PLATFORM_PGBIN` (their directory; on the path
+  when unset). `first-admin.integration.test.ts`, `backup.integration.test.ts` and `copies.test.ts` (no
+  database) test them; CI runs the two programs in the container of its PostgreSQL service.
 - **`idp-provision`** (`apps/idp-provision`), described under "The identity provider".
 
 `infra/compose/server.yml` is the stack of a server: `db`, the one-shot `bootstrap` and `migrate`, `web`,
-`app`, `worker`, and `seed`, `verify` and `idp-provision` behind profiles. It names no host and no secret;
+`app`, `worker`, and `seed`, `verify`, `first-admin`, `backup`, `restore` and `idp-provision` behind profiles. It names no host and no secret;
 `infra/compose/server.env.example` lists its variables with values that hold neither.
 [deployment.md](deployment.md) describes a deployment.
 
@@ -1899,10 +1903,13 @@ memory limit, a lasting service without `restart: unless-stopped`, a platform im
 in all, a `db` image other than CI's, a router rule with a path that `packages/core/src/identity.ts` does not
 name, a dotted name written in the file that is not a variable, a label key or an image reference, and a
 setting web's settings read that web's environment does not pass, or whose variable the example environment
-does not list (`web_setting`: a setting left out would reach web unset and a deployment's value be ignored). Each
+does not list (`web_setting`: a setting left out would reach web unset and a deployment's value be ignored).
+Called with three arguments it holds `app` and the worker to the same (`service_setting`), reading the modules
+of `SETTINGS_MODULES`; a new module that reads the environment gets its line there. Each
 fault is one line, its code and where, never a value. Exit 0 with no fault, 1 with faults, 2 on a usage error
 or a file that cannot be read. Its unit tests, `tools/compose/check.test.ts`, run with `npm run test:unit`
-over planted inputs.
+over planted inputs; `tools/compose/server-files.test.ts` holds the real files to each other: the settings the code
+reads, the compose file, the example environment and the tables of [deployment.md](deployment.md).
 
 ## The identity provider
 
@@ -2046,7 +2053,11 @@ Settings of a server, read by `apps/ops` and `apps/idp-provision` ([deployment.m
   and `ci` are the marks of a development machine and of CI, and a server's bootstrap refuses them.
 - `PLATFORM_DB_HOST` is the host every database address of a server must name; the compose file sets it to
   `db`, the database's service name. The bootstrap, the seed and `verify` refuse an address with another
-  host, another port than the superuser's, or another database than the migrator's, before they connect.
+  host, another port than the superuser's, or another database than the migrator's, before they connect; so
+  do `first-admin` and `restore`, and `backup`, which has one address, one with another host.
+- `BACKUP_DIR`, `FILES_PRIVATE_DIR` and `FILES_PUBLIC_DIR` are the directories `backup` and `restore` work in, set
+  by the compose file to its mounts. `PLATFORM_COMMIT` is the commit a copy's manifest names, set in the image
+  by CI's build.
 - `IDP_INSTANCE` is `own` (the default), for an identity provider of the deployment's own, or `shared`, for
   a provider other applications use too: the script then owns its application and its webhook, reports
   every instance-wide field, and writes one only when it is named in `--instance-wide <names>`. In shared

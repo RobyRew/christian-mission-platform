@@ -81,6 +81,24 @@ jobs:
       - run: npm run build -w @platform/app -w @platform/web
       # The content tool runs from its bundle on the server (P-28): its build is a gate of its own.
       - run: npm run build -w @platform/content-load
+      # `ops backup` runs pg_dump and pg_restore of the server's own major version, which the runner does not
+      # have: the database's container does. Two scripts of those names run them there, given the address and
+      # the password in the environment as the command gives them, the dump through the standard streams.
+      - name: The programs of PostgreSQL, in the service's container
+        env:
+          DATABASE_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pgbin"
+          for program in pg_dump pg_restore; do
+            {
+              echo '#!/bin/sh'
+              echo "exec docker exec -i -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e LC_ALL \\"
+              echo "  $DATABASE_CONTAINER $program \"\$@\""
+            } > "$RUNNER_TEMP/pgbin/$program"
+            chmod +x "$RUNNER_TEMP/pgbin/$program"
+          done
+          "$RUNNER_TEMP/pgbin/pg_dump" --version
+          echo "PLATFORM_PGBIN=$RUNNER_TEMP/pgbin" >> "$GITHUB_ENV"
       - run: npm run test:integration
 
   browser:
@@ -197,6 +215,7 @@ jobs:
           build-args: |
             SERVICE=${{ matrix.service }}
             PATCHED_ON=${{ steps.image.outputs.day }}
+            COMMIT=${{ github.sha }}
           load: true
           push: false
           tags: ${{ steps.image.outputs.ref }}
@@ -221,7 +240,7 @@ jobs:
       # the public site and `app` cannot answer without, with invented values; a service reads its own.
       # A one-shot tool is not started as a service: with no command, or with no setting, it says what
       # it needs and ends with code 2. It runs as a user other than root, and the image of `ops` holds
-      # every migration beside its bundle.
+      # every migration beside its bundle and the programs of PostgreSQL.
       - name: Run the tool's image and check it
         if: ${{ matrix.service == 'ops' || matrix.service == 'idp-provision' }}
         env:
@@ -241,6 +260,16 @@ jobs:
             wanted="$(ls packages/db/migrations/*.sql | wc -l | tr -d '[:space:]')"
             test "$held" -gt 0
             test "$held" = "$wanted"
+            # The two programs of the copies start in the image, of the major version of the database's own
+            # image, and the copies' directory belongs to the image's user (docs/slices/P1-20.md).
+            major="$(sed -n 's/^ *image: postgres:\([0-9]*\)@.*/\1/p' infra/compose/server.yml)"
+            test -n "$major"
+            for program in pg_dump pg_restore; do
+              version="$(docker run --rm --read-only --entrypoint "$program" "$IMAGE" --version)"
+              echo "$version" | grep --extended-regexp "\(PostgreSQL\) $major(\.| |$|[a-z])"
+            done
+            owner="$(docker run --rm --read-only --entrypoint stat "$IMAGE" -c '%U' /var/lib/platform/backups)"
+            test "$owner" = "node"
           fi
 
       - name: Start the image and check it
@@ -363,12 +392,13 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # With the three profiles named: a render leaves out a service whose profile is not enabled, and
+      # With every profile named: a render leaves out a service whose profile is not enabled, and
       # the check must read every service of the file.
       - name: Render the file with the example environment
         run: |
           docker compose --file infra/compose/server.yml --env-file infra/compose/server.env.example \
-            --profile seed --profile verify --profile idp config --format json > compose.json
+            --profile seed --profile verify --profile idp --profile first-admin --profile backup \
+            --profile restore config --format json > compose.json
 
       - name: Refuse to render without a host
         run: |
