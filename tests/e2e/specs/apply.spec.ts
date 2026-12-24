@@ -197,8 +197,12 @@ function send(page: Page): Locator {
   return page.locator('[data-send]');
 }
 
-/** Types the code of the message: with a script the sixth digit sends it. */
+/**
+ * Types the code of the message: with a script the sixth digit sends it. Where the `fetch` before it failed, the
+ * server drew the card of the code, and its two seconds begin there: a person is in their messages meanwhile.
+ */
 async function typeCode(page: Page, code: string): Promise<void> {
+  await unhurried(page);
   await control(page, 'code').pressSequentially(code);
 }
 
