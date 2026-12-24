@@ -1552,3 +1552,9 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   integration tests before the corrections above, and the file that covers them after; the browser tests in WebKit
   (466 passed) and Chromium (390 passed), where the four specs that asked for the old screens were rewritten and run
   again in Chromium.
+- CI refused `2064288` at the theme's lint: the tighter top of the form names a width in pixels, which now states its
+  reason. That check had not been run again after the change.
+- `tests/e2e/specs/applications.spec.ts`: Enter on a ticked row sends nothing, and the menu with its button moves the
+  row without an email; the filters' sheet of a phone keeps its close button when the screen widens (it lay over the
+  list as a row with no way to close it); a view saved, opened, renamed and removed. With the undrawn first button
+  taken out of the page, the first of the three fails.

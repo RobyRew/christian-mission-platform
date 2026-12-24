@@ -921,6 +921,7 @@ select.one-input {
  * A small phone: less air above the first question, so that it stands over the bar in every language and in
  * the wider of the two fonts. In px, as a text of twice the size does not make the phone smaller.
  */
+/* theme-lint-allow: a condition on the screen's width, which no token can stand in. */
 @media (max-width: 384px) {
   .one {
     gap: 1rem;

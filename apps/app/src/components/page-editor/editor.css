@@ -35,6 +35,16 @@
   max-width: 12rem;
 }
 
+/* With a large text on a small phone the file's field and the upload's button keep inside the card. */
+.pe-picture input[type='file'] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pn .pe-picture .se-button {
+  white-space: normal;
+}
+
 /* When a step happens: the choices, and under them the field of the one chosen. */
 .pe-when {
   display: flex;
