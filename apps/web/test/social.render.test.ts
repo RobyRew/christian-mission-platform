@@ -6,14 +6,21 @@
 // The footer is drawn inside the site's frame with the container API, so that the links show whichever way
 // the frame hands the settings to the footer. No season is featured: the frame reads no database.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import { SettingsError } from '@platform/core/settings';
 import { translator, type Locale } from '@platform/i18n';
 
 import Site from '../src/layouts/Site.astro';
+import type * as PicturesModule from '../src/pictures.ts';
 import { loadSettings } from '../src/settings.ts';
 import { testLocals, testSettings } from './support/locals.ts';
+
+// Every page reads the drawn pictures for its preview (docs/slices/P1-21.md); these tests draw it without any.
+vi.mock('../src/pictures.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof PicturesModule>();
+  return { ...original, picturesFor: () => Promise.resolve([]) };
+});
 
 const NEEDED = {
   WEB_ORIGIN: 'https://www.example.org',

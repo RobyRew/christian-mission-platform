@@ -54,6 +54,7 @@ import { getSeason, type Season } from '@platform/season/store';
 import { tellResult } from '../src/components/form-builder/preview.ts';
 import type { Access, Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
+import type * as WaitingModule from '../src/panel/waiting.ts';
 import { routeOf } from '../src/routes.ts';
 import { loadSettings } from '../src/settings.ts';
 
@@ -86,6 +87,13 @@ const standIn = vi.hoisted(() => {
     end: (): Promise<void> => Promise.resolve(),
   };
   return { client, pool, statements, state };
+});
+
+// The frame counts what waits for the person, in transactions of its own (src/panel/waiting.ts); these tests hold
+// the readings of the page alone.
+vi.mock('../src/panel/waiting.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof WaitingModule>();
+  return { ...original, readWaits: () => Promise.resolve(undefined) };
 });
 
 vi.mock('@platform/db/context', async (importOriginal) => {

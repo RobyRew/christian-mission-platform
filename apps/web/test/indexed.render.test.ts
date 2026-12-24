@@ -3,12 +3,19 @@
 // can come from the prop alone: with `indexed={false}` the head asks not to be indexed and keeps the page's
 // own address and its alternates; with the default it asks nothing of a search engine.
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import ContentPage from '../src/components/ContentPage.astro';
 import Head from '../src/components/Head.astro';
 import Site from '../src/layouts/Site.astro';
+import type * as PicturesModule from '../src/pictures.ts';
 import { testLocals, testSettings } from './support/locals.ts';
+
+// Every page reads the drawn pictures for its preview (docs/slices/P1-21.md); these tests draw it without any.
+vi.mock('../src/pictures.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof PicturesModule>();
+  return { ...original, picturesFor: () => Promise.resolve([]) };
+});
 
 const ORIGIN = 'https://www.example.org';
 const PATH = '/terms';

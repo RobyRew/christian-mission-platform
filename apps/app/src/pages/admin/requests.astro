@@ -31,6 +31,7 @@ import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
 import Panel from '../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../staff.ts';
 import { isRecentSignIn } from '../../step-up.ts';
+import '../../components/lifecycle/requests.css';
 
 export const prerender = false;
 
@@ -115,51 +116,55 @@ function lineOf(request: StaffRequest): string {
         )}
         {open.length === 0 && <Empty title={t('requests.empty')} icon="archive" />}
         {open.length > 0 && (
-          <PersonList title={t('requests.open')} id="requests-open">
-            {open.map((request) => (
-              <PersonRow
-                name={request.personName}
-                id={`request-${request.id}`}
-                detail={lineOf(request)}
-                href={withQuery(requestPath(request.id), Astro.url)}
-              >
-                {request.person === actor.person ? null : request.work === 'copy' ? (
-                  <Action
-                    slot="action"
-                    href={`${withQuery(requestPath(request.id), Astro.url)}#request-export`}
-                    describedby={`request-${request.id}`}
-                  >
-                    {t('lifecycle.export.make')}
-                  </Action>
-                ) : request.work === 'erase' && mayErase(actor, request.person) ? (
-                  <Action
-                    slot="action"
-                    href={withQuery(erasePath(request.person), Astro.url, { request: request.id })}
-                    describedby={`request-${request.id}`}
-                  >
-                    {t('lifecycle.erase.open')}
-                  </Action>
-                ) : request.work !== null ? null : recent ? (
-                  <form slot="action" method="post" action={self}>
-                    <input type="hidden" name="action" value="close" />
-                    <input type="hidden" name="id" value={request.id} />
-                    <Action icon="check" describedby={`request-${request.id}`}>
-                      {t('requests.close')}
+          <div class="lc-requests">
+            <PersonList title={t('requests.open')} id="requests-open">
+              {open.map((request) => (
+                <PersonRow
+                  name={request.personName}
+                  id={`request-${request.id}`}
+                  detail={lineOf(request)}
+                  href={withQuery(requestPath(request.id), Astro.url)}
+                >
+                  {request.person === actor.person ? null : request.work === 'copy' ? (
+                    <Action
+                      slot="action"
+                      href={`${withQuery(requestPath(request.id), Astro.url)}#request-export`}
+                      describedby={`request-${request.id}`}
+                    >
+                      {t('lifecycle.export.make')}
                     </Action>
-                  </form>
-                ) : (
-                  <Action
-                    slot="action"
-                    icon="lock"
-                    href={stepUpAddress(self)}
-                    describedby={`request-${request.id}`}
-                  >
-                    {t('roles.stepUp.link')}
-                  </Action>
-                )}
-              </PersonRow>
-            ))}
-          </PersonList>
+                  ) : request.work === 'erase' && mayErase(actor, request.person) ? (
+                    <Action
+                      slot="action"
+                      href={withQuery(erasePath(request.person), Astro.url, {
+                        request: request.id,
+                      })}
+                      describedby={`request-${request.id}`}
+                    >
+                      {t('lifecycle.erase.open')}
+                    </Action>
+                  ) : request.work !== null ? null : recent ? (
+                    <form slot="action" method="post" action={self}>
+                      <input type="hidden" name="action" value="close" />
+                      <input type="hidden" name="id" value={request.id} />
+                      <Action icon="check" describedby={`request-${request.id}`}>
+                        {t('requests.close')}
+                      </Action>
+                    </form>
+                  ) : (
+                    <Action
+                      slot="action"
+                      icon="lock"
+                      href={stepUpAddress(self)}
+                      describedby={`request-${request.id}`}
+                    >
+                      {t('roles.stepUp.link')}
+                    </Action>
+                  )}
+                </PersonRow>
+              ))}
+            </PersonList>
+          </div>
         )}
         {closed.length > 0 && (
           <PersonList title={t('requests.closed')} id="requests-closed">

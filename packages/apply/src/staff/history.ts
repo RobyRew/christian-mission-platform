@@ -9,6 +9,12 @@
  * told as one act (the words of the subjects are the pages', apps/app/src/components/audit/acts.ts).
  */
 import { normalId } from '@platform/core/access/scopes';
+import type { C3Kind } from '@platform/db/c3/core';
+import { guardian } from '@platform/db/c3/guardian';
+import { medical } from '@platform/db/c3/medical';
+import { note } from '@platform/db/c3/note';
+import { pastor } from '@platform/db/c3/pastor';
+import { sensitiveAnswer } from '@platform/db/c3/sensitive-answer';
 import { recordAccess } from '@platform/db/records';
 
 import type { Client } from '../application.ts';
@@ -102,32 +108,34 @@ export async function applicationPeople(
   return named(client, rows as NamedRow[]);
 }
 
-/** The tables of a sensitive group whose rows a record names by their own id. */
-export const SENSITIVE_TABLES = [
-  'application_medical',
-  'application_guardian',
-  'application_pastor',
-] as const;
-export type SensitiveTable = (typeof SENSITIVE_TABLES)[number];
+/**
+ * The subject each kind of private answers is recorded by when it is opened, by its kind: the name of its table, which
+ * its helper alone writes (docs/slices/P0-10.md, decision 12).
+ */
+export const PRIVATE_SUBJECTS = {
+  medical: medical.table,
+  guardian: guardian.table,
+  pastor: pastor.table,
+  note: note.table,
+  sensitive_answer: sensitiveAnswer.table,
+} as const satisfies Record<C3Kind, string>;
+
+/** The kinds of private answers whose rows a record names by their own id. */
+const BY_ROW = { medical, guardian, pastor } as const;
+export type RowKind = keyof typeof BY_ROW;
+export const ROW_KINDS: readonly RowKind[] = ['medical', 'guardian', 'pastor'];
 
 /**
- * The applications behind the rows of a sensitive group, by the row's id. In a context made for the group's own
- * permission, which the policy of the table asks for as it does of a reading: someone who opens the group only with a
+ * The applications behind the rows of a kind of private answers, by the row's id. In a context made for the kind's own
+ * permission, which the policy of its table asks for as it does of a reading: someone who opens the group only with a
  * reason gets none here. No answer is read, and no name.
  */
-export async function sensitiveApplications(
+export function privateApplications(
   client: Client,
-  table: SensitiveTable,
+  kind: RowKind,
   given: readonly string[],
 ): Promise<ReadonlyMap<string, string>> {
-  const { rows } = await client.query(
-    `select id::text as id, application_id::text as application from ${table}
-      where id = any ($1::uuid[])`,
-    [idsOf(given)],
-  );
-  return new Map(
-    (rows as { id: string; application: string }[]).map((row) => [row.id, row.application]),
-  );
+  return BY_ROW[kind].applicationsOf(client, idsOf(given));
 }
 
 /** The people behind the places of the teams, by the place's id. In a context made for `teams.read`; no name is read. */

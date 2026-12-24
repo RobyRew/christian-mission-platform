@@ -208,6 +208,10 @@ describe('what was opened and exported', () => {
     const { body } = await draw(
       '/admin/audit/access?subject=application_medical&kind=read&days=30',
     );
+    const when = body.slice(body.indexOf('id="filter-days"')).split('</select>')[0] ?? '';
+    expect(words(when.slice(when.indexOf('>') + 1))).toBe(
+      'Any time 1 day 7 days 30 days 90 days 365 days',
+    );
     const what = body.slice(body.indexOf('id="filter-what"'));
     const select = what.slice(0, what.indexOf('</select>'));
     expect(select).toMatch(/<option value="application_medical" selected[^>]*>\s*Health\s*</);

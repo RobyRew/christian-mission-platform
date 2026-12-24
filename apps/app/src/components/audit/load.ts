@@ -18,9 +18,10 @@ import {
   type People,
   type RoleGiven,
   rolePeople,
-  SENSITIVE_TABLES,
-  sensitiveApplications,
-  type SensitiveTable,
+  PRIVATE_SUBJECTS,
+  privateApplications,
+  ROW_KINDS,
+  type RowKind,
   seasonNames,
 } from '@platform/apply/staff/history';
 import { SENSITIVE_GROUPS } from '@platform/apply/staff/sensitive';
@@ -81,18 +82,14 @@ export interface HistoryView<F> {
 }
 
 /** The subjects a reason may open (docs/slices/P1-13.md, part 2). */
-const PRIVATE: ReadonlySet<string> = new Set([
-  ...SENSITIVE_TABLES,
-  'application_note',
-  'application_sensitive_answer',
-]);
+const PRIVATE: ReadonlySet<string> = new Set(Object.values(PRIVATE_SUBJECTS));
 
-/** The group each table of private answers belongs to. */
+/** The group each kind of private answers belongs to. */
 const GROUP = {
-  application_medical: SENSITIVE_GROUPS.health,
-  application_guardian: SENSITIVE_GROUPS.guardian,
-  application_pastor: SENSITIVE_GROUPS.pastor,
-} as const satisfies Record<SensitiveTable, unknown>;
+  medical: SENSITIVE_GROUPS.health,
+  guardian: SENSITIVE_GROUPS.guardian,
+  pastor: SENSITIVE_GROUPS.pastor,
+} as const satisfies Record<RowKind, unknown>;
 
 /**
  * The identifiers of the rows that name a thing of `behind`. Of a row that names many, such as an export of private
@@ -130,12 +127,12 @@ async function readSensitive(
   entries: readonly Entry[],
 ): Promise<Map<string, string>> {
   const applications = new Map<string, string>();
-  for (const table of SENSITIVE_TABLES) {
-    const ids = idsBehind(entries, table);
-    const { permission, held } = GROUP[table];
+  for (const kind of ROW_KINDS) {
+    const ids = idsBehind(entries, kind);
+    const { permission, held } = GROUP[kind];
     if (ids.length === 0 || !mayUse(actor, permission, undefined, held)) continue;
     const found = await asStaffSensitive(pool, actor, permission, { holds: held }, (client) =>
-      sensitiveApplications(client, table, ids),
+      privateApplications(client, kind, ids),
     );
     for (const [id, application] of found) applications.set(id, application);
   }

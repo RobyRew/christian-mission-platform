@@ -10,6 +10,7 @@
  * What a page opens together with the one thing it is of (`WITH`) is told with it: whoever opens an application opens
  * their travel details with it, and presses once.
  */
+import { PRIVATE_SUBJECTS, type RowKind } from '@platform/apply/staff/history';
 import type { AccessKind } from '@platform/db/reports/audit';
 import type { MessageKey } from '@platform/i18n';
 
@@ -42,9 +43,7 @@ export type Behind =
   | 'subject'
   | 'reason'
   | 'season'
-  | 'application_medical'
-  | 'application_guardian'
-  | 'application_pastor';
+  | RowKind;
 
 export interface Act {
   did: Did;
@@ -304,32 +303,32 @@ export const SUBJECTS: Readonly<Record<string, Subject>> = {
       person_id: { what: 'application', behind: 'person' },
     },
   },
-  application_guardian: {
+  [PRIVATE_SUBJECTS.guardian]: {
     whole: 'guardian',
     one: {
-      id: { what: 'guardian', behind: 'application_guardian' },
+      id: { what: 'guardian', behind: 'guardian' },
       application_id: { what: 'guardian', behind: 'application' },
     },
   },
-  application_medical: {
+  [PRIVATE_SUBJECTS.medical]: {
     whole: 'health',
     one: {
-      id: { what: 'health', behind: 'application_medical' },
+      id: { what: 'health', behind: 'medical' },
       application_id: { what: 'health', behind: 'application' },
     },
   },
-  application_note: {
+  [PRIVATE_SUBJECTS.note]: {
     whole: 'notes',
     one: { application_id: { what: 'notes', behind: 'application' } },
   },
-  application_pastor: {
+  [PRIVATE_SUBJECTS.pastor]: {
     whole: 'pastor',
     one: {
-      id: { what: 'pastor', behind: 'application_pastor' },
+      id: { what: 'pastor', behind: 'pastor' },
       application_id: { what: 'pastor', behind: 'application' },
     },
   },
-  application_sensitive_answer: {
+  [PRIVATE_SUBJECTS.sensitive_answer]: {
     whole: 'private',
     one: { application_id: { what: 'private', behind: 'application' } },
   },

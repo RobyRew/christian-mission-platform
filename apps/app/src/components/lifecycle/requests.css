@@ -1,0 +1,22 @@
+/*
+ * The list of the requests about personal data (docs/slices/P1-22.md, repair 5). `lc-` names a class of this page only.
+ *
+ * A row says two or three sentences, where a row of people says a few words: beside its button on a phone they stood in
+ * a column of one word or two. There the button goes under them.
+ */
+@container pk-people (max-width: 30rem) {
+  .lc-requests .pk-person {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+
+  .lc-requests .pk-person-main {
+    flex-basis: 100%;
+  }
+
+  /* With text at twice its size the longest button is wider than the page: its words go on two lines. */
+  .lc-requests .pk-person-action {
+    flex-shrink: 1;
+    max-width: 100%;
+  }
+}

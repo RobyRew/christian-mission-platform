@@ -9,13 +9,16 @@ import { pathOf, PANEL_HOME, type Place } from './nav.ts';
 /** Where the menu's form posts (src/pages/admin/settings/language.ts). */
 export const LANGUAGE_PATH = '/admin/settings/language';
 
+/** What an address says of the post just made: the page that comes back after another one does not say it again. */
+const SAID = ['done', 'error', 'changed'] as const;
+
 /**
- * The address of the page drawn, without the language it may name, which would win over the one saved. A page drawn
- * by an action's address is named by its own.
+ * The address of the page drawn, without the language it may name, which would win over the one saved, and without
+ * what it says of the last post. A page drawn by an action's address is named by its own.
  */
 export function addressAgain(url: URL, place: Place): string {
   const query = new URLSearchParams(url.searchParams);
-  query.delete(LANGUAGE_PARAMETER);
+  for (const key of [LANGUAGE_PARAMETER, ...SAID]) query.delete(key);
   const text = query.toString();
   return `${pathOf(place.pattern, place.params) ?? PANEL_HOME}${text === '' ? '' : `?${text}`}`;
 }

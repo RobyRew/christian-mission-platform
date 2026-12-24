@@ -60,6 +60,7 @@ import type { AppServices } from '../src/middleware.ts';
 import ResourcePage from '../src/pages/admin/resources/[resource]/index.astro';
 import ListPage from '../src/pages/admin/resources/index.astro';
 import NewPage from '../src/pages/admin/resources/new.astro';
+import type * as WaitingModule from '../src/panel/waiting.ts';
 import { loadSettings } from '../src/settings.ts';
 import { FORM_MAX_BYTES } from '../src/staff.ts';
 
@@ -80,6 +81,13 @@ const standIn = vi.hoisted(() => {
     end: (): Promise<void> => Promise.resolve(),
   };
   return { client, connected, pool, inTransaction: false };
+});
+
+// The frame counts what waits for the person, in transactions of its own (src/panel/waiting.ts); these tests hold
+// the readings of the page alone.
+vi.mock('../src/panel/waiting.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof WaitingModule>();
+  return { ...original, readWaits: () => Promise.resolve(undefined) };
 });
 
 vi.mock('@platform/db/context', async (importOriginal) => {

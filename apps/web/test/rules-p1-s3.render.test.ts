@@ -5,7 +5,7 @@
  * invented.
  */
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import type { Queryable } from '@platform/db/context';
 
@@ -22,7 +22,14 @@ import { handleNewsletterPost } from '../src/forms/newsletter.ts';
 import type { FormState, PostContext } from '../src/forms/post.ts';
 import { CHALLENGE_FIELD, HONEYPOT_FIELD, TOKEN_FIELD } from '../src/forms/post.ts';
 import { issueToken } from '../src/forms/token.ts';
+import type * as PicturesModule from '../src/pictures.ts';
 import { testLocals, testSettings } from './support/locals.ts';
+
+// Every page reads the drawn pictures for its preview (docs/slices/P1-21.md); these tests draw it without any.
+vi.mock('../src/pictures.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof PicturesModule>();
+  return { ...original, picturesFor: () => Promise.resolve([]) };
+});
 
 const FORM_SECRET = Buffer.alloc(32, 0x5a).toString('base64');
 const SETTINGS = testSettings({

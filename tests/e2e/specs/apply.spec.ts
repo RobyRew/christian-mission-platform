@@ -5,7 +5,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 import { en } from '../../../packages/i18n/src/messages/en.ts';
 import { es } from '../../../packages/i18n/src/messages/es.ts';
 import { ro } from '../../../packages/i18n/src/messages/ro.ts';
-import { a11yViolations } from '../support/a11y.ts';
+import { a11yViolations, settled } from '../support/a11y.ts';
 import {
   applicant,
   applicationOf,
@@ -92,21 +92,6 @@ async function asClient(
 ): Promise<void> {
   const client = CLIENT[test] + (size.wide ? 2 : 0) + testInfo.retry;
   await page.context().setExtraHTTPHeaders(clientHeaders(client));
-}
-
-/**
- * Waits until the short fade of what came is over, before its colours are read: two seconds at the most, since
- * WebKit never ends an animation of a part that is not drawn.
- */
-async function settled(page: Page): Promise<void> {
-  await page.evaluate(() =>
-    Promise.race([
-      Promise.all(
-        document.getAnimations().map((animation) => animation.finished.catch(() => null)),
-      ),
-      new Promise((resolve) => setTimeout(resolve, 2_000)),
-    ]).then(() => undefined),
-  );
 }
 
 /**

@@ -12,6 +12,21 @@ export interface A11yViolation {
   targets: string[];
 }
 
+/**
+ * Waits until the short fade of what came is over, before its colours are read: two seconds at the most, since
+ * WebKit never ends an animation of a part that is not drawn.
+ */
+export async function settled(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.race([
+      Promise.all(
+        document.getAnimations().map((animation) => animation.finished.catch(() => null)),
+      ),
+      new Promise((resolve) => setTimeout(resolve, 2_000)),
+    ]).then(() => undefined),
+  );
+}
+
 /** Runs axe-core on the page as it is now and returns what breaks WCAG 2.2 AA. An empty list means none. */
 export async function a11yViolations(page: Page): Promise<A11yViolation[]> {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();

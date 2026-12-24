@@ -27,9 +27,16 @@ import { ContentReadError, pageContent } from '../src/content.ts';
 import { GET } from '../src/pages/files/[name].ts';
 import GetInvolvedPage from '../src/pages/get-involved.astro';
 import ResourcesPage from '../src/pages/resources.astro';
+import type * as PicturesModule from '../src/pictures.ts';
 import type * as ResourcesModule from '../src/resources.ts';
 import { publicResources, ResourceReadError } from '../src/resources.ts';
 import { testLocals } from './support/locals.ts';
+
+// Every page reads the drawn pictures for its preview (docs/slices/P1-21.md); these tests draw it without any.
+vi.mock('../src/pictures.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof PicturesModule>();
+  return { ...original, picturesFor: () => Promise.resolve([]) };
+});
 
 vi.mock('../src/resources.ts', async (importOriginal) => {
   const original = await importOriginal<typeof ResourcesModule>();

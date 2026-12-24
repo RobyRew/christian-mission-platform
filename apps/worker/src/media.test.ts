@@ -150,7 +150,7 @@ describe('run, the media settings', () => {
     return { exit, signals, messages, lines };
   }
 
-  test('without the media settings logs started, queue off, media processing off, notices off and, at a signal, stopped', async () => {
+  test('without the media settings logs started, queue off, media processing off, notices off, season pictures off and, at a signal, stopped', async () => {
     const { exit, signals, messages } = harness({});
     await vi.waitFor(() => {
       expect(messages().map((line) => line['msg'])).toEqual([
@@ -158,6 +158,7 @@ describe('run, the media settings', () => {
         'queue off',
         'media processing off',
         'notices off',
+        'season pictures off',
         'mail lane off',
       ]);
     });
@@ -170,6 +171,7 @@ describe('run, the media settings', () => {
       'queue off',
       'media processing off',
       'notices off',
+      'season pictures off',
       'mail lane off',
       'stopped',
     ]);

@@ -38,6 +38,12 @@ export interface C3Helper {
     as?: 'read' | 'export',
     filter?: AccessFilter,
   ): Promise<JsonValue[]>;
+  /**
+   * The applications the rows of these ids belong to, by the row's id: what a record of a read, which names a row,
+   * is told by (docs/slices/P1-22.md, repair 11). The table's policy asks for the kind's own permission, as it does of a
+   * reading. No sealed value is read, so nothing is opened and nothing recorded here.
+   */
+  applicationsOf(client: Queryable, ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }
 
 /** The most ids a record's filter lists. */
@@ -62,6 +68,13 @@ export function c3Helper(kind: C3Kind, table: string): C3Helper {
         rowCount: rows.length,
       });
       return rows.map((row) => openSealed(ring, of, row.id, row.keyId, row.sealed));
+    },
+    async applicationsOf(client, ids) {
+      const { rows } = (await client.query(
+        `select id::text as id, application_id::text as application from ${table} where id = any ($1::uuid[])`,
+        [ids],
+      )) as { rows: { id: string; application: string }[] };
+      return new Map(rows.map((row) => [row.id, row.application]));
     },
   };
 }

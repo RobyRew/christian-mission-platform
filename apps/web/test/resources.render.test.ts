@@ -23,9 +23,16 @@ import ResourceSeason from '../src/components/resources/ResourceSeason.astro';
 import ResourceList from '../src/components/resources/ResourceList.astro';
 import type * as ContentModule from '../src/content.ts';
 import ResourcesPage from '../src/pages/resources.astro';
+import type * as PicturesModule from '../src/pictures.ts';
 import type * as ResourcesModule from '../src/resources.ts';
 import { publicResources } from '../src/resources.ts';
 import { testLocals } from './support/locals.ts';
+
+// Every page reads the drawn pictures for its preview (docs/slices/P1-21.md); these tests draw it without any.
+vi.mock('../src/pictures.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof PicturesModule>();
+  return { ...original, picturesFor: () => Promise.resolve([]) };
+});
 
 vi.mock('../src/resources.ts', async (importOriginal) => {
   const original = await importOriginal<typeof ResourcesModule>();

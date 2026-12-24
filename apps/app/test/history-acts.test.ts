@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
-import { HISTORY_PEOPLE, SENSITIVE_TABLES } from '@platform/apply/staff/history';
+import { HISTORY_PEOPLE, PRIVATE_SUBJECTS } from '@platform/apply/staff/history';
 import { LOCALES, MESSAGES } from '@platform/i18n';
 
 import { GONE } from '../../ops/src/first-admin.ts';
@@ -103,9 +103,7 @@ describe('the acts of the history', () => {
       ...keys,
       HISTORY_PEOPLE,
       // The sealed tables are recorded by the helper that opens them (packages/db/src/c3/helper.ts).
-      ...SENSITIVE_TABLES,
-      'application_note',
-      'application_sensitive_answer',
+      ...Object.values(PRIVATE_SUBJECTS),
     ]);
     expect(all.size).toBeGreaterThan(50);
     expect([...all].filter((key) => !Object.hasOwn(SUBJECTS, key))).toEqual([]);

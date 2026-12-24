@@ -17,9 +17,16 @@ import { pageContent } from '../src/content.ts';
 import type * as EventsModule from '../src/events.ts';
 import { publicEvents } from '../src/events.ts';
 import CalendarPage from '../src/pages/calendar.astro';
+import type * as PicturesModule from '../src/pictures.ts';
 import type * as SeasonModule from '../src/season.ts';
 import { publicSeasons } from '../src/season.ts';
 import { testLocals, testSettings } from './support/locals.ts';
+
+// Every page reads the drawn pictures for its preview (docs/slices/P1-21.md); these tests draw it without any.
+vi.mock('../src/pictures.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof PicturesModule>();
+  return { ...original, picturesFor: () => Promise.resolve([]) };
+});
 
 vi.mock('../src/season.ts', async (importOriginal) => {
   const original = await importOriginal<typeof SeasonModule>();

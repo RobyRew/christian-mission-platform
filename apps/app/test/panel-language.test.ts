@@ -89,6 +89,17 @@ describe('the page it comes back to', () => {
     ).toBe('/admin/applications/example');
   });
 
+  test('does not say again what its address said of the last post', () => {
+    const said = new URL(
+      'https://app.example.org/admin/seasons/a/regions?done=region.save&season=a',
+    );
+    expect(addressAgain(said, { pattern: '/admin/seasons', params: {} })).toBe(
+      '/admin/seasons?season=a',
+    );
+    const refused = new URL('https://app.example.org/admin/seasons?error=stale&changed=2');
+    expect(addressAgain(refused, { pattern: '/admin/seasons', params: {} })).toBe('/admin/seasons');
+  });
+
   test('is a page of the panel, else Today', () => {
     expect(backInPanel('/admin/money?season=a')).toBe('/admin/money?season=a');
     expect(backInPanel('/admin')).toBe('/admin');

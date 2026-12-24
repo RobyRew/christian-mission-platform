@@ -43,6 +43,7 @@ import StatePage from '../src/pages/admin/seasons/[season]/state.astro';
 import RegionsPage from '../src/pages/admin/regions.astro';
 import ListPage from '../src/pages/admin/seasons/index.astro';
 import { languageName, stateName } from '../src/components/season-editor/words.ts';
+import type * as WaitingModule from '../src/panel/waiting.ts';
 import { loadSettings } from '../src/settings.ts';
 
 /** The stand-ins: a connection that answers every statement with no row, and a pool that hands it out. */
@@ -60,6 +61,13 @@ const standIn = vi.hoisted(() => {
     end: (): Promise<void> => Promise.resolve(),
   };
   return { client, pool };
+});
+
+// The frame counts what waits for the person, in transactions of its own (src/panel/waiting.ts); these tests hold
+// the readings of the page alone.
+vi.mock('../src/panel/waiting.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof WaitingModule>();
+  return { ...original, readWaits: () => Promise.resolve(undefined) };
 });
 
 vi.mock('@platform/db/context', async (importOriginal) => {

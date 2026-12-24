@@ -2,6 +2,7 @@
  * The words of the history (docs/slices/P1-22.md, section 3.9 and repair 11): a line as a sentence in the reader's
  * language, who acted, the day over the lines, and the choices of the filter named by the pages those things are on.
  */
+import { PRIVATE_SUBJECTS } from '@platform/apply/staff/history';
 import { siteDateLocale } from '@platform/content/dates';
 import type { RecordActor } from '@platform/db/reports/audit';
 import { type Locale, type MessageKey, plural, type Translate, translator } from '@platform/i18n';
@@ -197,11 +198,11 @@ export const CHANGE_CHOICES: readonly Choice[] = [
 /** What the reads and the exports may be narrowed to: their subjects. */
 export const READ_CHOICES: readonly Choice[] = [
   ['application', 'panel.page.applications'],
-  ['application_medical', 'applications.group.health'],
-  ['application_sensitive_answer', 'applications.group.sensitive'],
-  ['application_guardian', 'applications.group.guardian'],
-  ['application_pastor', 'applications.group.pastor'],
-  ['application_note', 'applications.group.notes'],
+  [PRIVATE_SUBJECTS.medical, 'applications.group.health'],
+  [PRIVATE_SUBJECTS.sensitive_answer, 'applications.group.sensitive'],
+  [PRIVATE_SUBJECTS.guardian, 'applications.group.guardian'],
+  [PRIVATE_SUBJECTS.pastor, 'applications.group.pastor'],
+  [PRIVATE_SUBJECTS.note, 'applications.group.notes'],
   ['document', 'applications.detail.files'],
   ['person', 'panel.place.people'],
   ['data_request', 'panel.page.requests'],

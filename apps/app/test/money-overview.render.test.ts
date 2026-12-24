@@ -95,7 +95,7 @@ async function drawnFor(actor: Actor): Promise<string> {
       services: () => ({ pool: undefined }) as unknown as AppServices,
     },
   });
-  return /<main\b[\s\S]*<\/main>/.exec(body)?.[0] ?? '';
+  return /<div class="pn-page">[\s\S]*<\/main>/.exec(body)?.[0] ?? '';
 }
 
 const budgetLinks = (markup: string): string[] =>

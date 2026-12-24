@@ -350,7 +350,7 @@ Commands run on the server, in the deployment's directory.
 
 ### A laptop or a key is stolen, or data has leaked
 
-- **Tell:** someone says so, or panel → **Reads and exports** shows reads nobody can explain.
+- **Tell:** someone says so, or panel → **Opened or exported** shows reads nobody can explain.
 - **First, within the hour:** a person's device: they **sign out everywhere** in the portal, from another
   device, or a System Admin suspends their account in **People**. A server or provider key: remove it where it
   opens a door.

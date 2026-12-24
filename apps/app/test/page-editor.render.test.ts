@@ -40,6 +40,7 @@ import {
 import { PAGE_FORM_MAX_BYTES } from '../src/components/page-editor/actions.ts';
 import type { Access, Session } from '../src/guard.ts';
 import type { AppServices } from '../src/middleware.ts';
+import type * as WaitingModule from '../src/panel/waiting.ts';
 import { routeOf } from '../src/routes.ts';
 import EditorPage from '../src/pages/admin/pages/[key]/index.astro';
 import HistoryPage from '../src/pages/admin/pages/[key]/history.astro';
@@ -65,6 +66,13 @@ const standIn = vi.hoisted(() => {
     end: (): Promise<void> => Promise.resolve(),
   };
   return { client, connected, pool, inTransaction: false };
+});
+
+// The frame counts what waits for the person, in transactions of its own (src/panel/waiting.ts); these tests hold
+// the readings of the page alone.
+vi.mock('../src/panel/waiting.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof WaitingModule>();
+  return { ...original, readWaits: () => Promise.resolve(undefined) };
 });
 
 vi.mock('@platform/db/context', async (importOriginal) => {

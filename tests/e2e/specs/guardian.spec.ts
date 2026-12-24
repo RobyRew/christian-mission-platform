@@ -10,7 +10,7 @@ import {
   contrastRatio,
   parseColour,
 } from '../../../packages/ui/scripts/lib/colour.ts';
-import { a11yViolations } from '../support/a11y.ts';
+import { a11yViolations, settled } from '../support/a11y.ts';
 import { expect, test } from '../support/fixtures.ts';
 import {
   ensureGuardianKeys,
@@ -100,8 +100,9 @@ async function postBy(page: Page, press: () => Promise<void>): Promise<Response>
   return answer;
 }
 
-/** Fails the test with the rules axe-core finds broken on the page as it is now. */
+/** Fails the test with the rules axe-core finds broken on the page once its cards have faded in. */
 async function expectAccessible(page: Page): Promise<void> {
+  await settled(page);
   expect(await a11yViolations(page)).toEqual([]);
 }
 
@@ -116,6 +117,8 @@ function fitsTheScreen(page: Page): Promise<boolean> {
 async function expectEveryReviewSize(page: Page, view: string): Promise<void> {
   for (const size of REVIEW_SIZES) {
     await page.setViewportSize(size);
+    // The form's cards fade in: read at seven tenths of it, their notes have too little contrast.
+    await settled(page);
     const named = `${view} at ${String(size.width)}×${String(size.height)}`;
     expect(await fitsTheScreen(page), named).toBe(true);
     expect(await a11yViolations(page), named).toEqual([]);

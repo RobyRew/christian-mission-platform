@@ -53,6 +53,7 @@ import type { AppServices } from '../src/middleware.ts';
 import MessagePage from '../src/pages/admin/inbox/[id].astro';
 import InboxPage from '../src/pages/admin/inbox/index.astro';
 import RoutesPage from '../src/pages/admin/inbox/routes.astro';
+import type * as WaitingModule from '../src/panel/waiting.ts';
 import { routeOf } from '../src/routes.ts';
 import { loadSettings } from '../src/settings.ts';
 
@@ -69,6 +70,13 @@ const standIn = vi.hoisted(() => {
     end: (): Promise<void> => Promise.resolve(),
   };
   return { client, pool };
+});
+
+// The frame counts what waits for the person, in transactions of its own (src/panel/waiting.ts); these tests hold
+// the readings of the page alone.
+vi.mock('../src/panel/waiting.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof WaitingModule>();
+  return { ...original, readWaits: () => Promise.resolve(undefined) };
 });
 
 vi.mock('@platform/db/context', async (importOriginal) => {
@@ -820,6 +828,7 @@ function filtersOf(drawn: Drawn): { open: boolean; form: Form } {
 /** The list without its filters and chips, whose words and links would repeat those of every row. */
 function listOf(drawn: Drawn): string {
   return drawn.main
+    .replace(/^[\s\S]*?<div class="pn-page">/, '')
     .replace(/<div class="pk-filters"[\s\S]*?<\/form>/gi, ' ')
     .replace(/<div class="in-chips"[\s\S]*?<\/nav>/gi, ' ');
 }

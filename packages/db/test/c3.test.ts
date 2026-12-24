@@ -4,6 +4,9 @@ import { describe, expect, test } from 'vitest';
 
 import * as core from '../src/c3/core.ts';
 import { createKeys, KeyRing, loadMasterKey, seal } from '../src/c3/core.ts';
+import { guardian } from '../src/c3/guardian.ts';
+import { medical } from '../src/c3/medical.ts';
+import { pastor } from '../src/c3/pastor.ts';
 import { openSealed } from '../src/c3/sealing.ts';
 import type { Queryable } from '../src/context.ts';
 
@@ -213,5 +216,27 @@ describe('what the package gives of the sealing module', () => {
         'seal',
       ].sort(),
     );
+  });
+});
+
+// Added with the history of the control panel (docs/slices/P1-22.md, repair 11).
+describe('the applications behind the rows of a kind', () => {
+  test('are read by id from the table of the kind alone, without a sealed value and without a record', async () => {
+    const asked: { text: string; values: unknown }[] = [];
+    const client = {
+      query: (text: string, values: unknown) => {
+        asked.push({ text, values });
+        return Promise.resolve({ rows: [{ id: 'row-1', application: 'application-1' }] });
+      },
+    } as unknown as Queryable;
+    for (const helper of [medical, guardian, pastor]) {
+      asked.length = 0;
+      const found = await helper.applicationsOf(client, ['row-1', 'row-2']);
+      expect([...found]).toEqual([['row-1', 'application-1']]);
+      expect(asked).toHaveLength(1);
+      expect(asked[0]?.text).toMatch(new RegExp(`from ${helper.table} where id = any`));
+      expect(asked[0]?.text).not.toMatch(/sealed|key_id/);
+      expect(asked[0]?.values).toEqual([['row-1', 'row-2']]);
+    }
   });
 });

@@ -5,7 +5,7 @@
  * behind the "i" of the title. No script.
  */
 import { ACCESS_KINDS, type AccessKind, AUDIT_PERIODS } from '@platform/db/reports/audit';
-import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
+import { LANGUAGE_PARAMETER, type Locale, plural, translator } from '@platform/i18n';
 
 import Panel from '../../layouts/Panel.astro';
 import Action from '../panel/Action.astro';
@@ -167,7 +167,7 @@ const unlisted =
               </option>
               {AUDIT_PERIODS.map((each) => (
                 <option value={String(each)} selected={each === view.filter.days}>
-                  {t('statistics.period', { days: numberText(locale, each) })}
+                  {t(plural(locale, 'audit.period', each), { days: numberText(locale, each) })}
                 </option>
               ))}
             </select>
