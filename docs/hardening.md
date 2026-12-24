@@ -1350,8 +1350,8 @@ reworded: the order in which `asStaffSensitive` takes its contexts, and the eras
 | P2-09 | 20     | 1            | 0          | Nothing.                                                                                        |
 | P3-05 | 17     | 0            | 0          | Nothing.                                                                                        |
 | P2-15 | 15     | 2            | 0          | Nothing.                                                                                        |
-| P2-05 | 19     | 0            | 1          | Browser specs: the portal's resources, a song, the set lists, reading offline.                  |
-| P2-06 | 16     | 0            | 1          | Browser specs of the checklists.                                                                |
+| P2-05 | 20     | 0            | 0          | Nothing.                                                                                        |
+| P2-06 | 17     | 0            | 0          | Nothing.                                                                                        |
 | P2-07 | 20     | 0            | 0          | Nothing.                                                                                        |
 | P3-02 | 16     | 0            | 0          | Nothing.                                                                                        |
 | P3-03 | 24     | 0            | 0          | Nothing.                                                                                        |
@@ -1380,10 +1380,32 @@ same function (0041, 0070 and 0071 re-created several). A test that takes a rule
 | P1-S5       | 1      | 14           | 0          | Nothing.                                                                                                    |
 | P1-14       | 15     | 0            | 0          | That the readers of the inbox's notices are those the database's functions name.                            |
 | P2-02       | 21     | 0            | 0          | Nothing.                                                                                                    |
-| P1-18 lang  | 7      | 0            | 1          | Browser specs of the lists: Escape and a press outside.                                                     |
+| P1-18 lang  | 8      | 0            | 0          | The menu of the control panel: it stays open on Escape and on a press outside.                              |
 | P1-18 pages | 7      | 3            | 0          | Nothing; two of its lines are held by browser specs.                                                        |
 
 No test showed the code doing other than its sentence. One sentence was out of date and was reworded: the sheet
 of the site's header holds the language control always.
 The rules of P1-20 and of 0080 have their tests from the slices themselves: those of 0080, and the later
 corrections of P1-20, were each seen to fail with the rule taken out.
+
+### The browser tests that were owed (2026-12-24)
+
+Seventeen tests in five files of `tests/e2e/specs`, written from the documents and run in both browsers; each was
+seen to fail with one line of the code changed.
+
+| File                        | What it holds                                                                                                                                  |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checklists.spec.ts`        | The rules read once a version and never a version not seen; the same press from two open pages; a tick made offline, stored later.             |
+| `portal-resources.spec.ts`  | A resource for leaders and a missionary; a song moved in the panel and in the portal; a song kept for offline reading, gone after signing out. |
+| `trip.spec.ts`              | A departure before the arrival; travel once the mission began; a contribution marked and undone; the T-shirt order.                            |
+| `page-editor-rules.spec.ts` | A stale save; discarding a draft; a draft and an empty English text on the site; a schedule lost by a later change.                            |
+| `language-menus.spec.ts`    | The site's lists on Escape and on a press outside; the panel's menu by keyboard, with the filter kept.                                         |
+
+Found by them: in the control panel the account menu and its language list are plain `details` elements, which stay
+open on Escape and on a press outside. No sentence of the documents asked otherwise; they change with the frame of
+the panel. Found by photographing every page as each role: the money overview linked a treasurer to the budget's
+page, which refuses who may not set it. The figures stay for them, without the link
+(`apps/app/test/money-overview.render.test.ts`).
+
+Not held by these: the panel's language menu on a phone, and the job that publishes a scheduled page seen from a
+browser.

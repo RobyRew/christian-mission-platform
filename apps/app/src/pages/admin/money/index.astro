@@ -69,6 +69,8 @@ try {
 const season = page?.season;
 const bySeason = (path: string): string =>
   withQuery(path, Astro.url, season === undefined ? {} : { season: season.id });
+/** The budget's page is of `budgets.set`; who may only look, a treasurer, has the figures without the link. */
+const budgetHref = sees(actor, BUDGET_PATH, {}) ? bySeason(BUDGET_PATH) : undefined;
 const budget = page?.budget?.budget ?? null;
 const currency: Currency | null = budget?.currency ?? null;
 /** By how much the allocations pass the budget; below zero, what is not allocated yet. */
@@ -248,7 +250,7 @@ const teamText = (figures: Figures): string => {
               : moneyText(locale, { amountMinor: budget.totalMinor, currency: budget.currency })
           }
           detail={budget === null ? [t('finance.budget.noneText')] : undefined}
-          href={bySeason(BUDGET_PATH)}
+          href={budgetHref}
           icon="sliders"
         />
         {budget !== null && page.budget !== undefined && (
@@ -267,7 +269,7 @@ const teamText = (figures: Figures): string => {
                 }),
               },
             ]}
-            href={bySeason(BUDGET_PATH)}
+            href={budgetHref}
             icon="layers"
           />
         )}
