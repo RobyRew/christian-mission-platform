@@ -1,0 +1,111 @@
+---
+/**
+ * The page of one season around what `handleApply` gave (docs/slices/P1-19.md): the form on one page, what was
+ * sent, or the sentence of a season that takes nothing, of an address that names none, or of a service that
+ * does not answer. Drawn in the frame of `App`, with the theme of the public site.
+ */
+import { formatDate } from '@platform/forms/format';
+import { translator } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import App from '../../../layouts/App.astro';
+import Message from '../../application/Message.astro';
+import { APPLY_PATH } from '../../application/paths.ts';
+import StatusView from '../../application/StatusView.astro';
+import { withQuery } from '../../staff/paths.ts';
+import { placeToken } from '../account.ts';
+import { type OneDrawn, seasonName } from '../handle.ts';
+import '../../../styles/site.css';
+
+import Account from './Account.astro';
+import LeaveDevice from './LeaveDevice.astro';
+import OneForm from './OneForm.astro';
+import './one.css';
+
+interface Props {
+  drawn: Exclude<OneDrawn, { view: 'answer' }>;
+}
+
+const { drawn } = Astro.props;
+const { session } = Astro.locals.access;
+
+const locale =
+  drawn.view === 'form'
+    ? drawn.page.locale
+    : drawn.view === 'status'
+      ? drawn.context.request.locale
+      : 'locale' in drawn
+        ? drawn.locale
+        : 'en';
+const t = translator(locale);
+const seasons = withQuery(APPLY_PATH, Astro.url);
+
+/** The title of the page: what is drawn, and the season it is for. */
+function titleOf(): string {
+  switch (drawn.view) {
+    case 'form': {
+      const { season, editing } = drawn.page;
+      return editing === undefined
+        ? t('applyOne.title', { season: season.name })
+        : `${t('applyOne.edit')} · ${season.name}`;
+    }
+    case 'status':
+      return `${t('applicationPage.title')} · ${seasonName(drawn.context.season, locale)}`;
+    case 'closed':
+      return t(drawn.why.why === 'early' ? 'applyPage.early.title' : 'applyPage.closed.title');
+    case 'unavailable':
+      return t('guardian.unavailable.title');
+    case 'missing':
+      return t('refusedPage.notFound.title');
+    case 'away':
+      return t('applyPage.title');
+  }
+}
+
+/** The sentence of a season that takes no applications. */
+function closedLine(): string {
+  if (drawn.view !== 'closed') return '';
+  const season = seasonName(drawn.season, locale);
+  if (drawn.why.why === 'closed') return t('applyPage.closed.text', { season });
+  const opens = drawn.why.opensOn;
+  return opens === undefined
+    ? t('applyPage.early.text', { season })
+    : t('applyPage.early.on', { season, date: formatDate(opens, locale) });
+}
+
+const title = titleOf();
+/** The forms of a pass are posted to `/applications`. */
+const token = drawn.view === 'form' ? placeToken(drawn.context.services) : '';
+---
+
+<App title={title} locale={locale} handle={session?.handle}>
+  {drawn.view === 'form' && drawn.beside !== undefined && (
+    <div class="one one-status one-beside">
+      <Account account={drawn.beside} t={t} token={token} />
+      <LeaveDevice t={t} token={token} />
+    </div>
+  )}
+  {drawn.view === 'form' && <OneForm page={drawn.page} t={t} />}
+  {drawn.view === 'status' && (
+    <StatusView
+      context={drawn.context}
+      page={drawn.page}
+      outcome={drawn.outcome}
+      done={drawn.done}
+      account={drawn.account}
+    />
+  )}
+  {drawn.view === 'unavailable' && (
+    <Message title={title} lines={[t('guardian.unavailable.text')]} />
+  )}
+  {(drawn.view === 'closed' || drawn.view === 'missing') && (
+    <Message
+      title={title}
+      lines={[drawn.view === 'closed' ? closedLine() : t('refusedPage.notFound.text')]}
+    >
+      <Button variant="secondary" href={seasons}>
+        {t('applyPage.seasons')}
+      </Button>
+    </Message>
+  )}
+</App>

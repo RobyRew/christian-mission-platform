@@ -413,7 +413,7 @@ describe('ruling 51: every other answer stays the one word', () => {
         [await applicant.post('/admin/seasons/new', body), 403, 'forbidden'],
         [await unenrolled.post('/admin/seasons/new', body), 403, 'second-factor'],
         [await admin.post('/admin/roles', body), 403, 'recent-sign-in'],
-        [await applicant.post('/applications', body), 405, 'method-not-allowed'],
+        [await applicant.post('/home', body), 405, 'method-not-allowed'],
         [
           await applicant.post('/apply/no-such-season', body, {
             origin: 'https://elsewhere.example.org',
@@ -421,7 +421,7 @@ describe('ruling 51: every other answer stays the one word', () => {
           403,
           'origin',
         ],
-        [await nobody.post('/apply/no-such-season', body), 401, 'unauthenticated'],
+        [await nobody.post('/account', body), 401, 'unauthenticated'],
       ] as const;
       for (const [answer, status, error] of answers) {
         expect([answer.status, wordOf(answer)]).toEqual([status, { error }]);

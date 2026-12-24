@@ -1,0 +1,69 @@
+---
+/**
+ * A field that is typed: one line, or a text of several that grows with what is written. What was typed is
+ * drawn as an expression, which Astro escapes.
+ */
+import Field from './Field.astro';
+import { type Fill, idsOf, valueOf } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  name: string;
+  label: string;
+  type?: 'text' | 'email';
+  lines?: boolean;
+  autocomplete?: string;
+  max?: number | undefined;
+  help?: string | undefined;
+  optional?: boolean;
+  of?: string | undefined;
+  check?: 'email' | 'reach';
+  /** Names the browser suggests while the person types; the field stays free text. */
+  suggestions?: readonly string[];
+}
+
+const {
+  fill,
+  name,
+  label,
+  type = 'text',
+  lines = false,
+  autocomplete = 'off',
+  max,
+  help,
+  optional = false,
+  of,
+  check,
+  suggestions = [],
+} = Astro.props;
+const ids = idsOf(name);
+const value = valueOf(fill.values, name);
+const list = suggestions.length > 0 ? `${ids.id}-list` : undefined;
+/** An address and a number are no sentence: the browser neither corrects nor capitalises them. */
+const plain = check === undefined ? {} : ({ autocapitalize: 'none', spellcheck: 'false' } as const);
+const attributes = {
+  id: ids.id,
+  name,
+  autocomplete,
+  maxlength: max,
+  'aria-describedby': help === undefined ? ids.error : `${ids.help} ${ids.error}`,
+  'aria-invalid': fill.faults.has(name) ? ('true' as const) : undefined,
+  'aria-required': optional ? undefined : ('true' as const),
+  class: 'one-input',
+};
+---
+
+<Field fill={fill} name={name} label={label} help={help} optional={optional} of={of} check={check}>
+  {lines ? (
+    <textarea {...attributes} rows="2">{`\n${value}`}</textarea>
+  ) : (
+    <input {...attributes} {...plain} type={type} value={value} list={list} />
+  )}
+  {list !== undefined && (
+    <datalist id={list}>
+      {suggestions.map((each) => (
+        <option value={each} />
+      ))}
+    </datalist>
+  )}
+</Field>

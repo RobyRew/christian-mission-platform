@@ -47,8 +47,9 @@ export interface PolicyOptions {
   /** `web`: the origin a page loads the statistics script from, and the script sends its counts to. */
   statisticsOrigin?: string;
   /**
-   * `web`: the bot check's origin, which a form page loads the widget's script from and shows the widget
-   * from in a frame (docs/slices/P1-09.md, decision 10). Given only for the policy of the form pages.
+   * The bot check's origin, which a form page loads the widget's script from and shows the widget from in a
+   * frame (docs/slices/P1-09.md, decision 10; `app`'s form of an application, docs/slices/P1-19.md, rule 4).
+   * Given only for the policy of the form pages.
    */
   botCheckOrigin?: string;
 }
@@ -87,8 +88,8 @@ function fixedDirectives(options: PolicyOptions): string[] {
     : ["'self'", identity, webSite];
   // The bot check's widget is drawn in a frame of the vendor's origin. It is named here and not only in
   // `pagePolicy`, since this text is a page's whole policy under the development server.
-  const frameSrc =
-    !web && chat !== undefined ? [chat] : botCheck !== undefined ? [botCheck] : ["'none'"];
+  const framed = [web ? undefined : chat, botCheck].filter((origin) => origin !== undefined);
+  const frameSrc = framed.length > 0 ? framed : ["'none'"];
 
   return [
     directive('base-uri', ["'none'"]),
@@ -105,10 +106,9 @@ function statisticsSource(options: PolicyOptions): string | undefined {
   return options.service === 'web' ? statistics : undefined;
 }
 
-/** The bot check's origin as a source: of `web` alone, and checked as an origin for either service. */
+/** The bot check's origin as a source, checked as an origin, for the pages it is given for. */
 function botCheckSource(options: PolicyOptions): string | undefined {
-  const botCheck = source('botCheckOrigin', options.botCheckOrigin);
-  return options.service === 'web' ? botCheck : undefined;
+  return source('botCheckOrigin', options.botCheckOrigin);
 }
 
 /**

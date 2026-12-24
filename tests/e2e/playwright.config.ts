@@ -8,6 +8,7 @@ import { PUBLIC_DIR } from './support/public-store.ts';
 import {
   ANALYTICS,
   APP_ORIGIN,
+  APPLY_SECRETS,
   BOT_CHECK,
   BOT_CHECK_ORIGIN,
   DONATE_BUTTON_ID,
@@ -196,6 +197,9 @@ export default defineConfig({
       // The master key of the sensitive kinds, invented, under which the guardian's fixture makes the data
       // keys the guardian's page seals its evidence with (docs/slices/P1-12.md, part 2).
       ...GUARDIAN_MASTER_KEY,
+      // What taking an application needs besides (docs/slices/P1-19.md; specs/apply.spec.ts). Its bot check is
+      // left without keys, as a deployment may leave it: with them a form cannot be sent without a script.
+      ...APPLY_SECRETS,
     }),
     {
       // The stand-in identity provider, with invented accounts, and the stand-in of its list of second

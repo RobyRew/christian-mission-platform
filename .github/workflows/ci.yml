@@ -21,7 +21,7 @@ jobs:
   check:
     name: Lint, types, unit and integration tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 40
     env:
       # The mark the bootstrap writes on the database, which the seed reads (docs/slices/P0-03b.md).
       PLATFORM_DB_ENVIRONMENT: ci

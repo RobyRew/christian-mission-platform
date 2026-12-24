@@ -1,0 +1,41 @@
+---
+/** A field chosen from a long list, with the browser's own list. */
+import type { Choice } from '../words.ts';
+
+import Field from './Field.astro';
+import { type Fill, idsOf, valueOf } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  name: string;
+  label: string;
+  choices: readonly Choice[];
+  autocomplete?: string;
+  help?: string | undefined;
+}
+
+const { fill, name, label, choices, autocomplete = 'off', help } = Astro.props;
+const ids = idsOf(name);
+const value = valueOf(fill.values, name);
+---
+
+<Field fill={fill} name={name} label={label} help={help}>
+  <select
+    id={ids.id}
+    name={name}
+    autocomplete={autocomplete}
+    aria-describedby={help === undefined ? ids.error : `${ids.help} ${ids.error}`}
+    aria-invalid={fill.faults.has(name) ? 'true' : undefined}
+    aria-required="true"
+    class="one-input"
+  >
+    <option value="" selected={value === ''}>
+      {fill.t('applyOne.choose')}
+    </option>
+    {choices.map((choice) => (
+      <option value={choice.value} selected={choice.value === value}>
+        {choice.label}
+      </option>
+    ))}
+  </select>
+</Field>

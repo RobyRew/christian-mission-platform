@@ -36,6 +36,8 @@ function loadersOf(who: Persona, overrides: Partial<Loaders> = {}): Loaders {
             },
       ),
     person: () => Promise.resolve(who.person),
+    // No persona holds an applicant's pass: what one opens is the subject of applicant-pass.test.ts.
+    pass: () => Promise.resolve(undefined),
     actor: () => {
       const actor = actorOf(who);
       return Promise.resolve(actor === undefined ? undefined : { ...actor, secondFactor: false });

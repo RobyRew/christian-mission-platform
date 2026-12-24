@@ -1,7 +1,7 @@
 /**
- * The posts on an application as a whole (docs/slices/P1-12.md, part 3, rulings 45 to 47): `send` from the
- * review, `withdraw` and `ask` from the status page. Each form carries the three hidden fields of a step's
- * form: `action`, `token` and `expected`, the version of the application it was drawn from.
+ * The posts on what was sent (docs/slices/P1-12.md, part 3, rulings 46 and 47): `withdraw` and `ask` from the
+ * status page. Each form carries three hidden fields: `action`, `token` and `expected`, the version of the
+ * application it was drawn from.
  *
  * The guards, in the order of decision 16: the form token (of this application, this season and the review,
  * drawn at least 2 seconds and at most 24 hours ago), then the limit per network address. The session, the
@@ -10,8 +10,7 @@
  *
  * Before the action the person's verified address is brought to the session's (ruling 70).
  *
- * A refusal draws the review again for a draft and the status page for a sent application, with its sentence
- * and with the version the post carried (ruling 69): when another device saved in between, the next press is
+ * A refusal draws the status page again, with its sentence and with the version the post carried (ruling 69): when another device saved in between, the next press is
  * refused as stale, and not taken for answers the person has not seen. A token that is not one of this
  * account and application says nothing of what was seen, so the view is drawn as it is now (ruling 68).
  * It is logged by its code; a failure by its name and code. Nothing a person typed is in these posts, and
@@ -20,10 +19,9 @@
 import { WITHDRAWABLE, withdrawApplication } from '@platform/apply/application';
 import { isApplyError } from '@platform/apply/errors';
 import { requestGuardianConsent } from '@platform/apply/guardian';
-import { submitApplication } from '@platform/apply/submit';
 import { issueFormToken, readFormToken } from '@platform/apply/token';
 import type { LimitContext, TrustedProxies } from '@platform/core/http/client-address';
-import type { TokenBucket } from '@platform/core/http/rate-limit';
+import type { TakeResult, TokenBucket } from '@platform/core/http/rate-limit';
 import { withContext } from '@platform/db/context';
 
 import { asOwn, submissionId } from '../../applicant.ts';
@@ -69,6 +67,8 @@ export interface Visitor {
   trusted: TrustedProxies;
   /** The bucket a token is taken from; the process's own when none is given. */
   bucket?: TokenBucket;
+  /** What the page took already, before it read the body: no second token is taken for the same post. */
+  taken?: TakeResult;
 }
 
 /** The form token of one drawing of the review or of the status page (decisions 16 and 20). */
@@ -115,12 +115,12 @@ function versionOf(form: URLSearchParams): number | undefined {
   return VERSION.test(expected) ? Number(expected) : undefined;
 }
 
-/** The submission id and the version a post names, or why it is refused. */
+/** The version a post names, or why it is refused. */
 function readPost(
   context: ApplyContext,
   page: OwnPage,
   form: URLSearchParams,
-): { submission: string; version: number } | Refused {
+): { version: number } | Refused {
   const read = readFormToken(
     context.services.secrets.form,
     form.get(TOKEN_FIELD) ?? '',
@@ -146,12 +146,11 @@ function readPost(
   ) {
     return { status: 400, refusal: { code: 'token' } };
   }
-  return { submission: claim.submission, version: expected };
+  return { version: expected };
 }
 
 /**
- * The refusal of an error of `packages/apply`, or `undefined` for one that is none. `already` is not read
- * here: it is the status page (ruling 45). What cannot be a person's doing, an input refused for its form
+ * The refusal of an error of `packages/apply`, or `undefined` for one that is none. What cannot be a person's doing, an input refused for its form
  * or an application that is not there, is a failure with its own status. A refusal that says the application
  * is another one now is drawn with the version it has; any other with the one the post carried.
  */
@@ -163,11 +162,6 @@ function refusalOf(
 ): Refused | undefined {
   if (!isApplyError(error)) return undefined;
   switch (error.code) {
-    case 'incomplete':
-      return { status: 422, refusal: { code: 'incomplete', steps: error.steps }, expected };
-    case 'form-changed':
-    case 'closed':
-      return { status: 409, refusal: { code: error.code }, expected };
     case 'stale':
     case 'not-editable':
       return { status: 409, refusal: { code: error.code } };
@@ -207,9 +201,9 @@ async function run(
   page: OwnPage,
   person: string,
   action: OwnAction,
-  post: { submission: string; version: number },
+  post: { version: number },
 ): Promise<string> {
-  const { pool, services, season, url, log } = context;
+  const { pool, services, season, url } = context;
   const application = page.own.id;
   await bringAddress(pool, context.request);
   if (action === 'withdraw') {
@@ -227,30 +221,13 @@ async function run(
   const ring = await services.ring.ring().catch((error: unknown) => {
     throw new KeysFailed(error);
   });
-  if (action === 'ask') {
-    // Asked here and not through `askGuardian`, which logs a refusal and answers nothing: the person who
-    // asks is told of the limit, and of details without an email address.
-    const asked = await withContext(pool, { system: 'guardian-consent' }, (client) =>
-      requestGuardianConsent(client, ring, { person, application, settings: services.mail }),
-    );
-    // An email that could not be queued is read from the request's own state, on the page itself.
-    return statusAddress(season.slug, url, asked === 'no-email' ? 'no-email' : 'asked');
-  }
-  try {
-    // `already` is this same submission, posted twice: the confirmation, as the first post answers.
-    await submitApplication(pool, ring, {
-      person,
-      application,
-      version: post.version,
-      submission: post.submission,
-      settings: services.mail,
-      log,
-    });
-  } catch (error) {
-    if (!isApplyError(error, 'already')) throw error;
-    return statusAddress(season.slug, url);
-  }
-  return statusAddress(season.slug, url, 'sent');
+  // Asked here and not through `askGuardian`, which logs a refusal and answers nothing: the person who asks is
+  // told of the limit, and of details without an email address.
+  const asked = await withContext(pool, { system: 'guardian-consent' }, (client) =>
+    requestGuardianConsent(client, ring, { person, application, settings: services.mail }),
+  );
+  // An email that could not be queued is read from the request's own state, on the page itself.
+  return statusAddress(season.slug, url, asked === 'no-email' ? 'no-email' : 'asked');
 }
 
 /**
@@ -265,7 +242,6 @@ export async function performOwn(
   visitor: Visitor,
 ): Promise<Answered> {
   const log = context.log.child({ requestId: context.requestId });
-  const view = page.own.status === 'draft' ? 'review' : 'status';
   const action = form.get(ACTION_FIELD);
   const confirming = action === 'withdraw' && form.get(CONFIRM_FIELD) === CONFIRMED;
   const refuse = (refused: Refused, asking = false): Answered => {
@@ -274,7 +250,7 @@ export async function performOwn(
       reason: refused.cause ?? refused.refusal.code,
       status: refused.status,
     });
-    return { view, ...refused, ...(asking ? { asking: 'withdraw' as const } : {}) };
+    return { view: 'status', ...refused, ...(asking ? { asking: 'withdraw' as const } : {}) };
   };
 
   if (!isOwnAction(action)) return refuse({ status: 400, refusal: { code: 'token' } });
@@ -283,8 +259,8 @@ export async function performOwn(
 
   const post = readPost(context, page, form);
   // The question stays drawn when only its answer came too early or too late: the next press answers it.
-  if ('refusal' in post) return refuse(post, confirming && view === 'status');
-  const taken = takeApply(visitor.from, visitor.trusted, visitor.bucket);
+  if ('refusal' in post) return refuse(post, confirming);
+  const taken = visitor.taken ?? takeApply(visitor.from, visitor.trusted, visitor.bucket);
   if (!taken.allowed) {
     return refuse({
       status: 429,
@@ -316,7 +292,7 @@ export async function performOwn(
       work: keys ? 'keys' : 'action',
       ...failureFields(keys ? error.cause : error),
     });
-    return { view, status, refusal: { code: 'failed' }, expected: post.version };
+    return { view: 'status', status, refusal: { code: 'failed' }, expected: post.version };
   }
 }
 

@@ -60,6 +60,14 @@ export function expectedOutcome(
   const guard = guardFor(entry, method);
   if (guard === undefined) return { status: 405, error: 'method-not-allowed' };
   if (guard.kind === 'public' || guard.kind === 'webhook') return { pass: true };
+  // The pages of an application (docs/slices/P1-19.md, rule 7): the form, its posts and the page that asks for
+  // a code are anyone's; the rest is for a session or a pass, and leads to the page that asks for a code.
+  if (guard.kind === 'applicant') {
+    if (guard.open === true || who.person !== undefined) return { pass: true };
+    return entry.page === true && (method === 'GET' || method === 'HEAD')
+      ? { redirect: new URL('/applications', url).href }
+      : { status: 401, error: 'unauthenticated' };
+  }
   if (who.person === undefined) {
     if (entry.page === true && (method === 'GET' || method === 'HEAD')) return signInRedirect(url);
     return { status: 401, error: 'unauthenticated' };

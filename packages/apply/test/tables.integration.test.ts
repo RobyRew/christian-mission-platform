@@ -195,7 +195,7 @@ async function adminRefusal(
   return { code: '', constraint: '' };
 }
 
-describe("test 24: a dependent's T-shirt size is one of the child sizes", () => {
+describe("test 24: a dependent's T-shirt size is one of the sizes of a child or of an adult", () => {
   // The row names an application that does not exist: the column's check is evaluated as the row is
   // written, the foreign key at the end of the statement, so a size outside the list is refused by its
   // check and a size of the list reaches the foreign key. Nothing is written either way.
@@ -204,7 +204,7 @@ describe("test 24: a dependent's T-shirt size is one of the child sizes", () => 
   const CHECK_VIOLATION = '23514';
   const FOREIGN_KEY_VIOLATION = '23503';
 
-  test.each(['2-4', '5-6', '7-8', '9-11', '12-14'])(
+  test.each(['2-4', '5-6', '7-8', '9-11', '12-14', 'xs', 'm', 'xl', 'xxxl'])(
     '%s passes the check of the size',
     async (size) => {
       expect(await adminRefusal(INSERT, [size])).toEqual({
@@ -214,7 +214,7 @@ describe("test 24: a dependent's T-shirt size is one of the child sizes", () => 
     },
   );
 
-  test.each(['xl', 'xs', 'm', 'xxxl', '2-3', '12-15', 'XL', '7-8 ', ''])(
+  test.each(['xxxxl', '2-3', '12-15', 'XL', '7-8 ', ''])(
     '%j is refused by the check of the size',
     async (size) => {
       expect(await adminRefusal(INSERT, [size])).toEqual({
@@ -223,4 +223,17 @@ describe("test 24: a dependent's T-shirt size is one of the child sizes", () => 
       });
     },
   );
+
+  test('a child of two or more has a size, and a baby may have none', async () => {
+    const without = `insert into dependent (application_id, position, name, age)
+                     values (gen_random_uuid(), 0, 'Child Example', $1)`;
+    expect(await adminRefusal(without, [2])).toEqual({
+      code: CHECK_VIOLATION,
+      constraint: 'dependent_size_of_age',
+    });
+    expect(await adminRefusal(without, [1])).toEqual({
+      code: FOREIGN_KEY_VIOLATION,
+      constraint: 'dependent_application_id_fkey',
+    });
+  });
 });

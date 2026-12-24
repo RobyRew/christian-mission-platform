@@ -1,0 +1,118 @@
+---
+/**
+ * The code of the email (docs/slices/P1-19.md, "How it looks"): one field of six digits that the phone fills
+ * from the message, the address it went to, "New code" and "Change the address". It is one input; the six
+ * boxes behind it are drawn and say nothing. The script sends the form when the sixth digit is there and
+ * counts the seconds before another code can be asked for; without one, two buttons do it.
+ *
+ * `/apply/<season>` draws it hidden until a code went out, its input disabled so that nothing of it is posted;
+ * `/applications` draws it in the same way.
+ */
+import Button from '@platform/ui/components/Button.astro';
+import type { Translate } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { ACTION, CODE, CODE_AGAIN, CODE_DIGITS } from '../one.ts';
+
+import { idsOf } from './words.ts';
+
+interface Props {
+  t: Translate;
+  /** The address the code went to; none while none did. */
+  email: string | undefined;
+  again: number;
+  fault: 'wrong' | 'ended' | undefined;
+  /** What the button posts as `action`, and its words. */
+  action: string;
+  confirm: string;
+  /** What asks for another code. */
+  repeat?: string;
+  /** Where the address is changed without a script. */
+  change?: string;
+}
+
+const {
+  t,
+  email,
+  again,
+  fault,
+  action,
+  confirm,
+  repeat = CODE_AGAIN,
+  change = '#one-email',
+} = Astro.props;
+const ids = idsOf(CODE);
+const sent = email !== undefined;
+/** The sentence around the address, which the script fills in when it is told where the code went. */
+const [before = '', after = ''] = t('applyOne.code.sent', { email: '\u0000' }).split('\u0000');
+const boxes = Array.from({ length: CODE_DIGITS });
+---
+
+<section
+  class="one-card one-codebox"
+  aria-labelledby="one-code-title"
+  hidden={!sent}
+  data-codebox
+  data-again={String(again)}
+  data-words={JSON.stringify({
+    wrong: t('applyOne.code.wrong'),
+    ended: t('applyOne.code.ended'),
+    again: t('applyOne.code.again'),
+    againIn: t('applyOne.code.againIn'),
+    fresh: t('applyOne.code.new'),
+  })}
+>
+  <span class="one-mark" aria-hidden="true">
+    <Icon name="message" size={24} />
+  </span>
+  <h2 id="one-code-title" tabindex="-1">
+    {t('applyOne.code.title')}
+  </h2>
+  <p id={ids.help}>
+    {before}
+    <strong data-code-email>{email}</strong>
+    {after}
+  </p>
+  <div class="one-field" data-field={CODE} data-label={t('applyOne.code.label')}>
+    <label for={ids.id} class="one-sr">
+      {t('applyOne.code.label')}
+    </label>
+    <div class="one-digits">
+      <div aria-hidden="true">
+        {boxes.map(() => (
+          <span />
+        ))}
+      </div>
+      <input
+        type="text"
+        id={ids.id}
+        name={CODE}
+        value=""
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        spellcheck="false"
+        disabled={!sent}
+        autofocus={sent ? true : undefined}
+        aria-describedby={`${ids.help} ${ids.error}`}
+        aria-invalid={fault === undefined ? undefined : 'true'}
+        aria-required="true"
+      />
+    </div>
+    {/* Its words are written by the script, as they are said: the boxes empty themselves on another code. */}
+    <p class="one-note" data-code-fresh hidden />
+    <p id={ids.error} class="one-fault" data-fault>
+      {fault !== undefined && t(fault === 'wrong' ? 'applyOne.code.wrong' : 'applyOne.code.ended')}
+    </p>
+  </div>
+  <Button type="submit" name={ACTION} value={action} data-code-confirm>
+    {confirm}
+  </Button>
+  <div class="one-codelinks">
+    <button type="submit" name={ACTION} value={repeat} class="one-link" data-code-again>
+      {t('applyOne.code.again')}
+    </button>
+    <a href={change} class="one-link" data-code-change>
+      {t('applyOne.code.changeEmail')}
+    </a>
+  </div>
+</section>

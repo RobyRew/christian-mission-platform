@@ -1,24 +1,33 @@
 ---
 /**
- * The status page of an application (docs/slices/P1-12.md, part 3, rulings 46 and 47): the status in words
- * with what happens next, the guardian's part of a minor's, the season's dates with their calendar file, what
- * was sent group by group with a link to each step while the status is `submitted`, the link to the rules,
- * and the withdrawal. The page draws it inside the frame and gives it the application as one read left it.
+ * The page of an application (docs/slices/P1-12.md, part 3, rulings 46 and 47; docs/slices/P1-19.md): the
+ * status in words with what happens next, the guardian's part of a minor's, the season's dates with their
+ * calendar file, what was sent with one link to change it while the status is `submitted`, the account that
+ * comes later, the way to leave the device, and the withdrawal. Right after sending it is the page of `Sent.astro` instead.
  *
- * What was just done (`done`, else read from the address) stands above, as does the sentence of a refusal:
- * the confirmation after sending is this page with its sentence. It is said only while the application bears
- * it out, so an address kept from an earlier day does not say again what is no longer so.
+ * What was just done (`done`, else read from the address) stands above, as does the sentence of a refusal. It
+ * is said only while the application bears it out, so an address kept from an earlier day does not say again
+ * what is no longer so.
  *
  * The withdrawal asks first: its first post changes nothing and draws the question in place of the button,
- * at the top of the page; the second carries `confirm=yes`. A draft, which the page draws at a step, gets
- * here its sentence and the link to go on.
+ * at the top of the page; the second carries `confirm=yes`. Its one script takes the device's draft of the form
+ * away (P1-19, rule 2), whichever way the form was sent. A draft of the earlier form, which the page draws
+ * as the form, gets here its sentence and the link to go on.
  */
 import { seasonText } from '@platform/apply/application';
 import { formatDate } from '@platform/forms/format';
 import { inLanguage } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { ApplyContext, OwnPage } from '../apply/contract.ts';
+import { placeToken } from '../apply/account.ts';
+import { editAddress } from '../apply/load.ts';
+import type { AccountPart } from '../apply/one.ts';
+import Account from '../apply/one/Account.astro';
+import LeaveDevice from '../apply/one/LeaveDevice.astro';
+import Sent from '../apply/one/Sent.astro';
+import { withQuery } from '../staff/paths.ts';
 
 import { type Answered, CONFIRM_FIELD, CONFIRMED, isWithdrawable } from './actions.ts';
 import AnswerGroups from './AnswerGroups.astro';
@@ -35,7 +44,6 @@ import {
   isDone,
   statusAddress,
 } from './paths.ts';
-import { withQuery } from '../staff/paths.ts';
 import { guardianState, NEXT, refusedText, STATUS } from './words.ts';
 
 interface Props {
@@ -45,9 +53,11 @@ interface Props {
   outcome?: Answered | undefined;
   /** What was just done (a name of `Done`); the address says it when the page does not. */
   done?: string | undefined;
+  /** What the page offers of an account. */
+  account: AccountPart;
 }
 
-const { context, page, outcome } = Astro.props;
+const { context, page, outcome, account } = Astro.props;
 const { season, url } = context;
 const { locale, t } = context.request;
 const { own } = page;
@@ -64,6 +74,7 @@ const ended = status === 'withdrawn' || status === 'declined';
 const guardian = draft || ended ? undefined : guardianState(own);
 const dates = seasonDates(season);
 const address = statusAddress(season.slug, url);
+const name = seasonText(season.name, locale);
 
 /** Whether what the address says was done is what the application shows. */
 function stands(done: Done): boolean {
@@ -96,152 +107,176 @@ const done = drawn === undefined && named !== undefined && stands(named) ? named
 const sentOn =
   own.submittedAt === null ? undefined : dayOfMoment(own.submittedAt, locale, season.timeZone);
 const rules = inLanguage(new URL('/rules', webOrigin), locale);
-const link = 'inline-flex min-h-target items-center text-body font-semibold text-ink underline';
+/** The tie is a post of `/applications`. */
+const token = placeToken(context.services);
+/** On a borrowed device the pass outlives the visit: the way out is on this page too, answers and all. */
+const leaves = context.request.pass !== undefined;
+const calendar = dates.length > 0 ? calendarAddress(season.slug, url) : undefined;
 ---
 
-<div class="flex max-w-measure flex-col gap-8">
-  <div class="flex flex-col gap-4">
-    <h1 class="m-0! text-title! wrap-break-word text-ink">{t('applicationPage.title')}</h1>
-    <p class="text-body wrap-break-word text-ink-2">{seasonText(season.name, locale)}</p>
-  </div>
+{!draft && <span hidden data-one-sent={season.slug} />}
+{done === 'sent' ? (
+  <Sent
+    t={t}
+    name={own.core.givenName ?? ''}
+    season={name}
+    guardian={guardian !== undefined}
+    calendar={calendar}
+    href={address}
+    account={account}
+    token={token}
+    leaves={leaves}
+  />
+) : (
+  <div class="one one-status">
+    <header class="one-title">
+      <h1>{t('applicationPage.title')}</h1>
+      <p>{name}</p>
+    </header>
 
-  {refused !== undefined && (
-    <Notice kind="refused">
-      <p>{t(refused)}</p>
-      {drawn?.cause === 'held' && <Contact request={context.request} />}
-    </Notice>
-  )}
-  {done !== undefined && (
-    <Notice kind="done">
-      <p>{t(WORDS[done])}</p>
-    </Notice>
-  )}
-
-  {asking && (
-    <section
-      aria-labelledby="withdraw-question"
-      class="flex flex-col items-start gap-4 rounded-card border border-danger bg-panel p-5"
-    >
-      <h2
-        id="withdraw-question"
-        tabindex="-1"
-        autofocus={refused === undefined}
-        class="text-heading text-pretty text-ink outline-none"
-      >
-        {t('applicationPage.withdraw.question')}
-      </h2>
-      <p class="text-body text-ink-2">{t('applicationPage.withdraw.warning')}</p>
-      <OwnForm
-        context={context}
-        page={page}
-        action="withdraw"
-        address={address}
-        expected={expected}
-      >
-        <input type="hidden" name={CONFIRM_FIELD} value={CONFIRMED} />
-        <Button type="submit" variant="secondary">
-          {t('applicationPage.withdraw.confirm')}
-        </Button>
-        <Button variant="quiet" href={address}>
-          {t('applicationPage.withdraw.keep')}
-        </Button>
-      </OwnForm>
-    </section>
-  )}
-
-  <section
-    aria-labelledby="status"
-    class="flex flex-col items-start gap-3 rounded-card border border-hair-soft bg-panel p-5"
-  >
-    <h2 id="status" class="text-heading text-pretty text-ink">
-      {t(STATUS[status])}
-    </h2>
-    {sentOn !== undefined && (
-      <p class="text-small text-ink-2">{t('applicationPage.sentOn', { date: sentOn })}</p>
+    {refused !== undefined && (
+      <Notice kind="refused">
+        <p>{t(refused)}</p>
+        {drawn?.cause === 'held' && <Contact request={context.request} />}
+      </Notice>
     )}
-    <p class="text-body text-ink">{t(NEXT[status])}</p>
-    {/* A withdrawal is put right by the team alone, as its email says (ruling 78). */}
-    {status === 'withdrawn' && <Contact request={context.request} />}
-    {draft && (
-      <>
-        {season.accepts && season.registrationClosesOn !== null && (
-          <p class="text-body text-ink-2">
-            {t('applicationPage.closesOn', {
-              date: formatDate(season.registrationClosesOn, locale),
-            })}
-          </p>
-        )}
-        <Button href={address}>{t('applicationPage.continue')}</Button>
-      </>
+    {done !== undefined && (
+      <Notice kind="done">
+        <p>{t(WORDS[done])}</p>
+      </Notice>
     )}
-  </section>
 
-  {guardian !== undefined && <GuardianPart context={context} page={page} state={guardian} />}
+    {asking && (
+      <section aria-labelledby="withdraw-question" class="one-card one-asking">
+        <h2 id="withdraw-question" tabindex="-1" autofocus={refused === undefined}>
+          {t('applicationPage.withdraw.question')}
+        </h2>
+        <p>{t('applicationPage.withdraw.warning')}</p>
+        <OwnForm
+          context={context}
+          page={page}
+          action="withdraw"
+          address={address}
+          expected={expected}
+        >
+          <input type="hidden" name={CONFIRM_FIELD} value={CONFIRMED} />
+          <Button type="submit" variant="secondary">
+            {t('applicationPage.withdraw.confirm')}
+          </Button>
+          <Button variant="quiet" href={address}>
+            {t('applicationPage.withdraw.keep')}
+          </Button>
+        </OwnForm>
+      </section>
+    )}
 
-  {dates.length > 0 && !ended && (
-    <section aria-labelledby="dates" class="flex flex-col items-start gap-4">
-      <h2 id="dates" class="text-heading text-ink">
-        {t('applicationPage.dates.title')}
-      </h2>
-      <dl class="flex flex-col gap-4">
-        {dates.map((date) => (
-          <div class="flex flex-col gap-1">
-            <dt class="text-small font-semibold text-ink-2">{t(date.label)}</dt>
-            <dd class="text-body text-ink">{daysText(date, locale)}</dd>
-          </div>
-        ))}
-      </dl>
-      <Button variant="secondary" href={calendarAddress(season.slug, url)}>
-        {t('applicationPage.dates.calendar')}
-      </Button>
-    </section>
-  )}
-
-  {!draft && (
-    <section aria-labelledby="answers" class="flex flex-col gap-4">
-      <h2 id="answers" class="text-heading text-ink">
-        {t('applicationPage.sent.title')}
-      </h2>
-      {status === 'submitted' && (
-        <p class="text-body text-ink-2">{t('applicationPage.sent.edit')}</p>
+    <section aria-labelledby="status" class="one-card" data-status={status}>
+      <div class="one-head">
+        <span class="one-mark" aria-hidden="true">
+          <Icon name={status === 'accepted' ? 'checkCircle' : 'send'} size={22} />
+        </span>
+        <div>
+          <h2 id="status">{t(STATUS[status])}</h2>
+          {sentOn !== undefined && (
+            <p class="one-note">{t('applicationPage.sentOn', { date: sentOn })}</p>
+          )}
+        </div>
+      </div>
+      <p>{t(NEXT[status])}</p>
+      {/* A withdrawal is put right by the team alone, as its email says (ruling 78). */}
+      {status === 'withdrawn' && <Contact request={context.request} />}
+      {draft && (
+        <>
+          {season.accepts && season.registrationClosesOn !== null && (
+            <p>
+              {t('applicationPage.closesOn', {
+                date: formatDate(season.registrationClosesOn, locale),
+              })}
+            </p>
+          )}
+          <Button href={editAddress(season.slug, url)}>{t('applicationPage.continue')}</Button>
+        </>
       )}
-      <AnswerGroups context={context} page={page} edit={status === 'submitted'} />
+      {status === 'submitted' && (
+        <div class="one-ways">
+          <Button variant="secondary" href={editAddress(season.slug, url)}>
+            <Icon name="pencil" size={18} />
+            {t('applyOne.edit')}
+          </Button>
+        </div>
+      )}
     </section>
-  )}
 
-  <ul class="flex flex-col items-start">
-    <li>
-      <a href={rules} class={link}>
+    {guardian !== undefined && <GuardianPart context={context} page={page} state={guardian} />}
+
+    {dates.length > 0 && !ended && (
+      <section aria-labelledby="dates" class="one-card one-season">
+        <h2 id="dates">{t('applicationPage.dates.title')}</h2>
+        <dl>
+          {dates.map((date) => (
+            <div>
+              <dt>{t(date.label)}</dt>
+              <dd>{daysText(date, locale)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div class="one-ways">
+          <Button variant="secondary" href={calendarAddress(season.slug, url)}>
+            <Icon name="calendar" size={18} />
+            {t('applicationPage.dates.calendar')}
+          </Button>
+        </div>
+      </section>
+    )}
+
+    {!draft && (
+      <section aria-labelledby="answers" class="one-card">
+        <h2 id="answers">{t('applicationPage.sent.title')}</h2>
+        <AnswerGroups context={context} page={page} />
+      </section>
+    )}
+
+    <Account account={account} t={t} token={token} />
+
+    <div class="one-foot">
+      <a href={rules} class="one-link">
         {t('applicationPage.rules')}
       </a>
-    </li>
-    <li>
-      <a href={withQuery(APPLICATIONS_PATH, url)} class={link}>
+      <a href={withQuery(APPLICATIONS_PATH, url)} class="one-link">
         {t('applicationPage.own')}
       </a>
-    </li>
-  </ul>
+      {leaves && <LeaveDevice t={t} token={token} />}
+    </div>
 
-  {!asking && isWithdrawable(status) && (
-    <section
-      aria-labelledby="withdraw"
-      class="flex flex-col items-start gap-4 border-t border-hair pt-8"
-    >
-      <h2 id="withdraw" class="text-heading text-ink">
-        {t('applicationPage.withdraw.title')}
-      </h2>
-      <p class="text-body text-ink-2">{t('applicationPage.withdraw.text')}</p>
-      <OwnForm
-        context={context}
-        page={page}
-        action="withdraw"
-        address={address}
-        expected={expected}
-      >
-        <Button type="submit" variant="secondary">
-          {t('applicationPage.withdraw')}
-        </Button>
-      </OwnForm>
-    </section>
-  )}
-</div>
+    {!asking && isWithdrawable(status) && (
+      <details class="one-fold one-withdraw">
+        <summary>
+          {t('applicationPage.withdraw.title')}
+          <Icon name="chevronDown" size={18} />
+        </summary>
+        <div>
+          <p>{t('applicationPage.withdraw.text')}</p>
+          <OwnForm
+            context={context}
+            page={page}
+            action="withdraw"
+            address={address}
+            expected={expected}
+          >
+            <Button type="submit" variant="secondary">
+              {t('applicationPage.withdraw')}
+            </Button>
+          </OwnForm>
+        </div>
+      </details>
+    )}
+  </div>
+)}
+
+<script>
+  import { startSent } from '../apply/one/client.ts';
+
+  for (const place of document.querySelectorAll<HTMLElement>('[data-one-sent]')) {
+    startSent(place.dataset['oneSent'] ?? '');
+  }
+</script>

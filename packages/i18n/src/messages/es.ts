@@ -185,6 +185,12 @@ export const es: Record<MessageKey, string> = {
   'email.contact.reply.preheader': 'Hemos respondido al mensaje que nos enviaste.',
   'email.contact.reply.heading': 'Gracias por escribirnos',
   'email.contact.reply.p1': 'Gracias por escribir a {organisation}. Esta es nuestra respuesta.',
+  'email.applicant.code.subject': 'Tu código para {organisation}',
+  'email.applicant.code.preheader': 'Escríbelo en la página donde lo pediste.',
+  'email.applicant.code.heading': 'Tu código',
+  'email.applicant.code.p1': 'Escribe este código en la página: {code}',
+  'email.applicant.code.p2':
+    'Dura 15 minutos y sirve una sola vez. Si no lo pediste, puedes ignorar este correo.',
   'email.role.invitation.subject': 'Te invitan a unirte al equipo',
   'email.role.invitation.preheader': 'Abre el enlace para aceptar tu rol.',
   'email.role.invitation.heading': 'Tienes una invitación',
@@ -1424,150 +1430,66 @@ export const es: Record<MessageKey, string> = {
   'apply.step.consents': 'Consentimientos',
   'apply.step.review': 'Revisar y enviar',
   'apply.field.email.label': 'Correo electrónico',
-  'apply.field.email.purpose':
-    'Te escribimos sobre tu solicitud a esta dirección, la misma con la que has iniciado sesión.',
   'apply.field.givenName.label': 'Nombre',
-  'apply.field.givenName.purpose': 'Para que el equipo sepa quién eres y cómo llamarte.',
   'apply.field.familyName.label': 'Apellidos',
-  'apply.field.familyName.purpose':
-    'Junto con tu nombre, te distingue de otras personas que se inscriben.',
   'apply.field.birthDate.label': 'Fecha de nacimiento',
-  'apply.field.birthDate.purpose':
-    'Tu edad el primer día de la misión indica si un padre, una madre o un tutor debe dar su consentimiento.',
   'apply.field.languages.label': 'Idiomas que hablas',
-  'apply.field.languages.purpose':
-    'Los equipos se forman para que cada uno pueda hablar con los niños y entre sí.',
   'apply.field.otherLanguage.label': 'Otro idioma',
-  'apply.field.otherLanguage.purpose': 'Escribe el idioma que hablas y que no está en la lista.',
   'apply.field.tshirtSize.label': 'Talla de camiseta',
-  'apply.field.tshirtSize.purpose': 'El equipo encarga las camisetas de la misión por tallas.',
   'apply.field.tshirtFit.label': 'Corte de camiseta',
-  'apply.field.tshirtFit.purpose': 'Las camisetas tienen dos cortes; elige el que prefieras.',
   'apply.field.phoneCountry.label': 'Prefijo del país',
-  'apply.field.phoneCountry.purpose':
-    'El país de tu número de teléfono, que da su prefijo internacional. Elígelo antes de escribir el número.',
   'apply.field.phone.label': 'Número de teléfono',
-  'apply.field.phone.purpose':
-    'Para que el equipo pueda localizarte rápido antes de la misión y durante ella.',
   'apply.field.country.label': 'País de residencia',
-  'apply.field.country.purpose':
-    'Fija tu región, de la que dependen tu aportación y tu coordinador regional.',
   'apply.field.city.label': 'Localidad',
-  'apply.field.city.purpose': 'Ayuda al equipo a planificar el viaje a la misión.',
   'apply.field.postalAddress.label': 'Dirección postal',
-  'apply.field.postalAddress.purpose':
-    'Opcional, para lo que el equipo tenga que enviarte por correo postal.',
   'apply.field.church.label': 'Tu iglesia',
-  'apply.field.church.purpose': 'Al equipo le gusta saber a qué iglesia perteneces.',
   'apply.field.pastor.name.label': 'Nombre de tu pastor',
-  'apply.field.pastor.name.purpose':
-    'El equipo lo guarda para saber quién dirige tu iglesia; no se usa para contactar con tu pastor. Se guarda cifrado.',
   'apply.field.pastor.phoneCountry.label': 'Prefijo del país del teléfono de tu pastor',
-  'apply.field.pastor.phoneCountry.purpose':
-    'El país del número de teléfono de tu pastor, que da su prefijo internacional. Elígelo antes de escribir el número. Se guarda cifrado.',
   'apply.field.pastor.phone.label': 'Número de teléfono de tu pastor',
-  'apply.field.pastor.phone.purpose':
-    'Indica un número de teléfono, un correo electrónico o los dos. Se guardan cifrados.',
   'apply.field.pastor.email.label': 'Correo electrónico de tu pastor',
-  'apply.field.pastor.email.purpose':
-    'Indica un correo electrónico, un número de teléfono o los dos. Se guardan cifrados.',
   'apply.field.service.label': 'Tu servicio en la iglesia o en la comunidad',
-  'apply.field.service.purpose': 'Muestra al equipo la experiencia que aportas.',
+  'apply.field.experienceKinds.label': 'Experiencia con niños',
+  'apply.field.tripsBefore.label': 'Misiones anteriores',
   'apply.field.experienceChildren.label': 'Tu experiencia con niños',
-  'apply.field.experienceChildren.purpose':
-    'La misión trabaja con niños, así que el equipo necesita saber qué has hecho antes. Si aún no tienes experiencia, escríbelo.',
   'apply.field.earlierTrips.label': 'Viajes misioneros anteriores',
-  'apply.field.earlierTrips.purpose':
-    'Ayuda al equipo a colocarte donde tu experiencia sea más útil. Si este es tu primer viaje, escríbelo.',
   'apply.field.helpDuring.label': 'Cómo te gustaría ayudar durante la misión',
-  'apply.field.helpDuring.purpose':
-    'El equipo usa lo que elijas para planificar las actividades de cada día.',
   'apply.field.helpDuringOther.label': 'Otra forma de ayudar durante la misión',
-  'apply.field.helpDuringOther.purpose': 'Describe la forma de ayudar que no está en la lista.',
   'apply.field.helpBefore.label': 'Cómo te gustaría ayudar antes de la misión',
-  'apply.field.helpBefore.purpose':
-    'Gran parte del trabajo se hace antes de salir; así el equipo sabe dónde puedes participar.',
   'apply.field.helpBeforeOther.label': 'Otra forma de ayudar antes de la misión',
-  'apply.field.helpBeforeOther.purpose': 'Describe la forma de ayudar que no está en la lista.',
   'apply.field.serveWith.label': 'Me gustaría servir con…',
-  'apply.field.serveWith.purpose':
-    'Opcional. El equipo tiene en cuenta tu deseo al formar los equipos; no obliga a nadie.',
   'apply.field.preferredLocation.label': 'Lugar preferido',
-  'apply.field.preferredLocation.purpose':
-    'Opcional. El equipo tiene en cuenta tu deseo al asignarte un lugar; no obliga a nadie.',
   'apply.field.medical.hasNeeds.label':
     '¿Tienes necesidades médicas, alergias o una dieta especial?',
-  'apply.field.medical.hasNeeds.purpose':
-    'Para que el equipo pueda cuidarte durante la misión. Si respondes Sí, rellena al menos uno de los tres campos que aparecen. Estas respuestas se guardan cifradas.',
   'apply.field.medical.needs.label': 'Necesidades médicas',
-  'apply.field.medical.needs.purpose':
-    'Problemas de salud o medicamentos que el equipo debe conocer para cuidarte.',
   'apply.field.medical.allergies.label': 'Alergias',
-  'apply.field.medical.allergies.purpose':
-    'Alergias a alimentos, medicamentos o cualquier otra cosa, para poder evitarlas.',
   'apply.field.medical.diet.label': 'Dieta',
-  'apply.field.medical.diet.purpose':
-    'Lo que no puedes o no quieres comer, para planificar las comidas pensando en ti.',
   'apply.field.emergency.name.label': 'Nombre del contacto de emergencia',
-  'apply.field.emergency.name.purpose':
-    'La persona a la que el equipo llama si te pasa algo durante la misión.',
   'apply.field.emergency.relationship.label': 'Su relación contigo',
-  'apply.field.emergency.relationship.purpose':
-    'Dice al equipo a quién llama, por ejemplo a tu padre o tu madre, tu pareja o un amigo.',
   'apply.field.emergency.phoneCountry.label': 'Prefijo del país del teléfono de emergencia',
-  'apply.field.emergency.phoneCountry.purpose':
-    'El país del número de teléfono del contacto de emergencia, que da su prefijo internacional. Elígelo antes de escribir el número.',
   'apply.field.emergency.phone.label': 'Teléfono del contacto de emergencia',
-  'apply.field.emergency.phone.purpose':
-    'Un número en el que se le pueda localizar; tiene que ser distinto del tuyo.',
   'apply.field.guardian.name.label': 'Nombre del padre, la madre o el tutor',
-  'apply.field.guardian.name.purpose':
-    'Tienes menos de 18 años el primer día de la misión, así que un padre, una madre o un tutor debe dar su consentimiento a tu solicitud. Sus datos se guardan cifrados.',
   'apply.field.guardian.relationship.label': 'Su relación contigo',
-  'apply.field.guardian.relationship.purpose':
-    'Por ejemplo madre, padre o tutor legal. Dice al equipo quién da el consentimiento por ti. La relación se guarda cifrada.',
   'apply.field.guardian.phoneCountry.label':
     'Prefijo del país del teléfono de tu padre, madre o tutor',
-  'apply.field.guardian.phoneCountry.purpose':
-    'El país del número de teléfono de tu padre, madre o tutor, que da su prefijo internacional. Elígelo antes de escribir el número. Se guarda cifrado.',
   'apply.field.guardian.phone.label': 'Teléfono del padre, la madre o el tutor',
-  'apply.field.guardian.phone.purpose':
-    'El equipo puede registrar su consentimiento por teléfono. Indica un número de teléfono, un correo electrónico o los dos. Se guardan cifrados.',
   'apply.field.guardian.email.label': 'Correo electrónico del padre, la madre o el tutor',
-  'apply.field.guardian.email.purpose':
-    'Le enviamos a esta dirección un enlace para que pueda dar su consentimiento. Indica un correo electrónico, un número de teléfono o los dos. Se guardan cifrados.',
   'apply.field.guardian.locale.label': 'Su idioma',
-  'apply.field.guardian.locale.purpose': 'El idioma del correo que le enviamos. Se guarda cifrado.',
   'apply.field.hasDependents.label': '¿Viajan niños contigo?',
-  'apply.field.hasDependents.purpose':
-    'Los niños que viajan contigo cuentan en las cifras y los pedidos del equipo.',
   'apply.field.dependent.name.label': 'Nombre del niño o la niña',
-  'apply.field.dependent.name.purpose': 'Para que el equipo sepa quién viaja contigo.',
   'apply.field.dependent.age.label': 'Edad del niño o la niña',
-  'apply.field.dependent.age.purpose':
-    'Su edad el primer día de la misión, de 0 a 17 años, para que el equipo pueda planificar lo que necesita. Quien tenga 18 años o más se inscribe por su cuenta.',
   'apply.field.dependent.tshirtSize.label': 'Talla de camiseta del niño o la niña',
-  'apply.field.dependent.tshirtSize.purpose':
-    'Los niños que viajan contigo también cuentan en el pedido de camisetas.',
   'apply.field.consents.privacy.label': 'He leído el aviso de privacidad',
-  'apply.field.consents.privacy.purpose':
-    'Explica qué se hace con tus datos; tu solicitud solo se puede enviar después de leerlo.',
   'apply.field.consents.conduct.label': 'He leído las normas de participación y las cumpliré',
-  'apply.field.consents.conduct.purpose':
-    'Todas las personas que sirven en la misión aceptan las mismas normas.',
   'apply.field.consents.photo.label': 'Fotografías y grabaciones',
-  'apply.field.consents.photo.purpose':
-    'Dice al equipo si se pueden publicar imágenes en las que apareces.',
   'apply.field.consents.newsletter.label': 'Novedades por correo electrónico',
-  'apply.field.consents.newsletter.purpose': 'Opcional. No lo marques si no quieres recibirlas.',
-  'apply.option.helpDuring.teach_lessons': 'Enseñar lecciones bíblicas',
-  'apply.option.helpDuring.teach_verses': 'Enseñar versículos para memorizar',
+  'apply.option.helpDuring.teach_lessons': 'Lecciones bíblicas',
+  'apply.option.helpDuring.teach_verses': 'Versículos',
   'apply.option.helpDuring.crafts': 'Manualidades',
   'apply.option.helpDuring.sports': 'Deportes',
   'apply.option.helpDuring.games': 'Juegos',
-  'apply.option.helpDuring.songs': 'Canciones y música',
-  'apply.option.helpDuring.counsel_children': 'Aconsejar a los niños',
-  'apply.option.helpDuring.chapel': 'Culto y alabanza',
+  'apply.option.helpDuring.songs': 'Música',
+  'apply.option.helpDuring.counsel_children': 'Consejería',
+  'apply.option.helpDuring.chapel': 'Culto',
   'apply.option.helpDuring.other': 'Otra cosa',
   'apply.option.helpBefore.prayer': 'Orar por la misión',
   'apply.option.helpBefore.games': 'Preparar juegos',
@@ -1583,8 +1505,8 @@ export const es: Record<MessageKey, string> = {
   'apply.option.tshirtSizes.xl': 'Talla XL',
   'apply.option.tshirtSizes.xxl': 'Talla XXL',
   'apply.option.tshirtSizes.xxxl': 'Talla XXXL',
-  'apply.option.tshirtFits.fitted': 'Corte entallado',
-  'apply.option.tshirtFits.straight': 'Corte recto',
+  'apply.option.tshirtFits.fitted': 'Entallada',
+  'apply.option.tshirtFits.straight': 'Recta',
   'apply.option.childSizes.2-4': '2–4 años',
   'apply.option.childSizes.5-6': '5–6 años',
   'apply.option.childSizes.7-8': '7–8 años',
@@ -1600,6 +1522,25 @@ export const es: Record<MessageKey, string> = {
   'apply.option.languages.it': 'Italiano',
   'apply.option.languages.hu': 'Húngaro',
   'apply.option.languages.other': 'Otro idioma',
+  'apply.option.experienceKinds.none': 'Todavía no',
+  'apply.option.experienceKinds.church': 'En la iglesia',
+  'apply.option.experienceKinds.camps': 'En campamentos',
+  'apply.option.experienceKinds.school': 'En la escuela',
+  'apply.option.experienceKinds.family': 'En mi familia',
+  'apply.option.tripsBefore.none': 'Ninguna todavía',
+  'apply.option.tripsBefore.one': 'Una',
+  'apply.option.tripsBefore.several': 'Varias',
+  'apply.option.emergencyRelationships.parent': 'Padre o madre',
+  'apply.option.emergencyRelationships.spouse': 'Marido o mujer',
+  'apply.option.emergencyRelationships.sibling': 'Hermano o hermana',
+  'apply.option.emergencyRelationships.relative': 'Otro familiar',
+  'apply.option.emergencyRelationships.friend': 'Amigo o amiga',
+  'apply.option.emergencyRelationships.other': 'Otra persona',
+  'apply.option.guardianRelationships.mother': 'Madre',
+  'apply.option.guardianRelationships.father': 'Padre',
+  'apply.option.guardianRelationships.grandparent': 'Abuelo o abuela',
+  'apply.option.guardianRelationships.legal_guardian': 'Tutor legal',
+  'apply.option.guardianRelationships.other': 'Otra persona',
   'apply.error.required': 'Rellena este campo.',
   'apply.error.too_long': 'Usa menos caracteres.',
   'apply.error.control_character':
@@ -1613,6 +1554,7 @@ export const es: Record<MessageKey, string> = {
   'apply.error.not_a_phone':
     'Escribe un número de teléfono del país elegido, solo con cifras y sin el prefijo internacional.',
   'apply.error.not_an_email': 'Escribe la dirección de correo completa, sin espacios.',
+  'apply.error.not_a_contact': 'Escribe un número de teléfono o un correo completo.',
   'apply.error.same_phone': 'Indica un número distinto de tu propio número de teléfono.',
   'apply.error.wrong_type': 'No se ha podido leer la respuesta. Rellena de nuevo el campo.',
   'apply.error.unknown_field':
@@ -1624,17 +1566,12 @@ export const es: Record<MessageKey, string> = {
   'apply.status.waitlisted': 'En lista de espera',
   'apply.status.declined': 'No aceptada esta vez',
   'apply.status.withdrawn': 'Retirada',
-  'apply.given.pastor':
-    'Los datos de tu pastor se indicaron el {date}. No se vuelven a mostrar; escríbelos todos de nuevo solo si quieres sustituirlos.',
-  'apply.given.guardian':
-    'Los datos de tu padre, madre o tutor se indicaron el {date}. No se vuelven a mostrar; escríbelos todos de nuevo solo si quieres sustituirlos.',
-  'apply.given.on': 'Indicados el {date}',
 
   // Drafts for the legal review (I-09; docs/slices/P1-12.md, decision 18 and Open 4), as in English.
   'consent.photo.text':
-    'Acepto que las fotografías y grabaciones en las que aparezco, tomadas durante la misión, sean publicadas por la organización en su sitio web y en sus comunicaciones. Si retiro este consentimiento, la retirada se aplica a lo que se publique a partir de entonces.',
+    'En nuestro sitio web y en nuestras comunicaciones: fotografías y grabaciones tuyas de la misión, hasta que retires tu consentimiento.',
   'consent.newsletter.text':
-    'Quiero recibir por correo electrónico novedades sobre las próximas temporadas y actividades. Cada mensaje incluye un enlace para darme de baja al instante.',
+    'Novedades sobre las próximas temporadas y actividades, con un enlace en cada mensaje para darte de baja al instante.',
   'consent.guardian_processing.text':
     'Como padre, madre o tutor legal de la persona menor nombrada arriba, acepto que la organización trate sus datos personales para esta solicitud y para la misión, incluidos los datos sobre su salud, que se guardan cifrados.',
   'consent.guardian_rules.text':
@@ -3122,6 +3059,9 @@ export const es: Record<MessageKey, string> = {
   'lifecycle.rule.role_invitation': 'Invitaciones a roles no aceptadas',
   'lifecycle.rule.role_invitation.text':
     'Una invitación a un rol revocada, o caducada sin aceptarse, se borra 30 días después.',
+  'lifecycle.rule.applicant_code': 'Códigos de solicitantes',
+  'lifecycle.rule.applicant_code.text':
+    'Un código enviado para comprobar una dirección se borra un día después, y su mensaje con él; el acceso de un navegador, cuando ha terminado; y quien comprobó su dirección y no envió nada.',
   'lifecycle.seasons.title': 'Temporadas',
   'lifecycle.seasons.text':
     'Los datos personales de una temporada se pueden borrar 24 meses después de que termine, una vez exportados.',
@@ -5142,121 +5082,198 @@ export const es: Record<MessageKey, string> = {
   'questions.fault.too_large':
     'Las preguntas, en conjunto, son demasiado grandes. Acorta un texto o quita una pregunta.',
   'questions.fault.format': 'No tiene la forma esperada.',
-  // docs/slices/P1-12.md, part 3: the steps
+  // docs/slices/P1-12.md, part 3: applying to a season
   'applyPage.title': 'Inscríbete',
-  'applyPage.progress': 'Paso {step} de {total}: {name}',
-  'applyPage.steps': 'Pasos de la solicitud',
-  'applyPage.stepSaved': 'Guardado',
-  'applyPage.savedMark': 'Borrador guardado',
-  'applyPage.first':
-    'Tus respuestas se guardan cada vez que continúas, así que puedes parar y volver desde cualquier dispositivo. Para empezar solo hacen falta tu nombre y tus apellidos; puedes dejar el resto vacío ahora y rellenarlo más tarde.',
-  'applyPage.needed':
-    'Puedes dejar huecos ahora y rellenarlos más tarde. Para enviar tu solicitud, responde a todo lo que no esté marcado como opcional.',
-  'applyPage.editing':
-    'Estás cambiando una respuesta de la solicitud que ya has enviado. Todo lo que no esté marcado como opcional tiene que seguir relleno.',
-  'applyPage.group.pastor': 'Datos de contacto de tu pastor',
   'applyPage.group.emergency': 'Contacto de emergencia',
-  'applyPage.guardian.next':
-    'Cuando envíes tu solicitud, le pediremos el consentimiento: por correo electrónico si indicaste su dirección; si no, el equipo se lo pedirá por teléfono o en papel.',
-  'applyPage.guardian.sent':
-    'Cuando guardes estos datos, le pediremos el consentimiento: por correo electrónico si indicaste su dirección; si no, el equipo se lo pedirá por teléfono o en papel.',
-  'applyPage.guardian.again':
-    'Guardar datos nuevos no envía ningún correo. Después de guardar, pulsa «{button}» en la página de tu solicitud y la petición irá a la nueva dirección.',
-  'applyPage.part':
-    'Algunos de estos datos se guardaron el {date}, pero no todos los necesarios. No se vuelven a mostrar: escríbelos todos de nuevo.',
-  'applyPage.choose.code': 'Elige un país',
-  'applyPage.choose.residence': 'El mismo país que el de mi número de teléfono',
-  'applyPage.child.title': 'Niño o niña {number}',
-  'applyPage.child.field': '{field} (número {number})',
-  'applyPage.child.add': 'Añadir otro niño o niña',
-  'applyPage.child.remove': 'Quitar a este niño o niña de la lista al continuar',
   'applyPage.consent.privacy.title': 'Aviso de privacidad',
-  'applyPage.consent.privacy': 'Lee el aviso de privacidad',
   'applyPage.consent.conduct.title': 'Normas de participación',
-  'applyPage.consent.conduct': 'Lee las normas de participación',
   'applyPage.consent.newsletter': 'Quiero recibir novedades por correo electrónico',
   'applyPage.consent.renewed':
     'Este texto ha cambiado desde que respondiste o ahora está en otro idioma. Léelo y responde de nuevo.',
   'applyPage.consent.unpublished':
-    'Este texto aún no está publicado, así que ahora no hay nada que aceptar. Vuelve a este paso cuando lo esté: tu solicitud no se puede enviar antes.',
-  'applyPage.summary': 'Hay respuestas que revisar. Todavía no se ha guardado nada.',
-  'applyPage.fault.tick': 'Marca esta casilla; la solicitud no se puede enviar sin ella.',
-  'applyPage.fault.either': 'Indica un número de teléfono, un correo electrónico o los dos.',
-  'applyPage.fault.medical': 'Rellena al menos uno de estos tres campos o responde No arriba.',
-  'applyPage.fault.children': 'Añade al menos un niño o una niña, o responde No arriba.',
-  'applyPage.fault.phoneCountry': 'Elige el país de este número de teléfono.',
+    'Este texto aún no está publicado y hasta entonces no se puede enviar nada. Vuelve dentro de unos días.',
   'applyPage.fault.birthDate':
     'Escribe una fecha de nacimiento a partir de 1900 y no posterior al primer día de la misión.',
-  'applyPage.fault.age':
-    'Escribe una edad de 0 a 17 años. Quien tenga 18 años o más se inscribe por su cuenta.',
-  'applyPage.notice.again':
-    'No se ha guardado nada, porque esta página ha estado abierta demasiado tiempo. Lo que has escrito sigue aquí: revísalo y continúa.',
-  'applyPage.notice.foreign':
-    'No se ha guardado nada, porque este formulario se abrió para otra persona o no se ha podido leer. El paso se muestra tal como está ahora: rellénalo y continúa.',
-  'applyPage.notice.fast':
-    'Lo has enviado demasiado rápido, así que no se ha guardado nada. Espera un momento y continúa.',
-  'applyPage.notice.unreadable':
-    'No se ha podido leer lo que has enviado, así que no se ha guardado nada. Rellena este paso de nuevo.',
-  'applyPage.notice.limit':
-    'Ha habido demasiados intentos en poco tiempo, así que no se ha guardado nada. Lo que has escrito sigue aquí: espera un rato y continúa.',
-  'applyPage.notice.stale':
-    'Este paso se ha guardado desde otra página u otro dispositivo después de que lo abrieras. Se muestra tal como está ahora, y lo que has escrito aquí no se ha guardado.',
-  'applyPage.notice.texts':
-    'El texto de un consentimiento ha cambiado desde que abriste este paso, así que no se ha guardado nada. Léelo y responde de nuevo.',
-  'applyPage.notice.held':
-    'No podemos usar la dirección de correo de tu cuenta para esta solicitud, así que no se ha guardado nada. Escríbenos y lo miraremos.',
-  'applyPage.notice.failed':
-    'Tus respuestas no se han podido guardar ahora. Siguen aquí: vuelve a intentarlo dentro de unos minutos.',
-  'applyPage.notice.changed':
-    'Algunas preguntas de esta temporada han cambiado desde la última vez que se guardó tu borrador. Revísalas antes de enviar la solicitud.',
-  'applyPage.notice.closed':
-    'Esta temporada ya no admite inscripciones. Tu borrador ya no se puede enviar y se elimina 90 días después del cierre de las inscripciones.',
-  'applyPage.typed': 'Lo que habías escrito',
   'applyPage.contact': 'Escríbenos',
   'applyPage.honeypot': 'Deja este campo vacío',
   // The buttons: 18 characters at most in every language.
-  'applyPage.button.next': 'Continuar',
-  'applyPage.button.review': 'Revisar respuestas',
-  'applyPage.button.back': 'Atrás',
-  'applyPage.button.leave': 'Guardar y salir',
   'applyPage.button.save': 'Guardar',
   'applyPage.button.cancel': 'Dejar como está',
-  'applyPage.button.resume': 'Continuar',
-  'applyPage.saved.title': 'Tu borrador está guardado',
-  'applyPage.saved.text': 'Puedes cerrar esta página y volver desde cualquier dispositivo.',
-  'applyPage.saved.until':
-    'Puedes cerrar esta página y volver desde cualquier dispositivo. La solicitud se puede enviar hasta el {date}.',
   'applyPage.early.title': 'Las inscripciones aún no están abiertas',
   'applyPage.early.on': 'Las inscripciones para {season} se abren el {date}.',
   'applyPage.early.text': 'Las inscripciones para {season} aún no están abiertas.',
   'applyPage.closed.title': 'Las inscripciones están cerradas',
   'applyPage.closed.text': '{season} ya no admite inscripciones.',
   'applyPage.seasons': 'Ver temporadas',
+  // docs/slices/P1-19.md: the application on one page.
+  'applyOne.title': 'Únete a {season}',
+  'applyOne.lead': 'Cinco minutos. Sin crear una cuenta.',
+  'applyOne.section.you': 'Tú',
+  'applyOne.section.church': 'Tu iglesia',
+  'applyOne.section.help': 'Cómo quieres ayudar',
+  'applyOne.section.safety': 'Seguridad',
+  'applyOne.section.guardian': 'Padre, madre o tutor',
+  'applyOne.section.children': 'Niños contigo',
+  'applyOne.section.questions': 'Preguntas de la temporada',
+  'applyOne.section.more': 'Cuenta más sobre ti',
+  'applyOne.section.consents': 'Antes de enviar',
+  // The labels: one to five words each.
+  'applyOne.field.email': 'Correo electrónico',
+  'applyOne.field.phone': 'Teléfono',
+  'applyOne.field.day': 'Día',
+  'applyOne.field.month': 'Mes',
+  'applyOne.field.year': 'Año',
+  'applyOne.field.country': 'País',
+  'applyOne.field.church': 'Nombre de tu iglesia',
+  'applyOne.field.pastor': 'Nombre de tu pastor',
+  'applyOne.field.pastorReach': 'Su teléfono o correo',
+  'applyOne.field.helpDuring': 'Durante la misión',
+  'applyOne.field.name': 'Nombre',
+  'applyOne.field.relationship': '¿Qué relación tiene contigo?',
+  'applyOne.field.which': '¿Cuál?',
+  'applyOne.field.medical': '¿Necesidades médicas, alergias o dieta?',
+  'applyOne.field.needs': '¿Qué debemos saber?',
+  'applyOne.field.reach': 'Teléfono o correo',
+  'applyOne.field.children': '¿Vienes con niños?',
+  'applyOne.field.age': 'Edad',
+  'applyOne.field.childSize': 'Camiseta',
+  'applyOne.field.experience': 'Experiencia con niños',
+  'applyOne.field.anything': '¿Algo que añadir?',
+  'applyOne.field.service': 'Cómo sirves en tu iglesia',
+  'applyOne.field.trips': 'Misiones anteriores',
+  'applyOne.field.helpBefore': 'Ayuda antes de la misión',
+  'applyOne.field.serveWith': 'Me gustaría servir con',
+  'applyOne.field.place': 'Lugar preferido',
+  'applyOne.field.photo': '¿Podemos publicar fotos tuyas?',
+  'applyOne.field.rules': 'Cumpliré las normas de participación',
+  'applyOne.choose': 'Elige',
+  'applyOne.optional': 'Opcional',
+  'applyOne.read': 'Leer',
+  'applyOne.newWindow': 'se abre en otra pestaña',
+  // The help behind the "i" of a field: one sentence each.
+  'applyOne.info': 'Ayuda: {field}',
+  'applyOne.help.email': 'Aquí recibirás un código para confirmarlo y, después, nuestra respuesta.',
+  'applyOne.help.birthDate':
+    'Si tienes menos de 18 años el primer día, tu padre, madre o tutor debe dar su consentimiento.',
+  'applyOne.help.country': 'De él dependen tu aportación y quién coordina tu región.',
+  'applyOne.help.pastor':
+    'Para saber quién dirige tu iglesia: se guarda cifrado y no le escribimos.',
+  'applyOne.help.medical': 'Para poder cuidarte: tu respuesta se guarda cifrada.',
+  'applyOne.help.guardian':
+    'Con un correo recibe un enlace para dar su consentimiento; con un teléfono, le llama el equipo.',
+  'applyOne.help.children': 'De 0 a 17 años: quien sea mayor envía su propia solicitud.',
+  // The rows of the children, and the buttons beside a number.
+  'applyOne.child': 'Niño {number}',
+  'applyOne.child.add': 'Añadir un niño',
+  'applyOne.child.remove': 'Quitar',
+  'applyOne.child.removed': 'Se ha quitado el niño {number}.',
+  'applyOne.less': 'Uno menos',
+  'applyOne.more': 'Uno más',
+  'applyOne.given': 'Ya indicado',
+  'applyOne.change': 'Cambiar',
+  // What sends the form, and what the device keeps of it.
+  'applyOne.send': 'Enviar',
+  'applyOne.sending': 'Enviando…',
+  'applyOne.next': 'Después: un código a tu correo.',
+  'applyOne.progress': '{done} de {total}',
+  'applyOne.progress.label': 'Secciones completas',
+  'applyOne.done': 'completa',
+  'applyOne.device':
+    'Se guarda en este dispositivo 14 días, salvo la salud, la iglesia y los datos de otras personas.',
+  'applyOne.clear': 'Vaciar el formulario',
+  'applyOne.cleared': 'El formulario está vacío.',
+  'applyOne.undo': 'Deshacer',
+  'applyOne.say.guardian': 'Se ha añadido una sección para tu padre, madre o tutor.',
+  'applyOne.say.noGuardian': 'Se ha quitado la sección para padre, madre o tutor.',
+  'applyOne.say.opened': 'Hay algo más que rellenar abajo.',
+  'applyOne.summary': 'Falta esto:',
+  'applyOne.fault.reach': 'Escribe un teléfono o un correo completo.',
+  'applyOne.fault.phone': 'Revisa el número y su país.',
+  'applyOne.fault.code': 'Elige el prefijo del país.',
+  'applyOne.fault.choose': 'Elige una opción.',
+  'applyOne.fault.chooseSome': 'Elige al menos una.',
+  'applyOne.fault.date': 'Esta fecha no existe.',
+  'applyOne.fault.age': 'De 0 a 17 años.',
+  'applyOne.fault.tick': 'Marca esta casilla para enviar.',
+  'applyOne.fault.needs': 'Cuéntanos o responde No.',
+  'applyOne.fault.children': 'Añade un niño o responde No.',
+  // The code of the email.
+  'applyOne.code.title': 'Mira tu correo',
+  'applyOne.code.sent': 'Hemos enviado seis cifras a {email}.',
+  'applyOne.code.label': 'Tu código',
+  'applyOne.code.confirm': 'Confirmar y enviar',
+  'applyOne.code.again': 'Código nuevo',
+  'applyOne.code.againIn': 'Código nuevo en {seconds} s',
+  'applyOne.code.new': 'Un código nuevo está en camino.',
+  'applyOne.code.changeEmail': 'Cambiar la dirección',
+  'applyOne.code.wrong': 'No es ese código. Prueba otra vez.',
+  'applyOne.code.ended': 'Este código ha caducado. Pide otro.',
+  'applyOne.code.answers': 'Tus respuestas',
+  'applyOne.code.file': 'Elige otra vez tu archivo antes de confirmar.',
+  // What stands above the form when it could not go on.
+  'applyOne.notice.foreign':
+    'No se ha enviado nada: esta página se abrió en otro sitio. Revísala y envía otra vez.',
+  'applyOne.notice.fast': '¡Qué rapidez! Envía otra vez.',
+  'applyOne.notice.again': 'Esta página llevaba abierta más de un día. Revísala y envía otra vez.',
+  'applyOne.notice.unreadable':
+    'No hemos podido leerlo y no se ha enviado nada. Si añadiste un archivo, prueba con uno más pequeño.',
+  'applyOne.notice.challenge': 'No hemos podido comprobar que eres una persona. Envía otra vez.',
+  'applyOne.notice.limit':
+    'Demasiados intentos. Tus respuestas siguen aquí: espera un rato y envía otra vez.',
+  'applyOne.notice.stale': 'Cambiaste la solicitud desde otro dispositivo. Así está ahora.',
+  'applyOne.notice.texts': 'Ha cambiado un texto que aceptas. Léelo y responde otra vez.',
+  'applyOne.notice.changed':
+    'Las preguntas de la temporada han cambiado. Revísalas y envía otra vez.',
+  'applyOne.notice.suspended': 'Ahora no podemos aceptar una solicitud tuya. Escríbenos.',
+  'applyOne.notice.held':
+    'Esta dirección es de otra persona que conocemos. Escríbenos y lo arreglamos.',
+  'applyOne.notice.not-editable': 'El equipo está revisando tu solicitud, así que ya no cambia.',
+  'applyOne.notice.failed':
+    'No ha funcionado y no se ha enviado nada. Prueba otra vez en unos minutos.',
+  // The season's card.
+  'applyOne.season.dates': 'Misión',
+  'applyOne.season.training': 'Formación',
+  'applyOne.season.cost': 'Aportación',
+  'applyOne.season.closes': 'Solicitudes hasta el',
+  'applyOne.season.sections': 'Secciones',
+  'applyOne.season.more': 'Detalles',
+  // The page after sending.
+  'applyOne.sent.title': '¡Gracias, {name}!',
+  'applyOne.sent.text': 'Tenemos tu solicitud para {season}.',
+  'applyOne.sent.next': 'Qué pasa ahora',
+  'applyOne.sent.read': 'El equipo lee tu solicitud.',
+  'applyOne.sent.answer': 'Te enviamos la respuesta por correo.',
+  'applyOne.sent.edit': 'Todavía puedes cambiar tus respuestas.',
+  'applyOne.sent.guardian': 'Pedimos el consentimiento a tu padre, madre o tutor.',
+  'applyOne.account.title': 'Abre tu cuenta',
+  'applyOne.account.text':
+    'La necesitas para las páginas del equipo, una vez aceptada tu solicitud.',
+  'applyOne.account.tie': 'Conectar con @{handle}',
+  'applyOne.account.tieTitle': 'Conecta tu cuenta',
+  'applyOne.account.tieText':
+    'En este navegador hay una solicitud abierta. Si es tuya, guárdala en la cuenta en la que estás.',
+  'applyOne.account.refused': 'No hemos podido conectarlas. Escríbenos y lo haremos.',
+  // Coming back.
+  'applyOne.enter.title': 'Ver tu solicitud',
+  'applyOne.enter.text': 'Te enviamos un código por correo. Sin contraseña.',
+  'applyOne.enter.send': 'Enviarme un código',
+  'applyOne.enter.open': 'Abrir',
+  'applyOne.enter.leave': 'Salir de este dispositivo',
+  'applyOne.edit': 'Cambiar respuestas',
+  'applyOne.back': '¿Ya enviaste tu solicitud?',
+  // The end of the application on one page.
   // docs/slices/P1-12.md, part 3: what was sent, and the refusals
   'applicationPage.title': 'Tu solicitud',
   'applicationPage.own': 'Tus solicitudes',
   'applicationPage.own.empty': 'Todavía no has solicitado participar en ninguna temporada.',
   'applicationPage.own.apply': 'Ver temporadas',
-  'applicationPage.unverified.title': 'Confirma primero tu correo electrónico',
-  'applicationPage.unverified.text':
-    'Para inscribirte, tu cuenta necesita una dirección de correo que hayas confirmado. Cierra la sesión, vuelve a iniciarla y confirma tu dirección cuando se te pida.',
   'applicationPage.seasons.title': 'Elige una temporada',
-  'applicationPage.seasons.intro': 'Estas temporadas admiten inscripciones ahora.',
-  'applicationPage.seasons.apply': 'Inscríbete',
   'applicationPage.seasons.applyTo': 'Inscríbete: {season}',
   'applicationPage.none.title': 'Ninguna temporada admite inscripciones ahora',
   'applicationPage.none.next': 'Las inscripciones para {season} se abren el {date}.',
   'applicationPage.none.unknown':
     'Todavía no hay fecha para la próxima temporada. Se anunciará en el sitio web público.',
   'applicationPage.site': 'Ir al sitio web',
-  'applicationPage.review.intro':
-    'Esto es lo que enviarás para participar en {season}. Léelo todo y cambia lo que haga falta.',
-  'applicationPage.missing.title': 'Todavía falta algo',
-  'applicationPage.missing.text':
-    'Abre cada uno de estos pasos y complétalo antes de enviar la solicitud.',
-  'applicationPage.answers': 'Tus respuestas',
-  'applicationPage.edit': 'Editar',
-  'applicationPage.editStep': 'Editar: {step}',
   'applicationPage.given': 'Indicados el {date}. Estos datos no se vuelven a mostrar.',
   'applicationPage.given.part':
     'Indicados el {date}, pero falta algo. Estos datos no se vuelven a mostrar.',
@@ -5264,21 +5281,16 @@ export const es: Record<MessageKey, string> = {
   'applicationPage.guardian.contact': 'Datos de contacto de tu padre, madre o tutor',
   'applicationPage.child': 'Niño o niña {number}',
   'applicationPage.child.answer': '{name}, edad: {age}. Camiseta: {size}.',
-  'applicationPage.send.title': 'Envía tu solicitud',
-  'applicationPage.send.text':
-    'Después de enviarla, podrás cambiar tus respuestas hasta que el equipo empiece a revisarlas.',
-  'applicationPage.send': 'Enviar solicitud',
-  'applicationPage.send.closed':
-    'Esta temporada no admite inscripciones ahora, así que este borrador no se puede enviar. Un borrador que no se envía se elimina 90 días después del cierre de las inscripciones.',
+  'applicationPage.child.baby': '{name}, edad: {age}.',
   'applicationPage.sentOn': 'Enviada el {date}',
   'applicationPage.closesOn': 'Puedes enviarla hasta el {date}.',
   'applicationPage.continue': 'Continuar',
   'applicationPage.next.draft':
     'Tus respuestas están guardadas, pero la solicitud no se ha enviado.',
   'applicationPage.next.submitted':
-    'El equipo leerá tu solicitud. No hay una fecha fijada para la decisión: te escribiremos un correo cuando se tome, y también la verás en esta página.',
+    'El equipo leerá tu solicitud. No hay una fecha fijada para la decisión: te enviaremos un correo y la verás aquí.',
   'applicationPage.next.in_review':
-    'El equipo está leyendo tu solicitud, y tus respuestas ya no se pueden cambiar. No hay una fecha fijada para la decisión: te escribiremos un correo cuando se tome, y también la verás en esta página.',
+    'El equipo está leyendo tu solicitud, así que tus respuestas ya no cambian. No hay una fecha fijada para la decisión: te enviaremos un correo.',
   'applicationPage.next.accepted':
     'Tienes una plaza en esta temporada. El equipo te escribirá sobre los próximos pasos.',
   'applicationPage.next.waitlisted':
@@ -5324,15 +5336,13 @@ export const es: Record<MessageKey, string> = {
   'applicationPage.guardian.fill': 'Completar datos',
   'applicationPage.guardian.change': 'Cambiar sus datos',
   'applicationPage.dates.title': 'Fechas de la temporada',
-  'applicationPage.dates.close': 'Último día para inscribirse',
+  'applicationPage.dates.close': 'Último día para enviar solicitudes',
   'applicationPage.dates.training': 'Día de formación',
   'applicationPage.dates.mission': 'Misión',
   'applicationPage.dates.evaluation': 'Día de evaluación',
   'applicationPage.dates.event': '{season}: {event}',
   'applicationPage.dates.calendar': 'Añadir a la agenda',
   'applicationPage.sent.title': 'Lo que has enviado',
-  'applicationPage.sent.edit':
-    'Puedes cambiar tus respuestas hasta que el equipo empiece a revisarlas.',
   'applicationPage.rules': 'Lee las normas de participación',
   'applicationPage.withdraw': 'Retirar solicitud',
   'applicationPage.withdraw.title': 'Retira tu solicitud',
@@ -5340,7 +5350,7 @@ export const es: Record<MessageKey, string> = {
     'Si ya no puedes participar, avisa al equipo retirando tu solicitud.',
   'applicationPage.withdraw.question': '¿Quieres retirar tu solicitud?',
   'applicationPage.withdraw.warning':
-    'No podrás deshacerlo por tu cuenta ni volver a inscribirte en esta temporada. Si cambias de opinión, solo el equipo puede arreglarlo.',
+    'No podrás deshacerlo por tu cuenta ni enviar otra solicitud para esta temporada. Si cambias de opinión, solo el equipo puede arreglarlo.',
   'applicationPage.withdraw.confirm': 'Sí, retirarla',
   'applicationPage.withdraw.keep': 'No, mantenerla',
   'applicationPage.refused.token':
@@ -5353,11 +5363,6 @@ export const es: Record<MessageKey, string> = {
     'Ha habido demasiadas peticiones, así que no se ha cambiado nada. Vuelve a intentarlo más tarde.',
   'applicationPage.refused.asked':
     'No se ha enviado un correo nuevo, porque se ha alcanzado el límite de correos a tu padre, madre o tutor.',
-  'applicationPage.refused.incomplete': 'Tu solicitud no se ha enviado porque falta algo.',
-  'applicationPage.refused.formChanged':
-    'Tu solicitud no se ha enviado porque las preguntas de esta temporada han cambiado. Abre este paso, guárdalo para ver las preguntas nuevas y luego vuelve y envía la solicitud.',
-  'applicationPage.refused.closed':
-    'Tu solicitud no se ha enviado: esta temporada no puede admitirla ahora. Un borrador que no se envía se elimina 90 días después del cierre de las inscripciones.',
   'applicationPage.refused.stale':
     'Tu solicitud ha cambiado desde que abriste esta página, así que no se ha hecho nada. Se muestra aquí tal como está ahora. Revísala y vuelve a intentarlo.',
   'applicationPage.refused.notEditable':
@@ -5390,47 +5395,7 @@ export const es: Record<MessageKey, string> = {
   'refusedPage.provider.title': 'Tu inicio de sesión no se puede comprobar ahora',
   'refusedPage.provider.text':
     'El servicio de inicio de sesión no responde. Vuelve a intentarlo dentro de unos minutos.',
-  // docs/slices/P1-12.md, part 3: the file of a question
-  // Which files a question takes, under its label. The sizes are the limits of packages/media.
-  'applyFile.kinds.image': 'Una imagen (JPEG, PNG, WebP o AVIF) de 25 MB como máximo.',
-  'applyFile.kinds.pdf': 'Un PDF de 20 MB como máximo.',
-  'applyFile.kinds.both':
-    'Una imagen (JPEG, PNG, WebP o AVIF) de 25 MB como máximo, o un PDF de 20 MB como máximo.',
-  'applyFile.saveFirst':
-    'El archivo se envía por separado. Pulsa «{button}» para guardar antes tus otras respuestas y vuelve después a este paso para añadir el archivo. Si no, perderás lo que has escrito desde la última vez que guardaste.',
-  // The buttons: 18 characters at most in every language.
-  'applyFile.button.add': 'Añadir archivo',
-  'applyFile.button.replace': 'Sustituir',
-  'applyFile.button.remove': 'Quitar',
-  // The link to a file whose name held nothing that could be kept.
-  'applyFile.unnamed': 'Tu archivo',
-  'applyFile.unreadable': 'No se ha podido abrir esta imagen. Añade otra en su lugar.',
-  'applyFile.unavailable': 'Tu archivo no se puede mostrar ahora. Vuelve a intentarlo más tarde.',
-  // What was done, and why nothing was.
-  'applyFile.done.added': 'El archivo se ha añadido a tu solicitud.',
-  'applyFile.done.removed': 'El archivo se ha quitado.',
-  'applyFile.refused.empty': 'Elige primero un archivo.',
-  'applyFile.refused.type':
-    'Este tipo de archivo no se acepta aquí. Elige uno de los tipos indicados arriba.',
-  'applyFile.refused.size': 'Este archivo es demasiado grande. Elige uno más pequeño.',
-  'applyFile.refused.required':
-    'Esta pregunta necesita un archivo y tu solicitud ya está enviada. Puedes sustituir el archivo.',
-  'applyFile.refused.stale':
-    'Tu solicitud ha cambiado desde que abriste esta página, así que el archivo se ha dejado como estaba. Revisa la solicitud tal como está ahora y vuelve a intentarlo.',
-  'applyFile.refused.token':
-    'No se ha cambiado nada, porque el formulario se abrió para otra persona o no se ha podido leer. Vuelve a intentarlo.',
-  'applyFile.refused.fast': 'Lo has enviado demasiado rápido. Vuelve a intentarlo.',
-  'applyFile.refused.old': 'Esta página ha estado abierta demasiado tiempo. Vuelve a intentarlo.',
-  'applyFile.refused.held':
-    'La dirección de correo de tu cuenta ya nos consta como la de otra persona, así que no se ha cambiado nada. Escríbenos y lo arreglaremos.',
-  // The page of a post that could not be taken back to the form.
-  'applyFile.page.size.title': 'Este archivo es demasiado grande',
-  'applyFile.page.size.text':
-    'Una imagen puede tener 25 MB como máximo y un PDF, 20 MB como máximo. Vuelve atrás y elige un archivo más pequeño.',
-  'applyFile.page.form.title': 'No se ha podido leer el archivo',
-  'applyFile.page.form.text': 'Vuelve al formulario y elige el archivo de nuevo.',
-  'applyFile.page.limit.title': 'Demasiados archivos en poco tiempo',
-  'applyFile.page.limit.text': 'Espera unos minutos, vuelve atrás e inténtalo de nuevo.',
+  // The page a file of a question answers with when its store cannot be read (docs/slices/P1-12.md, part 3).
   'applyFile.page.unavailable.title': 'Los archivos no están disponibles ahora',
   'applyFile.page.unavailable.text':
     'El problema es nuestro. Vuelve a intentarlo dentro de unos minutos.',
@@ -5799,7 +5764,7 @@ export const es: Record<MessageKey, string> = {
   'people.suspend.text':
     'Al suspender una cuenta, se cierra su sesión en todos los dispositivos y no puede usar la plataforma hasta que se levante la suspensión.',
   'people.suspend.textNoAccount':
-    'Esta persona no tiene cuenta. Mientras esté suspendida, se rechaza cualquier cuenta nueva con su correo, nadie puede asignarle un rol y no recibe avisos.',
+    'Esta persona no tiene cuenta. Mientras esté suspendida, no puede inscribirse ni abrir una cuenta aquí, nadie puede asignarle un rol y no recibe avisos.',
   'people.suspend.confirm': 'Suspender esta cuenta ahora.',
   'people.suspend.confirmNoAccount': 'Suspender a esta persona ahora.',
   'people.suspend.stepUp':
@@ -5809,7 +5774,7 @@ export const es: Record<MessageKey, string> = {
   'people.reinstate.text':
     'Al levantar la suspensión, la persona puede volver a iniciar sesión y usar la plataforma.',
   'people.reinstate.textNoAccount':
-    'Al levantar la suspensión, una cuenta nueva con este correo puede volver a vincularse al registro.',
+    'Al levantar la suspensión, puede volver a inscribirse o abrir una cuenta con este correo.',
   'people.reinstate.confirm': 'Levantar la suspensión de esta cuenta.',
   'people.reinstate.confirmNoAccount': 'Levantar la suspensión de esta persona.',
   'people.reinstate.button': 'Levantar suspensión',

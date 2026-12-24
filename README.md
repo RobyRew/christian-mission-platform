@@ -6,6 +6,8 @@ site, an application process, and a private portal with its administration.
 The code is organisation-neutral. Name, logo, colours, texts, photographs, people and domains are instance
 configuration or database content, never source code.
 
+To run it, look after it or take it over, start with the [handbook](docs/handbook.md).
+
 ## Status
 
 Under construction. The plan the build follows is in [docs/plan](docs/plan/README.md). [PROGRESS.md](PROGRESS.md)

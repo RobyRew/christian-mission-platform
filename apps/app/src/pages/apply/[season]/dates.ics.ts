@@ -1,9 +1,8 @@
 /**
  * `GET /apply/[season]/dates.ics` (docs/slices/P1-12.md, part 3, ruling 49): the season's dates as a calendar
  * file, in the applicant's language, for a person with an application in that season, whatever its status.
- * Any other request of a session is 404 without a body, with nothing said of why: no such season, no
- * application, a season with no date set. A session without a verified address is sent to the season's page,
- * which says what to do, as the view of a file sends it (ruling 40).
+ * The person is the session's or the pass's (docs/slices/P1-19.md, rule 7). Any other request is 404 without a
+ * body, with nothing said of why: no such season, no application, a season with no date set.
  *
  * The application is opened through `openApplication`, which records the reading. The deployment without the
  * settings of applying answers 503, as every route of this part (ruling 53). A failure is logged by its name
@@ -13,14 +12,11 @@ import type { APIRoute } from 'astro';
 import { openApplication } from '@platform/apply/application';
 import { createLogger } from '@platform/core/log';
 
-import { applicantRequest, applyServices, asOwn } from '../../../applicant.ts';
+import { applicantVisit, applyServices, asOwn } from '../../../applicant.ts';
 import { calendarFileName, seasonCalendar } from '../../../components/application/calendar.ts';
 import { failureStatus } from '../../../components/application/failure.ts';
-import { seasonPath } from '../../../components/application/paths.ts';
 import { seasonBySlug } from '../../../components/apply/season.ts';
-import { withQuery } from '../../../components/staff/paths.ts';
 import { failureFields } from '../../../database.ts';
-import { seeOther } from '../../../staff.ts';
 
 export const prerender = false;
 
@@ -37,17 +33,16 @@ export const GET = (async (context) => {
   const headers = new Headers();
   try {
     const { pool } = locals.services();
-    const { session, person, email, locale } = await applicantRequest({
+    const { person, locale } = await applicantVisit({
       locals,
       url,
       cookies,
       request,
       response: { headers },
     });
-    if (applyServices(locals.settings, session.sub) === undefined) return bare(503);
+    if (applyServices(locals.settings, '') === undefined) return bare(503);
     const season = await seasonBySlug(pool, params['season']);
     if (season === null) return bare(404);
-    if (email === undefined) return seeOther(withQuery(seasonPath(season.slug), url));
     if (person === undefined) return bare(404);
     const own = await asOwn(pool, person, (client) =>
       openApplication(client, { person, season: season.id }),

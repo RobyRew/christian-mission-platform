@@ -1,0 +1,84 @@
+---
+/**
+ * The frame of one field: its label or its legend, "optional" on one that is, its help, the control in the
+ * slot, and the message of its fault. One control has a `label`; several of one answer are a `fieldset` with a
+ * `legend`. The message is always there, empty while there is nothing to say, so that the script writes into
+ * the element the control is described by. A group is named by its label alone, not by the button beside it.
+ *
+ * `data-field` is the name a fault is posted under, `data-need` marks an answer the form is not complete
+ * without, and `data-check` names what the script checks as the field is left.
+ */
+import Info from './Info.astro';
+import { type Fill, faultKey, idsOf } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  name: string;
+  label: string;
+  /** Several controls of one answer. */
+  group?: boolean;
+  help?: string | undefined;
+  optional?: boolean;
+  /** The label is read and not drawn. */
+  quiet?: boolean;
+  check?: 'email' | 'phone' | 'reach' | 'date' | 'age' | undefined;
+  /** Whose field it is, where its own label does not say: the name of the group for a list of faults. */
+  of?: string | undefined;
+}
+
+const {
+  fill,
+  name,
+  label,
+  group = false,
+  help,
+  optional = false,
+  quiet = false,
+  check,
+  of,
+} = Astro.props;
+const { t, faults } = fill;
+const ids = idsOf(name);
+const code = faults.get(name);
+const Frame = group ? 'fieldset' : 'div';
+const describedBy = [help === undefined ? undefined : ids.help, ids.error]
+  .filter((id) => id !== undefined)
+  .join(' ');
+---
+
+<Frame
+  class="one-field"
+  data-field={name}
+  data-need={optional ? undefined : ''}
+  data-check={check}
+  data-label={of === undefined ? label : `${of}: ${label}`}
+  aria-labelledby={group ? `${ids.id}-label` : undefined}
+  aria-describedby={group ? describedBy : undefined}
+>
+  {group ? (
+    <legend class:list={['one-label', quiet && 'one-sr']}>
+      <span id={`${ids.id}-label`}>{label}</span>
+      {optional && fill.marks !== false && (
+        <span class="one-optional">{t('applyOne.optional')}</span>
+      )}
+      {help !== undefined && <Info panel={ids.help} label={label} t={t} />}
+    </legend>
+  ) : (
+    <div class:list={['one-label', quiet && 'one-sr']}>
+      <label for={ids.id}>{label}</label>
+      {optional && fill.marks !== false && (
+        <span class="one-optional">{t('applyOne.optional')}</span>
+      )}
+      {help !== undefined && <Info panel={ids.help} label={label} t={t} />}
+    </div>
+  )}
+  {help !== undefined && (
+    <p id={ids.help} class="one-help" data-closed>
+      {help}
+    </p>
+  )}
+  <slot />
+  <p id={ids.error} class="one-fault" data-fault>
+    {code !== undefined && t(faultKey(name, code))}
+  </p>
+</Frame>

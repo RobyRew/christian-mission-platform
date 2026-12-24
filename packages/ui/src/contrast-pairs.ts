@@ -70,6 +70,8 @@ function glass(surface: string, alpha = '--t-alpha'): Paint {
 
 const GLASS = SURFACES.map((surface) => glass(surface));
 const STATES = ['--rw-ok', '--rw-warn', '--rw-danger'] as const;
+/** The light wash of the orange on a card: what is chosen in the application's form, its marks and notices. */
+const BRAND_WASH: Paint = { wash: '--mp-brand', alpha: 0.24, over: '--panel' };
 /** The main action under a pointer: the design system darkens a filled button by mixing in ink. */
 const BRAND_HOVER: Paint = { mix: ['--mp-brand', '--ink'], share: 0.88 };
 
@@ -97,6 +99,9 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   // The main action, the design system's filled button: the orange with its label, at rest and under a
   // pointer.
   ...each('main action', ['--mp-on-brand'], ['--mp-brand', BRAND_HOVER], TEXT),
+
+  // The chosen chips, the marks of the sections and the notices of the application (docs/slices/P1-19.md).
+  ...each('text on the wash of the orange', ['--ink'], [BRAND_WASH], TEXT),
 
   // What the design system calls the accent: selected controls, links, plain buttons, set chips.
   ...each('mark on a selected control', ['--on-accent'], ['--accent'], TEXT),

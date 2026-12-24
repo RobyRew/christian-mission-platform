@@ -1,0 +1,139 @@
+---
+/**
+ * What is agreed to before sending (docs/slices/P1-19.md): the privacy notice and the rules, a tick each with
+ * the link to its page; photographs, no or yes as every other pair, with neither chosen; news by email, a tick
+ * that is not ticked. The whole text a person agrees to for the last two stands behind the "i" and describes the
+ * control; the references of the four go with the post in the hidden field `texts`. A consent answered under
+ * another text than this one is drawn empty with a line that says so.
+ *
+ * A page that is not published yet has no tick: there is nothing to agree to.
+ */
+import { CONSENT_TEXT } from '@platform/apply/application';
+import type { ApplicantConsent } from '@platform/apply/consents';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { OnePage } from '../one.ts';
+
+import Info from './Info.astro';
+import Segments from './Segments.astro';
+import { type Fill, faultKey, idsOf, valueOf } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  consents: OnePage['consents'];
+}
+
+const { fill, consents } = Astro.props;
+const { t, values, faults } = fill;
+const { refs, renewed } = consents;
+const again = (kind: ApplicantConsent): boolean => renewed.includes(kind);
+
+const TICKS = [
+  {
+    kind: 'privacy',
+    label: t('apply.field.consents.privacy.label'),
+    link: { href: consents.privacy, words: t('applyPage.consent.privacy.title') },
+    text: undefined,
+    published: refs.privacy !== undefined,
+  },
+  {
+    kind: 'conduct',
+    label: t('applyOne.field.rules'),
+    link: { href: consents.rules, words: t('applyPage.consent.conduct.title') },
+    text: undefined,
+    published: refs.conduct !== undefined,
+  },
+  {
+    kind: 'newsletter',
+    label: t('applyPage.consent.newsletter'),
+    link: undefined,
+    text: t(CONSENT_TEXT.newsletter),
+    published: true,
+  },
+] as const;
+
+const ticks = TICKS.map((tick) => {
+  const name = `consents.${tick.kind}`;
+  const code = faults.get(name);
+  return {
+    ...tick,
+    name,
+    ids: idsOf(name),
+    fault: code === undefined ? undefined : t(faultKey(name, code)),
+    checked: valueOf(values, name) !== '',
+    renewed: again(tick.kind),
+  };
+});
+---
+
+{ticks.map((tick) => (
+  <>
+    {tick.kind === 'newsletter' && (
+      <div class="one-pair">
+        <Segments
+          fill={fill}
+          name="consents.photo"
+          label={t('applyOne.field.photo')}
+          choices={[
+            { value: 'no', label: t('forms.no') },
+            { value: 'yes', label: t('forms.yes') },
+          ]}
+          help={t(CONSENT_TEXT.photo)}
+        />
+        {again('photo') && <p class="one-note">{t('applyPage.consent.renewed')}</p>}
+      </div>
+    )}
+    <div
+      class="one-field"
+      data-field={tick.name}
+      data-need={tick.link === undefined ? undefined : ''}
+      data-label={tick.label}
+    >
+      {tick.published ? (
+        <div class="one-tickline">
+          <label>
+            <input
+              type="checkbox"
+              id={tick.ids.id}
+              name={tick.name}
+              value="yes"
+              checked={tick.checked}
+              aria-describedby={
+                tick.text === undefined ? tick.ids.error : `${tick.ids.help} ${tick.ids.error}`
+              }
+              aria-invalid={tick.fault === undefined ? undefined : 'true'}
+              aria-required={tick.link === undefined ? undefined : 'true'}
+            />
+            <span>{tick.label}</span>
+          </label>
+          {tick.link !== undefined && (
+            <a
+              href={tick.link.href}
+              target="_blank"
+              rel="noopener"
+              class="one-link"
+              aria-label={`${t('applyOne.read')}: ${tick.link.words} (${t('applyOne.newWindow')})`}
+            >
+              {t('applyOne.read')}
+              <Icon name="external" size={16} />
+            </a>
+          )}
+          {tick.text !== undefined && <Info panel={tick.ids.help} label={tick.label} t={t} />}
+        </div>
+      ) : (
+        <p id={tick.ids.id} tabindex="-1" class="one-note">
+          {t('applyPage.consent.unpublished')}
+        </p>
+      )}
+      {tick.text !== undefined && (
+        <p id={tick.ids.help} class="one-help" data-closed>
+          {tick.text}
+        </p>
+      )}
+      {tick.renewed && tick.published && <p class="one-note">{t('applyPage.consent.renewed')}</p>}
+      <p id={tick.ids.error} class="one-fault" data-fault>
+        {tick.fault}
+      </p>
+    </div>
+  </>
+))}

@@ -1,0 +1,37 @@
+---
+/**
+ * A field answered with one of a few short options, drawn as buttons of one width (`segments`) or as the
+ * square ones of a size (`sizes`). Radio buttons underneath.
+ */
+import type { Choice } from '../words.ts';
+
+import Choices from './Choices.astro';
+import Field from './Field.astro';
+import type { Fill } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  name: string;
+  label: string;
+  choices: readonly Choice[];
+  shape?: 'segments' | 'sizes';
+  help?: string | undefined;
+  optional?: boolean;
+  opens?: string | undefined;
+}
+
+const {
+  fill,
+  name,
+  label,
+  choices,
+  shape = 'segments',
+  help,
+  optional = false,
+  opens,
+} = Astro.props;
+---
+
+<Field fill={fill} name={name} label={label} group help={help} optional={optional}>
+  <Choices fill={fill} name={name} choices={choices} shape={shape} opens={opens} />
+</Field>

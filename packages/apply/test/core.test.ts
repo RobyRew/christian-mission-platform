@@ -603,13 +603,46 @@ describe('test 1: dates, phones, emails and numbers', () => {
   });
 
   test("a dependent's age from 0 to 17", () => {
-    for (const age of [0, 17]) {
-      accepted(check('dependents', withValue(complete('dependents'), 'dependents.0.age', age)));
+    for (const [age, size] of [
+      [0, ''],
+      [17, 'm'],
+    ] as const) {
+      const child = withValue(complete('dependents'), 'dependents.0.age', age);
+      accepted(check('dependents', withValue(child, 'dependents.0.tshirtSize', size)));
     }
     for (const age of [18, -1]) {
       const input = withValue(complete('dependents'), 'dependents.0.age', age);
       expectOnly(refused(check('dependents', input)), 'dependents.0.age', 'out_of_range');
     }
+  });
+
+  test('the T-shirt of a child is asked for by the age: none under 2, the one of the age to 14, an adult one after', () => {
+    const child = (age: number, tshirtSize?: string) => {
+      const row = { name: 'Ema Example', age, ...(tshirtSize === undefined ? {} : { tshirtSize }) };
+      const checked = check('dependents', { hasDependents: true, dependents: [row] });
+      return checked.ok ? checked.values.dependents : checked.errors;
+    };
+    const kept = (age: number, tshirtSize?: string) => [
+      { name: 'Ema Example', age, ...(tshirtSize === undefined ? {} : { tshirtSize }) },
+    ];
+    const size = 'dependents.0.tshirtSize';
+    expect(child(1)).toEqual(kept(1));
+    // What a page without a script posts beside such an age is passed over.
+    expect(child(0, '2-4')).toEqual(kept(0));
+    for (const [age, own] of [
+      [2, '2-4'],
+      [5, '5-6'],
+      [8, '7-8'],
+      [9, '9-11'],
+      [14, '12-14'],
+    ] as const) {
+      expect(child(age)).toEqual(kept(age, own));
+    }
+    expect(child(5, '7-8')).toEqual(kept(5, '7-8'));
+    expect(child(5, 'xl')).toEqual([{ field: size, code: 'unknown_option' }]);
+    expect(child(16)).toEqual([{ field: size, code: 'required' }]);
+    expect(child(16, '12-14')).toEqual([{ field: size, code: 'unknown_option' }]);
+    expect(child(16, 's')).toEqual(kept(16, 's'));
   });
 
   test('six dependents at most', () => {
@@ -726,8 +759,8 @@ describe('test 1: submit mode names each missing required field', () => {
       ['familyName', 'birthDate', 'languages', 'tshirtSize', 'tshirtFit'],
     ],
     ['contact', {}, ['phone', 'country', 'city']],
-    ['church', {}, ['church', 'service', 'pastor']],
-    ['help', {}, ['experienceChildren', 'earlierTrips', 'helpDuring', 'helpBefore']],
+    ['church', {}, ['church', 'pastor']],
+    ['help', {}, ['helpDuring']],
     ['health', {}, ['medical.hasNeeds', 'emergency']],
     ['guardian', {}, ['guardian']],
     ['dependents', {}, ['hasDependents']],
@@ -743,6 +776,13 @@ describe('test 1: submit mode names each missing required field', () => {
         error.field,
       ).toBe(true);
     }
+  });
+
+  // docs/slices/P1-19.md, "What is asked": what waits behind "Add more about you" is not asked for to send.
+  test('the service, the experience, the trips and the help before are not required', () => {
+    const { church, pastor } = complete('church');
+    accepted(check('church', { church, pastor }));
+    accepted(check('help', { helpDuring: ['games'] }));
   });
 
   test('an optional field is not required: postal address, serve with, preferred location, newsletter', () => {
@@ -771,11 +811,8 @@ describe('test 1: submit mode names each missing required field', () => {
       'helpDuringOther',
       'required',
     );
-    expectOnly(
-      refused(check('help', { ...complete('help'), helpBefore: ['other'] })),
-      'helpBeforeOther',
-      'required',
-    );
+    // The help before the mission is optional, and so is its text (docs/slices/P1-19.md).
+    accepted(check('help', { ...complete('help'), helpBefore: ['other'] }));
   });
 
   test('medical needs answered yes ask for at least one text', () => {

@@ -1,0 +1,26 @@
+---
+/**
+ * "Leave this device" (docs/slices/P1-19.md, rule 7): the button that ends the pass this browser holds, posted to
+ * `/applications` from every page that shows what the pass opens. The page draws it while the browser holds one.
+ */
+import type { Translate } from '@platform/i18n';
+
+import { APPLICATIONS_PATH } from '../../application/paths.ts';
+import { withQuery } from '../../staff/paths.ts';
+import { ACTION, LEAVE_DEVICE, TOKEN } from '../one.ts';
+
+interface Props {
+  t: Translate;
+  /** The token of the forms posted to `/applications` (`placeToken`). */
+  token: string;
+}
+
+const { t, token } = Astro.props;
+---
+
+<form method="post" action={withQuery(APPLICATIONS_PATH, Astro.url)} class="one-foot" data-leave>
+  <input type="hidden" name={TOKEN} value={token} />
+  <button type="submit" name={ACTION} value={LEAVE_DEVICE} class="one-link">
+    {t('applyOne.enter.leave')}
+  </button>
+</form>

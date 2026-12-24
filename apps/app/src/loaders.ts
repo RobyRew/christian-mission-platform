@@ -7,6 +7,7 @@
  * module that holds no cause (decision 28, P-185): the driver's message can quote a statement, a value or
  * the database's address. No line names the account, its handle or its email.
  */
+import { passPerson } from '@platform/apply/pass';
 import type { Actor } from '@platform/core/access/authorize';
 import { createLogger, type Logger } from '@platform/core/log';
 import { findPerson, loadActor } from '@platform/db/actor';
@@ -23,7 +24,7 @@ export interface SecondFactors {
 
 /** A read of a loader that failed. It names the read and nothing of what was read. */
 export class LoaderError extends Error {
-  constructor(read: 'person' | 'actor') {
+  constructor(read: 'person' | 'actor' | 'pass') {
     super(`The ${read} could not be read`);
     this.name = 'LoaderError';
   }
@@ -34,6 +35,8 @@ export interface RequestLoadersInput {
   auth: Pick<AppAuth, 'getSession'>;
   pool: pg.Pool;
   factors: SecondFactors;
+  /** Reads the token of the applicant's pass the browser holds, if any (src/pass.ts). */
+  passToken?: () => string | undefined;
   /**
    * Whether the deployment admits an account (decision 32): a session of an account it does not admit is
    * read as none. Every account is admitted without it.
@@ -85,11 +88,22 @@ export function requestLoaders(input: RequestLoadersInput): Loaders {
     }
   });
 
+  const pass = once(async (token: string | undefined): Promise<string | undefined> => {
+    if (token === undefined) return undefined;
+    try {
+      return await passPerson(pool, token);
+    } catch (failure) {
+      log.error('pass lookup failed', failureFields(failure));
+      throw new LoaderError('pass');
+    }
+  });
+
   const secondFactor = once((given: Session) => factors.hasSecondFactor(given));
 
   return {
     session: () => session(undefined),
     person,
+    pass: () => pass(input.passToken?.()),
     actor,
     secondFactor,
   };

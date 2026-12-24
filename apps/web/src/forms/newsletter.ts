@@ -20,7 +20,7 @@ import type { Queryable } from '@platform/db/context';
 
 import { codeOf, failureFields, webDatabase } from '../database.ts';
 import type { WebSettings } from '../settings.ts';
-import { verifyChallenge } from './bot-check.ts';
+import { verifyChallenge } from '@platform/core/http/bot-check';
 import { NEWSLETTER_BUCKET, takeFor } from './limit.ts';
 import {
   CHALLENGE_FIELD,

@@ -229,18 +229,22 @@ export function clientAddress(
   return nearest ?? client;
 }
 
+/** How much of an IPv6 address a limit counts it by: a subscriber's network, or the block a server is given. */
+export type NetworkPrefix = 64 | 48;
+
 /**
  * The key a limit counts an address under: an IPv4 address as itself, an IPv6 address by its /64, since
- * one subscriber is usually given a whole /64 and could otherwise change address at every request.
+ * one subscriber is usually given a whole /64 and could otherwise change address at every request. A limit
+ * that a rented server with thousands of /64 would pass takes a second bucket by the /48.
  */
-export function addressKey(address: string): string {
+export function addressKey(address: string, prefix: NetworkPrefix = 64): string {
   const client = normalise(address);
   const groups = ipv6Groups(client);
   if (!groups) return client;
   return `${groups
-    .slice(0, 4)
+    .slice(0, prefix / 16)
     .map((group) => group.toString(16))
-    .join(':')}::/64`;
+    .join(':')}::/${String(prefix)}`;
 }
 
 /** The key of a request whose peer the framework cannot give: such requests share one bucket. */
@@ -270,10 +274,15 @@ function peerOf(context: LimitContext): string | null {
 /**
  * The key a limit counts a request under (docs/slices/P0-02c.md, part 2, ruling 3): its client's address
  * as `clientAddress` reads it from the peer and `X-Forwarded-For` behind `trusted`, an IPv6 address by its
- * /64; `UNKNOWN_PEER` when the framework gives no peer. `app` and `web` both read it here.
+ * /64, or by the `prefix` asked for; `UNKNOWN_PEER` when the framework gives no peer. `app` and `web` both read it here.
  */
-export function limitKey(context: LimitContext, trusted: TrustedProxies): string {
+export function limitKey(
+  context: LimitContext,
+  trusted: TrustedProxies,
+  prefix: NetworkPrefix = 64,
+): string {
   const peer = peerOf(context);
   if (peer === null) return UNKNOWN_PEER;
-  return addressKey(clientAddress(peer, context.request.headers.get('x-forwarded-for'), trusted));
+  const client = clientAddress(peer, context.request.headers.get('x-forwarded-for'), trusted);
+  return addressKey(client, prefix);
 }

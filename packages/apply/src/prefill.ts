@@ -11,7 +11,6 @@
  */
 import type { Client } from './application.ts';
 import { CORE_KEYS_OF } from './core.ts';
-import type { StepKey } from './steps.ts';
 
 /** The core answers a last application gives to a new one. */
 const CARRIED = [
@@ -26,7 +25,9 @@ const CARRIED = [
   'postalAddress',
   'church',
   'service',
+  'experienceKinds',
   'experienceChildren',
+  'tripsBefore',
   'earlierTrips',
   'helpDuring',
   'helpDuringOther',
@@ -105,12 +106,6 @@ export async function readPrefill(client: Client, person: string): Promise<Prefi
     if (value !== null && value !== '') prefill[key] = value;
   }
   return prefill;
-}
-
-/** The part of a prefill a step owns. */
-export function prefillOf(step: StepKey, prefill: Prefill): Prefill {
-  const keys: readonly string[] = CORE_KEYS_OF[step];
-  return Object.fromEntries(Object.entries(prefill).filter(([key]) => keys.includes(key)));
 }
 
 /** The part of a prefill the steps after `about` own: what a new draft is made with beside that step. */

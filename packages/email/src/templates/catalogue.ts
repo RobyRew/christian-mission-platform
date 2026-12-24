@@ -25,6 +25,9 @@ const HOLES = {
   'application.waitlisted': ['givenName', 'season', 'organisation'],
   'application.declined': ['givenName', 'season', 'organisation'],
   'application.withdrawn': ['givenName', 'season', 'organisation'],
+  // The code that proves an applicant's address (docs/slices/P1-19.md): `code` is its six digits, in the body
+  // alone. Who the address belongs to, or whether it is anyone's, is not said.
+  'applicant.code': ['code', 'organisation'],
   'guardian.consent_request': ['guardianName', 'applicantName', 'season', 'organisation'],
   'contact.reply': ['body', 'organisation'],
   // To an address without an account (0061_role_invitation.sql): `inviter` is the given name of who invites.
@@ -181,6 +184,8 @@ export const TEMPLATES: Readonly<Record<TemplateKey, TemplateEntry>> = Object.fr
     sharedSubject: false,
     recipient: 'C2',
   }),
+  // As the code writes it: an override could leave the digits out.
+  'applicant.code': entry('applicant.code', { ...ROLE, action: 'none' }),
   'role.invitation': entry('role.invitation', { ...ROLE, action: 'required' }),
   'role.waiting': entry('role.waiting', ROLE),
   'role.active': entry('role.active', ROLE),

@@ -1,0 +1,38 @@
+---
+/**
+ * A sealed group that was given already (docs/slices/P1-19.md): one line, "Already given", and "Change" that
+ * opens its fields, empty. Left empty, what was given stays. A `details`, so it opens without a script; a
+ * fault inside keeps it open.
+ */
+import type { Translate } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  given: boolean;
+  /** Whose details they are. */
+  label: string;
+  /** The words of the card above say it already: they are read and not drawn. */
+  quiet?: boolean;
+  held?: boolean;
+  t: Translate;
+}
+
+const { given, label, quiet = false, held = false, t } = Astro.props;
+---
+
+{given ? (
+  <details class="one-given" open={held ? true : undefined}>
+    <summary>
+      <Icon name="checkCircle" size={20} />
+      <span class="one-given-words">
+        <b class:list={[quiet && 'one-sr']}>{label}</b> {t('applyOne.given')}
+      </span>
+      <span class="one-given-change">{t('applyOne.change')}</span>
+    </summary>
+    <div class="one-stack">
+      <slot />
+    </div>
+  </details>
+) : (
+  <slot />
+)}

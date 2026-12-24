@@ -308,7 +308,7 @@ interface Source {
   changed: string;
   email: string | null;
   /** The age and the T-shirt size of each dependent, in their order; never a name. */
-  dependents: { age: number; size: string }[] | null;
+  dependents: { age: number; size: string | null }[] | null;
   photo: boolean | null;
   guardian_photo: boolean | null;
   newsletter: boolean | null;
@@ -330,8 +330,8 @@ const CORE_OF: Readonly<Partial<Record<FixedKey, readonly string[]>>> = {
   tshirt: ['tshirtSize', 'tshirtFit'],
   phone: ['phone'],
   service: ['service'],
-  experience: ['experienceChildren'],
-  earlier_trips: ['earlierTrips'],
+  experience: ['experienceKinds', 'experienceChildren'],
+  earlier_trips: ['tripsBefore', 'earlierTrips'],
   help_during: ['helpDuring', 'helpDuringOther'],
   help_before: ['helpBefore', 'helpBeforeOther'],
   serve_with: ['serveWith'],
@@ -424,7 +424,8 @@ function cellsIn(locale: Locale): Readonly<Record<FixedKey, (row: Source) => Cel
     return isPlainObject(contact) ? textCell(contact[part]) : null;
   };
   const isMinor = (row: Source): boolean => row.years !== null && row.years < ADULT_AGE;
-  const dependentsOf = (row: Source): { age: number; size: string }[] => row.dependents ?? [];
+  const dependentsOf = (row: Source): { age: number; size: string | null }[] =>
+    row.dependents ?? [];
 
   return {
     name: (row) => joined([textOf(row.core['familyName']), textOf(row.core['givenName'])], ', '),
@@ -467,8 +468,22 @@ function cellsIn(locale: Locale): Readonly<Record<FixedKey, (row: Source) => Cel
     email: (row) => textCell(row.email),
     phone: (row) => textCell(row.core['phone']),
     service: (row) => textCell(row.core['service']),
-    experience: (row) => textCell(row.core['experienceChildren']),
-    earlier_trips: (row) => textCell(row.core['earlierTrips']),
+    // What was picked, then the line written beside it (docs/slices/P1-19.md).
+    experience: (row) =>
+      joined(
+        [
+          ...(Array.isArray(row.core['experienceKinds']) ? row.core['experienceKinds'] : []).map(
+            (kind) => option('experienceKinds', kind),
+          ),
+          textOf(row.core['experienceChildren']),
+        ],
+        ', ',
+      ),
+    earlier_trips: (row) =>
+      joined(
+        [option('tripsBefore', row.core['tripsBefore']), textOf(row.core['earlierTrips'])],
+        ', ',
+      ),
     help_during: (row) =>
       options('helpDuring', row.core['helpDuring'], row.core['helpDuringOther']),
     help_before: (row) =>
@@ -476,13 +491,21 @@ function cellsIn(locale: Locale): Readonly<Record<FixedKey, (row: Source) => Cel
     serve_with: (row) => textCell(row.core['serveWith']),
     preferred_location: (row) => textCell(row.core['preferredLocation']),
     emergency_name: (row) => emergency(row, 'name'),
-    emergency_relationship: (row) => emergency(row, 'relationship'),
+    // A key of the form's chips in words, or the person's own text as it was written.
+    emergency_relationship: (row) => {
+      const contact = row.core['emergency'];
+      return isPlainObject(contact)
+        ? textCell(option('emergencyRelationships', contact['relationship']))
+        : null;
+    },
     emergency_phone: (row) => emergency(row, 'phone'),
     dependents: (row) => numberCell(dependentsOf(row).length),
     // The size as the team orders it: its key is the ages it is made for, in any language.
     dependents_list: (row) =>
       joined(
-        dependentsOf(row).map(({ age, size }) => `${String(age)} (${size})`),
+        dependentsOf(row).map(({ age, size }) =>
+          size === null ? String(age) : `${String(age)} (${size})`,
+        ),
         '; ',
       ),
     // A minor's own yes is not enough to photograph them: without the guardian's, the cell says so.

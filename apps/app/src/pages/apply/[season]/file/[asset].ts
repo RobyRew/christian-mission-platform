@@ -6,8 +6,8 @@
  * is 404 without a body, with nothing said of which.
  *
  * The row is read, and its reading recorded, in one transaction in the person's own context; the file is read
- * after it ends, so that no connection is held while the bytes are sent. A session without a verified address
- * is sent to the season's page, as a post is (ruling 40).
+ * after it ends, so that no connection is held while the bytes are sent. The person is the session's or the
+ * pass's (docs/slices/P1-19.md, rule 7).
  *
  * A failure is logged by its name and code under the route's pattern and answers 503 with a sentence.
  */
@@ -19,11 +19,11 @@ import { privateFileHeaders } from '@platform/media/serve';
 
 import { asOwn } from '../../../../applicant.ts';
 import { filePage } from '../../../../components/apply-file/answer.ts';
-import { seasonPath, stepPath } from '../../../../components/apply-file/notice.ts';
+import { seasonPath } from '../../../../components/application/paths.ts';
 import { ownFile } from '../../../../components/apply-file/store.ts';
 import { seasonBySlug } from '../../../../components/apply/season.ts';
 import { failureFields } from '../../../../database.ts';
-import { seeOther } from '../../../../staff.ts';
+import { withQuery } from '../../../../components/staff/paths.ts';
 import { appStores } from '../../../../stores.ts';
 
 export const prerender = false;
@@ -38,9 +38,7 @@ function notFound(): Response {
 }
 
 export const GET = (async (context) => {
-  const { session, person } = context.locals.access;
-  if (session === undefined)
-    throw new Error('The file of a question was reached without a session');
+  const { person } = context.locals.access;
   const given = context.params['asset'] ?? '';
   if (!isAssetId(given)) return notFound();
 
@@ -48,7 +46,6 @@ export const GET = (async (context) => {
     const { pool } = context.locals.services();
     const season = await seasonBySlug(pool, context.params['season']);
     if (season === null) return notFound();
-    if (session.verifiedEmail === undefined) return seeOther(seasonPath(season.slug, context.url));
     if (person === undefined) return notFound();
     const asset = await asOwn(pool, person, (client) =>
       ownFile(client, { person, season: season.id, asset: given.toLowerCase() }),
@@ -76,8 +73,7 @@ export const GET = (async (context) => {
     return filePage(
       context.locals.settings,
       locale,
-      503,
-      stepPath(encodeURIComponent(context.params['season'] ?? ''), context.url),
+      withQuery(seasonPath(encodeURIComponent(context.params['season'] ?? '')), context.url),
     );
   }
 }) satisfies APIRoute;

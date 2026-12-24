@@ -235,6 +235,27 @@ describe('the session settings of app (P0-02c acceptance 27)', () => {
     }
   });
 
+  test('rule 4 of P1-19: the bot check is on with both keys, off without them, and one alone names the other', () => {
+    const keys = { TURNSTILE_SITE_KEY: 'example-site-key', TURNSTILE_SECRET_KEY: 'example-secret' };
+    expect(loadSettings(envWith({})).botCheck).toBeUndefined();
+    expect(loadSettings(envWith(keys)).botCheck).toEqual({
+      siteKey: 'example-site-key',
+      secret: 'example-secret',
+      origin: 'https://challenges.cloudflare.com',
+    });
+    const own = { ...keys, TURNSTILE_ORIGIN: 'https://bots.example.org/' };
+    expect(loadSettings(envWith(own)).botCheck?.origin).toBe('https://bots.example.org');
+    expect(faults(envWith({ TURNSTILE_SITE_KEY: 'example-site-key' }))).toEqual([
+      'TURNSTILE_SECRET_KEY',
+    ]);
+    expect(faults(envWith({ TURNSTILE_SECRET_KEY: 'example-secret' }))).toEqual([
+      'TURNSTILE_SITE_KEY',
+    ]);
+    expect(faults(envWith({ ...keys, TURNSTILE_ORIGIN: 'no origin' }))).toEqual([
+      'TURNSTILE_ORIGIN',
+    ]);
+  });
+
   test('27: refuse a session secret of 31 characters and take one of 32', () => {
     expect(faults(envWith({ APP_SESSION_SECRET: 's'.repeat(31) }))).toEqual(['APP_SESSION_SECRET']);
     expect(loadSettings(envWith({ APP_SESSION_SECRET: 's'.repeat(32) })).sessionSecret).toBe(

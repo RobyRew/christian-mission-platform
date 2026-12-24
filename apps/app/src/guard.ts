@@ -42,11 +42,18 @@ export interface Session {
 
 /**
  * What a route is handed once its guard passed. A `public` or a `webhook` route gets nothing; a `session`
- * route the session and the person linked to its account, if any; a `permission` route all four.
+ * route the session and the person linked to its account, if any; an `applicant` route those and the person of
+ * an applicant's pass; a `permission` route all but the pass.
  */
 export interface Access {
   session: Session | undefined;
   person: string | undefined;
+  /**
+   * The person of the live pass the browser holds (docs/slices/P1-19.md, rule 7), on an `applicant` route
+   * alone. `person` is this one when there is no session: someone signed in acts as their own account's
+   * person or as nobody yet, never as whoever proved an address in this browser before them.
+   */
+  pass?: string | undefined;
   /** The person's actor, with the second factor of the session. */
   actor: Actor | undefined;
   /** The ways the actor holds the route's permission for its target, under conditions the route holds. */
@@ -58,6 +65,11 @@ export interface Loaders {
   session(): Promise<Session | undefined>;
   /** The person an account is linked to, or nothing. */
   person(sub: string): Promise<string | undefined>;
+  /**
+   * The person of the applicant's pass the browser holds, or nothing (docs/slices/P1-19.md, rule 7). Asked by
+   * the guard of an `applicant` route and by no other.
+   */
+  pass(): Promise<string | undefined>;
   /** The person's actor as without a second factor, or nothing for a person that is not there. */
   actor(person: string): Promise<Actor | undefined>;
   /** Whether the session has a second factor; `unknown` when it could not be learnt. */
@@ -111,6 +123,9 @@ function guardOf(entry: RouteEntry, method: string): Guard | undefined {
   if (method === 'HEAD' && Object.hasOwn(entry.methods, 'GET')) return entry.methods.GET;
   return undefined;
 }
+
+/** Where an applicant without a pass or a session proves their address. */
+const APPLICATIONS = '/applications';
 
 /**
  * Where a page's reader is sent to sign in, with the address to come back to: the path and query of the
@@ -173,7 +188,9 @@ export function wouldOpen(entry: RouteEntry | undefined, params: Params, actor: 
  *
  * A request without a session learns nothing of what the route takes: the session is read before the
  * target. The second factor is asked only when the actor holds a staff role, since nothing else could
- * change the answer. When it cannot be learnt the guard decides as without one: what then passes stands,
+ * change the answer. An applicant's pass is read on the routes of the kind `applicant` and on no other, and
+ * gives a person without an actor: no role and no permission of theirs is loaded, whoever they are
+ * (docs/slices/P1-19.md, rule 7). When it cannot be learnt the guard decides as without one: what then passes stands,
  * and only where a second factor would have opened a way is the request told that the identity provider
  * is not there.
  */
@@ -204,6 +221,25 @@ export async function guard(input: {
   if (taken.kind === 'public' || taken.kind === 'webhook') return { pass: true, access: NOTHING };
 
   const session = await loaders.session();
+  if (taken.kind === 'applicant') {
+    const own = session === undefined ? undefined : await loaders.person(session.sub);
+    const pass = await loaders.pass();
+    if (session === undefined && pass === undefined && taken.open !== true) {
+      const reads = method === 'GET' || method === 'HEAD';
+      if (entry.page === true && reads) return { pass: false, redirect: APPLICATIONS };
+      return refuse(401, 'unauthenticated');
+    }
+    return {
+      pass: true,
+      access: {
+        session,
+        person: session === undefined ? pass : own,
+        pass,
+        actor: undefined,
+        decision: undefined,
+      },
+    };
+  }
   if (session === undefined) {
     const reads = method === 'GET' || method === 'HEAD';
     if (entry.page === true && reads) return { pass: false, redirect: signInAddress(url) };

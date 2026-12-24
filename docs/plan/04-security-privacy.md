@@ -14,10 +14,10 @@
 
 | Threat | Control |
 |---|---|
-| Bots and spam on the application | Verified email before the form exists; bot check at sign-in; honeypot and minimum fill time; rate limits per address and per account; the identity provider's limit on verification messages; a blocklist of disposable email domains. |
+| Bots and spam on the application | Nothing is stored before the email is proven with a code; bot check when the code is asked for; honeypot and minimum fill time; limits on codes per mailbox, per network address and in all; a blocklist of disposable email domains at the identity provider. |
 | Bots and spam on the contact form and newsletter box | These never pass through sign-in, so they carry their own: an invisible bot challenge, honeypot and minimum fill time, limits per address, server validation, and a cap on confirmation emails per recipient. |
 | Duplicate or replayed submissions | Idempotency key per submit; unique (season, person) in the database. |
-| Finding out who applied | No screen answers "has this email applied"; only the mailbox owner, signed in, sees an application. |
+| Finding out who applied | No screen answers "has this email applied"; only the mailbox owner, with a code or signed in, sees an application. |
 | Guessing or stuffing credentials | No passwords: one-time codes and passkeys; identifier lockout. |
 | A single-factor account becoming staff | Staff permissions are refused without an enrolled second factor; a staff role cannot be granted to an account that has none ([03](03-data-and-permissions.md) §4). |
 | One user reading another's data by changing an id | Central authorisation, a guard on every route, the route-by-role matrix test, and forced row security in the database. |
@@ -88,7 +88,7 @@ trail.
 | Party | Receives |
 |---|---|
 | Email provider | Recipient addresses and message content. |
-| Bot-check provider | A challenge token and the visitor's address on sign-in, contact, location-proposal and newsletter forms. |
+| Bot-check provider | A challenge token and the visitor's address on sign-in, application, contact, location-proposal and newsletter forms. |
 | PayPal | The donor leaves the site; the platform sends nothing about the person. |
 | Instagram / Facebook interfaces | Requests for the organisation's own posts. No visitor data. |
 | Receipt-reading provider | Receipt images. |

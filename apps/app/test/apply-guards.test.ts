@@ -1,21 +1,19 @@
-// docs/slices/P1-12.md, part 3, decision 16 and ruling 43: the guards of a post of a step, in their order,
-// as the pure function `guardPost`: the form token, the honeypot, the time since the step was drawn, the
-// limit per network address; and the other pure parts of the steps: why a season takes nothing (ruling 42), the
-// texts of the consents (rulings 66 and 67), the status of a failure (ruling 72) and what was typed on a stale
-// step (ruling 73). The tokens are the ones `issueFormToken` writes, under an invented secret.
+// docs/slices/P1-12.md, part 3, decision 16 and ruling 43, and docs/slices/P1-19.md, rule 4: the guards of a post
+// of the form, in their order, as the pure function `guardPost`: the form token, the honeypot, the time since the
+// form was drawn, the limit per network address; and the other pure parts of the form: why a season takes nothing
+// (ruling 42), the texts of the consents (rulings 66 and 67) and the status of a failure (ruling 72). The tokens
+// are the ones `issueFormToken` writes, under an invented secret.
 import { issueFormToken, MAX_AGE_MS, MIN_FILL_MS, readFormToken } from '@platform/apply/token';
 import type { StepKey } from '@platform/apply/steps';
 import { createServer, type Socket } from 'node:net';
 
 import { createPool } from '@platform/db/client';
-import type { Definition } from '@platform/forms/definition';
 import { describe, expect, test, vi } from 'vitest';
 
-import { type GuardInput, guardPost, isStepAction } from '../src/components/apply/guards.ts';
+import { type GuardInput, guardPost } from '../src/components/apply/guards.ts';
 import type { Values } from '../src/components/apply/posted.ts';
 import { readTexts, textsField, underTexts } from '../src/components/apply/texts.ts';
 import { whyNot } from '../src/components/apply/where.ts';
-import { typedAnswers } from '../src/components/apply/words.ts';
 import { failureStatus } from '../src/components/application/failure.ts';
 
 const SECRET = new Uint8Array(32).fill(7);
@@ -41,7 +39,7 @@ function tokenOf(drawing: Drawing = {}): GuardInput['token'] {
   const token = issueFormToken(drawing.secret ?? SECRET, {
     application: 'application' in drawing ? drawing.application : APPLICATION,
     season: drawing.season ?? SEASON,
-    step: drawing.step ?? 'church',
+    step: drawing.step ?? 'about',
     at: DRAWN,
     submission: SUBMISSION,
   });
@@ -59,7 +57,7 @@ function inputOf(changes: Partial<GuardInput> = {}): GuardInput {
   };
 }
 
-describe('the guards of a post of a step (P1-12 decision 16)', () => {
+describe('the guards of a post of the form (P1-12 decision 16)', () => {
   test('a post that passes them all gives the claim of its token, and takes one token of the limit', () => {
     const take = vi.fn(() => ALLOWED);
     const result = guardPost(inputOf({ take }));
@@ -68,7 +66,7 @@ describe('the guards of a post of a step (P1-12 decision 16)', () => {
       claim: {
         application: APPLICATION,
         season: SEASON,
-        step: 'church',
+        step: 'about',
         at: DRAWN,
         submission: SUBMISSION,
       },
@@ -81,7 +79,8 @@ describe('the guards of a post of a step (P1-12 decision 16)', () => {
     ['a token signed under another secret', tokenOf({ secret: OTHER_SECRET })],
     ['a token of another season', tokenOf({ season: 'summer-2026' })],
     ['a token of another application', tokenOf({ application: OTHER_APPLICATION })],
-    ['a token of the review, which no step posts', tokenOf({ step: 'review' })],
+    ['a token of the forms of what was sent', tokenOf({ step: 'review' })],
+    ['a token of a step of the earlier form', tokenOf({ step: 'church' })],
   ])('%s is refused with 400, and the limit is not taken', (_, token) => {
     const take = vi.fn(() => ALLOWED);
     expect(guardPost(inputOf({ token, take }))).toEqual({
@@ -96,8 +95,8 @@ describe('the guards of a post of a step (P1-12 decision 16)', () => {
     expect(guardPost(inputOf({ application: undefined }))).toMatchObject({ reason: 'token' });
   });
 
-  test('the first step passes without an application, and while another device has made one', () => {
-    const token = tokenOf({ application: undefined, step: 'about' });
+  test('a new form passes without an application, and for someone who turns out to have one', () => {
+    const token = tokenOf({ application: undefined });
     expect(guardPost(inputOf({ token, application: undefined })).pass).toBe(true);
     expect(guardPost(inputOf({ token })).pass).toBe(true);
   });
@@ -112,14 +111,13 @@ describe('the guards of a post of a step (P1-12 decision 16)', () => {
     expect(after(MAX_AGE_MS + 1)).toEqual(old);
   });
 
-  test('a filled honeypot is answered as a save, before the time and the limit, and its hit is counted', () => {
+  test('a filled honeypot is told as one, before the time and the limit, and its hit is counted', () => {
     const refusing = { allowed: false, retryAfterSeconds: 30 };
     for (const token of [tokenOf(), tokenOf({ after: 10 }), tokenOf({ after: MAX_AGE_MS + 1 })]) {
       const take = vi.fn(() => refusing);
       expect(guardPost(inputOf({ token, honeypot: 'https://example.org', take }))).toEqual({
         pass: false,
         reason: 'honeypot',
-        status: 303,
       });
       expect(take).toHaveBeenCalledTimes(1);
     }
@@ -146,13 +144,6 @@ describe('the guards of a post of a step (P1-12 decision 16)', () => {
       reason: 'fast',
     });
     expect(take).not.toHaveBeenCalled();
-  });
-
-  test('a step is posted with next, back or leave and nothing else', () => {
-    expect(['next', 'back', 'leave'].every(isStepAction)).toBe(true);
-    for (const value of ['send', 'withdraw', 'ask', '', 'NEXT', null, undefined]) {
-      expect(isStepAction(value)).toBe(false);
-    }
   });
 });
 
@@ -266,36 +257,5 @@ describe('the status of a failure (P1-12 ruling 72)', () => {
     ]) {
       expect(failureStatus(failure)).toBe(500);
     }
-  });
-});
-
-describe('what was typed on a stale step of the questions (P1-12 ruling 73)', () => {
-  const definition: Definition = {
-    questions: [
-      {
-        key: 'q1',
-        type: 'short_text',
-        label: { en: 'A short text' },
-        required: false,
-        class: 'C2',
-      },
-      {
-        key: 'q2',
-        type: 'number',
-        label: { en: 'A number' },
-        required: false,
-        class: 'C2',
-        max: 9,
-      },
-    ],
-  } as unknown as Definition;
-
-  test('an answer out of form is listed as typed, and one that is saved already is not', () => {
-    const lines = (typed: Record<string, unknown>): unknown =>
-      typedAnswers(definition, typed, { q2: 7 }, 'en');
-    expect(lines({ q1: 'x'.repeat(1_200), q2: '7' })).toEqual([
-      { label: 'A short text', value: 'x'.repeat(1_200) },
-    ]);
-    expect(lines({ q1: ' ', q2: '700' })).toEqual([{ label: 'A number', value: '700' }]);
   });
 });

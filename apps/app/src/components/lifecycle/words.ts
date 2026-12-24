@@ -36,6 +36,10 @@ export const RULE_WORDS: Readonly<Record<RunRule, { name: MessageKey; text: Mess
     name: 'lifecycle.rule.role_invitation',
     text: 'lifecycle.rule.role_invitation.text',
   },
+  applicant_code: {
+    name: 'lifecycle.rule.applicant_code',
+    text: 'lifecycle.rule.applicant_code.text',
+  },
 };
 
 export const GROUP_WORDS: Readonly<Record<HoldingGroup, MessageKey>> = {

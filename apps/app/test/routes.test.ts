@@ -21,7 +21,7 @@ import {
 } from '../src/routes.ts';
 import { FIXTURE } from './support/fixture.ts';
 
-const KINDS = ['public', 'webhook', 'session', 'staff', 'permission'];
+const KINDS = ['public', 'webhook', 'session', 'applicant', 'staff', 'permission'];
 
 describe('the route files of app and the manifest', () => {
   test('are found under src/pages, each named from the service source', () => {
@@ -78,7 +78,7 @@ function problemsOf(routes: Readonly<Record<string, RouteEntry>>): string[] {
 }
 
 describe('every entry of the manifest', () => {
-  test('names its methods, gives each a guard of one of the five kinds, and marks a page with a boolean', () => {
+  test('names its methods, gives each a guard of one of the six kinds, and marks a page with a boolean', () => {
     expect(problemsOf(ROUTES)).toEqual([]);
   });
 
@@ -268,12 +268,13 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     { path: '/admin/inbox/[id]', methods: { GET: 'permission', POST: 'permission' }, page: true },
     { path: '/admin/inbox/routes', methods: { GET: 'permission', POST: 'permission' }, page: true },
     // docs/slices/P1-12.md, part 3: applying, a person's own applications, and the page of a refusal.
-    { path: '/apply', methods: { GET: 'session' }, page: true },
-    { path: '/apply/[season]', methods: { GET: 'session', POST: 'session' }, page: true },
-    { path: '/apply/[season]/file', methods: { POST: 'session' }, page: false },
-    { path: '/apply/[season]/file/[asset]', methods: { GET: 'session' }, page: true },
-    { path: '/apply/[season]/dates.ics', methods: { GET: 'session' }, page: false },
-    { path: '/applications', methods: { GET: 'session' }, page: true },
+    // docs/slices/P1-19.md, rule 7: what an applicant's pass opens (applicant-pass.test.ts), and the picture.
+    { path: '/apply', methods: { GET: 'applicant' }, page: true },
+    { path: '/apply/[season]', methods: { GET: 'applicant', POST: 'applicant' }, page: true },
+    { path: '/apply/[season]/file/[asset]', methods: { GET: 'applicant' }, page: true },
+    { path: '/apply/[season]/dates.ics', methods: { GET: 'applicant' }, page: false },
+    { path: '/apply/[season]/photo', methods: { GET: 'public' }, page: false },
+    { path: '/applications', methods: { GET: 'applicant', POST: 'applicant' }, page: true },
     { path: '/refused', methods: { GET: 'public' }, page: false },
     // docs/slices/P1-02.md, part 2: the roles screen, the second-factor page, the step-up (ruling 25).
     { path: '/admin/roles', methods: { GET: 'permission', POST: 'permission' }, page: true },
@@ -994,7 +995,13 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
     const fail = (): never => {
       throw new Error('A loader was read.');
     };
-    const loaders: Loaders = { session: fail, person: fail, actor: fail, secondFactor: fail };
+    const loaders: Loaders = {
+      session: fail,
+      person: fail,
+      pass: fail,
+      actor: fail,
+      secondFactor: fail,
+    };
     const outcome = await guard({
       entry: routeOf(IDENTITY_PATHS.signOut),
       method: 'GET',
@@ -1020,7 +1027,7 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       params: {},
       url: new URL(IDENTITY_PATHS.signOut, 'https://app.example.org'),
       origin: 'pass',
-      loaders: { session: fail, person: fail, actor: fail, secondFactor: fail },
+      loaders: { session: fail, person: fail, pass: fail, actor: fail, secondFactor: fail },
     });
     expect(outcome.pass).toBe(true);
   });
@@ -1035,7 +1042,7 @@ describe('the routes of the session in the manifest (P0-02c acceptance 28)', () 
       params: {},
       url: new URL(IDENTITY_PATHS.signOut, 'https://app.example.org'),
       origin: 'origin',
-      loaders: { session: fail, person: fail, actor: fail, secondFactor: fail },
+      loaders: { session: fail, person: fail, pass: fail, actor: fail, secondFactor: fail },
     });
     expect(outcome).toMatchObject({ pass: false, status: 403, error: 'origin' });
   });

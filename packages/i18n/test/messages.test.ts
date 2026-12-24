@@ -134,8 +134,13 @@ const BUTTON_LABELS: MessageKey[] = [
   'applicationPage.own',
   'applicationPage.own.apply',
   'applicationPage.site',
-  'applicationPage.seasons.apply',
-  'applicationPage.send',
+  'applyOne.send',
+  'applyOne.code.confirm',
+  'applyOne.enter.send',
+  'applyOne.enter.open',
+  'applyOne.account.title',
+  'applyOne.edit',
+  'applicationPage.title',
   'applicationPage.continue',
   'applicationPage.guardian.ask',
   'applicationPage.guardian.fill',
@@ -148,16 +153,8 @@ const BUTTON_LABELS: MessageKey[] = [
   'refusedPage.account',
   'refusedPage.secondFactor.link',
   'refusedPage.recent.link',
-  'applyPage.button.next',
-  'applyPage.button.review',
-  'applyPage.button.back',
-  'applyPage.button.leave',
   'applyPage.button.save',
   'applyPage.button.cancel',
-  'applyPage.button.resume',
-  'applyFile.button.add',
-  'applyFile.button.replace',
-  'applyFile.button.remove',
   'applyFile.page.back',
   'inbox.button.addRoute',
   'inbox.button.saveRoute',
@@ -221,6 +218,8 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'inbox.handle.spam': 'Romanian names unwanted mail "Spam", as in English.',
     'inbox.message.spamBy': 'The text holds only its holes, a name and a time.',
     'applicationPage.dates.event': 'The text holds only its holes, a season and one of its dates.',
+    'applyOne.field.email':
+      'Romanian names an email address "Email", as the rest of the form does.',
     'inbox.message.text': 'The Romanian word for a text is "Text", as in English.',
     'trip.tshirts.total': 'The Romanian word for a sum of counts is "Total", as in English.',
     'campaign.field.body': 'The Romanian word for a text is "Text", as in English.',
@@ -363,7 +362,10 @@ describe('the messages', () => {
   });
 
   test('have every plural form in every language for each counted text', () => {
-    const bases = KEYS.filter((key) => key.endsWith('.one')).map((key) => key.slice(0, -4));
+    // The option "one" of a list of the application is an answer, not a count (docs/slices/P1-19.md).
+    const bases = KEYS.filter(
+      (key) => key.endsWith('.one') && !key.startsWith('apply.option.'),
+    ).map((key) => key.slice(0, -4));
     expect(bases.length).toBeGreaterThan(0);
     for (const locale of LOCALES) {
       const keys = new Set(Object.keys(MESSAGES[locale]));

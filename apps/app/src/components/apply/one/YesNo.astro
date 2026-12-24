@@ -1,0 +1,40 @@
+---
+/**
+ * A question of yes or no, No first. What the slot holds is asked of a Yes: it is out of the page until then,
+ * by a rule of the sheet and no script. `held` keeps it in the page, for a fault inside it.
+ */
+import Segments from './Segments.astro';
+import type { Fill } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  name: string;
+  label: string;
+  help?: string | undefined;
+  held?: boolean;
+}
+
+const { fill, name, label, help, held = false } = Astro.props;
+const { t } = fill;
+const opens = Astro.slots.has('default');
+const choices = [
+  { value: 'no', label: t('forms.no') },
+  { value: 'yes', label: t('forms.yes') },
+];
+---
+
+<div class:list={['one-asks', held && 'one-held']}>
+  <Segments
+    fill={fill}
+    name={name}
+    label={label}
+    choices={choices}
+    help={help}
+    opens={opens ? 'yes' : undefined}
+  />
+  {opens && (
+    <div class="one-opened">
+      <slot />
+    </div>
+  )}
+</div>

@@ -6,17 +6,18 @@
 import { claimPerson } from '@platform/apply/person';
 import type pg from 'pg';
 
-import type { ApplicantRequest } from '../../applicant.ts';
+import type { ApplicantVisit } from '../../applicant.ts';
 
 /**
  * Makes the session's verified address the person's own, with nothing written when it is already. An address
- * another person holds verified is refused as `email-held`, an `ApplyError`. The pages draw no form for a
- * session without a verified address (ruling 40), so there is nothing to bring for one.
+ * another person holds verified is refused as `email-held`, an `ApplyError`. The holder of a pass, and a session
+ * without a verified address, act by the address a code proved (docs/slices/P1-19.md, rule 6): nothing is brought.
  */
 export async function bringAddress(
   pool: pg.Pool,
-  request: Pick<ApplicantRequest, 'session' | 'email' | 'locale'>,
+  request: Pick<ApplicantVisit, 'session' | 'locale'>,
 ): Promise<void> {
-  const { session, email, locale } = request;
-  if (email !== undefined) await claimPerson(pool, { sub: session.sub, email, locale });
+  const { session, locale } = request;
+  if (session?.verifiedEmail === undefined) return;
+  await claimPerson(pool, { sub: session.sub, email: session.verifiedEmail, locale });
 }

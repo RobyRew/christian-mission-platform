@@ -3,8 +3,6 @@
  * 50). Each keeps the language its page was opened in with `?lang=` and leaves every other parameter behind,
  * as the staff's pages do (`withQuery`).
  */
-import type { StepKey } from '@platform/apply/steps';
-
 import { withQuery } from '../staff/paths.ts';
 
 /** The list of the seasons that take applications. */
@@ -13,19 +11,19 @@ export const APPLY_PATH = '/apply';
 /** The list of a person's applications. */
 export const APPLICATIONS_PATH = '/applications';
 
-/** The page of one season: its steps, its review or its status. */
+/** The page of one season: its form, or the status of what was sent. */
 export function seasonPath(slug: string): string {
   return `${APPLY_PATH}/${slug}`;
-}
-
-/** The page of one season, opened at a step of the form or at the review. */
-export function stepAddress(slug: string, step: StepKey, url: URL): string {
-  return withQuery(seasonPath(slug), url, { step });
 }
 
 /** The season's dates as a calendar file. */
 export function calendarAddress(slug: string, url: URL): string {
   return withQuery(`${seasonPath(slug)}/dates.ics`, url);
+}
+
+/** The private view of a file the person gave, with the language of `url`. */
+export function fileAddress(slug: string, url: URL, asset: string): string {
+  return withQuery(`${seasonPath(slug)}/file/${asset}`, url);
 }
 
 /** What the status page says was just done, each read from the address a post was answered with. */

@@ -50,11 +50,6 @@ describe('what the sentences say, in each language', () => {
     }
   }
 
-  test('ruling 78: a draft that cannot be sent is deleted ninety days after registration closes', () => {
-    const days = { en: /deleted 90 days/, ro: /șterge la 90 de zile/, es: /elimina 90 días/ };
-    expectWords(['applicationPage.send.closed', 'applicationPage.refused.closed'], days);
-  });
-
   test('ruling 78: the decision is told by email too, and no date is promised', () => {
     const keys = ['applicationPage.next.submitted', 'applicationPage.next.in_review'] as const;
     expectWords(keys, { en: /email/, ro: /email/, es: /correo/ });
@@ -82,12 +77,13 @@ describe('what the sentences say, in each language', () => {
     );
   });
 
-  test('ruling 77: the rules have one name on the step, the status page and the page of the guardian', () => {
+  test('ruling 77: the rules have one name on the form, the status page and the page of the guardian', () => {
     expectWords(
       [
         'apply.field.consents.conduct.label',
+        'applyOne.field.rules',
         'applyPage.consent.conduct.title',
-        'applyPage.consent.conduct',
+        'applyPage.consent.conduct.title',
         'applicationPage.rules',
         'guardian.rules.title',
         'guardian.rules.link',

@@ -1,0 +1,73 @@
+---
+/**
+ * A phone in one field: the country's code small beside the number (docs/slices/P1-19.md). Both are real
+ * controls in one outline. The list holds the countries by name; where a script runs, the code of the chosen
+ * one is drawn over it (`one-code-shown`), and a number typed with its `+` moves the list to its country. It
+ * opens on the country of the page's language where that names one: on a bare `+`, a number typed the way people
+ * write it at home was refused at the very end.
+ */
+import Field from './Field.astro';
+import type { OneLists } from '../one.ts';
+import { type Fill, idsOf, valueOf } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  /** What the names start with: nothing for the person's own, `emergency.` for the contact's. */
+  prefix?: '' | 'emergency.';
+  label: string;
+  countries: OneLists['phoneCountries'];
+  of?: string | undefined;
+}
+
+const { fill, prefix = '', label, countries, of } = Astro.props;
+const { t, faults, values } = fill;
+const name = `${prefix}phone`;
+const country = `${prefix}phoneCountry`;
+const ids = idsOf(name);
+/** The country most of those who read the page in that language call from; English names none. */
+const PRESET: Partial<Record<typeof fill.locale, string>> = { ro: 'RO', es: 'ES' };
+const preset = PRESET[fill.locale] ?? '';
+const picked = values.has(country) ? valueOf(values, country) : preset;
+const invalid = faults.has(name) ? ('true' as const) : undefined;
+---
+
+<Field fill={fill} name={name} label={label} of={of} check="phone">
+  <div class="one-phone">
+    <div class="one-code">
+      <select
+        id={idsOf(country).id}
+        name={country}
+        autocomplete="off"
+        aria-label={t('apply.field.phoneCountry.label')}
+        aria-invalid={invalid}
+        data-aside
+        data-phone-country
+        data-preset={preset}
+      >
+        <option value="" selected={picked === ''}>
+          +
+        </option>
+        {countries.map((each) => (
+          <option value={each.value} data-code={each.code} selected={each.value === picked}>
+            {each.label}
+          </option>
+        ))}
+      </select>
+      <span class="one-code-shown" aria-hidden="true" data-phone-code>
+        {countries.find((each) => each.value === picked)?.code ?? '+'}
+      </span>
+    </div>
+    <input
+      type="tel"
+      id={ids.id}
+      name={name}
+      value={valueOf(values, name)}
+      inputmode="tel"
+      autocomplete={prefix === '' ? 'tel' : 'off'}
+      aria-describedby={ids.error}
+      aria-invalid={invalid}
+      aria-required="true"
+      data-phone-number
+    />
+  </div>
+</Field>

@@ -1,0 +1,73 @@
+---
+/**
+ * The date of birth in three short fields: the day, the month by its name, the year, each with the token the
+ * browser fills it by. A fault of the date is a fault of the three.
+ */
+import type { Choice } from '../words.ts';
+import { BIRTH_DAY, BIRTH_MONTH, BIRTH_YEAR } from '../one.ts';
+
+import Field from './Field.astro';
+import { type Fill, idsOf, valueOf } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  months: readonly Choice[];
+}
+
+const { fill, months } = Astro.props;
+const { t, values, faults } = fill;
+const ids = idsOf('birthDate');
+const month = valueOf(values, BIRTH_MONTH);
+const invalid = faults.has('birthDate') ? ('true' as const) : undefined;
+const shared = { 'aria-invalid': invalid, 'aria-required': 'true' as const, class: 'one-input' };
+---
+
+<Field
+  fill={fill}
+  name="birthDate"
+  label={t('apply.field.birthDate.label')}
+  group
+  help={t('applyOne.help.birthDate')}
+  check="date"
+>
+  <div class="one-date">
+    <label>
+      <span>{t('applyOne.field.day')}</span>
+      <input
+        {...shared}
+        type="text"
+        id={ids.id}
+        name={BIRTH_DAY}
+        value={valueOf(values, BIRTH_DAY)}
+        inputmode="numeric"
+        maxlength="2"
+        autocomplete="bday-day"
+      />
+    </label>
+    <label>
+      <span>{t('applyOne.field.month')}</span>
+      <select {...shared} name={BIRTH_MONTH} autocomplete="bday-month">
+        <option value="" selected={month === ''}>
+          {t('applyOne.choose')}
+        </option>
+        {months.map((each) => (
+          <option value={each.value} selected={each.value === month}>
+            {each.label}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label>
+      <span>{t('applyOne.field.year')}</span>
+      <input
+        {...shared}
+        type="text"
+        name={BIRTH_YEAR}
+        value={valueOf(values, BIRTH_YEAR)}
+        inputmode="numeric"
+        maxlength="4"
+        autocomplete="bday-year"
+      />
+    </label>
+  </div>
+</Field>

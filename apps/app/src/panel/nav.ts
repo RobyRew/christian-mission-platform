@@ -724,6 +724,7 @@ export function sees(actor: Actor, pattern: string, params: Params): boolean {
   switch (guard.kind) {
     case 'public':
     case 'session':
+    case 'applicant':
       return true;
     case 'webhook':
       return false;

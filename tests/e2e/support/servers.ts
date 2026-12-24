@@ -101,6 +101,16 @@ export const BOT_CHECK = {
 export const FORM_SECRET = 'ZTJlLWZvcm0tc2VjcmV0LW5vdC1mb3ItdXNlLTAwMDE=';
 
 /**
+ * The three secrets `app` needs to take an application (docs/slices/P1-12.md, ruling 53): 32 bytes each in
+ * base64, made for these tests and used nowhere else. Without them the pages of an application answer 503.
+ */
+export const APPLY_SECRETS = {
+  APP_FORM_SECRET: 'ZTJlLWFwcGx5LWZvcm0tbm90LWZvci11c2UtMDAwMDE=',
+  RATE_COUNTER_SECRET: 'ZTJlLWFwcGx5LWNvdW50ZXItbm90LWZvci11c2UtMDE=',
+  MAIL_ADDRESS_SECRET: 'ZTJlLWFwcGx5LWFkZHJlc3Mtbm90LWZvci11c2UtMDE=',
+} as const;
+
+/**
  * The proxy the fifth instance trusts (`WEB_TRUSTED_PROXIES`): the loopback address every test connects
  * from. The forms allow five posts an hour per client address, in one bucket that empties only when the
  * instance restarts, so a test that posts a form names a client of its own in `X-Forwarded-For`

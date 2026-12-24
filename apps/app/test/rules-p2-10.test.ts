@@ -69,6 +69,7 @@ function loadersOf(name: string): Loaders {
   const who = persona(name);
   const actor = actorOf(who);
   return {
+    pass: () => Promise.resolve(undefined),
     session: () =>
       Promise.resolve({
         sub: `sub-${name}`,

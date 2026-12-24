@@ -22,6 +22,7 @@ import { type Guard, type Params, type RouteEntry, seasonTarget } from '../src/r
 interface Calls {
   session: number;
   person: string[];
+  pass: number;
   actor: string[];
   secondFactor: Session[];
 }
@@ -29,12 +30,13 @@ interface Calls {
 interface Answers {
   session?: Session | undefined;
   person?: string | undefined;
+  pass?: string | undefined;
   actor?: Actor | undefined;
   secondFactor?: boolean | 'unknown';
 }
 
 function counting(answers: Answers): { loaders: Loaders; calls: Calls } {
-  const calls: Calls = { session: 0, person: [], actor: [], secondFactor: [] };
+  const calls: Calls = { session: 0, person: [], pass: 0, actor: [], secondFactor: [] };
   const loaders: Loaders = {
     session: () => {
       calls.session += 1;
@@ -43,6 +45,10 @@ function counting(answers: Answers): { loaders: Loaders; calls: Calls } {
     person: (sub) => {
       calls.person.push(sub);
       return Promise.resolve(answers.person);
+    },
+    pass: () => {
+      calls.pass += 1;
+      return Promise.resolve(answers.pass);
     },
     actor: (person) => {
       calls.actor.push(person);
@@ -60,7 +66,7 @@ function throwing(): Loaders {
   const fail = (): never => {
     throw new Error('A loader was read.');
   };
-  return { session: fail, person: fail, actor: fail, secondFactor: fail };
+  return { session: fail, person: fail, pass: fail, actor: fail, secondFactor: fail };
 }
 
 const SESSION: Session = {

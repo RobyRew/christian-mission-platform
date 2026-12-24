@@ -1,0 +1,689 @@
+---
+/**
+ * The application on one page (docs/slices/P1-19.md): the season, the cards of the form, the code's card, and
+ * one button. The same page edits what was sent.
+ *
+ * - Everything is posted once, by the form itself; `./client.ts` posts it with `fetch` where a script runs and
+ *   writes the answer into this page. What it needs of the words is in `data-words`.
+ * - Short is what is asked: whatever is not required waits in "Add more about you", closed.
+ * - After a post that asked for the code, drawn by the server, the answers stand under the code's card in a
+ *   `details`, so that the next post carries them; a file cannot be drawn back, and is chosen again there.
+ * - A refusal is a list of links to the fields at fault, which takes the focus. Without a script such a link
+ *   leaves its fragment in the page's address, and a form without an `action` of its own would post with it: the
+ *   page of the code would then open at that field. So the address is written without one.
+ */
+import { inLanguage } from '@platform/i18n';
+import type { Translate } from '@platform/i18n';
+import { textIn } from '@platform/forms/definition';
+import Button from '@platform/ui/components/Button.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { APPLICATIONS_PATH } from '../../application/paths.ts';
+import { withQuery } from '../../staff/paths.ts';
+import {
+  ACTION,
+  BOT_CHECK_ACTION,
+  CHALLENGE,
+  EMAIL,
+  EXPECTED,
+  FORM_PARAMETER,
+  HONEYPOT,
+  type OnePage,
+  QUESTIONS,
+  SEND,
+  TEXTS,
+  TOKEN,
+} from '../one.ts';
+
+import { isWritten } from './pure.ts';
+import BirthDate from './BirthDate.astro';
+import Children from './Children.astro';
+import Chips from './Chips.astro';
+import CodeBox from './CodeBox.astro';
+import Consents from './Consents.astro';
+import Given from './Given.astro';
+import Phone from './Phone.astro';
+import Questions from './Questions.astro';
+import Reach from './Reach.astro';
+import SeasonCard from './SeasonCard.astro';
+import Section from './Section.astro';
+import Segments from './Segments.astro';
+import Select from './Select.astro';
+import Text from './Text.astro';
+import {
+  faultsByField,
+  faultWords,
+  type Fill,
+  idsOf,
+  inOrder,
+  placeOfFault,
+  saidNotices,
+} from './words.ts';
+import YesNo from './YesNo.astro';
+
+interface Props {
+  page: OnePage;
+  t: Translate;
+}
+
+const { page, t } = Astro.props;
+/** With questions that take a file, the address posted to carries the token as well (`FORM_PARAMETER`). */
+const address = new URL(Astro.url);
+address.searchParams.delete(FORM_PARAMETER);
+const { locale, season, lists, limits, values, given, minor, questions, code, editing } = page;
+const { settings } = Astro.locals;
+
+const faults = faultsByField(inOrder(page.errors.map(placeOfFault)));
+const fill: Fill = { locale, t, values, faults, limits };
+const faulty = (group: string): boolean =>
+  [...faults.keys()].some((name) => name.startsWith(group));
+const other = (name: string, max: string) => ({ name, max: limits[max] });
+const contact = inLanguage(new URL('/contact', settings.webOrigin), locale);
+
+const asksOwn = questions?.definition.questions.some((question) => question.required) === true;
+const sections = [
+  { id: 'you', title: t('applyOne.section.you'), hidden: false },
+  { id: 'church', title: t('applyOne.section.church'), hidden: false },
+  { id: 'help', title: t('applyOne.section.help'), hidden: false },
+  { id: 'safety', title: t('applyOne.section.safety'), hidden: false },
+  { id: 'guardian', title: t('applyOne.section.guardian'), hidden: !minor },
+  { id: 'children', title: t('applyOne.section.children'), hidden: false },
+  // Questions that may all be left out are no part of how far the form has come.
+  ...(asksOwn ? [{ id: 'questions', title: t('applyOne.section.questions'), hidden: false }] : []),
+  { id: 'consents', title: t('applyOne.section.consents'), hidden: false },
+];
+const titleOf = (id: string): string => sections.find((section) => section.id === id)?.title ?? '';
+
+/** The label of a field at fault, for the list above the form. */
+const LABELS: Readonly<Record<string, string>> = {
+  givenName: t('apply.field.givenName.label'),
+  familyName: t('apply.field.familyName.label'),
+  email: t('applyOne.field.email'),
+  phone: t('applyOne.field.phone'),
+  birthDate: t('apply.field.birthDate.label'),
+  country: t('applyOne.field.country'),
+  city: t('apply.field.city.label'),
+  languages: t('apply.field.languages.label'),
+  otherLanguage: t('apply.field.otherLanguage.label'),
+  church: t('applyOne.field.church'),
+  'pastor.name': t('applyOne.field.pastor'),
+  'pastor.reach': t('applyOne.field.pastorReach'),
+  helpDuring: t('applyOne.field.helpDuring'),
+  helpDuringOther: t('applyOne.field.helpDuring'),
+  tshirtSize: t('apply.field.tshirtSize.label'),
+  tshirtFit: t('apply.field.tshirtFit.label'),
+  'emergency.name': `${t('applyPage.group.emergency')}: ${t('applyOne.field.name')}`,
+  'emergency.relationship': `${t('applyPage.group.emergency')}: ${t('applyOne.field.relationship')}`,
+  'emergency.relationshipOther': `${t('applyPage.group.emergency')}: ${t('applyOne.field.which')}`,
+  'emergency.phone': `${t('applyPage.group.emergency')}: ${t('applyOne.field.phone')}`,
+  'guardian.name': `${titleOf('guardian')}: ${t('applyOne.field.name')}`,
+  'guardian.reach': `${titleOf('guardian')}: ${t('applyOne.field.reach')}`,
+  'guardian.relationship': `${titleOf('guardian')}: ${t('applyOne.field.relationship')}`,
+  'guardian.relationshipOther': `${titleOf('guardian')}: ${t('applyOne.field.which')}`,
+  'guardian.locale': t('apply.field.guardian.locale.label'),
+  'medical.hasNeeds': t('applyOne.field.medical'),
+  'medical.needs': t('applyOne.field.medical'),
+  hasDependents: t('applyOne.field.children'),
+  'consents.privacy': t('applyPage.consent.privacy.title'),
+  'consents.conduct': t('applyPage.consent.conduct.title'),
+  'consents.photo': t('applyOne.field.photo'),
+};
+function labelOf(field: string): string {
+  const child = /^dependents\.(\d+)\./.exec(field)?.[1];
+  if (child !== undefined) return t('applyOne.child', { number: String(Number(child) + 1) });
+  const question = questions?.definition.questions.find(
+    (each) => field === each.key || field === `${QUESTIONS}${each.key}`,
+  );
+  if (question !== undefined) return textIn(question.label, locale);
+  return LABELS[field] ?? t('applyOne.section.more');
+}
+const summary = [...faults.keys()].map((field) => ({
+  href: `#${idsOf(field).id}`,
+  text: labelOf(field),
+}));
+
+const Answers = code === undefined ? 'div' : 'details';
+const files = questions?.definition.questions.some((question) => question.type === 'file') === true;
+if (files && page.who === 'new') address.searchParams.set(FORM_PARAMETER, page.token);
+/** What the script writes: the faults, the notices, what it announces. */
+const words = JSON.stringify({
+  faults: faultWords(t),
+  notices: {
+    closed: t('applyPage.closed.text', { season: season.name }),
+    limited: t('applyOne.notice.limit'),
+    unavailable: t('applyOne.notice.failed'),
+    ...saidNotices(t),
+  },
+  guardian: t('applyOne.say.guardian'),
+  noGuardian: t('applyOne.say.noGuardian'),
+  opened: t('applyOne.say.opened'),
+  child: t('applyOne.child'),
+  removed: t('applyOne.child.removed'),
+  progress: t('applyOne.progress'),
+  sending: t('applyOne.sending'),
+  clear: t('applyOne.clear'),
+  cleared: t('applyOne.cleared'),
+  undo: t('applyOne.undo'),
+});
+/** The card of what may be left out says so once, on its heading. */
+const more: Fill = { ...fill, marks: false };
+const moreOpen =
+  ['experienceKinds', 'tripsBefore', 'helpBefore', 'service', 'serveWith', 'postalAddress'].some(
+    (name) => faulty(name),
+  ) ||
+  faulty('experienceChildren') ||
+  faulty('earlierTrips') ||
+  faulty('preferredLocation');
+---
+
+<div class="one">
+  <header class="one-title">
+    <h1>
+      {editing === undefined ? t('applyOne.title', { season: season.name }) : t('applyOne.edit')}
+    </h1>
+    <p>
+      {editing !== undefined
+        ? season.name
+        : page.who === 'new' && (
+            <>
+              {t('applyOne.lead')}{' '}
+              <a href={withQuery(APPLICATIONS_PATH, Astro.url)} class="one-link">
+                {t('applyOne.back')}
+              </a>
+            </>
+          )}
+    </p>
+  </header>
+
+  <SeasonCard
+    season={season}
+    locale={locale}
+    t={t}
+    sections={sections}
+    editing={editing !== undefined}
+  />
+
+  <form
+    method="post"
+    action={`${address.pathname}${address.search}`}
+    enctype="multipart/form-data"
+    novalidate
+    class="one-form"
+    data-one-form
+    data-season={season.slug}
+    data-starts={season.startsOn}
+    data-keeps={page.who === 'new' && editing === undefined ? '' : undefined}
+    data-typed={
+      page.errors.length > 0 || page.notice !== undefined || code !== undefined ? '' : undefined
+    }
+    data-words={words}
+  >
+    <input type="hidden" name={TOKEN} value={page.token} />
+    <input type="hidden" name={TEXTS} value={page.consents.texts} />
+    {editing !== undefined && (
+      <input type="hidden" name={EXPECTED} value={String(editing.version)} />
+    )}
+    <div class="one-sr" aria-hidden="true">
+      <label for="one-website">{t('applyPage.honeypot')}</label>
+      <input
+        type="text"
+        id="one-website"
+        name={HONEYPOT}
+        value=""
+        tabindex="-1"
+        autocomplete="off"
+      />
+    </div>
+    <p class="one-sr" role="status" data-say></p>
+
+    <div
+      class="one-notice"
+      role="alert"
+      tabindex="-1"
+      autofocus={page.notice === undefined ? undefined : true}
+      hidden={page.notice === undefined}
+      data-notice
+    >
+      <p>{page.notice !== undefined && t(`applyOne.notice.${page.notice}`)}</p>
+      <a
+        href={contact}
+        class="one-link"
+        hidden={page.notice === undefined || !isWritten(page.notice)}
+        data-contact
+      >
+        {t('applyPage.contact')}
+      </a>
+    </div>
+
+    <section
+      class="one-summary"
+      aria-labelledby="one-summary"
+      hidden={summary.length === 0}
+      data-summary
+    >
+      <h2
+        id="one-summary"
+        tabindex="-1"
+        autofocus={summary.length > 0 && page.notice === undefined ? true : undefined}
+      >
+        {t('applyOne.summary')}
+      </h2>
+      <ul>
+        {summary.map((fault) => (
+          <li>
+            <a href={fault.href}>{fault.text}</a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    {page.asksCode && (
+      <CodeBox
+        t={t}
+        email={code?.email}
+        again={code?.again ?? 0}
+        fault={code?.fault}
+        action={SEND}
+        confirm={t('applyOne.code.confirm')}
+      />
+    )}
+    {code !== undefined && files && <p class="one-notice">{t('applyOne.code.file')}</p>}
+
+    <Answers
+      class:list={['one-answers', code !== undefined && 'one-answers-kept']}
+      open={code !== undefined && files ? true : undefined}
+      data-answers
+    >
+      {code !== undefined && (
+        <summary>
+          {t('applyOne.code.answers')}
+          <Icon name="chevronDown" size={20} />
+        </summary>
+      )}
+
+      <Section id="you" title={titleOf('you')} icon="userCircle">
+        <div class="one-grid one-grid-tight">
+          <Text
+            fill={fill}
+            name="givenName"
+            label={LABELS['givenName'] ?? ''}
+            autocomplete="given-name"
+            max={limits['givenName']}
+          />
+          <Text
+            fill={fill}
+            name="familyName"
+            label={LABELS['familyName'] ?? ''}
+            autocomplete="family-name"
+            max={limits['familyName']}
+          />
+        </div>
+        <div class="one-grid">
+          {page.email.fixed ? (
+            <div class="one-field">
+              <span class="one-label">{t('applyOne.field.email')}</span>
+              <p class="one-fixed">
+                <Icon name="lock" size={18} />
+                <span>{page.email.value}</span>
+              </p>
+            </div>
+          ) : (
+            <Text
+              fill={{ ...fill, values: new Map([[EMAIL, [page.email.value]]]) }}
+              name={EMAIL}
+              label={t('applyOne.field.email')}
+              type="email"
+              autocomplete="email"
+              max={254}
+              check="email"
+              help={t('applyOne.help.email')}
+            />
+          )}
+          <Phone fill={fill} label={t('applyOne.field.phone')} countries={lists.phoneCountries} />
+        </div>
+        <BirthDate fill={fill} months={lists.months} />
+        <div class="one-grid">
+          <Select
+            fill={fill}
+            name="country"
+            label={t('applyOne.field.country')}
+            choices={lists.countries}
+            autocomplete="country"
+            help={t('applyOne.help.country')}
+          />
+          <Text
+            fill={fill}
+            name="city"
+            label={LABELS['city'] ?? ''}
+            autocomplete="address-level2"
+            max={limits['city']}
+          />
+        </div>
+        <Chips
+          fill={fill}
+          name="languages"
+          label={LABELS['languages'] ?? ''}
+          choices={lists.languages}
+          many
+          other={other('otherLanguage', 'otherLanguage')}
+        />
+      </Section>
+
+      <Section id="church" title={titleOf('church')} icon="heart">
+        <Text
+          fill={fill}
+          name="church"
+          label={t('applyOne.field.church')}
+          max={limits['church']}
+          suggestions={lists.churches}
+        />
+        <Given
+          given={given.pastor}
+          label={t('applicationPage.pastor')}
+          held={faulty('pastor.')}
+          t={t}
+        >
+          <div class="one-grid">
+            <Text
+              fill={fill}
+              name="pastor.name"
+              label={t('applyOne.field.pastor')}
+              max={limits['personName']}
+            />
+            <Reach
+              fill={fill}
+              name="pastor.reach"
+              label={t('applyOne.field.pastorReach')}
+              help={t('applyOne.help.pastor')}
+            />
+          </div>
+        </Given>
+      </Section>
+
+      <Section id="help" title={titleOf('help')} icon="smile">
+        <Chips
+          fill={fill}
+          name="helpDuring"
+          label={t('applyOne.field.helpDuring')}
+          choices={lists.helpDuring}
+          many
+          other={other('helpDuringOther', 'helpOther')}
+        />
+        <div class="one-grid">
+          <Segments
+            fill={fill}
+            name="tshirtSize"
+            label={LABELS['tshirtSize'] ?? ''}
+            choices={lists.tshirtSizes.map(({ value }) => ({ value, label: value.toUpperCase() }))}
+            shape="sizes"
+          />
+          <Segments
+            fill={fill}
+            name="tshirtFit"
+            label={LABELS['tshirtFit'] ?? ''}
+            choices={lists.tshirtFits}
+          />
+        </div>
+      </Section>
+
+      <Section id="safety" title={titleOf('safety')} icon="shield">
+        <div class="one-group" role="group" aria-labelledby="one-emergency">
+          <h3 id="one-emergency">{t('applyPage.group.emergency')}</h3>
+          <div class="one-grid">
+            <Text
+              fill={fill}
+              of={t('applyPage.group.emergency')}
+              name="emergency.name"
+              label={t('applyOne.field.name')}
+              max={limits['personName']}
+            />
+            <Phone
+              fill={fill}
+              of={t('applyPage.group.emergency')}
+              prefix="emergency."
+              label={t('applyOne.field.phone')}
+              countries={lists.phoneCountries}
+            />
+          </div>
+          <Chips
+            fill={fill}
+            of={t('applyPage.group.emergency')}
+            name="emergency.relationship"
+            label={t('applyOne.field.relationship')}
+            choices={lists.emergencyRelationships}
+            other={other('emergency.relationshipOther', 'relationship')}
+          />
+        </div>
+        <YesNo
+          fill={fill}
+          name="medical.hasNeeds"
+          label={t('applyOne.field.medical')}
+          help={t('applyOne.help.medical')}
+          held={faults.has('medical.needs')}
+        >
+          <Text
+            fill={fill}
+            name="medical.needs"
+            label={t('applyOne.field.needs')}
+            max={limits['medicalText']}
+            lines
+          />
+          {/* An application of the earlier form may hold these two apart; a new one is asked one text. */}
+          {(['allergies', 'diet'] as const)
+            .filter((part) => values.has(`medical.${part}`))
+            .map((part) => (
+              <Text
+                fill={fill}
+                name={`medical.${part}`}
+                label={t(`apply.field.medical.${part}.label`)}
+                max={limits['medicalText']}
+                lines
+                optional
+              />
+            ))}
+        </YesNo>
+      </Section>
+
+      <Section id="guardian" title={titleOf('guardian')} icon="users" hidden={!minor}>
+        <Given
+          given={given.guardian}
+          label={titleOf('guardian')}
+          quiet
+          held={faulty('guardian.')}
+          t={t}
+        >
+          <div class="one-grid">
+            <Text
+              fill={fill}
+              of={titleOf('guardian')}
+              name="guardian.name"
+              label={t('applyOne.field.name')}
+              max={limits['personName']}
+            />
+            <Reach
+              fill={fill}
+              of={titleOf('guardian')}
+              name="guardian.reach"
+              label={t('applyOne.field.reach')}
+              help={t('applyOne.help.guardian')}
+            />
+          </div>
+          <Chips
+            fill={fill}
+            of={titleOf('guardian')}
+            name="guardian.relationship"
+            label={t('applyOne.field.relationship')}
+            choices={lists.guardianRelationships}
+            other={other('guardian.relationshipOther', 'relationship')}
+          />
+          <Segments
+            fill={fill}
+            name="guardian.locale"
+            label={t('apply.field.guardian.locale.label')}
+            choices={lists.guardianLocales}
+          />
+        </Given>
+      </Section>
+
+      <Section id="children" title={titleOf('children')} icon="users">
+        <Children fill={fill} sizes={lists.childSizes} />
+      </Section>
+
+      {questions !== undefined && (
+        <Section
+          id="questions"
+          title={t('applyOne.section.questions')}
+          icon="helpCircle"
+          counted={asksOwn}
+        >
+          <Questions fill={fill} asked={questions} />
+        </Section>
+      )}
+
+      <details class="one-card one-more" open={moreOpen ? true : undefined}>
+        <summary>
+          <span class="one-mark" aria-hidden="true">
+            <Icon name="plus" size={22} />
+          </span>
+          <h2>{t('applyOne.section.more')}</h2>
+          <span class="one-optional">{t('applyOne.optional')}</span>
+        </summary>
+        <div class="one-stack">
+          <Chips
+            fill={more}
+            name="experienceKinds"
+            label={t('applyOne.field.experience')}
+            choices={lists.experienceKinds}
+            many
+            optional
+          />
+          <Text
+            fill={more}
+            name="experienceChildren"
+            label={t('applyOne.field.anything')}
+            max={limits['experienceChildren']}
+            lines
+            optional
+          />
+          <Text
+            fill={more}
+            name="service"
+            label={t('applyOne.field.service')}
+            max={limits['service']}
+            lines
+            optional
+          />
+          <Chips
+            fill={more}
+            name="tripsBefore"
+            label={t('applyOne.field.trips')}
+            choices={lists.tripsBefore}
+            optional
+          />
+          <Text
+            fill={more}
+            name="earlierTrips"
+            label={t('applyOne.field.anything')}
+            max={limits['earlierTrips']}
+            lines
+            optional
+          />
+          <Chips
+            fill={more}
+            name="helpBefore"
+            label={t('applyOne.field.helpBefore')}
+            choices={lists.helpBefore}
+            many
+            optional
+            other={other('helpBeforeOther', 'helpOther')}
+          />
+          <div class="one-grid">
+            <Text
+              fill={more}
+              name="serveWith"
+              label={t('applyOne.field.serveWith')}
+              max={limits['serveWith']}
+              optional
+            />
+            <Text
+              fill={more}
+              name="preferredLocation"
+              label={t('applyOne.field.place')}
+              max={limits['preferredLocation']}
+              optional
+            />
+          </div>
+          <Text
+            fill={more}
+            name="postalAddress"
+            label={t('apply.field.postalAddress.label')}
+            autocomplete="street-address"
+            max={limits['postalAddress']}
+            lines
+            optional
+          />
+        </div>
+      </details>
+
+      <Section id="consents" title={titleOf('consents')} icon="checkCircle">
+        <Consents fill={fill} consents={page.consents} />
+      </Section>
+
+      {page.botCheck !== undefined && (
+        <>
+          <div
+            class="cf-turnstile one-botcheck"
+            data-sitekey={page.botCheck.siteKey}
+            data-action={BOT_CHECK_ACTION}
+            data-language={locale}
+            data-response-field-name={CHALLENGE}
+            data-appearance="interaction-only"
+          ></div>
+          <script is:inline async defer src={page.botCheck.script}></script>
+          <noscript>
+            <p class="one-notice">{t('contact.noscript')}</p>
+          </noscript>
+        </>
+      )}
+
+      {code === undefined && (
+        <div class="one-bar">
+          <p class="one-progress" data-progress hidden>
+            <span class="one-sr">{t('applyOne.progress.label')}:</span>
+            <span data-progress-words></span>
+            <span class="one-meter" aria-hidden="true">
+              {sections.map((section) => (
+                <span data-meter={section.id} hidden={section.hidden} />
+              ))}
+            </span>
+          </p>
+          <Button type="submit" name={ACTION} value={SEND} data-send>
+            {editing === undefined ? t('applyOne.send') : t('applyPage.button.save')}
+          </Button>
+          {page.asksCode && <p class="one-next">{t('applyOne.next')}</p>}
+          {editing !== undefined && (
+            <a href={editing.path} class="one-link">
+              {t('applyPage.button.cancel')}
+            </a>
+          )}
+        </div>
+      )}
+    </Answers>
+    {page.who === 'new' && code === undefined && (
+      <p class="one-device" data-device hidden>
+        {t('applyOne.device')}{' '}
+        <button type="button" class="one-link" data-clear>
+          {t('applyOne.clear')}
+        </button>
+      </p>
+    )}
+  </form>
+</div>
+
+<script>
+  import { startForm } from './client.ts';
+
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-one-form]')) {
+    startForm(form);
+  }
+</script>

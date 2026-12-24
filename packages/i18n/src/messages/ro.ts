@@ -184,6 +184,12 @@ export const ro: Record<MessageKey, string> = {
   'email.contact.reply.preheader': 'Am răspuns la mesajul pe care ni l-ai trimis.',
   'email.contact.reply.heading': 'Îți mulțumim că ne-ai scris',
   'email.contact.reply.p1': 'Îți mulțumim că ai scris către {organisation}. Iată răspunsul nostru.',
+  'email.applicant.code.subject': 'Codul tău pentru {organisation}',
+  'email.applicant.code.preheader': 'Scrie-l pe pagina de unde l-ai cerut.',
+  'email.applicant.code.heading': 'Codul tău',
+  'email.applicant.code.p1': 'Scrie acest cod pe pagină: {code}',
+  'email.applicant.code.p2':
+    'Este valabil 15 minute și poate fi folosit o singură dată. Dacă nu l-ai cerut tu, poți ignora acest email.',
   'email.role.invitation.subject': 'Te invităm să te alături echipei',
   'email.role.invitation.preheader': 'Deschide linkul pentru a-ți accepta rolul.',
   'email.role.invitation.heading': 'Ai o invitație',
@@ -1414,150 +1420,66 @@ export const ro: Record<MessageKey, string> = {
   'apply.step.consents': 'Acorduri',
   'apply.step.review': 'Verifică și trimite',
   'apply.field.email.label': 'Adresa de email',
-  'apply.field.email.purpose':
-    'Îți scriem despre înscrierea ta la această adresă, cea cu care te-ai autentificat.',
   'apply.field.givenName.label': 'Prenume',
-  'apply.field.givenName.purpose': 'Ca echipa să știe cine ești și cum să ți se adreseze.',
   'apply.field.familyName.label': 'Nume de familie',
-  'apply.field.familyName.purpose':
-    'Împreună cu prenumele, te deosebește de alte persoane care se înscriu.',
   'apply.field.birthDate.label': 'Data nașterii',
-  'apply.field.birthDate.purpose':
-    'Vârsta ta în prima zi a misiunii arată dacă un părinte sau un tutore trebuie să își dea acordul.',
   'apply.field.languages.label': 'Limbile pe care le vorbești',
-  'apply.field.languages.purpose':
-    'Echipele se formează astfel încât fiecare să poată vorbi cu cei mici și cu ceilalți membri.',
   'apply.field.otherLanguage.label': 'Altă limbă',
-  'apply.field.otherLanguage.purpose': 'Scrie limba pe care o vorbești și care nu este în listă.',
   'apply.field.tshirtSize.label': 'Mărimea tricoului',
-  'apply.field.tshirtSize.purpose': 'Echipa comandă tricourile misiunii după mărime.',
   'apply.field.tshirtFit.label': 'Croiala tricoului',
-  'apply.field.tshirtFit.purpose': 'Tricourile au două croieli; alege-o pe cea pe care o preferi.',
   'apply.field.phoneCountry.label': 'Prefixul țării',
-  'apply.field.phoneCountry.purpose':
-    'Țara numărului tău de telefon, care îi dă prefixul internațional. Alege-o înainte să scrii numărul.',
   'apply.field.phone.label': 'Număr de telefon',
-  'apply.field.phone.purpose':
-    'Ca echipa să te poată contacta repede înainte de misiune și în timpul ei.',
   'apply.field.country.label': 'Țara de reședință',
-  'apply.field.country.purpose':
-    'Stabilește regiunea ta, de care depind contribuția ta și coordonatorul tău regional.',
   'apply.field.city.label': 'Localitatea',
-  'apply.field.city.purpose': 'Ajută echipa să planifice drumul spre misiune.',
   'apply.field.postalAddress.label': 'Adresa poștală',
-  'apply.field.postalAddress.purpose': 'Opțional, pentru ce ar avea echipa de trimis prin poștă.',
   'apply.field.church.label': 'Biserica ta',
-  'apply.field.church.purpose': 'Echipa vrea să știe din ce biserică faci parte.',
   'apply.field.pastor.name.label': 'Numele pastorului tău',
-  'apply.field.pastor.name.purpose':
-    'Echipa îl păstrează ca să știe cine îți conduce biserica; nu este folosit pentru a-l contacta pe pastor. Numele este păstrat criptat.',
   'apply.field.pastor.phoneCountry.label': 'Prefixul țării pentru telefonul pastorului',
-  'apply.field.pastor.phoneCountry.purpose':
-    'Țara numărului de telefon al pastorului, care îi dă prefixul internațional. Alege-o înainte să scrii numărul. Este păstrată criptat.',
   'apply.field.pastor.phone.label': 'Numărul de telefon al pastorului',
-  'apply.field.pastor.phone.purpose':
-    'Scrie un număr de telefon, o adresă de email sau pe amândouă. Sunt păstrate criptat.',
   'apply.field.pastor.email.label': 'Adresa de email a pastorului',
-  'apply.field.pastor.email.purpose':
-    'Scrie o adresă de email, un număr de telefon sau pe amândouă. Sunt păstrate criptat.',
   'apply.field.service.label': 'Slujirea ta în biserică sau în comunitate',
-  'apply.field.service.purpose': 'Arată echipei experiența pe care o aduci.',
+  'apply.field.experienceKinds.label': 'Experiență cu cei mici',
+  'apply.field.tripsBefore.label': 'Misiuni până acum',
   'apply.field.experienceChildren.label': 'Experiența ta în lucrul cu copii',
-  'apply.field.experienceChildren.purpose':
-    'Misiunea lucrează cu copii, așa că echipa trebuie să știe ce ai mai făcut până acum. Dacă nu ai încă experiență, scrie acest lucru.',
   'apply.field.earlierTrips.label': 'Misiuni la care ai participat',
-  'apply.field.earlierTrips.purpose':
-    'Ajută echipa să te pună acolo unde experiența ta este cel mai folositoare. Dacă aceasta este prima ta misiune, scrie acest lucru.',
   'apply.field.helpDuring.label': 'Cum ai vrea să ajuți în timpul misiunii',
-  'apply.field.helpDuring.purpose':
-    'Echipa folosește alegerile tale ca să planifice activitățile fiecărei zile.',
   'apply.field.helpDuringOther.label': 'Alt fel de a ajuta în timpul misiunii',
-  'apply.field.helpDuringOther.purpose': 'Descrie felul de a ajuta care nu este în listă.',
   'apply.field.helpBefore.label': 'Cum ai vrea să ajuți înainte de misiune',
-  'apply.field.helpBefore.purpose':
-    'Multă muncă se face înainte de plecare; așa află echipa unde te poți implica.',
   'apply.field.helpBeforeOther.label': 'Alt fel de a ajuta înainte de misiune',
-  'apply.field.helpBeforeOther.purpose': 'Descrie felul de a ajuta care nu este în listă.',
   'apply.field.serveWith.label': 'Aș vrea să slujesc împreună cu…',
-  'apply.field.serveWith.purpose':
-    'Opțional. Echipa ține cont de dorința ta când formează echipele; nu obligă pe nimeni.',
   'apply.field.preferredLocation.label': 'Locul preferat',
-  'apply.field.preferredLocation.purpose':
-    'Opțional. Echipa ține cont de dorința ta când te repartizează; nu obligă pe nimeni.',
   'apply.field.medical.hasNeeds.label': 'Ai nevoi medicale, alergii sau o dietă specială?',
-  'apply.field.medical.hasNeeds.purpose':
-    'Ca echipa să aibă grijă de tine în timpul misiunii. Dacă răspunzi Da, completează cel puțin unul dintre cele trei câmpuri care apar. Aceste răspunsuri sunt păstrate criptat.',
   'apply.field.medical.needs.label': 'Nevoi medicale',
-  'apply.field.medical.needs.purpose':
-    'Afecțiuni sau medicamente despre care echipa trebuie să știe ca să aibă grijă de tine.',
   'apply.field.medical.allergies.label': 'Alergii',
-  'apply.field.medical.allergies.purpose':
-    'Alergii la alimente, medicamente sau altceva, ca să poată fi evitate.',
   'apply.field.medical.diet.label': 'Dietă',
-  'apply.field.medical.diet.purpose':
-    'Ce nu poți sau nu vrei să mănânci, ca mesele să fie planificate pentru tine.',
   'apply.field.emergency.name.label': 'Numele persoanei de contact în caz de urgență',
-  'apply.field.emergency.name.purpose':
-    'Persoana pe care echipa o sună dacă ți se întâmplă ceva în timpul misiunii.',
   'apply.field.emergency.relationship.label': 'Ce relație are cu tine',
-  'apply.field.emergency.relationship.purpose':
-    'Spune echipei pe cine sună, de exemplu un părinte, soțul, soția sau un prieten.',
   'apply.field.emergency.phoneCountry.label':
     'Prefixul țării pentru telefonul persoanei de contact în caz de urgență',
-  'apply.field.emergency.phoneCountry.purpose':
-    'Țara numărului de telefon al persoanei de contact, care îi dă prefixul internațional. Alege-o înainte să scrii numărul.',
   'apply.field.emergency.phone.label': 'Telefonul persoanei de contact în caz de urgență',
-  'apply.field.emergency.phone.purpose':
-    'Un număr la care poate fi găsită; trebuie să fie diferit de al tău.',
   'apply.field.guardian.name.label': 'Numele părintelui sau al tutorelui',
-  'apply.field.guardian.name.purpose':
-    'Nu ai 18 ani împliniți în prima zi a misiunii, așa că un părinte sau un tutore trebuie să își dea acordul pentru înscrierea ta. Datele lui sau ale ei sunt păstrate criptat.',
   'apply.field.guardian.relationship.label': 'Ce relație are cu tine',
-  'apply.field.guardian.relationship.purpose':
-    'De exemplu mamă, tată sau tutore legal. Spune echipei cine își dă acordul pentru tine. Relația este păstrată criptat.',
   'apply.field.guardian.phoneCountry.label':
     'Prefixul țării pentru telefonul părintelui sau al tutorelui',
-  'apply.field.guardian.phoneCountry.purpose':
-    'Țara numărului de telefon al părintelui sau al tutorelui, care îi dă prefixul internațional. Alege-o înainte să scrii numărul. Este păstrată criptat.',
   'apply.field.guardian.phone.label': 'Telefonul părintelui sau al tutorelui',
-  'apply.field.guardian.phone.purpose':
-    'Echipa îi poate înregistra acordul și prin telefon. Scrie un număr de telefon, o adresă de email sau pe amândouă. Sunt păstrate criptat.',
   'apply.field.guardian.email.label': 'Adresa de email a părintelui sau a tutorelui',
-  'apply.field.guardian.email.purpose':
-    'Îi trimitem la această adresă un link prin care își poate da acordul. Scrie o adresă de email, un număr de telefon sau pe amândouă. Sunt păstrate criptat.',
   'apply.field.guardian.locale.label': 'Limba lui sau a ei',
-  'apply.field.guardian.locale.purpose':
-    'Limba emailului pe care i-l trimitem. Este păstrată criptat.',
   'apply.field.hasDependents.label': 'Călătoresc copii cu tine?',
-  'apply.field.hasDependents.purpose':
-    'Fiecare copil care călătorește cu tine intră în numărătoarea echipei și în comenzi.',
   'apply.field.dependent.name.label': 'Numele copilului',
-  'apply.field.dependent.name.purpose': 'Ca echipa să știe cine călătorește cu tine.',
   'apply.field.dependent.age.label': 'Vârsta copilului',
-  'apply.field.dependent.age.purpose':
-    'Vârsta în prima zi a misiunii, de la 0 la 17 ani, ca echipa să poată planifica de ce are nevoie. Cine are 18 ani sau mai mult se înscrie pe cont propriu.',
   'apply.field.dependent.tshirtSize.label': 'Mărimea tricoului copilului',
-  'apply.field.dependent.tshirtSize.purpose':
-    'Fiecare copil care călătorește cu tine este inclus și în comanda de tricouri.',
   'apply.field.consents.privacy.label': 'Am citit nota de confidențialitate',
-  'apply.field.consents.privacy.purpose':
-    'Spune ce se face cu datele tale; înscrierea poate fi trimisă doar după ce ai citit-o.',
   'apply.field.consents.conduct.label': 'Am citit regulile de participare și le voi respecta',
-  'apply.field.consents.conduct.purpose':
-    'Toți cei care slujesc în misiune acceptă aceleași reguli.',
   'apply.field.consents.photo.label': 'Fotografii și înregistrări',
-  'apply.field.consents.photo.purpose':
-    'Spune echipei dacă pot fi publicate imagini în care apari.',
   'apply.field.consents.newsletter.label': 'Noutăți prin email',
-  'apply.field.consents.newsletter.purpose': 'Opțional. Nu bifa dacă nu vrei să le primești.',
-  'apply.option.helpDuring.teach_lessons': 'Predarea lecțiilor biblice',
-  'apply.option.helpDuring.teach_verses': 'Predarea versetelor de memorat',
+  'apply.option.helpDuring.teach_lessons': 'Lecții biblice',
+  'apply.option.helpDuring.teach_verses': 'Versete de memorat',
   'apply.option.helpDuring.crafts': 'Lucru manual',
   'apply.option.helpDuring.sports': 'Sport',
   'apply.option.helpDuring.games': 'Jocuri',
-  'apply.option.helpDuring.songs': 'Cântece și muzică',
-  'apply.option.helpDuring.counsel_children': 'Consilierea copiilor',
-  'apply.option.helpDuring.chapel': 'Momentul de închinare',
+  'apply.option.helpDuring.songs': 'Muzică',
+  'apply.option.helpDuring.counsel_children': 'Consiliere',
+  'apply.option.helpDuring.chapel': 'Închinare',
   'apply.option.helpDuring.other': 'Altceva',
   'apply.option.helpBefore.prayer': 'Rugăciune pentru misiune',
   'apply.option.helpBefore.games': 'Pregătirea jocurilor',
@@ -1573,8 +1495,8 @@ export const ro: Record<MessageKey, string> = {
   'apply.option.tshirtSizes.xl': 'Mărimea XL',
   'apply.option.tshirtSizes.xxl': 'Mărimea XXL',
   'apply.option.tshirtSizes.xxxl': 'Mărimea XXXL',
-  'apply.option.tshirtFits.fitted': 'Croială cambrată',
-  'apply.option.tshirtFits.straight': 'Croială dreaptă',
+  'apply.option.tshirtFits.fitted': 'Cambrat',
+  'apply.option.tshirtFits.straight': 'Drept',
   'apply.option.childSizes.2-4': '2–4 ani',
   'apply.option.childSizes.5-6': '5–6 ani',
   'apply.option.childSizes.7-8': '7–8 ani',
@@ -1590,6 +1512,25 @@ export const ro: Record<MessageKey, string> = {
   'apply.option.languages.it': 'Italiană',
   'apply.option.languages.hu': 'Maghiară',
   'apply.option.languages.other': 'Altă limbă',
+  'apply.option.experienceKinds.none': 'Încă nu',
+  'apply.option.experienceKinds.church': 'La biserică',
+  'apply.option.experienceKinds.camps': 'În tabere',
+  'apply.option.experienceKinds.school': 'La școală',
+  'apply.option.experienceKinds.family': 'În familie',
+  'apply.option.tripsBefore.none': 'Niciuna încă',
+  'apply.option.tripsBefore.one': 'Una',
+  'apply.option.tripsBefore.several': 'Mai multe',
+  'apply.option.emergencyRelationships.parent': 'Părinte',
+  'apply.option.emergencyRelationships.spouse': 'Soț sau soție',
+  'apply.option.emergencyRelationships.sibling': 'Frate sau soră',
+  'apply.option.emergencyRelationships.relative': 'Altă rudă',
+  'apply.option.emergencyRelationships.friend': 'Prieten sau prietenă',
+  'apply.option.emergencyRelationships.other': 'Altcineva',
+  'apply.option.guardianRelationships.mother': 'Mamă',
+  'apply.option.guardianRelationships.father': 'Tată',
+  'apply.option.guardianRelationships.grandparent': 'Bunic sau bunică',
+  'apply.option.guardianRelationships.legal_guardian': 'Tutore legal',
+  'apply.option.guardianRelationships.other': 'Altcineva',
   'apply.error.required': 'Completează acest câmp.',
   'apply.error.too_long': 'Folosește mai puține caractere.',
   'apply.error.control_character':
@@ -1603,6 +1544,7 @@ export const ro: Record<MessageKey, string> = {
   'apply.error.not_a_phone':
     'Scrie un număr de telefon din țara aleasă, doar cu cifre, fără prefixul internațional.',
   'apply.error.not_an_email': 'Scrie adresa de email întreagă, fără spații.',
+  'apply.error.not_a_contact': 'Scrie un număr de telefon sau o adresă de email întreagă.',
   'apply.error.same_phone': 'Scrie un număr diferit de propriul tău număr de telefon.',
   'apply.error.wrong_type': 'Răspunsul nu a putut fi citit. Completează din nou câmpul.',
   'apply.error.unknown_field': 'Formularul s-a schimbat. Reîncarcă pagina și încearcă din nou.',
@@ -1613,17 +1555,12 @@ export const ro: Record<MessageKey, string> = {
   'apply.status.waitlisted': 'Pe lista de așteptare',
   'apply.status.declined': 'Neacceptată de această dată',
   'apply.status.withdrawn': 'Retrasă',
-  'apply.given.pastor':
-    'Datele pastorului tău au fost completate pe {date}. Nu mai sunt afișate; scrie-le din nou pe toate doar dacă vrei să le înlocuiești.',
-  'apply.given.guardian':
-    'Datele părintelui sau ale tutorelui tău au fost completate pe {date}. Nu mai sunt afișate; scrie-le din nou pe toate doar dacă vrei să le înlocuiești.',
-  'apply.given.on': 'Completate pe {date}',
 
   // Drafts for the legal review (I-09; docs/slices/P1-12.md, decision 18 and Open 4), as in English.
   'consent.photo.text':
-    'Sunt de acord ca fotografiile și înregistrările în care apar, făcute în timpul misiunii, să fie publicate de organizație pe site-ul ei și în comunicările ei. Dacă îmi retrag acordul, retragerea se aplică pentru ce se publică de atunci încolo.',
+    'Pe site-ul nostru și în comunicările noastre: fotografii și înregistrări cu tine din timpul misiunii, până când îți retragi acordul.',
   'consent.newsletter.text':
-    'Vreau să primesc prin email noutăți despre sezoanele și evenimentele viitoare. Fiecare mesaj are un link prin care mă pot dezabona imediat.',
+    'Noutăți despre sezoanele și evenimentele viitoare, cu un link în fiecare mesaj prin care te dezabonezi imediat.',
   'consent.guardian_processing.text':
     'Ca părinte sau tutore legal al persoanei minore numite mai sus, sunt de acord ca organizația să îi prelucreze datele personale pentru această înscriere și pentru misiune, inclusiv datele despre sănătatea ei, care sunt păstrate criptat.',
   'consent.guardian_rules.text':
@@ -3105,6 +3042,9 @@ export const ro: Record<MessageKey, string> = {
   'lifecycle.rule.role_invitation': 'Invitații la roluri neacceptate',
   'lifecycle.rule.role_invitation.text':
     'O invitație la un rol, anulată sau expirată fără să fie acceptată, se șterge după 30 de zile.',
+  'lifecycle.rule.applicant_code': 'Codurile candidaților',
+  'lifecycle.rule.applicant_code.text':
+    'Un cod trimis pentru confirmarea adresei se șterge după o zi, împreună cu mesajul lui; accesul unui browser, după ce s-a încheiat; la fel și cine și-a confirmat adresa, dar nu a trimis nimic.',
   'lifecycle.seasons.title': 'Sezoane',
   'lifecycle.seasons.text':
     'Datele personale ale unui sezon se pot șterge la 24 de luni de la încheierea lui, după ce sunt exportate.',
@@ -5116,122 +5056,197 @@ export const ro: Record<MessageKey, string> = {
   'questions.fault.too_large':
     'Întrebările, luate împreună, sunt prea mari. Scurtează un text sau elimină o întrebare.',
   'questions.fault.format': 'Nu are forma așteptată.',
-  // docs/slices/P1-12.md, part 3: the steps
+  // docs/slices/P1-12.md, part 3: applying to a season
   'applyPage.title': 'Înscrie-te',
-  'applyPage.progress': 'Pasul {step} din {total}: {name}',
-  'applyPage.steps': 'Pașii înscrierii',
-  'applyPage.stepSaved': 'Salvat',
-  'applyPage.savedMark': 'Ciornă salvată',
-  'applyPage.first':
-    'Răspunsurile tale se salvează de fiecare dată când continui, așa că te poți opri și poți reveni de pe orice dispozitiv. Ca să începi, sunt necesare doar prenumele și numele de familie; restul îl poți lăsa gol acum și îl poți completa mai târziu.',
-  'applyPage.needed':
-    'Poți lăsa acum câmpuri goale și le poți completa mai târziu. Ca să îți trimiți înscrierea, răspunde la tot ce nu este marcat ca opțional.',
-  'applyPage.editing':
-    'Schimbi un răspuns din înscrierea pe care ai trimis-o deja. Tot ce nu este marcat ca opțional trebuie să rămână completat.',
-  'applyPage.group.pastor': 'Datele de contact ale pastorului tău',
   'applyPage.group.emergency': 'Persoana de contact în caz de urgență',
-  'applyPage.guardian.next':
-    'Când îți trimiți înscrierea, îi cerem acordul: prin email, dacă ai scris adresa sa de email, altfel echipa i-l cere la telefon sau pe hârtie.',
-  'applyPage.guardian.sent':
-    'Când salvezi aceste date, îi cerem acordul: prin email, dacă ai scris adresa sa de email, altfel echipa i-l cere la telefon sau pe hârtie.',
-  'applyPage.guardian.again':
-    'Salvarea datelor noi nu trimite niciun email. După ce salvezi, apasă „{button}” pe pagina înscrierii tale, iar cererea ajunge la noua adresă.',
-  'applyPage.part':
-    'Unele dintre aceste date au fost salvate pe {date}, dar nu toate cele necesare. Nu mai sunt afișate: scrie-le din nou pe toate.',
-  'applyPage.choose.code': 'Alege o țară',
-  'applyPage.choose.residence': 'Aceeași țară ca a numărului meu de telefon',
-  'applyPage.child.title': 'Copilul {number}',
-  'applyPage.child.field': '{field} (copilul {number})',
-  'applyPage.child.add': 'Adaugă încă un copil',
-  'applyPage.child.remove': 'Elimină acest copil din listă când continui',
   'applyPage.consent.privacy.title': 'Nota de confidențialitate',
-  'applyPage.consent.privacy': 'Citește nota de confidențialitate',
   'applyPage.consent.conduct.title': 'Regulile de participare',
-  'applyPage.consent.conduct': 'Citește regulile de participare',
   'applyPage.consent.newsletter': 'Vreau să primesc noutăți prin email',
   'applyPage.consent.renewed':
     'Acest text s-a schimbat de când ai răspuns sau este acum în altă limbă. Citește-l și răspunde din nou.',
   'applyPage.consent.unpublished':
-    'Acest text nu este publicat încă, așa că acum nu ai cu ce fi de acord. Revino la acest pas după publicare: înscrierea ta nu poate fi trimisă înainte.',
-  'applyPage.summary': 'Unele răspunsuri trebuie verificate. Încă nu s-a salvat nimic.',
-  'applyPage.fault.tick': 'Bifează această căsuță; înscrierea nu poate fi trimisă fără ea.',
-  'applyPage.fault.either': 'Scrie un număr de telefon, o adresă de email sau pe amândouă.',
-  'applyPage.fault.medical':
-    'Completează cel puțin unul dintre aceste trei câmpuri sau alege Nu la întrebarea de mai sus.',
-  'applyPage.fault.children': 'Adaugă cel puțin un copil sau alege Nu la întrebarea de mai sus.',
-  'applyPage.fault.phoneCountry': 'Alege țara acestui număr de telefon.',
+    'Acest text nu este publicat încă și nimic nu poate fi trimis până atunci. Revino peste câteva zile.',
   'applyPage.fault.birthDate':
     'Scrie o dată a nașterii începând cu anul 1900 și nu mai târziu de prima zi a misiunii.',
-  'applyPage.fault.age':
-    'Scrie o vârstă de la 0 la 17 ani. Cine are 18 ani sau mai mult se înscrie pe cont propriu.',
-  'applyPage.notice.again':
-    'Nu s-a salvat nimic, pentru că această pagină a stat deschisă prea mult. Ce ai scris a rămas aici: verifică și continuă.',
-  'applyPage.notice.foreign':
-    'Nu s-a salvat nimic, pentru că acest formular a fost deschis pentru altcineva sau nu a putut fi citit. Pasul apare așa cum este acum: completează-l și continuă.',
-  'applyPage.notice.fast':
-    'Ai trimis prea repede, așa că nu s-a salvat nimic. Așteaptă puțin, apoi continuă.',
-  'applyPage.notice.unreadable':
-    'Ce ai trimis nu a putut fi citit, așa că nu s-a salvat nimic. Completează din nou acest pas.',
-  'applyPage.notice.limit':
-    'Au fost prea multe încercări într-un timp scurt, așa că nu s-a salvat nimic. Ce ai scris a rămas aici: așteaptă o vreme, apoi continuă.',
-  'applyPage.notice.stale':
-    'Acest pas a fost salvat din altă pagină sau de pe alt dispozitiv după ce l-ai deschis. Apare așa cum este acum, iar ce ai scris aici nu s-a salvat.',
-  'applyPage.notice.texts':
-    'Textul unui acord s-a schimbat după ce ai deschis acest pas, așa că nu s-a salvat nimic. Citește-l și răspunde din nou.',
-  'applyPage.notice.held':
-    'Nu putem folosi adresa de email a contului tău pentru această înscriere, așa că nu s-a salvat nimic. Scrie-ne și vedem ce e de făcut.',
-  'applyPage.notice.failed':
-    'Răspunsurile tale nu au putut fi salvate acum. Au rămas aici: încearcă din nou peste câteva minute.',
-  'applyPage.notice.changed':
-    'Unele întrebări ale acestui sezon s-au schimbat de când ți-ai salvat ultima dată ciorna. Verifică-le înainte să trimiți înscrierea.',
-  'applyPage.notice.closed':
-    'Acest sezon nu mai primește înscrieri. Ciorna ta nu mai poate fi trimisă și se șterge la 90 de zile după închiderea înscrierilor.',
-  'applyPage.typed': 'Ce ai scris',
   'applyPage.contact': 'Scrie-ne',
   'applyPage.honeypot': 'Lasă acest câmp gol',
   // The buttons: 18 characters at most in every language.
-  'applyPage.button.next': 'Continuă',
-  'applyPage.button.review': 'Vezi răspunsurile',
-  'applyPage.button.back': 'Înapoi',
-  'applyPage.button.leave': 'Salvează și ieși',
   'applyPage.button.save': 'Salvează',
   'applyPage.button.cancel': 'Lasă așa cum este',
-  'applyPage.button.resume': 'Continuă',
-  'applyPage.saved.title': 'Ciorna ta este salvată',
-  'applyPage.saved.text': 'Poți închide această pagină și poți reveni de pe orice dispozitiv.',
-  'applyPage.saved.until':
-    'Poți închide această pagină și poți reveni de pe orice dispozitiv. Înscrierea poate fi trimisă până pe {date}.',
   'applyPage.early.title': 'Înscrierile nu s-au deschis încă',
   'applyPage.early.on': 'Înscrierile pentru {season} se deschid pe {date}.',
   'applyPage.early.text': 'Înscrierile pentru {season} nu s-au deschis încă.',
   'applyPage.closed.title': 'Înscrierile sunt închise',
   'applyPage.closed.text': '{season} nu mai primește înscrieri.',
   'applyPage.seasons': 'Vezi sezoanele',
+  // docs/slices/P1-19.md: the application on one page.
+  'applyOne.title': 'Vino la {season}',
+  'applyOne.lead': 'Cinci minute. Fără cont.',
+  'applyOne.section.you': 'Tu',
+  'applyOne.section.church': 'Biserica ta',
+  'applyOne.section.help': 'Cum vrei să ajuți',
+  'applyOne.section.safety': 'Siguranță',
+  'applyOne.section.guardian': 'Părinte sau tutore',
+  'applyOne.section.children': 'Copii cu tine',
+  'applyOne.section.questions': 'Întrebările sezonului',
+  'applyOne.section.more': 'Spune mai multe despre tine',
+  'applyOne.section.consents': 'Înainte să trimiți',
+  // The labels: one to five words each.
+  'applyOne.field.email': 'Email',
+  'applyOne.field.phone': 'Telefon',
+  'applyOne.field.day': 'Zi',
+  'applyOne.field.month': 'Lună',
+  'applyOne.field.year': 'An',
+  'applyOne.field.country': 'Țara',
+  'applyOne.field.church': 'Numele bisericii tale',
+  'applyOne.field.pastor': 'Numele pastorului tău',
+  'applyOne.field.pastorReach': 'Telefonul sau emailul lui',
+  'applyOne.field.helpDuring': 'În timpul misiunii',
+  'applyOne.field.name': 'Nume',
+  'applyOne.field.relationship': 'Ce relație are cu tine?',
+  'applyOne.field.which': 'Care anume?',
+  'applyOne.field.medical': 'Nevoi medicale, alergii sau dietă?',
+  'applyOne.field.needs': 'Ce ar trebui să știm?',
+  'applyOne.field.reach': 'Telefon sau email',
+  'applyOne.field.children': 'Vii cu copii?',
+  'applyOne.field.age': 'Vârsta',
+  'applyOne.field.childSize': 'Tricou',
+  'applyOne.field.experience': 'Experiență cu copii',
+  'applyOne.field.anything': 'Vrei să adaugi ceva?',
+  'applyOne.field.service': 'Cum slujești în biserică',
+  'applyOne.field.trips': 'Misiuni de până acum',
+  'applyOne.field.helpBefore': 'Ajutor înainte de misiune',
+  'applyOne.field.serveWith': 'Aș vrea să slujesc cu',
+  'applyOne.field.place': 'Locul preferat',
+  'applyOne.field.photo': 'Putem publica fotografii cu tine?',
+  'applyOne.field.rules': 'Voi respecta regulile de participare',
+  'applyOne.choose': 'Alege',
+  'applyOne.optional': 'Opțional',
+  'applyOne.read': 'Citește',
+  'applyOne.newWindow': 'se deschide într-o filă nouă',
+  // The help behind the "i" of a field: one sentence each.
+  'applyOne.info': 'Ajutor: {field}',
+  'applyOne.help.email': 'Aici primești un cod de confirmare și, mai târziu, răspunsul nostru.',
+  'applyOne.help.birthDate':
+    'Dacă ai sub 18 ani în prima zi, e nevoie de acordul unui părinte sau tutore.',
+  'applyOne.help.country': 'De ea depind contribuția ta și cine îți coordonează regiunea.',
+  'applyOne.help.pastor':
+    'Ca să știm cine îți conduce biserica: datele se păstrează criptat și nu îi scriem.',
+  'applyOne.help.medical': 'Ca să putem avea grijă de tine: răspunsul se păstrează criptat.',
+  'applyOne.help.guardian':
+    'Cu un email primește un link pentru acord; cu un telefon, îl sună echipa.',
+  'applyOne.help.children': 'De la 0 la 17 ani: cine e mai mare se înscrie singur.',
+  // The rows of the children, and the buttons beside a number.
+  'applyOne.child': 'Copilul {number}',
+  'applyOne.child.add': 'Adaugă un copil',
+  'applyOne.child.remove': 'Elimină',
+  'applyOne.child.removed': 'Copilul {number} a fost eliminat.',
+  'applyOne.less': 'Unul mai puțin',
+  'applyOne.more': 'Unul în plus',
+  'applyOne.given': 'Completat deja',
+  'applyOne.change': 'Schimbă',
+  // What sends the form, and what the device keeps of it.
+  'applyOne.send': 'Trimite',
+  'applyOne.sending': 'Se trimite…',
+  'applyOne.next': 'Urmează un cod pe email.',
+  'applyOne.progress': '{done} din {total}',
+  'applyOne.progress.label': 'Secțiuni completate',
+  'applyOne.done': 'completat',
+  'applyOne.device':
+    'Se păstrează pe acest dispozitiv 14 zile, fără datele medicale, biserica sau datele altor persoane.',
+  'applyOne.clear': 'Golește formularul',
+  'applyOne.cleared': 'Formularul este gol.',
+  'applyOne.undo': 'Anulează',
+  'applyOne.say.guardian': 'A apărut o secțiune pentru părintele sau tutorele tău.',
+  'applyOne.say.noGuardian': 'Secțiunea pentru părinte sau tutore a dispărut.',
+  'applyOne.say.opened': 'Mai jos este ceva de completat.',
+  'applyOne.summary': 'Mai lipsesc:',
+  'applyOne.fault.reach': 'Scrie un număr de telefon sau o adresă de email întreagă.',
+  'applyOne.fault.phone': 'Verifică numărul și țara lui.',
+  'applyOne.fault.code': 'Alege prefixul țării.',
+  'applyOne.fault.choose': 'Alege o variantă.',
+  'applyOne.fault.chooseSome': 'Alege cel puțin una.',
+  'applyOne.fault.date': 'Această dată nu există.',
+  'applyOne.fault.age': 'De la 0 la 17 ani.',
+  'applyOne.fault.tick': 'Bifează ca să poți trimite.',
+  'applyOne.fault.needs': 'Scrie-ne sau răspunde Nu.',
+  'applyOne.fault.children': 'Adaugă un copil sau răspunde Nu.',
+  // The code of the email.
+  'applyOne.code.title': 'Verifică-ți emailul',
+  'applyOne.code.sent': 'Am trimis șase cifre la {email}.',
+  'applyOne.code.label': 'Codul tău',
+  'applyOne.code.confirm': 'Trimite înscrierea',
+  'applyOne.code.again': 'Cod nou',
+  'applyOne.code.againIn': 'Cod nou în {seconds} s',
+  'applyOne.code.new': 'Un cod nou este pe drum.',
+  'applyOne.code.changeEmail': 'Schimbă adresa',
+  'applyOne.code.wrong': 'Nu este codul corect. Încearcă din nou.',
+  'applyOne.code.ended': 'Acest cod a expirat. Cere altul.',
+  'applyOne.code.answers': 'Răspunsurile tale',
+  'applyOne.code.file': 'Alege din nou fișierul înainte să confirmi.',
+  // What stands above the form when it could not go on.
+  'applyOne.notice.foreign':
+    'Nu s-a trimis nimic: pagina a fost deschisă în altă parte. Verific-o și trimite din nou.',
+  'applyOne.notice.fast': 'Ai fost foarte rapid! Mai trimite o dată.',
+  'applyOne.notice.again': 'Pagina a stat deschisă mai mult de o zi. Verific-o și trimite din nou.',
+  'applyOne.notice.unreadable':
+    'Nu am putut citi datele și nu s-a trimis nimic. Dacă ai adăugat un fișier, încearcă unul mai mic.',
+  'applyOne.notice.challenge': 'Nu am putut verifica dacă ești o persoană. Trimite din nou.',
+  'applyOne.notice.limit':
+    'Prea multe încercări. Răspunsurile tale sunt încă aici: așteaptă puțin și trimite din nou.',
+  'applyOne.notice.stale': 'Ai schimbat înscrierea de pe alt dispozitiv. Așa arată acum.',
+  'applyOne.notice.texts':
+    'S-a schimbat un text cu care ești de acord. Citește-l și răspunde din nou.',
+  'applyOne.notice.changed': 'Întrebările sezonului s-au schimbat. Verifică-le și trimite din nou.',
+  'applyOne.notice.suspended': 'Acum nu putem primi o înscriere de la tine. Scrie-ne.',
+  'applyOne.notice.held':
+    'Această adresă aparține altei persoane pe care o știm. Scrie-ne și rezolvăm.',
+  'applyOne.notice.not-editable': 'Echipa îți evaluează înscrierea, așa că nu se mai schimbă.',
+  'applyOne.notice.failed':
+    'Nu a mers și nu s-a trimis nimic. Încearcă din nou peste câteva minute.',
+  // The season's card.
+  'applyOne.season.dates': 'Misiunea',
+  'applyOne.season.training': 'Instruire',
+  'applyOne.season.cost': 'Contribuția',
+  'applyOne.season.closes': 'Înscrie-te până la',
+  'applyOne.season.sections': 'Secțiuni',
+  'applyOne.season.more': 'Detalii',
+  // The page after sending.
+  'applyOne.sent.title': 'Îți mulțumim, {name}!',
+  'applyOne.sent.text': 'Înscrierea ta la {season} a ajuns la noi.',
+  'applyOne.sent.next': 'Ce urmează',
+  'applyOne.sent.read': 'Echipa îți citește înscrierea.',
+  'applyOne.sent.answer': 'Îți trimitem răspunsul pe email.',
+  'applyOne.sent.edit': 'Încă îți poți schimba răspunsurile.',
+  'applyOne.sent.guardian': 'Îi cerem acordul părintelui sau tutorelui tău.',
+  'applyOne.account.title': 'Deschide-ți contul',
+  'applyOne.account.text': 'Îți trebuie pentru paginile echipei, după acceptare.',
+  'applyOne.account.tie': 'Conectează la @{handle}',
+  'applyOne.account.tieTitle': 'Conectează-ți contul',
+  'applyOne.account.tieText':
+    'În acest browser este deschisă o înscriere. Dacă e a ta, păstreaz-o în contul în care ești acum.',
+  'applyOne.account.refused': 'Nu le-am putut conecta. Scrie-ne și o facem noi.',
+  // Coming back.
+  'applyOne.enter.title': 'Vezi înscrierea ta',
+  'applyOne.enter.text': 'Îți trimitem un cod pe email. Fără parolă.',
+  'applyOne.enter.send': 'Trimite-mi un cod',
+  'applyOne.enter.open': 'Deschide',
+  'applyOne.enter.leave': 'Ieși de pe acest dispozitiv',
+  'applyOne.edit': 'Schimbă înscrierea',
+  'applyOne.back': 'Te-ai înscris deja?',
+  // The end of the application on one page.
   // docs/slices/P1-12.md, part 3: what was sent, and the refusals
   'applicationPage.title': 'Înscrierea ta',
   'applicationPage.own': 'Înscrierile tale',
   'applicationPage.own.empty': 'Încă nu te-ai înscris la niciun sezon.',
   'applicationPage.own.apply': 'Vezi sezoanele',
-  'applicationPage.unverified.title': 'Confirmă mai întâi adresa ta de email',
-  'applicationPage.unverified.text':
-    'Ca să te înscrii, contul tău are nevoie de o adresă de email pe care ai confirmat-o. Deconectează-te, autentifică-te din nou și confirmă adresa când ți se cere.',
   'applicationPage.seasons.title': 'Alege un sezon',
-  'applicationPage.seasons.intro': 'Aceste sezoane primesc înscrieri acum.',
-  'applicationPage.seasons.apply': 'Înscrie-te',
   'applicationPage.seasons.applyTo': 'Înscrie-te: {season}',
   'applicationPage.none.title': 'Niciun sezon nu primește înscrieri acum',
   'applicationPage.none.next': 'Înscrierile pentru {season} se deschid pe {date}.',
   'applicationPage.none.unknown':
     'Încă nu există o dată pentru următorul sezon. Va fi anunțată pe site-ul public.',
   'applicationPage.site': 'Mergi la site',
-  'applicationPage.review.intro':
-    'Iată ce vei trimite ca să participi la {season}. Citește tot și schimbă ce trebuie schimbat.',
-  'applicationPage.missing.title': 'Mai lipsește ceva',
-  'applicationPage.missing.text':
-    'Deschide fiecare dintre acești pași și completează-l înainte să trimiți înscrierea.',
-  'applicationPage.answers': 'Răspunsurile tale',
-  'applicationPage.edit': 'Editează',
-  'applicationPage.editStep': 'Editează: {step}',
   'applicationPage.given': 'Completate pe {date}. Aceste date nu mai sunt afișate.',
   'applicationPage.given.part':
     'Completate pe {date}, dar lipsește ceva. Aceste date nu mai sunt afișate.',
@@ -5239,20 +5254,15 @@ export const ro: Record<MessageKey, string> = {
   'applicationPage.guardian.contact': 'Datele de contact ale părintelui sau ale tutorelui tău',
   'applicationPage.child': 'Copilul {number}',
   'applicationPage.child.answer': '{name}, vârsta: {age}. Tricou: {size}.',
-  'applicationPage.send.title': 'Trimite-ți înscrierea',
-  'applicationPage.send.text':
-    'După ce o trimiți, îți mai poți schimba răspunsurile până când echipa începe să le evalueze.',
-  'applicationPage.send': 'Trimite înscrierea',
-  'applicationPage.send.closed':
-    'Acest sezon nu primește înscrieri acum, așa că această ciornă nu poate fi trimisă. O ciornă care nu este trimisă se șterge la 90 de zile după închiderea înscrierilor.',
+  'applicationPage.child.baby': '{name}, vârsta: {age}.',
   'applicationPage.sentOn': 'Trimisă pe {date}',
   'applicationPage.closesOn': 'O poți trimite până pe {date}.',
   'applicationPage.continue': 'Continuă',
   'applicationPage.next.draft': 'Răspunsurile tale sunt salvate, dar înscrierea nu a fost trimisă.',
   'applicationPage.next.submitted':
-    'Echipa îți va citi înscrierea. Nu există o dată stabilită pentru decizie: îți vom scrie un email când este luată și o vei vedea și pe această pagină.',
+    'Echipa îți va citi înscrierea. Nu există o dată stabilită pentru decizie: îți scriem un email și o vei vedea aici.',
   'applicationPage.next.in_review':
-    'Echipa îți citește înscrierea, iar răspunsurile tale nu mai pot fi schimbate. Nu există o dată stabilită pentru decizie: îți vom scrie un email când este luată și o vei vedea și pe această pagină.',
+    'Echipa îți citește înscrierea, așa că răspunsurile nu se mai schimbă. Nu există o dată stabilită pentru decizie: îți scriem un email.',
   'applicationPage.next.accepted':
     'Ai un loc în acest sezon. Echipa îți va scrie despre ce urmează.',
   'applicationPage.next.waitlisted':
@@ -5297,7 +5307,7 @@ export const ro: Record<MessageKey, string> = {
   'applicationPage.guardian.limitAll':
     'Nu mai putem trimite alte emailuri pentru această înscriere. Scrie echipei, iar ea va cere acordul la telefon sau pe hârtie.',
   'applicationPage.guardian.fill': 'Completează datele',
-  'applicationPage.guardian.change': 'Schimbă datele',
+  'applicationPage.guardian.change': 'Schimbă contactul',
   'applicationPage.dates.title': 'Datele sezonului',
   'applicationPage.dates.close': 'Ultima zi de înscriere',
   'applicationPage.dates.training': 'Ziua de instruire',
@@ -5306,8 +5316,6 @@ export const ro: Record<MessageKey, string> = {
   'applicationPage.dates.event': '{season}: {event}',
   'applicationPage.dates.calendar': 'Adaugă în calendar',
   'applicationPage.sent.title': 'Ce ai trimis',
-  'applicationPage.sent.edit':
-    'Îți poți schimba răspunsurile până când echipa începe să le evalueze.',
   'applicationPage.rules': 'Citește regulile de participare',
   'applicationPage.withdraw': 'Retrage înscrierea',
   'applicationPage.withdraw.title': 'Retrage-ți înscrierea',
@@ -5328,11 +5336,6 @@ export const ro: Record<MessageKey, string> = {
     'Au fost prea multe cereri, așa că nu s-a schimbat nimic. Încearcă din nou mai târziu.',
   'applicationPage.refused.asked':
     'Nu s-a trimis un email nou, pentru că s-a atins limita de emailuri către părintele sau tutorele tău.',
-  'applicationPage.refused.incomplete': 'Înscrierea ta nu a fost trimisă, pentru că lipsește ceva.',
-  'applicationPage.refused.formChanged':
-    'Înscrierea ta nu a fost trimisă, pentru că întrebările acestui sezon s-au schimbat. Deschide acest pas, salvează-l ca să vezi întrebările noi, apoi revino și trimite înscrierea.',
-  'applicationPage.refused.closed':
-    'Înscrierea ta nu a fost trimisă: acest sezon nu o poate primi acum. O ciornă care nu este trimisă se șterge la 90 de zile după închiderea înscrierilor.',
   'applicationPage.refused.stale':
     'Înscrierea ta s-a schimbat după ce ai deschis această pagină, așa că nu s-a făcut nimic. Apare aici așa cum este acum. Verific-o, apoi încearcă din nou.',
   'applicationPage.refused.notEditable':
@@ -5365,47 +5368,7 @@ export const ro: Record<MessageKey, string> = {
   'refusedPage.provider.title': 'Autentificarea ta nu poate fi verificată acum',
   'refusedPage.provider.text':
     'Serviciul de autentificare nu răspunde. Încearcă din nou peste câteva minute.',
-  // docs/slices/P1-12.md, part 3: the file of a question
-  // Which files a question takes, under its label. The sizes are the limits of packages/media.
-  'applyFile.kinds.image': 'O imagine (JPEG, PNG, WebP sau AVIF) de cel mult 25 MB.',
-  'applyFile.kinds.pdf': 'Un PDF de cel mult 20 MB.',
-  'applyFile.kinds.both':
-    'O imagine (JPEG, PNG, WebP sau AVIF) de cel mult 25 MB sau un PDF de cel mult 20 MB.',
-  'applyFile.saveFirst':
-    'Fișierul se trimite separat. Apasă „{button}” ca să salvezi mai întâi celelalte răspunsuri, apoi revino la acest pas și adaugă fișierul. Altfel, pierzi ce ai scris de la ultima salvare.',
-  // The buttons: 18 characters at most in every language.
-  'applyFile.button.add': 'Adaugă fișierul',
-  'applyFile.button.replace': 'Înlocuiește',
-  'applyFile.button.remove': 'Elimină',
-  // The link to a file whose name held nothing that could be kept.
-  'applyFile.unnamed': 'Fișierul tău',
-  'applyFile.unreadable': 'Această imagine nu a putut fi deschisă. Adaugă alta în locul ei.',
-  'applyFile.unavailable': 'Fișierul tău nu poate fi afișat acum. Încearcă din nou mai târziu.',
-  // What was done, and why nothing was.
-  'applyFile.done.added': 'Fișierul a fost adăugat la înscrierea ta.',
-  'applyFile.done.removed': 'Fișierul a fost eliminat.',
-  'applyFile.refused.empty': 'Alege mai întâi un fișier.',
-  'applyFile.refused.type':
-    'Acest tip de fișier nu este acceptat aici. Alege unul dintre tipurile numite mai sus.',
-  'applyFile.refused.size': 'Acest fișier este prea mare. Alege unul mai mic.',
-  'applyFile.refused.required':
-    'Această întrebare are nevoie de un fișier, iar înscrierea ta este deja trimisă. Poți înlocui fișierul.',
-  'applyFile.refused.stale':
-    'Înscrierea ta s-a schimbat după ce ai deschis această pagină, așa că fișierul a rămas cum era. Verifică înscrierea așa cum este acum, apoi încearcă din nou.',
-  'applyFile.refused.token':
-    'Nu s-a schimbat nimic, pentru că formularul a fost deschis pentru altcineva sau nu a putut fi citit. Încearcă din nou.',
-  'applyFile.refused.fast': 'Ai trimis prea repede. Încearcă din nou.',
-  'applyFile.refused.old': 'Această pagină a stat deschisă prea mult. Încearcă din nou.',
-  'applyFile.refused.held':
-    'Adresa de email a contului tău apare deja la noi pentru altă persoană, așa că nu s-a schimbat nimic. Scrie-ne și rezolvăm.',
-  // The page of a post that could not be taken back to the form.
-  'applyFile.page.size.title': 'Acest fișier este prea mare',
-  'applyFile.page.size.text':
-    'O imagine poate avea cel mult 25 MB, iar un PDF cel mult 20 MB. Mergi înapoi și alege un fișier mai mic.',
-  'applyFile.page.form.title': 'Fișierul nu a putut fi citit',
-  'applyFile.page.form.text': 'Mergi înapoi la formular și alege din nou fișierul.',
-  'applyFile.page.limit.title': 'Prea multe fișiere într-un timp scurt',
-  'applyFile.page.limit.text': 'Așteaptă câteva minute, apoi mergi înapoi și încearcă din nou.',
+  // The page a file of a question answers with when its store cannot be read (docs/slices/P1-12.md, part 3).
   'applyFile.page.unavailable.title': 'Fișierele nu sunt disponibile acum',
   'applyFile.page.unavailable.text': 'Problema este la noi. Încearcă din nou peste câteva minute.',
   'applyFile.page.back': 'Înapoi la formular',
@@ -5770,7 +5733,7 @@ export const ro: Record<MessageKey, string> = {
   'people.suspend.text':
     'Un cont suspendat este deconectat peste tot și nu poate folosi platforma până nu se ridică suspendarea.',
   'people.suspend.textNoAccount':
-    'Această persoană nu are cont. Cât timp este suspendată, un cont nou cu emailul ei este refuzat, nimeni nu îi poate da un rol și nu primește anunțuri.',
+    'Această persoană nu are cont. Cât timp este suspendată, nu se poate înscrie și nu își poate face cont aici, nimeni nu îi poate da un rol și nu primește anunțuri.',
   'people.suspend.confirm': 'Suspendă acest cont acum.',
   'people.suspend.confirmNoAccount': 'Suspendă această persoană acum.',
   'people.suspend.stepUp':
@@ -5780,7 +5743,7 @@ export const ro: Record<MessageKey, string> = {
   'people.reinstate.text':
     'Când ridici suspendarea, persoana se poate autentifica și poate folosi din nou platforma.',
   'people.reinstate.textNoAccount':
-    'Când ridici suspendarea, un cont nou cu acest email poate prelua din nou înregistrarea.',
+    'Când ridici suspendarea, se poate înscrie din nou sau își poate face cont cu acest email.',
   'people.reinstate.confirm': 'Ridică suspendarea acestui cont.',
   'people.reinstate.confirmNoAccount': 'Ridică suspendarea acestei persoane.',
   'people.reinstate.button': 'Ridică suspendarea',

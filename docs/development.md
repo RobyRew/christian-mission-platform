@@ -1178,43 +1178,38 @@ Every request to `app` passes one guard, chosen by the route it reached ([slices
   - **Its words** are the keys `guardian.*` of `packages/i18n/src/messages/*`. A link is made when an
     application is sent from `/apply/[season]`, or by the button that asks again; the tests of the page
     (`apps/app/test/guardian.integration.test.ts`) make one through the functions of `@platform/apply`.
-- **Applying** ([slices/P1-12.md](slices/P1-12.md), part 3). `/apply/[season]` (`GET` and `POST`, `session`) is
-  one page with the views of ruling 42, named by the season's slug. `handleApply`
-  (`src/components/apply/handle.ts`) reads the request (`applicantRequest`), what applying needs of the
-  deployment (`applyServices` and a ring that loads, else 503), the season and the person's application, and
-  gives the page what to draw; which view an address opens is the pure `placeOf` of `where.ts`.
-  - **A post.** The body is read up to 1 MiB (`application/x-www-form-urlencoded`, else 415 or 413). An action
-    named in `OWN_ACTIONS` goes to `performOwn` of `src/components/application/`; any other is a step and goes
-    to `performStep` (`save.ts`): the guards of `guards.ts` in their order (the token, the honeypot, the time,
-    the limit per address), then the save. The first save checks the step, makes the person of the account
-    (`claimPerson`) and starts the draft (`startApplication`); the later ones are `saveStep` with the version
-    the step was drawn from, each after `claimPerson` has brought the person's address to the one the session
-    says is verified (ruling 70). A save answers 303 through `locals.seeOther`; a refusal draws the step again
-    with its status, what was typed and the version it was posted with, so that the next press is refused as
-    stale when another device saved in between. The form token is signed under a key made from
-    `APP_FORM_SECRET` and the account (`applyServices`): a token that fails its signature, one of another
-    form, a post without its version or without the references of the consents' texts draws the step as it is
-    now with nothing of what was posted. A failure the database or the driver's time limit names as not
-    answered is 503 (`failureStatus`).
-  - **A step** (`StepView.astro`) is drawn from `FIELDS` of `@platform/apply/fields` by `CoreField.astro`, the
-    same way from saved values (`stored.ts`) and from posted ones (`posted.ts`). It asks for no script: a part
-    that applies to one answer waits for it by a rule of the style sheet (`Opens.astro`), the rows of the
-    children open in `details`, and a row is taken off by a box the save reads (`dependents.<n>.remove`). Where
-    script runs, the season's questions are checked as they are left and a second press is held (`hold.ts`).
-    The first field at fault takes the focus (`autofocus`), and the summary names the faults in the order of
-    `FIELDS`, which is the order the step draws them; on the step of the season's questions, whose fields the
-    form engine draws, the focus is on the first link of the summary.
-  - **What is not shown.** The pastor's and the guardian's groups are drawn empty with the day they were given.
-    The consents' texts are drawn in the language of the page, the one `saveStep` takes their references in;
-    the references go with the form, and `saveStep` refuses a post whose texts are no longer the ones that
-    stand (409, asked again). An answer saved or typed under another text than the one drawn is drawn
-    empty with a sentence (`underTexts` of `texts.ts`). A page not published yet has no box: an answer to it is
-    not kept, and sending names the step while any answer lacks the reference of its text.
-  - **A later version of the questions** is drawn to a draft at once, since its next save moves to it; the step
-    says that some questions changed.
+- **Applying** ([slices/P1-19.md](slices/P1-19.md), over [P1-12](slices/P1-12.md)). `/apply/[season]` (`GET` and
+  `POST`, `applicant`) is one page, open to anyone, and `/applications` is the page of coming back.
+  `handleApply` (`src/components/apply/handle.ts`) and `handleApplications` (`enter.ts`) read the visitor
+  (`applicantVisit`: a session, a pass, or nobody known), what applying needs of the deployment
+  (`applyServices` and a ring that loads, else 503) and the season, and give the page what to draw. What the
+  page and the server share, the names of the fields and the answers in JSON among it, is `one.ts`.
+  - **Before the body** of a post is read, `answerPost` takes from the limit per address, and a body of more than
+    1 MB is read only with a session, a pass or the form's token in the address (`FORM_PARAMETER`), while
+    `LARGE_BODIES` of `limit.ts` has room. A post of more fields than the form can have is not read further
+    (`hasTooMany` of `posted.ts`).
+  - **A post** of the form goes to `performOne` (`save.ts`): the guards of `guards.ts` (the token of this
+    browser, the honeypot, the two seconds, the limit per address), every answer (`checkOne` of
+    `@platform/apply/one`), then the proof of the address (`proof.ts`), and only then the person, the files and
+    the application, made and sent in one transaction. A post that asks for JSON is answered in JSON, any other
+    with the page or a 303. An action named in `OWN_ACTIONS` goes to `performOwn` of
+    `src/components/application/`.
+  - **The code and the pass** are functions of the database under the context `applicant-code` (0081): `code.ts`
+    and `pass.ts` of `packages/apply`. Nothing of an address is kept before its code is right, and an address is
+    answered the same whether it has applied or not. The pass and the browser's value are the cookies of
+    `src/pass.ts`.
+  - **The form** is `src/components/apply/one/`: `OneForm.astro` over the parts beside it, and one script,
+    `client.ts`, whose parts that touch no page are in `pure.ts`. Without the script the same posts draw the page
+    again. A refusal that may follow a right code (`SAID` of `pure.ts`) is written into the page: posting again
+    would find the code used.
+  - **The device's draft** is written by the script under `apply:<season>`, without what `isKept` leaves out, and
+    taken away by the script of the form and by that of the page of an application.
+  - **The tie of an account** is posted to `/applications` from the page of an application as well: its token is `placeToken` of `account.ts`, since one made for a season is refused there.
   - **In development** the page needs `C3_MASTER_KEY` with its id, `APP_FORM_SECRET`, `RATE_COUNTER_SECRET` and
-    `MAIL_ADDRESS_SECRET` (each `openssl rand -base64 32`) and the key step run (`c3-keys`), besides a sign-in
-    with an account whose email is verified. The seed's open season is `/apply/summer-camps-2027`.
+    `MAIL_ADDRESS_SECRET` (each `openssl rand -base64 32`) and the key step run (`c3-keys`). The code is in the
+    message queued to `email_outbox`. The seed's open season is `/apply/summer-camps-2027`.
+  - **In a browser** the whole path is `tests/e2e/specs/apply.spec.ts`; `APPLY_SHOTS=<folder>` takes a picture of
+    each state.
 - **The public site** has a list of its own (`apps/web/src/routes.ts`): each route with its methods and no
   guard, since `web` holds no session. Its middleware reads the methods from it (`methodsFor`), and the same test
   compares it with the files. What both lists share is in `packages/core/src/routes.ts`.

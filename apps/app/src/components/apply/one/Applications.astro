@@ -1,0 +1,66 @@
+---
+/**
+ * A person's own applications (docs/slices/P1-12.md, ruling 50; docs/slices/P1-19.md): one card each, with its
+ * season and its status in words, the account that comes later, and "Leave this device" for a browser that
+ * holds a pass. Without an application, the way to the seasons.
+ */
+import type { Translate } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { APPLY_PATH } from '../../application/paths.ts';
+import { STATUS } from '../../application/words.ts';
+import { withQuery } from '../../staff/paths.ts';
+import type { EnterDrawn } from '../one.ts';
+
+import Account from './Account.astro';
+import LeaveDevice from './LeaveDevice.astro';
+
+interface Props {
+  drawn: Extract<EnterDrawn, { view: 'list' }>;
+  t: Translate;
+  /** Whether the page around it has drawn the title. */
+  titled?: boolean;
+}
+
+const { drawn, t, titled = false } = Astro.props;
+const { applications, pass, account, refusedTie, token } = drawn;
+/** Someone signed in beside a pass: the application it opens waits for the button that ties the two. */
+const waits = applications.length === 0 && account.state === 'tie';
+---
+
+<div class:list={['one one-status', titled && 'one-ported']}>
+  {!titled && (
+    <header class="one-title">
+      <h1>{t('applicationPage.own')}</h1>
+    </header>
+  )}
+  {applications.length === 0 && !waits && (
+    <section class="one-card">
+      <p>{t('applicationPage.own.empty')}</p>
+      <div class="one-ways">
+        <Button href={withQuery(APPLY_PATH, Astro.url)}>{t('applicationPage.own.apply')}</Button>
+      </div>
+    </section>
+  )}
+  {applications.length > 0 && (
+    <ul class="one-list">
+      {applications.map((application) => (
+        <li>
+          <a class="one-card" href={application.path}>
+            <div class="one-mark" aria-hidden="true">
+              <Icon name="fileText" size={22} />
+            </div>
+            <span>
+              <strong>{application.season}</strong>
+              <small>{t(STATUS[application.status])}</small>
+            </span>
+            <Icon name="chevronRight" size={20} />
+          </a>
+        </li>
+      ))}
+    </ul>
+  )}
+  <Account account={account} t={t} token={token} refused={refusedTie} />
+  {pass && <LeaveDevice t={t} token={token} />}
+</div>

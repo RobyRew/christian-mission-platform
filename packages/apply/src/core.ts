@@ -19,6 +19,12 @@
  * typed is checked whole and replaces it. Their selects (a phone's country, the guardian's language) always
  * post a value, so they do not count as typed. `complete` says, for each sealed group a step gives, whether
  * it passes `submit` mode, as the row records it (decision 13).
+ *
+ * The one page (docs/slices/P1-19.md) posts some answers in another shape, read here into the same values: the
+ * birth date as `birthDate.day`, `.month` and `.year`; the pastor's and the guardian's phone or email as one
+ * text, `pastor.reach` and `guardian.reach`; a relationship as one of the chips' keys, or `other` with its own
+ * text in `relationshipOther`. A national number of someone else without a country of its own is read in the
+ * applicant's (`StepFacts.ownCountry`).
  */
 import { isMailAddress } from '@platform/email/message';
 import { isCalendarDate } from '@platform/forms/definition';
@@ -28,7 +34,9 @@ import { z } from 'zod';
 
 import {
   CHILD_SIZES,
-  type ChildSize,
+  type DependentSize,
+  EXPERIENCE_KINDS,
+  type ExperienceKind,
   GUARDIAN_LOCALES,
   HELP_BEFORE,
   HELP_DURING,
@@ -38,13 +46,17 @@ import {
   type Language,
   LANGUAGES,
   OTHER,
+  sizeOfAge,
+  sizesOfAge,
+  TRIPS_BEFORE,
+  type TripsBefore,
   TSHIRT_FITS,
   TSHIRT_SIZES,
   type TshirtFit,
   type TshirtSize,
 } from './options.ts';
 import { countryOfPhone, toE164 } from './phone.ts';
-import type { StepKey } from './steps.ts';
+import { STEP_KEYS, type StepKey } from './steps.ts';
 
 export type Mode = 'draft' | 'submit';
 
@@ -61,6 +73,7 @@ export const FIELD_ERROR_CODES = [
   'too_many',
   'not_a_phone',
   'not_an_email',
+  'not_a_contact',
   'same_phone',
   'wrong_type',
   'unknown_field',
@@ -117,7 +130,10 @@ export interface Consents {
   newsletter: boolean;
 }
 
-/** The core answers of an application, as `application.core` holds them once every step passes `submit`. */
+/**
+ * The core answers of an application, as `application.core` holds them once every step passes `submit`. The
+ * optional ones are what the page asks behind "Add more about you" (docs/slices/P1-19.md).
+ */
 export interface Core {
   givenName: string;
   familyName: string;
@@ -137,12 +153,14 @@ export interface Core {
   city: string;
   postalAddress?: string;
   church: string;
-  service: string;
-  experienceChildren: string;
-  earlierTrips: string;
+  service?: string;
+  experienceKinds?: ExperienceKind[];
+  experienceChildren?: string;
+  tripsBefore?: TripsBefore;
+  earlierTrips?: string;
   helpDuring: HelpDuring[];
   helpDuringOther?: string;
-  helpBefore: HelpBefore[];
+  helpBefore?: HelpBefore[];
   helpBeforeOther?: string;
   serveWith?: string;
   preferredLocation?: string;
@@ -192,7 +210,8 @@ export interface GuardianDetails {
 export interface Dependent {
   name: string;
   age: number;
-  tshirtSize: ChildSize;
+  /** None for a child too young for one (`sizesOfAge`). */
+  tshirtSize?: DependentSize;
 }
 
 /**
@@ -218,6 +237,8 @@ export interface StepFacts {
   startsOn: string;
   /** The applicant's own phone in E.164, which the emergency contact's must differ from. */
   ownPhone?: string;
+  /** The country of the applicant's own phone, in which a national number of someone else is read. */
+  ownCountry?: string;
   /** Whether a complete group of each stands, so that an empty group keeps it (decision 8). */
   given: { pastor: boolean; guardian: boolean };
 }
@@ -236,7 +257,9 @@ export const CORE_KEYS_OF: Readonly<Record<StepKey, readonly (keyof Core)[]>> = 
   contact: ['phone', 'phoneCountry', 'country', 'city', 'postalAddress'],
   church: ['church', 'service'],
   help: [
+    'experienceKinds',
     'experienceChildren',
+    'tripsBefore',
     'earlierTrips',
     'helpDuring',
     'helpDuringOther',
@@ -267,17 +290,32 @@ const TOP_NAMES: Readonly<Record<StepKey, readonly string[]>> = {
   review: [],
 };
 
-const PASTOR_NAMES = ['name', 'phoneCountry', 'phone', 'email'] as const;
+/** The step a posted name belongs to, by its first part, or `undefined` for a name no step has. */
+export function stepOfName(name: string): StepKey | undefined {
+  const [top = ''] = name.split('.');
+  return STEP_KEYS.find((step) => TOP_NAMES[step].includes(top));
+}
+
+const PASTOR_NAMES = ['name', 'phoneCountry', 'phone', 'email', 'reach'] as const;
 const GUARDIAN_NAMES = [
   'name',
   'relationship',
+  'relationshipOther',
   'phoneCountry',
   'phone',
   'email',
+  'reach',
   'locale',
 ] as const;
 const MEDICAL_NAMES = ['hasNeeds', 'needs', 'allergies', 'diet'] as const;
-const EMERGENCY_NAMES = ['name', 'relationship', 'phoneCountry', 'phone'] as const;
+const EMERGENCY_NAMES = [
+  'name',
+  'relationship',
+  'relationshipOther',
+  'phoneCountry',
+  'phone',
+] as const;
+const BIRTH_NAMES = ['day', 'month', 'year'] as const;
 const DEPENDENT_NAMES = ['name', 'age', 'tshirtSize'] as const;
 const CONSENT_NAMES = ['privacy', 'conduct', 'photo', 'newsletter'] as const;
 
@@ -555,6 +593,22 @@ function tick(faults: Faults, field: string, raw: unknown): boolean | undefined 
   return undefined;
 }
 
+/**
+ * The birth date as one text: as it was posted, or `YYYY-MM-DD` made of its three fields. Three empty fields
+ * are none posted; a field that is missing or is no number gives a text that is no date.
+ */
+function birthText(faults: Faults, field: string, raw: unknown): unknown {
+  if (!isPlainObject(raw)) return raw;
+  refuseUnknown(raw, BIRTH_NAMES, `${field}.`, faults);
+  const part = (name: string): string => {
+    const value = raw[name];
+    return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+  };
+  const [day, month, year] = BIRTH_NAMES.map(part);
+  if (day === '' && month === '' && year === '') return undefined;
+  return `${(year ?? '').padStart(4, '0')}-${(month ?? '').padStart(2, '0')}-${(day ?? '').padStart(2, '0')}`;
+}
+
 /** A calendar day from `FIRST_BIRTH_DATE` to `last` (when `last` is a day). */
 function birthDate(
   faults: Faults,
@@ -589,15 +643,18 @@ function birthDate(
  * `guardian.`). The number is kept in E.164's form, and the country is the one the selector showed: the
  * picked one, or for a number typed with a `+` the country of its code. A number that cannot be one is
  * `not_a_phone`; a country outside the list, `unknown_option`. A national number without a country says
- * nothing yet: its country is `required`, and the fault stands there and not at the number (ruling 78).
+ * nothing yet: its country is `required`, and the fault stands there and not at the number (ruling 78). `near`
+ * is the country of a number whose selector shows none.
  */
 function phone(
   faults: Faults,
   prefix: string,
   group: Tree,
   need: boolean,
+  near?: string,
 ): { phone?: string; phoneCountry?: string } {
-  const picked = choice(faults, `${prefix}phoneCountry`, group['phoneCountry'], isCountry, false);
+  const picked =
+    choice(faults, `${prefix}phoneCountry`, group['phoneCountry'], isCountry, false) ?? near;
   const raw = group['phone'];
   if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
     if (need) faults.add(`${prefix}phone`, 'required');
@@ -619,6 +676,76 @@ function phone(
   }
   const country = countryOfPhone(e164, picked) ?? picked;
   return country === undefined ? { phone: e164 } : { phone: e164, phoneCountry: country };
+}
+
+/**
+ * The contact of someone else, in one text or in the two fields it had: `reach` is an email when it holds an
+ * `@`, otherwise a phone, whose country is the group's own, or `near`. What is neither is `not_a_contact`. In
+ * `required` mode one of them is asked for, under the name of the field the form has.
+ */
+function contactOf(
+  faults: Faults,
+  prefix: string,
+  group: Tree,
+  near: string | undefined,
+  required: boolean,
+): { phone?: string; phoneCountry?: string; email?: string } {
+  const raw = group['reach'];
+  if (!typed(raw)) {
+    const found: { phone?: string; phoneCountry?: string; email?: string } = phone(
+      faults,
+      prefix,
+      group,
+      false,
+      near,
+    );
+    put(found, 'email', email(faults, `${prefix}email`, group['email']));
+    if (required && !typed(group['phone']) && !typed(group['email'])) {
+      const old = 'phone' in group || 'email' in group;
+      faults.add(`${prefix}${old && !('reach' in group) ? 'phone' : 'reach'}`, 'required');
+    }
+    return found;
+  }
+  const field = `${prefix}reach`;
+  if (typeof raw !== 'string') {
+    faults.add(field, 'wrong_type');
+    return {};
+  }
+  if (raw.includes('@')) {
+    const address = email(faults, field, raw);
+    return address === undefined ? {} : { email: address };
+  }
+  const picked = choice(faults, `${prefix}phoneCountry`, group['phoneCountry'], isCountry, false);
+  const country = picked ?? near;
+  const number = toE164(country ?? '', raw);
+  if (number === undefined) {
+    faults.add(field, 'not_a_contact');
+    return {};
+  }
+  const of = countryOfPhone(number, country) ?? country;
+  return of === undefined ? { phone: number } : { phone: number, phoneCountry: of };
+}
+
+/**
+ * Who someone is to the applicant: a key of the chips or a text, as posted; `other` is what is written beside
+ * it, in `relationshipOther` or under the same name.
+ */
+function relationship(
+  faults: Faults,
+  prefix: string,
+  group: Tree,
+  required: boolean,
+): string | undefined {
+  const rule = { max: LIMITS.relationship, multiline: false, need: required };
+  let raw = group['relationship'];
+  if (Array.isArray(raw)) {
+    const given: unknown[] = raw.filter(typed);
+    raw = given.find((value) => value !== OTHER) ?? given[0];
+  }
+  if (typeof raw === 'string' && raw.trim() === OTHER && 'relationshipOther' in group) {
+    return text(faults, `${prefix}relationshipOther`, group['relationshipOther'], rule);
+  }
+  return text(faults, `${prefix}relationship`, raw, rule);
 }
 
 /** An address trimmed and in lower case, in the form of `MAIL_ADDRESS` (P-152). */
@@ -673,7 +800,13 @@ function about(run: Run): StepValues {
   put(
     core,
     'birthDate',
-    birthDate(faults, 'birthDate', tree['birthDate'], run.facts.startsOn, need(run)),
+    birthDate(
+      faults,
+      'birthDate',
+      birthText(faults, 'birthDate', tree['birthDate']),
+      run.facts.startsOn,
+      need(run),
+    ),
   );
   const languages = choices(faults, 'languages', tree['languages'], LANGUAGES, {
     max: LIMITS.languages,
@@ -727,21 +860,27 @@ function pastorGroup(run: Run, values: StepValues): void {
   const group = groupOf(run.tree, 'pastor', faults);
   if (group === undefined) return;
   refuseUnknown(group, PASTOR_NAMES, 'pastor.', faults);
-  const isTyped = ['name', 'phone', 'email'].some((name) => typed(group[name]));
+  const isTyped = ['name', 'phone', 'email', 'reach'].some((name) => typed(group[name]));
   if (!isTyped) {
     if (need(run) && !run.facts.given.pastor) {
       faults.add('pastor.name', 'required');
-      faults.add('pastor.phone', 'required');
+      contactOf(faults, 'pastor.', group, undefined, true);
     }
     return;
   }
-  const value = readPastor(faults, group, need(run));
+  const near = run.facts.ownCountry;
+  const value = readPastor(faults, group, need(run), near);
   if (value === undefined) return;
   values.pastor = value;
-  values.complete.pastor = need(run) || readPastor(new Faults(), group, true) !== undefined;
+  values.complete.pastor = need(run) || readPastor(new Faults(), group, true, near) !== undefined;
 }
 
-function readPastor(faults: Faults, group: Tree, required: boolean): Partial<Pastor> | undefined {
+function readPastor(
+  faults: Faults,
+  group: Tree,
+  required: boolean,
+  near: string | undefined,
+): Partial<Pastor> | undefined {
   const before = faults.errors.length;
   const value: Partial<Pastor> = {};
   put(
@@ -753,13 +892,10 @@ function readPastor(faults: Faults, group: Tree, required: boolean): Partial<Pas
       need: required,
     }),
   );
-  const reach = phone(faults, 'pastor.', group, false);
+  const reach = contactOf(faults, 'pastor.', group, near, required);
   put(value, 'phone', reach.phone);
   put(value, 'phoneCountry', reach.phoneCountry);
-  put(value, 'email', email(faults, 'pastor.email', group['email']));
-  if (required && !typed(group['phone']) && !typed(group['email'])) {
-    faults.add('pastor.phone', 'required');
-  }
+  put(value, 'email', reach.email);
   return faults.errors.length > before ? undefined : value;
 }
 
@@ -781,7 +917,7 @@ function church(run: Run): StepValues {
     text(faults, 'service', tree['service'], {
       max: LIMITS.service,
       multiline: true,
-      need: need(run),
+      need: false,
     }),
   );
   const values: StepValues = { core, complete: {} };
@@ -790,25 +926,26 @@ function church(run: Run): StepValues {
 }
 
 /**
- * A checkbox group of `options` (1 to all of them in `submit` mode) and its free text, which is checked
- * whenever typed, required beside a ticked `other` and kept only there.
+ * A checkbox group of `options` (1 to all of them when `required`) and its free text, which is checked
+ * whenever typed, asked for beside a ticked `other` of a required group, and kept only there.
  */
 function listWithOther<T extends string>(
   run: Run,
   list: string,
   other: string,
   options: readonly T[],
+  required: boolean,
 ): { picked?: T[]; other?: string } {
   const { tree, faults } = run;
   const picked = choices(faults, list, tree[list], options, {
     max: options.length,
-    need: need(run),
+    need: required,
   });
   const ticked = picked?.includes(OTHER as T) === true;
   const otherText = text(faults, other, tree[other], {
     max: LIMITS.helpOther,
     multiline: false,
-    need: need(run) && ticked,
+    need: required && ticked,
   });
   const result: { picked?: T[]; other?: string } = {};
   if (picked !== undefined && picked.length > 0) result.picked = picked;
@@ -819,33 +956,33 @@ function listWithOther<T extends string>(
 function help(run: Run): StepValues {
   const { tree, faults } = run;
   const core: DraftCore = {};
-  const area = (max: number, required: boolean) => ({ max, multiline: true, need: required });
+  const area = (max: number) => ({ max, multiline: true, need: false });
+  const kinds = choices(faults, 'experienceKinds', tree['experienceKinds'], EXPERIENCE_KINDS, {
+    max: EXPERIENCE_KINDS.length,
+    need: false,
+  });
+  // `none` beside another answer says nothing: the others are kept.
+  const some = kinds?.filter((kind) => kind !== 'none') ?? [];
+  const told = some.length > 0 ? some : (kinds ?? []);
+  if (told.length > 0) core.experienceKinds = told;
   put(
     core,
     'experienceChildren',
-    text(
-      faults,
-      'experienceChildren',
-      tree['experienceChildren'],
-      area(LIMITS.experienceChildren, need(run)),
-    ),
+    text(faults, 'experienceChildren', tree['experienceChildren'], area(LIMITS.experienceChildren)),
   );
+  put(core, 'tripsBefore', choice(faults, 'tripsBefore', tree['tripsBefore'], TRIPS_BEFORE, false));
   put(
     core,
     'earlierTrips',
-    text(faults, 'earlierTrips', tree['earlierTrips'], area(LIMITS.earlierTrips, need(run))),
+    text(faults, 'earlierTrips', tree['earlierTrips'], area(LIMITS.earlierTrips)),
   );
-  const during = listWithOther(run, 'helpDuring', 'helpDuringOther', HELP_DURING);
+  const during = listWithOther(run, 'helpDuring', 'helpDuringOther', HELP_DURING, need(run));
   put(core, 'helpDuring', during.picked);
   put(core, 'helpDuringOther', during.other);
-  const before = listWithOther(run, 'helpBefore', 'helpBeforeOther', HELP_BEFORE);
+  const before = listWithOther(run, 'helpBefore', 'helpBeforeOther', HELP_BEFORE, false);
   put(core, 'helpBefore', before.picked);
   put(core, 'helpBeforeOther', before.other);
-  put(
-    core,
-    'serveWith',
-    text(faults, 'serveWith', tree['serveWith'], area(LIMITS.serveWith, false)),
-  );
+  put(core, 'serveWith', text(faults, 'serveWith', tree['serveWith'], area(LIMITS.serveWith)));
   put(
     core,
     'preferredLocation',
@@ -893,16 +1030,8 @@ function readEmergency(run: Run, group: Tree): Partial<Emergency> {
       need: need(run),
     }),
   );
-  put(
-    value,
-    'relationship',
-    text(faults, 'emergency.relationship', group['relationship'], {
-      max: LIMITS.relationship,
-      multiline: false,
-      need: need(run),
-    }),
-  );
-  const reach = phone(faults, 'emergency.', group, need(run));
+  put(value, 'relationship', relationship(faults, 'emergency.', group, need(run)));
+  const reach = phone(faults, 'emergency.', group, need(run), run.facts.ownCountry);
   if (reach.phone !== undefined && reach.phone === run.facts.ownPhone) {
     faults.add('emergency.phone', 'same_phone');
   } else {
@@ -941,6 +1070,7 @@ function readGuardian(
   faults: Faults,
   group: Tree,
   required: boolean,
+  near: string | undefined,
 ): Partial<GuardianDetails> | undefined {
   const before = faults.errors.length;
   const value: Partial<GuardianDetails> = {};
@@ -953,22 +1083,11 @@ function readGuardian(
       need: required,
     }),
   );
-  put(
-    value,
-    'relationship',
-    text(faults, 'guardian.relationship', group['relationship'], {
-      max: LIMITS.relationship,
-      multiline: false,
-      need: required,
-    }),
-  );
-  const reach = phone(faults, 'guardian.', group, false);
+  put(value, 'relationship', relationship(faults, 'guardian.', group, required));
+  const reach = contactOf(faults, 'guardian.', group, near, required);
   put(value, 'phone', reach.phone);
   put(value, 'phoneCountry', reach.phoneCountry);
-  put(value, 'email', email(faults, 'guardian.email', group['email']));
-  if (required && !typed(group['phone']) && !typed(group['email'])) {
-    faults.add('guardian.phone', 'required');
-  }
+  put(value, 'email', reach.email);
   put(
     value,
     'locale',
@@ -984,19 +1103,23 @@ function guardian(run: Run): StepValues {
   const group = groupOf(run.tree, 'guardian', faults);
   if (group === undefined) return values;
   refuseUnknown(group, GUARDIAN_NAMES, 'guardian.', faults);
-  const isTyped = ['name', 'relationship', 'phone', 'email'].some((name) => typed(group[name]));
+  const isTyped = ['name', 'relationship', 'phone', 'email', 'reach'].some((name) =>
+    typed(group[name]),
+  );
   if (!isTyped) {
     if (need(run) && !run.facts.given.guardian) {
       faults.add('guardian.name', 'required');
       faults.add('guardian.relationship', 'required');
-      faults.add('guardian.phone', 'required');
+      contactOf(faults, 'guardian.', group, undefined, true);
     }
     return values;
   }
-  const value = readGuardian(faults, group, need(run));
+  const near = run.facts.ownCountry;
+  const value = readGuardian(faults, group, need(run), near);
   if (value === undefined) return values;
   values.guardian = value;
-  values.complete.guardian = need(run) || readGuardian(new Faults(), group, true) !== undefined;
+  values.complete.guardian =
+    need(run) || readGuardian(new Faults(), group, true, near) !== undefined;
   return values;
 }
 
@@ -1059,7 +1182,8 @@ function age(faults: Faults, field: string, raw: unknown): number | undefined {
 
 /**
  * The step `dependents`: the yes/no, and when yes the dependents, at most 6. A row with any field typed is
- * checked whole in either mode, since a `dependent` row holds its three values or none.
+ * checked whole in either mode, since a `dependent` row holds a name and an age or is none. The T-shirt size is
+ * the one of the age when none is chosen; it is asked for from 15 on, where the age does not say it.
  */
 function dependents(run: Run): StepValues {
   const { tree, faults } = run;
@@ -1089,9 +1213,16 @@ function dependents(run: Run): StepValues {
       need: true,
     });
     const years = age(faults, `${prefix}age`, row['age']);
-    const size = choice(faults, `${prefix}tshirtSize`, row['tshirtSize'], CHILD_SIZES, true);
-    if (name !== undefined && years !== undefined && size !== undefined) {
-      list.push({ name, age: years, tshirtSize: size });
+    // Without a readable age every size is one there is: the fault of the age says what to do.
+    const offered = years === undefined ? [...CHILD_SIZES, ...TSHIRT_SIZES] : sizesOfAge(years);
+    const byAge = years === undefined ? undefined : sizeOfAge(years);
+    const need = years !== undefined && offered.length > 0 && byAge === undefined;
+    // What is left of a size beside an age that has none is passed over, as what a "no" leaves behind is.
+    const typedSize = offered.length === 0 ? undefined : row['tshirtSize'];
+    const size =
+      choice<DependentSize>(faults, `${prefix}tshirtSize`, typedSize, offered, need) ?? byAge;
+    if (name !== undefined && years !== undefined) {
+      list.push({ name, age: years, ...(size === undefined ? {} : { tshirtSize: size }) });
     }
   }
   if (hasDependents !== undefined || rows.length > 0) values.dependents = list;

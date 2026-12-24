@@ -10,6 +10,8 @@
  * the account gets or keeps a person of its own, and the address is recorded for it as the link verified it.
  * An address verified by a link gives way to the provider: a claim without `byLink` sets the other person's
  * contact back to unverified and goes on (migrations/0078_address_by_link.sql).
+ * The person who applied with a code and without an account (code.ts; migrations/0081_one_page_application.sql)
+ * is found by the provider's verified address as an imported one is, and gets the account.
  * The function runs before the guard knows the person (P-134), so it needs no context.
  */
 import { type Locale, isLocale } from '@platform/i18n';

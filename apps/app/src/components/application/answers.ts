@@ -8,14 +8,18 @@
  */
 import { type OwnView, storedConsents } from '@platform/apply/application';
 import type { ApplicantConsent } from '@platform/apply/consents';
+import type { Dependent } from '@platform/apply/core';
 import { type FieldSpec, fieldsOf } from '@platform/apply/fields';
 import {
   CHILD_SIZES,
+  EMERGENCY_RELATIONSHIPS,
+  EXPERIENCE_KINDS,
   HELP_BEFORE,
   HELP_DURING,
   isOption,
   LANGUAGES,
   OTHER,
+  TRIPS_BEFORE,
   TSHIRT_FITS,
   TSHIRT_SIZES,
 } from '@platform/apply/options';
@@ -38,6 +42,9 @@ const LISTS = {
   tshirtFits: TSHIRT_FITS,
   childSizes: CHILD_SIZES,
   languages: LANGUAGES,
+  experienceKinds: EXPERIENCE_KINDS,
+  tripsBefore: TRIPS_BEFORE,
+  emergencyRelationships: EMERGENCY_RELATIONSHIPS,
 } as const satisfies Record<string, readonly string[]>;
 type ListName = keyof typeof LISTS;
 
@@ -46,6 +53,15 @@ function optionText(locale: Locale, list: ListName, key: string): string {
   // Each option of these lists has its words under this key (part 1); only such a key is looked up.
   if (!isOption<string>(LISTS[list], key)) return key;
   return translator(locale)(`apply.option.${list}.${key}` as MessageKey);
+}
+
+/** A child in one line; one too young for a T-shirt has no size to name. */
+function childText(locale: Locale, { name, age, tshirtSize: size }: Dependent): string {
+  const t = translator(locale);
+  if (size === undefined) return t('applicationPage.child.baby', { name, age: String(age) });
+  const list = isOption(CHILD_SIZES, size) ? 'childSizes' : 'tshirtSizes';
+  const words = { name, age: String(age), size: optionText(locale, list, size) };
+  return t('applicationPage.child.answer', words);
 }
 
 /** A text that says something, or `undefined`. */
@@ -103,6 +119,11 @@ function rowOf(spec: FieldSpec, own: OwnView, locale: Locale): AnswerRow | null 
     // The three texts are asked of someone who answered yes.
     return medical['hasNeeds'] === true ? row(textOf(medical[key])) : null;
   }
+  if (name === 'emergency.relationship') {
+    // A key of the form's chips in words, or the person's own text as it was written.
+    const who = textOf(plain(core['emergency'])['relationship']);
+    return row(who === undefined ? undefined : optionText(locale, 'emergencyRelationships', who));
+  }
   if (name.startsWith('emergency.')) {
     return row(textOf(plain(core['emergency'])[name.slice('emergency.'.length)]));
   }
@@ -121,6 +142,7 @@ function rowOf(spec: FieldSpec, own: OwnView, locale: Locale): AnswerRow | null 
     case 'languages':
     case 'helpDuring':
     case 'helpBefore':
+    case 'experienceKinds':
       return row(chosen(value, name, locale));
     case 'otherLanguage':
       return holdsOther(core['languages']) ? row(textOf(value)) : null;
@@ -128,6 +150,10 @@ function rowOf(spec: FieldSpec, own: OwnView, locale: Locale): AnswerRow | null 
       return holdsOther(core['helpDuring']) ? row(textOf(value)) : null;
     case 'helpBeforeOther':
       return holdsOther(core['helpBefore']) ? row(textOf(value)) : null;
+    case 'tripsBefore': {
+      const key = textOf(value);
+      return row(key === undefined ? undefined : optionText(locale, name, key));
+    }
     case 'tshirtSize':
     case 'tshirtFit': {
       const key = textOf(value);
@@ -162,11 +188,7 @@ export function rowsOf(
     own.dependents.forEach((child, index) => {
       rows.push({
         label: t('applicationPage.child', { number: String(index + 1) }),
-        text: t('applicationPage.child.answer', {
-          name: child.name,
-          age: String(child.age),
-          size: optionText(locale, 'childSizes', child.tshirtSize),
-        }),
+        text: childText(locale, child),
       });
     });
   }

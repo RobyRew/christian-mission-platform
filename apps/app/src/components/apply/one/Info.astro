@@ -1,0 +1,33 @@
+---
+/**
+ * The help of a field (docs/slices/P1-19.md, "The words"): a small "i" button beside the label that opens one
+ * sentence under it. A disclosure: the button says whether it is open and names what it opens; Escape closes
+ * it (./client.ts). The field is described by the same sentence, so a screen reader needs no press to hear it.
+ * Without a script the button is not drawn and the sentence is (./one.css, `scripting: none`).
+ *
+ * The button stands in the slot `label` of a field, and the sentence, drawn by `Help.astro`, under it.
+ */
+import type { Translate } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  /** The id of the sentence. */
+  panel: string;
+  /** The words of the field's label. */
+  label: string;
+  t: Translate;
+}
+
+const { panel, label, t } = Astro.props;
+---
+
+<button
+  type="button"
+  class="one-info"
+  aria-expanded="false"
+  aria-controls={panel}
+  aria-label={t('applyOne.info', { field: label })}
+  data-info
+>
+  <Icon name="info" size={20} />
+</button>

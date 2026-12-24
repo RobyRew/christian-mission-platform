@@ -10,7 +10,7 @@
 /**
  * The jobs with no person behind them, each with a policy of its own in the database. A new name also gets
  * a row in `system_context_roles()` (migrations/0075_system_value_roles.sql, re-created with every row by
- * each migration that adds one, the latest 0077_invitation_accept.sql), naming the roles whose
+ * each migration that adds one, the latest 0081_one_page_application.sql), naming the roles whose
  * sessions run it: `ctx_system()` gives a value only in a session of one of those roles, the owner of the
  * database or a superuser.
  */
@@ -51,6 +51,9 @@ export const SYSTEM_CONTEXTS = [
   // The page of an invitation's link to a role, which uses the link's token (docs/hardening.md, review H6,
   // P1-S5.4; migrations/0077_invitation_accept.sql): `open_role_invitation` answers only under it.
   'role-invitation',
+  // The code that proves an applicant's address, and the pass a right one gives (docs/slices/P1-19.md, rules 3
+  // to 8; migrations/0081_one_page_application.sql): the functions of both answer only under it.
+  'applicant-code',
 ] as const;
 
 export type SystemContext = (typeof SYSTEM_CONTEXTS)[number];

@@ -116,12 +116,15 @@ in everything organisational. Roles, scopes, who can grant what, and the permiss
 
 ## 5. Applications — APL
 
-- **APL-01** Applying starts from the season's main action, continues with sign-in by email and one-time code at
-  the identity provider, then the form. Whoever verifies an email has an account; the Applicant role for a
-  season is granted when the person creates a draft application for it. An applicant can use their application
-  page, the rules and the checklists. The rest of the portal opens on acceptance.
-- **APL-02** No screen reveals whether an email address has applied before. That is visible only after sign-in.
-- **APL-03** The draft is saved on the server at every step and can be resumed on another device.
+- **APL-01** Applying starts from the season's main action and opens the form, on one page, with no account and
+  no sign-in. On sending, a six-digit code goes to the email that was typed; with the code the person and the
+  application are made and sent in one go, and the Applicant role for the season is granted. An applicant comes
+  back with a new code, or with an account they open when they want one; the portal needs one after acceptance.
+  *(P-291)*
+- **APL-02** No screen reveals whether an email address has applied before. That is visible only after the code
+  or a sign-in.
+- **APL-03** Nothing is kept on the server before the email is proven. What is typed is kept in the browser of
+  the device, without the health answers, the children and what is said of other people. *(P-291)*
 - **APL-04** Core fields, fixed and typed: given name, family name, verified email (locked), phone, date of
   birth, country of residence, city, postal address (optional), church, pastor's name and contact, service in
   church or community, experience with children, earlier mission trips, preferred ways to help during the trip
@@ -150,8 +153,8 @@ in everything organisational. Roles, scopes, who can grant what, and the permiss
   newsletter (optional, not pre-ticked). Each is stored with its time and the version of the text shown.
 - **APL-11** One application per person and season, enforced by the database. Sending is idempotent: a retry or a
   double tap never creates a second one.
-- **APL-12** Abuse controls: a verified email before the form exists; a bot check at sign-in; a honeypot and a
-  minimum fill time; rate limits per account and per network address; server-side validation and length limits on
+- **APL-12** Abuse controls: a verified email before anything is stored; a bot check when a code is asked for; a
+  honeypot and a minimum fill time; limits on codes per mailbox, per network address and in all; server-side validation and length limits on
   every field; no HTML accepted.
 - **APL-13** Statuses: draft, submitted, in review, accepted, waitlisted, declined, withdrawn. No hard quota. Each
   change records who made it and when, and sends the status email from an editable, translated template; the

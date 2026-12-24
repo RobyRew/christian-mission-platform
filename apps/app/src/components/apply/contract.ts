@@ -1,7 +1,8 @@
 /**
- * What the two halves of `/apply/[season]` share (docs/slices/P1-12.md, part 3, ruling 54): the steps
- * (`components/apply/`) and what was sent (`components/application/`). The page reads the season and the
- * person's application once, gives both halves the same context, and draws the view one of them names.
+ * What the two halves of `/apply/[season]` share (docs/slices/P1-12.md, part 3, ruling 54; docs/slices/
+ * P1-19.md): the form (`components/apply/`) and what was sent (`components/application/`). The page reads the
+ * season and the person's application once, gives both halves the same context, and draws the view one of them
+ * names.
  */
 import type { OwnView } from '@platform/apply/application';
 import type { StepKey } from '@platform/apply/steps';
@@ -9,13 +10,13 @@ import type { Logger } from '@platform/core/log';
 import type { Definition } from '@platform/forms/definition';
 import type pg from 'pg';
 
-import type { ApplicantRequest, ApplyServices } from '../../applicant.ts';
+import type { ApplicantVisit, ApplyServices } from '../../applicant.ts';
 
 import type { ApplySeason } from './season.ts';
 
 /** One request to the pages of one season. */
 export interface ApplyContext {
-  request: ApplicantRequest;
+  request: ApplicantVisit;
   services: ApplyServices;
   pool: pg.Pool;
   season: ApplySeason;
@@ -33,14 +34,12 @@ export interface ApplyContext {
 export interface OwnPage {
   own: OwnView;
   definition: Definition;
-  /** The steps it has, in order (`stepsFor`). */
+  /** The groups it has, in order (`stepsFor`), as the page of what was sent lists them. */
   steps: readonly StepKey[];
-  /** The steps of a draft that sending would refuse, from the same read as the answers; none once sent. */
-  missing: readonly StepKey[];
 }
 
 /** The actions on an application as a whole, each a post of the page with its own name in `action`. */
-export const OWN_ACTIONS = ['send', 'withdraw', 'ask'] as const;
+export const OWN_ACTIONS = ['withdraw', 'ask'] as const;
 export type OwnAction = (typeof OWN_ACTIONS)[number];
 
 export function isOwnAction(value: unknown): value is OwnAction {
@@ -54,7 +53,7 @@ export function isOwnAction(value: unknown): value is OwnAction {
 export type OwnOutcome =
   | { done: string }
   | {
-      view: 'review' | 'status';
+      view: 'status';
       status: 200 | 400 | 403 | 404 | 409 | 422 | 429 | 500 | 503;
       refusal: OwnRefusal | undefined;
       /** The question before an action that cannot be undone. */
@@ -64,20 +63,8 @@ export type OwnOutcome =
 
 /**
  * Why an action on the whole application was refused: the token's reasons and the limit (decision 16), and
- * those of `ApplyError` (`incomplete`, `form-changed`, `closed`, `stale`, `limit`, `not-editable`), with the
- * steps that are not complete.
+ * those of `ApplyError` (`stale`, `limit`, `not-editable`).
  */
 export interface OwnRefusal {
-  code:
-    | 'token'
-    | 'fast'
-    | 'old'
-    | 'limit'
-    | 'incomplete'
-    | 'form-changed'
-    | 'closed'
-    | 'stale'
-    | 'not-editable'
-    | 'failed';
-  steps?: readonly StepKey[];
+  code: 'token' | 'fast' | 'old' | 'limit' | 'stale' | 'not-editable' | 'failed';
 }

@@ -61,7 +61,8 @@ describe('withContext', () => {
     // push's (docs/slices/P2-12.md), the newsletter box's confirmations (docs/slices/P1-S3.md), and the chat
     // service's (docs/slices/P2-14.md), the exchange rates' (docs/slices/P3-03.md) and the calendar feed's
     // (the hardening review H5, P2-07.3).
-    expect(SYSTEM_CONTEXTS).toHaveLength(21);
+    expect(SYSTEM_CONTEXTS).toHaveLength(22);
+    expect(SYSTEM_CONTEXTS).toContain('applicant-code');
     expect(SYSTEM_CONTEXTS).toContain('calendar-feed');
     expect(SYSTEM_CONTEXTS).toContain('newsletter-confirm');
     expect(SYSTEM_CONTEXTS).toContain('contact-alert');

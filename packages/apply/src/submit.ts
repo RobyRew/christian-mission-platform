@@ -157,7 +157,7 @@ export async function submitApplication<C extends Client>(
 ): Promise<'submitted' | 'already'> {
   requireIds({ person: a.person, application: a.application, submission: a.submission });
   const sent = await withContext(pool, { actor: ownContext({ person: a.person }) }, (client) =>
-    send(client, a),
+    sendInTransaction(client, a),
   );
   if (sent === 'already') return 'already';
 
@@ -205,8 +205,11 @@ function refusalCode(error: unknown): string {
   return 'error';
 }
 
-/** The first transaction: the checks, the row sent, the consents, the copy, the records, the message. */
-async function send(
+/**
+ * The first transaction, on a connection in the person's own context: the checks, the row sent, the consents,
+ * the copy, the records, the message. The one page sends in the transaction that made the draft (`one.ts`).
+ */
+export async function sendInTransaction(
   client: Client,
   a: {
     person: string;

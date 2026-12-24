@@ -4,10 +4,10 @@
  * rulings 70, 75 and 78): the contact page of the public site, in the language of the page.
  */
 import { webAddress } from '../../layouts/frame.ts';
-import type { ApplicantRequest } from '../../applicant.ts';
+import type { ApplicantVisit } from '../../applicant.ts';
 
 interface Props {
-  request: ApplicantRequest;
+  request: Pick<ApplicantVisit, 'locale' | 't'>;
 }
 
 const { locale, t } = Astro.props.request;

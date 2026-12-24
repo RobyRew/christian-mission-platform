@@ -727,6 +727,7 @@ describe('25. the three routes and their guards', () => {
       loaders: {
         session: () => Promise.resolve(SESSION),
         person: () => Promise.resolve(actor.person),
+        pass: () => Promise.resolve(undefined),
         actor: () => Promise.resolve(actor),
         secondFactor: () => Promise.resolve(actor.secondFactor),
       },

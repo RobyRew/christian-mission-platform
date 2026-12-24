@@ -44,6 +44,7 @@ import { toPublicSite } from './pages/index.ts';
 import { idpReceiver } from './receiver.ts';
 import { type Params, type RouteEntry, routeOf } from './routes.ts';
 import { admits, type AppAuth, createAuth } from './session.ts';
+import { passToken } from './pass.ts';
 import { type AppSettings, loadSettings } from './settings.ts';
 import { seeOther } from './staff.ts';
 import { secondFactorOf, STEP_UP_PATH } from './step-up.ts';
@@ -87,24 +88,33 @@ function settingsOf(): AppSettings {
 }
 
 let policyMade: ReturnType<typeof answerPolicy> | undefined;
+let formPolicyMade: ReturnType<typeof answerPolicy> | undefined;
+
+/**
+ * The pages that draw the bot check's widget (docs/slices/P1-19.md, rule 4), whose policy alone names the
+ * vendor's origin, when the deployment has its keys.
+ */
+const BOT_CHECKED: ReadonlySet<string> = new Set(['/apply/[season]', '/applications']);
 
 /**
  * The policy an answer leaves with, from the one it came back with, its content type, its status and
  * whether it has a body; `null` leaves the answer's header as it is. The same options for every answer of
- * this process; the public site's origin is named in `form-action`, where the sign-out's redirects end
+ * this process, but the bot check's origin, which the pages of `BOT_CHECKED` name beside them; the public site's origin is named in `form-action`, where the sign-out's redirects end
  * (decision 27).
  */
-function policyOf(): ReturnType<typeof answerPolicy> {
-  if (policyMade === undefined) {
-    const settings = settingsOf();
-    const options: PolicyOptions = {
-      service: 'app',
-      identityOrigin: settings.identityOrigin,
-      webOrigin: settings.webOrigin,
-      ...(settings.chatOrigin === undefined ? {} : { chatOrigin: settings.chatOrigin }),
-    };
-    policyMade = answerPolicy(options);
+function policyOf(pattern: string): ReturnType<typeof answerPolicy> {
+  const settings = settingsOf();
+  const options: PolicyOptions = {
+    service: 'app',
+    identityOrigin: settings.identityOrigin,
+    webOrigin: settings.webOrigin,
+    ...(settings.chatOrigin === undefined ? {} : { chatOrigin: settings.chatOrigin }),
+  };
+  if (settings.botCheck !== undefined && BOT_CHECKED.has(pattern)) {
+    formPolicyMade ??= answerPolicy({ ...options, botCheckOrigin: settings.botCheck.origin });
+    return formPolicyMade;
   }
+  policyMade ??= answerPolicy(options);
   return policyMade;
 }
 
@@ -180,9 +190,9 @@ const requestIds = defineMiddleware(async (context, next) => {
  * headers over the page's, so a policy set here would replace the error page's completed one. An
  * endpoint's bodyless 404 then leaves with the policy the server sets on every answer (ruling 20).
  */
-const policy = defineMiddleware(async (_context, next) => {
+const policy = defineMiddleware(async (context, next) => {
   const response = await next();
-  const decided = policyOf()({
+  const decided = policyOf(context.routePattern)({
     policy: response.headers.get('Content-Security-Policy'),
     contentType: response.headers.get('Content-Type'),
     status: response.status,
@@ -279,7 +289,7 @@ const guarded = defineMiddleware(async (context, next) => {
     if (!taken.allowed) return tooManyRequests(taken.retryAfterSeconds);
   }
   // Made only for a route that reads a session: a `public` or `webhook` route, and the probe, read none.
-  const loaders = lazyLoaders(context.request);
+  const loaders = lazyLoaders(context.request, () => passToken(context.cookies, settings));
   const outcome = await guard({
     entry,
     method: context.request.method,
@@ -344,18 +354,30 @@ const guarded = defineMiddleware(async (context, next) => {
  * The loaders of a request, made with the services of the process at the first loader the guard calls:
  * a request the guard reads no session for makes no service.
  */
-function lazyLoaders(request: Request): ReturnType<typeof requestLoaders> {
+function lazyLoaders(
+  request: Request,
+  pass: () => string | undefined,
+): ReturnType<typeof requestLoaders> {
   let loaders: ReturnType<typeof requestLoaders> | undefined;
   const made = (): ReturnType<typeof requestLoaders> => {
     if (loaders === undefined) {
       const { auth, pool, factors, admits } = servicesOf();
-      loaders = requestLoaders({ request, auth, pool, factors, admits, log });
+      loaders = requestLoaders({
+        request,
+        auth,
+        pool,
+        factors,
+        admits,
+        log,
+        passToken: pass,
+      });
     }
     return loaders;
   };
   return {
     session: () => made().session(),
     person: (sub) => made().person(sub),
+    pass: () => made().pass(),
     actor: (person) => made().actor(person),
     // A session made by the step-up was authenticated with a second factor, which counts while that
     // authentication is recent (docs/slices/P1-02.md, part 2, rulings 14 and 31); after it, and for any

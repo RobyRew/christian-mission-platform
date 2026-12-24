@@ -338,6 +338,7 @@ function loadersOf(who: Persona, stepUp: boolean, now: number): Loaders {
         actor === undefined ? undefined : sessionOf({ ...actor, secondFactor: false }, now, stepUp),
       ),
     person: () => Promise.resolve(who.person),
+    pass: () => Promise.resolve(undefined),
     actor: () =>
       Promise.resolve(actor === undefined ? undefined : { ...actor, secondFactor: false }),
     secondFactor: () => Promise.resolve(stepUp || who.secondFactor),

@@ -6,6 +6,8 @@ content-delivery network, and production's first deploy. The contract behind thi
 [slices/P0-07.md](slices/P0-07.md), and [slices/P1-20.md](slices/P1-20.md) for the copies and production's
 first System Admin; the reasons behind the choices are recorded there and as `P-nn` rows in [plan/09-decisions.md](plan/09-decisions.md).
 
+Who looks after the platform, when, and what to do when something is wrong: [handbook.md](handbook.md).
+
 This document names no real host, domain or account. It speaks of:
 
 - **the public host**, where the public site (`web`) answers;
@@ -197,20 +199,20 @@ that does not. `PLATFORM_DB_HOST` is written in the file as `db` and is not a se
 
 ### `web`
 
-| Variable                                      | What it is for                                                                                                                                                  | Where its value comes from                                                                                                             |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `TURNSTILE_SITE_KEY`                          | The bot check's site key of the public site's forms. Both keys or neither.                                                                                      | The vendor's published test keys on staging, or keys of the deployment's own vendor account.                                           |
-| `TURNSTILE_SECRET_KEY`                        | The bot check's secret key.                                                                                                                                     | The same; a real secret key is kept in the secret store.                                                                               |
-| `TURNSTILE_ORIGIN`                            | The origin the bot check's script is loaded from and its answers are asked at. Empty: the vendor's own.                                                         | Empty; an address of a stand-in in tests.                                                                                              |
-| `WEB_FORM_SECRET`                             | The key the form token is signed with. Empty: the forms say they are not available.                                                                             | Generated (32 random bytes in base64); the secret store.                                                                               |
-| `WEB_TRUSTED_PROXIES`                         | The proxies, as addresses and CIDR ranges separated by commas, whose `X-Forwarded-For` names the visitor.                                                       | The edge network's subnet from the first deploy; the content-delivery network's published ranges added in part 3.                      |
-| `WEB_COUNTRY_HEADER`                          | The header in which a proxy of `WEB_TRUSTED_PROXIES` names the visitor's country, for the count of the donate action. Empty: each click counts with no country. | Empty while the hosts are not proxied by the content-delivery network; then the name of the header that network writes the country in. |
-| `WEB_ROBOTS`                                  | `index` lets search engines index the site; anything else hides it.                                                                                             | Unset on staging; `index` in production.                                                                                               |
-| `WEB_PREVIEW`                                 | `on` answers the preview pages.                                                                                                                                 | Empty on every deployment people visit.                                                                                                |
-| `DONATE_PAYPAL_BUTTON_ID`                     | The hosted donate button. Empty: no donate action.                                                                                                              | Empty on staging, so nobody gives real money to a staging page; the organisation's button in production.                               |
-| `SOCIAL_INSTAGRAM_URL`, `SOCIAL_FACEBOOK_URL` | The footer's links to the organisation's pages, each an `https` address on the network's own host. Empty: no link.                                              | The organisation's pages; empty on staging.                                                                                            |
-| `ANALYTICS_SCRIPT_URL`                        | The statistics script. Both or neither with the next.                                                                                                           | Empty on staging; the organisation's statistics service in production.                                                                 |
-| `ANALYTICS_WEBSITE_ID`                        | The id the statistics service gave the site.                                                                                                                    | The same.                                                                                                                              |
+| Variable                                      | What it is for                                                                                                                                                               | Where its value comes from                                                                                                             |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `TURNSTILE_SITE_KEY`                          | The bot check's site key of the public site's forms and of the application's form, which `app` serves. Both keys or neither. A key of the deployment's own lists both hosts. | The vendor's published test keys on staging, or keys of the deployment's own vendor account.                                           |
+| `TURNSTILE_SECRET_KEY`                        | The bot check's secret key.                                                                                                                                                  | The same; a real secret key is kept in the secret store.                                                                               |
+| `TURNSTILE_ORIGIN`                            | The origin the bot check's script is loaded from and its answers are asked at. Empty: the vendor's own.                                                                      | Empty; an address of a stand-in in tests.                                                                                              |
+| `WEB_FORM_SECRET`                             | The key the form token is signed with. Empty: the forms say they are not available.                                                                                          | Generated (32 random bytes in base64); the secret store.                                                                               |
+| `WEB_TRUSTED_PROXIES`                         | The proxies, as addresses and CIDR ranges separated by commas, whose `X-Forwarded-For` names the visitor.                                                                    | The edge network's subnet from the first deploy; the content-delivery network's published ranges added in part 3.                      |
+| `WEB_COUNTRY_HEADER`                          | The header in which a proxy of `WEB_TRUSTED_PROXIES` names the visitor's country, for the count of the donate action. Empty: each click counts with no country.              | Empty while the hosts are not proxied by the content-delivery network; then the name of the header that network writes the country in. |
+| `WEB_ROBOTS`                                  | `index` lets search engines index the site; anything else hides it.                                                                                                          | Unset on staging; `index` in production.                                                                                               |
+| `WEB_PREVIEW`                                 | `on` answers the preview pages.                                                                                                                                              | Empty on every deployment people visit.                                                                                                |
+| `DONATE_PAYPAL_BUTTON_ID`                     | The hosted donate button. Empty: no donate action.                                                                                                                           | Empty on staging, so nobody gives real money to a staging page; the organisation's button in production.                               |
+| `SOCIAL_INSTAGRAM_URL`, `SOCIAL_FACEBOOK_URL` | The footer's links to the organisation's pages, each an `https` address on the network's own host. Empty: no link.                                                           | The organisation's pages; empty on staging.                                                                                            |
+| `ANALYTICS_SCRIPT_URL`                        | The statistics script. Both or neither with the next.                                                                                                                        | Empty on staging; the organisation's statistics service in production.                                                                 |
+| `ANALYTICS_WEBSITE_ID`                        | The id the statistics service gave the site.                                                                                                                                 | The same.                                                                                                                              |
 
 ### `app`
 
@@ -646,8 +648,10 @@ upload route, measures it.
 
 ## Behind a content-delivery network
 
-Until the domain's zone is at the content-delivery network, both hosts' records point at the server directly,
-`PROXY_IP_DEPTH` is `0`, and the trusted proxies are the edge network's subnet. Once the zone is live there:
+Until a deployment's records are proxied by the content-delivery network, they point at the server directly,
+`PROXY_IP_DEPTH` is `0`, and the trusted proxies are the edge network's subnet. Staging's were switched on
+24 December 2026, by the steps below; production's are not. The three values stay in the deployment's `.env`: a
+deploy replaces the digests in it and nothing else.
 
 1. **Waits for the owner's word.** Show both records to be switched to proxied, and the zone's settings as
    read (the origin's certificate mode, bot settings, cache rules). Nothing is changed before his yes.
@@ -664,7 +668,9 @@ Until the domain's zone is at the content-delivery network, both hosts' records 
    server's address with either host fail the handshake once the client certificate is required; the
    proxy's limits count two outside addresses apart; the cache status of the application's host is never a
    hit.
-6. When the network's ranges change, the trusted proxies change with the server's inventory.
+6. When the network's ranges change, the trusted proxies change with the server's inventory, by hand.
+7. With `PROXY_IP_DEPTH=1`, visitors who reach the server's address directly share one limit of the proxy's, until
+   the client certificate of step 4 is required.
 
 Behind the network, the server's intrusion blocking no longer bans visitors, whose connections come from the
 network's addresses; the network's own rules take that place.

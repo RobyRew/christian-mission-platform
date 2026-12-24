@@ -148,16 +148,16 @@ quote 220, question 90. A string that still overflows steps the type down one si
 
 The page everything else leads to.
 
-- Sign-in (email, then the code) happens on the identity provider's pages, themed to match (section 7).
-- The form is a sequence of short screens on phones — about you; contact and where you live; church; experience
-  and how you want to help; health and emergency contact; consents; review — with a progress bar and a
-  "saved" mark after each step. On wide screens the same groups sit in one column with a sticky summary.
-- One primary button per screen, fixed above the keyboard. Back never loses data.
+- The form is one page and opens with no account and no sign-in: one column of cards, with a card beside them on
+  wide screens (the season, and the sections with a tick as each is complete) and a slim bar at the foot of a
+  phone's screen with the count and the button. The email is proven with a code on the same page, on sending
+  ([P1-19](../slices/P1-19.md)).
+- A choice is pressed, not typed; help is one sentence behind a small "i"; what is optional waits behind "Add more
+  about you". A closed tab loses nothing but the answers that are not kept on a device.
 - Each input uses the right keyboard and autocomplete token. Validation runs when a field loses focus; the
   message appears under the field in plain words; on submit, focus moves to the first field with an error.
 - Guardian and dependents groups appear only when they apply.
 - No visible puzzle or checkbox challenge.
-- The review screen shows every answer with an edit link per group.
 - The confirmation screen says what happens next and when, offers the season's dates as a calendar file, and
   links to the rules and checklists.
 - Returning to the page later shows the status, not an empty form.

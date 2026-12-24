@@ -1,9 +1,9 @@
 /**
  * The two tokens of applying (docs/slices/P1-12.md, decisions 16, 20 and 22).
  *
- * The form token is a hidden field of every step: the application's id (once there is one), the season, the
- * step, the moment the step was drawn and a submission id, signed with HMAC-SHA256 under `APP_FORM_SECRET`.
- * It is `<payload>.<mac>`, each part in base64url without padding; the payload is
+ * The form token is a hidden field of the application's form and of the forms of what was sent: the
+ * application's id (once there is one), the season, the form, the moment it was drawn and a submission id,
+ * signed with HMAC-SHA256 under a key of the browser and the account made from `APP_FORM_SECRET`. It is `<payload>.<mac>`, each part in base64url without padding; the payload is
  * `application.season.step.at.submission` (an empty first field before the draft exists) and the MAC is
  * taken over a label of this token and the payload's bytes, so that a value signed for another purpose
  * under the same secret is not read as a form token. Each part is read only in its one canonical spelling,

@@ -56,7 +56,7 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   notification_pref: 'C2',
   // The daily digest of one season a person switched off (docs/slices/P2-11.md): their own choice.
   notification_season_pref: 'C2',
-  // The address, its phone, and when and by what (the provider or an invitation's link: 0078) it was
+  // The address, its phone, and when and by what (the provider, an invitation's link or a code: 0078, 0081) it was
   // verified: all of it the person's, of the table's class.
   person_contact: 'C2',
   notification_state: 'C2',
@@ -97,6 +97,10 @@ export const TABLE_CLASSES: Readonly<Record<string, TableClass>> = {
   guardian_consent_request: 'C2',
   dependent: 'C2',
   document: 'C2',
+  // A code an applicant asked for, as keyed marks of the address, the browser and the code; and the pass a right
+  // one gives, tied to its person (0081_one_page_application.sql).
+  applicant_code: 'C2',
+  applicant_pass: 'C2',
   // The four kinds of sensitive answers: a key and a sealed value in every row.
   application_medical: 'C3',
   application_pastor: 'C3',

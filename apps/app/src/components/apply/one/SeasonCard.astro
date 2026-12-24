@@ -1,0 +1,125 @@
+---
+/**
+ * The season beside the form (docs/slices/P1-19.md, "How it looks"): its picture when it has one, its dates,
+ * the training's place, the contribution, the last day to apply; on a wide screen the sections stand first,
+ * each with a tick once it is complete, since the card stays beside the form and its foot may not fit. On a phone
+ * it is a strip: the dates and the last day in one line, the rest behind "Details", so that the first question is
+ * on the first screen; the sheet shows one of the two. Whoever changes what was sent has applied: they get the
+ * sections alone, and on a phone nothing.
+ */
+import type { Locale, Translate } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+import { formatDate } from '@platform/forms/format';
+
+import { daysText } from '../../application/days.ts';
+import type { SeasonCard } from '../one.ts';
+
+import Facts, { type Fact } from './Facts.astro';
+
+interface Props {
+  season: SeasonCard;
+  locale: Locale;
+  t: Translate;
+  /** The sections of the form that are counted, in order; none on a page without the form. */
+  sections?: readonly { id: string; title: string; hidden: boolean }[];
+  editing?: boolean;
+}
+
+const { season, locale, t, sections = [], editing = false } = Astro.props;
+const { startsOn, endsOn, trainingDay, closesOn, place, costs, photo } = season;
+
+const facts: Fact[] = [];
+if (startsOn !== null) {
+  const days = daysText({ from: startsOn, to: endsOn ?? startsOn }, locale);
+  facts.push({ icon: 'calendar', name: t('applyOne.season.dates'), lines: [days] });
+}
+if (place !== null || trainingDay !== null) {
+  const lines = [trainingDay === null ? null : formatDate(trainingDay, locale), place];
+  facts.push({
+    icon: 'pin',
+    name: t('applyOne.season.training'),
+    lines: lines.filter((line) => line !== null),
+  });
+}
+const amounts = costs.flatMap((cost) => {
+  const amount = cost.amount ?? cost.note;
+  if (amount === null) return [];
+  return [{ amount, region: cost.region }];
+});
+if (closesOn !== null) {
+  facts.push({
+    icon: 'clock',
+    name: t('applyOne.season.closes'),
+    lines: [formatDate(closesOn, locale)],
+  });
+}
+/** What stands in the strip of a phone: the days, and until when. */
+const first = facts.filter(({ icon }) => icon === 'calendar' || icon === 'clock');
+// The one region's amount says enough; more than one is a line for each, last on the card.
+const [amount] = amounts;
+if (amount !== undefined) {
+  facts.push({
+    icon: 'tag',
+    name: t('applyOne.season.cost'),
+    ...(amounts.length > 1 ? { lines: [], regions: amounts } : { lines: [amount.amount] }),
+  });
+}
+---
+
+<aside
+  class:list={[
+    'one-season',
+    photo !== null && 'one-season-pictured',
+    editing && 'one-season-editing',
+  ]}
+  aria-label={season.name}
+>
+  {photo !== null && (
+    <img src={photo.src} width={photo.width} height={photo.height} alt={photo.alt} />
+  )}
+  {!editing && facts.length > 0 && (
+    <div class="one-strip">
+      {first.length > 0 && (
+        <dl>
+          {first.map((fact) => (
+            <div>
+              <dt>{fact.name}</dt>
+              <dd>{fact.lines[0]}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {facts.length > first.length && (
+        <details>
+          <summary>
+            {t('applyOne.season.more')}
+            <Icon name="chevronDown" size={18} />
+          </summary>
+          <Facts facts={facts.filter((fact) => !first.includes(fact))} />
+        </details>
+      )}
+    </div>
+  )}
+  <div class="one-season-body">
+    {sections.length > 0 && (
+      <nav aria-label={t('applyOne.season.sections')}>
+        <ol>
+          {sections.map((section) => (
+            <li hidden={section.hidden} data-tick={section.id}>
+              <a href={`#section-${section.id}`}>
+                <span class="one-dot" aria-hidden="true">
+                  <Icon name="check" size={12} />
+                </span>
+                {section.title}
+                <span class="one-sr" data-done-word hidden>
+                  ({t('applyOne.done')})
+                </span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+    )}
+    {!editing && facts.length > 0 && <Facts facts={facts} />}
+  </div>
+</aside>

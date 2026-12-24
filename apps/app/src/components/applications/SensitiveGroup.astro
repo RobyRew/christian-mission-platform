@@ -55,7 +55,12 @@ function labelOf(key: string): string {
   return isMessageKey(name) ? t(name as MessageKey) : key;
 }
 
-function valueOf(value: JsonValue): string {
+function valueOf(key: string, value: JsonValue): string {
+  if (key === 'relationship' && typeof value === 'string') {
+    // A key of the form's chips (docs/slices/P1-19.md) in words, or the person's own text as it was written.
+    const name = `apply.option.guardianRelationships.${value}`;
+    return isMessageKey(name) ? t(name as MessageKey) : value;
+  }
   if (typeof value === 'boolean') return t(value ? 'forms.yes' : 'forms.no');
   if (typeof value === 'string' || typeof value === 'number') return String(value);
   return '—';
@@ -135,7 +140,7 @@ const empty =
       {entries.map(([key, value]) => (
         <div class="ap-dl-row">
           <dt>{labelOf(key)}</dt>
-          <dd>{valueOf(value)}</dd>
+          <dd>{valueOf(key, value)}</dd>
         </div>
       ))}
     </dl>

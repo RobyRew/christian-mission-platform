@@ -224,6 +224,11 @@ services:
       APP_FORM_SECRET: ${APP_FORM_SECRET:-}
       RATE_COUNTER_SECRET: ${RATE_COUNTER_SECRET:-}
       MAIL_ADDRESS_SECRET: ${MAIL_ADDRESS_SECRET:-}
+      # The bot check of the application's form (docs/slices/P1-19.md, rule 4): the keys of the public forms, whose
+      # widget has to list this service's host too.
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_ORIGIN: ${TURNSTILE_ORIGIN:-}
     volumes:
       - files-private:/var/lib/platform/files/private
       - files-public:/var/lib/platform/files/public

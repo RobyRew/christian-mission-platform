@@ -1,118 +1,24 @@
 ---
 /**
- * Applying to one season (docs/slices/P1-12.md, part 3, rulings 42 to 46): the steps of the form, the review,
- * the status of what was sent, or the sentence of a season that takes nothing, chosen by the person's own
- * row. `handleApply` (src/components/apply/handle.ts) reads the request and runs a post; this page draws what
- * it gives, in the frame of `app` with the theme of the public site (ruling 52).
+ * Applying to one season (docs/slices/P1-19.md): the form on one page, the page of what was sent, or the
+ * sentence of a season that takes nothing. `handleApply` (src/components/apply/handle.ts) reads the request
+ * and runs a post; `SeasonPage.astro` draws what it gives. A post that asked for JSON is answered with it. Every
+ * answer is `no-store` and asks not to be indexed (`applicantVisit`).
  *
- * The steps are drawn by `components/apply`, the review and the status by `components/application`. A post
- * that saved answers 303 through `locals.seeOther`. Every answer is `no-store` and asks not to be indexed
- * (`applicantRequest`).
+ * The page holds no more than this: the checker of `.astro` files reads nothing after a `return` of the page.
  */
-import { formatDate } from '@platform/forms/format';
-import { translator } from '@platform/i18n';
-import Button from '@platform/ui/components/Button.astro';
-
-import Message from '../../../components/application/Message.astro';
-import { APPLY_PATH } from '../../../components/application/paths.ts';
-import ReviewView from '../../../components/application/ReviewView.astro';
-import StatusView from '../../../components/application/StatusView.astro';
-import { type Drawn, handleApply, seasonName } from '../../../components/apply/handle.ts';
-import SavedView from '../../../components/apply/SavedView.astro';
-import StepView from '../../../components/apply/StepView.astro';
-import { withQuery } from '../../../components/staff/paths.ts';
-import App from '../../../layouts/App.astro';
-import '../../../styles/site.css';
+import { handleApply } from '../../../components/apply/handle.ts';
+import SeasonPage from '../../../components/apply/one/SeasonPage.astro';
 
 export const prerender = false;
 
-const { settings, access } = Astro.locals;
-const drawn: Drawn = await handleApply(Astro);
+const drawn = await handleApply(Astro);
+if (drawn.view === 'answer') return drawn.response;
 if (drawn.view === 'away') Astro.locals.seeOther = drawn.path;
 else Astro.response.status = drawn.status;
 if (drawn.retryAfter !== undefined) {
   Astro.response.headers.set('Retry-After', String(drawn.retryAfter));
 }
-
-const locale =
-  'context' in drawn ? drawn.context.request.locale : 'locale' in drawn ? drawn.locale : 'en';
-const t = translator(locale);
-const seasons = withQuery(APPLY_PATH, Astro.url);
-
-/** The title of the page: what is drawn, and the season it is for. */
-function titleOf(): string {
-  switch (drawn.view) {
-    case 'step':
-      return t(`apply.step.${drawn.step}`);
-    case 'review':
-      return t('apply.step.review');
-    case 'status':
-      return t('applicationPage.title');
-    case 'saved':
-      return t('applyPage.saved.title');
-    case 'closed':
-      return t(drawn.why.why === 'early' ? 'applyPage.early.title' : 'applyPage.closed.title');
-    case 'unverified':
-      return t('applicationPage.unverified.title');
-    case 'unavailable':
-      return t('guardian.unavailable.title');
-    case 'missing':
-      return t('refusedPage.notFound.title');
-    case 'away':
-      return t('applyPage.title');
-  }
-}
-
-/** The sentence of a season that takes no applications. */
-function closedLine(): string {
-  if (drawn.view !== 'closed') return '';
-  const season = seasonName(drawn.season, locale);
-  if (drawn.why.why === 'closed') return t('applyPage.closed.text', { season });
-  const opens = drawn.why.opensOn;
-  return opens === undefined
-    ? t('applyPage.early.text', { season })
-    : t('applyPage.early.on', { season, date: formatDate(opens, locale) });
-}
-
-const title = titleOf();
-const named = 'context' in drawn ? ` · ${seasonName(drawn.context.season, locale)}` : '';
 ---
 
-<App title={`${title}${named}`} locale={locale} handle={access.session?.handle}>
-  {drawn.view === 'step' && <StepView drawing={drawn} webOrigin={settings.webOrigin} />}
-  {drawn.view === 'saved' && (
-    <SavedView context={drawn.context} page={drawn.page} next={drawn.next} />
-  )}
-  {drawn.view === 'review' && (
-    <ReviewView
-      context={drawn.context}
-      page={drawn.page}
-      outcome={drawn.outcome}
-      done={drawn.done}
-    />
-  )}
-  {drawn.view === 'status' && (
-    <StatusView
-      context={drawn.context}
-      page={drawn.page}
-      outcome={drawn.outcome}
-      done={drawn.done}
-    />
-  )}
-  {drawn.view === 'unverified' && (
-    <Message title={title} lines={[t('applicationPage.unverified.text')]} />
-  )}
-  {drawn.view === 'unavailable' && (
-    <Message title={title} lines={[t('guardian.unavailable.text')]} />
-  )}
-  {(drawn.view === 'closed' || drawn.view === 'missing') && (
-    <Message
-      title={title}
-      lines={[drawn.view === 'closed' ? closedLine() : t('refusedPage.notFound.text')]}
-    >
-      <Button variant="secondary" href={seasons}>
-        {t('applyPage.seasons')}
-      </Button>
-    </Message>
-  )}
-</App>
+<SeasonPage drawn={drawn} />

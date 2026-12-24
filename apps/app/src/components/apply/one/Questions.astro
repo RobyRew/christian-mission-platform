@@ -1,0 +1,189 @@
+---
+/**
+ * The season's own questions with the controls of the rest of the form (docs/slices/P1-19.md): a text, a
+ * number, a day, chips for one or several of a list, no or yes in the order of the form's own, a scale, a file that travels with the post.
+ * Names, ids and values are those of `@platform/forms` (`q.<key>`, a file under `q.<key>.file`), so the server
+ * reads a post as it reads the engine's own form. The answer of a question marked sensitive is named in
+ * `data-sealed`: the device keeps none of it.
+ *
+ * The season wrote these words: a label, a hint and an option are drawn as expressions, which Astro escapes.
+ */
+import { type Question, textIn } from '@platform/forms/definition';
+import { messageFor } from '@platform/forms/messages';
+import type { AnswerErrorCode } from '@platform/forms/validate';
+
+import { type OnePage, QUESTIONS } from '../one.ts';
+import type { Choice } from '../words.ts';
+
+import Choices from './Choices.astro';
+import Field from './Field.astro';
+import { type Fill, idsOf } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  asked: NonNullable<OnePage['questions']>;
+}
+
+const { fill, asked } = Astro.props;
+const { t, locale, faults } = fill;
+
+/** The answers as the values the controls are drawn from. */
+function textsOf(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(textsOf);
+  if (typeof value === 'boolean') return [value ? 'yes' : 'no'];
+  if (typeof value === 'number') return Number.isFinite(value) ? [String(value)] : [];
+  return typeof value === 'string' && value !== '' ? [value] : [];
+}
+
+function choicesOf(question: Question): Choice[] {
+  switch (question.type) {
+    case 'yes_no':
+      return [
+        { value: 'no', label: t('forms.no') },
+        { value: 'yes', label: t('forms.yes') },
+      ];
+    case 'rating':
+      return Array.from({ length: question.scale }, (_, index) => {
+        const value = String(index + 1);
+        return { value, label: value };
+      });
+    case 'single_choice':
+    case 'multiple_choice':
+      return question.options.map((option) => ({
+        value: option.key,
+        label: textIn(option.label, locale),
+      }));
+    default:
+      return [];
+  }
+}
+
+const CODES: readonly AnswerErrorCode[] = [
+  'required',
+  'too_long',
+  'not_a_date',
+  'out_of_range',
+  'too_few',
+  'too_many',
+  'unknown_option',
+  'wrong_type',
+];
+
+// A file marked sensitive is asked for nowhere (docs/slices/P1-12.md, decision 28).
+const questions = asked.definition.questions.filter(
+  (question) => question.type !== 'file' || question.class !== 'C3',
+);
+const drawn = questions.map((question) => {
+  const name = `${QUESTIONS}${question.key}`;
+  const code = faults.get(name) ?? faults.get(question.key);
+  const words = (each: AnswerErrorCode): string =>
+    messageFor(question, { key: question.key, code: each }, locale);
+  const texts = asked.answers[question.key];
+  return {
+    question,
+    name,
+    ids: idsOf(name),
+    label: textIn(question.label, locale),
+    hint: question.hint === undefined ? undefined : textIn(question.hint, locale),
+    choices: choicesOf(question),
+    held: asked.files[question.key],
+    // The sentences of the engine name the limits of the question; the script reads them by their code.
+    words: JSON.stringify(Object.fromEntries(CODES.map((each) => [each, words(each)]))),
+    fill: {
+      ...fill,
+      values: new Map([[name, textsOf(texts)]]),
+      faults: new Map(code === undefined ? [] : [[name, code]]),
+    } satisfies Fill,
+    invalid: code === undefined ? undefined : ('true' as const),
+    value: textsOf(texts)[0] ?? '',
+  };
+});
+const sealed = drawn
+  .filter(({ question }) => question.class === 'C3')
+  .map(({ name }) => name)
+  .join(' ');
+---
+
+<div class="one-stack" data-questions data-sealed={sealed}>
+  {drawn.map(({ question, name, ids, label, hint, choices, held, words, ...one }) => (
+    <div class="one-question" data-question-words={words}>
+      <Field
+        fill={one.fill}
+        name={name}
+        label={label}
+        group={choices.length > 0}
+        help={hint}
+        optional={!question.required || held !== undefined}
+      >
+        {choices.length > 0 && (
+          <Choices
+            fill={one.fill}
+            name={name}
+            choices={choices}
+            many={question.type === 'multiple_choice'}
+            shape={
+              question.type === 'rating'
+                ? 'sizes'
+                : question.type === 'yes_no'
+                  ? 'segments'
+                  : 'chips'
+            }
+          />
+        )}
+        {question.type === 'long_text' && <textarea
+          id={ids.id}
+          name={name}
+          rows="2"
+          maxlength={question.maxLength}
+          autocomplete="off"
+          aria-describedby={hint === undefined ? ids.error : `${ids.help} ${ids.error}`}
+          aria-invalid={one.invalid}
+          aria-required={question.required ? 'true' : undefined}
+          class="one-input"
+        >{`\n${one.value}`}</textarea>}
+        {(question.type === 'short_text' ||
+          question.type === 'number' ||
+          question.type === 'date') && (
+          <input
+            type={question.type === 'date' ? 'date' : 'text'}
+            id={ids.id}
+            name={name}
+            value={one.value}
+            maxlength={question.type === 'short_text' ? question.maxLength : undefined}
+            min={question.type === 'date' ? question.min : undefined}
+            max={question.type === 'date' ? question.max : undefined}
+            inputmode={question.type === 'number' ? 'decimal' : undefined}
+            autocomplete="off"
+            aria-describedby={hint === undefined ? ids.error : `${ids.help} ${ids.error}`}
+            aria-invalid={one.invalid}
+            aria-required={question.required ? 'true' : undefined}
+            class="one-input"
+          />
+        )}
+        {question.type === 'file' && (
+          <>
+            {held !== undefined && (
+              <p class="one-note">
+                <a href={held.href} class="one-link">
+                  {held.name}
+                </a>
+              </p>
+            )}
+            <input
+              type="file"
+              id={ids.id}
+              name={`${name}.file`}
+              accept={question.kinds
+                .map((kind) => (kind === 'image' ? 'image/*' : 'application/pdf'))
+                .join(',')}
+              aria-describedby={hint === undefined ? ids.error : `${ids.help} ${ids.error}`}
+              aria-invalid={one.invalid}
+              aria-required={question.required && held === undefined ? 'true' : undefined}
+              class="one-file"
+            />
+          </>
+        )}
+      </Field>
+    </div>
+  ))}
+</div>

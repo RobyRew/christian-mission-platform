@@ -4,6 +4,7 @@
  * setting and never its value; every setting at fault is named in one error.
  */
 import { readKeySettings } from '@platform/apply/keys';
+import { TURNSTILE_DEFAULT_ORIGIN } from '@platform/core/http/bot-check';
 import { parseTrustedProxies, type TrustedProxySet } from '@platform/core/http/client-address';
 import { isOrigin } from '@platform/core/origin';
 import { type Environment, isSecret32, readSettings, SettingsError } from '@platform/core/settings';
@@ -39,6 +40,9 @@ function isResource(value: string): boolean {
     url.password === ''
   );
 }
+
+/** A key of the bot check, in the form `web` reads it. */
+const turnstileKey = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 
 /** The schemes of an address the PostgreSQL driver connects to over the network or a socket. */
 const POSTGRES_ADDRESS = /^postgres(?:ql)?:\/\//;
@@ -114,6 +118,11 @@ const schema = z.object({
   APP_FORM_SECRET: z.string().refine(isSecret32).optional(),
   RATE_COUNTER_SECRET: z.string().refine(isSecret32).optional(),
   MAIL_ADDRESS_SECRET: z.string().refine(isSecret32).optional(),
+  // The bot check of the application's form (docs/slices/P1-19.md, rule 4), the keys of the public forms: asked
+  // when both are set, before a code is sent.
+  TURNSTILE_SITE_KEY: turnstileKey.optional(),
+  TURNSTILE_SECRET_KEY: turnstileKey.optional(),
+  TURNSTILE_ORIGIN: origin.optional(),
 });
 
 /** The settings of the master key of the sensitive kinds (docs/slices/P1-12.md, decision 17). */
@@ -187,7 +196,31 @@ export interface AppSettings {
    * and then the applicant's pages answer 503.
    */
   applySecrets: ApplySecrets | undefined;
+  /** The bot check of the application's form; `undefined` when the deployment has no keys of it. */
+  botCheck: BotCheckSettings | undefined;
   idp: IdentitySettings;
+}
+
+/** The bot check of the application's form (docs/slices/P1-19.md, rule 4). */
+export interface BotCheckSettings {
+  /** Written into the page. */
+  siteKey: string;
+  /** Posted to the vendor's verification. */
+  secret: string;
+  /** The origin of the widget's script and of the verification: `TURNSTILE_ORIGIN` or the vendor's. */
+  origin: string;
+}
+
+/**
+ * The bot check's settings, when both keys are set. A site key alone would draw a widget whose token nothing
+ * checks, and a secret alone check one that is never drawn: the missing one is a fault.
+ */
+function botCheckOf(settings: z.infer<typeof schema>): BotCheckSettings | undefined {
+  const { TURNSTILE_SITE_KEY: siteKey, TURNSTILE_SECRET_KEY: secret } = settings;
+  if (siteKey === undefined && secret === undefined) return undefined;
+  if (siteKey === undefined) throw new SettingsError(['TURNSTILE_SITE_KEY']);
+  if (secret === undefined) throw new SettingsError(['TURNSTILE_SECRET_KEY']);
+  return { siteKey, secret, origin: settings.TURNSTILE_ORIGIN ?? TURNSTILE_DEFAULT_ORIGIN };
 }
 
 /** The secrets the applicant's pages act with (docs/slices/P1-12.md, ruling 53), 32 bytes each. */
@@ -226,6 +259,7 @@ export function loadSettings(env: Environment): AppSettings {
   const faults: string[] = [];
   const settings = collect(faults, () => readSettings(schema, env));
   const masterKey = collect(faults, () => masterKeyOf(env));
+  const botCheck = settings === undefined ? undefined : collect(faults, () => botCheckOf(settings));
   if (settings === undefined || faults.length > 0) {
     throw new SettingsError([...new Set(faults)].sort());
   }
@@ -249,6 +283,7 @@ export function loadSettings(env: Environment): AppSettings {
     replyTo: settings.MAIL_REPLY_TO,
     masterKey,
     applySecrets: applySecretsOf(settings),
+    botCheck,
     idp: {
       endpoint: settings.IDP_ENDPOINT,
       appId: settings.IDP_APP_ID,

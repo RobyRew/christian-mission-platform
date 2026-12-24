@@ -1,0 +1,46 @@
+---
+/**
+ * The options of `Chips.astro` and `Segments.astro`: each a label over a real checkbox or radio button, which
+ * covers it, so that a press, the keyboard and a screen reader reach the input itself. What is chosen has a
+ * thicker outline, a tint and a tick at its corner (./one.css). The option in `opens` carries `data-opens`:
+ * the sheet then shows the element `one-opened` beside the field, with no script.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { Choice } from '../words.ts';
+
+import { type Fill, idsOf } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  name: string;
+  /** With `from` and `to`, the ages an option is for: the script takes away the others. */
+  choices: readonly (Choice & { from?: number; to?: number })[];
+  many?: boolean;
+  shape: 'chips' | 'segments' | 'sizes';
+  opens?: string | undefined;
+}
+
+const { fill, name, choices, many = false, shape, opens } = Astro.props;
+const { id } = idsOf(name);
+const chosen = fill.values.get(name) ?? [];
+const invalid = fill.faults.has(name) ? ('true' as const) : undefined;
+---
+
+<div class={`one-choices one-${shape}`}>
+  {choices.map((choice, index) => (
+    <label class="one-choice" data-from={choice.from} data-to={choice.to}>
+      <input
+        type={many ? 'checkbox' : 'radio'}
+        id={index === 0 ? id : `${id}-${choice.value}`}
+        name={name}
+        value={choice.value}
+        checked={chosen.includes(choice.value)}
+        aria-invalid={invalid}
+        data-opens={choice.value === opens ? '' : undefined}
+      />
+      <span>{choice.label}</span>
+      <Icon name="check" size={12} class="one-tick" />
+    </label>
+  ))}
+</div>

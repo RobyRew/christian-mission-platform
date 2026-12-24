@@ -1,14 +1,15 @@
 /**
- * The review, the status and the rest of the applicant's pages over HTTP against the built service
- * (docs/slices/P1-12.md, part 3: rulings 39 to 41, 45 to 47, 49 and 50; decisions 7, 16, 19, 20, 22, 24, 27
- * and 30; acceptance tests 33 to 35 for what needs no browser).
+ * The status and the rest of the pages of what was sent over HTTP against the built service (docs/slices/
+ * P1-12.md, part 3: rulings 39 to 41, 46, 47, 49 and 50; decisions 7, 15, 22, 24, 27 and 30; acceptance tests 33
+ * to 35 for what needs no browser). The form and its sending are docs/slices/P1-19.md's:
+ * apply-one.integration.test.ts.
  *
  * The pages are Astro routes and the integration settings compile no `.astro` file, so the file starts the
  * build of `apps/app` (`node .`) and asks it as a browser would. The build must be current: run
  * `npm run build -w @platform/app` before this file.
  *
  * The answers are filled by the services of packages/apply (support/application-world.ts), so that a test
- * begins at the review or after it. A form is taken from the page as drawn and posted as a browser would,
+ * begins at a draft of the earlier form or after its sending. A form is taken from the page as drawn and posted as a browser would,
  * its token aged as if the person had taken ten seconds; what the post did is read in the database through
  * the superuser. Words are looked for by their message keys, through the same translator as the pages; what
  * the steps draw is compared between two drawings. After the review of part 3: rulings 68 to 70 and 75 to 78.
@@ -23,7 +24,7 @@ import {
   recordGuardianConsent,
 } from '../../../packages/apply/src/guardian.ts';
 import type { StepKey } from '../../../packages/apply/src/steps.ts';
-import { guardianTokenHash, issueFormToken } from '../../../packages/apply/src/token.ts';
+import { guardianTokenHash } from '../../../packages/apply/src/token.ts';
 import {
   adminCount,
   adminRow,
@@ -34,16 +35,11 @@ import {
   fillApplication,
   type FullApplication,
   fullAbout,
-  fullSteps,
-  insertDefinition,
-  insertSealed,
   madeFor,
   newAddress,
   PLAIN,
   publishPage,
   saveOwnStep,
-  SEALED_TABLES,
-  standardQuestions,
   startDraft,
   submitOwn,
   versionOf,
@@ -58,7 +54,6 @@ import {
   markSent,
   release,
 } from '../../../packages/email/src/outbox.ts';
-import { shortText } from '../../../packages/forms/test/support/store.ts';
 import { type MessageKey, translator } from '../../../packages/i18n/src/index.ts';
 import {
   aged,
@@ -70,7 +65,6 @@ import {
   type Link,
   linksOf,
   mainOf,
-  signedClaim,
   targetOf,
   textOf,
   valueOf,
@@ -135,17 +129,12 @@ const SENT_STATUSES = [
   'withdrawn',
 ] as const;
 
-/** What an application left unsent comes to, said in each language by one number (04 §4.7). */
-const DRAFT_DAYS = '90';
-
 let world: AppWorld;
-let privacy: string;
-let rules: string;
 
 beforeAll(async () => {
   world = await startWorld();
-  privacy = await publishPage(world, 'privacy');
-  rules = await publishPage(world, 'rules');
+  await publishPage(world, 'privacy');
+  await publishPage(world, 'rules');
 }, LONG_TIMEOUT);
 
 afterAll(async () => {
@@ -272,9 +261,9 @@ async function open(who: Pick<Account, 'get'>, path: string): Promise<Page> {
   return read(answer, path);
 }
 
-/** The review of a draft, with the one form that sends it. */
-async function openReview(who: Applying, lang = ''): Promise<Page & { form: Form }> {
-  const page = await open(who, `${who.path}?step=review${lang === '' ? '' : `&lang=${lang}`}`);
+/** The form over a draft of the earlier form, which sends it (docs/slices/P1-19.md). */
+async function openReview(who: Applying): Promise<Page & { form: Form }> {
+  const page = await open(who, who.path);
   return { ...page, form: formFor(page.answer.body, 'send') };
 }
 
@@ -354,759 +343,7 @@ function expectNone(answer: Answer, values: readonly string[]): void {
   }
 }
 
-/** The text without its spaces, so that a phone number is found however it is grouped. */
-function squeezed(text: string): string {
-  return text.replace(/\s+/g, '');
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// The review (ruling 45)
-// ---------------------------------------------------------------------------------------------------------
-
-describe('ruling 45: the review', () => {
-  test(
-    'shows every answer, the sealed answers of the person themselves included, each option by its words',
-    async () => {
-      const who = await ready();
-      const row = await adminRow<{ birth_date: string }>(
-        world,
-        `select core ->> 'birthDate' as birth_date from application where id = $1`,
-        [who.application.id],
-      );
-
-      const page = await openReview(who);
-
-      const text = page.text;
-      for (const answer of [
-        'Ilinca',
-        'Example',
-        t('apply.option.languages.ro'),
-        t('apply.option.languages.en'),
-        t('apply.option.tshirtSizes.m'),
-        t('apply.option.tshirtFits.fitted'),
-        'Romania',
-        'Satul Exemplu',
-        'Biserica Exemplu',
-        'Invented service at the Sunday school for three years.',
-        'Invented games and stories with the little ones.',
-        'None so far.',
-        t('apply.option.helpDuring.games'),
-        t('apply.option.helpDuring.songs'),
-        t('apply.option.helpBefore.prayer'),
-        PLAIN.allergies,
-        'Maria Example',
-        'An invented short answer',
-        'Option 1',
-        PLAIN.sensitiveAnswer,
-      ]) {
-        expect(text).toContain(answer);
-      }
-      expect(saysDay(text, row.birth_date)).toBe(true);
-      expect(squeezed(text)).toContain('722123456');
-      expect(squeezed(text)).toContain('733555012');
-      for (const consent of ['privacy', 'conduct', 'photo', 'newsletter'] as const) {
-        expect(text).toContain(t(`apply.field.consents.${consent}.label`));
-      }
-      // An option that was not chosen is not among the answers.
-      expect(text).not.toContain(t('apply.option.helpDuring.counsel_children'));
-      expect(text).not.toContain('Option 2');
-      expect(headerOf(page.answer, 'cache-control')).toContain('no-store');
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'shows the dependents, and has a link to the step of each group it shows',
-    async () => {
-      const who = await ready();
-      await saveOwnStep(world, who.person, who.application, 'dependents', {
-        hasDependents: true,
-        dependents: [{ name: 'Robin Example', age: 7, tshirtSize: '7-8' }],
-      });
-
-      const page = await openReview(who);
-
-      expect(page.text).toContain('Robin Example');
-      expect(page.text).toContain(t('apply.option.childSizes.7-8'));
-      for (const step of [
-        'about',
-        'contact',
-        'church',
-        'help',
-        'health',
-        'dependents',
-        'season',
-        'consents',
-      ] as const) {
-        expect(stepLinks(page, who.path, step).length, `links to ${step}`).toBeGreaterThan(0);
-        expect(page.text).toContain(t(`apply.step.${step}`));
-      }
-      // An adult has no guardian's step, so no link leads to one.
-      expect(stepLinks(page, who.path, 'guardian')).toEqual([]);
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    "gives the pastor's and the guardian's groups as given with their day, and no value of theirs anywhere in the page",
-    async () => {
-      const who = await ready({ minor: true });
-      // The two groups as given on days of their own, so that each day can only be its group's.
-      const replaced: [keyof typeof SEALED_TABLES, Record<string, string>, string][] = [
-        ['pastor', { name: PLAIN.pastorName, email: PASTOR_VALUES[1] ?? '' }, '2026-03-05'],
-        ['guardian', { ...GUARDIAN }, '2026-04-07'],
-      ];
-      for (const [group, value, day] of replaced) {
-        await insertSealed(world, SEALED_TABLES[group], who.application.id, value, {
-          complete: true,
-          ...(group === 'guardian' ? { part: 'details' } : {}),
-          updated_at: `${day}T12:00:00Z`,
-        });
-      }
-
-      const page = await openReview(who);
-
-      expect(saysDay(page.text, '2026-03-05')).toBe(true);
-      expect(saysDay(page.text, '2026-04-07')).toBe(true);
-      expect(page.text).toContain(t('apply.step.guardian'));
-      expect(stepLinks(page, who.path, 'guardian').length).toBeGreaterThan(0);
-      expectNone(page.answer, [...PASTOR_VALUES, ...GUARDIAN_VALUES]);
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'names what is missing with a link to its step, beside the link every group has',
-    async () => {
-      const season = await seasonOf(world);
-      const who = await member(world, { givenName: 'Ilinca' });
-      const birthDate = await yearsBefore(world, season.startsOn, 30);
-      const full = { birthDate, givenName: 'Ilinca' };
-      let application = await startDraft(world, who.person, season.id, fullAbout(full));
-      for (const [step, input] of fullSteps(full)) {
-        // A draft takes a step without its required answers (decision 8).
-        const left = step === 'contact' ? { city: 'Satul Exemplu' } : input;
-        application = await saveOwnStep(world, who.person, application, step, left);
-      }
-      const path = `/apply/${season.slug}`;
-
-      const page = await open(who, `${path}?step=review`);
-
-      const links = (step: StepKey): number => stepLinks(page, path, step).length;
-      for (const step of ['about', 'church', 'help', 'health', 'dependents', 'consents'] as const) {
-        expect(links(step), `links to ${step}, which is complete`).toBe(links('about'));
-      }
-      expect(links('about')).toBeGreaterThan(0);
-      expect(links('contact')).toBeGreaterThan(links('about'));
-
-      // Completed, nothing is named as missing any more.
-      for (const [step, input] of fullSteps(full)) {
-        if (step === 'contact') await saveOwnStep(world, who.person, application, step, input);
-      }
-      const complete = await open(who, `${path}?step=review`);
-      expect(stepLinks(complete, path, 'contact')).toHaveLength(
-        stepLinks(complete, path, 'about').length,
-      );
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    "ruling 76: it is the form's last step: the season above the heading, its place among the steps, the mark of the saved draft and the list of the steps",
-    async () => {
-      const adult = await ready();
-      const minor = await ready({ minor: true });
-      for (const [who, total] of [
-        [adult, '9'],
-        [minor, '10'],
-      ] as const) {
-        const page = await openReview(who);
-        const main = mainOf(page.answer.body);
-        expect(textOf(main.slice(0, main.indexOf('<h1')))).toContain(who.season.name);
-        expect(page.text).toContain(
-          t('applyPage.progress', { step: total, total, name: t('apply.step.review') }),
-        );
-        expect(page.text).toContain(t('applyPage.savedMark'));
-        const list = /<nav\b[^>]*>([\s\S]*?)<\/nav>/i.exec(main)?.[1] ?? '';
-        const here = /<[^>]*aria-current="step"[^>]*>([\s\S]*?)</i.exec(list)?.[1] ?? '';
-        expect(textOf(here)).toBe(t('apply.step.review'));
-        expect(linksOf(list, page.url)).toHaveLength(Number(total) - 1);
-
-        // A refusal saved nothing, so the mark is not drawn beside it.
-        const refused = await who.post(
-          targetOf(page.form, page.url),
-          filled(page.form, 'send', { token: 'not a token' }),
-        );
-        expect(expectRefusal(refused, 400).text).not.toContain(t('applyPage.savedMark'));
-      }
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'says how the parent or guardian of a minor will be asked, the same without their email; nothing of it to an adult',
-    async () => {
-      const minor = await ready({ minor: true });
-      const phoned = await ready({ minor: true, guardian: PHONE_ALONE });
-      for (const who of [minor, phoned]) {
-        expect((await openReview(who)).text).toContain(t('applicationPage.guardian.notAsked'));
-      }
-      const adult = await openReview(await ready());
-      expect(adult.text).not.toContain(t('applicationPage.guardian.notAsked'));
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'is drawn in the language of ?lang=, which its links and its form keep',
-    async () => {
-      const who = await ready();
-      const ro = translator('ro');
-
-      const page = await openReview(who, 'ro');
-
-      expect(page.answer.body).toMatch(/<html[^>]*\blang="ro"/);
-      for (const key of [
-        'apply.step.church',
-        'apply.option.tshirtSizes.m',
-        'apply.option.helpBefore.prayer',
-      ] as const) {
-        expect(page.text).toContain(ro(key));
-      }
-      expect(page.text).toContain('România');
-      expect(page.text).toContain('Opțiunea 1');
-      const links = stepLinks(page, who.path);
-      expect(links.length).toBeGreaterThan(0);
-      for (const link of links) expect(link.href.searchParams.get('lang')).toBe('ro');
-
-      const answer = await who.post(targetOf(page.form, page.url), filled(page.form, 'send'));
-      const done = doneAt(answer);
-      expect(done.pathname).toBe(who.path);
-      expect(done.searchParams.get('lang')).toBe('ro');
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    "opens no one else's application: the same address gives another person nothing of it",
-    async () => {
-      const who = await ready();
-      const other = await member(world, { givenName: 'Other' });
-
-      const answer = await other.get(`${who.path}?step=review`);
-
-      expect(answer.status).toBe(200);
-      expectNone(answer, [
-        PLAIN.allergies,
-        PLAIN.sensitiveAnswer,
-        'Satul Exemplu',
-        who.application.id,
-        who.person,
-      ]);
-      expect(formsFor(answer.body, 'send')).toEqual([]);
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'each reading of the review is recorded, with the openings of the medical and the sensitive answers (decision 27)',
-    async () => {
-      const who = await ready();
-      const reads = (subject: string): Promise<number> =>
-        adminCount(
-          world,
-          `select count(*) as n from data_access_event where subject = $1 and actor_person = $2`,
-          [subject, who.person],
-        );
-      const subjects = [
-        'application',
-        'application_medical',
-        'application_sensitive_answer',
-      ] as const;
-      const before = await Promise.all(subjects.map(reads));
-
-      await openReview(who);
-
-      const after = await Promise.all(subjects.map(reads));
-      subjects.forEach((subject, index) => {
-        expect(after[index], subject).toBeGreaterThan(before[index] ?? 0);
-      });
-      expect(await reads('application_pastor')).toBe(0);
-    },
-    LONG_TIMEOUT,
-  );
-});
-
-// ---------------------------------------------------------------------------------------------------------
-// Sending (ruling 45; decisions 19 and 20)
-// ---------------------------------------------------------------------------------------------------------
-
-describe('ruling 45: sending', () => {
-  test(
-    'one post sends: 303 to the status page with its sentence, the consents with their texts, one event, and application.received queued',
-    async () => {
-      const who = await ready();
-      const page = await openReview(who);
-      const body = filled(page.form, 'send');
-      const token = signedClaim(keys(), body.get('token') ?? '');
-
-      const answer = await who.post(targetOf(page.form, page.url), body);
-
-      const done = doneAt(answer);
-      expect(done.pathname).toBe(who.path);
-      expect(done.searchParams.get('sent')).toBe('1');
-      const row = await adminRow(
-        world,
-        `select status, idempotency_key::text as submission, submitted_at is not null as dated
-           from application where id = $1`,
-        [who.application.id],
-      );
-      // The submission id of the form is the application's key (decision 20).
-      expect(row).toEqual({ status: 'submitted', submission: token.claim.submission, dated: true });
-      const consents = await adminRows<{ kind: string; text_ref: string; given: boolean }>(
-        world,
-        `select kind, text_ref, given from consent where application_id = $1 order by kind`,
-        [who.application.id],
-      );
-      expect(consents.map((consent) => [consent.kind, consent.given])).toEqual([
-        ['conduct', true],
-        ['newsletter', false],
-        ['photo', false],
-        ['privacy', true],
-      ]);
-      expect(consents[0]?.text_ref).toBe(`page:rules@${rules}`);
-      expect(consents[3]?.text_ref).toBe(`page:privacy@${privacy}`);
-      expect(await eventsOf(who.application.id, 'submitted')).toBe(1);
-      expect(await messagesTo('application.received', who.email)).toBe(1);
-
-      // The confirmation is the status page with a sentence above (ruling 46).
-      const confirmation = await open(who, `${done.pathname}${done.search}`);
-      const status = await open(who, who.path);
-      expect(status.text).toContain(t('apply.status.submitted'));
-      expect(confirmation.text).toContain(t('apply.status.submitted'));
-      expect(only(confirmation, status).join(' ').length).toBeGreaterThan(10);
-      expect(formsFor(confirmation.answer.body, 'send')).toEqual([]);
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'posted three times at once and once more after, it makes one application, one event, four consents and one message',
-    async () => {
-      const who = await ready();
-      const page = await openReview(who);
-      const body = filled(page.form, 'send');
-      const target = targetOf(page.form, page.url);
-
-      const answers = await Promise.all([1, 2, 3].map(() => who.post(target, body)));
-      answers.push(await who.post(target, body));
-
-      for (const answer of answers) expect(doneAt(answer).pathname).toBe(who.path);
-      expect(
-        await adminCount(
-          world,
-          `select count(*) as n from application where person_id = $1 and season_id = $2`,
-          [who.person, who.season.id],
-        ),
-      ).toBe(1);
-      expect(await statusOf(who.application.id)).toBe('submitted');
-      expect(await eventsOf(who.application.id, 'submitted')).toBe(1);
-      expect(
-        await adminCount(world, `select count(*) as n from consent where application_id = $1`, [
-          who.application.id,
-        ]),
-      ).toBe(4);
-      expect(await messagesTo('application.received', who.email)).toBe(1);
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'the review of another tab, posted after the first was sent, is the status page and sends nothing again',
-    async () => {
-      const who = await ready();
-      const first = await openReview(who);
-      const second = await openReview(who);
-      const bodies = [filled(first.form, 'send'), filled(second.form, 'send')] as const;
-      const submissions = bodies.map((body) => {
-        return signedClaim(keys(), body.get('token') ?? '').claim.submission;
-      });
-      // Each drawing carries a submission id of its own.
-      expect(submissions[0]).not.toBe(submissions[1]);
-      doneAt(await who.post(targetOf(first.form, first.url), bodies[0]));
-
-      const answer = await who.post(targetOf(second.form, second.url), bodies[1]);
-
-      if (answer.status === 303) {
-        expect(doneAt(answer).pathname).toBe(who.path);
-      } else {
-        expect(answer.status).toBe(200);
-        expect(read(answer, who.path).text).toContain(t('apply.status.submitted'));
-      }
-      expect(await eventsOf(who.application.id, 'submitted')).toBe(1);
-      expect(await messagesTo('application.received', who.email)).toBe(1);
-      const row = await adminRow<{ submission: string }>(
-        world,
-        `select idempotency_key::text as submission from application where id = $1`,
-        [who.application.id],
-      );
-      expect(row.submission).toBe(submissions[0]);
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    "a minor's sending asks the guardian in the guardian's language, and the answer and the page hold nothing of the guardian's",
-    async () => {
-      const who = await ready({ minor: true });
-      const page = await openReview(who);
-
-      const answer = await who.post(targetOf(page.form, page.url), filled(page.form, 'send'));
-
-      const done = doneAt(answer);
-      expect(await requestCount(who.application.id)).toBe(1);
-      const message = await adminRow(
-        world,
-        `select m.kind, m.locale, m.recipient
-           from guardian_consent_request r join email_outbox m on m.id = r.outbox_id
-          where r.application_id = $1`,
-        [who.application.id],
-      );
-      expect(message).toEqual({
-        kind: 'guardian.consent_request',
-        locale: 'es',
-        recipient: GUARDIAN.email,
-      });
-      expectNone(answer, GUARDIAN_VALUES);
-      expectNone(await who.get(`${done.pathname}${done.search}`), [
-        ...GUARDIAN_VALUES,
-        ...PASTOR_VALUES,
-      ]);
-    },
-    LONG_TIMEOUT,
-  );
-});
-
-describe('ruling 45: each refusal of a send draws the review and sends nothing', () => {
-  /** The sentence of each refusal. */
-  const REFUSALS = {
-    token: 'applicationPage.refused.token',
-    fast: 'applicationPage.refused.fast',
-    old: 'applicationPage.refused.old',
-    limit: 'applicationPage.refused.limit',
-    incomplete: 'applicationPage.refused.incomplete',
-    'form-changed': 'applicationPage.refused.formChanged',
-    closed: 'applicationPage.refused.closed',
-    stale: 'applicationPage.refused.stale',
-    'not-editable': 'applicationPage.refused.notEditable',
-    failed: 'applicationPage.refused.failed',
-    held: 'applicationPage.refused.held',
-  } as const satisfies Record<string, MessageKey>;
-
-  /** Posts the drawn review after `between` changed something, and expects a refusal of this status. */
-  async function refusedSend(
-    who: Applying,
-    between: (page: Page) => Promise<void>,
-    changes: Record<string, string | null>,
-    status: number,
-    code: keyof typeof REFUSALS,
-  ): Promise<{ before: Page; after: Page }> {
-    const before = await openReview(who);
-    await between(before);
-    const answer = await who.post(
-      targetOf(before.form, before.url),
-      filled(before.form, 'send', changes),
-    );
-    const after = { ...expectRefusal(answer, status), url: before.url };
-    after.links = linksOf(mainOf(answer.body), before.url);
-    expect(await statusOf(who.application.id)).toBe('draft');
-    expect(await eventsOf(who.application.id, 'submitted')).toBe(0);
-    expect(await messagesTo('application.received', who.email)).toBe(0);
-    expect(
-      await adminCount(world, `select count(*) as n from consent where application_id = $1`, [
-        who.application.id,
-      ]),
-    ).toBe(0);
-    // The review again, with a way to each step, and the sentence of this refusal and of no other.
-    expect(stepLinks(after, who.path, 'help').length).toBeGreaterThan(0);
-    for (const [each, sentence] of Object.entries(REFUSALS)) {
-      expect(after.text.includes(t(sentence)), each).toBe(each === code);
-    }
-    return { before, after };
-  }
-
-  test(
-    'incomplete: a group that went away since the drawing is named with its step',
-    async () => {
-      const who = await ready();
-
-      const { before, after } = await refusedSend(
-        who,
-        () =>
-          asAdmin(world, async (client) => {
-            await client.query(`delete from application_pastor where application_id = $1`, [
-              who.application.id,
-            ]);
-          }),
-        {},
-        422,
-        'incomplete',
-      );
-
-      expect(stepLinks(after, who.path, 'church').length).toBeGreaterThan(
-        stepLinks(before, who.path, 'church').length,
-      );
-      expect(stepLinks(after, who.path, 'help')).toHaveLength(
-        stepLinks(before, who.path, 'help').length,
-      );
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'form-changed: a later version of the questions was published since',
-    async () => {
-      const who = await ready();
-      await refusedSend(
-        who,
-        async () => {
-          await insertDefinition(world, who.season.id, 2, [...standardQuestions(), shortText(4)]);
-        },
-        {},
-        409,
-        'form-changed',
-      );
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'closed: the registration ended since',
-    async () => {
-      const who = await ready();
-      const { after } = await refusedSend(
-        who,
-        () => closeRegistration(world, who.season.id),
-        {},
-        409,
-        'closed',
-      );
-      expect(formsFor(after.answer.body, 'send')).toEqual([]);
-      expect(after.text).toContain(DRAFT_DAYS);
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'the review of a draft whose season closed before it was opened: no form that sends, and the sentence that says why and what becomes of the draft',
-    async () => {
-      const who = await ready();
-      await closeRegistration(world, who.season.id);
-      const page = await open(who, `${who.path}?step=review`);
-      expect(formsFor(page.answer.body, 'send')).toEqual([]);
-      expect(page.text).toContain(t('applicationPage.send.closed'));
-      expect(t('applicationPage.send.closed')).toContain(DRAFT_DAYS);
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'ruling 69: a refused review keeps the version it was posted with, so a save of another device in between makes the next press stale, and the one after sends',
-    async () => {
-      const who = await ready();
-      const before = await openReview(who);
-      const version = valueOf(before.form, 'expected');
-      await saveOwnStep(
-        world,
-        who.person,
-        { id: who.application.id, version: await versionOf(world, who.application.id) },
-        'contact',
-        { phoneCountry: 'RO', phone: '0722 123 456', country: 'RO', city: 'Alt Sat Exemplu' },
-      );
-      const current = String(await versionOf(world, who.application.id));
-      expect(version).not.toBe(current);
-      const target = targetOf(before.form, before.url);
-
-      for (const ms of [0, 25 * 3_600_000]) {
-        const token = aged(keys(), filled(before.form, 'send').get('token') ?? '', ms);
-        const refused = expectRefusal(
-          await who.post(target, filled(before.form, 'send', { token })),
-          400,
-        );
-        expect(refused.text).toContain('Alt Sat Exemplu');
-        const again = formFor(refused.answer.body, 'send');
-        expect(valueOf(again, 'expected')).toBe(version);
-
-        const stale = expectRefusal(await who.post(target, filled(again, 'send')), 409);
-        expect(stale.text).toContain(t('applicationPage.refused.stale'));
-        expect(valueOf(formFor(stale.answer.body, 'send'), 'expected')).toBe(current);
-      }
-      expect(await statusOf(who.application.id)).toBe('draft');
-
-      // A form of another account says nothing of what this one has seen: the review as it is now.
-      const other = await ready({ season: who.season });
-      const theirs = (await openReview(other)).form;
-      const foreign = expectRefusal(await who.post(target, filled(theirs, 'send')), 400);
-      const fresh = formFor(foreign.answer.body, 'send');
-      expect(valueOf(fresh, 'expected')).toBe(current);
-
-      expect(doneAt(await who.post(target, filled(fresh, 'send'))).pathname).toBe(who.path);
-      expect(await statusOf(who.application.id)).toBe('submitted');
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'stale: another device saved since',
-    async () => {
-      const who = await ready();
-      await refusedSend(
-        who,
-        async () => {
-          await saveOwnStep(
-            world,
-            who.person,
-            { id: who.application.id, version: await versionOf(world, who.application.id) },
-            'contact',
-            { phoneCountry: 'RO', phone: '0722 123 456', country: 'RO', city: 'Alt Sat Exemplu' },
-          );
-        },
-        {},
-        409,
-        'stale',
-      );
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'the version it was drawn with is asked for: one out of form, and none, do not send',
-    async () => {
-      const who = await ready();
-      for (const expected of ['not-a-number', null]) {
-        const page = await openReview(who);
-        const answer = await who.post(
-          targetOf(page.form, page.url),
-          filled(page.form, 'send', { expected }),
-        );
-        expect(answer.status).toBe(400);
-        expect(await statusOf(who.application.id)).toBe('draft');
-      }
-    },
-    LONG_TIMEOUT,
-  );
-
-  test.each([
-    [
-      'changed by one letter',
-      (token: string) => `${token.startsWith('A') ? 'B' : 'A'}${token.slice(1)}`,
-      'token',
-    ],
-    ['out of form', () => 'not a token', 'token'],
-    ['empty', () => '', 'token'],
-    [
-      'signed under another secret',
-      (token: string) => {
-        return issueFormToken(new Uint8Array(32).fill(7), signedClaim(keys(), token).claim);
-      },
-      'token',
-    ],
-    [
-      "signed under the deployment's own secret, for no account",
-      (token: string) => issueFormToken(world.formSecret, signedClaim(keys(), token).claim),
-      'token',
-    ],
-    [
-      'of a step of the same draft',
-      (token: string) => aged(keys(), token, 10_000, { step: 'consents' }),
-      'token',
-    ],
-    ['drawn 25 hours ago', (token: string) => aged(keys(), token, 25 * 3_600_000), 'old'],
-    ['drawn less than 2 seconds ago', (token: string) => aged(keys(), token, 0), 'fast'],
-  ] as const)(
-    'a token %s answers 400 with its sentence and a fresh one, which then sends',
-    async (_name, change, code) => {
-      const who = await ready();
-      const drawn = await openReview(who);
-      const token = filled(drawn.form, 'send').get('token') ?? '';
-
-      const { after } = await refusedSend(
-        who,
-        () => Promise.resolve(),
-        { token: change(token) },
-        400,
-        code,
-      );
-
-      const again = formFor(after.answer.body, 'send');
-      const answer = await who.post(targetOf(again, drawn.url), filled(again, 'send'));
-      expect(doneAt(answer).pathname).toBe(who.path);
-      expect(await statusOf(who.application.id)).toBe('submitted');
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    "a token of another person's review, and one of the same person's other season, send neither application",
-    async () => {
-      const season = await seasonOf(world);
-      const [one, two] = [await ready({ season }), await ready({ season })];
-      const elsewhere = await ready({ who: one });
-      const theirs = filled((await openReview(two)).form, 'send').get('token') ?? '';
-      const other = filled((await openReview(elsewhere)).form, 'send').get('token') ?? '';
-
-      for (const token of [theirs, other]) {
-        const page = await openReview(one);
-        const answer = await one.post(
-          targetOf(page.form, page.url),
-          filled(page.form, 'send', { token }),
-        );
-        expect(expectRefusal(answer, 400).text).toContain(t('applicationPage.refused.token'));
-        for (const applying of [one, two, elsewhere]) {
-          expect(await statusOf(applying.application.id)).toBe('draft');
-        }
-      }
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'the review holds no honeypot, and a post that carries one sends: the field is of the forms of the steps alone (ruling 63)',
-    async () => {
-      const who = await ready();
-      const page = await openReview(who);
-      expect(valueOf(page.form, 'website')).toBeUndefined();
-
-      const answer = await who.post(
-        targetOf(page.form, page.url),
-        filled(page.form, 'send', { website: 'https://example.org/' }),
-      );
-
-      expect(doneAt(answer).pathname).toBe(who.path);
-      expect(await statusOf(who.application.id)).toBe('submitted');
-      expect(await messagesTo('application.received', who.email)).toBe(1);
-    },
-    LONG_TIMEOUT,
-  );
-
-  test(
-    'a post from another origin and one without a session reach nothing',
-    async () => {
-      const who = await ready();
-      const page = await openReview(who);
-      const body = filled(page.form, 'send');
-      const target = targetOf(page.form, page.url);
-
-      const foreign = await who.post(target, body, { origin: 'https://elsewhere.example.org' });
-      const nobody = await browser(world).post(target, body);
-
-      expect([foreign.status, JSON.parse(foreign.body)]).toEqual([403, { error: 'origin' }]);
-      expect([nobody.status, JSON.parse(nobody.body)]).toEqual([401, { error: 'unauthenticated' }]);
-      expect(await statusOf(who.application.id)).toBe('draft');
-    },
-    LONG_TIMEOUT,
-  );
-
+describe('decision 15: the limit of the posts per network address', () => {
   test(
     'past 120 posts from one address the next is refused with 429 and the seconds to wait (decision 15)',
     async () => {
@@ -1223,7 +460,8 @@ describe("ruling 70: sending, withdrawing and asking again bring the session's a
       const review = await openReview(draft);
       const send = await draft.post(targetOf(review.form, review.url), filled(review.form, 'send'));
       const refused = expectRefusal(send, 409);
-      expect(refused.text).toContain(held);
+      // The form says it in words of its own (docs/slices/P1-19.md).
+      expect(refused.text).toContain(t('applyOne.notice.held'));
       expect(leadsToTeam(refused)).toBe(true);
       expect(await statusOf(draft.application.id)).toBe('draft');
       expect(await messagesTo('application.received', holder.email)).toBe(0);
@@ -1274,24 +512,9 @@ describe('ruling 46: the status page', () => {
       expect(today.some((day) => saysDay(page.text, day))).toBe(true);
       expectNone(page.answer, PASTOR_VALUES);
 
-      // An edit of each group while it is sent and nothing more.
-      const links = stepLinks(page, who.path);
-      if (status === 'submitted') {
-        for (const step of [
-          'about',
-          'contact',
-          'church',
-          'help',
-          'health',
-          'dependents',
-          'season',
-          'consents',
-        ] as const) {
-          expect(stepLinks(page, who.path, step).length, step).toBeGreaterThan(0);
-        }
-      } else {
-        expect(links).toEqual([]);
-      }
+      // The form over what was sent, while it is sent and nothing more (docs/slices/P1-19.md).
+      const edits = page.links.filter(({ href }) => href.searchParams.has('edit'));
+      expect(edits.length > 0).toBe(status === 'submitted');
       const withdrawable = ['submitted', 'in_review', 'accepted', 'waitlisted'].includes(status);
       expect(formsFor(page.answer.body, 'withdraw')).toHaveLength(withdrawable ? 1 : 0);
       for (const action of ['send', 'next', 'ask'] as const) {
@@ -1338,7 +561,7 @@ describe('ruling 46: the status page', () => {
     'what an address says was done is said only while the application bears it out',
     async () => {
       const said = {
-        sent: t('applicationPage.done.sent'),
+        sent: t('applyOne.sent.title', { name: 'Ilinca' }),
         saved: t('applicationPage.done.saved'),
         withdrawn: t('applicationPage.done.withdrawn'),
         asked: t('applicationPage.done.asked'),
@@ -1376,24 +599,30 @@ describe('ruling 46: the status page', () => {
   );
 
   test(
-    'while sent, ?step= opens the group to edit with its form; once review started it is the status page still',
+    'while sent, ?edit= opens the form over it, and so does a link to a step of the earlier one; once review started it is the status page still',
     async () => {
       const who = await sent();
-
-      const editing = await open(who, `${who.path}?step=church`);
-      const form = formFor(editing.answer.body, 'next');
-      expect(valueOf(form, 'church')).toBe('Biserica Exemplu');
-      expectNone(editing.answer, PASTOR_VALUES);
+      for (const asked of ['edit=1', 'step=church']) {
+        const editing = await open(who, `${who.path}?${asked}`);
+        const form = formFor(editing.answer.body, 'send');
+        expect(valueOf(form, 'church'), asked).toBe('Biserica Exemplu');
+        expect(valueOf(form, 'expected'), asked).toBe(
+          String(await versionOf(world, who.application.id)),
+        );
+        expectNone(editing.answer, PASTOR_VALUES);
+      }
+      const editing = await open(who, `${who.path}?edit=1`);
+      const form = formFor(editing.answer.body, 'send');
 
       await moveTo(who.application.id, 'in_review');
-      const after = await open(who, `${who.path}?step=church`);
-      expect(formsFor(after.answer.body, 'next')).toEqual([]);
+      const after = await open(who, `${who.path}?edit=1`);
+      expect(formsFor(after.answer.body, 'send')).toEqual([]);
       expect(after.text).toContain(t('apply.status.in_review'));
 
       // The form opened before the review started, posted after it: refused, and the answer stays.
       const late = await who.post(
         targetOf(form, editing.url),
-        filled(form, 'next', {
+        filled(form, 'send', {
           church: 'Another Example Church',
           expected: String(await versionOf(world, who.application.id)),
         }),
@@ -1957,7 +1186,7 @@ describe("ruling 47: the guardian's part of a minor", () => {
   );
 
   test(
-    "a sent minor's application without the guardian's details says so, with the link to the step and no form to ask",
+    "a sent minor's application without the guardian's details says so, with the link to its part of the form and no form to ask",
     async () => {
       const who = await sent();
       await saveOwnStep(
@@ -1972,22 +1201,27 @@ describe("ruling 47: the guardian's part of a minor", () => {
       );
       const page = await inState(who, 'details');
       expect(asks(page)).toBe(0);
-      const fill = stepLinks(page, who.path, 'guardian').map((link) => link.text);
+      const fill = page.links
+        .filter(({ href }) => href.searchParams.has('edit'))
+        .map((link) => link.text);
       expect(fill).toContain(t('applicationPage.guardian.fill'));
     },
     LONG_TIMEOUT,
   );
 
   test(
-    'a draft is not asked for: its review offers no request, and a post of one makes none',
+    'a draft of the earlier form is not asked for: its page offers no request, and a post of one makes none',
     async () => {
       const who = await ready({ minor: true });
-      const page = await openReview(who);
+      const other = await sent({ minor: true, season: who.season });
+      const page = await open(who, who.path);
       expect(asks(page)).toBe(0);
 
-      const answer = await who.post(who.path, filled(page.form, 'send', { action: 'ask' }));
+      // A form of another application's page: refused by its token, whatever it asks.
+      const form = formFor((await open(other, other.path)).answer.body, 'withdraw');
+      const answer = await who.post(who.path, filled(form, 'withdraw', { action: 'ask' }));
 
-      expect(answer.status).toBe(409);
+      expect(answer.status).toBe(400);
       expect(await requestCount(who.application.id)).toBe(0);
       expect(await statusOf(who.application.id)).toBe('draft');
     },
@@ -2192,23 +1426,18 @@ describe('ruling 41: /apply', () => {
   );
 
   test(
-    'a reader without a session is sent to the sign-in with the address to come back to, the same for a season that is not there',
+    'a reader without a session is given the same as anyone, and the page of the applications asks for an address',
     async () => {
       await closeRegistration(world);
       const season = await seasonOf(world);
       const nobody = browser(world);
-      for (const path of [
-        '/apply',
-        `/apply/${season.slug}`,
-        '/apply/no-such-season',
-        '/applications',
-      ]) {
-        const answer = await nobody.get(path);
-        expect(answer.status).toBe(303);
-        expect(locationOf(answer, world.app)).toBe(
-          `/auth/sign-in?returnTo=${encodeURIComponent(path)}`,
-        );
-      }
+      const only = await nobody.get('/apply');
+      expect([only.status, locationOf(only, world.app)]).toEqual([303, `/apply/${season.slug}`]);
+      expect((await nobody.get(`/apply/${season.slug}`)).status).toBe(200);
+      expect((await nobody.get('/apply/no-such-season')).status).toBe(404);
+      const asking = await open(nobody, '/applications');
+      expect(asking.text).toContain(t('applyOne.enter.title'));
+      expect(asking.text).not.toContain(season.name);
     },
     LONG_TIMEOUT,
   );
@@ -2437,55 +1666,24 @@ describe('ruling 49: the dates as a calendar file', () => {
 // A session without a verified email (ruling 40), and what leaves the process
 // ---------------------------------------------------------------------------------------------------------
 
-describe('ruling 40: a session whose email is not verified', () => {
+describe('ruling 40, as P1-19 leaves it: a session whose provider holds no verified email', () => {
   test(
-    'sees a sentence and no form on every page of an application, and a post of it sends and withdraws nothing',
+    'someone with an address proven before acts by it; someone with none is asked for one and its code',
     async () => {
-      const draft = await ready();
-      const sending = await openReview(draft);
       const done = await sent();
-      const withdrawing = formFor((await open(done, done.path)).answer.body, 'withdraw');
-      for (const who of [draft, done]) world.provider.updateUser(who.sub, { primaryEmail: null });
-      const unverified = {
-        draft: browser(world, await signIn(world, draft.sub)),
-        done: browser(world, await signIn(world, done.sub)),
-      };
+      world.provider.updateUser(done.sub, { primaryEmail: null });
+      const unverified = browser(world, await signIn(world, done.sub));
+      const page = await open(unverified, done.path);
+      const form = formFor(page.answer.body, 'withdraw');
+      doneAt(await unverified.post(done.path, filled(form, 'withdraw', { confirm: 'yes' })));
+      expect(await statusOf(done.application.id)).toBe('withdrawn');
+      expect(await messagesTo('application.withdrawn', done.email)).toBe(1);
 
-      for (const [who, path] of [
-        [unverified.draft, `${draft.path}?step=review`],
-        [unverified.draft, '/apply'],
-        [unverified.done, done.path],
-      ] as const) {
-        const page = await open(who, path);
-        expect(page.text.length).toBeGreaterThan(10);
-        for (const action of ['send', 'withdraw', 'ask', 'next'] as const) {
-          expect(formsFor(page.answer.body, action), `${action} on ${path}`).toEqual([]);
-        }
-      }
-
-      // Nothing of the seasons or of the person's applications is listed, and one open season leads nowhere.
-      const list = await open(unverified.done, '/applications');
-      for (const season of [draft.season, done.season]) {
-        expect(list.text).not.toContain(season.name);
-      }
-      expect(list.text).toContain(t('applicationPage.unverified.text'));
-      const dates = await unverified.done.get(`${done.path}/dates.ics`);
-      expect([dates.status, locationOf(dates, world.app)]).toEqual([303, done.path]);
-      await closeRegistration(world);
-      const only = await seasonOf(world);
-      const seasons = await open(unverified.draft, '/apply');
-      expect(seasons.text).toContain(t('applicationPage.unverified.text'));
-      expect(seasons.links.map((link) => link.href.pathname)).not.toContain(`/apply/${only.slug}`);
-      expect(seasons.text).not.toContain(only.name);
-
-      const send = await unverified.draft.post(draft.path, filled(sending.form, 'send'));
-      const withdraw = await unverified.done.post(
-        done.path,
-        filled(withdrawing, 'withdraw', { confirm: 'yes' }),
-      );
-      for (const answer of [send, withdraw]) expect(answer.status).toBe(403);
-      expect(await statusOf(draft.application.id)).toBe('draft');
-      expect(await statusOf(done.application.id)).toBe('submitted');
+      const season = await seasonOf(world);
+      const nobody = await account(world, { verified: false });
+      const asked = await open(nobody, `/apply/${season.slug}`);
+      const asking = formFor(asked.answer.body, 'send');
+      expect(valueOf(asking, 'email')).toBe('');
     },
     LONG_TIMEOUT,
   );

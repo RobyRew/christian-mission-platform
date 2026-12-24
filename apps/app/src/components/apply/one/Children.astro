@@ -1,0 +1,129 @@
+---
+/**
+ * The children who come along (docs/slices/P1-19.md): No or Yes, and for a Yes a row for each with a name, an
+ * age and a T-shirt size, up to six. The sizes hold the ages they are for: the script shows the ones of the age
+ * typed, chooses the one that holds it, and draws none for a child under 2; without it all of them stand there,
+ * and the server takes the one of the age when none is chosen (`sizesOfAge`). No script is needed for a row: the first is there, and every later one
+ * waits in a `details` whose summary is "Add a child", of which the sheet shows the next one alone. An empty
+ * row is no child to the server.
+ *
+ * The script empties a row and closes it for "Remove". Without one, a filled row has a box in its place:
+ * ticked, the post passes the row over. − and + change the number of the age field; without a script they are
+ * not drawn.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { OneLists } from '../one.ts';
+
+import Field from './Field.astro';
+import Segments from './Segments.astro';
+import Text from './Text.astro';
+import { type Fill, idsOf, valueOf } from './words.ts';
+import YesNo from './YesNo.astro';
+
+interface Props {
+  fill: Fill;
+  sizes: OneLists['childSizes'];
+}
+
+const { fill, sizes } = Astro.props;
+const { t, values, faults, limits } = fill;
+
+const FIELDS = ['name', 'age', 'tshirtSize'];
+const rows = Array.from({ length: limits['dependents'] ?? 6 }, (_, row) => {
+  const prefix = `dependents.${String(row)}.`;
+  return {
+    row,
+    prefix,
+    number: String(row + 1),
+    filled: FIELDS.some((field) => valueOf(values, `${prefix}${field}`) !== ''),
+  };
+});
+const held = [...faults.keys()].some((name) => name.startsWith('dependents.'));
+---
+
+<YesNo
+  fill={fill}
+  name="hasDependents"
+  label={t('applyOne.field.children')}
+  help={t('applyOne.help.children')}
+  held={held}
+>
+  <div class="one-children" data-children>
+    {rows.map(({ row, prefix, number, filled }) => {
+      const Row = row === 0 ? 'div' : 'details';
+      const age = idsOf(`${prefix}age`);
+      return (
+        <Row
+          class="one-child"
+          data-child={number}
+          open={row > 0 && filled ? true : undefined}
+          data-first={row === 0 ? '' : undefined}
+        >
+          {row > 0 && (
+            <summary class="one-add">
+              <Icon name="plus" size={18} />
+              {t('applyOne.child.add')}
+            </summary>
+          )}
+          <div class="one-child-body" role="group" aria-labelledby={`one-child-${number}`}>
+            <div class="one-child-head">
+              <h3 id={`one-child-${number}`}>{t('applyOne.child', { number })}</h3>
+              <button type="button" class="one-link" data-remove hidden={row === 0}>
+                {t('applyOne.child.remove')}
+              </button>
+              {filled && (
+                <label class="one-unscripted">
+                  <input type="checkbox" name={`${prefix}remove`} value="yes" />
+                  <span>{t('applyOne.child.remove')}</span>
+                </label>
+              )}
+            </div>
+            <div class="one-grid">
+              <Text
+                fill={fill}
+                name={`${prefix}name`}
+                label={t('applyOne.field.name')}
+                max={limits['personName']}
+              />
+              <Field fill={fill} name={`${prefix}age`} label={t('applyOne.field.age')} check="age">
+                <div class="one-stepper">
+                  <button type="button" data-step="-1" aria-label={t('applyOne.less')}>
+                    <Icon name="minus" size={18} />
+                  </button>
+                  <input
+                    type="number"
+                    id={age.id}
+                    name={`${prefix}age`}
+                    value={valueOf(values, `${prefix}age`)}
+                    min="0"
+                    max={limits['dependentAge']}
+                    step="1"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    aria-describedby={age.error}
+                    aria-invalid={faults.has(`${prefix}age`) ? 'true' : undefined}
+                    aria-required="true"
+                    class="one-input"
+                  />
+                  <button type="button" data-step="1" aria-label={t('applyOne.more')}>
+                    <Icon name="plus" size={18} />
+                  </button>
+                </div>
+              </Field>
+            </div>
+            <div class="one-field-sizes" data-sizes>
+              <Segments
+                fill={fill}
+                name={`${prefix}tshirtSize`}
+                label={t('applyOne.field.childSize')}
+                choices={sizes}
+                shape="sizes"
+              />
+            </div>
+          </div>
+        </Row>
+      );
+    })}
+  </div>
+</YesNo>

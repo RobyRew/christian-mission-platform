@@ -34,6 +34,17 @@ function requestWith(forwardedFor?: string): Request {
   return new Request(new URL('/auth/sign-in', ORIGIN), { headers });
 }
 
+describe('the /48 of an address', () => {
+  test('holds every /64 a server is given, and an IPv4 address stays itself', () => {
+    const wide = (peer: string): string => limitKey(givenPeer(peer), NONE, 48);
+    expect(wide('2001:db8:1:1::1')).toBe('2001:db8:1::/48');
+    expect(wide('2001:db8:1:ffff::1')).toBe(wide('2001:db8:1:1::1'));
+    expect(wide('2001:db8:2:1::1')).not.toBe(wide('2001:db8:1:1::1'));
+    expect(limitKey(givenPeer('2001:db8:1:1::1'), NONE)).toBe('2001:db8:1:1::/64');
+    expect(wide('192.0.2.1')).toBe('192.0.2.1');
+  });
+});
+
 /** A context whose peer getter throws, as the framework's does when the adapter gives no address. */
 function throwingPeer(forwardedFor?: string): LimitContext {
   const request = requestWith(forwardedFor);

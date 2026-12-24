@@ -47,10 +47,9 @@ function silentPool(): { pool: unknown; asked: () => number } {
 
 describe('rulings 43 and 53: a database that does not answer', () => {
   test.each([
-    // `/applications` is drawn in the portal, whose bell reads the count of unread notifications too
-    // (docs/slices/P2-12.md); `/apply` keeps its own frame.
+    // Both sentences are drawn in the frame of `App`, which reads nothing itself.
     { path: '/apply', page: ApplyPage, reads: 2 },
-    { path: '/applications', page: ApplicationsPage, reads: 3 },
+    { path: '/applications', page: ApplicationsPage, reads: 2 },
   ])(
     "$path with a person whose language cannot be read: 503 with the sentence, in the browser's language",
     async ({ path, page, reads }) => {
@@ -80,7 +79,7 @@ describe('rulings 43 and 53: a database that does not answer', () => {
       expect(response.status).toBe(503);
       expect(body).toContain(translator('ro')('guardian.unavailable.text'));
       expect(body).toMatch(/<html[^>]*\blang="ro"/);
-      // The person's language first, then what the page is for, then, in the portal, the bell's count.
+      // The person's language first, then what the page is for.
       expect(asked()).toBe(reads);
     },
   );

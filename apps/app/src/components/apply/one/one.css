@@ -1,0 +1,1804 @@
+/*
+ * The one-page application and what stands around it (docs/slices/P1-19.md, "How it looks"): white cards on
+ * the warm ground, one orange button, controls that show what is chosen by shape and a tick. Tokens only
+ * (docs/plan/05-design.md §2); the washes of the orange are mixed from its token, always under ink text.
+ *
+ * Nothing here is in a cascade layer, so these rules win over the utilities of src/styles/site.css.
+ */
+
+/* ---- The page ---------------------------------------------------------------------------------------- */
+
+.one,
+.one-sent {
+  --one-wash: color-mix(in srgb, var(--mp-brand) 24%, var(--panel));
+  --one-gap: 1.5rem;
+  color: var(--ink);
+}
+
+.one {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.one-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.one-title h1 {
+  margin: 0;
+  max-width: 14em;
+  font-size: var(--mp-text-title);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: var(--mp-leading-title);
+  overflow-wrap: anywhere;
+}
+
+.one-title p {
+  max-width: none;
+  color: var(--ink-2);
+}
+
+.one-form,
+.one-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.one-form {
+  container: one-form / inline-size;
+}
+
+.one-form [hidden],
+.one-season [hidden] {
+  display: none;
+}
+
+.one-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--one-gap);
+  min-width: 0;
+  padding: 1.25rem;
+  border-radius: 1.5rem;
+  background: var(--panel);
+  scroll-margin-top: 1rem;
+}
+
+.one-head,
+.one-more > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.875rem;
+}
+
+/* A heading keeps its words whole: with a large text it goes under its mark. */
+.one-head > :not(.one-mark) {
+  flex: 1 1 8rem;
+}
+
+.one h2,
+.one-sent h2 {
+  margin: 0;
+  min-width: 0;
+  font-size: 1.375rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: var(--mp-leading-heading);
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.one h3 {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+}
+
+/* A section's mark: a wash of the orange, and a tick at its corner once the section is complete. */
+.one-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.875rem;
+  background: var(--one-wash);
+  color: var(--ink);
+}
+
+.one-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--one-gap);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.one-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--one-gap) 1rem;
+}
+
+.one-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.one-sr {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Two short fields share a line as soon as each has room for its label. */
+.one-grid-tight {
+  grid-template-columns: repeat(auto-fit, minmax(min(8.75rem, 100%), 1fr));
+}
+
+/* The icons are drawn at a size in pixels; here they grow with the text. */
+.one-mark > svg:not(.one-tick) {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.one-info svg,
+.one-fold svg,
+.one-given svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* ---- A field ----------------------------------------------------------------------------------------- */
+
+.one-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.one-label {
+  display: flex;
+  align-items: center;
+  gap: 0 0.5rem;
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.one-label > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* "Optional" goes under a label it does not fit beside: it pushed the page wider than its window. */
+.one-label:has(.one-optional) {
+  flex-wrap: wrap;
+}
+
+.one-label.one-sr {
+  margin: 0;
+}
+
+.one-optional {
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+  font-weight: 400;
+}
+
+/* The "i": 44 points to a finger, a small mark to the eye, and no taller than the line of the label. */
+.one-info {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin: -0.75rem -0.75rem -0.75rem -0.625rem;
+  border-radius: 50%;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.one-info[aria-expanded='true'] {
+  color: var(--ink);
+}
+
+.one-info[aria-expanded='true'] svg {
+  border-radius: 50%;
+  background: var(--one-wash);
+}
+
+.one-help {
+  max-width: none;
+  margin-bottom: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground);
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.one-help[data-closed] {
+  display: none;
+}
+
+.one-note {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.one-fault {
+  margin-top: 0.5rem;
+  color: var(--rw-danger);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.one-fault:empty {
+  display: none;
+}
+
+.one-input,
+.one-phone {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 3.25rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background-color: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-body);
+  line-height: 1.4;
+  transition:
+    border-color var(--rw-dur-1) var(--rw-ease),
+    box-shadow var(--rw-dur-1) var(--rw-ease);
+}
+
+.one-input {
+  padding: 0.75rem 0.875rem;
+}
+
+textarea.one-input {
+  min-height: 5.5rem;
+  max-height: 40vh;
+  resize: vertical;
+  field-sizing: content;
+}
+
+/* The browser's list with the chevron of the design system, made of two gradients. */
+select.one-input,
+.one-code {
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
+    linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.125rem) 50%,
+    calc(100% - 0.8125rem) 50%;
+  background-size: 0.3125rem 0.3125rem;
+  background-repeat: no-repeat;
+}
+
+select.one-input {
+  padding-inline-end: 2rem;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+.one-input:focus-visible,
+.one-phone:focus-within {
+  border-color: var(--rw-focus);
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: -0.0625rem;
+}
+
+.one-input[aria-invalid='true'],
+.one-phone:has([aria-invalid='true']) {
+  border-color: var(--rw-danger);
+  box-shadow: inset 0 0 0 0.0625rem var(--rw-danger);
+}
+
+.one-input:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  box-shadow: inset 0 0 0 100vmax var(--one-wash);
+}
+
+.one-file {
+  width: 100%;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.one-file::file-selector-button {
+  min-height: var(--mp-target);
+  margin-inline-end: 0.75rem;
+  padding-inline: 1.125rem;
+  border: 0.0625rem solid var(--ink);
+  border-radius: 1.5rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* An address that is proven is a line, not a field. */
+.one-fixed {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3.25rem;
+  overflow-wrap: anywhere;
+}
+
+.one-fixed svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+/* ---- A phone: the code and the number in one outline ---------------------------------------------------- */
+
+.one-phone {
+  display: flex;
+  flex-wrap: wrap;
+  overflow: clip;
+}
+
+.one-phone select,
+.one-phone input {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+
+.one-phone input {
+  flex: 1 1 7rem;
+  min-height: 3.125rem;
+  padding: 0.75rem 0.875rem;
+}
+
+.one-code {
+  position: relative;
+  flex: none;
+  border-inline-end: 0.0625rem solid var(--hair);
+}
+
+.one-code select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  appearance: none;
+  cursor: pointer;
+}
+
+.one-code:has(select:focus-visible) {
+  box-shadow: inset 0 0 0 0.125rem var(--rw-focus);
+  border-radius: var(--rw-r-ctl) 0 0 var(--rw-r-ctl);
+}
+
+.one-code-shown {
+  display: flex;
+  align-items: center;
+  min-width: 5.25rem;
+  height: 100%;
+  min-height: 3.125rem;
+  padding-inline: 0.875rem 2rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- The birth date ------------------------------------------------------------------------------------- */
+
+.one-date {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: 26rem;
+}
+
+.one-date label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.one-date label {
+  flex: 3 1 3rem;
+}
+
+.one-date label:nth-child(2) {
+  flex: 6 1 6.75rem;
+}
+
+.one-date label:nth-child(3) {
+  flex: 4 1 4.25rem;
+}
+
+.one-date span {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+/* ---- What is chosen: chips, segments, sizes --------------------------------------------------------------- */
+
+.one-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.one-choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--mp-target);
+  padding: 0.5rem 0.9375rem;
+  /* The edge of the fields: under a hairline what can be pressed read as a label that is out of use. */
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 1.5rem;
+  background: var(--ground);
+  font-size: 1rem;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--rw-dur-1) var(--rw-ease),
+    transform var(--rw-dur-1) var(--rw-ease);
+}
+
+/* The input covers its chip and is not seen: a press, the keyboard and a screen reader reach it itself. */
+.one-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: inherit;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.one-segments,
+.one-sizes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(5.25rem, 100%), 1fr));
+}
+
+.one-segments {
+  max-width: 24rem;
+}
+
+.one-segments .one-choice,
+.one-sizes .one-choice {
+  min-height: 3.25rem;
+  border-radius: var(--rw-r-ctl);
+}
+
+.one-sizes {
+  grid-template-columns: repeat(auto-fit, minmax(2.875rem, 1fr));
+  max-width: 26rem;
+}
+
+/* A child's five stand in one line on a phone. */
+[data-sizes] .one-sizes {
+  gap: 0.375rem;
+}
+
+/* Seven sizes stand four and three on a phone, not five and two. */
+.one-sizes:has(> :nth-child(7):last-child) {
+  grid-template-columns: repeat(auto-fill, minmax(max(2.875rem, 22%), 1fr));
+}
+
+.one-sizes .one-choice {
+  padding-inline: 0;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.one-choice:active {
+  transform: scale(0.97);
+}
+
+.one-choice:has(:checked) {
+  border-color: var(--ink);
+  background: var(--one-wash);
+  box-shadow: inset 0 0 0 0.0625rem var(--ink);
+}
+
+.one-choice:has(:focus-visible) {
+  outline: 0.1875rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.one-choice:has([aria-invalid='true']) {
+  border-color: var(--rw-danger);
+}
+
+/* The tick stands on the corner, so nothing beside a chip moves when it is pressed. */
+.one-tick {
+  position: absolute;
+  inset-block-start: -0.375rem;
+  inset-inline-end: -0.25rem;
+  box-sizing: border-box;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0.1875rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--panel);
+  stroke-width: 3.5;
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity var(--rw-dur-1) var(--rw-ease),
+    transform var(--rw-dur-3) var(--rw-ease-out);
+  pointer-events: none;
+}
+
+.one-choice:has(:checked) .one-tick,
+[data-done] > .one-head .one-tick {
+  opacity: 1;
+  transform: none;
+}
+
+@media (hover: hover) {
+  .one-choice:hover:not(:has(:checked)) {
+    background: var(--ground-2);
+  }
+
+  .one-info:hover {
+    color: var(--ink);
+  }
+}
+
+/* ---- What an answer opens ---------------------------------------------------------------------------------- */
+
+.one-asks {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.one-opened {
+  animation: one-in var(--rw-dur-3) var(--rw-ease-out);
+}
+
+.one-asks:not(.one-held):not(:has([data-opens]:checked)) > .one-opened {
+  display: none;
+}
+
+@keyframes one-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+}
+
+.one-form > .one-card,
+.one-answers > .one-card {
+  animation: one-in var(--rw-dur-3) var(--rw-ease-out);
+}
+
+/* ---- The children -------------------------------------------------------------------------------------------- */
+
+.one-children {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.one-child {
+  width: 100%;
+}
+
+/* Of the rows still closed, only the next is offered. */
+.one-child:not([open]):not([data-first]) ~ .one-child:not([open]),
+.one-child[open] > summary {
+  display: none;
+}
+
+.one-child-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1rem;
+  border-radius: var(--rw-r-card);
+  background: var(--ground);
+  animation: one-in var(--rw-dur-3) var(--rw-ease-out);
+}
+
+.one-child-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  min-height: 1.5rem;
+}
+
+.one-child-head .one-link {
+  margin-block: -0.625rem;
+}
+
+.one-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  padding-inline: 1rem 1.25rem;
+  border: 0.0625rem dashed var(--mp-control-line);
+  border-radius: 1.5rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.one-stepper {
+  display: grid;
+  grid-template-columns: minmax(0, 3.25rem) minmax(0, 6rem) minmax(0, 3.25rem);
+  gap: 0.375rem;
+}
+
+.one-stepper button {
+  display: grid;
+  place-items: center;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.one-stepper input {
+  padding-inline: 0.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+
+.one-stepper input::-webkit-inner-spin-button,
+.one-stepper input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+/* On the ground of a row, what can be chosen is as white as the fields beside it. */
+.one-child .one-choice:not(:has(:checked)) {
+  background: var(--panel);
+}
+
+/* ---- What was given already ------------------------------------------------------------------------------------ */
+
+.one-given > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground);
+  list-style: none;
+  cursor: pointer;
+}
+
+.one-given > summary > svg {
+  flex: none;
+  color: var(--rw-ok);
+}
+
+.one-given-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.one-given-words b {
+  display: block;
+  font-weight: 600;
+}
+
+.one-given-change {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.one-given > .one-stack {
+  padding-block-start: 1.25rem;
+}
+
+/* ---- What may be left out ----------------------------------------------------------------------------------------- */
+
+.one-more {
+  gap: 0;
+  padding: 0;
+}
+
+.one-more > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.125rem 0.875rem;
+  padding: 1.25rem;
+  border-radius: 1.5rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.one-more .one-mark {
+  grid-row: span 2;
+  align-self: center;
+  background: var(--ground-2);
+}
+
+.one-more .one-mark svg {
+  transition: transform var(--rw-dur-3) var(--rw-ease-out);
+}
+
+.one-more[open] .one-mark svg {
+  transform: rotate(45deg);
+}
+
+.one-more > .one-stack {
+  padding: 0.25rem 1.25rem 1.25rem;
+}
+
+.one summary::-webkit-details-marker {
+  display: none;
+}
+
+/* ---- What is agreed to ----------------------------------------------------------------------------------------------- */
+
+.one-tickline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  margin-block: -0.625rem;
+}
+
+.one-tickline label {
+  display: flex;
+  flex: 1 1 10rem;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  padding-block: 0.625rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.one-tickline label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.one-tickline input {
+  position: relative;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* A tick drawn by two borders, in place of the square the theme gives every box. */
+.one-tickline input:checked {
+  box-shadow: none;
+}
+
+.one-tickline input:checked::after {
+  position: absolute;
+  inset-block-start: 0.125rem;
+  inset-inline-start: 0.375rem;
+  width: 0.4375rem;
+  height: 0.75rem;
+  border: solid var(--panel);
+  border-width: 0 0.1875rem 0.1875rem 0;
+  transform: rotate(45deg);
+  content: '';
+}
+
+.one-tickline .one-info {
+  margin: 0 -0.75rem 0 0;
+}
+
+/* The line above gives back its own padding, which the help it opens then has to make up for. */
+.one-tickline + .one-help {
+  margin-block: 1.125rem 0;
+}
+
+/* ---- Links, notices, faults -------------------------------------------------------------------------------------------- */
+
+.one-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-size: var(--mp-text-body);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.one-link:disabled {
+  color: var(--ink-3);
+  font-weight: 400;
+  text-decoration: none;
+  cursor: default;
+}
+
+.one-title .one-link {
+  display: inline;
+  padding-block: 0.625rem;
+}
+
+.one-notice,
+.one-summary {
+  max-width: none;
+  padding: 1.25rem;
+  border-radius: 1.5rem;
+  background: var(--panel);
+  outline: none;
+  scroll-margin-top: 1rem;
+}
+
+.one-notice {
+  background: var(--one-wash);
+}
+
+.one-summary {
+  box-shadow: inset 0 0 0 0.125rem var(--rw-danger);
+}
+
+.one-summary ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0.25rem 0 -0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.one-summary a {
+  display: flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--rw-danger);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* A field that takes the focus on a phone is not left under the bar. */
+@media (max-width: 61.99rem) {
+  :root:has(.one-bar) {
+    scroll-padding-block-end: 7rem;
+  }
+
+  /* What the server says of the form comes first: the season's card stood between it and the title. */
+  .one:has(> .one-form > :is(.one-summary, .one-notice[data-notice]):not([hidden])) > .one-season {
+    display: none;
+  }
+
+  /* The way back from a change takes the place of how far the form has come, which is all of it. */
+  .one-bar:has(> a) > .one-progress {
+    display: none;
+  }
+}
+
+/* ---- The bar: over the foot of a phone, at the end of the form elsewhere --------------------------------------------------- */
+
+.one-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 0.625rem var(--gutter) calc(0.625rem + env(safe-area-inset-bottom));
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  /* Opaque: a field under it was read through "4 of 6". */
+  background: var(--ground);
+}
+
+.one-bar .rw-btn {
+  flex: 1;
+}
+
+.one-progress {
+  flex: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.one-meter {
+  display: flex;
+  gap: 0.25rem;
+  margin-block-start: 0.375rem;
+}
+
+.one-meter > span {
+  flex: 1;
+  height: 0.25rem;
+  border-radius: 0.125rem;
+  background: var(--hair);
+  transition: background-color var(--rw-dur-3) var(--rw-ease);
+}
+
+.one-meter > [data-done] {
+  background: var(--ink);
+}
+
+/* With a text of twice the size the bar took a third of a phone: it is then a line at the end of the form. */
+@container one-form (max-width: 19rem) {
+  .one-bar {
+    position: static;
+    flex-wrap: wrap;
+  }
+
+  .one-meter {
+    display: none;
+  }
+}
+
+.one-next {
+  display: none;
+  color: var(--ink-2);
+}
+
+.one-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  max-width: none;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.one-device .one-link {
+  font-size: inherit;
+}
+
+.one-form[aria-busy='true'] .rw-btn--primary {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* ---- The season ---------------------------------------------------------------------------------------------------------------- */
+
+.one-season {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  background: var(--panel);
+}
+
+.one-season img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 2;
+  object-fit: cover;
+}
+
+/* On a phone the season is a strip: its days and the last one to apply, and the rest behind a word. */
+.one-season > img,
+.one-season-body,
+.one-season-editing {
+  display: none;
+}
+
+.one-strip {
+  padding: 0.875rem 1.25rem 0;
+}
+
+.one-strip > dl {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.one-strip summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.one-strip summary svg {
+  flex: none;
+  transition: transform var(--rw-dur-3) var(--rw-ease-out);
+}
+
+.one-strip [open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.one-strip details > dl {
+  padding-block: 0.25rem 0.875rem;
+}
+
+.one-season-body {
+  padding: 1.25rem;
+}
+
+.one-season dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+
+.one-season dt {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.one-season dt svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.one-season dd {
+  margin: 0.125rem 0 0;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.one-costs {
+  grid-column: 1 / -1;
+}
+
+.one-costs dd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  font-weight: 400;
+}
+
+.one-costs strong {
+  font-weight: 600;
+}
+
+/* ---- The code -------------------------------------------------------------------------------------------------------------------------- */
+
+.one-codebox {
+  align-items: center;
+  gap: 1rem;
+  padding-block: 2.5rem;
+  text-align: center;
+}
+
+.one-codebox h1,
+.one-codebox h2 {
+  margin: 0;
+  font-size: var(--mp-text-heading);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: var(--mp-leading-heading);
+}
+
+.one-codebox .one-mark {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 1.125rem;
+}
+
+.one-codebox > p {
+  max-width: 24em;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.one-codebox strong {
+  color: var(--ink);
+}
+
+.one-codebox > .one-field {
+  width: 100%;
+  max-width: 22rem;
+  text-align: start;
+}
+
+.one-codebox > .rw-btn {
+  width: 100%;
+  max-width: 22rem;
+}
+
+/* While the code is asked for, the page is that card: the season steps aside. */
+.one:has(> .one-form > .one-codebox:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 34rem;
+  margin-inline: auto;
+}
+
+.one:has(> .one-form > .one-codebox:not([hidden])) :is(.one-season, .one-title p, .one-device) {
+  display: none;
+}
+
+.one:has(> .one-form > .one-codebox:not([hidden])) > .one-title h1 {
+  max-width: none;
+  font-size: var(--mp-text-body);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-align: center;
+}
+
+/* Six boxes are drawn; one input lies over them, its digits set at the pitch of a box. */
+.one-digits {
+  --pitch: calc(100cqi / 6);
+  position: relative;
+  container-type: inline-size;
+  overflow: clip;
+}
+
+.one-digits > div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.one-digits span {
+  height: 3.75rem;
+  margin-inline: 0.1875rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--panel);
+}
+
+.one-digits input {
+  --pitch: calc(100cqi / 6);
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: calc(100% + var(--pitch));
+  height: 100%;
+  padding: 0;
+  padding-inline-start: calc((var(--pitch) - 1ch) / 2);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--g-mono);
+  font-size: min(1.625rem, 9cqi);
+  font-weight: 600;
+  letter-spacing: calc(var(--pitch) - 1ch);
+  outline: none;
+}
+
+/* The focus is drawn on the box of the next digit, or on all six where no script names one. */
+.one-digits:has(input:focus-visible):not(:has([data-next])) span,
+.one-digits:has(input:focus-visible) [data-next] {
+  border-color: var(--rw-focus);
+  box-shadow: inset 0 0 0 0.125rem var(--rw-focus);
+}
+
+.one-digits:has([aria-invalid='true']) span {
+  border-color: var(--rw-danger);
+}
+
+.one-digits:has([aria-invalid='true']:focus-visible) [data-next],
+.one-digits:has([aria-invalid='true']:focus-visible):not(:has([data-next])) span {
+  border-color: var(--rw-danger);
+  box-shadow: inset 0 0 0 0.125rem var(--rw-danger);
+}
+
+.one-codebox .one-fault,
+.one-codebox [data-code-fresh] {
+  text-align: center;
+}
+
+.one-codebox [data-code-fresh] {
+  margin-block-start: 0.75rem;
+}
+
+.one-codelinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1.5rem;
+}
+
+.one-answers-kept > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.25rem;
+  padding-inline: 1.25rem;
+  border-radius: 1.5rem;
+  background: var(--panel);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.one-answers-kept > .one-card,
+.one-answers-kept > .one-more {
+  margin-block-start: 1rem;
+}
+
+.one-enter {
+  max-width: 30rem;
+  margin-inline: auto;
+}
+
+/* ---- After sending ------------------------------------------------------------------------------------------------------------------------ */
+
+.one-sent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  max-width: 34rem;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.one-sent h1 {
+  margin: 0;
+  font-size: var(--mp-text-title);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: var(--mp-leading-title);
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.one-sent > p {
+  color: var(--ink-2);
+}
+
+.one-sent .one-card {
+  width: 100%;
+  box-sizing: border-box;
+  margin-block-start: 1rem;
+  text-align: start;
+}
+
+.one-sent ol {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: line;
+}
+
+.one-sent li {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  counter-increment: line;
+}
+
+.one-sent li::before {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--one-wash);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  content: counter(line);
+}
+
+.one-sent-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.one-joy {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 6rem;
+  height: 6rem;
+  margin-block: 2rem 1rem;
+}
+
+.one-joy > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--mp-brand);
+  color: var(--mp-on-brand);
+  animation: one-pop 600ms var(--rw-ease-out);
+}
+
+.one-joy svg {
+  stroke-width: 2.6;
+}
+
+.one-joy i {
+  --turn: 0deg;
+  position: absolute;
+  inset: calc(50% - 0.25rem);
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--mp-brand);
+  transform: rotate(var(--turn)) translateY(-4.25rem);
+  animation: one-burst 900ms var(--rw-ease-out);
+}
+
+.one-joy i:nth-child(3n) {
+  width: 0.375rem;
+  height: 0.75rem;
+  border-radius: 0.125rem;
+  background: var(--ink);
+}
+
+.one-joy i:nth-child(3n + 1) {
+  background: var(--hair);
+}
+
+.one-joy i:nth-child(2) {
+  --turn: 30deg;
+}
+.one-joy i:nth-child(3) {
+  --turn: 60deg;
+}
+.one-joy i:nth-child(4) {
+  --turn: 90deg;
+}
+.one-joy i:nth-child(5) {
+  --turn: 120deg;
+}
+.one-joy i:nth-child(6) {
+  --turn: 150deg;
+}
+.one-joy i:nth-child(7) {
+  --turn: 180deg;
+}
+.one-joy i:nth-child(8) {
+  --turn: 210deg;
+}
+.one-joy i:nth-child(9) {
+  --turn: 240deg;
+}
+.one-joy i:nth-child(10) {
+  --turn: 270deg;
+}
+.one-joy i:nth-child(11) {
+  --turn: 300deg;
+}
+.one-joy i:nth-child(12) {
+  --turn: 330deg;
+}
+
+@keyframes one-pop {
+  from {
+    transform: scale(0.4);
+  }
+}
+
+@keyframes one-burst {
+  from {
+    opacity: 0;
+    transform: rotate(var(--turn)) translateY(-1rem) scale(0.3);
+  }
+}
+
+.one-account p {
+  margin-block-start: 0.375rem;
+  color: var(--ink-2);
+}
+
+.one-account .rw-btn {
+  align-self: flex-start;
+}
+
+/* ---- The page of an application, and the list of them ------------------------------------------------ */
+
+.one-status {
+  max-width: 44rem;
+  margin-inline: auto;
+}
+
+/* In the portal, and above the form, it starts where the page's title does. */
+.one-ported,
+.one-beside {
+  margin-inline: 0;
+}
+
+.one-beside {
+  gap: 0.5rem;
+  margin-block-end: 2rem;
+}
+
+.one-status .one-card {
+  gap: 1rem;
+}
+
+.one-status .one-season dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+}
+
+.one-asking {
+  box-shadow: inset 0 0 0 0.125rem var(--rw-danger);
+}
+
+.one-ways,
+.one-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+}
+
+.one-folds {
+  display: flex;
+  flex-direction: column;
+}
+
+.one-fold + .one-fold {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.one-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.25rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.one-fold > summary svg {
+  flex: none;
+  color: var(--ink-2);
+  transition: transform var(--rw-dur-3) var(--rw-ease-out);
+}
+
+.one-fold[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.one-fold > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  padding-block: 0.25rem 1.25rem;
+}
+
+.one-fold dl {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+}
+
+.one-fold dt {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.one-fold dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.one-withdraw {
+  color: var(--ink-2);
+}
+
+.one-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.one-list a {
+  flex-direction: row;
+  align-items: center;
+  gap: 1rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.one-list span {
+  flex: 1;
+  min-width: 0;
+}
+
+.one-list strong,
+.one-list small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.one-list small {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+@media (hover: hover) {
+  .one-list a:hover {
+    background: var(--ground-2);
+  }
+}
+
+/* ---- From a tablet up ----------------------------------------------------------------------------------------------------------------------------- */
+
+@media (min-width: 40rem) {
+  .one-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .one-card,
+  .one-more > summary {
+    padding: 1.75rem;
+  }
+
+  .one-more {
+    padding: 0;
+  }
+
+  .one-more > .one-stack {
+    padding: 0.25rem 1.75rem 1.75rem;
+  }
+
+  .one-sizes:has(> :nth-child(7):last-child) {
+    gap: 0.375rem;
+    grid-template-columns: repeat(auto-fit, minmax(2.625rem, 1fr));
+  }
+
+  .one-codebox {
+    padding-block: 3.5rem;
+  }
+}
+
+@media (min-width: 62rem) {
+  .one:not(.one-enter, .one-status, :has(> .one-form > .one-codebox:not([hidden]))) {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    grid-template-rows: auto 1fr;
+    gap: 2rem 2.5rem;
+  }
+
+  .one-title {
+    grid-column: 1 / -1;
+  }
+
+  .one-title h1 {
+    max-width: none;
+  }
+
+  .one-form {
+    grid-row: 2;
+    grid-column: 1;
+  }
+
+  /* The season's card beside the form alone: the page of an application draws its dates in the same card. */
+  .one:not(.one-status) > .one-season {
+    position: sticky;
+    top: 1.5rem;
+    grid-row: 2;
+    grid-column: 2;
+    align-self: start;
+  }
+
+  .one-season > img,
+  .one-season-body,
+  .one-season-editing {
+    display: block;
+  }
+
+  .one-season > img {
+    aspect-ratio: 16 / 9;
+  }
+
+  .one-strip {
+    display: none;
+  }
+
+  .one-season-body {
+    padding: 0.875rem 1.5rem 1.5rem;
+  }
+
+  .one-season dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* First in the card: it stays beside the form, and on a laptop its foot is under the edge of the window. */
+  .one-season nav + dl {
+    margin-block-start: 0.875rem;
+    padding-block-start: 1.25rem;
+    border-block-start: 0.0625rem solid var(--hair-soft);
+  }
+
+  .one-season ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .one-season nav a {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: var(--mp-target);
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  .one-season [data-done] a {
+    color: var(--ink);
+  }
+
+  .one-season nav a:hover {
+    text-decoration: underline;
+  }
+
+  .one-dot {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    box-sizing: border-box;
+    border: 0.125rem solid var(--mp-control-line);
+    border-radius: 50%;
+    color: transparent;
+    transition: background-color var(--rw-dur-3) var(--rw-ease);
+  }
+
+  .one-dot svg {
+    stroke-width: 3.5;
+  }
+
+  [data-done] .one-dot {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--panel);
+  }
+
+  .one-bar {
+    position: static;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .one-bar .rw-btn {
+    flex: none;
+    min-width: 12rem;
+  }
+
+  .one-progress {
+    display: none;
+  }
+
+  .one-next {
+    display: block;
+  }
+}
+
+/* A laptop's window: the picture gives its height to the sections under it. */
+@media (min-width: 62rem) and (max-height: 56rem) {
+  .one-season > img {
+    aspect-ratio: 3 / 1;
+  }
+}
+
+/* ---- Without a script, with less motion, in the system's own colours -------------------------------------------------------------------------------------- */
+
+.one-unscripted {
+  display: none;
+}
+
+@media (scripting: none) {
+  .one-info,
+  .one-child-head .one-link,
+  .one-stepper button {
+    display: none;
+  }
+
+  .one-help[data-closed] {
+    display: block;
+  }
+
+  .one-unscripted {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .one-stepper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Nothing writes the code over the list, so the list shows itself. */
+  .one-code select {
+    position: static;
+    width: 8rem;
+    padding: 0.75rem 1.75rem 0.75rem 0.875rem;
+    opacity: 1;
+    text-overflow: ellipsis;
+  }
+
+  .one-code-shown {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .one *,
+  .one-sent * {
+    animation: none;
+    transition: none;
+  }
+
+  .one-choice:active {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .one-choice:has(:checked) {
+    outline: 0.1875rem solid Highlight;
+  }
+
+  .one-tick,
+  .one-mark {
+    border: 0.0625rem solid;
+  }
+}

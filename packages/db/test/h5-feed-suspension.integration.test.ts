@@ -796,6 +796,17 @@ async function fillEveryTable(url: string): Promise<{ person: string; season: st
        VALUES ($1, $2, now() + interval '7 days', 'money-example.zip', '{}', 0)`,
       [seasonId, personId],
     );
+    // An applicant's code and pass (0081_one_page_application.sql).
+    await client.query(
+      `INSERT INTO applicant_code (purpose, season_id, address_mark, limit_mark, browser_mark, code_hash)
+       VALUES ('send', $1, decode(repeat('4a', 32), 'hex'), decode(repeat('4e', 32), 'hex'), decode(repeat('4b', 32), 'hex'),
+         decode(repeat('4c', 32), 'hex'))`,
+      [seasonId],
+    );
+    await client.query(
+      `INSERT INTO applicant_pass (person_id, token_hash) VALUES ($1, decode(repeat('4d', 32), 'hex'))`,
+      [personId],
+    );
     // An invitation to a role by email, open (0061_role_invitation.sql).
     await client.query(
       `INSERT INTO role_invitation (token_hash, address_hash, masked, role, scope_type, season_id, invited_by, expires_at)

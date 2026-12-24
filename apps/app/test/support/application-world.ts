@@ -11,7 +11,7 @@
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createServer as createHttpServer, request as httpRequest, type Server } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -69,6 +69,8 @@ export interface AppWorld extends World {
   factors: Map<string, Factors>;
   settings: Record<string, string>;
   pool: pg.Pool;
+  /** The directory whose `private` and `public` are the stores of every instance. */
+  files: string;
   /** Another instance of the service, whose settings differ in `changes`; stopped with the rest. */
   start(changes: Record<string, string>): Promise<Instance>;
   /** Stops the service and the stand-ins, and drops the database. */
@@ -215,6 +217,8 @@ export async function startWorld(): Promise<AppWorld> {
   const factorsPort = await freePort();
   const factorsServer = await startFactors(factorsPort, factors);
   const files = await mkdtemp(join(tmpdir(), 'application-test-'));
+  // The stores take directories that are there, as a deployment gives them.
+  for (const store of ['private', 'public']) await mkdir(join(files, store));
   const formSecret = randomBytes(32);
   const port = await freePort();
   const settings: Record<string, string> = {
@@ -249,6 +253,7 @@ export async function startWorld(): Promise<AppWorld> {
     factors,
     settings,
     pool,
+    files,
     async start(changes) {
       const free = await freePort();
       const origin = `http://127.0.0.1:${String(free)}`;
@@ -281,13 +286,13 @@ export interface Sent {
   method?: string;
   path: string;
   headers?: Record<string, string>;
-  body?: string;
+  body?: string | Buffer;
 }
 
 /** One request through node:http, with the headers as given; a redirect is not followed. */
 export function send(instance: Instance, sent: Sent): Promise<Answer> {
   const url = new URL(sent.path, instance.origin);
-  const body = sent.body === undefined ? undefined : Buffer.from(sent.body, 'utf8');
+  const body = typeof sent.body === 'string' ? Buffer.from(sent.body, 'utf8') : sent.body;
   return new Promise<Answer>((resolve, reject) => {
     const outgoing = httpRequest(
       url,
@@ -368,13 +373,21 @@ export async function signIn(world: AppWorld, sub: string): Promise<string> {
   expect(done.headers.get('location') ?? '').not.toContain('auth_error');
   const value = jar.get(auth.cookieName);
   if (value === undefined) throw new Error('the sign-in left no session cookie');
-  world.formKeys.set(
-    sub,
-    new Uint8Array(
-      createHmac('sha256', world.formSecret).update(`apply-form-account\n${sub}`, 'utf8').digest(),
-    ),
-  );
+  world.formKeys.set(sub, formKeyOf(world.formSecret, sub));
   return `${auth.cookieName}=${value}`;
+}
+
+/**
+ * The random value of the browser cookie every browser of these tests holds (docs/slices/P1-19.md, rule 4), so
+ * that a test knows the key a form's token is signed with. The service keeps a value it is given.
+ */
+export const BROWSER_VALUE = randomBytes(32).toString('base64url');
+
+/** The key of the form tokens of the account `sub`, none for nobody's, in a browser of that value. */
+export function formKeyOf(secret: Uint8Array, sub = '', value = BROWSER_VALUE): Uint8Array {
+  return new Uint8Array(
+    createHmac('sha256', secret).update(`apply-form-account\n${sub}\n${value}`, 'utf8').digest(),
+  );
 }
 
 let browsers = 0;
@@ -392,7 +405,9 @@ export function browser(world: AppWorld, cookie?: string): Browser {
     accept: ACCEPT_HTML,
     'accept-language': 'en-GB,en;q=0.9',
     'x-forwarded-for': address,
-    ...(cookie === undefined ? {} : { cookie }),
+    cookie: [`applicant-browser=${BROWSER_VALUE}`, ...(cookie === undefined ? [] : [cookie])].join(
+      '; ',
+    ),
   };
   return {
     get: (path, headers = {}) => send(world.app, { path, headers: { ...common, ...headers } }),

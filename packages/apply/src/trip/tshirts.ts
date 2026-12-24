@@ -1,6 +1,7 @@
 /**
  * The T-shirt order of a season (docs/slices/P2-04.md, TEA-07): the accepted people by the size and the cut
- * each answered for the season, and the children who travel with them (APL-09) by size. Counts only, read
+ * each answered for the season, and the children who travel with them (APL-09) by size: one of 15 or more wears
+ * an adult size, counted among those without a cut, and one under 2 none. Counts only, read
  * through `tshirt_order` (0035) in a context made for `teams.read` that reaches the season; nothing names a
  * person, so the reading and the file record nothing (the slice's choice 7).
  */
@@ -34,6 +35,7 @@ export interface TshirtOrder {
   /** All adults by cut, and those without one. */
   fits: Record<TshirtFit, number>;
   noFit: number;
+  /** The shirts of the adult sizes, those of the older children with them. */
   totalAdults: number;
   totalChildren: number;
 }
@@ -69,7 +71,7 @@ export function orderOf(rows: readonly OrderRow[]): TshirtOrder {
         children.set(row.size, (children.get(row.size) ?? 0) + row.count);
         totalChildren += row.count;
       }
-      continue;
+      if (!isOf(TSHIRT_SIZES, row.size)) continue;
     }
     const size = isOf(TSHIRT_SIZES, row.size) ? row.size : null;
     const line = lines.get(size) ?? emptyLine(size);

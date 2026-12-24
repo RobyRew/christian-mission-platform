@@ -490,8 +490,9 @@ export const personContact = pgTable('person_contact', {
   phone: text('phone'),
   /**
    * Where the verification came from, read only where `verifiedAt` is set: `provider` (the identity
-   * provider's verified claim) or `link` (an address typed on an invitation's page), which gives way to the
-   * provider's (migrations/0078_address_by_link.sql).
+   * provider's verified claim), `code` (a code sent to it, migrations/0081_one_page_application.sql) or
+   * `link` (an address typed on an invitation's page), which gives way to the other two
+   * (migrations/0078_address_by_link.sql).
    */
   verifiedBy: text('verified_by').notNull().default('provider'),
 });
@@ -849,7 +850,7 @@ export const dependent = pgTable('dependent', {
   position: smallint('position').notNull(),
   name: text('name').notNull(),
   age: smallint('age').notNull(),
-  tshirtSize: text('tshirt_size').notNull(),
+  tshirtSize: text('tshirt_size'),
 });
 
 /** A file given as the answer to a question. */
@@ -981,6 +982,42 @@ export const guardianConsentRequest = pgTable('guardian_consent_request', {
   outcome: text('outcome'),
   // The message that carried the link; no key, since the outbox's rows are emptied and later removed.
   outboxId: uuid('outbox_id'),
+});
+
+/**
+ * A code an applicant asked for (0081_one_page_application.sql): keyed marks of the address, the browser and
+ * the code, whose key is `app`'s and never here. Reached through the functions of the context
+ * `applicant-code` alone.
+ */
+export const applicantCode = pgTable('applicant_code', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  purpose: text('purpose').notNull(),
+  seasonId: uuid('season_id').references(() => season.id),
+  addressMark: bytes('address_mark').notNull(),
+  limitMark: bytes('limit_mark').notNull(),
+  browserMark: bytes('browser_mark').notNull(),
+  codeHash: bytes('code_hash').notNull(),
+  tries: smallint('tries').notNull().default(0),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  expiresAt: instant('expires_at')
+    .notNull()
+    .default(sql`now() + interval '15 minutes'`),
+  usedAt: instant('used_at'),
+  endedAt: instant('ended_at'),
+});
+
+/** The pass a right code gives a browser for a day: the hash of its token, and whose it is (0081). */
+export const applicantPass = pgTable('applicant_pass', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id),
+  tokenHash: bytes('token_hash').notNull().unique(),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  endsAt: instant('ends_at')
+    .notNull()
+    .default(sql`now() + interval '24 hours'`),
+  endedAt: instant('ended_at'),
 });
 
 /**
@@ -2276,6 +2313,8 @@ export const TABLES = {
   application_note: applicationNote,
   c3_access_reason: c3AccessReason,
   guardian_consent_request: guardianConsentRequest,
+  applicant_code: applicantCode,
+  applicant_pass: applicantPass,
   app_session: appSession,
   redirect,
   content_load: contentLoad,

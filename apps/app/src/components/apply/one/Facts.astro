@@ -1,0 +1,39 @@
+---
+/** The facts of a season as its card lists them (docs/slices/P1-19.md): a mark, a name, and a line or more. */
+import Icon from '@robyrew/ui/components/Icon.astro';
+import type { IconName } from '@robyrew/ui/icons';
+
+export interface Fact {
+  icon: IconName;
+  name: string;
+  lines: string[];
+  /** The amounts of the regions, a line each, over the whole width of the card. */
+  regions?: { amount: string; region: string }[];
+}
+
+interface Props {
+  facts: readonly Fact[];
+}
+
+const { facts } = Astro.props;
+---
+
+<dl>
+  {facts.map((fact) => (
+    <div class:list={[fact.regions !== undefined && 'one-costs']}>
+      <dt>
+        <Icon name={fact.icon} size={20} />
+        <span>{fact.name}</span>
+      </dt>
+      {fact.lines.map((line) => (
+        <dd>{line}</dd>
+      ))}
+      {fact.regions?.map((line) => (
+        <dd>
+          <span>{line.region}</span>
+          <strong>{line.amount}</strong>
+        </dd>
+      ))}
+    </div>
+  ))}
+</dl>

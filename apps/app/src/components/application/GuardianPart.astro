@@ -3,17 +3,18 @@
  * The guardian's part of a minor's sent application (docs/slices/P1-12.md, part 3, ruling 47): whether the
  * parent or guardian was asked, on what day and until when the link can be used, what became of the email,
  * and the consent as it stands. "Ask again" is drawn while `guardian.canAsk` is true, and the link to the
- * guardian's step while the details can still be changed. Never a value of the details: `OwnView` holds
+ * form while the details can still be changed. Never a value of the details: `OwnView` holds
  * none, and the address an email went to is not known here.
  */
 import Button from '@platform/ui/components/Button.astro';
 
 import type { ApplyContext, OwnPage } from '../apply/contract.ts';
+import { editAddress } from '../apply/load.ts';
 
 import Contact from './Contact.astro';
 import { dayOfMoment } from './days.ts';
 import OwnForm from './OwnForm.astro';
-import { statusAddress, stepAddress } from './paths.ts';
+import { statusAddress } from './paths.ts';
 import { GUARDIAN, GUARDIAN_LIMIT, type GuardianState } from './words.ts';
 
 interface Props {
@@ -34,24 +35,21 @@ const text = t(GUARDIAN[state], {
   until: day(request?.expiresAt),
 });
 const editable = own.status === 'submitted' && page.steps.includes('guardian');
-// A request needs the details; without them the way on is their step.
+// A request needs the details; without them the way on is the form.
 const asks = canAsk && state !== 'details';
 // No email can go out again: the day's limit says until when, the whole application's leads to the team.
 const spent = state === 'details' ? null : limit;
-const step = stepAddress(season.slug, 'guardian', url);
+const edit = `${editAddress(season.slug, url)}#section-guardian`;
 ---
 
-<section
-  aria-labelledby="guardian"
-  class="flex flex-col items-start gap-4 rounded-card border border-hair-soft bg-panel p-5"
->
-  <h2 id="guardian" class="text-heading text-pretty text-ink">
-    {t('applicationPage.guardian.title')}
-  </h2>
-  <p class="text-body text-ink">{text}</p>
-  {state !== 'given' && <p class="text-small text-ink-2">{t('applicationPage.guardian.why')}</p>}
+<section aria-labelledby="guardian" class="one-card">
+  <h2 id="guardian">{t('applicationPage.guardian.title')}</h2>
+  <p>{text}</p>
+  {state !== 'given' && <p class="one-note">{t('applicationPage.guardian.why')}</p>}
   {state === 'details' && editable && (
-    <Button href={step}>{t('applicationPage.guardian.fill')}</Button>
+    <div class="one-ways">
+      <Button href={edit}>{t('applicationPage.guardian.fill')}</Button>
+    </div>
   )}
   {asks && (
     <OwnForm context={context} page={page} action="ask" address={statusAddress(season.slug, url)}>
@@ -59,12 +57,12 @@ const step = stepAddress(season.slug, 'guardian', url);
         {t('applicationPage.guardian.ask')}
       </Button>
       {editable && (
-        <Button variant="quiet" href={step}>
+        <Button variant="quiet" href={edit}>
           {t('applicationPage.guardian.change')}
         </Button>
       )}
     </OwnForm>
   )}
-  {spent !== null && <p class="text-body text-ink-2">{t(GUARDIAN_LIMIT[spent])}</p>}
+  {spent !== null && <p class="one-note">{t(GUARDIAN_LIMIT[spent])}</p>}
   {spent === 'all' && <Contact request={context.request} />}
 </section>

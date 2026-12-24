@@ -1,0 +1,50 @@
+---
+/**
+ * A field answered with chips: several of a list (checkboxes), or one (radio buttons). With `other`, the last
+ * chip opens a line for what the list does not hold, posted under that name.
+ */
+import type { Choice } from '../words.ts';
+
+import Choices from './Choices.astro';
+import Field from './Field.astro';
+import Text from './Text.astro';
+import type { Fill } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  name: string;
+  label: string;
+  choices: readonly Choice[];
+  many?: boolean;
+  optional?: boolean;
+  other?: { name: string; max: number | undefined } | undefined;
+  of?: string | undefined;
+}
+
+const { fill, name, label, choices, many = false, optional = false, other, of } = Astro.props;
+const { t, faults } = fill;
+---
+
+<div class:list={['one-asks', other !== undefined && faults.has(other.name) && 'one-held']}>
+  <Field fill={fill} name={name} label={label} group optional={optional} of={of}>
+    <Choices
+      fill={fill}
+      name={name}
+      choices={choices}
+      many={many}
+      shape="chips"
+      opens={other === undefined ? undefined : 'other'}
+    />
+  </Field>
+  {other !== undefined && (
+    <div class="one-opened">
+      <Text
+        fill={fill}
+        name={other.name}
+        label={t('applyOne.field.which')}
+        max={other.max}
+        of={of ?? label}
+      />
+    </div>
+  )}
+</div>

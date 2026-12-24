@@ -7,7 +7,11 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { isTestSecret, TURNSTILE_DEFAULT_ORIGIN, verifyChallenge } from '../src/forms/bot-check.ts';
+import {
+  isTestSecret,
+  TURNSTILE_DEFAULT_ORIGIN,
+  verifyChallenge,
+} from '@platform/core/http/bot-check';
 
 type Call = Parameters<typeof verifyChallenge>[1];
 type Fetch = NonNullable<Call['fetch']>;

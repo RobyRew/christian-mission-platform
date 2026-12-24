@@ -1,12 +1,14 @@
 /**
- * An application's saved answers as the fields of a step hold them (docs/slices/P1-12.md, decision 8), so
- * that a step is drawn the same way from what was saved and from what was typed. The pastor's and the
- * guardian's groups have no value here: they are never read back (decision 7).
+ * An application's saved answers as the fields of the form hold them (docs/slices/P1-19.md), so that the page is
+ * drawn the same way from what was saved and from what was typed: the birth date in its three fields, someone's
+ * relationship as a chip or as `other` with its own text. The pastor's and the guardian's groups have no value
+ * here: they are never read back (P1-12, decision 7).
  */
 import { type OwnView, storedConsents } from '@platform/apply/application';
 import { nationalOfPhone, countryOfPhone } from '@platform/apply/phone';
-import type { StepKey } from '@platform/apply/steps';
+import { EMERGENCY_RELATIONSHIPS, isOption, OTHER } from '@platform/apply/options';
 
+import { BIRTH_DAY, BIRTH_MONTH, BIRTH_YEAR } from './one.ts';
 import { rowName, type Values } from './posted.ts';
 
 type Entry = [string, readonly string[]];
@@ -39,104 +41,97 @@ function box(name: string, given: boolean | undefined): Entry[] {
   return given === true ? [[name, ['yes']]] : [];
 }
 
-function entriesOf(step: StepKey, own: OwnView): Entry[] {
-  const { core } = own;
-  // The emergency contact, the pastor and the guardian most often live where the applicant does, so their
-  // selectors open at the applicant's own country. A selector alone does not count as typed (core.ts).
-  const near = core.phoneCountry;
-  switch (step) {
-    case 'about':
-      return [
-        ...entry('givenName', core.givenName),
-        ...entry('familyName', core.familyName),
-        ...entry('birthDate', core.birthDate),
-        ...entry('languages', core.languages),
-        ...entry('otherLanguage', core.otherLanguage),
-        ...entry('tshirtSize', core.tshirtSize),
-        ...entry('tshirtFit', core.tshirtFit),
-      ];
-    case 'contact':
-      return [
-        ...phone('', core.phone, core.phoneCountry),
-        ...entry('country', core.country),
-        ...entry('city', core.city),
-        ...entry('postalAddress', core.postalAddress),
-      ];
-    case 'church':
-      return [
-        ...entry('church', core.church),
-        ...entry('service', core.service),
-        ...entry('pastor.phoneCountry', near),
-      ];
-    case 'help':
-      return [
-        ...entry('experienceChildren', core.experienceChildren),
-        ...entry('earlierTrips', core.earlierTrips),
-        ...entry('helpDuring', core.helpDuring),
-        ...entry('helpDuringOther', core.helpDuringOther),
-        ...entry('helpBefore', core.helpBefore),
-        ...entry('helpBeforeOther', core.helpBeforeOther),
-        ...entry('serveWith', core.serveWith),
-        ...entry('preferredLocation', core.preferredLocation),
-      ];
-    case 'health': {
-      const medical = isPlainObject(own.medical) ? own.medical : {};
-      const { emergency } = core;
-      return [
-        ...entry('medical.hasNeeds', medical['hasNeeds']),
-        ...entry('medical.needs', medical['needs']),
-        ...entry('medical.allergies', medical['allergies']),
-        ...entry('medical.diet', medical['diet']),
-        ...entry('emergency.name', emergency?.name),
-        ...entry('emergency.relationship', emergency?.relationship),
-        ...phone('emergency.', emergency?.phone, emergency?.phoneCountry ?? near),
-      ];
-    }
-    case 'guardian':
-      return entry('guardian.phoneCountry', near);
-    case 'dependents':
-      return [
-        ...entry('hasDependents', core.hasDependents),
-        ...own.dependents.flatMap((child, row) => [
-          ...entry(rowName(row, 'name'), child.name),
-          ...entry(rowName(row, 'age'), child.age),
-          ...entry(rowName(row, 'tshirtSize'), child.tshirtSize),
-        ]),
-      ];
-    case 'consents': {
-      const consents = storedConsents(core.consents);
-      return [
-        ...box('consents.privacy', consents.privacy),
-        ...box('consents.conduct', consents.conduct),
-        ...entry('consents.photo', consents.photo),
-        ...box('consents.newsletter', consents.newsletter),
-      ];
-    }
-    case 'season':
-    case 'review':
-      return [];
-  }
+/** A birth date kept as `YYYY-MM-DD`, as its three fields. */
+export function birthEntries(day: unknown): Entry[] {
+  const parts = typeof day === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(day) : null;
+  if (parts === null) return [];
+  const [, year = '', month = '', date = ''] = parts;
+  return [
+    [BIRTH_DAY, [String(Number(date))]],
+    [BIRTH_MONTH, [String(Number(month))]],
+    [BIRTH_YEAR, [year]],
+  ];
 }
 
-/** The fields of `step` with the answers saved; the season's questions are drawn from the answers themselves. */
-export function storedValues(step: StepKey, own: OwnView): Values {
-  return new Map(entriesOf(step, own));
+/** Who someone is to the applicant: the chip of a key, else the chip `other` and the text. */
+function relationship(prefix: string, kept: unknown): Entry[] {
+  if (typeof kept !== 'string' || kept === '') return [];
+  if (isOption(EMERGENCY_RELATIONSHIPS, kept)) return [[`${prefix}relationship`, [kept]]];
+  return [
+    [`${prefix}relationship`, [OTHER]],
+    [`${prefix}relationshipOther`, [kept]],
+  ];
+}
+
+type Kept = Readonly<Record<string, unknown>>;
+
+/** The core answers, of an application or of what is known of a returning person, as the form's fields. */
+function coreEntries(core: Kept): Entry[] {
+  const picked = typeof core['phoneCountry'] === 'string' ? core['phoneCountry'] : undefined;
+  const emergency = isPlainObject(core['emergency']) ? core['emergency'] : {};
+  const named = (name: string): Entry[] => entry(name, core[name]);
+  const text = (value: unknown): string | undefined =>
+    typeof value === 'string' ? value : undefined;
+  return [
+    ...named('givenName'),
+    ...named('familyName'),
+    ...birthEntries(core['birthDate']),
+    ...named('languages'),
+    ...named('otherLanguage'),
+    ...named('tshirtSize'),
+    ...named('tshirtFit'),
+    ...phone('', text(core['phone']), picked),
+    ...named('country'),
+    ...named('city'),
+    ...named('postalAddress'),
+    ...named('church'),
+    ...named('service'),
+    ...named('experienceKinds'),
+    ...named('experienceChildren'),
+    ...named('tripsBefore'),
+    ...named('earlierTrips'),
+    ...named('helpDuring'),
+    ...named('helpDuringOther'),
+    ...named('helpBefore'),
+    ...named('helpBeforeOther'),
+    ...named('serveWith'),
+    ...named('preferredLocation'),
+    ...entry('emergency.name', emergency['name']),
+    ...relationship('emergency.', emergency['relationship']),
+    // The emergency contact most often lives where the applicant does, so its selector opens there.
+    ...phone('emergency.', text(emergency['phone']), text(emergency['phoneCountry']) ?? picked),
+  ];
+}
+
+/** What the form holds of an application: the answers saved, the medical ones as the read opened them. */
+export function storedValues(own: OwnView): Values {
+  const medical = isPlainObject(own.medical) ? own.medical : {};
+  const consents = storedConsents(own.core.consents);
+  return new Map([
+    ...coreEntries(own.core),
+    ...entry('medical.hasNeeds', medical['hasNeeds']),
+    ...entry('medical.needs', medical['needs']),
+    ...entry('medical.allergies', medical['allergies']),
+    ...entry('medical.diet', medical['diet']),
+    ...entry('hasDependents', own.core.hasDependents),
+    ...own.dependents.flatMap((child, row) => [
+      ...entry(rowName(row, 'name'), child.name),
+      ...entry(rowName(row, 'age'), child.age),
+      ...entry(rowName(row, 'tshirtSize'), child.tshirtSize),
+    ]),
+    ...box('consents.privacy', consents.privacy),
+    ...box('consents.conduct', consents.conduct),
+    ...entry('consents.photo', consents.photo),
+    ...box('consents.newsletter', consents.newsletter),
+  ]);
 }
 
 /**
- * The fields of the step `about` for a returning person who has no application to this season yet, from their
- * profile and last application (APL-20, `readPrefill` of packages/apply).
+ * What the form starts from for a returning person who has no application to this season yet: their profile and
+ * last application (APL-20, `readPrefill` of packages/apply).
  */
-export function prefilledValues(prefill: Readonly<Record<string, unknown>>): Values {
-  return new Map([
-    ...entry('givenName', prefill['givenName']),
-    ...entry('familyName', prefill['familyName']),
-    ...entry('birthDate', prefill['birthDate']),
-    ...entry('languages', prefill['languages']),
-    ...entry('otherLanguage', prefill['otherLanguage']),
-    ...entry('tshirtSize', prefill['tshirtSize']),
-    ...entry('tshirtFit', prefill['tshirtFit']),
-  ]);
+export function prefilledValues(prefill: Kept): Values {
+  return new Map(coreEntries(prefill));
 }
 
 /** The answers to the season's questions, the sensitive ones among them. */

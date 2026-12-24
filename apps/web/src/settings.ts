@@ -10,7 +10,7 @@ import { type Environment, isSecret32, readSettings, SettingsError } from '@plat
 import { readPublicDir } from '@platform/media/settings';
 import { z } from 'zod';
 
-import { TURNSTILE_DEFAULT_ORIGIN } from './forms/bot-check.ts';
+import { TURNSTILE_DEFAULT_ORIGIN } from '@platform/core/http/bot-check';
 
 /** The scheme of an address the PostgreSQL driver connects to. */
 const POSTGRES_ADDRESS = /^postgres(?:ql)?:\/\//;

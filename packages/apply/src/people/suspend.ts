@@ -6,7 +6,9 @@
  * A suspended person has no person for their account (`person_of_account`), so every permission is refused
  * to them, and `claim_person` refuses them; the caller drops the account's sessions once the change is
  * committed, with the account's id this gives back. Of a suspended person who has no account, `claim_person`
- * refuses the record's address to an account that is new here. Nobody suspends themselves.
+ * refuses the record's address to an account that is new here; the pass of someone who applied with a code ends
+ * with the suspension, and their next code is refused (docs/slices/P1-19.md, rules 6 and 7). Nobody suspends
+ * themselves.
  */
 import { recordChange } from '@platform/db/records';
 

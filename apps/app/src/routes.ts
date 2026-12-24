@@ -21,6 +21,9 @@ export type Params = Readonly<Record<string, string | undefined>>;
  * - `webhook`: no session; the route itself checks the sender's signature.
  * - `session`: a signed-in account, whether or not a person is linked to it. A route that serves what is a
  *   person's own is of this kind.
+ * - `applicant`: a signed-in account or the holder of an applicant's pass (docs/slices/P1-19.md, rule 7), for
+ *   the pages of a person's own application and nothing else; with `open`, anyone, for the form, its posts and
+ *   the page that asks for a code: the session and the pass are read when they are there. No role is loaded.
  * - `staff`: a signed-in person who holds a staff role, in a session with a second factor. For the pages of
  *   the control panel that belong to no one permission (the overview, the list of everything): what they
  *   draw is decided item by item, by the guard of the route each item opens (docs/slices/P1-18.md).
@@ -31,6 +34,7 @@ export type Guard =
   | { kind: 'public' }
   | { kind: 'webhook' }
   | { kind: 'session' }
+  | { kind: 'applicant'; open?: true }
   | { kind: 'staff' }
   | {
       kind: 'permission';
@@ -58,6 +62,8 @@ export const PUBLIC: Guard = { kind: 'public' };
 export const SESSION: Guard = { kind: 'session' };
 export const WEBHOOK: Guard = { kind: 'webhook' };
 export const STAFF: Guard = { kind: 'staff' };
+export const APPLICANT: Guard = { kind: 'applicant' };
+export const APPLICANT_OPEN: Guard = { kind: 'applicant', open: true };
 
 /** The target of a route that acts on the organisation itself. */
 export function organisation(): Target {
@@ -225,17 +231,19 @@ export const ROUTES: Readonly<Record<string, RouteEntry>> = {
   '/account': { methods: { GET: SESSION, POST: SESSION }, page: true },
   // docs/slices/P1-12.md, part 2: the guardian's consent by a link; the token is the only key to the page.
   '/guardian/[token]': { methods: { GET: PUBLIC, POST: PUBLIC } },
-  // docs/slices/P1-12.md, part 3 (rulings 39 to 50): applying, and a person's own applications. Each asks for
-  // a session and finds the person's own rows by the session alone; the season is named by its slug, so it is
-  // the page that answers 404 for one that is not there.
   // An invitation to a role by email (0061_role_invitation.sql): a session, and the token of the link.
   '/invite/[token]': { methods: { GET: SESSION, POST: SESSION }, page: true },
-  '/apply': { methods: { GET: SESSION }, page: true },
-  '/apply/[season]': { methods: { GET: SESSION, POST: SESSION }, page: true },
-  '/apply/[season]/file': { methods: { POST: SESSION } },
-  '/apply/[season]/file/[asset]': { methods: { GET: SESSION }, page: true },
-  '/apply/[season]/dates.ics': { methods: { GET: SESSION } },
-  '/applications': { methods: { GET: SESSION }, page: true },
+  // docs/slices/P1-19.md (rules 1 to 8): applying with no account first, and a person's own applications. These
+  // are every route an applicant's pass opens; the form, its posts and the page that asks for a code are open to
+  // anyone. The person's own rows are found by the session or the pass alone; the season is named by its slug,
+  // so it is the page that answers 404 for one that is not there.
+  '/apply': { methods: { GET: APPLICANT_OPEN }, page: true },
+  '/apply/[season]': { methods: { GET: APPLICANT_OPEN, POST: APPLICANT_OPEN }, page: true },
+  '/apply/[season]/file/[asset]': { methods: { GET: APPLICANT }, page: true },
+  '/apply/[season]/dates.ics': { methods: { GET: APPLICANT } },
+  '/applications': { methods: { GET: APPLICANT_OPEN, POST: APPLICANT_OPEN }, page: true },
+  // The season's picture on the card of the form: what the public site shows, from this service's own origin.
+  '/apply/[season]/photo': { methods: { GET: PUBLIC } },
   // The page the middleware draws a browser's refused read with (ruling 51). Opened by its own address it is
   // the page of an address that names nothing.
   '/refused': { methods: { GET: PUBLIC } },

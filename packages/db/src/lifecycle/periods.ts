@@ -17,7 +17,8 @@ export type RetentionRule = (typeof RETENTION_RULES)[number];
  * Every rule a run records: the settings, the participants' sensitive parts at archiving, the erasures; and
  * (docs/slices/P4-06.md, choice 6) the keys of offline writes, the captures never joined, and the deletions
  * of a season's personal data; and (0065_h1_second_round.sql) the invitations to a role that expired or were
- * revoked more than 30 days before.
+ * revoked more than 30 days before; and (0081_one_page_application.sql) the applicants' codes of a day ago
+ * and the passes that ended.
  */
 export const RUN_RULES = [
   'unsent_draft',
@@ -29,6 +30,7 @@ export const RUN_RULES = [
   'unjoined_capture',
   'season_erasure',
   'role_invitation',
+  'applicant_code',
 ] as const;
 export type RunRule = (typeof RUN_RULES)[number];
 

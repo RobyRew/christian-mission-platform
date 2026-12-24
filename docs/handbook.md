@@ -32,7 +32,7 @@ For whoever runs, looks after or develops this platform when nobody who built it
 
 ```mermaid
 flowchart LR
-  V[People] --> C[Content-delivery network, planned]
+  V[People] --> C[Content-delivery network]
   C --> P[Reverse proxy on the server]
   P --> W[web: public site]
   P --> A[app: portal and panel]
@@ -50,17 +50,17 @@ flowchart LR
   F --> B
 ```
 
-| Part                        | What it does                                                                                | When it stops                                                  | What goes on                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Website (`web`)             | The public pages. Holds no personal data and nobody signs in there.                         | Visitors see an error.                                         | The app, mail, jobs                                                                              |
-| App (`app`)                 | Applications, the **portal** (participants) and the **control panel** (staff, at `/admin`). | Nobody can apply, use the portal or edit.                      | The website                                                                                      |
-| Worker (`worker`)           | Background work: mail, pictures, reminders, season dates, deletions.                        | Mail waits, new pictures stay unprepared, seasons do not move. | Pages and forms. Queued work is done later; a daily email it missed is not sent                  |
-| Database (`db`, PostgreSQL) | Every text, person, application and expense.                                                | The website and the app show errors.                           | Nothing useful                                                                                   |
-| Sign-in service (Logto)     | Checks who someone is, by a code sent by mail or a passkey. Decides nothing about roles.    | Nobody can sign in; staff already inside may soon be refused.  | The website                                                                                      |
-| Mail provider               | Carries messages to mailboxes.                                                              | Sign-in codes and notices do not arrive.                       | Everything else; passkeys need no mail. **Planned:** an application will also need a mailed code |
-| Files                       | Two folders on the server: private and public.                                              | Pictures and documents are missing, uploads fail.              | Texts                                                                                            |
-| Content-delivery network    | **Planned.** Stands in front of the server and passes visitors on.                          | Both addresses are unreachable.                                | The server, behind it                                                                            |
-| Reverse proxy (Traefik)     | The server's door: sends each address to its part and holds the certificates.               | Both addresses are unreachable.                                | Jobs and mail                                                                                    |
+| Part                        | What it does                                                                                   | When it stops                                                  | What goes on                                                                                                |
+| --------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Website (`web`)             | The public pages. Holds no personal data and nobody signs in there.                            | Visitors see an error.                                         | The app, mail, jobs                                                                                         |
+| App (`app`)                 | Applications, the **portal** (participants) and the **control panel** (staff, at `/admin`).    | Nobody can apply, use the portal or edit.                      | The website                                                                                                 |
+| Worker (`worker`)           | Background work: mail, pictures, reminders, season dates, deletions.                           | Mail waits, new pictures stay unprepared, seasons do not move. | Pages and forms. Queued work is done later; a daily email it missed is not sent                             |
+| Database (`db`, PostgreSQL) | Every text, person, application and expense.                                                   | The website and the app show errors.                           | Nothing useful                                                                                              |
+| Sign-in service (Logto)     | Checks who someone is, by a code sent by mail or a passkey. Decides nothing about roles.       | Nobody can sign in; staff already inside may soon be refused.  | The website                                                                                                 |
+| Mail provider               | Carries messages to mailboxes.                                                                 | Sign-in codes and notices do not arrive.                       | Everything else; passkeys need no mail. A new application does stop: its address is proven by a mailed code |
+| Files                       | Two folders on the server: private and public.                                                 | Pictures and documents are missing, uploads fail.              | Texts                                                                                                       |
+| Content-delivery network    | Stands in front of the server and passes visitors on. On staging; production's is **planned**. | Both addresses are unreachable.                                | The server, behind it                                                                                       |
+| Reverse proxy (Traefik)     | The server's door: sends each address to its part and holds the certificates.                  | Both addresses are unreachable.                                | Jobs and mail                                                                                               |
 
 One file describes the server's parts: [infra/compose/server.yml](../infra/compose/server.yml). The chat is a
 separate service of another repository: **planned**.

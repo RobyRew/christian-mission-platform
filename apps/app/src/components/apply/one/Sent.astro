@@ -1,0 +1,77 @@
+---
+/**
+ * The page after sending (docs/slices/P1-19.md, "How it looks"): thanks by name, what happens next in three
+ * short lines in the order it happens, the way to the application, the season's dates for the calendar, which
+ * nobody is sure of yet and so stand second, the account that comes later, and the way to leave the device. The mark and its confetti move once, by transform and opacity alone, and hold still for someone who
+ * asks for less motion; nothing waits for them. The heading takes the focus as the page loads.
+ */
+import type { Translate } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { AccountPart } from '../one.ts';
+
+import Account from './Account.astro';
+import LeaveDevice from './LeaveDevice.astro';
+
+interface Props {
+  t: Translate;
+  /** The person's given name, and the season's. */
+  name: string;
+  season: string;
+  /** Whether a parent or guardian is asked. */
+  guardian: boolean;
+  /** The calendar file, when the season has a date. */
+  calendar: string | undefined;
+  /** The page of the application. */
+  href: string;
+  account: AccountPart;
+  token: string;
+  /** Whether the browser holds a pass to leave. */
+  leaves: boolean;
+}
+
+const { t, name, season, guardian, calendar, href, account, token, leaves } = Astro.props;
+const lines = [
+  t(guardian ? 'applyOne.sent.guardian' : 'applyOne.sent.read'),
+  t('applyOne.sent.edit'),
+  t('applyOne.sent.answer'),
+];
+const confetti = Array.from({ length: 12 });
+---
+
+<div class="one-sent">
+  <div class="one-joy" aria-hidden="true">
+    {confetti.map(() => (
+      <i />
+    ))}
+    <span>
+      <Icon name="check" size={44} />
+    </span>
+  </div>
+  <h1 tabindex="-1" autofocus>
+    {t('applyOne.sent.title', { name })}
+  </h1>
+  <p>{t('applyOne.sent.text', { season })}</p>
+
+  <section class="one-card" aria-labelledby="one-next">
+    <h2 id="one-next">{t('applyOne.sent.next')}</h2>
+    <ol>
+      {lines.map((line) => (
+        <li>{line}</li>
+      ))}
+    </ol>
+    <div class="one-sent-ways">
+      <Button href={href}>{t('applyOne.enter.title')}</Button>
+      {calendar !== undefined && (
+        <Button variant="secondary" href={calendar}>
+          <Icon name="calendar" size={20} />
+          {t('applicationPage.dates.calendar')}
+        </Button>
+      )}
+    </div>
+  </section>
+
+  <Account account={account} t={t} token={token} />
+  {leaves && <LeaveDevice t={t} token={token} />}
+</div>

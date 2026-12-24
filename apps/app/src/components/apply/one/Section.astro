@@ -1,0 +1,40 @@
+---
+/**
+ * One card of the form: its mark, its heading, its fields. A counted section has a tick once it is complete,
+ * drawn on its mark by the script and in the season's card beside the form.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+import type { IconName } from '@robyrew/ui/icons';
+
+interface Props {
+  id: string;
+  title: string;
+  icon: IconName;
+  /** Out of the page until its time: the guardian's, whose fields are then not posted either. */
+  hidden?: boolean;
+  counted?: boolean;
+}
+
+const { id, title, icon, hidden = false, counted = true } = Astro.props;
+---
+
+<section
+  id={`section-${id}`}
+  class="one-card"
+  aria-labelledby={`title-${id}`}
+  hidden={hidden}
+  data-section={counted ? id : undefined}
+>
+  <div class="one-head">
+    <span class="one-mark" aria-hidden="true">
+      <Icon name={icon} size={22} />
+      <Icon name="check" size={12} class="one-tick" />
+    </span>
+    <h2 id={`title-${id}`} tabindex="-1">
+      {title}
+    </h2>
+  </div>
+  <fieldset class="one-stack" aria-labelledby={`title-${id}`} disabled={hidden}>
+    <slot />
+  </fieldset>
+</section>

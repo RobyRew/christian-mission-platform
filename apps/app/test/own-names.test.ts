@@ -16,6 +16,7 @@ function unreached(): Promise<never> {
 const NO_LOADERS: Loaders = {
   session: unreached,
   person: unreached,
+  pass: unreached,
   actor: unreached,
   secondFactor: unreached,
 };

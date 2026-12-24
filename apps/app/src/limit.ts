@@ -52,7 +52,7 @@ export function takeSignIn(
 /**
  * The limit of the posts an applicant's pages take per client address (docs/slices/P1-12.md, decision 15):
  * one bucket in the process, 120 at once and 120 more an hour. The saves of one person are counted apart, in
- * the database (`saveStep`).
+ * the database (`editOne`).
  */
 export const APPLY_LIMIT = { capacity: 120, refillPerSecond: 120 / 3600, maxKeys: 10_000 } as const;
 
@@ -178,3 +178,147 @@ export function inviteBuckets(now?: () => number): LinkBuckets {
     address: new TokenBucket({ ...INVITE_ADDRESS_LIMIT, ...clock }),
   };
 }
+
+/**
+ * The limits of a code that proves an applicant's address (docs/slices/P1-19.md, rule 4), beside the ones of the
+ * mailbox itself, which the database holds (`applicant_code_ask`), and apart from the other limits. A refused
+ * request spends the buckets before the one that refused it.
+ *
+ * - Asking sends a message to an address someone typed. 40 at once and 40 more an hour from one client address,
+ *   room for a church that applies together on one connection; 120 an hour from one IPv6 /48, since a rented
+ *   server has the /64 of one by the thousand, each a client address of its own; and 500 an hour in all, so that
+ *   nobody makes the organisation's address a sender of unwanted mail.
+ * - Trying: 100 an hour from one client address, and 3,000 in all. The second is taken only for a try in a
+ *   browser that asked for a code (`takeTryOfAll`): one that names no code would spend everybody's.
+ */
+export const CODE_ASK_LIMIT = {
+  capacity: 40,
+  refillPerSecond: 40 / 3600,
+  maxKeys: 10_000,
+} as const;
+export const CODE_ASK_BLOCK_LIMIT = {
+  capacity: 120,
+  refillPerSecond: 120 / 3600,
+  maxKeys: 10_000,
+} as const;
+export const CODE_ASK_ALL_LIMIT = {
+  capacity: 500,
+  refillPerSecond: 500 / 3600,
+  maxKeys: 1,
+} as const;
+export const CODE_TRY_LIMIT = {
+  capacity: 100,
+  refillPerSecond: 100 / 3600,
+  maxKeys: 10_000,
+} as const;
+export const CODE_TRY_ALL_LIMIT = {
+  capacity: 3_000,
+  refillPerSecond: 3_000 / 3600,
+  maxKeys: 1,
+} as const;
+
+/** The buckets of the codes, for asking and for trying: by client address, by block, and for everyone together. */
+export interface CodeBuckets {
+  ask: { address: TokenBucket; block: TokenBucket; all: TokenBucket };
+  try: { address: TokenBucket; all: TokenBucket };
+}
+
+/** The buckets of the limits above, on the clock `now` (milliseconds; the system clock by default). */
+export function codeBuckets(now?: () => number): CodeBuckets {
+  const clock = now === undefined ? {} : { now };
+  return {
+    ask: {
+      address: new TokenBucket({ ...CODE_ASK_LIMIT, ...clock }),
+      block: new TokenBucket({ ...CODE_ASK_BLOCK_LIMIT, ...clock }),
+      all: new TokenBucket({ ...CODE_ASK_ALL_LIMIT, ...clock }),
+    },
+    try: {
+      address: new TokenBucket({ ...CODE_TRY_LIMIT, ...clock }),
+      all: new TokenBucket({ ...CODE_TRY_ALL_LIMIT, ...clock }),
+    },
+  };
+}
+
+/** The buckets of this process. */
+export const CODE_BUCKETS: CodeBuckets = codeBuckets();
+
+/** The one key of a bucket everyone takes from. */
+const EVERYONE = 'all';
+
+/** What a take for a code gave; `all` when it was refused by the bucket of everyone. */
+export type CodeTake = TakeResult & { all?: true };
+
+function takeOfAll(bucket: TokenBucket): CodeTake {
+  const taken = bucket.take(EVERYONE);
+  return taken.allowed ? taken : { ...taken, all: true };
+}
+
+/** Takes one token for asking for a code: by client address, by the block of an IPv6 one, then for everyone. */
+export function takeAsk(
+  context: LimitContext,
+  trusted: TrustedProxies,
+  buckets: CodeBuckets = CODE_BUCKETS,
+): CodeTake {
+  const { ask } = buckets;
+  const [address, block] = [limitKey(context, trusted), limitKey(context, trusted, 48)];
+  const byAddress = ask.address.take(address);
+  if (!byAddress.allowed) return byAddress;
+  if (block !== address) {
+    const byBlock = ask.block.take(block);
+    if (!byBlock.allowed) return byBlock;
+  }
+  return takeOfAll(ask.all);
+}
+
+/** Takes one token for trying a code, by client address. */
+export function takeTry(
+  context: LimitContext,
+  trusted: TrustedProxies,
+  buckets: CodeBuckets = CODE_BUCKETS,
+): CodeTake {
+  return buckets.try.address.take(limitKey(context, trusted));
+}
+
+/** Takes one token for trying a code from everyone's budget: of a try in a browser that asked for one. */
+export function takeTryOfAll(buckets: CodeBuckets = CODE_BUCKETS): CodeTake {
+  return takeOfAll(buckets.try.all);
+}
+
+/**
+ * How many bytes of large bodies this process holds at once: a form is read into memory whole, on a server the
+ * services share (`readUploadForm` of ./upload.ts), and takes about three times its size while it is parsed. Room
+ * for one file at the largest its kind may be, or for several of a phone's photographs. A body is large above what
+ * the answers of a form need.
+ */
+export const LARGE_BODIES_AT_ONCE = 28_311_552;
+
+/** The large bodies being read: their bytes in all, and the client addresses they come from. */
+export class LargeBodies {
+  readonly #most: number;
+  #held = 0;
+  readonly #from = new Set<string>();
+
+  constructor(most: number = LARGE_BODIES_AT_ONCE) {
+    this.#most = most;
+  }
+
+  /**
+   * Makes room for a body of `bytes` from `key`, one at a time for each: gives what lets the room go, or
+   * `undefined` when there is none. Slow senders of one address hold one place and not every place.
+   */
+  hold(key: string, bytes: number): (() => void) | undefined {
+    if (this.#from.has(key) || this.#held + bytes > this.#most) return undefined;
+    this.#from.add(key);
+    this.#held += bytes;
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      this.#from.delete(key);
+      this.#held -= bytes;
+    };
+  }
+}
+
+/** The large bodies of this process. */
+export const LARGE_BODIES: LargeBodies = new LargeBodies();

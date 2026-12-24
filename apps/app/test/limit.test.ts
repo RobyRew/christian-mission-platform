@@ -4,16 +4,26 @@ import { IDENTITY_PATHS } from '@platform/core/identity';
 import { describe, expect, test } from 'vitest';
 
 import {
+  CODE_ASK_ALL_LIMIT,
+  CODE_ASK_BLOCK_LIMIT,
+  CODE_ASK_LIMIT,
+  CODE_TRY_ALL_LIMIT,
+  CODE_TRY_LIMIT,
+  codeBuckets,
   INVITE_ADDRESS_LIMIT,
   INVITE_LIMIT,
   inviteBuckets,
+  LargeBodies,
   LINK_ADDRESS_LIMIT,
   LINK_LIMIT,
   linkBuckets,
   SIGN_IN_LIMIT,
   signInBucket,
+  takeAsk,
   takeLink,
   takeSignIn,
+  takeTry,
+  takeTryOfAll,
 } from '../src/limit.ts';
 
 // docs/slices/P0-02c.md, part 2, decision 26 and acceptance 39: one in-process bucket for the sign-in and
@@ -271,5 +281,85 @@ describe('the limit of the page of an invitation (H6, P1-S5.5)', () => {
       expect(takeLink(peer, NONE, invites, `made-up-${String(index)}`).allowed).toBe(true);
     }
     expect(takeLink(peer, NONE, invites, 'made-up-once-more').allowed).toBe(false);
+  });
+});
+
+// docs/slices/P1-19.md, rule 4: a budget by network address and in all, for asking for a code and for trying one.
+describe('the limits of the codes (P1-19, rule 4)', () => {
+  const from = (peer: string) => contextOf(peer, { path: '/applications' });
+
+  test('one address asks for 40 at once and 40 more an hour, and tries 100', () => {
+    const time = clock();
+    const buckets = codeBuckets(time.now);
+    const ask = (peer = '192.0.2.1') => takeAsk(from(peer), NONE, buckets);
+    for (let asked = 0; asked < CODE_ASK_LIMIT.capacity; asked += 1) {
+      expect(ask().allowed).toBe(true);
+    }
+    const refused = ask();
+    expect(refused.allowed).toBe(false);
+    expect(refused.all).toBeUndefined();
+    expect(refused.retryAfterSeconds).toBeGreaterThan(0);
+    // Trying is counted apart, and so is another address.
+    for (let tried = 0; tried < CODE_TRY_LIMIT.capacity; tried += 1) {
+      expect(takeTry(from('192.0.2.1'), NONE, buckets).allowed).toBe(true);
+    }
+    expect(takeTry(from('192.0.2.1'), NONE, buckets).allowed).toBe(false);
+    expect(ask('192.0.2.2').allowed).toBe(true);
+    time.advance(HOUR_MS);
+    expect(ask().allowed).toBe(true);
+  });
+
+  test('all addresses together ask for 500 at once and try 3,000, whoever they are, and it is said which was empty', () => {
+    const buckets = codeBuckets(clock().now);
+    const peers = (taken: number): string =>
+      `10.1.${String(Math.floor(taken / 250))}.${String(taken % 250)}`;
+    for (let taken = 0; taken < CODE_ASK_ALL_LIMIT.capacity; taken += 1) {
+      expect(takeAsk(from(peers(taken)), NONE, buckets).allowed).toBe(true);
+    }
+    expect(takeAsk(from('10.9.9.9'), NONE, buckets)).toMatchObject({ allowed: false, all: true });
+    for (let taken = 0; taken < CODE_TRY_ALL_LIMIT.capacity; taken += 1) {
+      expect(takeTryOfAll(buckets).allowed).toBe(true);
+    }
+    expect(takeTryOfAll(buckets)).toMatchObject({ allowed: false, all: true });
+  });
+
+  test('a try by itself takes nothing from the budget of everyone', () => {
+    const buckets = codeBuckets(clock().now);
+    for (let tried = 0; tried <= CODE_TRY_ALL_LIMIT.capacity; tried += 1) {
+      takeTry(
+        from(`10.2.${String(Math.floor(tried / 250))}.${String(tried % 250)}`),
+        NONE,
+        buckets,
+      );
+    }
+    expect(takeTryOfAll(buckets).allowed).toBe(true);
+  });
+
+  test('the networks of one /48 ask for 120 together, and leave the budget of everyone to the others', () => {
+    const buckets = codeBuckets(clock().now);
+    let asked = 0;
+    for (let network = 0; network < 1_000; network += 1) {
+      const peer = `2001:db8:7:${network.toString(16)}::1`;
+      if (takeAsk(from(peer), NONE, buckets).allowed) asked += 1;
+    }
+    expect(asked).toBe(CODE_ASK_BLOCK_LIMIT.capacity);
+    expect(takeAsk(from('2001:db8:8::1'), NONE, buckets).allowed).toBe(true);
+    expect(takeAsk(from('192.0.2.9'), NONE, buckets).allowed).toBe(true);
+  });
+});
+
+// docs/slices/P1-19.md, rule 10: the bodies that bring files are read into memory whole.
+describe('the large bodies a process holds at once', () => {
+  test('one from an address, and no more bytes in all than there is room for', () => {
+    const bodies = new LargeBodies(100);
+    const first = bodies.hold('a', 60);
+    expect(first).toBeDefined();
+    expect(bodies.hold('a', 10)).toBeUndefined();
+    expect(bodies.hold('b', 41)).toBeUndefined();
+    expect(bodies.hold('b', 40)).toBeDefined();
+    first?.();
+    first?.();
+    expect(bodies.hold('a', 60)).toBeDefined();
+    expect(bodies.hold('c', 1)).toBeUndefined();
   });
 });

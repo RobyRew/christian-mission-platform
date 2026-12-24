@@ -175,7 +175,7 @@ const ABOUT_BLOCKS: readonly unknown[] = [
         '### Ce facem\n\n' +
         '- Tabere de vară pentru cei mici dintr-un sat\n' +
         '- O zi de instruire pentru fiecare echipă\n\n' +
-        'Citește [regulile](/rules) înainte de a te înscrie.',
+        'Înainte de a te înscrie, citește [regulile](/rules).',
     },
   },
   {

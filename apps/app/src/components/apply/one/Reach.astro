@@ -1,0 +1,17 @@
+---
+/** One field that takes a phone or an email (docs/slices/P1-19.md); the server reads which of the two it is. */
+import Text from './Text.astro';
+import type { Fill } from './words.ts';
+
+interface Props {
+  fill: Fill;
+  name: 'pastor.reach' | 'guardian.reach';
+  label: string;
+  help?: string | undefined;
+  of?: string | undefined;
+}
+
+const { fill, name, label, help, of } = Astro.props;
+---
+
+<Text fill={fill} name={name} label={label} help={help} of={of} check="reach" max={254} />

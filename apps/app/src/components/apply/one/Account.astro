@@ -1,0 +1,50 @@
+---
+/**
+ * The account that comes later, if at all (docs/slices/P1-19.md, "The flow", 6): the link to open one, or,
+ * where this browser also holds a sign-in, the one button that ties the application to it.
+ */
+import type { Translate } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+
+import { APPLICATIONS_PATH } from '../../application/paths.ts';
+import { withQuery } from '../../staff/paths.ts';
+import { type AccountPart, ACTION, TIE_ACCOUNT, TOKEN } from '../one.ts';
+
+interface Props {
+  account: AccountPart;
+  t: Translate;
+  /** The token of the form that ties the two. */
+  token: string;
+  refused?: boolean;
+}
+
+const { account, t, token, refused = false } = Astro.props;
+---
+
+{account.state !== 'none' && (
+  <section class="one-card one-account" aria-labelledby="one-account">
+    <div>
+      <h2 id="one-account">
+        {t(account.state === 'tie' ? 'applyOne.account.tieTitle' : 'applyOne.account.title')}
+      </h2>
+      <p>{t(account.state === 'tie' ? 'applyOne.account.tieText' : 'applyOne.account.text')}</p>
+      {refused && (
+        <p class="one-fault" role="alert">
+          {t('applyOne.account.refused')}
+        </p>
+      )}
+    </div>
+    {account.state === 'open' ? (
+      <Button variant="secondary" href={account.href}>
+        {t('applyOne.account.title')}
+      </Button>
+    ) : (
+      <form method="post" action={withQuery(APPLICATIONS_PATH, Astro.url)}>
+        <input type="hidden" name={TOKEN} value={token} />
+        <Button type="submit" variant="secondary" name={ACTION} value={TIE_ACCOUNT}>
+          {t('applyOne.account.tie', { handle: account.handle })}
+        </Button>
+      </form>
+    )}
+  </section>
+)}

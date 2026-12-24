@@ -32,7 +32,7 @@ import { type Pool, withContext } from '@platform/db/context';
 import { hitCounter } from '@platform/db/rate-counter';
 import { recordAccess, recordChange } from '@platform/db/records';
 import { sendTemplate, type TemplateSettings } from '@platform/email/templates/render';
-import type { Definition, Question } from '@platform/forms/definition';
+import { type Definition, isCalendarDate, type Question } from '@platform/forms/definition';
 import { splitByClass } from '@platform/forms/split';
 import { currentPublished, getDefinition } from '@platform/forms/store';
 import {
@@ -43,6 +43,7 @@ import {
 } from '@platform/forms/validate';
 import { isLocale, type Locale, type MessageKey, translate } from '@platform/i18n';
 
+import { isMinor } from './age.ts';
 import {
   APPLICANT_CONSENTS,
   type ApplicantConsent,
@@ -64,6 +65,7 @@ import {
 } from './core.ts';
 import { ApplyError } from './errors.ts';
 import { KeyRingHolder, type RingSource, writeSealed } from './keys.ts';
+import type { DependentSize } from './options.ts';
 import { prefillAfterAbout, readPrefill } from './prefill.ts';
 import { isStepKey, STEP_KEYS, type StepKey, stepsFor } from './steps.ts';
 // submit.ts imports this module too; both use each other's functions only when called, never as the
@@ -374,8 +376,12 @@ export async function dependentsOf(client: Client, application: string): Promise
     `select name, age, tshirt_size from dependent where application_id = $1 order by position`,
     [application],
   );
-  return (rows as { name: string; age: number; tshirt_size: Dependent['tshirtSize'] }[]).map(
-    (row) => ({ name: row.name, age: row.age, tshirtSize: row.tshirt_size }),
+  return (rows as { name: string; age: number; tshirt_size: DependentSize | null }[]).map(
+    ({ name, age, tshirt_size: size }) => ({
+      name,
+      age,
+      ...(size === null ? {} : { tshirtSize: size }),
+    }),
   );
 }
 
@@ -726,7 +732,7 @@ export async function startApplication(
 
 /** Saves per person in an hour (decision 15). */
 export const SAVES_PER_HOUR = 300;
-const SAVE_LIMIT = 'application.save';
+export const SAVE_LIMIT = 'application.save';
 
 /** The keys of `core` that sending copies to the person (decision 26). */
 const COPIED_KEYS = [
@@ -843,7 +849,8 @@ async function withReferences(
  * The answer of a question of type `file` is not the step's to give (decision 28, ruling 48): the post of the
  * file writes it beside the `document` row that names the asset. A post that carries one keeps what is stored
  * when it is empty or the same, and is refused for any other value, which would be an asset no row of this
- * application names; a file question marked sensitive has no answer at all.
+ * application names; a file question marked sensitive has no answer at all. `files` are the assets the caller
+ * writes a `document` row for in the same transaction.
  */
 async function seasonAnswers(
   client: Client,
@@ -852,6 +859,7 @@ async function seasonAnswers(
   extra: Answers,
   input: unknown,
   mode: Mode,
+  files: Readonly<Record<string, string>> = {},
 ): Promise<{ extra: Answers; sensitive: { answers: Answers; keep: string[]; named: boolean } }> {
   let candidate: unknown = input ?? {};
   let posted: Record<string, unknown> = {};
@@ -866,7 +874,7 @@ async function seasonAnswers(
         if (kept !== undefined) merged[question.key] = kept;
       }
     }
-    candidate = { ...merged, ...posted };
+    candidate = { ...merged, ...posted, ...files };
   }
   let checked = validateAnswers(definition, candidate, mode);
   if (!checked.ok) {
@@ -916,16 +924,6 @@ function withoutFiles(
     .map(({ key }): FieldError => ({ field: key, code: 'unknown_option' }));
   if (faults.length > 0) throw new ApplyError('invalid', { fields: faults });
   return Object.fromEntries(Object.entries(posted).filter(([key]) => !files.has(key)));
-}
-
-/** What a save writes besides `core` and `extra`, as the step gave it. */
-interface Writes {
-  values: StepValues;
-  /**
-   * For the step `season`: the answers to the questions marked sensitive, the keys to keep, and whether an
-   * edit after sending names them.
-   */
-  sensitive?: { answers: Answers; keep: string[]; named: boolean };
 }
 
 /**
@@ -980,7 +978,9 @@ export async function saveStep<C extends Client>(
     throw new ApplyError('limit', { retryAfterSeconds: hit.retryAfterSeconds });
   }
 
-  const saved = await withContext(pool, own, (client) => saveInTransaction(client, ring, a));
+  const saved = await withContext(pool, own, (client) =>
+    saveInTransaction(client, ring, { ...a, parts: [{ step: a.step, input: a.input }] }),
+  );
   // The guardian's link, once the save that completed the part has committed: a context holds for one
   // whole transaction, and the applicant's own never opens the guardian's details (ruling 18).
   if (saved.askGuardian) {
@@ -1018,16 +1018,51 @@ export interface SaveArgs {
   log?: Logger | undefined;
 }
 
+/** Whether these core answers are a minor's on the season's first day, as `application_derive` derives it. */
+export function minorWith(core: Readonly<Record<string, unknown>>, startsOn: string): boolean {
+  const { birthDate } = core;
+  return (
+    typeof birthDate === 'string' &&
+    isCalendarDate(birthDate) &&
+    isCalendarDate(startsOn) &&
+    isMinor(birthDate, startsOn)
+  );
+}
+
+/** One step's posted input, for a save that writes several at once. */
+export interface StepInput {
+  step: StepKey;
+  input: unknown;
+}
+
+/** What one write of an application takes: whose, at which version, and the steps it carries. */
+export interface WriteArgs {
+  person: string;
+  application: string;
+  version: number;
+  /** Each step once, in the order of the form. */
+  parts: readonly StepInput[];
+  shown?: Locale | undefined;
+  texts?: ConsentRefs | undefined;
+  /**
+   * The files a post of the whole form brings (docs/slices/P1-19.md, rule 10): the asset of each file question
+   * it answers, whose `document` row the caller writes in this transaction.
+   */
+  files?: Readonly<Record<string, string>> | undefined;
+}
+
 /**
- * The save's own transaction. `askGuardian` is set when the save is an edit after sending of a minor's
+ * The save's own transaction, on a connection `withContext` gives in the person's own context. The steps are
+ * checked one after the other, their faults gathered, and written in one update, with one event and one audit
+ * entry. `askGuardian` is set when the save is an edit after sending of a minor's
  * application whose guardian's part was not complete before it and is complete after it (ruling 18).
  */
-async function saveInTransaction(
+export async function saveInTransaction(
   client: Client,
   ring: RingSource,
-  a: SaveArgs,
+  a: WriteArgs,
 ): Promise<{ application: OwnApplication; moved: boolean; askGuardian: boolean }> {
-  if (!isStepKey(a.step)) {
+  if (a.parts.length === 0 || !a.parts.every(({ step }) => isStepKey(step))) {
     throw new ApplyError('invalid', { fields: [{ field: 'step', code: 'unknown_option' }] });
   }
 
@@ -1048,35 +1083,60 @@ async function saveInTransaction(
     startsOn,
     given: { pastor: parts.pastor?.complete === true, guardian: parts.guardian?.complete === true },
   };
-  const ownPhone = row.core['phone'];
+  const { phone: ownPhone, phoneCountry: ownCountry } = row.core;
   if (typeof ownPhone === 'string') facts.ownPhone = ownPhone;
+  if (typeof ownCountry === 'string') facts.ownCountry = ownCountry;
 
-  // The step's input, checked.
-  let writes: Writes;
-  const oldExtra = extra;
-  if (a.step === 'season') {
-    const season = await seasonAnswers(client, row.id, definition, extra, a.input, mode);
-    extra = season.extra;
-    writes = { values: { core: {}, complete: {} }, sensitive: season.sensitive };
-  } else {
-    if (a.step === 'guardian' && !row.minor) {
-      throw new ApplyError('invalid', { fields: [{ field: 'guardian', code: 'unknown_field' }] });
+  // The steps' inputs, checked, and the core with them: the keys a step owns are replaced whole. A fault of one
+  // step does not hide the next one's.
+  const values: StepValues = { core: {}, complete: {} };
+  let sensitive: Awaited<ReturnType<typeof seasonAnswers>>['sensitive'] | undefined;
+  const oldExtra = row.extra as Answers;
+  let core: Record<string, unknown> = { ...row.core };
+  const faults: FieldError[] = [];
+  for (const { step, input } of a.parts) {
+    if (step === 'season') {
+      try {
+        const files = a.files ?? {};
+        const season = await seasonAnswers(client, row.id, definition, extra, input, mode, files);
+        extra = season.extra;
+        sensitive = season.sensitive;
+      } catch (error) {
+        if (!(error instanceof ApplyError) || error.code !== 'invalid') throw error;
+        faults.push(...error.fields);
+      }
+      continue;
     }
-    const checked = checkStep(a.step, a.input, mode, facts);
-    if (!checked.ok) throw new ApplyError('invalid', { fields: checked.errors });
-    writes = { values: checked.values };
+    if (step === 'guardian' && !minorWith(core, startsOn)) {
+      faults.push({ field: 'guardian', code: 'unknown_field' });
+      continue;
+    }
+    const checked = checkStep(step, input, mode, facts);
+    if (!checked.ok) {
+      faults.push(...checked.errors);
+      continue;
+    }
+    const owned: readonly string[] = CORE_KEYS_OF[step];
+    core = {
+      ...Object.fromEntries(Object.entries(core).filter(([key]) => !owned.includes(key))),
+      ...checked.values.core,
+    };
+    if (step === 'consents' && checked.values.core.consents !== undefined) {
+      const { consents } = checked.values.core;
+      core['consents'] = await withReferences(client, a.person, consents, a.shown, a.texts);
+    }
+    if (step === 'contact') {
+      // The next steps read someone else's number beside the one this save brings.
+      const { phone, phoneCountry } = checked.values.core;
+      if (phone === undefined) delete facts.ownPhone;
+      else facts.ownPhone = phone;
+      if (phoneCountry !== undefined) facts.ownCountry = phoneCountry;
+    }
+    const { complete, ...given } = checked.values;
+    Object.assign(values, { ...given, core: { ...values.core, ...given.core } });
+    Object.assign(values.complete, complete);
   }
-
-  // The new core: the keys the step owns are replaced whole.
-  const owned: readonly string[] = CORE_KEYS_OF[a.step];
-  const core: Record<string, unknown> = Object.fromEntries(
-    Object.entries(row.core).filter(([key]) => !owned.includes(key)),
-  );
-  for (const [key, value] of Object.entries(writes.values.core)) core[key] = value;
-  if (a.step === 'consents' && writes.values.core.consents !== undefined) {
-    const { consents } = writes.values.core;
-    core['consents'] = await withReferences(client, a.person, consents, a.shown, a.texts);
-  }
+  if (faults.length > 0) throw new ApplyError('invalid', { fields: faults });
 
   const { rows: updated } = await client.query(
     `update application
@@ -1089,7 +1149,7 @@ async function saveInTransaction(
       row.version,
       JSON.stringify(core),
       JSON.stringify(extra),
-      furthest(row.step, a.step),
+      a.parts.reduce<StepKey | null>((reached, { step }) => furthest(reached, step), row.step),
       asked.id,
     ],
   );
@@ -1098,7 +1158,6 @@ async function saveInTransaction(
   const after = rowOf(raw);
 
   // The sealed parts, each through its kind's module.
-  const { values } = writes;
   if (values.medical !== undefined) {
     const { medical } = values;
     await writeSealed(client, ring, (current) =>
@@ -1118,9 +1177,9 @@ async function saveInTransaction(
     );
   }
   if (moved) await dropUnasked(client, row.id, definition);
-  if (writes.sensitive !== undefined) {
-    await deleteSensitiveAnswers(client, row.id, writes.sensitive.keep);
-    for (const [key, answer] of Object.entries(writes.sensitive.answers)) {
+  if (sensitive !== undefined) {
+    await deleteSensitiveAnswers(client, row.id, sensitive.keep);
+    for (const [key, answer] of Object.entries(sensitive.answers)) {
       await writeSealed(client, ring, (current) =>
         writeSensitiveAnswer(client, current, row.id, key, answer),
       );
@@ -1137,7 +1196,7 @@ async function saveInTransaction(
       await client.query(
         `insert into dependent (application_id, position, name, age, tshirt_size)
          values ($1, $2, $3, $4, $5)`,
-        [row.id, position, dependent.name, dependent.age, dependent.tshirtSize],
+        [row.id, position, dependent.name, dependent.age, dependent.tshirtSize ?? null],
       );
     }
   }
@@ -1152,7 +1211,7 @@ async function saveInTransaction(
     if (values.medical !== undefined) changed.push('medical');
     if (values.pastor !== undefined) changed.push('pastor');
     if (values.guardian !== undefined) changed.push('guardian');
-    if (writes.sensitive?.named === true) changed.push('sensitive_answer');
+    if (sensitive?.named === true) changed.push('sensitive_answer');
     if (dependentsChanged) changed.push('dependents');
     if (changed.length > 0) {
       await client.query(
@@ -1170,7 +1229,8 @@ async function saveInTransaction(
     if (COPIED_KEYS.some((key) => !same(row.core[key], core[key]))) {
       await copyToPerson(client, after);
     }
-    if (a.step === 'consents') await consentChanges(client, after, row.core['consents']);
+    if (a.parts.some(({ step }) => step === 'consents'))
+      await consentChanges(client, after, row.core['consents']);
   }
 
   const application = await ownOf(client, after);

@@ -583,6 +583,8 @@ export const SEED_CONTACTS: readonly SeedContact[] = SEED_PEOPLE.map((row) => ({
             .toLowerCase()}.${row.familyName.toLowerCase()}@example.org`,
   // Ioan's and Samuel's addresses are as their lists wrote them: the import never verifies one.
   verifiedAt: row.id === IOAN || row.id === SAMUEL ? null : VERIFIED_AT,
+  // Who applied without an account proved the address with a code (docs/slices/P1-19.md, rule 6).
+  ...(row.source === 'self' && row.accountSub === undefined ? { verifiedBy: 'code' } : {}),
   ...(PHONES[row.id] === undefined ? {} : { phone: PHONES[row.id] }),
 }));
 
@@ -1025,13 +1027,14 @@ function sentApplication(a: Sent, index: number): SeedApplication {
       city: person.city,
       church: a.church,
       service: 'I help with the programme for children at my church.',
+      experienceKinds: ['camps'],
       experienceChildren: 'Two summers at a day camp for children.',
-      earlierTrips: 'None yet.',
+      tripsBefore: 'none',
       helpDuring: ['games', 'songs'],
       helpBefore: ['prayer'],
       emergency: {
         name: 'Alex Example',
-        relationship: 'Parent',
+        relationship: 'parent',
         phone: '+447700900299',
         phoneCountry: 'GB',
       },

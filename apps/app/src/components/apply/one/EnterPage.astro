@@ -1,0 +1,48 @@
+---
+/**
+ * The page of `/applications` around what `handleApplications` gave (docs/slices/P1-19.md): the address and
+ * its code, the list, or the sentence of a service that does not answer. Someone signed in sees the list in
+ * the portal, whose navigation leads here; the holder of a pass, who has no portal, in the frame of `App`.
+ */
+import { translator } from '@platform/i18n';
+
+import App from '../../../layouts/App.astro';
+import Portal from '../../../layouts/Portal.astro';
+import Message from '../../application/Message.astro';
+import type { EnterDrawn } from '../one.ts';
+import '../../../styles/site.css';
+
+import Applications from './Applications.astro';
+import Enter from './Enter.astro';
+import './one.css';
+
+interface Props {
+  drawn: Exclude<EnterDrawn, { view: 'answer' }>;
+}
+
+const { drawn } = Astro.props;
+const { locale } = drawn;
+const t = translator(locale);
+const { session } = Astro.locals.access;
+const portal = session !== undefined && drawn.view === 'list';
+const title = {
+  enter: t('applyOne.enter.title'),
+  list: t('applicationPage.own'),
+  unavailable: t('guardian.unavailable.title'),
+  away: t('applicationPage.own'),
+}[drawn.view];
+---
+
+{portal ? (
+  <Portal title={title} locale={locale}>
+    {drawn.view === 'list' && <Applications drawn={drawn} t={t} titled />}
+  </Portal>
+) : (
+  <App title={title} locale={locale} handle={session?.handle}>
+    {drawn.view === 'enter' && <Enter drawn={drawn} t={t} />}
+    {drawn.view === 'list' && <Applications drawn={drawn} t={t} />}
+    {drawn.view === 'unavailable' && (
+      <Message title={title} lines={[t('guardian.unavailable.text')]} />
+    )}
+  </App>
+)}

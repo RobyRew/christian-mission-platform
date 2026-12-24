@@ -26,7 +26,7 @@ import type { Locale } from '@platform/i18n';
 
 import { codeOf, failureFields, webDatabase } from '../database.ts';
 import type { WebForms, WebSettings } from '../settings.ts';
-import { isTestSecret, verifyChallenge } from './bot-check.ts';
+import { isTestSecret, verifyChallenge } from '@platform/core/http/bot-check';
 import { FORM_BUCKET, type LimitContext, takeFor } from './limit.ts';
 import { issueToken, readToken } from './token.ts';
 

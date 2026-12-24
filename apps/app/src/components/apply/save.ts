@@ -1,329 +1,425 @@
 /**
- * A post of a step (docs/slices/P1-12.md, decisions 2, 3, 14 and 16; rulings 43, 44 and 68 to 73): the
- * guards, then the save, then where the browser goes. A person without an application saves the first step,
- * which makes the person of their account (`claimPerson`) and then the draft (`startApplication`); every
- * later post brings the person's address to the session's, and is a `saveStep` of the row the session's own
- * person has.
+ * A post of the form (docs/slices/P1-19.md, "The flow" and rules 3 to 6, 10 and 11). The order, which is what
+ * keeps the server from holding anything of an address that is not proven:
  *
- * A refusal names the step to draw again, its status, what was typed and the version and the texts it was
- * typed under, so that the step drawn again is no newer than the one posted. A form that cannot be read as one
- * of this account is refused with nothing of what it held: on a browser two people share, it may be another's.
- * A refusal It is logged by its reason, and a
- * failure by its name and code: no line holds a value, and no field is named that a post made up.
+ * 1. the guards (`guards.ts`): the token of this browser, the honeypot, the time, the limit;
+ * 2. the season's window, then every answer (`checkOne`), the kind and the size of each file and the consents'
+ *    texts, all of it without a person, so that what is refused for its form is refused before a code is used;
+ * 3. the address: proven already by a pass or by the provider of the session, or else by a code. Without one, a
+ *    code is asked for and the post ends there, with nothing kept but the code's marks;
+ * 4. the person: the one of the pass or of the account, or the one `applicant_code_take` finds or makes;
+ * 5. the files, stored for that person; then the application with its answers, made and sent in one transaction,
+ *    or saved over the one that was sent.
+ *
+ * What exists is told only after 3: an address that has applied gets the same answer until its code is right.
+ * A refusal is logged by its reason and a failure by its name and code: no line holds a value, an address or a
+ * code.
  */
-import { type ConsentRefs, saveStep, startApplication } from '@platform/apply/application';
-import { checkStep, type FieldError } from '@platform/apply/core';
-import { type ApplyError, isApplyError } from '@platform/apply/errors';
+import {
+  NOTHING_GIVEN,
+  checkOne,
+  checkTexts,
+  editOne,
+  type OneFile,
+  sendOne,
+} from '@platform/apply/one';
+import type { FieldError } from '@platform/apply/core';
+import { type ApplyError, isApplyError, SuspendedPersonError } from '@platform/apply/errors';
+import { tieAccount } from '@platform/apply/pass';
 import { claimPerson } from '@platform/apply/person';
-import { nextStep, previousStep, type StepKey, stepsFor } from '@platform/apply/steps';
 import { readFormToken } from '@platform/apply/token';
+import type { TakeResult } from '@platform/core/http/rate-limit';
+import type { Definition } from '@platform/forms/definition';
+import { deleteAsset } from '@platform/media/assets';
+import { AssetError, UploadError } from '@platform/media/errors';
+import { KINDS, SNIFF_BYTES, sniff } from '@platform/media/kinds';
+import { acceptUpload } from '@platform/media/upload';
 
-import { asOwn } from '../../applicant.ts';
 import { failureFields } from '../../database.ts';
-import { takeApply } from '../../limit.ts';
-import type { Visitor } from '../application/actions.ts';
+import { appStores } from '../../stores.ts';
+import { onConnection } from '../../upload.ts';
+import { bringAddress } from '../application/address.ts';
 import { failureStatus } from '../application/failure.ts';
-import { seasonPath, statusAddress } from '../application/paths.ts';
-import { withQuery } from '../staff/paths.ts';
+import { statusAddress } from '../application/paths.ts';
 
 import type { ApplyContext } from './contract.ts';
-import { guardPost, type StepAction } from './guards.ts';
-import { loadRow, type OwnRow } from './load.ts';
-import {
-  answersOf,
-  inputOf,
-  type Posted,
-  readPosted,
-  type Values,
-  withResidence,
-} from './posted.ts';
+import { guardPost } from './guards.ts';
+import { loadQuestions, type OwnRow } from './load.ts';
+import { CODE_AGAIN, type OneFault, type OneNotice, QUESTIONS } from './one.ts';
+import { inputOf, type Posted } from './posted.ts';
+import { addressOf, askForCode, type ProofContext, tryPosted } from './proof.ts';
 import { readTexts } from './texts.ts';
-import { placeOf } from './where.ts';
 
-/** A sentence above a step, each with its words under `applyPage.notice.<kind>`. */
-export type Notice =
-  | 'again'
-  | 'foreign'
-  | 'fast'
-  | 'unreadable'
-  | 'limit'
-  | 'stale'
-  | 'texts'
-  | 'held'
-  | 'failed'
-  | 'changed'
-  | 'closed';
+/** What a post of the form ends as. */
+export type OneOutcome =
+  | { state: 'faults'; errors: readonly OneFault[] }
+  | { state: 'code'; email: string; minutes: number; again: number }
+  | { state: 'code-fault'; email: string; code: 'wrong' | 'ended' }
+  | { state: 'sent' | 'exists'; path: string }
+  | { state: 'closed' }
+  | { state: 'limited'; seconds: number }
+  | { state: 'unavailable' }
+  | { state: 'refused'; reason: OneNotice; status: 400 | 403 | 409 | 500 };
 
-/** The step drawn again after a post that saved nothing. */
-export interface Refused {
-  view: 'step';
-  step: StepKey;
-  status: 400 | 409 | 413 | 415 | 422 | 429 | 500 | 503;
-  notice: Notice | undefined;
-  /** What was typed, or none when the step is drawn as it is now. */
-  values: Values | undefined;
-  /** The version the form was drawn from, and the references of the consents' texts it was drawn with. */
-  expected: number | undefined;
-  texts: ConsentRefs | undefined;
-  errors: readonly FieldError[];
-  retryAfter?: number;
+/** What a post needs of the request beside the season's context. */
+export interface PostContext {
+  apply: ApplyContext;
+  proof: ProofContext;
+  /** The person's application, when they are known and have one. */
+  own: OwnRow | undefined;
+  /** Called for a right code, with the pass it gives the browser; none for someone signed in. */
+  proved: (pass: string | undefined) => void;
+  /** What the limit per network address gave, taken before the body was read. */
+  taken: TakeResult;
 }
 
-/**
- * What a post of a step is answered with: the path the browser is sent to; the step again; the status page
- * of an application whose answers no longer change; a step the application does not have; or the sentence of
- * a season that takes no applications. `person` is the one the first save made or found.
- */
-export type StepOutcome = (
-  { view: 'away'; path: string } | Refused | { view: 'status' | 'missing' | 'closed' }
-) & { person?: string };
+/** The seconds a limit of `packages/apply` holds at the most, when its refusal does not say. */
+const AN_HOUR = 3600;
 
-/** The address of a step of the season's page; `changed` says there that some questions changed. */
-function stepPath(context: ApplyContext, step: StepKey, changed = false): string {
-  const { season, url } = context;
-  return withQuery(seasonPath(season.slug), url, { step, ...(changed ? { changed: '1' } : {}) });
-}
-
-/** Where a save of `step` leads (ruling 44). */
-function pathAfter(
-  context: ApplyContext,
-  step: StepKey,
-  action: StepAction,
-  steps: readonly StepKey[],
-  changed = false,
-): string {
-  if (action === 'leave') return statusAddress(context.season.slug, context.url, 'saved');
-  const to =
-    action === 'back' ? (previousStep(steps, step) ?? step) : (nextStep(steps, step) ?? 'review');
-  return stepPath(context, to, changed);
-}
-
-/** The steps of an application before it has any answer. */
-const FIRST_STEPS = stepsFor({ minor: false, hasDependents: undefined, questions: 0 });
-
-/** The step an address opens, for a post whose token does not name it. */
-function stepHere(own: OwnRow | undefined, asked: string | null): StepKey {
-  if (own === undefined) return 'about';
-  const { row, steps } = own;
-  const place = placeOf({ status: row.status, steps, saved: row.step }, asked);
-  return place.view === 'step' ? place.step : 'about';
-}
-
-type Refuse = (
-  status: Refused['status'],
-  notice: Notice | undefined,
-  more?: Partial<Pick<Refused, 'errors' | 'values' | 'retryAfter'>>,
-) => StepOutcome;
-
-/**
- * How long the limit of saves per person holds at the most: its window, in seconds (decision 15). Said when
- * the refusal does not carry what is left of it.
- */
-const SAVES_WINDOW = 3600;
-
-/** The answer to a refusal of `packages/apply`, or `undefined` for one this post cannot cause. */
-function refusedSave(error: ApplyError, refuse: Refuse): StepOutcome | undefined {
+/** A refusal of `packages/apply` in the words of the contract; `undefined` for one no post can cause. */
+function refusedWrite(error: ApplyError, definition: Definition): OneOutcome | undefined {
+  const refused = (reason: OneNotice): OneOutcome => ({ state: 'refused', reason, status: 409 });
   switch (error.code) {
     case 'invalid':
-      return refuse(422, undefined, { errors: error.fields });
-    case 'stale':
-    case 'exists':
-      return refuse(409, 'stale');
-    case 'texts-changed':
-      return refuse(409, 'texts');
-    case 'limit':
-      return refuse(429, 'limit', { retryAfter: error.retryAfterSeconds ?? SAVES_WINDOW });
-    case 'email-held':
-      return refuse(409, 'held');
+      return { state: 'faults', errors: error.fields.map((fault) => asPosted(fault, definition)) };
     case 'closed':
-      return { view: 'closed' };
+      return { state: 'closed' };
+    case 'stale':
+      return refused('stale');
+    case 'texts-changed':
+      return refused('texts');
+    case 'form-changed':
+    case 'incomplete':
+      return refused('changed');
     case 'not-editable':
-      return { view: 'status' };
-    case 'not-found':
-      return { view: 'missing' };
+      return refused('not-editable');
+    case 'email-held':
+      return refused('held');
+    case 'limit':
+      return { state: 'limited', seconds: error.retryAfterSeconds ?? AN_HOUR };
     default:
       return undefined;
   }
 }
 
-/**
- * The first save (decisions 2 and 3). The step is checked before the person is made, so that a post refused
- * for a field makes nobody; the names that make a person are the ones the check gives back. An account
- * whose person is there, or is the one imported with its address, needs no name for it.
- */
-async function firstSave(
-  context: ApplyContext,
-  posted: Posted,
-  action: StepAction,
-  refuse: Refuse,
-): Promise<StepOutcome> {
-  const { pool, season, services, request } = context;
-  const { email, locale, session } = request;
-  if (email === undefined) return { view: 'missing' };
-  const about = inputOf(posted.values);
-  const checked = checkStep('about', about, 'draft', {
-    startsOn: season.startsOn ?? '',
-    given: { pastor: false, guardian: false },
-  });
-  if (!checked.ok) return refuse(422, undefined, { errors: checked.errors });
-  if (!season.accepts) return { view: 'closed' };
+/** A fault of a question names its key: here it takes the name it was posted under. */
+function asPosted(fault: FieldError, definition: Definition): OneFault {
+  const asked = definition.questions.some(({ key }) => key === fault.field);
+  return asked ? { ...fault, field: `${QUESTIONS}${fault.field}` } : fault;
+}
 
-  const { givenName, familyName } = checked.values.core;
-  const ring = await services.ring.ring();
-  const person = await claimPerson(pool, {
-    sub: session.sub,
-    email,
-    givenName,
-    familyName,
-    locale,
-  });
-  if (person === null) {
-    const errors: FieldError[] = [];
-    if (givenName === undefined) errors.push({ field: 'givenName', code: 'required' });
-    if (familyName === undefined) errors.push({ field: 'familyName', code: 'required' });
-    return refuse(422, undefined, { errors });
-  }
-  try {
-    const made = await asOwn(pool, person, (client) =>
-      startApplication(client, ring, { person, season: season.id, about }),
-    );
-    const steps = stepsFor({ minor: made.minor, hasDependents: undefined, questions: 0 });
-    return { view: 'away', path: pathAfter(context, 'about', action, steps) };
-  } catch (error) {
-    const outcome = isApplyError(error) ? refusedSave(error, refuse) : undefined;
-    if (outcome === undefined) throw error;
-    return { ...outcome, person };
+/** Deletes files nothing names; one that still is stays, and a deletion that fails is logged by its id. */
+async function discard(post: PostContext, assets: readonly string[]): Promise<void> {
+  const { pool, log } = post.apply;
+  for (const asset of assets) {
+    try {
+      await onConnection(pool, (client) => deleteAsset({ client, stores: appStores(), id: asset }));
+    } catch (error) {
+      if (error instanceof AssetError && error.code === 'in_use') continue;
+      log.warn('apply file not deleted', { asset, ...failureFields(error) });
+    }
   }
 }
 
 /**
- * A save of a step of the application the person has. The address the provider says is verified now is the
- * person's before anything is saved (ruling 70): every email of the application goes to it.
+ * Stores the files of the post for a person who is known, each as the kind its question takes, decided from its
+ * bytes. A file that is refused is a fault of its field, and the ones stored before it are deleted.
  */
-async function laterSave(
-  context: ApplyContext,
+async function storeFiles(
+  post: PostContext,
   person: string,
-  own: OwnRow,
-  step: StepKey,
+  definition: Definition,
+  files: Posted['files'],
+): Promise<{ files: OneFile[] } | { errors: OneFault[] }> {
+  const stored: OneFile[] = [];
+  for (const [question, file] of files) {
+    const asked = definition.questions.find(({ key }) => key === question);
+    if (asked?.type !== 'file') continue;
+    try {
+      const { id } = await onConnection(post.apply.pool, (client) =>
+        acceptUpload({
+          client,
+          store: appStores().private,
+          body: file.stream(),
+          kinds: asked.kinds,
+          // The person's name for it goes into the row that says whose it is, not beside the asset.
+          name: null,
+          uploadedBy: person,
+        }),
+      );
+      stored.push({ question, asset: id, name: file.name });
+    } catch (error) {
+      await discard(
+        post,
+        stored.map(({ asset }) => asset),
+      );
+      if (!(error instanceof UploadError)) throw error;
+      const code = error.code === 'too_large' ? 'too_long' : 'wrong_type';
+      return { errors: [{ field: `${QUESTIONS}${question}`, code }] };
+    }
+  }
+  return { files: stored };
+}
+
+/**
+ * The faults of the files as their first bytes and their size say, before anyone is asked for: a file refused
+ * after a right code left a person made for an application that was never sent.
+ */
+async function fileFaults(definition: Definition, files: Posted['files']): Promise<OneFault[]> {
+  const faults: OneFault[] = [];
+  for (const [question, file] of files) {
+    const asked = definition.questions.find(({ key }) => key === question);
+    if (asked?.type !== 'file') continue;
+    const found = sniff(new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer()));
+    const field = `${QUESTIONS}${question}`;
+    if (found === null || !(asked.kinds as readonly string[]).includes(found.kind)) {
+      faults.push({ field, code: 'wrong_type' });
+    } else if (file.size > KINDS[found.kind].maxBytes) faults.push({ field, code: 'too_long' });
+  }
+  return faults;
+}
+
+/**
+ * The person who applies once the address is proven, or how the proof ended. Someone signed in whose provider
+ * holds no address proves it for their own account: for the person it has, or, for an account without one, for
+ * the person of the address, who is tied to it here. Without that tie the browser would hold a pass beside a
+ * session, and a session never acts as the person of a pass.
+ */
+async function personOf(
+  post: PostContext,
   posted: Posted,
-  action: StepAction,
-  refuse: Refuse,
-): Promise<StepOutcome> {
-  const { pool, services, season, request, url, log } = context;
-  const { email, locale, session } = request;
-  if (email === undefined || !own.steps.includes(step)) return { view: 'missing' };
-  await claimPerson(pool, { sub: session.sub, email, locale });
-  // A form drawn before the draft existed names no version: the draft it meets is another device's.
-  if (posted.expected === undefined) return refuse(409, 'stale');
-  const input =
-    step === 'season'
-      ? answersOf(own.definition, posted.values)
-      : inputOf(step === 'contact' ? withResidence(posted.values) : posted.values);
-  const { application, moved } = await saveStep(pool, services.ring, {
+  names: { givenName: string; familyName: string },
+  submission: string,
+): Promise<{ person: string } | OneOutcome> {
+  const { apply, proof } = post;
+  const { request, season, pool } = apply;
+  const { session, person, email } = request;
+  if (email !== undefined) {
+    if (person === undefined && session !== undefined) {
+      let made: string | null;
+      try {
+        made = await claimPerson(pool, {
+          sub: session.sub,
+          email,
+          ...names,
+          locale: request.locale,
+        });
+      } catch (error) {
+        // A suspended person's account, or the address of one without an account (0081).
+        if (!(error instanceof SuspendedPersonError)) throw error;
+        return { state: 'refused', reason: 'suspended', status: 403 };
+      }
+      if (made === null) throw new TypeError('An account with both names was given no person');
+      return { person: made };
+    }
+    if (person !== undefined) {
+      await bringAddress(pool, request);
+      return { person };
+    }
+  }
+
+  const read = addressOf(posted.email);
+  if ('fault' in read) return { state: 'faults', errors: [read.fault] };
+  const { address } = read;
+  const use = { purpose: 'send', season: season.id } as const;
+  if (posted.code === undefined || posted.action === CODE_AGAIN) {
+    const asked = await askForCode(proof, {
+      use,
+      address,
+      challenge: posted.challenge,
+      submission,
+    });
+    switch (asked.state) {
+      case 'code':
+        return { ...asked, email: address };
+      case 'challenge':
+        return { state: 'refused', reason: 'challenge', status: 400 };
+      default:
+        return asked;
+    }
+  }
+  const tried = await tryPosted(proof, {
+    use,
+    address,
+    code: posted.code,
+    ...names,
+    own: session === undefined ? undefined : person,
+  });
+  switch (tried.outcome) {
+    case 'right': {
+      if (session === undefined || tried.pass === undefined) {
+        post.proved(tried.pass);
+        return { person: tried.person };
+      }
+      const tied = await tieAccount(pool, { pass: tried.pass, sub: session.sub });
+      apply.log.info('account tie', { outcome: tied });
+      // The person of the address has another account.
+      if (tied !== 'tied') return { state: 'refused', reason: 'held', status: 409 };
+      post.proved(undefined);
+      return { person: tried.person };
+    }
+    case 'wrong':
+    case 'ended':
+      return { state: 'code-fault', email: address, code: tried.outcome };
+    case 'suspended':
+      return { state: 'refused', reason: 'suspended', status: 403 };
+    case 'held':
+      return { state: 'refused', reason: 'held', status: 409 };
+    case 'limited':
+      return { state: 'limited', seconds: tried.seconds };
+    case 'none':
+      throw new TypeError('A code of a sending found no person');
+  }
+}
+
+/** Runs a post whose guards have passed. */
+async function run(
+  post: PostContext,
+  posted: Posted,
+  claim: { application?: string; submission: string },
+): Promise<OneOutcome> {
+  const { apply, own } = post;
+  const { season, url, request, services, log, pool } = apply;
+  const editing = own !== undefined && own.row.status !== 'draft';
+  // The form of a new application, posted by someone who has sent one: a second tab, or a second press.
+  if (editing && claim.application === undefined) {
+    const again = own.row.idempotencyKey === claim.submission;
+    return again
+      ? { state: 'sent', path: statusAddress(season.slug, url, 'sent') }
+      : { state: 'exists', path: statusAddress(season.slug, url) };
+  }
+  if (editing && own.row.status !== 'submitted') {
+    return { state: 'refused', reason: 'not-editable', status: 409 };
+  }
+  if (editing && (posted.expected === undefined || posted.expected !== own.row.version)) {
+    return { state: 'refused', reason: 'stale', status: 409 };
+  }
+  if (!editing && !season.accepts) return { state: 'closed' };
+
+  const questions =
+    own === undefined
+      ? await loadQuestions(apply)
+      : { id: own.version, definition: own.definition };
+  if (questions === undefined) return { state: 'closed' };
+  const { definition } = questions;
+  const input = inputOf(definition, posted);
+  const checked = checkOne(input, {
+    startsOn: season.startsOn ?? '',
+    definition,
+    given: own?.given ?? NOTHING_GIVEN,
+  });
+  // The address stands among the first fields, and its fault among theirs.
+  const typed = request.email === undefined ? addressOf(posted.email) : { address: '' };
+  const refusedFiles = await fileFaults(definition, posted.files);
+  if (!checked.ok || 'fault' in typed || refusedFiles.length > 0) {
+    const errors = [
+      ...('fault' in typed ? [typed.fault] : []),
+      ...(checked.ok ? [] : checked.errors),
+      ...refusedFiles,
+    ];
+    return { state: 'faults', errors };
+  }
+  const texts = readTexts(posted.texts);
+  await checkTexts(pool, { locale: request.locale, drawn: texts });
+
+  const { givenName, familyName } = checked.checked;
+  const known = await personOf(post, posted, { givenName, familyName }, claim.submission);
+  if ('state' in known) return known;
+  const { person } = known;
+
+  const stored = await storeFiles(post, person, definition, posted.files);
+  if ('errors' in stored) return { state: 'faults', errors: stored.errors };
+  const write = {
     person,
-    application: own.row.id,
-    version: posted.expected,
-    step,
+    season: season.id,
     input,
-    shown: locale,
-    // A consent is given to a text: the save refuses the ones drawn when another stands now.
-    texts: step === 'consents' ? readTexts(posted.texts) : undefined,
-    secret: services.secrets.counter,
+    files: stored.files,
+    shown: request.locale,
+    texts,
     settings: services.mail,
     log,
-  });
-  if (application.status !== 'draft')
-    return { view: 'away', path: statusAddress(season.slug, url, 'saved') };
-  const steps = stepsFor({
-    minor: application.minor,
-    hasDependents: application.core.hasDependents,
-    questions: own.definition.questions.length,
-  });
-  return { view: 'away', path: pathAfter(context, step, action, steps, moved) };
-}
-
-/**
- * What a save of `step` is answered with, for a post that stores nothing (the honeypot, ruling 71): the step
- * after it for a draft, the status page for a sent application, whether or not its answers still change.
- */
-function savedLike(
-  context: ApplyContext,
-  own: OwnRow | undefined,
-  step: StepKey,
-  action: StepAction,
-): StepOutcome {
-  const { season, url } = context;
-  const status = own?.row.status ?? 'draft';
-  if (status === 'draft') {
-    const steps = own?.steps ?? FIRST_STEPS;
-    return { view: 'away', path: pathAfter(context, step, action, steps, own?.changed) };
-  }
-  if (status !== 'submitted') return { view: 'status' };
-  return { view: 'away', path: statusAddress(season.slug, url, 'saved') };
-}
-
-/** Answers a post of a step. The session, the origin and the body were held before. */
-export async function performStep(
-  context: ApplyContext,
-  form: URLSearchParams,
-  visitor: Visitor,
-): Promise<StepOutcome> {
-  const { log, request, season, services, url } = context;
-  const posted = readPosted(form);
-  const { person } = request;
-  const own = person === undefined ? undefined : await loadRow(context, person);
-
-  const token = readFormToken(services.secrets.form, posted.token, Date.now());
-  const step = token.ok ? token.claim.step : stepHere(own, url.searchParams.get('step'));
-  const { values, expected } = posted;
-  const texts = readTexts(posted.texts);
-  const refuse: Refuse = (status, notice, more = {}) => {
-    log.info('application refused', { reason: notice ?? 'fields', status, step });
-    return { view: 'step', step, status, notice, values, expected, texts, errors: [], ...more };
   };
-  const unread = (): StepOutcome => refuse(400, 'foreign', { values: undefined });
+  try {
+    if (editing) {
+      const { replaced } = await editOne(pool, services.ring, {
+        ...write,
+        application: own.row.id,
+        version: own.row.version,
+        secret: services.secrets.counter,
+      });
+      await discard(post, replaced);
+      return { state: 'sent', path: statusAddress(season.slug, url, 'saved') };
+    }
+    const sent = await sendOne(pool, services.ring, {
+      ...write,
+      submission: claim.submission,
+      definition: questions.id,
+    });
+    // An application that stands already takes none of the files of this post.
+    const unused = sent.state === 'exists' ? stored.files.map(({ asset }) => asset) : [];
+    await discard(post, [...sent.replaced, ...unused]);
+    return {
+      state: sent.state,
+      path: statusAddress(season.slug, url, sent.state === 'sent' ? 'sent' : undefined),
+    };
+  } catch (error) {
+    await discard(
+      post,
+      stored.files.map(({ asset }) => asset),
+    );
+    throw error;
+  }
+}
 
+/** Answers a post of the form. The origin and the body were held before. */
+export async function performOne(post: PostContext, posted: Posted): Promise<OneOutcome> {
+  const { apply, own } = post;
+  const { log, season, services, url, request } = apply;
+  const refuse = (outcome: OneOutcome, reason: string): OneOutcome => {
+    log.info('application refused', { reason });
+    return outcome;
+  };
   const guarded = guardPost({
-    token,
+    token: readFormToken(services.secrets.form, posted.token, Date.now()),
     season: season.slug,
     application: own?.row.id,
     honeypot: posted.honeypot,
-    take: () => takeApply(visitor.from, visitor.trusted, visitor.bucket),
+    take: () => post.taken,
   });
   if (!guarded.pass) {
     switch (guarded.reason) {
-      case 'honeypot':
-        // Answered as the save it looks like; nothing is stored.
-        log.info('application refused', { reason: 'honeypot', step });
-        return savedLike(context, own, step, posted.action ?? 'next');
-      case 'fast':
-        return refuse(guarded.status, 'fast');
+      case 'honeypot': {
+        // Answered as what it looks like: the code's part, or the page of what was sent. Nothing is done.
+        const outcome: OneOutcome =
+          request.email === undefined
+            ? { state: 'code', email: posted.email.trim(), minutes: 15, again: 30 }
+            : { state: 'sent', path: statusAddress(season.slug, url) };
+        return refuse(outcome, 'honeypot');
+      }
       case 'limit':
-        return refuse(guarded.status, 'limit', { retryAfter: guarded.retryAfter });
-      case 'old':
-        return refuse(guarded.status, 'again');
-      case 'token':
-        return unread();
+        return refuse({ state: 'limited', seconds: guarded.retryAfter }, 'limit');
+      default: {
+        const reason = guarded.reason === 'token' ? 'foreign' : guarded.reason;
+        return refuse(
+          { state: 'refused', reason: reason === 'old' ? 'again' : reason, status: 400 },
+          reason,
+        );
+      }
     }
   }
-  const { action } = posted;
-  // A step of a draft carries the version it was drawn from, and the first step belongs to no draft. The step
-  // of the consents carries the references of its texts as well: an answer that names none was given to none.
-  const unversioned = guarded.claim.application !== undefined && expected === undefined;
-  const untexted = step === 'consents' && texts === undefined;
-  if (action === undefined || unversioned || untexted || (own === undefined && step !== 'about')) {
-    return unread();
-  }
-
+  const definition: Definition = own?.definition ?? { questions: [] };
   try {
-    return person === undefined || own === undefined
-      ? await firstSave(context, posted, action, refuse)
-      : await laterSave(context, person, own, step, posted, action, refuse);
+    const outcome = await run(post, posted, guarded.claim);
+    if (outcome.state === 'sent') log.info('application action', { action: 'send' });
+    else log.info('application answered', { state: outcome.state });
+    return outcome;
   } catch (error) {
-    const outcome = isApplyError(error) ? refusedSave(error, refuse) : undefined;
-    if (outcome !== undefined) return outcome;
+    const refused = isApplyError(error) ? refusedWrite(error, definition) : undefined;
+    if (refused !== undefined) return refuse(refused, isApplyError(error) ? error.code : 'refused');
     const status = failureStatus(error);
-    log.error('application save failed', { step, status, ...failureFields(error) });
-    return refuse(status, 'failed');
+    log.error('application post failed', { status, ...failureFields(error) });
+    return status === 503
+      ? { state: 'unavailable' }
+      : { state: 'refused', reason: 'failed', status: 500 };
   }
 }

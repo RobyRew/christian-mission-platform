@@ -1,6 +1,6 @@
 /**
- * The steps of the application form, in order (docs/slices/P1-12.md, decision 14). Pure: the browser and
- * the server ask the same function which steps a draft has.
+ * The parts of an application, in the order of its form (docs/slices/P1-12.md, decision 14). The one page posts
+ * them whole (docs/slices/P1-19.md); the checks, the writes and the page of what was sent still go by part.
  */
 
 /** Every step, in the order the form draws them; the database's check on `application.step` names the same. */
@@ -40,16 +40,4 @@ export function stepsFor(input: {
     if (step === 'season') return input.questions > 0;
     return true;
   });
-}
-
-/** The step after `step` among `steps`, or `undefined` when `step` is last or not among them. */
-export function nextStep(steps: readonly StepKey[], step: StepKey): StepKey | undefined {
-  const index = steps.indexOf(step);
-  return index < 0 ? undefined : steps[index + 1];
-}
-
-/** The step before `step` among `steps`, or `undefined` when `step` is first or not among them. */
-export function previousStep(steps: readonly StepKey[], step: StepKey): StepKey | undefined {
-  const index = steps.indexOf(step);
-  return index <= 0 ? undefined : steps[index - 1];
 }
