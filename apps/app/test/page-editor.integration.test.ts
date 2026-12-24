@@ -400,6 +400,11 @@ function controlsOf(markup: string): Control[] {
   return controls;
 }
 
+/** The page's own part, without the frame, whose forms change the language and sign out. */
+function ownPartOf(markup: string): string {
+  return /<div class="pn-page">([\s\S]*)<\/main>/i.exec(markup)?.[1] ?? '';
+}
+
 /** Every form of a page, with its controls. */
 function formsOf(markup: string): Form[] {
   return [...markup.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)].map((match) => {
@@ -1132,9 +1137,7 @@ describe('33. the other actions check their input (422 out of form, 404 for what
   test('33. every form of the editor but open carries expected, the version of the draft', async () => {
     const draft = await draftOf('home');
     const drawn = await view(ana, editor('home'));
-    const forms = formsOf(drawn.body).filter(
-      (form) => !(form.attributes.get('action') ?? '').startsWith('/auth/'),
-    );
+    const forms = formsOf(ownPartOf(drawn.body));
     expect(forms.length).toBeGreaterThan(0);
     for (const form of forms) {
       const name = form.action ?? form.attributes.get('action') ?? '';
@@ -1551,7 +1554,9 @@ describe('33. open and restore carry the blocks a draft did not take as ?left, a
       `${editor('resources')}?left=${encodeURIComponent(pairs.join(','))}`,
     );
     expect(answer.status).toBe(200);
-    const named = pairs.filter((pair) => answer.body.includes(pair.split(':')[0] ?? ''));
+    const page = ownPartOf(answer.body);
+    const named = pairs.filter((pair) => page.includes(pair.split(':')[0] ?? ''));
+    expect(named.length).toBeGreaterThan(0);
     expect(named.length).toBeLessThanOrEqual(30);
   });
 

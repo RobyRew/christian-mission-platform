@@ -422,11 +422,11 @@ const DATA_ATTRIBUTE = /\s(data-[a-z0-9-]+)="([^"]*)"/gi;
  * the theme, a countdown's unit and icon, a rule card's tone, the language's code, the bot check's action,
  * look, callback, key and field, a contact form's kind, the apply action's markers, the start as an
  * instant, the titles of a resource as the search compares them, the route a person's button chooses, the id
- * of a picture, and the mark Astro sets for a component's scoped styles. Any other `data-*` value that holds
+ * of a picture, the address of the Share popup's panel, and the mark Astro sets for a component's scoped styles. Any other `data-*` value that holds
  * a letter is read as a text the page shows.
  */
 const NAME_ATTRIBUTE =
-  /^data-(?:theme|unit|icon|tone|locale|language|action|appearance|callback|sitekey|response-field-name|contact-form|apply-anchor|bar-apply|starts-at|search-key|write-to|gallery-open|gallery-slide|astro-cid-[a-z0-9]+)$/;
+  /^data-(?:theme|unit|icon|tone|locale|language|action|appearance|callback|sitekey|response-field-name|contact-form|apply-anchor|bar-apply|starts-at|search-key|write-to|gallery-open|gallery-slide|share-open|astro-cid-[a-z0-9]+)$/;
 
 /** A message's hole as a marked text carries it, which a client script fills before it draws the text. */
 const HOLE = /\{[a-z][A-Za-z0-9]*\}/g;

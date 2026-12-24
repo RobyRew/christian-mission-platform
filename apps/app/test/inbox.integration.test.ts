@@ -456,6 +456,11 @@ function mainOf(markup: string): string {
   return /<main\b[^>]*>([\s\S]*)<\/main>/i.exec(markup)?.[1] ?? '';
 }
 
+/** The page's own part, without the frame, which names the reader and their season. */
+function ownPartOf(markup: string): string {
+  return /<div class="pn-page">([\s\S]*)<\/main>/i.exec(markup)?.[1] ?? '';
+}
+
 function only<T>(found: readonly T[], what: string): T {
   const [one, ...others] = found;
   if (one === undefined || others.length > 0) {
@@ -571,7 +576,8 @@ async function admin<T extends pg.QueryResultRow>(
 
 /** Writes the people of this file, their roles and its routes through the superuser's address. */
 async function writePeople(): Promise<void> {
-  await admin('update person set account_sub = $2 where id = $1', [DAN, 'user-dan']);
+  // The panel is in the language saved on the person, and the sentences below are the English ones.
+  await admin("update person set account_sub = $2, locale = 'en' where id = $1", [DAN, 'user-dan']);
   for (const { id, name, roles } of ADDED) {
     await admin(
       `insert into person (id, given_name, family_name, locale, source, account_sub)
@@ -977,7 +983,8 @@ describe('25. the list, over the database', () => {
     ] as const) {
       const answer = await view(who, path);
       expect(answer.status, `${path} as ${who}`).toBe(404);
-      expect(textOf(mainOf(answer.body)), path).toBe(textOf(mainOf(absent.body)));
+      expect(textOf(ownPartOf(answer.body)), path).toBe(textOf(ownPartOf(absent.body)));
+      expect(textOf(ownPartOf(answer.body)), path).not.toBe('');
     }
     const { result, changes } = await recorded(() =>
       post(

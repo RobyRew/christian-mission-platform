@@ -395,6 +395,11 @@ function controlsOf(markup: string): Control[] {
   return controls;
 }
 
+/** The page's own part, without the frame, whose forms change the language and sign out. */
+function ownPartOf(markup: string): string {
+  return /<div class="pn-page">([\s\S]*)<\/main>/i.exec(markup)?.[1] ?? '';
+}
+
 /** Every form of a page, with its controls. */
 function formsOf(markup: string): Form[] {
   return [...markup.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)].map((match) => {
@@ -1120,9 +1125,7 @@ describe('27. expected that is not the current version is 409', () => {
   test('27. every form of the season page and the state page carries expected', async () => {
     for (const path of [seasonPage(seasonB), statePage(seasonA())]) {
       const drawn = await view(ana, path);
-      const forms = formsOf(drawn.body).filter(
-        (form) => !(form.attributes.get('action') ?? '').startsWith('/auth/'),
-      );
+      const forms = formsOf(ownPartOf(drawn.body));
       expect(forms.length, path).toBeGreaterThan(0);
       for (const form of forms) {
         expect(
