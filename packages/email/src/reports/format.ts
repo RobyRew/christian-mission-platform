@@ -5,6 +5,7 @@
  * pages and the two emails write figures through these alone.
  */
 import type { Locale } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
 
 const UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;
 
@@ -47,8 +48,11 @@ export function nearText(locale: Locale, at: Date, now: Date): string {
   const day =
     back === 0 || back === 1
       ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-back, 'day')
-      : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(at);
-  const hour = new Intl.DateTimeFormat(locale, {
+      : new Intl.DateTimeFormat(siteDateLocale(locale), {
+          dateStyle: 'medium',
+          timeZone: 'UTC',
+        }).format(at);
+  const hour = new Intl.DateTimeFormat(siteDateLocale(locale), {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',

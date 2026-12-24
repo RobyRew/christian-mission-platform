@@ -2,11 +2,14 @@
 /**
  * The contributions of a season (docs/slices/P2-04.md; APL-19), behind `applications.read_contribution` in
  * any place: the database gives the rows of the seasons and regions the reader reaches. The address chooses
- * the season (`?season=`, else the featured one) and narrows the list by state and region; the figures above
- * count the whole season. For whoever holds `contributions.set` plainly for the season, each row has a form
- * that posts `contribution.set` here under `contributions.set` (components/trip/actions.ts). After a post the
- * browser comes back with `?done=`; a refused one draws the page again with its status. Nothing is paid here.
- * No script.
+ * the season (`?season=`, else the featured one) and narrows the list by state and region; an address that names
+ * no state opens on those still to pay when there are any, and `?state=all` asks for everyone. The counts and the
+ * sums above the list are those of the region chosen, else of the whole season. For whoever holds `contributions.set` plainly for the season, each row has a form
+ * that posts `contribution.set` here under `contributions.set` (components/trip/actions.ts), and one still
+ * pending has a button that marks it paid. After a post the browser comes back to the row with `?done=`, where the
+ * row says it was saved and, after that button, offers the way back to pending. What a voluntary contribution came
+ * to is asked before it is marked: its button opens the row's form (`?open=`). A refused post draws the page again
+ * with its status. Nothing is paid here. No script.
  */
 import {
   CONTRIBUTION_STATES,
@@ -19,13 +22,16 @@ import Action from '../../components/panel/Action.astro';
 import Badge from '../../components/panel/Badge.astro';
 import Cell from '../../components/panel/Cell.astro';
 import Empty from '../../components/panel/Empty.astro';
+import Notice from '../../components/panel/Notice.astro';
 import Row from '../../components/panel/Row.astro';
-import Stat from '../../components/panel/Stat.astro';
+import SeasonPick from '../../components/panel/SeasonPick.astro';
 import Table from '../../components/panel/Table.astro';
 import Toolbar from '../../components/panel/Toolbar.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 import { postedValues, type Values } from '../../components/staff/form.ts';
 import { languageOf, withQuery } from '../../components/staff/paths.ts';
-import { utcText } from '../../components/staff/words.ts';
+import When from '../../components/staff/When.astro';
 import { nameIn } from '../../components/teams/words.ts';
 import { performContributionAction } from '../../components/trip/actions.ts';
 import Lines from '../../components/trip/Lines.astro';
@@ -43,11 +49,17 @@ const { actor, locale, t } = staffRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'contributions' };
 const asked = Astro.url.searchParams.get('season');
 const filter = contributionFilterOf(Astro.url.searchParams);
+/** The address says which state it wants, one of them or every one; else the page chooses. */
+const ALL_STATES = 'all';
+const everyState = Astro.url.searchParams.get('state') === ALL_STATES;
+/** The state the address asks for, kept in the addresses of the view. */
+const stateAsked: Record<string, string> =
+  filter.state !== undefined ? { state: filter.state } : everyState ? { state: ALL_STATES } : {};
 /** The address of the view, kept after a post: the season and the filters, and the language. */
 const view = (extra: Record<string, string> = {}): string =>
   withQuery(CONTRIBUTIONS_PATH, Astro.url, {
     ...(asked === null ? {} : { season: asked }),
-    ...(filter.state === undefined ? {} : { state: filter.state }),
+    ...stateAsked,
     ...(filter.region === undefined ? {} : { region: filter.region }),
     ...extra,
   });
@@ -64,7 +76,9 @@ if (Astro.request.method === 'POST') {
       performContributionAction(client, body),
     );
     const application = body.get('application') ?? '';
-    Astro.locals.seeOther = `${view({ done })}#row-${encodeURIComponent(application)}`;
+    const quick = body.get('quick') === 'yes' ? { quick: 'yes' } : {};
+    const row = view({ done, row: application, ...quick });
+    Astro.locals.seeOther = `${row}#row-${encodeURIComponent(application)}`;
   } catch (error) {
     refusal = refusalOf(error, where);
     if (form !== undefined) posted = postedValues(form);
@@ -74,7 +88,13 @@ if (Astro.request.method === 'POST') {
 let page: ContributionsPage | undefined;
 if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
   try {
-    page = await loadContributionsPage(Astro.locals.services().pool, actor, asked, filter);
+    page = await loadContributionsPage(
+      Astro.locals.services().pool,
+      actor,
+      asked,
+      filter,
+      !everyState,
+    );
   } catch (error) {
     refusal = refusalOf(error, where);
   }
@@ -88,117 +108,186 @@ const regionText = (region: string | null): string =>
   region === null
     ? t('trip.region.none')
     : nameIn(regions.get(region) ?? { en: t('trip.region.none') }, locale);
-const filtered = filter.state !== undefined || filter.region !== undefined;
+/** The row a post just changed, which says so itself, and whether the button that marks it paid changed it. */
+const changed =
+  refusal === undefined && Astro.url.searchParams.has('done')
+    ? page?.all.find((row) => row.application === Astro.url.searchParams.get('row'))
+    : undefined;
+const undoes =
+  changed?.state === 'paid' &&
+  changed.version !== null &&
+  page?.canSet === true &&
+  Astro.url.searchParams.get('quick') === 'yes';
+/** The row whose form was asked for, to say what a voluntary contribution came to. */
+const opened = Astro.url.searchParams.get('open');
+/** The page's own line is not drawn beside the one of the row. */
+const linesUrl = new URL(Astro.url);
+if (changed !== undefined) linesUrl.searchParams.delete('done');
+/** The changed row is out of the list when the filters leave it out: the line then stands over the list. */
+const away = changed !== undefined && page?.rows.includes(changed) !== true;
+const filtered = page?.state !== undefined || filter.region !== undefined;
 const language = languageOf(Astro.url);
 const postedFor = (application: string): Values | undefined =>
   posted?.['application'] === application ? posted : undefined;
-const currencies = [...new Set((page?.figures.totals ?? []).map((total) => total.currency))];
+/** The states as chips, each with how many people of the region chosen are in it; the region stays as it is. */
+const stateAddress = (state: string): string =>
+  withQuery(CONTRIBUTIONS_PATH, Astro.url, {
+    ...(season === undefined ? {} : { season: season.id }),
+    state,
+    ...(filter.region === undefined ? {} : { region: filter.region }),
+  });
+const counts = page?.figures.counts;
+const states = [
+  {
+    value: ALL_STATES as string,
+    label: `${t('applications.counts.all')} ${String(
+      CONTRIBUTION_STATES.reduce((sum, state) => sum + (counts?.[state] ?? 0), 0),
+    )}`,
+    href: stateAddress(ALL_STATES),
+    checked: page?.state === undefined,
+  },
+  ...CONTRIBUTION_STATES.map((state) => ({
+    value: state as string,
+    label: `${stateText(t, state)} ${String(counts?.[state] ?? 0)}`,
+    href: stateAddress(state),
+    checked: page?.state === state,
+  })),
+];
+/** What came and what is still awaited in each currency; a scholarship and what was waived are neither. */
+const sums = [...new Set((page?.figures.totals ?? []).map((total) => total.currency))]
+  .map((currency) => ({
+    currency,
+    parts: (['paid', 'pending'] as const).flatMap((state) =>
+      (page?.figures.totals ?? [])
+        .filter((total) => total.currency === currency && total.state === state)
+        .map((total) => `${stateText(t, state)}: ${moneyText(locale, total)}`),
+    ),
+  }))
+  .filter((sum) => sum.parts.length > 0);
+/** The filter by region says on its button which region is chosen. */
+const regionLabel =
+  filter.region === undefined
+    ? t('trip.filter.region')
+    : `${t('trip.filter.region')}: ${regionText(filter.region === NO_REGION ? null : filter.region)}`;
+/** The view without its region, and without any filter. */
+const seasonOnly = season === undefined ? {} : { season: season.id };
+const clearRegion = withQuery(CONTRIBUTIONS_PATH, Astro.url, {
+  ...seasonOnly,
+  ...stateAsked,
+});
+const clearAll = withQuery(CONTRIBUTIONS_PATH, Astro.url, { ...seasonOnly, state: ALL_STATES });
+/** What the button that marks a row paid and the one that takes it back post beside the row's own amount. */
+const amountOf = (row: ContributionsPage['rows'][number]): { name: string; value: string }[] => [
+  { name: 'amount', value: row.set === null ? '' : amountInput(row.set) },
+  { name: 'currency', value: row.set?.currency ?? '' },
+];
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Panel title={t('panel.page.contributions')} locale={locale}>
+  <Panel
+    title={t('panel.page.contributions')}
+    locale={locale}
+    help={
+      seasonName === undefined ? undefined : t('trip.contributions.intro', { season: seasonName })
+    }
+  >
     {page === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : season === undefined ? (
       <Empty title={t('trip.empty.seasons')} text={t('trip.empty.seasonsText')} icon="calendar" />
     ) : (
       <>
-        <p class="pk-section-text">{t('trip.contributions.intro', { season: seasonName ?? '' })}</p>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-
-        <Toolbar locale={locale} filtersLabel={t('trip.filter.title')}>
-          <form
-            slot="filters"
-            method="get"
-            action={CONTRIBUTIONS_PATH}
-            class="tr-filters"
-            aria-label={t('trip.filter.title')}
-          >
-            {language !== undefined && (
-              <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+        <Lines url={linesUrl} locale={locale} refusal={refusal} />
+        {changed !== undefined && away && (
+          <Notice tone="done">
+            <p id="row-away">{`${changed.givenName} ${changed.familyName}: ${t('trip.contribution.saved')}`}</p>
+            {undoes && (
+              <form method="post" action={view()} class="co-quick">
+                <input type="hidden" name="application" value={changed.application} />
+                <input type="hidden" name="expected" value={String(changed.version)} />
+                <input type="hidden" name="state" value="pending" />
+                {amountOf(changed).map((field) => (
+                  <input type="hidden" name={field.name} value={field.value} />
+                ))}
+                <Action
+                  kind="quiet"
+                  name="action"
+                  value="contribution.set"
+                  icon="undo"
+                  describedby="row-away"
+                >
+                  {t('trip.contribution.undo')}
+                </Action>
+              </form>
             )}
-            <div class="tr-field">
-              <label for="filter-season">{t('trip.filter.season')}</label>
-              <select id="filter-season" name="season">
-                {page.seasons.map((each) => (
-                  <option value={each.id} selected={each.id === season.id}>
-                    {nameIn(each.name, locale)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div class="tr-field">
-              <label for="filter-state">{t('trip.filter.state')}</label>
-              <select id="filter-state" name="state">
-                <option value="" selected={filter.state === undefined}>
-                  {t('trip.filter.any')}
-                </option>
-                {CONTRIBUTION_STATES.map((state) => (
-                  <option value={state} selected={filter.state === state}>
-                    {stateText(t, state)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div class="tr-field">
-              <label for="filter-region">{t('trip.filter.region')}</label>
-              <select id="filter-region" name="region">
-                <option value="" selected={filter.region === undefined}>
-                  {t('trip.filter.any')}
-                </option>
-                {page.regions.map((region) => (
-                  <option value={region.id} selected={filter.region === region.id}>
-                    {nameIn(region.name, locale)}
-                  </option>
-                ))}
-                <option value={NO_REGION} selected={filter.region === NO_REGION}>
-                  {t('trip.region.none')}
-                </option>
-              </select>
-            </div>
-            <div class="tr-buttons">
-              <Action icon="filter">{t('trip.filter.apply')}</Action>
-            </div>
-          </form>
-          {filtered && (
-            <Fragment slot="actions">
-              <Action
-                kind="quiet"
-                icon="x"
-                href={withQuery(CONTRIBUTIONS_PATH, Astro.url, { season: season.id })}
-              >
-                {t('trip.filter.clear')}
-              </Action>
-            </Fragment>
-          )}
-        </Toolbar>
+          </Notice>
+        )}
 
-        <div class="pk-stats">
-          <Stat
-            label={t('trip.contributions.people')}
-            value={String(page.all.length)}
-            parts={CONTRIBUTION_STATES.map((state) => ({
-              label: stateText(t, state),
-              value: String(page.figures.counts[state]),
-            }))}
-            icon="users"
+        <div class:list={['co-top', filter.region !== undefined && 'co-top--region']}>
+          <SeasonPick
+            seasons={page.seasons.map((each) => ({ id: each.id, name: nameIn(each.name, locale) }))}
+            season={season}
+            url={Astro.url}
+            locale={locale}
           />
-          {currencies.map((currency) => {
-            const totals = page.figures.totals.filter((total) => total.currency === currency);
-            const all = totals.reduce((sum, total) => sum + total.amountMinor, 0);
-            return (
-              <Stat
-                label={t('trip.contributions.expectedIn', { currency })}
-                value={moneyText(locale, { amountMinor: all, currency })}
-                parts={totals.map((total) => ({
-                  label: stateText(t, total.state),
-                  value: moneyText(locale, total),
-                }))}
-                icon="tag"
-              />
-            );
-          })}
+          {(page.regions.length > 1 || filter.region !== undefined) && (
+            <Toolbar locale={locale} filtersLabel={regionLabel}>
+              <form
+                slot="filters"
+                method="get"
+                action={CONTRIBUTIONS_PATH}
+                class="co-region"
+                aria-label={t('trip.filter.region')}
+              >
+                {language !== undefined && (
+                  <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+                )}
+                <input type="hidden" name="season" value={season.id} />
+                {stateAsked['state'] !== undefined && (
+                  <input type="hidden" name="state" value={stateAsked['state']} />
+                )}
+                <label class="co-region-label" for="filter-region">
+                  {t('trip.filter.region')}
+                </label>
+                <select id="filter-region" name="region">
+                  <option value="" selected={filter.region === undefined}>
+                    {t('trip.filter.any')}
+                  </option>
+                  {page.regions.map((region) => (
+                    <option value={region.id} selected={filter.region === region.id}>
+                      {nameIn(region.name, locale)}
+                    </option>
+                  ))}
+                  <option value={NO_REGION} selected={filter.region === NO_REGION}>
+                    {t('trip.region.none')}
+                  </option>
+                </select>
+                <Action>{t('trip.filter.apply')}</Action>
+              </form>
+              {filter.region !== undefined && (
+                <Fragment slot="actions">
+                  <Action kind="quiet" icon="x" href={clearRegion}>
+                    {t('applications.filter.clear')}
+                  </Action>
+                </Fragment>
+              )}
+            </Toolbar>
+          )}
         </div>
+        <div class="co-states">
+          <ChoiceChips name="state" legend={t('trip.filter.state')} options={states} />
+        </div>
+
+        {sums.length > 0 && (
+          <dl class="co-sums">
+            {sums.map((sum) => (
+              <div>
+                <dt>{sum.currency}</dt>
+                <dd>{sum.parts.join(' · ')}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {page.figures.voluntary > 0 && (
           <p class="tr-note">
             {t('trip.contributions.voluntaryCount', { count: String(page.figures.voluntary) })}
@@ -209,33 +298,45 @@ const currencies = [...new Set((page?.figures.totals ?? []).map((total) => total
           <Empty
             title={filtered ? t('trip.empty.filtered') : t('trip.empty.accepted')}
             icon={filtered ? 'filter' : 'users'}
-          />
+          >
+            {filtered && <Action href={clearAll}>{t('applications.filter.clear')}</Action>}
+          </Empty>
         ) : (
           <Table
             caption={t('panel.page.contributions')}
             captionHidden
+            class="co-list"
             columns={[
               { label: t('trip.col.name') },
               { label: t('trip.col.region') },
               { label: t('trip.col.expected'), numeric: true },
               { label: t('trip.col.state') },
               { label: t('trip.col.setBy') },
-              ...(page.canSet ? [{ label: t('trip.col.change') }] : []),
+              ...(page.canSet
+                ? [
+                    { label: t('trip.contribution.markPaid'), hidden: true },
+                    { label: t('trip.col.change'), hidden: true },
+                  ]
+                : []),
             ]}
           >
             {page.rows.map((row) => {
               const again = postedFor(row.application);
-              const chosen = again?.['state'] ?? row.state;
+              const asks = again === undefined && opened === row.application;
+              const chosen = again?.['state'] ?? (asks ? 'paid' : row.state);
               const amount = again?.['amount'] ?? (row.set === null ? '' : amountInput(row.set));
               const currency = again?.['currency'] ?? row.set?.currency ?? '';
               const formId = `set-${row.application}`;
+              const head = `row-${row.application}`;
               return (
                 <Row>
-                  <Cell label={t('trip.col.name')} head id={`row-${row.application}`}>
+                  <Cell label={t('trip.col.name')} head id={head}>
                     {`${row.givenName} ${row.familyName}`}
                   </Cell>
-                  <Cell label={t('trip.col.region')}>{regionText(row.region)}</Cell>
-                  <Cell label={t('trip.col.expected')} numeric>
+                  <Cell label={t('trip.col.region')} phone="sub">
+                    {regionText(row.region)}
+                  </Cell>
+                  <Cell label={t('trip.col.expected')} numeric phone="end">
                     {row.expected === null
                       ? t('trip.contribution.voluntary')
                       : moneyText(locale, row.expected)}
@@ -243,47 +344,105 @@ const currencies = [...new Set((page?.figures.totals ?? []).map((total) => total
                       <span class="tr-sub">{t('trip.contribution.setAmount')}</span>
                     )}
                   </Cell>
-                  <Cell label={t('trip.col.state')}>
+                  <Cell label={t('trip.col.state')} phone="sub">
                     <Badge tone={stateTone(row.state)}>{stateText(t, row.state)}</Badge>
                   </Cell>
-                  <Cell label={t('trip.col.setBy')}>
+                  <Cell label={t('trip.col.setBy')} phone="hide" class="co-setby">
                     {row.setBy === null ? (
                       <span class="tr-sub">{t('trip.contribution.notSet')}</span>
                     ) : (
                       <>
                         {`${row.setBy.givenName} ${row.setBy.familyName}`}
-                        <span class="tr-sub">{utcText(locale, row.setBy.at)}</span>
+                        <span class="tr-sub">
+                          <When at={row.setBy.at} locale={locale} />
+                        </span>
                       </>
                     )}
                   </Cell>
                   {page.canSet && (
-                    <Cell label={t('trip.col.change')}>
-                      <form
-                        method="post"
-                        action={view()}
-                        class="tr-form"
-                        id={formId}
-                        aria-labelledby={`row-${row.application}`}
-                      >
-                        <input type="hidden" name="application" value={row.application} />
-                        {row.version !== null && (
-                          <input type="hidden" name="expected" value={String(row.version)} />
-                        )}
-                        <div class="tr-field">
-                          <label for={`${formId}-state`}>{t('trip.field.state')}</label>
-                          <select id={`${formId}-state`} name="state">
-                            {CONTRIBUTION_STATES.map((state) => (
-                              <option value={state} selected={chosen === state}>
-                                {stateText(t, state)}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <details
-                          class="tr-more"
-                          open={again !== undefined && refusal !== undefined}
+                    <Cell label={t('trip.contribution.markPaid')} actions class="co-act">
+                      {row === changed && (
+                        <p class="co-saved" role="status">
+                          <Icon name="check" size={16} />
+                          <span>{t('trip.contribution.saved')}</span>
+                        </p>
+                      )}
+                      {row.state === 'pending' && row.expected === null && row !== changed && (
+                        <Action
+                          icon="check"
+                          href={view({ open: row.application })}
+                          describedby={head}
                         >
-                          <summary>{t('trip.contribution.amountToggle')}</summary>
+                          {t('trip.contribution.markPaid')}
+                        </Action>
+                      )}
+                      {((row.state === 'pending' && row.expected !== null && row !== changed) ||
+                        (row === changed && undoes)) && (
+                        <form method="post" action={view()} class="co-quick" aria-labelledby={head}>
+                          <input type="hidden" name="application" value={row.application} />
+                          {row.version !== null && (
+                            <input type="hidden" name="expected" value={String(row.version)} />
+                          )}
+                          <input
+                            type="hidden"
+                            name="state"
+                            value={row === changed ? 'pending' : 'paid'}
+                          />
+                          {row !== changed && <input type="hidden" name="quick" value="yes" />}
+                          {amountOf(row).map((field) => (
+                            <input type="hidden" name={field.name} value={field.value} />
+                          ))}
+                          <Action
+                            kind={row === changed ? 'quiet' : 'secondary'}
+                            name="action"
+                            value="contribution.set"
+                            icon={row === changed ? 'undo' : 'check'}
+                            describedby={head}
+                          >
+                            {t(
+                              row === changed
+                                ? 'trip.contribution.undo'
+                                : 'trip.contribution.markPaid',
+                            )}
+                          </Action>
+                        </form>
+                      )}
+                    </Cell>
+                  )}
+                  {page.canSet && (
+                    <Cell label={t('trip.col.change')} actions class="co-change">
+                      <details
+                        class="co-more"
+                        open={asks || (again !== undefined && refusal !== undefined)}
+                      >
+                        <summary
+                          class="se-button pk-button pk-button--quiet"
+                          aria-describedby={head}
+                        >
+                          <Icon name="more" size={18} />
+                          <span>{t('trip.col.change')}</span>
+                        </summary>
+                        <form
+                          method="post"
+                          action={view()}
+                          class="tr-form"
+                          id={formId}
+                          aria-labelledby={head}
+                        >
+                          <input type="hidden" name="application" value={row.application} />
+                          {row.version !== null && (
+                            <input type="hidden" name="expected" value={String(row.version)} />
+                          )}
+                          <div class="tr-field">
+                            <label for={`${formId}-state`}>{t('trip.field.state')}</label>
+                            <select id={`${formId}-state`} name="state">
+                              {CONTRIBUTION_STATES.map((state) => (
+                                <option value={state} selected={chosen === state}>
+                                  {stateText(t, state)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                           <div class="tr-pair">
                             <div class="tr-field">
                               <label for={`${formId}-amount`}>{t('trip.field.amount')}</label>
@@ -295,6 +454,7 @@ const currencies = [...new Set((page?.figures.totals ?? []).map((total) => total
                                 value={amount}
                                 placeholder={row.cost === null ? '' : amountInput(row.cost)}
                                 aria-describedby={`${formId}-hint`}
+                                autofocus={asks}
                               />
                             </div>
                             <div class="tr-field tr-field--short">
@@ -312,13 +472,13 @@ const currencies = [...new Set((page?.figures.totals ?? []).map((total) => total
                           <p class="tr-sub" id={`${formId}-hint`}>
                             {t('trip.contribution.amountHint')}
                           </p>
-                        </details>
-                        <div class="tr-buttons">
-                          <Action name="action" value="contribution.set" icon="check">
-                            {t('trip.contribution.save')}
-                          </Action>
-                        </div>
-                      </form>
+                          <div class="tr-buttons">
+                            <Action name="action" value="contribution.set" icon="check">
+                              {t('trip.contribution.save')}
+                            </Action>
+                          </div>
+                        </form>
+                      </details>
                     </Cell>
                   )}
                 </Row>
@@ -335,3 +495,281 @@ const currencies = [...new Set((page?.figures.totals ?? []).map((total) => total
     )}
   </Panel>
 )}
+
+<style>
+  .co-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .co-region {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .co-region-label {
+    color: var(--ink-2);
+    font-size: var(--mp-text-small);
+    font-weight: var(--mp-weight-heading);
+  }
+
+  /* What came of what was asked, a line for each currency. */
+  .co-sums {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 2rem;
+    margin: 0;
+  }
+
+  .co-sums dt {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .co-sums dd {
+    margin: 0;
+    font-weight: var(--mp-weight-heading);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .co-quick {
+    display: inline-flex;
+    margin: 0;
+  }
+
+  .co-more > summary {
+    display: inline-flex;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .co-more > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .co-more > form {
+    white-space: normal;
+  }
+
+  .co-saved {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: var(--mp-target);
+    margin: 0;
+    font-weight: 590;
+  }
+
+  .co-saved :global(.rw-icon) {
+    color: var(--rw-ok);
+  }
+
+  /* Back from a post, the row stands clear of the window's edge. */
+  :global(.co-list th[id]) {
+    scroll-margin-block-start: 6rem;
+  }
+
+  .co-more input[name='amount'] {
+    scroll-margin-block: 10rem;
+  }
+
+  @media (min-width: 48rem) {
+    .co-region {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .co-region select {
+      width: auto;
+    }
+
+    /* A name breaks between its words only. */
+    :global(.co-list .pk-table :is(th, td)) {
+      overflow-wrap: normal;
+    }
+
+    :global(.co-list .pk-table .pk-th) {
+      min-width: 8rem;
+    }
+
+    :global(.co-list .pk-table .co-act .pk-td-value) {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.25rem;
+    }
+
+    :global(.co-list .pk-table .co-act .pk-td-value > * + *) {
+      margin-block-start: 0;
+    }
+
+    :global(.co-list .pk-table .co-change) {
+      width: 1%;
+      padding-inline-start: 0;
+    }
+
+    /* The form opens over the rows under it, so that no column moves and the button that closes it stays. */
+    .co-more {
+      position: relative;
+    }
+
+    .co-more > form {
+      position: absolute;
+      z-index: 14;
+      inset-block-start: calc(100% + 0.25rem);
+      inset-inline-end: 0;
+      box-sizing: border-box;
+      width: 22rem;
+      padding: 1rem;
+      border: 0.0625rem solid var(--hair);
+      border-radius: var(--rw-r-card);
+      background: var(--panel);
+      box-shadow: var(--pn-shadow);
+    }
+  }
+
+  /* The table fits beside the rail, so its box needs no scroll of its own, which would cut an opened form. */
+  @media (min-width: 48rem) and (max-width: 63.999rem) {
+    :global(.co-list.pk-table-wrap) {
+      overflow: visible;
+    }
+  }
+
+  /* Under 80rem who set it is left to a wider window, the cells stand closer and the button that changes is its icon. */
+  @media (min-width: 48rem) and (max-width: 79.999rem) {
+    :global(.co-list .pk-table :is(th, td):nth-child(5)) {
+      display: none;
+    }
+
+    :global(.co-list .pk-table :is(th, td)) {
+      padding-inline: 0.375rem;
+    }
+
+    :global(.co-list .pk-table .co-act .pk-button) {
+      padding-inline: 0.75rem;
+    }
+
+    :global(.co-list .pk-table :is(th, td):first-child) {
+      padding-inline-start: 0.875rem;
+    }
+  }
+
+  /* In the narrowest of them the region is left to its filter. */
+  @media (min-width: 48rem) and (max-width: 71.999rem) {
+    :global(.co-list .pk-table :is(th, td):nth-child(2)) {
+      display: none;
+    }
+  }
+
+  @media (min-width: 80rem) {
+    .co-more > summary > :global(.rw-icon) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 79.999rem) {
+    .co-more > summary {
+      justify-content: center;
+      width: var(--mp-target);
+      min-width: var(--mp-target);
+      padding: 0;
+    }
+
+    .co-more > summary > span {
+      position: absolute;
+      width: 0.0625rem;
+      height: 0.0625rem;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
+  @media (max-width: 47.999rem) {
+    .co-sums {
+      gap: 0.25rem 1.5rem;
+      font-size: var(--mp-text-small);
+    }
+
+    /* The chosen chip comes first, where the row opens; the row's end fades, since more chips lie beyond it. */
+    .co-states :global(li:has(> [aria-current])) {
+      order: -1;
+    }
+
+    .co-states :global(nav.mp-chips--link ul) {
+      padding-inline-end: 2.5rem;
+      mask-image: linear-gradient(to right, var(--ink) calc(100% - 2.5rem), transparent);
+    }
+
+    .co-top--region :global(.pk-toolbar .pk-toolbar-open) {
+      border-color: var(--ink);
+      background: var(--ink);
+      color: var(--ground);
+    }
+
+    /*
+     * The button that opens the form of a row stands at the end of its first line and stays there when the form
+     * opens under the row; the button that marks it paid stands at the end of the line under the name.
+     */
+    :global(.co-list .pk-table tbody > tr:has(> .co-change)) {
+      padding-inline-end: 3.75rem;
+    }
+
+    :global(.co-list .pk-table tbody > tr > .co-act) {
+      flex: 0 1 auto;
+      order: 2;
+      margin-block-start: 0.25rem;
+      margin-inline-start: auto;
+    }
+
+    /* Text at twice its size: the button's words take a second line inside the row, and the state stays whole. */
+    :global(.co-list .pk-table .co-act .pk-button) {
+      max-width: none;
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
+
+    :global(.co-list .pk-table .pk-badge) {
+      white-space: nowrap;
+    }
+
+    :global(.co-list .pk-table tbody > tr > .co-change) {
+      flex: 1 1 100%;
+      order: 4;
+      margin-block-start: 0;
+      margin-inline-end: -2.75rem;
+    }
+
+    /* Text at twice its size: the name goes up to the button, so that a word of eight letters stands whole. */
+    @media (max-width: 18rem) {
+      :global(.co-list .pk-table tbody > tr:has(> .co-change)) {
+        padding-inline-end: 3rem;
+      }
+
+      :global(.co-list .pk-table tbody > tr > .co-change) {
+        margin-inline-end: -2.25rem;
+      }
+    }
+
+    :global(.co-list .pk-table tbody .co-change .co-more) {
+      flex: 1 1 100%;
+    }
+
+    :global(.co-list .pk-table tbody .co-change .co-more > summary) {
+      position: absolute;
+      inset-block-start: 0.375rem;
+      inset-inline-end: 0.5rem;
+    }
+
+    .co-more > form {
+      padding-block-start: 0.75rem;
+    }
+  }
+</style>

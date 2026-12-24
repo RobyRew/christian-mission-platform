@@ -4,7 +4,7 @@
  */
 import type { Closed } from '@platform/season/thanks/past';
 import type { ThanksErrorCode } from '@platform/season/thanks/errors';
-import type { MessageKey, Translate } from '@platform/i18n';
+import type { Locale, MessageKey, Translate } from '@platform/i18n';
 
 import { dayText } from '../portal/words.ts';
 
@@ -59,7 +59,7 @@ export function periodText(
   t: Translate,
   startsOn: string | null,
   endsOn: string | null,
-  locale: string,
+  locale: Locale,
 ): string | null {
   if (startsOn !== null && endsOn !== null) {
     return t('thanks.period', { start: dayText(startsOn, locale), end: dayText(endsOn, locale) });

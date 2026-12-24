@@ -1,0 +1,139 @@
+---
+/**
+ * The people of the contact page beside its form (docs/slices/P1-09.md, decision 19): the page's `people`
+ * block, each with a portrait or a monogram, the name, the role and the region, by the rules of
+ * `People.astro` of `@platform/content` (a person without a name or a role is left out, and a text whose
+ * variable has no value counts as missing). A person whose block names a subject the form offers has a button
+ * that opens the form with that subject chosen: a link, so that it needs no script; with one, the page stays
+ * where it is and the form takes the focus. A person without a subject has no button.
+ */
+import type { PeopleBlock } from '@platform/content/blocks';
+import Picture from '@platform/content/components/Picture.astro';
+import type { PublicImage } from '@platform/content/public';
+import { fallbackLang, resolvedText, type Values } from '@platform/content/values';
+import type { PublicRoute } from '@platform/contact/submit';
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  block: PeopleBlock;
+  images: ReadonlyMap<string, PublicImage>;
+  values: Values;
+  /** The routes the form offers; none while it offers no choice. */
+  routes: readonly PublicRoute[];
+}
+
+const { block, images, values, routes } = Astro.props;
+const { locale } = Astro.locals;
+const t = translator(locale);
+const src = (name: string): string => `/files/${name}`;
+const heading =
+  block.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
+
+/** The first letters of the first and of the last word of a name. */
+function monogram(name: string): string {
+  const words = name.split(/\s+/u).filter((word) => word !== '');
+  const ends = words.length > 1 ? [words.at(0), words.at(-1)] : [words.at(0)];
+  return ends
+    .map((word) => Array.from(word ?? '').at(0) ?? '')
+    .join('')
+    .toLocaleUpperCase(locale);
+}
+
+const people = block.people
+  .map((person) => {
+    const { picture } = person;
+    const alt =
+      picture === undefined || picture.decorative === true
+        ? ''
+        : resolvedText(picture.alt, locale, values);
+    return {
+      name: person.name,
+      given: person.name.split(/\s+/u).find((word) => word !== '') ?? person.name,
+      role: resolvedText(person.role, locale, values) ?? '',
+      roleLang: fallbackLang(person.role, locale),
+      region:
+        person.region === undefined ? '' : (resolvedText(person.region, locale, values) ?? ''),
+      regionLang: fallbackLang(person.region, locale),
+      image: picture === undefined || alt === null ? undefined : images.get(picture.asset),
+      alt: alt ?? '',
+      route: routes.find((route) => route.key === person.contact)?.key,
+    };
+  })
+  .filter(({ name, role }) => name !== '' && role !== '');
+---
+
+{people.length > 0 && (
+  <section id={block.key} class="flex min-w-0 flex-col gap-5">
+    {heading !== '' && (
+      <h2 lang={fallbackLang(block.heading, locale)} class="text-title text-ink">
+        {heading}
+      </h2>
+    )}
+    <ul class="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-1">
+      {people.map((person) => (
+        <li class="flex min-w-0 flex-wrap items-center gap-4 rounded-card bg-panel p-4">
+          {person.image === undefined ? (
+            <span
+              aria-hidden="true"
+              class="flex size-16 shrink-0 items-center justify-center rounded-full bg-ground-2 text-unit text-ink-2"
+            >
+              {monogram(person.name)}
+            </span>
+          ) : (
+            <Picture
+              image={person.image}
+              alt={person.alt}
+              sizes="4rem"
+              src={src}
+              class="size-16 shrink-0 rounded-full object-cover object-[50%_40%]"
+            />
+          )}
+          <div class="flex min-w-0 flex-1 basis-36 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div class="min-w-0">
+              <p class="text-body font-semibold text-ink wrap-break-word">{person.name}</p>
+              <p class="text-small text-ink-2 wrap-break-word">
+                <span lang={person.roleLang}>{person.role}</span>
+                {person.region !== '' && (
+                  <Fragment>
+                    {' · '}
+                    <span lang={person.regionLang}>{person.region}</span>
+                  </Fragment>
+                )}
+              </p>
+            </div>
+            {person.route !== undefined && (
+              <a
+                href={`/contact?to=${person.route}#contact-form`}
+                data-write-to={person.route}
+                class="inline-flex min-h-target max-w-full items-center gap-2 rounded-full border border-control-line px-4 text-small font-semibold text-ink no-underline wrap-break-word hover:bg-fill"
+              >
+                <Icon name="message" size={16} />
+                {t('contact.person.write', { name: person.given })}
+              </a>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+<script>
+  // With a script the button chooses the route in the form that is on the page, and what was typed stays.
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-write-to]')) {
+    link.addEventListener('click', (event) => {
+      const form = document.querySelector<HTMLFormElement>('form[data-contact-form="message"]');
+      const wanted = link.dataset['writeTo'];
+      const radios = form?.querySelectorAll<HTMLInputElement>('input[name="route"]') ?? [];
+      const choice = [...radios].find((radio) => radio.value === wanted);
+      const name = form?.querySelector<HTMLInputElement>('input[name="name"]');
+      const body = form?.querySelector<HTMLTextAreaElement>('textarea[name="body"]');
+      if (!form || !choice || !name || !body) return;
+      event.preventDefault();
+      choice.checked = true;
+      form.scrollIntoView({ block: 'start' });
+      (name.value === '' ? name : body).focus({ preventScroll: true });
+    });
+  }
+</script>

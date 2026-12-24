@@ -2,10 +2,14 @@
 /**
  * The rules (docs/slices/P2-06.md, choices 1 to 3; POR-04, PUB-05), in the portal, behind `checklists.use`
  * in any place: the current revision of the Rules page, its texts and its cards in order, with the featured
- * season's variables resolved as the public page resolves them, then the acknowledgement. Until the person
- * acknowledges this revision a form posts `action=acknowledge` with the revision drawn here; the post comes
- * back with `?done=acknowledged` to the acknowledgement, and a refusal is drawn again with its status and its
- * sentence (`stale` when another revision was published since the page was drawn).
+ * season's variables resolved as the public page resolves them. Until the person acknowledges this revision the
+ * rules are one form that posts `action=acknowledge` with the revision drawn here, its button in a bar that
+ * stays in sight and comes to rest under the last rule; the post comes back with `?done=acknowledged`, and a
+ * refusal is drawn again with its status and its sentence (`stale` when another revision was published since the
+ * page was drawn). Once acknowledged, the day stands under the title.
+ *
+ * What to prepare, to wear and to pack is ticked in the checklists: for a person with items to tick the cards of it
+ * are one row that leads there, named with those cards' own titles, so that none leaves the page unsaid.
  *
  * A form the page does not read keeps its status (400, 413, 415); any other failure is logged by its name
  * and code and answered 500. No script.
@@ -15,20 +19,34 @@ import { fallbackLang } from '@platform/content/values';
 import { isChecklistError, type ChecklistErrorCode } from '@platform/season/checklists/errors';
 
 import { acknowledge } from '../../components/checklists/actions.ts';
-import { checklistsRequest, loadRules, type RulesPage } from '../../components/checklists/load.ts';
-import { RULES_PATH } from '../../components/checklists/paths.ts';
+import {
+  checklistsRequest,
+  loadChecklists,
+  loadRules,
+  type RulesPage,
+} from '../../components/checklists/load.ts';
+import { CHECKLISTS_PATH, RULES_PATH } from '../../components/checklists/paths.ts';
 import RuleList from '../../components/checklists/RuleList.astro';
-import { REFUSAL_STATUS, REFUSAL_WORDS } from '../../components/checklists/words.ts';
+import {
+  checklistsProgress,
+  REFUSAL_STATUS,
+  REFUSAL_WORDS,
+} from '../../components/checklists/words.ts';
 import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
 import Card from '../../components/panel/Card.astro';
 import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
 import Notice from '../../components/panel/Notice.astro';
+import SaveBar from '../../components/panel/SaveBar.astro';
 import { dayText } from '../../components/portal/words.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
 import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
 import '../../components/checklists/checklists.css';
+import '../../components/portal/person.css';
 
 export const prerender = false;
 
@@ -41,7 +59,7 @@ if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
     await acknowledge(Astro.locals.services().pool, actor, form);
-    Astro.locals.seeOther = `${withQuery(RULES_PATH, Astro.url, { done: 'acknowledged' })}#acknowledge`;
+    Astro.locals.seeOther = withQuery(RULES_PATH, Astro.url, { done: 'acknowledged' });
   } catch (error) {
     if (isChecklistError(error)) {
       code = error.code;
@@ -53,9 +71,15 @@ if (Astro.request.method === 'POST') {
 }
 
 let page: RulesPage | undefined;
+/** The person's season ahead whose checklists hold the preparation and packing cards. */
+let toBring: { ticked: number; items: number } | undefined;
 if (Astro.locals.seeOther === undefined && refused !== 500) {
   try {
-    page = await loadRules(Astro.locals.services().pool, actor, locale);
+    const { pool } = Astro.locals.services();
+    page = await loadRules(pool, actor, locale);
+    toBring = (await loadChecklists(pool, actor)).seasons.find(
+      (season) => season.state !== 'archived' && season.items > 0,
+    );
   } catch (error) {
     refused = failure(error, 'rules failed', where).status;
   }
@@ -65,6 +89,21 @@ if (refused !== undefined) Astro.response.status = refused;
 const done = refused === undefined && Astro.url.searchParams.get('done') === 'acknowledged';
 const own = page?.own;
 const rules = own?.rules ?? null;
+const toRead = own !== undefined && rules !== null && own.acknowledgedAt === null;
+const parts = page?.parts ?? [];
+/** Whether a part is a card of what to prepare or to pack, drawn as the row that leads to the checklists. */
+const isToBring = (part: (typeof parts)[number]): boolean =>
+  toBring !== undefined &&
+  part.type !== 'text' &&
+  (part.card.tone === 'bring' || part.card.tone === 'note');
+const firstToBring = parts.findIndex(isToBring);
+const bringCards = parts.flatMap((part) =>
+  part.type === 'card' && isToBring(part) ? [part.card] : [],
+);
+/** The language of the row's name: English when every title of it stands in English for want of the page's own. */
+const bringLang = bringCards.every((card) => card.titleLang === 'en') ? 'en' : undefined;
+/** A form while the rules wait to be confirmed, else a plain group. */
+const Frame = toRead ? 'form' : 'div';
 const day = (at: Date): string => dayText(at.toISOString().slice(0, 10), locale);
 ---
 
@@ -76,61 +115,79 @@ const day = (at: Date): string => dayText(at.toISOString().slice(0, 10), locale)
       <Empty title={t('checklists.rules.none')} icon="shield" />
     ) : (
       <>
-        <p class="pk-section-text">
-          {own.acknowledgedAt === null && own.earlierAt !== null
-            ? t('checklists.rules.changed')
-            : t('checklists.rules.intro')}
-        </p>
-        <div class="ck-cards">
-          {page.parts.map((part) =>
-            part.type === 'text' ? (
-              <Card>
-                <div
-                  class="ck-text"
-                  id={part.block.key}
-                  lang={fallbackLang(part.block.body, locale)}
-                >
-                  <RichText block={part.block} locale={locale} values={page.values} />
-                </div>
-              </Card>
-            ) : (
-              <RuleList card={part.card} locale={locale} />
-            ),
+        <p class="ck-version">
+          {own.acknowledgedAt !== null && (
+            <Badge tone="ok">
+              {t('checklists.rules.state.done', { date: day(own.acknowledgedAt) })}
+            </Badge>
           )}
-        </div>
-        <Card title={t('checklists.rules.ack.title')} id="acknowledge">
-          {refused !== undefined && (
-            <Notice tone="refused" role="alert">
-              <p>{t(code === undefined ? 'checklists.error.invalid' : REFUSAL_WORDS[code])}</p>
-            </Notice>
+          {toRead && own.earlierAt !== null && (
+            <Badge tone="warn">{t('checklists.rules.state.changed')}</Badge>
           )}
-          {own.acknowledgedAt !== null ? (
-            <Notice tone="done">
-              <p>
-                {done
-                  ? t('checklists.rules.done')
-                  : t('checklists.rules.ack.done', { date: day(own.acknowledgedAt) })}
-              </p>
-            </Notice>
-          ) : (
-            <form method="post" action={withQuery(RULES_PATH, Astro.url)} class="pt-next">
-              <p>{t('checklists.rules.ack.text')}</p>
-              <input type="hidden" name="action" value="acknowledge" />
-              <input type="hidden" name="revision" value={rules.id} />
-              <div class="pt-actions">
-                <Action kind="primary" icon="check">
-                  {t('checklists.rules.ack.button')}
-                </Action>
-              </div>
-            </form>
-          )}
-          <p class="ck-version">
+          <span>
             {t('checklists.rules.version', {
               number: String(rules.number),
               date: day(rules.publishedAt),
             })}
-          </p>
-        </Card>
+          </span>
+        </p>
+        {done && own.acknowledgedAt !== null && (
+          <Notice tone="done">
+            <p>{t('checklists.rules.done')}</p>
+          </Notice>
+        )}
+        {refused !== undefined && (
+          <Notice tone="refused" role="alert">
+            <p>{t(code === undefined ? 'checklists.error.invalid' : REFUSAL_WORDS[code])}</p>
+          </Notice>
+        )}
+        <Frame
+          class="ck-read"
+          method={toRead ? 'post' : undefined}
+          action={toRead ? withQuery(RULES_PATH, Astro.url) : undefined}
+        >
+          <div class="ck-cards">
+            {parts.map((part, index) =>
+              part.type === 'text' ? (
+                <Card>
+                  <div
+                    class="ck-text"
+                    id={part.block.key}
+                    lang={fallbackLang(part.block.body, locale)}
+                  >
+                    <RichText block={part.block} locale={locale} values={page.values} />
+                  </div>
+                </Card>
+              ) : !isToBring(part) ? (
+                <RuleList card={part.card} locale={locale} />
+              ) : (
+                index === firstToBring &&
+                toBring !== undefined && (
+                  <List>
+                    <ListRow
+                      label={bringCards.map((card) => card.title).join(' · ')}
+                      lang={bringLang}
+                      description={checklistsProgress(t, toBring.ticked, toBring.items)}
+                      href={withQuery(CHECKLISTS_PATH, Astro.url)}
+                      icon="checklist"
+                    />
+                  </List>
+                )
+              ),
+            )}
+          </div>
+          {toRead && (
+            <>
+              <input type="hidden" name="action" value="acknowledge" />
+              <input type="hidden" name="revision" value={rules.id} />
+              <SaveBar note={t('checklists.rules.ack.text')}>
+                <Action kind="primary" icon="check">
+                  {t('checklists.rules.ack.button')}
+                </Action>
+              </SaveBar>
+            </>
+          )}
+        </Frame>
       </>
     )}
   </Portal>

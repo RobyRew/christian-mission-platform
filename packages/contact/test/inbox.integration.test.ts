@@ -178,7 +178,12 @@ interface Visitor {
   email?: string;
   route?: string;
   kind?: 'message' | 'location';
+  /** A proposal of the form that asks one text (0080): its reason is not given. */
+  oneText?: boolean;
 }
+
+/** Why the place, in a proposal sent while the form asked it apart. */
+const VISITOR_REASON = 'Biserica are o sală mare care stă goală vara.';
 
 /** Stores a message through the public site's function and gives its id. */
 async function newMessage(visitor: Visitor = {}): Promise<string> {
@@ -199,7 +204,7 @@ async function newMessage(visitor: Visitor = {}): Promise<string> {
             place: 'Satul Exemplu',
             site: 'church',
             aim: 'O săptămână de activități pentru cei mici din sat.',
-            reason: 'Biserica are o sală mare care stă goală vara.',
+            ...(visitor.oneText === true ? {} : { reason: VISITOR_REASON }),
           })
         : null,
     ],
@@ -944,6 +949,36 @@ describe('test 14: reply writes the reply and its email in one transaction', () 
 // ---------------------------------------------------------------------------------------------------------
 // Test 15: the records of a read.
 // ---------------------------------------------------------------------------------------------------------
+
+describe('a proposal in the inbox, of one text or of two (0082_place_reason.sql)', () => {
+  test(
+    'one text is given with no reason, and a proposal sent before with both, as they were sent',
+    async () => {
+      const one = await newMessage({ kind: 'location', oneText: true });
+      const two = await newMessage({ kind: 'location' });
+      const read = async (id: string) =>
+        (await asDirector((client) => readMessage(client, id)))?.proposal;
+      const aim = 'O săptămână de activități pentru cei mici din sat.';
+      expect(await read(one)).toMatchObject({ aim, reason: null });
+      expect(await read(two)).toMatchObject({ aim, reason: VISITOR_REASON });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
+    'it is kept as it was sent: no reason is added to it after',
+    async () => {
+      const one = await newMessage({ kind: 'location', oneText: true });
+      await expect(
+        admin('update location_proposal set reason = $2 where message_id = $1', [
+          one,
+          VISITOR_REASON,
+        ]),
+      ).rejects.toMatchObject({ code: '23514', constraint: 'location_proposal_guard' });
+    },
+    LONG_TIMEOUT,
+  );
+});
 
 describe('test 15: listMessages and readMessage write one record of a read each', () => {
   test(

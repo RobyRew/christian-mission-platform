@@ -7,7 +7,9 @@
  * counts as blank (docs/slices/P1-01.md, decision 13).
  */
 import type { Locale } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
 import type { QuestionsBlock } from '../blocks.ts';
+import { SPLIT_CLASS } from '../section.ts';
 import { fallbackLang, resolvedText, type Values } from '../values.ts';
 
 interface Props {
@@ -33,26 +35,36 @@ const questions = block.items
 ---
 
 {questions.length > 0 && (
-  <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
-    {heading !== '' && (
-      <h2 lang={fallbackLang(block.heading, locale)} class="text-title text-ink">
-        {heading}
-      </h2>
-    )}
-    <div class="flex max-w-measure flex-col border-b border-hair">
-      {questions.map(({ question, questionLang, answer, answerLang }) => (
-        <details class="group border-t border-hair">
-          <summary
-            lang={questionLang}
-            class="flex min-h-target cursor-pointer items-center gap-4 py-3 text-body font-semibold text-ink marker:text-ink-2"
-          >
-            {question}
-          </summary>
-          <p lang={answerLang} class="pb-4 text-body whitespace-pre-line text-ink-2">
-            {answer}
-          </p>
-        </details>
-      ))}
+  <section id={block.key} class={classes}>
+    <div class={heading === '' ? undefined : SPLIT_CLASS}>
+      {heading !== '' && (
+        <h2 lang={fallbackLang(block.heading, locale)} class="text-title text-ink">
+          {heading}
+        </h2>
+      )}
+      <div class="flex flex-col border-b border-hair">
+        {questions.map(({ question, questionLang, answer, answerLang }) => (
+          <details class="group border-t border-hair">
+            <summary
+              lang={questionLang}
+              class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 text-body font-semibold text-ink [&::-webkit-details-marker]:hidden"
+            >
+              {question}
+              <Icon
+                name="chevronDown"
+                size={18}
+                class="flex-none text-ink-3 group-open:rotate-180"
+              />
+            </summary>
+            <p
+              lang={answerLang}
+              class="max-w-measure pb-5 text-body whitespace-pre-line text-ink-2"
+            >
+              {answer}
+            </p>
+          </details>
+        ))}
+      </div>
     </div>
   </section>
 )}

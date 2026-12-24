@@ -108,6 +108,12 @@ export type RuleTone = (typeof RULE_TONES)[number];
 export type PageKey = (typeof PAGE_KEYS)[number];
 export type Mode = 'draft' | 'publish';
 
+/** The most characters of a step's date: a few words and one variable of the season. */
+export const STEP_DATE_MAX = 40;
+
+/** The key of a route of the contact form, as `contact_route` holds one (migrations/0018_contact.sql). */
+const ROUTE_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+
 /** A `media_asset` image (decision 9). A decorative picture is drawn with an empty `alt`. */
 export interface Picture {
   asset: string;
@@ -174,6 +180,8 @@ export interface NumbersBlock {
 
 export interface StepItem {
   label: Translated;
+  /** When the step happens, mostly a variable of the season ("Until {season.registration_closes}"). */
+  date?: Translated;
   text?: Translated;
 }
 
@@ -188,6 +196,8 @@ export interface DonateBlock {
   key: string;
   type: 'donate';
   sentence: Translated;
+  /** Drawn by the giving section of Get involved; the season's own picture stands in without one. */
+  picture?: Picture;
   /** To "other ways to give". */
   link?: Link;
 }
@@ -227,6 +237,8 @@ export interface Person {
   role: Translated;
   region?: Translated;
   picture?: Picture;
+  /** The key of the route a message to this person takes: the card then leads to the contact form. */
+  contact?: string;
 }
 
 export interface PeopleBlock {
@@ -637,9 +649,14 @@ function blockSchemas(mode: Mode) {
     });
 
   const stepItem = z
-    .strictObject({ label: required(STEP_LABEL_MAX), text: optional(STEP_TEXT_MAX, true) })
+    .strictObject({
+      label: required(STEP_LABEL_MAX),
+      date: optional(STEP_DATE_MAX),
+      text: optional(STEP_TEXT_MAX, true),
+    })
     .transform((value): StepItem => {
       const item: StepItem = { label: value.label };
+      put(item, 'date', value.date);
       put(item, 'text', value.text);
       return item;
     });
@@ -661,10 +678,12 @@ function blockSchemas(mode: Mode) {
       key,
       type: z.literal('donate'),
       sentence: required(SENTENCE_MAX),
+      picture: picture.optional(),
       link: optionalLink(mode),
     })
     .transform((value): DonateBlock => {
       const block: DonateBlock = { key: value.key, type: 'donate', sentence: value.sentence };
+      put(block, 'picture', value.picture);
       put(block, 'link', value.link);
       return block;
     });
@@ -724,11 +743,13 @@ function blockSchemas(mode: Mode) {
       role: required(ROLE_MAX),
       region: optional(REGION_MAX),
       picture: picture.optional(),
+      contact: z.string().regex(ROUTE_KEY).optional(),
     })
     .transform((value): Person => {
       const result: Person = { name: value.name, role: value.role };
       put(result, 'region', value.region);
       put(result, 'picture', value.picture);
+      put(result, 'contact', value.contact);
       return result;
     });
   const people = z
@@ -945,6 +966,7 @@ export function storedBlockName(value: unknown): { key: string; type: string } {
 function picturesOf(block: Block): Picture[] {
   switch (block.type) {
     case 'hero':
+    case 'donate':
       return block.picture === undefined ? [] : [block.picture];
     case 'story':
       return block.scenes.flatMap((scene) => (scene.picture === undefined ? [] : [scene.picture]));
@@ -1022,11 +1044,16 @@ export function textsOf(block: Block): [string, Translated][] {
         ...optionalField(block.heading, 'heading'),
         ...block.items.flatMap((item, index): [string, Translated][] => [
           [`items.${index}.label`, item.label],
+          ...optionalField(item.date, `items.${index}.date`),
           ...optionalField(item.text, `items.${index}.text`),
         ]),
       ];
     case 'donate':
-      return [['sentence', block.sentence], ...optionalField(block.link?.label, 'link.label')];
+      return [
+        ['sentence', block.sentence],
+        ...altOf(block.picture, 'picture.alt'),
+        ...optionalField(block.link?.label, 'link.label'),
+      ];
     case 'questions':
       return [
         ...optionalField(block.heading, 'heading'),

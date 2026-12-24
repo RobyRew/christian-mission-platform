@@ -2,12 +2,15 @@
  * The words and the addresses of the portal's pages (docs/slices/P2-02.md): the message of each next step of
  * the dashboard, of each date of a season, of each kind and state of a request, and of each refusal.
  */
-import type { DashboardDate, NextStep } from '@platform/apply/portal/dashboard';
+import type { DashboardDate, DashboardSeason, NextStep } from '@platform/apply/portal/dashboard';
 import type { PortalErrorCode } from '@platform/apply/portal/errors';
 import type { RequestKind, RequestState } from '@platform/apply/portal/requests';
-import type { MessageKey } from '@platform/i18n';
+import { siteDateLocale } from '@platform/content/dates';
+import type { Locale, MessageKey } from '@platform/i18n';
 
 export const ACCOUNT_PATH = '/account';
+/** The place of the languages on the account's page. */
+export const LANGUAGE_ANCHOR = 'language';
 export const SESSIONS_PATH = '/account/sessions';
 export const DATA_PATH = '/account/data';
 export const REQUESTS_PATH = '/admin/requests';
@@ -87,41 +90,49 @@ export const REFUSAL_STATUS: Readonly<Record<PortalErrorCode, 400 | 404 | 409>> 
 };
 
 /** A day `YYYY-MM-DD` as the reader's language writes a date, read as a day of no zone. */
-export function dayText(day: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(
-    new Date(`${day}T00:00:00Z`),
-  );
+export function dayText(day: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
 }
 
-/** An instant as the reader's language writes a date and a time, in `timeZone`. */
-export function momentText(iso: string, locale: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: 'long',
-    timeStyle: 'short',
+/** A day `YYYY-MM-DD` without its year, where the season's name or the page says which: "2 August". */
+export function shortDay(day: string, locale: Locale, month: 'long' | 'short' = 'long'): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    day: 'numeric',
+    month,
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
+/** The day of an instant in `timeZone`, written as `shortDay` writes one. */
+export function instantDay(iso: string, timeZone: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    day: 'numeric',
+    month: 'long',
+    timeZone,
+  }).format(new Date(iso));
+}
+
+/** The hour a season starts, in the season's own zone. */
+export function startHour(iso: string, timeZone: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
     timeZone,
   }).format(new Date(iso));
 }
 
 /**
- * The start of a season in its own zone, with that zone named: `home.countdown.startsZone`, the line the
- * public site's countdown writes.
+ * The dates of a season's card: the day applications close is for whoever still has a draft, and says nothing to a
+ * person whose application is sent.
  */
-export function startText(
-  iso: string,
-  timeZone: string,
-  locale: string,
-  write: (date: string, time: string, zone: string) => string,
-): string {
-  const at = new Date(iso);
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(at);
-  const time = new Intl.DateTimeFormat(locale, {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone,
-  }).format(at);
-  const zone =
-    new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'shortOffset' })
-      .formatToParts(at)
-      .find((part) => part.type === 'timeZoneName')?.value ?? timeZone;
-  return write(date, time, zone);
+export function cardDates(
+  season: Pick<DashboardSeason, 'dates' | 'next'>,
+): DashboardSeason['dates'] {
+  return season.next === 'send'
+    ? season.dates
+    : season.dates.filter((date) => date.date !== 'registrationCloses');
 }

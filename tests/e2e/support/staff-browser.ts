@@ -51,6 +51,28 @@ export async function typeInto(page: Page, field: Locator, text: string): Promis
 }
 
 /**
+ * Opens the Romanian and the Spanish of the text whose fields `group` holds (components/staff/Translated.astro),
+ * with the keyboard; they stand under one line, closed until a person opens them.
+ */
+export async function openTranslations(page: Page, group: Locator): Promise<void> {
+  const summary = group.locator('summary.se-translations-button');
+  await keyTo(page, summary);
+  await page.keyboard.press('Enter');
+  await expect(group.locator('details.se-translations')).toHaveAttribute('open', '');
+}
+
+/**
+ * Opens a closed row or fold of a staff page (components/makers/Part.astro and Fold.astro of `app`), its
+ * `details` element, with the keyboard; one that is open already stays so.
+ */
+export async function openRow(page: Page, details: Locator): Promise<void> {
+  if ((await details.getAttribute('open')) !== null) return;
+  await keyTo(page, details.locator('> summary'));
+  await page.keyboard.press('Enter');
+  await expect(details).toHaveAttribute('open', '');
+}
+
+/**
  * Reaches a link with the keyboard, presses Enter and waits until the page it leads to has loaded, at the
  * path `path`.
  */
@@ -175,11 +197,11 @@ export async function expectNoScript(page: Page): Promise<void> {
 export interface ScreenRules {
   /** Each control marked `aria-invalid`: its four border colours, and the theme's danger colour. */
   invalid: { borders: string[]; danger: string; dangerValue: string }[];
-  /** The font sizes of a block's heading, an item's legend and a field's legend, in pixels. */
+  /** The font sizes of a block's heading, an item's name and a field's legend, in pixels. */
   headings: number[];
   itemLegends: number[];
   fieldLegends: number[];
-  /** In each row of a text's languages that has a marker: the label with one, and one without. */
+  /** For each translation with a marker: the height of its label, and of the English one, without. */
   markedLabels: { marked: number; plain: number }[];
   /** The `vertical-align` of each cell of a table, the staff sheet's and the control panel's kit's. */
   cells: string[];
@@ -221,24 +243,26 @@ export async function screenRules(page: Page): Promise<ScreenRules> {
         dangerValue,
       };
     });
-    const markedLabels = all('.se-grid').flatMap((grid) => {
-      const labels = [...grid.querySelectorAll('.se-field > .se-label')];
-      const plain = labels.find((label) => label.querySelector('.se-marker') === null);
-      if (plain === undefined) return [];
+    // The translations stand under one line, closed: each group is opened for the measure and closed again, and a
+    // label with a marker is compared with the English one of its text.
+    const markedLabels = [...main.querySelectorAll('fieldset.se-translated')].flatMap((group) => {
+      const fold = group.querySelector<HTMLDetailsElement>('details.se-translations');
+      const [plain, ...others] = [...group.querySelectorAll('.se-label')];
+      if (fold === null || plain === undefined) return [];
+      const { open } = fold;
+      fold.open = true;
       const row = plain.getBoundingClientRect();
-      return labels
+      const heights = others
         .filter((label) => label.querySelector('.se-marker') !== null)
-        .map((label) => label.getBoundingClientRect())
-        .filter((marked) => Math.abs(marked.top - row.top) < 1)
-        .map((marked) => ({ marked: marked.height, plain: row.height }));
+        .map((label) => ({ marked: label.getBoundingClientRect().height, plain: row.height }));
+      fold.open = open;
+      return heights;
     });
     return {
       invalid,
-      headings: all('.pe-block > h3').map(fontSize),
-      itemLegends: all('.pe-item > legend').map(fontSize),
-      fieldLegends: all('.pe-block .se-fieldset:not(.pe-item):not(.pe-list) > legend').map(
-        fontSize,
-      ),
+      headings: all('.pe-block > details > .mk-part-head .mk-part-title').map(fontSize),
+      itemLegends: all('.pe-block .mk-part--item .mk-part-title').map(fontSize),
+      fieldLegends: all('.pe-block .se-fieldset:not(.pe-list) > legend').map(fontSize),
       markedLabels,
       cells: all('.se-table th, .se-table td, .pk-table th, .pk-table td').map(
         (cell) => getComputedStyle(cell).verticalAlign,

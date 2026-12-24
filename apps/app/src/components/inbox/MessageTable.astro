@@ -1,12 +1,14 @@
 ---
 /**
- * The messages of one page of the inbox (docs/slices/P1-09.md, ruling 25): each with its sender's name,
- * which leads to the message, its kind, its excerpt, whom it is addressed to, its status, its assignee, its
- * number of replies and its time. The sender's address is not here. A table of the control panel's kit on a
- * wide screen, and a card a message below 768 pixels (ruling 30; docs/panel.md). The number of replies
- * stands in the cell of the status, under its own name, since a seventh column is wider than the page at 768
- * pixels in Romanian and Spanish. The status and the spam mark are badges, the word saying the state. The
- * links to the next and the previous page carry the filters.
+ * The messages of one page of the inbox (docs/slices/P1-09.md, ruling 25), read as mail: the sender's name,
+ * which leads to the message, bold behind a dot while it is new, one line of the text, whom it is addressed
+ * to, its status, who has it, and its time. A proposal of a place says so before its text; the number of
+ * replies is there once there is one, beside the status, since a seventh column is wider than the page at 768
+ * pixels in Romanian and Spanish. The sender's address is not here.
+ *
+ * A table of the control panel's kit on a wide screen, and below 1024 pixels a row of the name and the time,
+ * the line of text, and the status with who has it (ruling 30; docs/panel.md). The links to the next and the
+ * previous page carry the filters.
  */
 import { EXCERPT_LENGTH, INBOX_PAGE_SIZE } from '@platform/contact/inbox';
 import { type Locale, translator } from '@platform/i18n';
@@ -17,12 +19,12 @@ import Cell from '../panel/Cell.astro';
 import Row from '../panel/Row.astro';
 import Table from '../panel/Table.astro';
 import { withQuery } from '../staff/paths.ts';
+import When from '../staff/When.astro';
 
 import { pageAddress } from './filter.ts';
 import type { InboxList } from './load.ts';
 import { messagePath } from './paths.ts';
 import { addresseeText, personText } from './words.ts';
-import { utcText } from '../staff/words.ts';
 
 interface Props {
   list: InboxList;
@@ -60,36 +62,40 @@ const columns = [
   class="in-list"
 >
   {rows.map((row) => (
-    <Row>
+    <Row class={row.status === 'new' ? 'in-new' : undefined}>
       <Cell label={t('inbox.list.sender')} head>
-        <a class="se-link" href={withQuery(messagePath(row.id), url)}>
-          {row.name}
-        </a>
+        <a href={withQuery(messagePath(row.id), url)}>{row.name}</a>
       </Cell>
-      <td role="cell" data-label={t('inbox.list.message')} class="pk-td in-excerpt">
-        <span class="in-kind">{t(`inbox.kind.${row.kind}`)}</span>
-        <span>{excerptText(row.excerpt)}</span>
-      </td>
-      <Cell label={t('inbox.list.addressed')}>{addresseeText(t, names, row)}</Cell>
-      <Cell label={t('inbox.list.status')}>
+      <Cell label={t('inbox.list.message')} phone="sub" class="in-excerpt">
+        {row.kind !== 'message' && <Badge tone="info">{t(`inbox.kind.${row.kind}`)}</Badge>}
+        <span class="in-line">{excerptText(row.excerpt)}</span>
+      </Cell>
+      <Cell label={t('inbox.list.addressed')} phone="hide">
+        {addresseeText(t, names, row)}
+      </Cell>
+      <Cell label={t('inbox.list.status')} phone="sub" class="in-status-cell">
         <span class="in-tags">
-          <Badge tone={row.status === 'new' ? 'info' : 'neutral'} class="in-status">
+          <Badge tone={row.status === 'new' ? 'info' : 'neutral'}>
             {t(`inbox.status.${row.status}`)}
           </Badge>
-          {row.spam && (
-            <Badge tone="warn" class="in-status">
-              {t('inbox.status.spam')}
-            </Badge>
+          {row.spam && <Badge tone="warn">{t('inbox.status.spam')}</Badge>}
+          {row.replies > 0 && (
+            <span class="in-replies">
+              {`${t('inbox.list.replies')}: ${count.format(row.replies)}`}
+            </span>
           )}
         </span>
-        <span class="in-replies">{`${t('inbox.list.replies')}: ${String(row.replies)}`}</span>
       </Cell>
-      <Cell label={t('inbox.list.assignee')}>
-        {row.assignee === null ? t('inbox.person.nobody') : personText(t, names, row.assignee)}
+      <Cell label={t('inbox.list.assignee')} phone={row.assignee === null ? 'hide' : 'sub'}>
+        {row.assignee === null ? (
+          <span class="in-nobody">{t('inbox.person.nobody')}</span>
+        ) : (
+          personText(t, names, row.assignee)
+        )}
       </Cell>
-      <td role="cell" data-label={t('inbox.list.received')} class="pk-td in-received">
-        {utcText(locale, row.createdAt)}
-      </td>
+      <Cell label={t('inbox.list.received')} phone="end" class="in-received">
+        <When at={row.createdAt} locale={locale} />
+      </Cell>
     </Row>
   ))}
 </Table>

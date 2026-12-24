@@ -41,11 +41,6 @@ const columns = [
 ];
 ---
 
-<p class="pk-section-text">
-  {level.kind === 'organisation'
-    ? t('templates.editor.list.intro')
-    : t('templates.editor.list.seasonIntro')}
-</p>
 <Table caption={t('templates.editor.list.caption')} captionHidden columns={columns}>
   {data.rows.map((row) => {
     const purpose = keyPurpose(t, row.key);
@@ -59,19 +54,21 @@ const columns = [
           </a>
           {purpose !== undefined && <p class="se-hint">{purpose}</p>}
         </Cell>
-        <Cell label={t('templates.editor.list.level')}>
-          <Badge tone={TONES[row.applies]}>{levelName(t, row.applies)}</Badge>
-        </Cell>
-        <Cell label={t('templates.editor.list.missing')}>
-          {ro + es === 0 ? (
-            <p>{t('templates.editor.list.noneMissing')}</p>
-          ) : (
-            <p>{t('templates.editor.list.missingCount', { ro: String(ro), es: String(es) })}</p>
+        <Cell
+          label={t('templates.editor.list.level')}
+          phone={row.applies === 'default' ? 'hide' : 'end'}
+        >
+          {row.applies !== 'default' && (
+            <Badge tone={TONES[row.applies]}>{levelName(t, row.applies)}</Badge>
           )}
         </Cell>
+        <Cell label={t('templates.editor.list.missing')} phone="sub">
+          {ro + es > 0 &&
+            t('templates.editor.list.missingCount', { ro: String(ro), es: String(es) })}
+        </Cell>
         {level.kind === 'organisation' && (
-          <Cell label={t('templates.editor.list.seasons')} numeric>
-            {String(row.seasons)}
+          <Cell label={t('templates.editor.list.seasons')} numeric phone="hide">
+            {row.seasons > 0 && String(row.seasons)}
           </Cell>
         )}
       </Row>

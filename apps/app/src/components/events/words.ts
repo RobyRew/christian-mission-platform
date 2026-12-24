@@ -57,6 +57,27 @@ const FIELDS: Readonly<Record<string, MessageKey>> = {
   expected: 'events.field.expected',
 };
 
+/** What a day or an hour has to be, where a refusal can only be that. */
+const REASONS: Readonly<Record<string, MessageKey>> = {
+  title: 'events.fault.title',
+  startsOn: 'events.fault.startsOn',
+  endsOn: 'events.fault.endsOn',
+  startTime: 'events.fault.startTime',
+};
+
+/** A field of a refusal in words with what is wrong with it, or its name alone. */
+export function fieldText(t: Translate, field: string): string {
+  const key = FIELDS[field];
+  const label = key === undefined ? field : t(key);
+  const reason = REASONS[field];
+  return reason === undefined ? label : `${label}: ${t(reason)}`;
+}
+
+/** The end of the id of a field's control in the event's form: a text is reached at its English. */
+export function controlOf(field: string): string {
+  return field === 'title' || field === 'description' ? `${field}-en` : field;
+}
+
 /** The fields of a refusal in words, the unknown ones left out. */
 export function fieldsText(t: Translate, fields: readonly string[]): string {
   return fields

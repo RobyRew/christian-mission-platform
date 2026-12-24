@@ -5,16 +5,18 @@
  * forms its reader may use are components/finance/ExpenseView.astro; each form posts here under
  * `expenses.enter` (components/finance/actions.ts) and comes back with `?done=`; a refused one draws the page
  * again with its status and what was typed. One out of reach is 404. A submitted expense the reader decides
- * on in the review queue says so, with the way to its page there (docs/slices/P4-06.md, part 3). No script.
+ * on in the review queue says so, with the way to its page there (docs/slices/P4-06.md, part 3). The form of a revision opens in place of the
+ * expense at `?edit=yes`.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { conversionAskOf, dayOf, type ExpenseConversion } from '@platform/season/finance/rates';
 
+import Action from '../../../../components/panel/Action.astro';
 import Empty from '../../../../components/panel/Empty.astro';
 import Notice from '../../../../components/panel/Notice.astro';
 import { decidesInQueue } from '../../../../components/finance/closing/load.ts';
 import { reviewPath } from '../../../../components/finance/closing/paths.ts';
-import { performExpenseAction } from '../../../../components/finance/actions.ts';
+import { performExpenseAction, revisionOpen } from '../../../../components/finance/actions.ts';
 import ExpenseView from '../../../../components/finance/ExpenseView.astro';
 import Lines from '../../../../components/finance/Lines.astro';
 import Conversion from '../../../../components/finance/rates/Conversion.astro';
@@ -27,6 +29,7 @@ import {
   receiptPath,
 } from '../../../../components/finance/paths.ts';
 import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import { expenseName } from '../../../../components/finance/words.ts';
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import Panel from '../../../../layouts/Panel.astro';
@@ -71,7 +74,10 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 }
 if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
-const title = page?.expense.current.merchant ?? t('panel.page.expense');
+const title =
+  page === undefined
+    ? t('panel.page.expense')
+    : expenseName(t, locale, page.categories, page.expense.current);
 // docs/slices/P4-06.md, part 3: whether the reader decides on it in the review queue.
 let decides = false;
 if (page?.expense.state === 'submitted') {
@@ -82,6 +88,14 @@ if (page?.expense.state === 'submitted') {
     refusalOf(error, where);
   }
 }
+/** The form of a revision is open in place of the expense; its way out stands at the title. */
+const editing = revisionOpen(
+  page?.choices.revise === true,
+  Astro.url.searchParams.get('edit') === 'yes',
+  posted,
+);
+/** The form of the page a refusal's fields are asked in: the answer to a question, or the revision. */
+const refusedForm = posted?.['action'] === 'expense.answer' ? 'expense' : 'revise';
 // docs/slices/P3-03.md: the expense's conversion, at the rates of the day `?at=` asks or of the rate used.
 let conversion: ExpenseConversion | undefined;
 if (page !== undefined) {
@@ -106,13 +120,20 @@ if (page !== undefined) {
     names={{ '/admin/money/expenses/[expense]': title }}
     documentTitle={t('panel.page.expense')}
   >
+    {editing && (
+      <Fragment slot="actions">
+        <Action kind="quiet" labelled href={self}>
+          {t('finance.expense.cancel')}
+        </Action>
+      </Fragment>
+    )}
     {missing ? (
       <Empty title={t('finance.refused.not_found')} icon="list" />
     ) : page === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <Lines url={Astro.url} locale={locale} refusal={refusal} form={refusedForm} />
         {decides && (
           <Notice>
             <p>
@@ -126,7 +147,10 @@ if (page !== undefined) {
         <ExpenseView
           page={page}
           locale={locale}
+          place="panel"
           action={self}
+          editHref={withQuery(expensePath(id), Astro.url, { edit: 'yes' })}
+          editing={editing}
           correctHref={withQuery(NEW_EXPENSE_PATH, Astro.url, { corrects: page.expense.id })}
           hrefOf={(expense) => withQuery(expensePath(expense), Astro.url)}
           receiptHref={(receipt) => withQuery(receiptPath(receipt), Astro.url)}
@@ -134,7 +158,7 @@ if (page !== undefined) {
           refusal={refusal}
           posted={posted}
         />
-        {conversion !== undefined && (
+        {conversion !== undefined && !editing && (
           <Conversion
             conversion={conversion}
             expense={page.expense}

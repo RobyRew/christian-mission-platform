@@ -9,6 +9,7 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { describe, expect, it } from 'vitest';
 
+import type { Block } from '@platform/content/blocks';
 import { type PublicImage } from '@platform/content/public';
 import { translator, type MessageKey } from '@platform/i18n';
 import { type PublicSeason } from '@platform/season/public';
@@ -282,6 +283,34 @@ describe('acceptance 15: Prepare', () => {
       expect(text.length).toBeGreaterThan(name.length);
     }
     expect(new Set(texts).size).toBe(CARDS.length);
+  });
+
+  it('leaves out a page that a list of the home page leads to, and a card left alone', async () => {
+    const pagePaths = CARDS.map((card) => card.path);
+    const line = { title: 'An invented line', href: '/an-invented-line' };
+    const EVENTS: Block = { key: 'bevents0001', type: 'events_teaser', heading: { en: 'Coming' } };
+    const RESOURCES: Block = {
+      key: 'bresource01',
+      type: 'resources_teaser',
+      heading: { en: 'Songs' },
+    };
+    const cardsOf = (root: Node): (string | undefined)[] =>
+      elementsOf(root)
+        .filter((element) => element.attributes.get('id') === 'prepare')
+        .flatMap((section) => elementsOf(section))
+        .filter((element) => element.tag === 'a')
+        .map((link) => link.attributes.get('href'));
+
+    const one = { blocks: [EVENTS], feeds: { events_teaser: [line] }, pagePaths };
+    expect(cardsOf(await drawHome(one))).toEqual(['/resources', '/rules']);
+    const both = {
+      blocks: [EVENTS, RESOURCES],
+      feeds: { events_teaser: [line], resources_teaser: [line] },
+      pagePaths,
+    };
+    expect(cardsOf(await drawHome(both))).toEqual([]);
+    // A list without a line is not drawn, so its page keeps its card.
+    expect(cardsOf(await drawHome({ ...both, feeds: {} }))).toEqual(pagePaths);
   });
 
   it('15: draws nothing with no page given', async () => {

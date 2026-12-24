@@ -12,6 +12,8 @@
  *   visitor asked for less motion;
  * - rewrites the screen readers' sentence and the day unit's word only when the day count changes, in the
  *   plural form `Intl.PluralRules` names (the forms travel in data attributes); nothing is announced;
+ * - where the server drew the days alone (`DAYS_ALONE`), waits for the next change of the day count instead
+ *   of the next second; the row of hours, minutes and seconds joins with the next page the server draws;
  * - stops while the page is hidden and starts again from the clock when it is shown;
  * - shows the pause control, which stops the ticking and starts it again from the clock, and gives it the
  *   name and the glyph of what a press does next;
@@ -27,6 +29,9 @@ import { cubicBezier, EASE_ENTRANCE, MOTION, REDUCED_MOTION_QUERY } from '@platf
 import { localStartLine } from '../countdown.ts';
 
 type Form = 'one' | 'few' | 'other';
+
+/** A day of 24 hours, as `remaining` counts them, in milliseconds. */
+const DAY = 86_400_000;
 
 /** The plural form `rules` names for `count`, or `other` for a form without a text of its own. */
 function formOf(rules: Intl.PluralRules, count: number): Form {
@@ -122,7 +127,9 @@ interface Parts {
   root: HTMLElement;
   startsAt: Date;
   locale: Locale;
-  units: Record<'days' | 'hours' | 'minutes' | 'seconds', HTMLElement>;
+  days: HTMLElement;
+  /** The row that ticks, or null where the server drew the days alone. */
+  small: Record<'hours' | 'minutes' | 'seconds', HTMLElement> | null;
   sentence: HTMLElement;
   dayLabel: HTMLElement | null;
   startLine: HTMLElement | null;
@@ -143,20 +150,14 @@ function partsOf(root: HTMLElement): Parts | null {
   const minutes = unit('minutes');
   const seconds = unit('seconds');
   const sentence = root.querySelector<HTMLElement>('[data-countdown-sentence]');
-  if (
-    days === null ||
-    hours === null ||
-    minutes === null ||
-    seconds === null ||
-    sentence === null
-  ) {
-    return null;
-  }
+  if (days === null || sentence === null) return null;
   return {
     root,
     startsAt,
     locale,
-    units: { days, hours, minutes, seconds },
+    days,
+    small:
+      hours === null || minutes === null || seconds === null ? null : { hours, minutes, seconds },
     sentence,
     dayLabel: root.querySelector<HTMLElement>('[data-days-label]'),
     startLine: root.querySelector<HTMLElement>('[data-start-line]'),
@@ -167,7 +168,7 @@ function partsOf(root: HTMLElement): Parts | null {
 }
 
 function start(parts: Parts): void {
-  const { root, startsAt, locale, units, sentence } = parts;
+  const { root, startsAt, locale, days, small, sentence } = parts;
   const rules = new Intl.PluralRules(locale);
   const template = root.dataset['templateLocal'];
   if (template !== undefined && template !== '' && parts.startLine !== null) {
@@ -175,7 +176,7 @@ function start(parts: Parts): void {
   }
 
   // The day count the server drew: the sentence is rewritten only when the count moves from it.
-  let shownDays = Number(units.days.textContent.replace(/\D/g, ''));
+  let shownDays = Number(days.textContent.replace(/\D/g, ''));
   let timer: ReturnType<typeof setTimeout> | undefined;
   let paused = false;
   let finished = false;
@@ -204,10 +205,12 @@ function start(parts: Parts): void {
       finish();
       return;
     }
-    writeUnit(units.days, String(left.days));
-    writeUnit(units.hours, padded(left.hours));
-    writeUnit(units.minutes, padded(left.minutes));
-    writeUnit(units.seconds, padded(left.seconds));
+    writeUnit(days, String(left.days));
+    if (small !== null) {
+      writeUnit(small.hours, padded(left.hours));
+      writeUnit(small.minutes, padded(left.minutes));
+      writeUnit(small.seconds, padded(left.seconds));
+    }
     if (left.days !== shownDays) {
       shownDays = left.days;
       const count = String(left.days);
@@ -219,8 +222,9 @@ function start(parts: Parts): void {
         parts.dayLabel.textContent = formText(root.dataset, 'days', rules, left.days);
       }
     }
-    // The next change of a second: the time left crosses a whole second a few milliseconds from now.
-    const untilNext = ((startsAt.getTime() - Date.now()) % 1000) + 5;
+    // The next change of a second, or of the day count where the days stand alone: the time left crosses a
+    // whole one a few milliseconds after it.
+    const untilNext = ((startsAt.getTime() - Date.now()) % (small === null ? DAY : 1000)) + 5;
     timer = setTimeout(tick, untilNext);
   };
 

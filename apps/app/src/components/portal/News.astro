@@ -1,0 +1,84 @@
+---
+/**
+ * The announcements on the dashboard (docs/slices/P2-08.md; COM-05): the newest in full, the others under "All
+ * announcements", each with its day and its title and opened by a tap. The place of an announcement, where its
+ * notification leads, is its own words: inside the folds, so that a browser that goes there opens them. With the announcements of more than one
+ * season each says whose it is. No script.
+ */
+import type { Announcement } from '@platform/email/campaigns/announcements';
+import { paragraphsOf } from '@platform/email/campaigns/texts';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { nameIn } from '../teams/words.ts';
+import When from '../staff/When.astro';
+import { textIn } from '../staff/words.ts';
+
+import './person.css';
+
+interface Props {
+  /** The newest first; at least one. */
+  announcements: readonly Announcement[];
+  locale: Locale;
+}
+
+const { announcements, locale } = Astro.props;
+const t = translator(locale);
+const [latest, ...older] = announcements;
+const several = new Set(announcements.map((one) => one.season)).size > 1;
+---
+
+{latest !== undefined && (
+  <section class="pk-list-group" aria-labelledby="home-news">
+    <h2 class="pk-list-label" id="home-news">
+      {t('portal.home.announcements')}
+    </h2>
+    <div class="pk-list">
+      <article class="pe-news" id={`announcement-${latest.id}`} aria-labelledby="home-news-latest">
+        <h3 class="pe-news-title" id="home-news-latest">
+          {textIn(latest.title, locale)}
+        </h3>
+        <p class="pe-news-meta">
+          <When at={latest.createdAt} locale={locale} />
+          {several && ` · ${nameIn(latest.seasonName, locale)}`}
+        </p>
+        <div class="pe-news-body">
+          {paragraphsOf(textIn(latest.body, locale)).map((paragraph) => (
+            <p>{paragraph}</p>
+          ))}
+        </div>
+      </article>
+      {older.length > 0 && (
+        <details class="pe-fold pe-fold--after">
+          <summary class="pk-row pe-fold-button">
+            <span>{t('portal.home.allNews', { count: String(announcements.length) })}</span>
+            <Icon name="chevronDown" size={16} class="pe-fold-chevron" />
+          </summary>
+          <ul class="pe-fold-rows">
+            {older.map((one) => (
+              <li class="pk-li">
+                <details class="pe-fold">
+                  <summary class="pk-row">
+                    <span class="pk-row-text">
+                      <span class="pk-row-label">{textIn(one.title, locale)}</span>
+                      <span class="pk-row-description">
+                        <When at={one.createdAt} locale={locale} />
+                        {several && ` · ${nameIn(one.seasonName, locale)}`}
+                      </span>
+                    </span>
+                    <Icon name="chevronDown" size={16} class="pe-fold-chevron" />
+                  </summary>
+                  <div class="pe-news-body pe-news-body--older" id={`announcement-${one.id}`}>
+                    {paragraphsOf(textIn(one.body, locale)).map((paragraph) => (
+                      <p>{paragraph}</p>
+                    ))}
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  </section>
+)}

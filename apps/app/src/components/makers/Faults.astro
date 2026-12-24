@@ -1,0 +1,27 @@
+---
+/**
+ * The fields a refused post names, each a link to its control with what is wrong with it where that is known:
+ * under the sentence of the refusal, so that nobody looks for a field a screen away by its name.
+ */
+import './makers.css';
+
+export interface FaultLink {
+  /** The id of the control; none for a field the page draws no control of, which is then words alone. */
+  id: string | undefined;
+  words: string;
+}
+
+interface Props {
+  faults: readonly FaultLink[];
+}
+
+const { faults } = Astro.props;
+---
+
+{faults.length > 0 && (
+  <ul class="mk-faults">
+    {faults.map(({ id, words }) => (
+      <li>{id === undefined ? words : <a href={`#${id}`}>{words}</a>}</li>
+    ))}
+  </ul>
+)}

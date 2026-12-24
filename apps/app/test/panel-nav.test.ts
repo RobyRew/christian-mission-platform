@@ -11,8 +11,10 @@ import { ROLE_GRANTS } from '@platform/core/access/matrix';
 import { MESSAGES, type MessageKey, translator } from '@platform/i18n';
 
 import {
+  allOpen,
   backOf,
   chainOf,
+  directory,
   GROUP_LABELS,
   type NavContext,
   PANEL_GROUPS,
@@ -23,6 +25,7 @@ import {
   PANEL_TABS,
   placeOfPath,
   sees,
+  sideBar,
   trailOf,
 } from '../src/panel/nav.ts';
 import { ROUTES } from '../src/routes.ts';
@@ -73,13 +76,11 @@ describe('decision 13: the manifest of the panel and the routes', () => {
     }
   });
 
-  test('every name, hint, group and tab is a key of the English messages', () => {
+  test('every name, group and tab is a key of the English messages', () => {
     const keys: string[] = [
       ...Object.values(GROUP_LABELS),
       ...Object.values(PANEL_TAB_LABELS),
-      ...Object.values(PANEL_PAGES).flatMap((page) =>
-        page.hint === undefined ? [page.label] : [page.label, page.hint],
-      ),
+      ...Object.values(PANEL_PAGES).map((page) => page.label),
     ];
     expect(keys.filter((key) => !isEnglishKey(key))).toEqual([]);
   });
@@ -206,5 +207,86 @@ describe('decision 4 on the trail and the link back', () => {
       }
     }
     expect(refused).toEqual([]);
+  });
+});
+
+// The side bar of a System Admin held 45 entries and was cut at the height of a laptop.
+describe('the side bar and "More"', () => {
+  const t = translator('en');
+  const at = (actor: Actor, pattern: string): NavContext => ({
+    actor,
+    place: { pattern, params: {} },
+    t,
+    url: new URL('https://app.test/admin'),
+  });
+  const patternsOf = (groups: ReturnType<typeof sideBar>) =>
+    groups.flatMap((group) => group.items.map((item) => item.pattern));
+
+  function admin(): Actor {
+    const persona = PERSONAS.find((each) => each.role === 'system_admin');
+    const actor = persona === undefined ? undefined : actorOf(persona);
+    if (actor === undefined) throw new Error('the harness has no System Admin');
+    return { ...actor, secondFactor: true };
+  }
+
+  test('a page opened from a button of its parent leaves the side bar and stays in "More"', () => {
+    const context = at(admin(), PANEL_HOME);
+    const aside = Object.entries(PANEL_PAGES)
+      .filter(([, page]) => page.aside === true)
+      .map(([pattern]) => pattern);
+    expect(aside.length).toBeGreaterThan(0);
+    const side = patternsOf(sideBar(context));
+    const more = patternsOf(directory(context));
+    for (const pattern of aside) {
+      expect(side, pattern).not.toContain(pattern);
+      expect(more, pattern).toContain(pattern);
+    }
+  });
+
+  test('its parent is marked while it is drawn', () => {
+    const items = sideBar(at(admin(), '/admin/money/export/packs')).flatMap((group) => group.items);
+    expect(items.filter((item) => item.current).map((item) => item.pattern)).toEqual([
+      '/admin/money',
+    ]);
+  });
+
+  test('whoever sees it and none of the pages above it keeps it in the side bar', () => {
+    const delegate: Actor = {
+      person: '5ca1e0ff-0000-4000-8000-000000000003',
+      secondFactor: true,
+      assignments: [
+        {
+          role: 'treasurer',
+          staff: true,
+          scope: { type: 'org' },
+          grants: ROLE_GRANTS.treasurer.filter((grant) => grant.permission === 'exports.money'),
+          delegated: 'exports.money',
+        },
+      ],
+    };
+    expect(sees(delegate, '/admin/money', {})).toBe(false);
+    expect(patternsOf(sideBar(at(delegate, PANEL_HOME)))).toContain('/admin/money/export');
+  });
+
+  test('no two items of a group, in the side bar and in "More", have the same icon', () => {
+    const context = at(admin(), PANEL_HOME);
+    for (const group of [...sideBar(context), ...directory(context)]) {
+      const icons = group.items.map((item) => item.icon);
+      expect(icons, group.group).not.toContain(undefined);
+      expect(new Set(icons).size, group.group).toBe(icons.length);
+    }
+  });
+
+  test('on "More" no other item is marked', () => {
+    const items = sideBar(at(admin(), PANEL_MORE)).flatMap((group) => group.items);
+    expect(items.filter((item) => item.current)).toEqual([]);
+  });
+
+  test('a Treasurer has every group open, a System Admin one at a time', () => {
+    const persona = PERSONAS.find((each) => each.role === 'treasurer');
+    const treasurer = persona === undefined ? undefined : actorOf(persona);
+    if (treasurer === undefined) throw new Error('the harness has no Treasurer');
+    expect(allOpen(sideBar(at({ ...treasurer, secondFactor: true }, PANEL_HOME)))).toBe(true);
+    expect(allOpen(sideBar(at(admin(), PANEL_HOME)))).toBe(false);
   });
 });

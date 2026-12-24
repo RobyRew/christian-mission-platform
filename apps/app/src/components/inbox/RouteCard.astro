@@ -1,20 +1,22 @@
 ---
 /**
- * One route of the contact form as a card (docs/slices/P1-09.md, ruling 28): its name as the form shows it,
- * a word for a built-in one, the form that changes it, and the form that removes it. A built-in route has no
- * removal. The removal is asked about first, at the top of the page (`confirm=yes`), so its button changes
- * nothing yet.
+ * One route of the contact form as a row of the list (docs/slices/P1-09.md, ruling 28): its name as the form
+ * shows it, who its messages are addressed to and a word for a built-in one; opened, the form that changes it
+ * and the form that removes it. A built-in route has no removal. The removal is asked about first, at the top of
+ * the page (`confirm=yes`), so its button changes nothing yet. A row whose post was refused is drawn open.
  */
 import type { Route } from '@platform/contact/routes';
 import { type Locale, translator } from '@platform/i18n';
 
-import Card from '../panel/Card.astro';
+import Part from '../makers/Part.astro';
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
 import type { Faults, Values } from '../staff/form.ts';
 
 import { routePrefix } from './fields.ts';
 import type { RoutesPage } from './load.ts';
 import RouteForm from './RouteForm.astro';
-import { routeText } from './words.ts';
+import { addresseeText, isLapsed, lapsedText, routeText } from './words.ts';
 
 interface Props {
   route: Route;
@@ -23,19 +25,26 @@ interface Props {
   values: Values;
   faults: Faults;
   locale: Locale;
+  open: boolean;
 }
 
-const { route, page, action, values, faults, locale } = Astro.props;
+const { route, page, action, values, faults, locale, open } = Astro.props;
 const t = translator(locale);
-const heading = routePrefix(route.key);
+const id = routePrefix(route.key);
+const names = new Map(page.people.map((each) => [each.person, each.name]));
 ---
 
-<Card title={routeText(t, locale, route.key, route.label)} id={heading}>
-  {route.builtIn && (
-    <p>
-      <span class="se-tag">{t('inbox.routes.builtIn')}</span>
-    </p>
-  )}
+<Part
+  id={id}
+  title={routeText(t, locale, route.key, route.label)}
+  value={
+    isLapsed(names, page.roles, route)
+      ? lapsedText(t, names, route)
+      : addresseeText(t, names, route)
+  }
+  open={open}
+>
+  {route.builtIn && <Badge slot="state">{t('inbox.routes.builtIn')}</Badge>}
   <RouteForm
     route={route}
     page={page}
@@ -45,15 +54,13 @@ const heading = routePrefix(route.key);
     locale={locale}
   />
   {!route.builtIn && (
-    <form method="post" action={action} class="se-part" aria-labelledby={heading}>
+    <form method="post" action={action} aria-labelledby={`${id}-title`}>
       <input type="hidden" name="action" value="remove" />
       <input type="hidden" name="key" value={route.key} />
       <input type="hidden" name="expected" value={String(route.version)} />
-      <div class="se-actions">
-        <button type="submit" class="se-button" aria-describedby={heading}>
-          {t('inbox.button.removeRoute')}
-        </button>
-      </div>
+      <Action kind="danger" icon="trash" describedby={`${id}-title`}>
+        {t('inbox.button.removeRoute')}
+      </Action>
     </form>
   )}
-</Card>
+</Part>

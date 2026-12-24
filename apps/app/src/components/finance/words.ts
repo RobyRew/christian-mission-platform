@@ -3,6 +3,8 @@
  * an amount, a day, a person, a refusal and the line after an action, each a message key of
  * `@platform/i18n` or a format of `Intl` in the reader's language.
  */
+import { siteDateLocale } from '@platform/content/dates';
+import { type Category, categoryName } from '@platform/season/finance/categories';
 import type { FinanceErrorCode } from '@platform/season/finance/errors';
 import type {
   ExpenseDocument,
@@ -11,8 +13,10 @@ import type {
   PaidFrom,
 } from '@platform/season/finance/expenses';
 import { MINOR_DIGITS, type Money, type MoneyPerson } from '@platform/season/finance/money';
-import type { CaptureFill, FillSource } from '@platform/season/finance/receipts';
+import type { CaptureFill } from '@platform/season/finance/receipts';
 import type { Locale, MessageKey, Translate } from '@platform/i18n';
+
+import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
 
 const STATE_WORDS: Readonly<Record<ExpenseState, MessageKey>> = {
   draft: 'finance.state.draft',
@@ -86,6 +90,42 @@ export function moneyText(locale: Locale, money: Money): string {
   }).format(money.amountMinor / 10 ** MINOR_DIGITS);
 }
 
+/**
+ * An amount in large type. With the text at twice its size it is wider than a phone, so it may take a second
+ * line between its currency and its figure, and nowhere else: a minus sign stays with what it belongs to.
+ */
+export function moneyLarge(locale: Locale, money: Money): string {
+  return moneyText(locale, money).replace('\u00a0', ' ').replace('-', '-\u2060');
+}
+
+/**
+ * An amount as a form holds it, `1250.5` or `-20.00`, with the decimal mark of the reader's language: the
+ * pages write `1.250,50` in Romanian and in Spanish. Anything else is left as it was typed.
+ */
+export function amountField(locale: Locale, written: string): string {
+  return locale !== 'en' && /^-?\d+\.\d{1,2}$/.test(written) ? written.replace('.', ',') : written;
+}
+
+/** Several facts on one line. A dot stays with the fact before it, so that a line never starts with one. */
+export function factsText(facts: readonly (string | undefined)[]): string {
+  return facts.filter((fact) => fact !== undefined).join('\u00a0· ');
+}
+
+/**
+ * What an expense is called: its shop, or its category when nobody gave a shop, as a photograph sent at a
+ * till seldom has one and several of a day would otherwise all read "Expense".
+ */
+export function expenseName(
+  t: Translate,
+  locale: Locale,
+  categories: readonly Category[],
+  expense: { merchant: string | null; category: string },
+): string {
+  if (expense.merchant !== null) return expense.merchant;
+  const category = categories.find((each) => each.id === expense.category);
+  return category === undefined ? t('finance.expense.noMerchant') : categoryName(category, locale);
+}
+
 /** Several amounts, one per currency, on one line; a dash for none. */
 export function moniesText(locale: Locale, monies: readonly Money[]): string {
   return monies.length === 0 ? '—' : monies.map((money) => moneyText(locale, money)).join(' · ');
@@ -93,10 +133,43 @@ export function moniesText(locale: Locale, monies: readonly Money[]): string {
 
 /** A day `YYYY-MM-DD` as the reader's language writes it. */
 export function dayText(locale: Locale, day: string): string {
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
+/** The day it is in the organisation's time zone, and the day before it, as a form posts them. */
+export function daysNow(now: Date = new Date()): { today: string; yesterday: string } {
+  const today = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: DEFAULT_TIME_ZONE,
+  }).format(now);
+  const before = new Date(`${today}T12:00:00Z`);
+  before.setUTCDate(before.getUTCDate() - 1);
+  return { today, yesterday: before.toISOString().slice(0, 10) };
+}
+
+/** A day in a list: the day and the month, and the year only when it is not this one. */
+export function dayShort(locale: Locale, day: string, now: Date = new Date()): string {
+  if (day.slice(0, 4) !== String(now.getUTCFullYear())) return dayText(locale, day);
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
+/** A day that heads a group of a list, in whole words: "2 December". */
+export function dayHeading(locale: Locale, day: string, now: Date = new Date()): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    day: 'numeric',
+    month: 'long',
+    ...(day.slice(0, 4) === String(now.getUTCFullYear()) ? {} : { year: 'numeric' }),
     timeZone: 'UTC',
   }).format(new Date(`${day}T00:00:00Z`));
 }
@@ -171,13 +244,23 @@ const FIELDS: Readonly<Record<string, MessageKey>> = {
   code: 'finance.field.code',
 };
 
-/** The fields of a refusal in words, the unknown ones left out. */
-export function fieldsText(t: Translate, fields: readonly string[]): string {
-  return fields
-    .map((field) => FIELDS[field])
-    .filter((key): key is MessageKey => key !== undefined)
-    .map((key) => t(key))
-    .join(', ');
+/** The fields of a refusal with their words, the unknown ones left out. */
+export function fieldsNamed(
+  t: Translate,
+  fields: readonly string[],
+): { field: string; words: string }[] {
+  return fields.flatMap((field) => {
+    const key = Object.hasOwn(FIELDS, field) ? FIELDS[field] : undefined;
+    return key === undefined ? [] : [{ field, words: t(key) }];
+  });
+}
+
+/** The fields of an expense's form that no one input holds, and the part of the form each is asked in. */
+const PARTS: Readonly<Record<string, string>> = { currency: 'amount', spentOn: 'day' };
+
+/** The id of what asks a field of the expense's form whose ids begin with `prefix` (ExpenseFields.astro). */
+export function expenseFieldId(prefix: string, field: string): string {
+  return `${prefix}-${Object.hasOwn(PARTS, field) ? (PARTS[field] ?? field) : field}`;
 }
 
 /** The sentence under a field at fault, for the fields that have one. */
@@ -229,7 +312,6 @@ const DONE: Readonly<Record<string, MessageKey>> = {
   'expense.correct': 'finance.done.correct',
   'rate.enter': 'finance.done.rateEnter',
   'rate.correct': 'finance.done.rateCorrect',
-  'receipt.capture': 'finance.done.capture',
   'receipt.add': 'finance.done.photo',
   // docs/slices/P3-04.md: a decision of the review queue, a move of a reconciliation, a season's close.
   'review.accepted': 'finance.done.reviewAccepted',
@@ -244,8 +326,22 @@ const DONE: Readonly<Record<string, MessageKey>> = {
   'pack.asked': 'finance.done.packAsked',
 };
 
-/** The line of `?done=`, or nothing for a value that names no action. */
-export function doneText(t: Translate, value: string | null): string | undefined {
+/** The decisions of a review as they name the expense decided on, which another one is drawn under. */
+const DECIDED: Readonly<Record<string, MessageKey>> = {
+  'review.accepted': 'finance.done.reviewAcceptedOf',
+  'review.queried': 'finance.done.reviewQueriedOf',
+  'review.rejected': 'finance.done.reviewRejectedOf',
+};
+
+/**
+ * The line of `?done=`, or nothing for a value that names no action. A decision names the expense it was
+ * about when the page read it (`expense`).
+ */
+export function doneText(t: Translate, value: string | null, expense?: string): string | undefined {
+  if (value !== null && expense !== undefined && Object.hasOwn(DECIDED, value)) {
+    const decided = DECIDED[value];
+    if (decided !== undefined) return t(decided, { expense });
+  }
   if (value === null || !Object.hasOwn(DONE, value)) return undefined;
   const key = DONE[value];
   return key === undefined ? undefined : t(key);
@@ -276,27 +372,19 @@ function isRefusalCode(code: string): code is FinanceErrorCode {
   return Object.hasOwn(REFUSALS, code) && code !== 'form' && code !== 'failed';
 }
 
-const SOURCES: Readonly<Record<FillSource, MessageKey>> = {
-  code: 'finance.source.code',
-  remembered: 'finance.source.remembered',
-  reader: 'finance.source.reader',
-};
-
-/** Where a field of the form was filled from, in words; the reader's unsure fields say to check them. */
-export function sourceText(t: Translate, source: FillSource, unsure: boolean): string {
-  return unsure ? t('finance.source.unsure') : t(SOURCES[source]);
-}
-
-/** The values a capture fills in the form of a new expense, and the hint of each filled field. */
-export function captureForm(
-  t: Translate,
-  fill: CaptureFill,
-): { values: Record<string, string>; notes: Record<string, string> } {
+/**
+ * The values a capture fills in the form of a new expense, and how sure each filled field is: `read`, or
+ * `unsure` for one the reading service was not certain of, which the form asks the person to check.
+ */
+export function captureForm(fill: CaptureFill): {
+  values: Record<string, string>;
+  notes: Record<string, 'read' | 'unsure'>;
+} {
   const values: Record<string, string> = {};
-  const notes: Record<string, string> = {};
+  const notes: Record<string, 'read' | 'unsure'> = {};
   for (const filled of fill.fields) {
     values[filled.field] = filled.value;
-    notes[filled.field] = sourceText(t, filled.source, filled.unsure);
+    notes[filled.field] = filled.unsure ? 'unsure' : 'read';
   }
   return { values, notes };
 }

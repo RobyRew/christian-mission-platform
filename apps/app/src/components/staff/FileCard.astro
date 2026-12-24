@@ -1,0 +1,101 @@
+---
+/**
+ * One file a page of exports gives (docs/slices/P1-13.md, P3-04): its name, what it holds, what only it asks (the
+ * default slot, such as a CSV file's separator), and its one button at the end (the slot `button`). The page draws
+ * them as the items of a list of the class `st-files` (FileCards.astro). No script.
+ */
+import type { IconName } from '@robyrew/ui/icons';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  /** The id of the name, which the button names in `aria-describedby`. */
+  id: string;
+  title: string;
+  text: string;
+  icon: IconName;
+}
+
+const { id, title, text, icon } = Astro.props;
+---
+
+<li class="st-file" aria-labelledby={id}>
+  <span class="st-file-icon">
+    <Icon name={icon} size={20} />
+  </span>
+  <h3 class="st-file-title" id={id}>
+    {title}
+  </h3>
+  <p class="st-file-text">{text}</p>
+  {Astro.slots.has('default') && (
+    <div class="st-file-asks">
+      <slot />
+    </div>
+  )}
+  <div class="st-file-button">
+    <slot name="button" />
+  </div>
+</li>
+
+<style>
+  .st-file {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    min-width: 0;
+    padding: 1rem;
+    border: 0.0625rem solid var(--hair-soft);
+    border-radius: var(--rw-r-card);
+    background: var(--panel);
+  }
+
+  .st-file-icon {
+    display: inline-flex;
+    color: var(--ink-2);
+  }
+
+  .st-file-title {
+    margin: 0;
+    font-size: var(--mp-text-body);
+    font-weight: var(--mp-weight-heading);
+    letter-spacing: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .st-file-text {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--mp-text-small);
+    text-wrap: pretty;
+  }
+
+  .st-file-asks {
+    font-size: var(--mp-text-small);
+  }
+
+  /* The buttons of a row of cards stand on one line, whatever each card says. */
+  .st-file-button {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-block-start: auto;
+    padding-block-start: 0.625rem;
+  }
+
+  /* On a phone the icon stands beside the name, so that a card takes two lines and its button. */
+  @media (width < 48rem) {
+    .st-file {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      column-gap: 0.625rem;
+    }
+
+    .st-file > :not(.st-file-icon, .st-file-title) {
+      grid-column: 1 / -1;
+    }
+
+    .st-file-button > :global(.pk-button:first-child) {
+      flex: 1 1 auto;
+    }
+  }
+</style>

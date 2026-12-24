@@ -26,7 +26,7 @@ import Panel from '../../../layouts/Panel.astro';
 import { asStaff, staffRequest } from '../../../staff.ts';
 import '../../../components/staff/editor.css';
 import '../../../components/page-editor/editor.css';
-import { utcText } from '../../../components/staff/words.ts';
+import When from '../../../components/staff/When.astro';
 
 export const prerender = false;
 
@@ -54,8 +54,8 @@ const title =
       : refusedText;
 const columns = [
   { label: t('content.list.page') },
-  { label: t('content.list.current') },
-  { label: t('content.list.draft') },
+  { label: t('content.list.state') },
+  { label: t('content.list.changed') },
   { label: t('content.list.missing') },
 ];
 ---
@@ -67,7 +67,6 @@ const columns = [
     <Empty title={refusedText} icon="alert" />
   ) : (
     <>
-      <p class="pk-section-text">{t('content.list.intro')}</p>
       <Table caption={t('content.list.caption')} captionHidden columns={columns}>
         {pages.map((page) => (
           <Row>
@@ -76,32 +75,28 @@ const columns = [
                 {pageName(t, page.key)}
               </a>
             </Cell>
-            <Cell label={t('content.list.current')}>
-              {page.current === null ? (
+            <Cell label={t('content.list.state')} phone="end">
+              {page.draft !== null ? (
+                <Badge tone="warn">{t('content.list.waiting')}</Badge>
+              ) : page.current === null ? (
                 <Badge>{t('content.list.notPublished')}</Badge>
               ) : (
-                t('content.list.revision', {
-                  number: String(page.current.number),
-                  time: utcText(locale, page.current.publishedAt),
-                })
+                <Badge tone="ok">{t('content.list.published')}</Badge>
               )}
             </Cell>
-            <Cell label={t('content.list.draft')}>
-              {page.draft === null
-                ? t('content.list.noDraft')
-                : t('content.list.hasDraft', { time: utcText(locale, page.draft.updatedAt) })}
-            </Cell>
-            <Cell label={t('content.list.missing')}>
-              {page.missing.ro + page.missing.es === 0 ? (
-                t('content.list.noneMissing')
+            <Cell label={t('content.list.changed')} phone="sub">
+              {page.draft !== null ? (
+                <When at={page.draft.updatedAt} />
               ) : (
-                <Badge tone="warn">
-                  {t('content.list.missingCounts', {
-                    ro: String(page.missing.ro),
-                    es: String(page.missing.es),
-                  })}
-                </Badge>
+                page.current !== null && <When at={page.current.publishedAt} />
               )}
+            </Cell>
+            <Cell label={t('content.list.missing')} phone="sub">
+              {page.missing.ro + page.missing.es > 0 &&
+                t('content.list.missingCounts', {
+                  ro: String(page.missing.ro),
+                  es: String(page.missing.es),
+                })}
             </Cell>
           </Row>
         ))}

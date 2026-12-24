@@ -1,3 +1,4 @@
+import { giveHref } from '@platform/content/components/give.ts';
 import { donatePass } from '@platform/core/donate';
 import type { APIRoute } from 'astro';
 
@@ -28,8 +29,6 @@ export const POST = ((context) => {
   return answer(307, donatePass());
 }) satisfies APIRoute;
 
-/** A read of the address, from a reload or a link: to the page that holds the ways to give. */
+/** A read of the address, from a reload or a link: to the giving section, which holds the ways to give. */
 export const GET = (({ locals }) =>
-  locals.settings.donate === undefined
-    ? answer(404)
-    : answer(303, '/get-involved')) satisfies APIRoute;
+  locals.settings.donate === undefined ? answer(404) : answer(303, giveHref())) satisfies APIRoute;

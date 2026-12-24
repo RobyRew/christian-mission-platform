@@ -2,28 +2,33 @@
 /**
  * One survey sent to the person (docs/slices/P3-07.md; SUR-01, SUR-02), in the portal, behind the session:
  * the database gives the survey only to someone it was sent to, so any other is 404. While it takes answers,
- * its questions (FormFields of the form engine), a note for each mission day when it takes them, and two
- * buttons: "Save draft" keeps what is written, as often as wanted, and "Send" sends it whole (choice 7). A
+ * its questions (QuestionField of the form engine, only the optional ones marked), a note for each mission day
+ * when it takes them, folded but today's, and a bar in sight with two buttons: "Save draft" keeps what is
+ * written, as often as wanted, and "Send" sends it whole (choice 7). While the camp runs the days come first. A
  * refused post draws the form again with what was typed and each fault at its question. A sent response,
  * or one of a survey that takes no answers now, is drawn read only. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
 import AnswerList from '@platform/forms/components/AnswerList.astro';
-import FormFields from '@platform/forms/components/FormFields.astro';
-import { formatDate } from '@platform/forms/format';
+import QuestionField from '@platform/forms/components/QuestionField.astro';
+import { formErrorMessage } from '@platform/forms/messages';
+import { dayIn } from '@platform/core/season/time';
 import { SurveyError } from '@platform/season/surveys/errors';
-import { NOTE_LONGEST, type OwnSurveyPage } from '@platform/season/surveys/own';
+import type { OwnSurveyPage } from '@platform/season/surveys/own';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
 import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
 import Card from '../../components/panel/Card.astro';
 import Empty from '../../components/panel/Empty.astro';
-import FormGroup from '../../components/panel/FormGroup.astro';
-import FormRow from '../../components/panel/FormRow.astro';
 import Notice from '../../components/panel/Notice.astro';
+import SaveBar from '../../components/panel/SaveBar.astro';
+import { dayText, shortDay } from '../../components/portal/words.ts';
+import { DEFAULT_TIME_ZONE } from '../../components/season-editor/values.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { utcText } from '../../components/staff/words.ts';
 import { performOwnSurveyAction, postedResponse } from '../../components/surveys/actions.ts';
+import Days from '../../components/surveys/Days.astro';
 import Lines from '../../components/surveys/Lines.astro';
 import { loadOwnSurvey } from '../../components/surveys/load.ts';
 import { OWN_SURVEYS_PATH } from '../../components/surveys/paths.ts';
@@ -87,6 +92,12 @@ const survey = page?.survey;
 const name = survey === undefined ? undefined : (survey.title[locale] ?? survey.title.en);
 const intro = survey === undefined ? undefined : (survey.intro[locale] ?? survey.intro.en);
 const editable = page !== undefined && page.open && page.state !== 'sent';
+/** The fault of each question, and the one that belongs to none. */
+const errorOf = new Map([...errors].reverse().map((error) => [error.key, error] as const));
+const formError = errorOf.get('');
+const today = dayIn(new Date(), DEFAULT_TIME_ZONE);
+/** The camp runs: a note a day is what the person comes for, so the days stand before the questions. */
+const running = page !== undefined && today !== null && page.days.includes(today);
 const notes = Object.entries(page?.notes ?? {}).sort(([a], [b]) => a.localeCompare(b));
 ---
 
@@ -100,7 +111,6 @@ const notes = Object.entries(page?.notes ?? {}).sort(([a], [b]) => a.localeCompa
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        {intro !== undefined && <p class="pk-section-text whitespace-pre-line">{intro}</p>}
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
         {page.state === 'sent' ? (
           <Notice tone="done">
@@ -116,67 +126,67 @@ const notes = Object.entries(page?.notes ?? {}).sort(([a], [b]) => a.localeCompa
           </Notice>
         ) : (
           survey.closesOn !== null && (
-            <p class="pk-section-text">
-              {t('survey.own.closesOn', { day: formatDate(survey.closesOn, locale) })}
+            <p class="pk-badges sv-until">
+              <Badge>{t('survey.own.openUntil', { day: shortDay(survey.closesOn, locale) })}</Badge>
             </p>
           )
         )}
+        {intro !== undefined && <p class="sv-intro">{intro}</p>}
 
         {editable ? (
-          <form
-            method="post"
-            action={withQuery(Astro.url.pathname, Astro.url)}
-            class="flex flex-col gap-6"
-          >
+          <form method="post" action={withQuery(Astro.url.pathname, Astro.url)} class="sv-form">
             <input
               type="hidden"
               name="expected"
               value={page.version === null ? '' : String(page.version)}
             />
-            <Card title={t('survey.own.questions')} id="questions">
-              <FormFields
-                definition={page.definition}
+            {running && (
+              <Days
+                days={page.days}
+                notes={drawn.notes}
+                faults={dayFaults}
+                today={today}
                 locale={locale}
-                values={drawn.answers}
-                errors={errors}
-                mode="draft"
-                focus={errors[0]?.key}
               />
-            </Card>
-            {page.days.length > 0 && (
-              <FormGroup
-                title={t('survey.own.days')}
-                id="days"
-                description={t('survey.own.daysHint')}
-              >
-                {page.days.map((day) => (
-                  <FormRow
-                    label={formatDate(day, locale)}
-                    for={`day-${day}`}
-                    fault={dayFaults.has(day) ? t('survey.own.dayFault') : undefined}
-                    faultId={`day-${day}-fault`}
-                  >
-                    <textarea
-                      id={`day-${day}`}
-                      name={`day.${day}`}
-                      rows="3"
-                      maxlength={String(NOTE_LONGEST)}
-                      aria-invalid={dayFaults.has(day) ? 'true' : undefined}
-                      aria-describedby={dayFaults.has(day) ? `day-${day}-fault` : undefined}
-                    >{`\n${drawn.notes[day] ?? ''}`}</textarea>
-                  </FormRow>
-                ))}
-              </FormGroup>
             )}
-            <div class="se-actions">
-              <Action kind="secondary" name="action" value="response.save" icon="check">
+            <Card title={t('survey.own.questions')} id="questions">
+              <div class="sv-questions">
+                {formError !== undefined && (
+                  <p class="pk-frow-fault" role="alert" tabindex="-1">
+                    {formErrorMessage(formError, locale)}
+                  </p>
+                )}
+                {page.definition.questions.map((question) => (
+                  <div class:list={['sv-question', question.required && 'sv-question--required']}>
+                    <QuestionField
+                      question={question}
+                      locale={locale}
+                      name={`q.${question.key}`}
+                      value={drawn.answers[question.key]}
+                      error={errorOf.get(question.key)}
+                      focus={errors[0]?.key === question.key}
+                    />
+                  </div>
+                ))}
+              </div>
+            </Card>
+            {!running && page.days.length > 0 && (
+              <Days
+                days={page.days}
+                notes={drawn.notes}
+                faults={dayFaults}
+                today={today}
+                locale={locale}
+              />
+            )}
+            <SaveBar note={t('survey.own.sendHint')}>
+              <Action kind="quiet" name="action" value="response.save">
                 {t('survey.own.save')}
               </Action>
               <Action kind="primary" name="action" value="response.send" icon="send">
                 {t('survey.own.send')}
               </Action>
-            </div>
-            <p class="pk-section-text">{t('survey.own.sendHint')}</p>
+            </SaveBar>
           </form>
         ) : (
           <>
@@ -188,7 +198,7 @@ const notes = Object.entries(page?.notes ?? {}).sort(([a], [b]) => a.localeCompa
                 <dl class="flex flex-col gap-4">
                   {notes.map(([day, note]) => (
                     <div class="flex flex-col gap-1">
-                      <dt class="text-small font-semibold text-ink-2">{formatDate(day, locale)}</dt>
+                      <dt class="text-small font-semibold text-ink-2">{dayText(day, locale)}</dt>
                       <dd class="whitespace-pre-line">{note}</dd>
                     </div>
                   ))}
@@ -201,3 +211,52 @@ const notes = Object.entries(page?.notes ?? {}).sort(([a], [b]) => a.localeCompa
     )}
   </Portal>
 )}
+
+<style>
+  /* The survey's words, its questions and its days (docs/slices/P3-07.md; docs/plan/05-design.md §7). */
+  .sv-until,
+  .sv-intro {
+    margin: 0;
+  }
+
+  .sv-intro {
+    max-width: var(--mp-measure);
+    white-space: pre-line;
+  }
+
+  /*
+   * What takes the focus stands clear of the bar that sends the answers, whose note is a line or two over its
+   * buttons, and of the tab bar under it on a phone.
+   */
+  :global(html:has(.sv-form)) {
+    scroll-padding-block: 4.5rem calc(env(safe-area-inset-bottom) + 13rem);
+  }
+
+  @media (width >= 48rem) {
+    :global(html:has(.sv-form)) {
+      scroll-padding-block-end: 6.5rem;
+    }
+  }
+
+  .sv-form,
+  .sv-questions {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .sv-questions {
+    gap: 2rem;
+  }
+
+  /* Only what may be left out is marked; that a question needs an answer is still read to a screen reader. */
+  .sv-question--required :global([data-question] > label > span),
+  .sv-question--required :global(fieldset > legend > span) {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>

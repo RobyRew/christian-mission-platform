@@ -16,7 +16,7 @@ import { textIn } from '../staff/words.ts';
 import type { EditorResult } from './page.ts';
 import { type Level, listPath } from './paths.ts';
 import TemplateEditor from './TemplateEditor.astro';
-import { keyName } from './words.ts';
+import { keyName, keyPurpose } from './words.ts';
 
 interface Props {
   level: Level;
@@ -46,14 +46,12 @@ const names: Record<string, string> = {
 };
 ---
 
-<Panel title={title} locale={locale} names={names}>
-  {data !== undefined && (
-    <Fragment slot="actions">
-      <Action kind="quiet" icon="eye" href="#preview">
-        {t('templates.editor.preview.title')}
-      </Action>
-    </Fragment>
-  )}
+<Panel
+  title={title}
+  help={data === undefined ? undefined : keyPurpose(t, data.key)}
+  locale={locale}
+  names={names}
+>
   {missing ? (
     <Empty title={t('templates.editor.refused.missing')} icon="alert">
       <Action href={withQuery(listPath(level), url)}>{t('templates.editor.list.back')}</Action>

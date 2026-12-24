@@ -63,13 +63,18 @@ const title =
       ? refusal?.kind === 'not_allowed'
         ? t('questions.refused.not_allowed')
         : t('season.refused.missing')
-      : t('questions.page.title', { name });
+      : name;
 const back = emptyBack(actor, Astro.params['season']);
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={title}
+    documentTitle={
+      name === undefined
+        ? undefined
+        : t('season.tab.title', { tab: t('panel.page.questions'), name })
+    }
     locale={locale}
     names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
   >

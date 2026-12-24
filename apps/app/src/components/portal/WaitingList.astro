@@ -1,0 +1,48 @@
+---
+/**
+ * "Waiting for you" on the dashboard (./waiting-rows.ts): the most urgent rows, and the others under "See all",
+ * a `details` element and so no script. A row says what is late or due in a Badge at its end.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import './person.css';
+import { ROWS_MOST, type WaitingRow as Row } from './waiting-rows.ts';
+import WaitingRow from './WaitingRow.astro';
+
+interface Props {
+  rows: readonly Row[];
+  locale: Locale;
+}
+
+const { rows, locale } = Astro.props;
+const t = translator(locale);
+// One row more than the first ones is drawn as it is: "See all" would take its place for nothing.
+const most = rows.length === ROWS_MOST + 1 ? rows.length : ROWS_MOST;
+---
+
+<section class="pk-list-group pe-waiting" aria-labelledby="home-waiting">
+  <h2 class="pk-list-label" id="home-waiting">
+    {t('portal.waiting.title')}
+  </h2>
+  <ul class="pk-list" aria-labelledby="home-waiting">
+    {rows.slice(0, most).map((row) => (
+      <WaitingRow row={row} locale={locale} />
+    ))}
+    {rows.length > most && (
+      <li class="pk-li">
+        <details class="pe-fold">
+          <summary class="pk-row pe-fold-button">
+            <span>{t('portal.waiting.seeAll', { count: String(rows.length) })}</span>
+            <Icon name="chevronDown" size={16} class="pe-fold-chevron" />
+          </summary>
+          <ul class="pe-fold-rows">
+            {rows.slice(most).map((row) => (
+              <WaitingRow row={row} locale={locale} />
+            ))}
+          </ul>
+        </details>
+      </li>
+    )}
+  </ul>
+</section>

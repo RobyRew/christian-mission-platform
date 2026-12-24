@@ -1,0 +1,29 @@
+---
+/**
+ * A part of a money page most readers do not need, folded to one row: its name, a value at the row's end, and
+ * the part itself once the row is opened. A `details` element, so no script.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  title: string;
+  /** The id of the title, which names the part. */
+  id: string;
+  /** What the part comes to, read without opening it. */
+  detail?: string | undefined;
+  open?: boolean;
+}
+
+const { title, id, detail, open = false } = Astro.props;
+---
+
+<details class="fi-fold" open={open} aria-labelledby={id}>
+  <summary>
+    <h2 id={id}>{title}</h2>
+    {detail !== undefined && <span class="fi-fold-detail">{detail}</span>}
+    <Icon name="chevronDown" size={16} class="fi-fold-chevron" />
+  </summary>
+  <div class="fi-fold-body">
+    <slot />
+  </div>
+</details>

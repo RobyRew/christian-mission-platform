@@ -151,6 +151,20 @@
   overflow-wrap: anywhere;
 }
 
+/*
+ * What takes the focus in the travel form stands clear of the bar that saves it, and of the tab bar under that one
+ * on a phone: without it the browser put a missing answer behind them, and Save looked as if it did nothing.
+ */
+html:has(.tr-travel) {
+  scroll-padding-block: 4.5rem calc(env(safe-area-inset-bottom) + 10rem);
+}
+
+@media (width >= 48rem) {
+  html:has(.tr-travel) {
+    scroll-padding-block-end: 6.5rem;
+  }
+}
+
 /* The travel form: its groups one under the other. */
 .tr-travel {
   display: flex;
@@ -159,21 +173,358 @@
 }
 
 /*
- * The menus of the travel form at the height of its fields: WebKit draws its own menu at the height of its
- * text, so the menu is drawn plainly, its arrow made of two triangles of the ink.
+ * What the travel form holds in one group: a day, an hour and a place on one line, the choices drawn over real
+ * inputs. A group is one surface, so what belongs together has no hairline between.
  */
-.tr-travel select {
+.tr-leg {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.tr-day {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* The three days on one line of a phone, each as wide as its words ask. */
+.tr-day .mp-chips .mp-chips-row {
+  max-width: 30rem;
+}
+
+.tr-day .mp-chips .mp-chip {
+  flex: 1 1 auto;
+  gap: 0.25rem;
+  min-width: 5rem;
+  padding-inline: 0.5rem;
+}
+
+/* The day the mission starts or ends, a fact under the chips it helps to choose from. */
+.tr-mission {
+  margin: -0.5rem 0 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.tr-input {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.tr-input label,
+.tr-legend {
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.tr-optional {
+  color: var(--ink-2);
+  font-weight: normal;
+}
+
+.tr-input :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
   min-height: var(--mp-target);
-  padding-inline-end: 2rem;
-  appearance: none;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
-    linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
-  background-position:
-    calc(100% - 1.125rem) 50%,
-    calc(100% - 0.8125rem) 50%;
-  background-size: 0.3125rem 0.3125rem;
-  background-repeat: no-repeat;
+  padding: 0.5rem 0.75rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* A flight number is one line; what is longer opens the field as it is typed, where the browser can. */
+.tr-input textarea {
+  field-sizing: content;
+  resize: vertical;
+}
+
+.tr-input [aria-invalid='true'] {
+  border-width: 0.125rem;
+  border-color: var(--rw-danger);
+}
+
+.tr-input ::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+.tr-hint {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.tr-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+/* A browser draws an hour taller than a line of text: the two fields of the line have one height. */
+.tr-when input {
+  height: 3rem;
+}
+
+.tr-input--time {
+  flex: 0 1 7rem;
+}
+
+.tr-input--place {
+  flex: 1 1 10rem;
+}
+
+/* The date of another day, the place one leaves from and the field of the details show for their choice alone. */
+@supports selector(:has(*)) {
+  .tr-day:not(:has(input[type='radio'][value='']:checked)) .tr-other-day,
+  .tr-leg:has(.tr-tick input:checked) .tr-leaving,
+  .tr-leg:not(:has(input[name='transport']:checked)) .tr-details,
+  .tr-details-any,
+  .tr-leg:not(:has(input[value='plane']:checked)) [data-way='plane'],
+  .tr-leg:not(:has(input[value='train']:checked)) [data-way='train'],
+  .tr-leg:not(:has(input[value='bus']:checked)) [data-way='bus'],
+  .tr-leg:not(:has(input[value='car']:checked)) [data-way='car'],
+  .tr-leg:not(:has(input[value='other']:checked)) [data-way='other'] {
+    display: none;
+  }
+}
+
+@supports not selector(:has(*)) {
+  .tr-details-of {
+    display: none;
+  }
+}
+
+.tr-other-day {
+  max-width: 16rem;
+}
+
+/* A day refused is focused as the page opens: its message, under it, comes into sight with it. */
+.tr-other-day input[aria-invalid='true'] {
+  scroll-margin-block-end: 5rem;
+}
+
+.tr-tick {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  margin-block: -0.5rem;
+  cursor: pointer;
+}
+
+.tr-tick input {
+  flex: none;
+}
+
+.tr-choice {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tr-legend {
+  margin-block-end: 0.5rem;
+  padding: 0;
+}
+
+/* The ways of travelling: five tiles, three over two on a phone and one line from there. */
+.tr-ways {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.tr-way {
+  grid-column: span 2;
+}
+
+.tr-way:nth-child(n + 4) {
+  grid-column: span 3;
+}
+
+@media (width >= 40rem) {
+  .tr-ways {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .tr-ways .tr-way {
+    grid-column: auto;
+  }
+}
+
+/* Text at twice its size on a phone: two tiles a line. */
+@media (width < 17rem) {
+  .tr-ways .tr-way {
+    grid-column: span 3;
+  }
+}
+
+.tr-way {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.375rem;
+  box-sizing: border-box;
+  min-height: 5rem;
+  padding: 0.875rem 0.375rem 0.625rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--rw-dur-1) var(--rw-ease),
+    color var(--rw-dur-1) var(--rw-ease);
+}
+
+/* The input lies over its whole tile, not drawn: it takes the finger, the key and the focus itself. */
+.tr-way input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tr-way-icon {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.tr-way-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+/* Chosen: filled with ink and ticked, so not by its colour alone. */
+.tr-way-tick {
+  position: absolute;
+  inset-block-start: 0.375rem;
+  inset-inline-end: 0.375rem;
+  display: none;
+}
+
+.tr-way:has(input:checked) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.tr-way:has(input:checked) .tr-way-tick {
+  display: inline-flex;
+}
+
+.tr-way:has(input:focus-visible) {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.tr-way:has(input[aria-invalid='true']):not(:has(input:checked)) {
+  border-color: var(--rw-danger);
+}
+
+@media (hover: hover) {
+  .tr-way:not(:has(input:checked)):hover {
+    background: var(--ground-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-way {
+    transition: none;
+  }
+}
+
+.tr-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.tr-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-height: 3rem;
+  padding: 0.5rem 1rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.tr-option input {
+  flex: none;
+  margin: 0;
+}
+
+.tr-option:has(input:checked) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 0.0625rem var(--ink);
+  font-weight: var(--mp-weight-heading);
+}
+
+/* A note, folded until somebody has one. */
+.tr-note-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  margin-block: -0.5rem;
+  font-weight: 590;
+  list-style: none;
+  cursor: pointer;
+}
+
+.tr-note-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tr-note-fold[open] > summary {
+  margin-block-end: 0;
+}
+
+.tr-note-fold[open] > summary .rw-icon {
+  transform: rotate(45deg);
+}
+
+/* A picture of WayIcon.astro in a row, at the size of the icons of the other rows. */
+.tr-row-icon .tr-way-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* The name of a list with the way to change it at its end, or under it where the two do not fit. */
+.tr-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
 }
 
 /* What a phone draws as a list and a wider screen as a table: one of the two at each width. */

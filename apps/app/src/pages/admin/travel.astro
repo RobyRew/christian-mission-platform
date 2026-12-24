@@ -2,27 +2,27 @@
 /**
  * The travel of a season's accepted people (docs/slices/P2-04.md; APL-18), behind `applications.read` in any
  * place: the database gives the rows of the applications the reader reaches. The address chooses the season
- * (`?season=`, else the featured one) and the view (`?view=`): who arrives when, who leaves when, and who has
- * not answered. The figures count the whole season. Staff read here; only the person writes their travel
- * (the slice's choice 3). No script.
+ * (`?season=`, else the featured one) and the view (`?view=`), each a tap: who arrives when, who leaves when,
+ * and who has not answered, each chip with its number in the whole season. A view is read as a driver reads it:
+ * a table a day, its people by the hour, with the place, the way they travel and whether they need a pickup.
+ * Staff read here; only the person writes their travel (the slice's choice 3). No script.
  */
-import { MEETINGS, travelRowsOf, travelViewOf, TRAVEL_VIEWS } from '@platform/apply/trip/travel';
-import { LANGUAGE_PARAMETER } from '@platform/i18n';
+import { travelRowsOf, travelViewOf, TRAVEL_VIEWS } from '@platform/apply/trip/travel';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
-import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
 import Cell from '../../components/panel/Cell.astro';
 import Empty from '../../components/panel/Empty.astro';
 import Row from '../../components/panel/Row.astro';
-import Stat from '../../components/panel/Stat.astro';
+import Section from '../../components/panel/Section.astro';
+import SeasonPick from '../../components/panel/SeasonPick.astro';
 import Table from '../../components/panel/Table.astro';
-import Tabs from '../../components/panel/Tabs.astro';
-import Toolbar from '../../components/panel/Toolbar.astro';
-import { languageOf, withQuery } from '../../components/staff/paths.ts';
+import { withQuery } from '../../components/staff/paths.ts';
 import { nameIn } from '../../components/teams/words.ts';
 import { loadTravelPage, type TravelPage } from '../../components/trip/load.ts';
 import { TRAVEL_ADMIN_PATH } from '../../components/trip/paths.ts';
 import { refusalOf } from '../../components/trip/refusal.ts';
-import { meetingText, transportText, whenText } from '../../components/trip/words.ts';
+import { meetingText, shortDay, transportText } from '../../components/trip/words.ts';
 import Panel from '../../layouts/Panel.astro';
 import { staffRequest } from '../../staff.ts';
 import '../../components/trip/trip.css';
@@ -45,77 +45,72 @@ const season = page?.season;
 const travel = page?.travel;
 const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
 const rows = travel === undefined ? [] : travelRowsOf(travel, view);
-const language = languageOf(Astro.url);
-const tabs = TRAVEL_VIEWS.map((each) => ({
+const counts = { arrivals: travel?.given, departures: travel?.given, missing: travel?.missing };
+const views = TRAVEL_VIEWS.map((each) => ({
+  value: each,
   href: withQuery(TRAVEL_ADMIN_PATH, Astro.url, {
     ...(season === undefined ? {} : { season: season.id }),
     ...(each === 'arrivals' ? {} : { view: each }),
   }),
-  label: t(`trip.view.${each}`),
-  current: each === view,
+  label: `${t(`trip.view.${each}`)} ${String(counts[each] ?? 0)}`,
+  checked: each === view,
 }));
+
+/** One journey of a day: the arrival in the view of the arrivals, the departure in that of the departures. */
+interface Journey {
+  person: string;
+  hour: string | null;
+  where: string | null;
+  travel: NonNullable<(typeof rows)[number]['travel']>;
+}
+
+/** The journeys of the view by their day; the rows come in the order of the day and the hour. */
+const days = new Map<string, Journey[]>();
+if (view !== 'missing') {
+  for (const row of rows) {
+    if (row.travel === null) continue;
+    const arrives = view === 'arrivals';
+    const day = arrives ? row.travel.arrivalOn : row.travel.departureOn;
+    const journeys = days.get(day) ?? [];
+    journeys.push({
+      person: `${row.givenName} ${row.familyName}`,
+      hour: arrives ? row.travel.arrivalTime : row.travel.departureTime,
+      where: arrives ? row.travel.arrivalPlace : row.travel.departurePlace,
+      travel: row.travel,
+    });
+    days.set(day, journeys);
+  }
+}
 const place = (text: string | null): string => text ?? t('trip.travel.noPlace');
 ---
 
-<Panel title={t('panel.page.travel')} locale={locale}>
+<Panel
+  title={t('panel.page.travel')}
+  locale={locale}
+  help={seasonName === undefined ? undefined : t('trip.travel.intro', { season: seasonName })}
+>
   {page === undefined ? (
     <Empty title={t('error.server.text')} icon="alert" />
   ) : season === undefined || travel === undefined ? (
     <Empty title={t('trip.empty.seasons')} text={t('trip.empty.seasonsText')} icon="calendar" />
   ) : (
     <>
-      <p class="pk-section-text">{t('trip.travel.intro', { season: seasonName ?? '' })}</p>
-
-      {page.seasons.length > 1 && (
-        <Toolbar locale={locale} filtersLabel={t('trip.filter.title')}>
-          <form
-            slot="filters"
-            method="get"
-            action={TRAVEL_ADMIN_PATH}
-            class="tr-filters"
-            aria-label={t('trip.filter.title')}
-          >
-            {language !== undefined && (
-              <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
-            )}
-            {view !== 'arrivals' && <input type="hidden" name="view" value={view} />}
-            <div class="tr-field">
-              <label for="filter-season">{t('trip.filter.season')}</label>
-              <select id="filter-season" name="season">
-                {page.seasons.map((each) => (
-                  <option value={each.id} selected={each.id === season.id}>
-                    {nameIn(each.name, locale)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div class="tr-buttons">
-              <Action icon="filter">{t('trip.filter.apply')}</Action>
-            </div>
-          </form>
-        </Toolbar>
-      )}
-
-      <div class="pk-stats">
-        <Stat
-          label={t('trip.stat.given')}
-          value={String(travel.given)}
-          detail={[t('trip.stat.of', { count: String(travel.rows.length) })]}
-          parts={[{ label: t('trip.stat.missing'), value: String(travel.missing) }]}
-          icon="checkCircle"
+      <div class="tv-top">
+        <SeasonPick
+          seasons={page.seasons.map((each) => ({ id: each.id, name: nameIn(each.name, locale) }))}
+          season={season}
+          url={Astro.url}
+          locale={locale}
         />
-        <Stat
-          label={t('trip.stat.meeting')}
-          value={String(travel.meetings.pickup)}
-          parts={MEETINGS.filter((each) => each !== 'pickup').map((each) => ({
-            label: meetingText(t, each),
-            value: String(travel.meetings[each]),
-          }))}
-          icon="pin"
-        />
+        <ChoiceChips name="view" legend={t('trip.view.label')} options={views} />
       </div>
-
-      <Tabs label={t('trip.view.label')} tabs={tabs} />
+      {travel.meetings.pickup > 0 && (
+        <p class="tv-pickups">
+          <Badge tone="warn">
+            {`${t('trip.stat.meeting')}: ${String(travel.meetings.pickup)}`}
+          </Badge>
+        </p>
+      )}
 
       {rows.length === 0 ? (
         <Empty
@@ -143,60 +138,158 @@ const place = (text: string | null): string => text ?? t('trip.travel.noPlace');
           ))}
         </Table>
       ) : (
-        <Table
-          caption={t(`trip.view.${view}`)}
-          captionHidden
-          columns={[
-            { label: t('trip.col.name') },
-            { label: view === 'arrivals' ? t('trip.col.arrives') : t('trip.col.departs') },
-            { label: view === 'arrivals' ? t('trip.col.departs') : t('trip.col.arrives') },
-            { label: t('trip.col.transport') },
-            { label: t('trip.col.meeting') },
-            { label: t('trip.col.notes') },
-          ]}
-        >
-          {rows.map((row) => {
-            const details = row.travel;
-            if (details === null) return null;
-            const arrives = (
-              <>
-                {whenText(details.arrivalOn, details.arrivalTime, locale)}
-                <span class="tr-sub">{place(details.arrivalPlace)}</span>
-              </>
-            );
-            const departs = (
-              <>
-                {whenText(details.departureOn, details.departureTime, locale)}
-                <span class="tr-sub">{place(details.departurePlace)}</span>
-              </>
-            );
-            return (
-              <Row>
-                <Cell label={t('trip.col.name')} head>
-                  {`${row.givenName} ${row.familyName}`}
-                </Cell>
-                <Cell label={view === 'arrivals' ? t('trip.col.arrives') : t('trip.col.departs')}>
-                  {view === 'arrivals' ? arrives : departs}
-                </Cell>
-                <Cell label={view === 'arrivals' ? t('trip.col.departs') : t('trip.col.arrives')}>
-                  {view === 'arrivals' ? departs : arrives}
-                </Cell>
-                <Cell label={t('trip.col.transport')}>{transportText(t, details.transport)}</Cell>
-                <Cell label={t('trip.col.meeting')}>{meetingText(t, details.meeting)}</Cell>
-                <Cell label={t('trip.col.notes')}>
-                  {details.details !== null && <p class="tr-text">{details.details}</p>}
-                  {details.special !== null && (
-                    <p class="tr-text">{t('trip.travel.specialLine', { text: details.special })}</p>
-                  )}
-                  {details.details === null && details.special === null && (
-                    <span class="tr-sub">–</span>
-                  )}
-                </Cell>
-              </Row>
-            );
-          })}
-        </Table>
+        [...days].map(([day, journeys]) => (
+          <Section title={shortDay(day, locale)} id={`day-${day}`}>
+            <Table
+              caption={`${t(`trip.view.${view}`)}, ${shortDay(day, locale)}`}
+              captionHidden
+              class="tv-list"
+              columns={[
+                { label: t('trip.travel.hour') },
+                { label: t('trip.col.name') },
+                { label: t('trip.travel.place') },
+                { label: t('trip.col.transport') },
+                { label: t('trip.col.meeting') },
+                { label: t('trip.col.notes') },
+              ]}
+            >
+              {journeys.map(({ person, hour, where: at, travel: details }) => (
+                <Row>
+                  <Cell label={t('trip.travel.hour')} phone="end" class="tv-hour">
+                    {hour ?? '—'}
+                  </Cell>
+                  <Cell label={t('trip.col.name')} head>
+                    {person}
+                  </Cell>
+                  <Cell label={t('trip.travel.place')} phone="sub">
+                    {place(at)}
+                    <span class="tv-way">{transportText(t, details.transport)}</span>
+                  </Cell>
+                  <Cell label={t('trip.col.transport')} phone="sub">
+                    {transportText(t, details.transport)}
+                  </Cell>
+                  <Cell
+                    label={t('trip.col.meeting')}
+                    phone={details.meeting === 'pickup' ? 'line' : 'sub'}
+                    class={details.meeting === 'pickup' ? 'tv-line' : undefined}
+                  >
+                    {details.meeting === 'pickup' ? (
+                      <Badge tone="warn">{meetingText(t, details.meeting)}</Badge>
+                    ) : (
+                      meetingText(t, details.meeting)
+                    )}
+                  </Cell>
+                  <Cell label={t('trip.col.notes')} class="tv-line tv-notes">
+                    {details.details !== null && <p class="tr-text">{details.details}</p>}
+                    {details.special !== null && (
+                      <p class="tr-text">
+                        {t('trip.travel.specialLine', { text: details.special })}
+                      </p>
+                    )}
+                    {details.details === null && details.special === null && '—'}
+                  </Cell>
+                </Row>
+              ))}
+            </Table>
+          </Section>
+        ))
       )}
     </>
   )}
 </Panel>
+
+<style>
+  .tv-top {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .tv-pickups {
+    margin: 0;
+  }
+
+  .tv-top :global(.mp-chips) {
+    min-width: 0;
+  }
+
+  .tv-way {
+    display: none;
+  }
+
+  @media (min-width: 48rem) {
+    /* A name, a place and an hour break between words only. */
+    :global(.tv-list .pk-table :is(th, td)) {
+      overflow-wrap: normal;
+    }
+
+    :global(.tv-list .pk-table thead th) {
+      white-space: normal;
+    }
+
+    :global(.tv-list .pk-table .pk-th) {
+      min-width: 8rem;
+    }
+
+    :global(.tv-list .pk-table .tv-notes) {
+      min-width: 9rem;
+      overflow-wrap: break-word;
+    }
+
+    .tv-top {
+      grid-auto-flow: column;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    :global(.tv-hour) {
+      width: 4.5rem;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      font-weight: 590;
+    }
+
+    :global(.tv-notes) {
+      width: 32%;
+    }
+  }
+
+  /* Under 80rem the way they travel stands under the place, where a column of its own would break the names. */
+  @media (min-width: 48rem) and (max-width: 79.999rem) {
+    :global(.tv-list .pk-table :is(th, td):nth-child(4)) {
+      display: none;
+    }
+
+    :global(.tv-list .pk-table :is(th, td)) {
+      padding-inline: 0.5rem;
+    }
+
+    .tv-way {
+      display: block;
+      color: var(--ink-2);
+    }
+  }
+
+  @media (min-width: 48rem) and (max-width: 63.999rem) {
+    :global(.tv-list .pk-table .tv-notes) {
+      min-width: 7.5rem;
+    }
+  }
+
+  /* On a phone a note is the line under the journey, without the name of its column. */
+  @media (max-width: 47.999rem) {
+    :global(.pk-table .pk-cell.tv-line[data-label]::before) {
+      content: none;
+    }
+
+    /* The hour first, as the board of a station. */
+    :global(.pk-table tbody > tr > .tv-hour.pk-td--end) {
+      margin-inline: 0 0.75rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    :global(.pk-table tbody > tr > .pk-cell.tv-line > .pk-td-value) {
+      flex: 1;
+      text-align: start;
+    }
+  }
+</style>

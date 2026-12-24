@@ -1,0 +1,840 @@
+/*
+ * The screens of the portal that are the person's own: the dashboard, the team, the account and the pages under
+ * it. `pe-` names a class of these screens; the rows, cards and buttons are the kit's (layouts/panel.css). Tokens
+ * of packages/ui only. No rule here needs a script.
+ */
+
+/* ---- What folds away: "See all", "All announcements", "Your details" -------------------------------------- */
+
+.pe-fold > summary {
+  cursor: pointer;
+}
+
+.pe-fold-button {
+  justify-content: space-between;
+  padding-block: 0;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.pe-fold-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform var(--rw-dur-2) var(--rw-ease);
+}
+
+.pe-fold[open] > summary .pe-fold-chevron,
+.pe-dates[open] > summary .pe-fold-chevron {
+  transform: rotate(180deg);
+}
+
+.pe-fold-rows {
+  margin: 0;
+  padding: 0;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  list-style: none;
+}
+
+.pe-fold--after {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+@media (hover: hover) {
+  .pe-fold > summary:hover {
+    background: var(--ground);
+  }
+}
+
+/*
+ * Text at twice its size on a phone: the icon's tile grew with the text and left the name a column of letters. The
+ * tile goes, and a word that still has no room is hyphenated by the rules of its language.
+ */
+.pt .pk-list {
+  container-type: inline-size;
+}
+
+@container (max-width: 16em) {
+  .pt .pk-row > .pk-row-icon {
+    display: none;
+  }
+
+  .pt :is(.pk-row-label, .pk-row-description, .pk-row-detail, .pk-row .pk-badge) {
+    overflow-wrap: break-word;
+    hyphens: auto;
+    /* Long words alone: a short one takes the next line whole. */
+    -webkit-hyphenate-limit-before: 5;
+    -webkit-hyphenate-limit-after: 4;
+    hyphenate-limit-chars: 10 5 4;
+  }
+}
+
+/* ---- How much of a list is done ----------------------------------------------------------------------------- */
+
+.pe-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pe-progress--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pe-progress-text {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.pe-bar {
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: 0.375rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--hair);
+  color: var(--ink);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.pe-progress--inline .pe-bar {
+  flex: 1;
+  max-width: 10rem;
+  min-width: 2rem;
+  height: 0.25rem;
+}
+
+.pe-bar::-webkit-progress-bar {
+  border-radius: 9999rem;
+  background: var(--hair);
+}
+
+.pe-bar::-webkit-progress-value {
+  border-radius: 9999rem;
+  background: currentColor;
+}
+
+.pe-bar::-moz-progress-bar {
+  border-radius: 9999rem;
+  background: currentColor;
+}
+
+.pe-progress--full :is(.pe-bar, .pe-progress-text) {
+  color: var(--rw-ok);
+}
+
+.pe-progress--full .pe-progress-text {
+  font-weight: var(--mp-weight-heading);
+}
+
+/* ---- The dashboard: one column, and two from 1200 px --------------------------------------------------------- */
+
+.pe-home {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+.pe-home-seasons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-gap);
+  min-width: 0;
+}
+
+/*
+ * The way to the control panel is a row of "More" on a phone; a side bar has no "More". A person of staff with no
+ * season of their own has it first on the page at every width.
+ */
+@media (max-width: 47.999rem) {
+  .pe-home .pe-home-panel--last {
+    display: none;
+  }
+}
+
+@media (min-width: 75rem) {
+  .pe-home--two {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    grid-template-rows: auto auto 1fr;
+    gap: 1.5rem 2rem;
+    align-items: start;
+  }
+
+  .pe-home--two > * {
+    grid-column: 1;
+  }
+
+  /* The season stands beside what waits, and stays in sight while that scrolls. */
+  .pe-home--two > .pe-home-seasons {
+    position: sticky;
+    top: 2rem;
+    grid-column: 2;
+    grid-row: 1 / 4;
+    padding-block-start: 1.5rem;
+  }
+}
+
+/* On a phone the word of state goes under the name: beside it, it left the name a column of three words. */
+@media (max-width: 47.999rem) {
+  .pe-waiting .pk-row:has(> .pk-badge) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 0.375rem;
+  }
+
+  .pe-waiting .pk-row > .pk-badge {
+    grid-row: 2;
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .pe-waiting .pk-row:has(> .pk-badge) > :is(.pk-row-icon, .pk-row-chevron) {
+    grid-row: 1 / span 2;
+  }
+
+  .pe-waiting .pk-row:has(> .pk-badge) > .pk-row-chevron {
+    grid-column: 3;
+  }
+
+  /* A day that asks for nothing yet opens the second line, for the same reason. */
+  .pe-waiting .pk-row > .pk-row-detail {
+    display: none;
+  }
+}
+
+@media (min-width: 48rem) {
+  .pe-waiting .pe-day {
+    display: none;
+  }
+}
+
+/* Without the icon's tile (above) the name and the word of state take its column. */
+@container (max-width: 16em) {
+  .pe-waiting .pk-row:has(> .pk-badge) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .pe-waiting .pk-row > .pk-badge {
+    grid-column: 1;
+  }
+
+  .pe-waiting .pk-row:has(> .pk-badge) > .pk-row-chevron {
+    grid-column: 2;
+  }
+}
+
+/* A season on one card: its name's link covers the card, what can be pressed on it stands above. */
+.pe-season {
+  position: relative;
+  gap: 0.75rem;
+}
+
+.pe-season-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pe-season-title {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+  min-width: 0;
+}
+
+.pe-season-name {
+  margin: 0;
+  font-size: min(1.25rem, 10vw);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.pe-season-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.pe-season-link::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: var(--rw-r-card);
+}
+
+.pn .pe-season-link:focus-visible {
+  outline: none;
+}
+
+.pe-season-link:focus-visible::after {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+.pe-season :is(.pe-season-act, .pe-dates) {
+  position: relative;
+  z-index: 1;
+}
+
+@media (hover: hover) {
+  .pe-season:has(.pe-season-link:hover) {
+    border-color: var(--mp-control-line);
+  }
+}
+
+.pe-season-state {
+  font-weight: var(--mp-weight-heading);
+}
+
+.pe-season .pe-season-text {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pe-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.3125rem;
+}
+
+.pe-count-days {
+  font-size: 2.25rem;
+  font-weight: var(--mp-weight-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--mp-tracking-title);
+  line-height: 1;
+}
+
+.pe-count-start {
+  color: var(--ink-2);
+}
+
+.pe-count > :first-child:not(:last-child)::after {
+  content: ' ·';
+}
+
+.pe-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.5rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pe-next .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.pe-next strong {
+  margin-inline-start: auto;
+  font-weight: var(--mp-weight-heading);
+}
+
+.pe-dates-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--mp-target);
+  margin-block: -0.5rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  cursor: pointer;
+}
+
+.pe-dates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  font-size: var(--mp-text-small);
+}
+
+.pe-dates-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.pe-dates-list dt {
+  color: var(--ink-2);
+}
+
+.pe-dates-list dd {
+  margin: 0;
+  font-weight: var(--mp-weight-heading);
+}
+
+/* The newest announcement in full, the others by their titles. */
+.pe-news {
+  padding: 1rem;
+}
+
+.pe-news-title {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.pe-news-meta {
+  margin: 0.125rem 0 0;
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+}
+
+.pe-news-body {
+  max-width: var(--mp-measure);
+  margin-block-start: 0.75rem;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.pe-news-body p {
+  margin: 0;
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+
+.pe-news-body p + p {
+  margin-block-start: 0.75rem;
+}
+
+.pe-news-body--older {
+  margin: 0;
+  padding: 0 1rem 1rem;
+  /* A notification leads to these words, inside the folds the browser opens for them: their title stays in sight,
+     clear of the phone's top bar. */
+  scroll-margin-block-start: 9rem;
+}
+
+/* ---- A round button of one icon, its name read from its label --------------------------------------------- */
+
+.pe-round {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  border-radius: 9999rem;
+  background: var(--ground-2);
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  .pe-round:hover {
+    background: var(--hair);
+  }
+}
+
+/* ---- A team: its name and facts, three ways on, its people ------------------------------------------------- */
+
+.pe-team {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.pe-team + .pe-team {
+  margin-block-start: 1.5rem;
+}
+
+.pe-team-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.pe-team-head p {
+  margin: 0;
+}
+
+.pe-team-name {
+  margin: 0;
+  font-size: var(--mp-text-heading);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: var(--mp-leading-heading);
+}
+
+.pe-text {
+  margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.pe-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pe-way {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  box-sizing: border-box;
+  min-height: 4.5rem;
+  padding: 0.75rem 0.5rem;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  text-align: center;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .pe-way:hover {
+    border-color: var(--mp-control-line);
+  }
+}
+
+.pe-initials {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999rem;
+  background: var(--ground-2);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  text-transform: uppercase;
+}
+
+/* Where the row has no room for both, the buttons go under the person, never the name into a column of letters. */
+.pe-person {
+  flex-wrap: wrap;
+}
+
+.pe-person .pk-row-text {
+  flex-basis: 8rem;
+}
+
+.pe-travel {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  margin-block-start: 0.25rem;
+}
+
+.pe-travel .rw-icon {
+  flex: none;
+  align-self: baseline;
+  translate: 0 0.125rem;
+}
+
+/* From 768 px the number and the address are written out, to be read, dialled by hand or copied. */
+.pe-contact {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .pe-contact {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    min-width: 0;
+    color: var(--ink-2);
+    font-size: var(--mp-text-small);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+}
+
+.pe-reach {
+  display: flex;
+  margin-inline-start: auto;
+  flex: none;
+  gap: 0.5rem;
+}
+
+/* ---- The requests about one's data --------------------------------------------------------------------------- */
+
+.pe-asked {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem 0.5rem;
+  margin: 0;
+}
+
+.pe-asked .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.pe-asked .pk-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* What erases stands apart from what asks for a copy. */
+.pe-last {
+  margin-block-start: 1rem;
+}
+
+.pe-lost {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pe-lost li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.pe-lost .rw-icon {
+  flex: none;
+  translate: 0 0.1875rem;
+  color: var(--rw-danger);
+}
+
+.pe-erase {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+}
+
+.pe-tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  box-sizing: border-box;
+  padding: 0.875rem 1rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.pe-tick:has(input:checked) {
+  border-color: var(--ink);
+}
+
+.pe-tick input {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.pe-fault {
+  margin: 0;
+  color: var(--rw-danger);
+  font-size: var(--mp-text-small);
+}
+
+/* At twice the size of the text a button's words are wider than its card: they take a second line. */
+.pn :is(.pe-stack, .pe-buttons, .pe-asked, .pe-team, .pe-card) .pk-button {
+  white-space: normal;
+}
+
+.pe-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+/* ---- The account: who it is, the language, the pages under it ---------------------------------------------- */
+
+.pe-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.pe-who .pe-initials {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: 1.25rem;
+}
+
+.pe-who-text {
+  display: flex;
+  flex: 1 1 11rem;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pe-who-text p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  overflow-wrap: anywhere;
+}
+
+.pe-who-name {
+  margin: 0;
+  font-size: var(--mp-text-heading);
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: var(--mp-tracking-heading);
+  line-height: var(--mp-leading-heading);
+  overflow-wrap: anywhere;
+}
+
+/* Where the language's row of "More" leads: clear of the phone's top bar. */
+.pe-langs-label {
+  scroll-margin-block-start: 6rem;
+}
+
+/* The languages: three buttons of one form, each of which saves; the one in use is filled and ticked. */
+.pe-langs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.pe-lang {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  box-sizing: border-box;
+  min-height: var(--mp-target);
+  padding: 0.375rem 1rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  cursor: pointer;
+}
+
+.pe-lang[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+@media (hover: hover) {
+  .pe-lang[aria-pressed='false']:hover {
+    background: var(--ground-2);
+  }
+}
+
+/* What the person gave when they applied, read here and changed there. */
+.pe-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+}
+
+.pe-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.pe-facts dt {
+  color: var(--ink-2);
+}
+
+.pe-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pe-facts-note {
+  margin: 0;
+  padding: 0 1rem 1rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pe-facts-note a {
+  color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+  text-underline-offset: 0.1875rem;
+}
+
+/* ---- Sign-in security ------------------------------------------------------------------------------------------ */
+
+.pe-why > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--mp-target);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  cursor: pointer;
+}
+
+.pe-why[open] > summary .pe-fold-chevron {
+  transform: rotate(180deg);
+}
+
+.pe-why p {
+  max-width: var(--mp-measure);
+  margin: 0 0 0.75rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  text-wrap: pretty;
+}
+
+.pe-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.pe-stack p {
+  margin: 0;
+}
+
+.pe-roles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}

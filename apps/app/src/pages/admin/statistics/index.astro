@@ -11,9 +11,9 @@ import { LANGUAGE_PARAMETER } from '@platform/i18n';
 
 import Action from '../../../components/panel/Action.astro';
 import Empty from '../../../components/panel/Empty.astro';
+import SeasonPick from '../../../components/panel/SeasonPick.astro';
 import Section from '../../../components/panel/Section.astro';
 import Stat from '../../../components/panel/Stat.astro';
-import Toolbar from '../../../components/panel/Toolbar.astro';
 import { performReportAction } from '../../../components/reports/actions.ts';
 import Bars from '../../../components/reports/Bars.astro';
 import Cadence from '../../../components/reports/Cadence.astro';
@@ -33,7 +33,9 @@ import {
 } from '../../../components/reports/words.ts';
 import { languageOf, withQuery } from '../../../components/staff/paths.ts';
 import { nameIn } from '../../../components/teams/words.ts';
+import { APPLICATIONS_PATH } from '../../../components/applications/paths.ts';
 import Panel from '../../../layouts/Panel.astro';
+import { sees } from '../../../panel/nav.ts';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/reports/reports.css';
 
@@ -79,6 +81,13 @@ const otherCountries =
   figures === undefined
     ? 0
     : figures.countries.slice(15).reduce((sum, bucket) => sum + bucket.count, 0);
+/** The table of applications narrowed to those that wait, of the season shown. */
+const waitingAddress = `${APPLICATIONS_PATH}?${new URLSearchParams([
+  ...(page?.season === undefined ? [] : [['season', page.season.id]]),
+  ['status', 'submitted'],
+  ['status', 'in_review'],
+  ...(language === undefined ? [] : [[LANGUAGE_PARAMETER, language]]),
+]).toString()}`;
 const intro =
   page?.season === undefined
     ? t('statistics.introAll')
@@ -93,6 +102,7 @@ const intro =
         : t('panel.page.statistics')
     }
     locale={locale}
+    help={figures === undefined ? undefined : intro}
   >
     <Status url={Astro.url} locale={locale} refusal={refusal} />
     {page === undefined || figures === undefined ? (
@@ -107,38 +117,16 @@ const intro =
       )
     ) : (
       <>
-        <p class="pk-section-text">{intro}</p>
-
         {page.seasons.length > 0 && (
-          <Toolbar locale={locale} filtersLabel={t('statistics.filter.title')}>
-            <form
-              slot="filters"
-              method="get"
-              action={STATISTICS_PATH}
-              class="rp-filters"
-              aria-label={t('statistics.filter.title')}
-            >
-              {language !== undefined && (
-                <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
-              )}
-              <div class="rp-field">
-                <label for="filter-season">{t('statistics.filter.season')}</label>
-                <select id="filter-season" name="season">
-                  <option value="" selected={page.season === undefined}>
-                    {t('statistics.allSeasons')}
-                  </option>
-                  {page.seasons.map((each) => (
-                    <option value={each.id} selected={each.id === page.season?.id}>
-                      {nameIn(each.name, locale)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div class="rp-buttons">
-                <Action icon="filter">{t('statistics.filter.apply')}</Action>
-              </div>
-            </form>
-          </Toolbar>
+          <SeasonPick
+            seasons={[
+              { id: '', name: t('statistics.allSeasons') },
+              ...page.seasons.map((each) => ({ id: each.id, name: nameIn(each.name, locale) })),
+            ]}
+            season={page.season?.id ?? ''}
+            url={Astro.url}
+            locale={locale}
+          />
         )}
 
         {figures.total === 0 ? (
@@ -150,11 +138,13 @@ const intro =
               <Stat
                 label={t('statistics.stat.waiting')}
                 value={count(waiting)}
-                detail={[t('statistics.stat.waitingText')]}
+                href={
+                  waiting > 0 && sees(actor, APPLICATIONS_PATH, {}) ? waitingAddress : undefined
+                }
                 icon="clock"
               />
               <Stat
-                label={t('applications.status.accepted')}
+                label={t('teams.stat.accepted')}
                 value={count(figures.status.accepted)}
                 parts={[
                   {

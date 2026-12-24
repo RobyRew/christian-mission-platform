@@ -1,31 +1,47 @@
 ---
 /**
  * One row of a grouped form (docs/panel.md): the label and the control, side by side from 768 px and one
- * under the other on a phone, the hint and the fault under the control. The control is the slot; it
- * carries `id` = `for`, and `aria-describedby` naming `hintId` and `faultId` when they are drawn. A fault
- * is a sentence as well as the control's border, so it does not rest on colour alone.
+ * under the other on a phone, the fault under the control. The control is the slot; it carries `id` = `for`,
+ * and `aria-describedby` naming `hintId`, `noteId` and `faultId` when they are drawn. A fault is a sentence as
+ * well as the control's border, so it does not rest on colour alone.
+ *
+ * `hint` helps whoever asks for it: it stands behind the "i" at the label's end, open when the row has a
+ * fault. `note` is for the few lines everybody must read before they answer: a limit, what cannot be undone.
  */
+import Help from './Help.astro';
+
 interface Props {
   label: string;
   /** The id of the control. */
   for: string;
   hint?: string | undefined;
   hintId?: string | undefined;
+  /** A line always drawn under the control. */
+  note?: string | undefined;
+  noteId?: string | undefined;
   fault?: string | undefined;
   faultId?: string | undefined;
 }
 
-const { label, for: control, hint, hintId, fault, faultId } = Astro.props;
+const { label, for: control, hint, hintId, note, noteId, fault, faultId } = Astro.props;
 ---
 
-<div class:list={['pk-frow', fault !== undefined && 'pk-frow--fault']}>
-  <label class="pk-frow-label" for={control}>
-    {label}
-  </label>
+<div class:list={['pk-frow', 'pk-helped', fault !== undefined && 'pk-frow--fault']}>
+  <div class="pk-frow-head">
+    <label class="pk-frow-label" for={control}>
+      {label}
+    </label>
+    {hint !== undefined && <Help about={label} open={fault !== undefined} />}
+  </div>
   <div class="pk-frow-control">
     <slot />
+    {note !== undefined && (
+      <p class="pk-frow-hint" id={noteId}>
+        {note}
+      </p>
+    )}
     {hint !== undefined && (
-      <p class="pk-frow-hint" id={hintId}>
+      <p class="pk-frow-hint pk-help-text" id={hintId}>
         {hint}
       </p>
     )}

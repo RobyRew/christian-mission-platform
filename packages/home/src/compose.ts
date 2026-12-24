@@ -23,8 +23,9 @@ export type HomeState =
 export type MainAction =
   | { kind: 'apply'; href: string }
   | { kind: 'sign_in'; href: string }
-  | { kind: 'donate'; buttonId: string }
-  /** Once P1-S3 gives the newsletter box an address. */
+  /** The page's give band or the giving section, never the payment provider: both say what a gift pays for. */
+  | { kind: 'donate'; href: string }
+  /** The newsletter box (P1-S3). */
   | { kind: 'notify'; href: string };
 
 export type HomeSection =
@@ -58,6 +59,16 @@ const SEASON_FACT_STATES: ReadonlySet<HomeState> = new Set([
   'in_mission',
 ]);
 
+/**
+ * The states that draw the steps, here and on the Mission page: their first is to apply, which nobody can once
+ * the team is chosen.
+ */
+export const STEPS_STATES: ReadonlySet<HomeState> = new Set([
+  'announced',
+  'registration_open',
+  'none',
+]);
+
 /** The states that draw Prepare (decision 4, row "Prepare"). */
 const PREPARE_STATES: ReadonlySet<HomeState> = new Set([
   'announced',
@@ -88,12 +99,17 @@ function given(value: string | undefined): string | undefined {
 
 /**
  * The hero's main action for `state` (decision 4), or null when that state has none or its address is
- * missing: apply only with an apply address, notify only with the box's address, donate only with a button
- * id. Sign in always has its address.
+ * missing: apply only with an apply address, notify only with the box's address, donate only with the
+ * address of the giving section or of a give band. Sign in always has its address.
  */
 export function mainAction(
   state: HomeState,
-  links: { apply?: string; signIn: string; notify?: string; donateButtonId?: string },
+  links: {
+    apply?: string | undefined;
+    signIn: string;
+    notify?: string | undefined;
+    give?: string | undefined;
+  },
 ): MainAction | null {
   switch (state) {
     case 'registration_open': {
@@ -103,8 +119,8 @@ export function mainAction(
     case 'preparation':
       return { kind: 'sign_in', href: links.signIn };
     case 'in_mission': {
-      const buttonId = given(links.donateButtonId);
-      return buttonId === undefined ? null : { kind: 'donate', buttonId };
+      const href = given(links.give);
+      return href === undefined ? null : { kind: 'donate', href };
     }
     case 'announced':
     case 'thanks':
@@ -135,11 +151,13 @@ function isApplyCall(section: HomeSection | undefined): boolean {
 /**
  * The ordered sections of the home page (decisions 3, 4, 17, 18, 23). The hero is first, with the page's
  * first `hero` block or none; then what the state moves after the hero (the numbers in `thanks`, the first
- * gallery and the first give band in `in_mission`); then the season's facts as a section of their own when no
+ * gallery in `in_mission`); then the season's facts as a section of their own when no
  * `facts` block carries them; then the blocks in the editor's order, less what the state hides. In
- * `registration_open` the default apply call ends the page when no apply call is last. Prepare goes before
- * the first give band, else the first questions, else the first final call, else last. A block type without
- * a row is drawn in place.
+ * `registration_open` the default apply call ends the page when no apply call is last. Prepare goes after
+ * the last questions, else before the first final call, else last: it serves people already accepted, not a
+ * first visitor. The give band stays where the editor put it in every state that has it: moved under the hero
+ * in `in_mission`, it had set two "Donate" beside each other that did different things. A block type without a
+ * row is drawn in place.
  */
 export function composeHome(input: ComposeInput): HomeSection[] {
   const { state } = input;
@@ -151,7 +169,6 @@ export function composeHome(input: ComposeInput): HomeSection[] {
   // docs/slices/P2-15.md, choice 9: in `in_mission` the first gallery comes first after the hero.
   let galleryMoved = false;
   let factsTaken = false;
-  let donateMoved = false;
 
   for (const block of input.blocks) {
     switch (block.type) {
@@ -171,21 +188,13 @@ export function composeHome(input: ComposeInput): HomeSection[] {
         else body.push({ kind: 'numbers', block });
         break;
       case 'steps':
-        if (state !== 'thanks' && state !== 'in_mission') body.push({ kind: 'block', block });
+        if (STEPS_STATES.has(state)) body.push({ kind: 'block', block });
         break;
       case 'questions':
       case 'people':
       case 'rich_text':
-        if (state !== 'thanks') body.push({ kind: 'block', block });
-        break;
       case 'donate':
-        if (state === 'thanks') break;
-        if (state === 'in_mission' && !donateMoved) {
-          moved.push({ kind: 'block', block });
-          donateMoved = true;
-        } else {
-          body.push({ kind: 'block', block });
-        }
+        if (state !== 'thanks') body.push({ kind: 'block', block });
         break;
       case 'call_to_action':
         if (callLeads(block, input)) body.push({ kind: 'final', block });
@@ -227,15 +236,12 @@ export function composeHome(input: ComposeInput): HomeSection[] {
   return sections;
 }
 
-/** Puts Prepare before the first give band, else the first questions, else the first final call, else last. */
+/** Puts Prepare after the last questions, else before the first final call, else last. */
 function insertPrepare(sections: HomeSection[]): void {
-  const isType = (type: Block['type']) => (section: HomeSection) =>
-    section.kind === 'block' && section.block.type === type;
-  const candidates = [
-    sections.findIndex(isType('donate')),
-    sections.findIndex(isType('questions')),
-    sections.findIndex((section) => section.kind === 'final'),
-  ];
-  const at = candidates.find((index) => index > 0) ?? sections.length;
+  const questions = sections.findLastIndex(
+    (section) => section.kind === 'block' && section.block.type === 'questions',
+  );
+  const final = sections.findIndex((section) => section.kind === 'final');
+  const at = questions > 0 ? questions + 1 : final > 0 ? final : sections.length;
   sections.splice(at, 0, { kind: 'prepare' });
 }

@@ -1,7 +1,7 @@
 ---
 /**
- * One scene of a story (docs/plan/05-design.md §5, row 3), drawn as concept C draws it (D-44): its index
- * ("01"), its few words at a very large size with an optional second line beneath, and its photograph in a
+ * One scene of a story (docs/plan/05-design.md §5, row 3), drawn as concept C draws it (D-44): its few
+ * words at a very large size with an optional second line beneath, and its photograph in a
  * frame with the corners of large media. The home page's story (`@platform/home`) and the story of a
  * content page (`Story.astro`) both draw their scenes here, so the two look alike.
  *
@@ -15,7 +15,7 @@
  *   code points (`storyStepped`), so the words of one story keep one size; a word wider than the column
  *   breaks.
  *
- * The index is hidden from screen readers: the order of the scenes says it. The frame carries
+ * No number stands above the words: the order of the scenes carries no meaning to a reader. The frame carries
  * `data-story-media`, the photograph inside it is laid over the frame, and every other attribute given is
  * set on the scene's `figure`.
  */
@@ -68,7 +68,6 @@ const LOOKS = [
 const look = LOOKS[index % LOOKS.length] ?? LOOKS[0];
 // The first and the third scene put the words after the photograph from 48 rem.
 const wordsAfter = index % 2 === 0;
-const number = String(index + 1).padStart(2, '0');
 ---
 
 <figure
@@ -80,17 +79,11 @@ const number = String(index + 1).padStart(2, '0');
 >
   {(words !== '' || line !== '') && (
     <figcaption class:list={['flex min-w-0 flex-col', wordsAfter && 'md:order-2']} data-scene-words>
-      <span
-        class="text-small font-bold tracking-[0.04em] text-ink-3 tabular-nums"
-        aria-hidden="true"
-      >
-        {number}
-      </span>
       {words !== '' && (
         <span
           lang={wordsLang}
           class:list={[
-            'mt-1 wrap-anywhere text-ink',
+            'wrap-anywhere text-ink',
             stepped ? 'text-title md:text-display' : 'text-card md:text-verb',
           ]}
         >

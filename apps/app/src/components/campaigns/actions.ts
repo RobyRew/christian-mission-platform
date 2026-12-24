@@ -38,6 +38,8 @@ export interface Done {
   done: string;
   path: string;
   query?: Readonly<Record<string, string>>;
+  /** The part of the page it comes back to. */
+  fragment?: string;
 }
 
 /** The version a form carries, or `invalid` at `expected`. */
@@ -69,9 +71,39 @@ export async function performCampaignsAction(
   return { done: 'create', path: campaignPath(id) };
 }
 
+/** Saves the draft a campaign's form carries, at the version it was drawn with. */
+async function saveDraft(client: Queryable, id: string, form: URLSearchParams): Promise<void> {
+  const fallback = form.get('fallback');
+  if (!isLocale(fallback)) throw new CampaignError('invalid', ['fallback']);
+  await saveCampaign(client, {
+    id,
+    expected: expectedOf(form),
+    values: {
+      name: readName(form.get('name')),
+      season: readOptionalId(form.get('season'), 'season'),
+      region: readOptionalId(form.get('region'), 'region'),
+      audience: readAudience({
+        seasons: form.getAll('seasons'),
+        statuses: form.getAll('statuses'),
+        teams: form.getAll('teams'),
+        regions: form.getAll('regions'),
+        roles: form.getAll('roles'),
+        people: form.getAll('people'),
+      }),
+      subject: readTexts(perLanguage(form, 'subject'), 'subject'),
+      body: readTexts(perLanguage(form, 'body'), 'body'),
+      fallback,
+    },
+  });
+}
+
+/** The actions the form of a draft posts: each carries the whole draft and saves it before anything else. */
+export const DRAFT_ACTIONS: ReadonlySet<string> = new Set(['save', 'save.send', 'save.schedule']);
+
 /**
- * A post of a campaign's page: `save` the draft, `remove` it, or `schedule` it (`at` empty sends it now), take
- * it back (`unschedule`), or send a `test` in a language for a region.
+ * A post of a campaign's page: `save` the draft, alone, before the question of a send at once (`save.send`,
+ * which sends nothing) or with the moment it goes at (`save.schedule`); `remove` it; `schedule` it as it is
+ * stored (`at` empty sends it now), take it back (`unschedule`), or send a `test` in a language for a region.
  */
 export async function performCampaignAction(
   client: Queryable,
@@ -79,30 +111,19 @@ export async function performCampaignAction(
 ): Promise<Done> {
   const { id, form } = options;
   switch (form.get('action')) {
-    case 'save': {
-      const fallback = form.get('fallback');
-      if (!isLocale(fallback)) throw new CampaignError('invalid', ['fallback']);
-      await saveCampaign(client, {
-        id,
-        expected: expectedOf(form),
-        values: {
-          name: readName(form.get('name')),
-          season: readOptionalId(form.get('season'), 'season'),
-          region: readOptionalId(form.get('region'), 'region'),
-          audience: readAudience({
-            seasons: form.getAll('seasons'),
-            statuses: form.getAll('statuses'),
-            teams: form.getAll('teams'),
-            regions: form.getAll('regions'),
-            roles: form.getAll('roles'),
-            people: form.getAll('people'),
-          }),
-          subject: readTexts(perLanguage(form, 'subject'), 'subject'),
-          body: readTexts(perLanguage(form, 'body'), 'body'),
-          fallback,
-        },
-      });
+    case 'save':
+      await saveDraft(client, id, form);
       return { done: 'save', path: campaignPath(id) };
+    case 'save.send':
+      await saveDraft(client, id, form);
+      return { done: 'save', path: campaignPath(id), query: { ask: 'send' }, fragment: 'send' };
+    case 'save.schedule': {
+      const at = form.get('at') ?? '';
+      // An empty moment sends at once, which only the question's own button asks for.
+      if (at === '') throw new CampaignError('invalid', ['at']);
+      await saveDraft(client, id, form);
+      await scheduleCampaign(client, { id, expected: expectedOf(form) + 1, at });
+      return { done: 'schedule', path: campaignPath(id) };
     }
     case 'remove':
       await removeCampaign(client, { id, expected: expectedOf(form) });
@@ -110,11 +131,11 @@ export async function performCampaignAction(
     case 'schedule': {
       const at = form.get('at') ?? '';
       await scheduleCampaign(client, { id, expected: expectedOf(form), at: at === '' ? null : at });
-      return { done: at === '' ? 'send' : 'schedule', path: previewPath(id) };
+      return { done: at === '' ? 'send' : 'schedule', path: campaignPath(id) };
     }
     case 'unschedule':
       await unscheduleCampaign(client, { id, expected: expectedOf(form) });
-      return { done: 'unschedule', path: previewPath(id) };
+      return { done: 'unschedule', path: campaignPath(id) };
     case 'test': {
       const locale = form.get('locale');
       if (!isLocale(locale)) throw new CampaignError('invalid', ['locale']);
@@ -125,7 +146,7 @@ export async function performCampaignAction(
       return {
         done: 'test',
         path: previewPath(id),
-        query: { locale, ...(known === null ? {} : { region: known }) },
+        query: { locale, region: known ?? '' },
       };
     }
     default:

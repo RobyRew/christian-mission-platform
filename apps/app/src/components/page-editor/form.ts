@@ -4,14 +4,16 @@
  * languages by its path and the language.
  *
  * A list is drawn with its items and, while it holds fewer than its most, one empty item more: filled in,
- * that item is added; left blank, it is not. Each item that is stored carries a box that removes it. What a
+ * that item is added; left blank, it is not. Each item that is stored carries the buttons that move it and take
+ * it out (../makers/Arrange.astro), which save the block with that done. What a
  * post cannot change is taken from the draft as read, not from the post: a picture's asset, which only the
  * upload sets, and an item's key. A posted field the block's form does not draw, or a value out of its form
  * (a figure that is no whole number, a tone or an action the block does not take), is a fault `format`
  * beside the field; a picture marked decorative with an alternative text written is a fault `both`
  * (P1-01 ruling 46): neither reaches the store. A one-line text drawn in text areas (the sentence of a hero
  * and of a donate block, ruling 50) has each line break turned into a space, with the season editor's
- * `oneLine` (P1-01 ruling 47).
+ * `oneLine` (P1-01 ruling 47). When a step happens is a choice and what it asks for (./when.ts): the choice
+ * says which of the fields posted with it is read.
  *
  * A field posted twice is read by its first value (`URLSearchParams.get`), as `postedValues` of
  * ../staff/form.ts draws it again (ruling 47).
@@ -19,17 +21,19 @@
 import { type Block, ITEM_KEY, RULE_TONES } from '@platform/content/blocks';
 import { newKey } from '@platform/forms/definition';
 
+import { arrangeOf, type Arranged, moved, placeAfter } from '../makers/arrange.ts';
 import { oneLine } from '../staff/form.ts';
 import type { Values } from '../staff/form.ts';
 import { LANGUAGES } from '../staff/words.ts';
 
 import { BLOCK_FIELDS, type FieldSpec, type ListSpec, pathOf } from './fields.ts';
+import { whenOf, whenText } from './when.ts';
 
 /** The values of a block's form, by the names of its fields. */
 export type { Values };
 
 /** The fields every post of a block's form carries beside the block's own. */
-const FORM_FIELDS: ReadonlySet<string> = new Set(['action', 'expected', 'block']);
+const FORM_FIELDS: ReadonlySet<string> = new Set(['action', 'expected', 'block', 'arrange']);
 
 /** The posted value of a box that is ticked. */
 const TICKED = 'yes';
@@ -90,6 +94,17 @@ function storedValues(
       case 'tone':
         into[path] = typeof value === 'string' ? value : 'do';
         break;
+      case 'contact':
+        into[path] = textValue(value);
+        break;
+      case 'when': {
+        const text = isRecord(value) ? value : undefined;
+        const { when, day } = whenOf(text);
+        into[pathOf(path, 'kind')] = when;
+        into[pathOf(path, 'day')] = day;
+        translatedValues(when === 'words' ? text : undefined, path, into);
+        break;
+      }
       case 'picture':
         if (value !== undefined) {
           translatedValues(child(value, 'alt'), pathOf(path, 'alt'), into);
@@ -132,6 +147,8 @@ export interface PostedBlock {
    * moves the items after it up one place in `value`, and a fault of the store names that place.
    */
   postedPath: (field: string) => string;
+  /** Where the item a button moved is now, or the list one was taken out of: a path in `value`. */
+  arranged: string | undefined;
 }
 
 /** Reads a post of one block's form against the block as stored. */
@@ -141,9 +158,15 @@ export class BlockReader {
   readonly faults = new Map<string, string>();
   /** The posted index of each item of a list in `value`, by the list's path in `value`. */
   private readonly places = new Map<string, number[]>();
+  /** What the button of an item asked, and the path in `value` it ends at once its list is read. */
+  private readonly arrange: Arranged | undefined;
+  private arranged: string | undefined;
 
   constructor(form: URLSearchParams) {
     this.form = form;
+    const asked = arrangeOf(form);
+    if (asked === null) this.faults.set('arrange', 'format');
+    this.arrange = asked ?? undefined;
   }
 
   private text(name: string): string {
@@ -175,7 +198,10 @@ export class BlockReader {
           return LANGUAGES.every((language) => this.peek(pathOf(own, language)) === '');
         case 'plain':
         case 'number':
+        case 'contact':
           return this.peek(own) === '';
+        case 'when':
+          return ['', 'none'].includes(this.peek(pathOf(own, 'kind')));
         case 'list':
           return this.blankSlot(spec.fields, pathOf(own, '0'));
         default:
@@ -222,6 +248,22 @@ export class BlockReader {
           const tone = this.text(own);
           if ((RULE_TONES as readonly string[]).includes(tone)) value[spec.name] = tone;
           else this.faults.set(own, 'format');
+          break;
+        }
+        case 'when': {
+          const chosen = whenText(
+            this.text(pathOf(own, 'kind')),
+            this.text(pathOf(own, 'day')).trim(),
+            this.translated(own),
+          );
+          if ('fault' in chosen) this.faults.set(pathOf(own, chosen.at), chosen.fault);
+          else if (chosen.text !== undefined) value[spec.name] = chosen.text;
+          break;
+        }
+        case 'contact': {
+          // Its form is the library's to check; the list of the page offers the form's own subjects.
+          const route = this.text(own);
+          if (route !== '') value[spec.name] = route;
           break;
         }
         case 'picture': {
@@ -273,7 +315,9 @@ export class BlockReader {
     for (let index = 0; index < slots; index += 1) {
       const own = pathOf(posted, String(index));
       const isStored = index < stored.length;
-      const removed = isStored && this.ticked(pathOf(own, 'remove'));
+      const asked = isStored && this.arrange?.path === own ? this.arrange.does : undefined;
+      const removed = asked === 'remove';
+      if (removed) this.arranged = built;
       const blank = !isStored && this.blankSlot(spec.fields, own);
       // Every field of every slot is read, so that a field of a removed or blank item is no stray field;
       // the faults of such an item are dropped with it.
@@ -286,7 +330,7 @@ export class BlockReader {
       );
       if (removed || blank) {
         for (const name of [...this.faults.keys()]) {
-          if (!before.has(name) && name !== pathOf(own, 'remove')) this.faults.delete(name);
+          if (!before.has(name)) this.faults.delete(name);
         }
         continue;
       }
@@ -297,8 +341,16 @@ export class BlockReader {
       places.push(index);
       items.push(item);
     }
-    this.places.set(built, places);
-    return items;
+    const at = places.findIndex((index) => this.arrange?.path === pathOf(posted, String(index)));
+    const does = this.arrange?.does;
+    if (at < 0 || does === undefined || does === 'remove') {
+      this.places.set(built, places);
+      return items;
+    }
+    const to = placeAfter(at, items.length, does);
+    this.arranged = pathOf(built, String(to));
+    this.places.set(built, moved(places, at, to));
+    return moved(items, at, to);
   }
 
   /** The block posted for `stored`: its key and type are the stored block's. */
@@ -311,7 +363,15 @@ export class BlockReader {
     for (const name of this.form.keys()) {
       if (!FORM_FIELDS.has(name) && !this.read.has(name)) this.faults.set(name, 'format');
     }
-    return { value, faults: this.faults, postedPath: (field) => this.postedPath(field) };
+    if (this.arrange !== undefined && this.arranged === undefined) {
+      this.faults.set('arrange', 'format');
+    }
+    return {
+      value,
+      faults: this.faults,
+      postedPath: (field) => this.postedPath(field),
+      arranged: this.arranged,
+    };
   }
 
   private postedPath(field: string): string {

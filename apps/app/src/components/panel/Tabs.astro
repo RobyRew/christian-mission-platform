@@ -3,24 +3,123 @@
  * A row of tabs (docs/panel.md; docs/slices/P1-18.md, decision 6): links to the sibling pages of one
  * record, the current one marked by its underline, its weight and `aria-current`, so not by a colour
  * alone. The panel's layout draws a record's tabs from the manifest; a page draws none of its own.
+ *
+ * Below 48rem a set of more than `FEW` tabs is one button with the name of the page drawn, which opens the
+ * list of them all in a sheet (a popover: Escape and a tap outside close it): in a row that scrolls sideways the
+ * current one of twelve was off the screen. The two are drawn from the same links and one of them is shown, by
+ * the style sheet: no script.
+ *
+ * In such a set the tabs marked `later` in the manifest stand behind "More": the last of the row, a button that
+ * opens their list, which has the name of the page drawn when that page is one of them; in the phone's sheet they
+ * come after the others, under the same word.
  */
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { drawnLocale } from './locale.ts';
+
 interface Props {
   /** What the tabs are, for a screen reader. */
   label: string;
-  tabs: readonly { href: string; label: string; current: boolean }[];
+  /** The id of the phone's list, for a page with two long sets. */
+  id?: string;
+  tabs: readonly { href: string; label: string; current: boolean; later?: boolean | undefined }[];
 }
 
-const { label, tabs } = Astro.props;
+/** The tabs a phone's row shows at once. */
+const FEW = 5;
+
+const { label, tabs, id = 'pk-tabs-list' } = Astro.props;
+const t = translator(drawnLocale(Astro));
+const many = tabs.length > FEW;
+const current = tabs.find((tab) => tab.current) ?? tabs[0];
+const later = many ? tabs.filter((tab) => tab.later === true) : [];
+const first = tabs.filter((tab) => !later.includes(tab));
+const laterCurrent = later.find((tab) => tab.current);
+const laterId = `${id}-later`;
 ---
 
-<nav class="pk-tabs" aria-label={label}>
+<nav class:list={['pk-tabs', many && 'pk-tabs--many']} aria-label={label}>
   <ul>
-    {tabs.map((tab) => (
+    {first.map((tab) => (
       <li>
         <a class="pk-tab" href={tab.href} aria-current={tab.current ? 'page' : undefined}>
           {tab.label}
         </a>
       </li>
     ))}
+    {later.length > 0 && (
+      <li>
+        <button
+          type="button"
+          class="pk-tab pk-tab--more"
+          popovertarget={laterId}
+          aria-current={laterCurrent === undefined ? undefined : 'true'}
+        >
+          {laterCurrent === undefined ? (
+            <span>{t('panel.page.more')}</span>
+          ) : (
+            <span>
+              <span class="pn-hidden">{t('panel.page.more')}: </span>
+              {laterCurrent.label}
+            </span>
+          )}
+          <Icon name="chevronDown" size={16} class="pk-tabs-chevron" />
+        </button>
+      </li>
+    )}
   </ul>
+  {later.length > 0 && (
+    <div class="pn-menu pk-options pk-tabs-later" id={laterId} popover="auto">
+      <ul aria-label={t('panel.page.more')}>
+        {later.map((tab) => (
+          <li>
+            <a class="pn-menu-row" href={tab.href} aria-current={tab.current ? 'page' : undefined}>
+              <span>{tab.label}</span>
+              {tab.current && <Icon name="check" size={16} />}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )}
 </nav>
+{many && current !== undefined && (
+  <div class="pk-tabs-menu">
+    <button type="button" class="pk-tabs-button" popovertarget={id}>
+      <span class="pn-hidden">{label}: </span>
+      <span class="pk-tabs-current">{current.label}</span>
+      <Icon name="chevronDown" size={16} class="pk-tabs-chevron" />
+    </button>
+    <nav class="pn-menu pk-options pk-tabs-list" id={id} popover="auto" aria-label={label}>
+      <div class="pk-sheet-head">
+        <p class="pk-sheet-title">{label}</p>
+        <button type="button" class="pk-sheet-close" popovertarget={id} popovertargetaction="hide">
+          <Icon name="x" size={18} />
+          <span class="app-sr">{t('panel.close')}</span>
+        </button>
+      </div>
+      {[first, later]
+        .filter((part) => part.length > 0)
+        .map((part) => (
+          <>
+            {part === later && <p class="pk-tabs-part">{t('panel.page.more')}</p>}
+            <ul>
+              {part.map((tab) => (
+                <li>
+                  <a
+                    class="pn-menu-row"
+                    href={tab.href}
+                    aria-current={tab.current ? 'page' : undefined}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.current && <Icon name="check" size={16} />}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </>
+        ))}
+    </nav>
+  </div>
+)}

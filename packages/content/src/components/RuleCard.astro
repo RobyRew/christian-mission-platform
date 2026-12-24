@@ -17,6 +17,7 @@
 import { translator, type Locale, type MessageKey } from '@platform/i18n';
 import type { RuleCard, RuleTone } from '../blocks.ts';
 import { fallbackLang, resolvedText, type Values } from '../values.ts';
+import { ruleCardId } from './rule-card.ts';
 
 interface Props {
   card: RuleCard;
@@ -44,13 +45,14 @@ const items = card.items
     lang: fallbackLang(item.text, locale),
   }))
   .filter(({ text }) => text !== '');
-// The first item's key is unique in its block and drawn at random, so the title's id is unique on the page.
-const titleId = `${card.items[0]?.key ?? 'card'}-title`;
+const id = ruleCardId(card);
+const titleId = `${id}-title`;
 const Title = level === 2 ? 'h2' : 'h3';
 ---
 
 {title !== '' && items.length > 0 && (
   <article
+    id={id}
     aria-labelledby={titleId}
     data-tone={card.tone}
     class="flex min-w-0 flex-col gap-4 rounded-card bg-ground-2 p-5 sm:p-6"

@@ -1,58 +1,95 @@
 /*
- * What only the template editor draws (docs/slices/P1-14.md, decision 26): the markers of a key's holes,
- * the removal of a level's words under the form, and the preview of an email. Imported after
+ * What only the template editor draws (docs/slices/P1-14.md, decision 26): the words beside the email, one
+ * language at a time, the markers of a key's holes, and the preview of an email. Imported after
  * ../staff/editor.css. Tokens of packages/ui only: the preview draws the email's column with the tokens
  * whose values the base template of packages/email writes out (`LAYOUT_COLOURS`: --ground, --ink,
  * --mp-brand, --mp-on-brand), at the measure of the theme. No rule needs a script.
  */
 
-/* ---- The markers ---------------------------------------------------------------------------------------- */
+/* ---- The words beside the email ------------------------------------------------------------------------- */
 
-.et-holes {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin: 0;
-}
-
-.et-hole {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.25rem;
-}
-
-@media (min-width: 48rem) {
-  .et-hole {
-    grid-template-columns: 12rem minmax(0, 1fr);
-    gap: 1rem;
-  }
-}
-
-.et-hole dt,
-.et-hole dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.et-hole code {
-  font-weight: var(--mp-weight-heading);
-}
-
-.et-hole-note {
-  display: block;
-  color: var(--ink-3);
-  font-size: var(--mp-text-small);
-}
-
-/* ---- The removal of a level's words ------------------------------------------------------------------- */
-
-.et-reset {
+/* The level whose words apply, in one line. */
+.et-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.et-line > p {
+  flex: 1 1 18rem;
+}
+
+.et-work {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.et-sides {
+  display: grid;
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.et-seen {
+  display: flex;
+  flex-direction: column;
   gap: 0.75rem;
-  padding-block-start: 1rem;
-  border-block-start: 0.0625rem solid var(--hair-soft);
+  min-width: 0;
+}
+
+/* From 1024 pixels the email stands beside its words and stays in sight while they scroll. */
+@media (min-width: 64rem) {
+  .et-sides {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .et-seen {
+    position: sticky;
+    inset-block-start: 1rem;
+  }
+}
+
+/*
+ * One language at a time, in the form and in the email alike. A field that is refused, or that English still
+ * needs, is drawn whatever the language chosen: a post it stops is never stopped out of sight.
+ */
+.et-work:has(input[name='shown'][value='en']:checked)
+  [data-language]:not([data-language='en'], :has([aria-invalid='true'])),
+.et-work:has(input[name='shown'][value='ro']:checked)
+  [data-language]:not([data-language='ro'], :has(:invalid, [aria-invalid='true'])),
+.et-work:has(input[name='shown'][value='es']:checked)
+  [data-language]:not([data-language='es'], :has(:invalid, [aria-invalid='true'])) {
+  display: none;
+}
+
+/* The markers a text may name: chips under its field. */
+.et-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.et-chips code {
+  display: inline-block;
+  padding: 0.125rem 0.625rem;
+  border: 0.0625rem solid var(--hair);
+  border-radius: 9999rem;
+  background: var(--ground);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  user-select: all;
+}
+
+.et-meanings {
+  margin: 0.375rem 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* ---- The preview ---------------------------------------------------------------------------------------- */
@@ -63,15 +100,6 @@
   background: var(--panel);
 }
 
-.et-preview-summary {
-  min-height: var(--mp-target);
-  box-sizing: border-box;
-  padding: 0.75rem 1.25rem;
-  font-weight: var(--mp-weight-heading);
-  cursor: pointer;
-}
-
-.et-preview-summary:focus-visible,
 .et-plain summary:focus-visible {
   outline: 0.125rem solid var(--rw-focus, var(--accent));
   outline-offset: 0.125rem;

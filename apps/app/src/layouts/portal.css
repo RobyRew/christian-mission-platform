@@ -5,10 +5,12 @@
  * tab bar and, once the large title has scrolled away, the phone's top bar.
  *
  * - On a phone the title is large under a top bar that holds the link back and the page's actions; as the
- *   page scrolls the title moves away and the top bar takes a glass ground and the title in small, read
- *   from the scroll by the browser (no script), and shown from the start where the browser cannot.
+ *   page scrolls the title moves away and the top bar, which stays, takes a glass ground and the title in small,
+ *   read from the scroll by the browser (no script). Where the browser cannot, the ground is there from the start
+ *   and the small title is not drawn. With the text at twice its size the bar scrolls away with the page, of which
+ *   it would cover a quarter.
  * - From 768 px the trail stands above the title, which stays large, and the page is one calm column.
- * - The tab bar holds as many tabs as exist, centred, at the width they need.
+ * - The tab bar holds as many tabs as exist, centred, sharing its width; five fit at 320 px.
  */
 
 .pt {
@@ -17,21 +19,19 @@
 
 /* ---- The head of a page --------------------------------------------------------------------------- */
 
+/* On a phone the head is no box of its own: inside one the bar left the screen with the head's foot. */
 .pt-head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin-block-end: 1.5rem;
+  display: contents;
 }
 
 .pt-top {
   position: sticky;
   z-index: 25;
   top: 0;
+  flex: none;
   display: grid;
-  /* The link back keeps the width of its words and the title between gives way (it is the large title
-     under the bar until that has scrolled away). */
-  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr);
+  /* The link back and the actions keep their width, and the small title takes what is left between them. */
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, 2fr) minmax(min-content, 1fr);
   grid-template-areas: 'back title actions';
   align-items: center;
   gap: 0.5rem;
@@ -41,9 +41,14 @@
   padding-block: calc(env(safe-area-inset-top) + 0.25rem) 0.25rem;
   padding-inline-start: max(var(--gutter), env(safe-area-inset-left));
   padding-inline-end: max(var(--gutter), env(safe-area-inset-right));
+  container: pt-top / inline-size;
 }
 
-/* The glass of the top bar, shown once the large title has scrolled away. */
+.pt-head > .pn-titled {
+  margin-block: 0.25rem 1.5rem;
+}
+
+/* The glass of the top bar, shown once the page has scrolled. */
 .pt-top::before {
   content: '';
   position: absolute;
@@ -53,12 +58,12 @@
   background: var(--pn-glass);
   -webkit-backdrop-filter: blur(1.5rem) saturate(1.8);
   backdrop-filter: blur(1.5rem) saturate(1.8);
-  opacity: 0;
 }
 
+/* A long name gives way to the bell and one action beside it. */
 .pt-top .pn-back {
   grid-area: back;
-  max-width: 60vw;
+  max-width: calc(100cqi - 7rem);
 }
 
 .pt-top .pn-trail {
@@ -69,15 +74,31 @@
   grid-area: actions;
 }
 
+/*
+ * The small title takes no width of its own (it is a container of its size): with one it stood in the bar while it
+ * was not drawn, and cut the link back beside it to two letters.
+ */
 .pt-top-title {
   grid-area: title;
   min-width: 0;
-  overflow: hidden;
+  container: pt-top-title / inline-size;
   font-weight: var(--mp-weight-heading);
+  opacity: 0;
+}
+
+.pt-top-title > span {
+  display: block;
+  overflow: hidden;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0;
+}
+
+/* Two letters of a title and three points say nothing. */
+@container pt-top-title (width < 4rem) {
+  .pt-top-title > span {
+    display: none;
+  }
 }
 
 .pt-title {
@@ -88,16 +109,27 @@
   padding-block-start: 0;
 }
 
+/*
+ * The properties stand one by one: the build folds the shorthand and the timeline into one declaration that
+ * browsers drop, which left the bar without its ground and its title at any scroll. The ground is whole from the
+ * first pixel scrolled, so that a page brought back scrolled a little does not rest with its title drawn across
+ * the link back.
+ */
 @supports (animation-timeline: scroll()) {
-  .pt-top::before {
-    animation: pt-show linear both;
+  .pt-top::before,
+  .pt-top-title {
+    animation-name: pt-show;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
     animation-timeline: scroll(root);
-    animation-range: 0 3rem;
+  }
+
+  .pt-top::before {
+    opacity: 0;
+    animation-range: 0 0.0625rem;
   }
 
   .pt-top-title {
-    animation: pt-show linear both;
-    animation-timeline: scroll(root);
     animation-range: 2rem 4.5rem;
   }
 }
@@ -113,6 +145,65 @@
 .pt .pn-page,
 .pt .pt-head {
   max-width: var(--pt-column);
+}
+
+/* A page of two columns. */
+.pt--wide {
+  --pt-column: 72rem;
+}
+
+/*
+ * The chat: the frame of another page, which has the whole of the window between the bars (docs/portal.md, §3).
+ * The page gives its last child what is left of the height, so a notice above it takes its own from
+ * the conversation instead of pushing its composer under the tab bar.
+ */
+.pt--app {
+  --pt-column: none;
+}
+
+.pt--app .pn-main {
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  height: 100dvh;
+  padding-block-end: calc(var(--pn-tabbar) + env(safe-area-inset-bottom) + 1rem);
+}
+
+.pt--app .pn-page {
+  flex: 1;
+  gap: 0;
+  min-height: 0;
+  margin-inline: calc(-1 * var(--gutter));
+}
+
+.pt--app .pn-page > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.pt--app .pn-page > :not(:last-child) {
+  margin-inline: var(--gutter);
+  margin-block-end: 0.5rem;
+}
+
+.pt--app .pt-head {
+  flex: none;
+  margin-block-end: 0;
+}
+
+/* A tab that needs a connection, on a page a device keeps: still a link, for the moment there is one. */
+.pt--offline .pt-dimmed {
+  color: var(--ink-3);
+  font-weight: normal;
+}
+
+.pt--offline .pt-dimmed .rw-icon {
+  opacity: 0.5;
+}
+
+/* The tab that holds the page is dimmed with its ground: a full one beside a pale word looked like two answers. */
+.pt--offline .pt-dimmed[aria-current='page'] {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
 
 /* A season of the dashboard: its card and its dates side by side from 1024 px. */
@@ -148,6 +239,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+/* At twice the size of the text a button's words are wider than the card: they take a second line. */
+.pt-actions .pk-button {
+  white-space: normal;
 }
 
 /* A choice of one among a few, each a row with its name and a line under it: the theme draws the button. */
@@ -230,25 +326,103 @@
   padding-inline: 0;
 }
 
+/* On a phone the legal pages stand under "More" and the account alone; the side bar's width shows them always. */
+@media (max-width: 47.999rem) {
+  .pt-foot--wide {
+    display: none;
+  }
+
+  /* The title of the chat is the small one of the top bar: the conversation starts under it. */
+  .pt--app .pn-titled {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .pt--app .pt-top-title,
+  .pt--app .pt-top::before {
+    animation-name: none;
+    opacity: 1;
+  }
+
+  /* What takes the focus, or a link inside the page leads to, comes to rest between the two bars. */
+  html:has(.pt-top) {
+    scroll-padding-block-start: calc(env(safe-area-inset-top) + 4rem);
+  }
+}
+
+/* The bell and the page's actions keep to the top bar's one line while they have room beside the link back. */
+@container pt-top (width >= 16rem) {
+  .pt-top .pn-actions {
+    flex-wrap: nowrap;
+  }
+}
+
+@container pt-top (width < 16rem) {
+  .pt-top .pn-back {
+    max-width: calc(100cqi - 5rem);
+  }
+
+  .pt-top .pn-actions .pk-button {
+    white-space: normal;
+  }
+
+  .pt-top .pn-actions .rw-btn--primary .rw-icon {
+    display: none;
+  }
+}
+
+/* Text at twice its size: the bar goes with the page, without the small title, which has no place in it. */
+@media (max-width: 18rem) {
+  .pt-top {
+    position: static;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'actions';
+  }
+
+  .pt-top .pn-back {
+    grid-area: actions;
+  }
+
+  .pt-top::before,
+  .pt-top-title {
+    display: none;
+  }
+}
+
 /* ---- The tab bar: the tabs that exist, centred ------------------------------------------------------ */
 
 .pt-tabbar {
+  /* The longest name of a tab in the three languages, in em ("Resources"). */
+  --pn-tab-word: 5.4;
+
   inset-inline: 0;
-  width: fit-content;
-  min-width: min(15rem, calc(100% - 1.5rem));
-  max-width: calc(100% - 1.5rem);
+  width: calc(100% - 1.5rem);
+  max-width: 26rem;
   margin-inline: auto;
 }
 
-.pt-tabbar ul {
-  grid-auto-columns: minmax(4.5rem, 1fr);
+@media (max-width: 18rem) {
+  .pt-tabbar {
+    width: calc(100% - 0.5rem);
+  }
 }
 
 /* ---- From 768 px ---------------------------------------------------------------------------------- */
 
 @media (min-width: 48rem) {
   .pt-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
     margin-block-end: 2rem;
+  }
+
+  .pt-head > .pn-titled {
+    margin-block: 0;
   }
 
   .pt-top {
@@ -258,6 +432,7 @@
     min-height: 0;
     margin-inline: 0;
     padding: 0;
+    container-type: normal;
   }
 
   .pt-top::before,
@@ -284,7 +459,39 @@
   }
 }
 
+@media (min-width: 48rem) {
+  .pt--app .pn-main {
+    padding-block-end: 1.5rem;
+  }
+
+  .pt--app .pt-head {
+    margin-block-end: 1rem;
+  }
+
+  .pt--app .pn-page {
+    margin-inline: 0;
+  }
+
+  .pt--app .pn-page > :not(:last-child) {
+    margin-inline: 0;
+  }
+}
+
+/* The column stands in the middle of the space beside the side bar, not against it. */
 @media (min-width: 64rem) {
+  .pt .pn-main {
+    max-width: none;
+  }
+
+  .pt :is(.pt-head, .pn-page, .pt-foot) {
+    margin-inline: auto;
+  }
+
+  .pt--app .pt-head,
+  .pt--app .pn-page {
+    width: 100%;
+  }
+
   .pt-season {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     align-items: start;

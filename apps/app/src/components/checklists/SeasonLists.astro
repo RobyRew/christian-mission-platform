@@ -1,0 +1,68 @@
+---
+/**
+ * The checklists of one season (docs/slices/P2-06.md, choices 5, 6 and 8), as /checklists and
+ * /checklists/[season] draw them: how much is ready as one slim bar, the rules as the first row, then the
+ * preparation and packing cards, what is not done above what is. Who sees the count is said under the lists. In
+ * an archived season the items are read and not changed.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { OwnChecklist } from '@platform/season/checklists/own';
+
+import Empty from '../panel/Empty.astro';
+import Progress from '../portal/Progress.astro';
+
+import CheckList from './CheckList.astro';
+import { checklistsProgress } from './words.ts';
+import RulesRow from './RulesRow.astro';
+
+import './checklists.css';
+
+interface Props {
+  page: OwnChecklist;
+  locale: Locale;
+  /** The address the ticks post to. */
+  action: string;
+  /** The person, whose ticks a device may keep (docs/slices/P3-06.md). */
+  owner: string;
+  /** Drawn on /checklists, where a tick comes back. */
+  listed?: boolean;
+}
+
+const { page, locale, action, owner, listed = false } = Astro.props;
+const t = translator(locale);
+const ticked = new Set(page.ticked);
+const all = page.cards.reduce((sum, card) => sum + card.items.length, 0);
+const archived = page.season.state === 'archived';
+---
+
+{page.cards.length > 0 && (
+  <Progress
+    done={ticked.size}
+    all={all}
+    label={t('checklists.season.title')}
+    text={checklistsProgress(t, ticked.size, all)}
+  />
+)}
+<RulesRow own={page.own} locale={locale} />
+{page.cards.length === 0 ? (
+  page.own.rules !== null && <Empty title={t('checklists.season.empty')} icon="checklist" />
+) : (
+  <>
+    <div class="ck-cards">
+      {page.cards.map((card) => (
+        <CheckList
+          card={card}
+          locale={locale}
+          ticked={ticked}
+          action={action}
+          readOnly={archived}
+          owner={owner}
+          listed={listed}
+        />
+      ))}
+    </div>
+    <p class="pk-list-footer">
+      {t(archived ? 'checklists.season.archived' : 'checklists.season.intro')}
+    </p>
+  </>
+)}

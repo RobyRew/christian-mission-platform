@@ -1,0 +1,251 @@
+---
+/**
+ * A few choices as chips (docs/panel.md): each 44 points high, the chosen one filled with ink and marked by a
+ * tick, so not by its colour alone.
+ *
+ * - `link`: each option is a page (`href`), the one drawn marked by `aria-current`: the short filters of a
+ *   list, one tap and no form. On a phone the chips stay on one line that scrolls sideways.
+ * - `radio` and `checkbox`: a fieldset of real inputs named `name`, posted as any other field; a form's
+ *   chips wrap, since an answer out of sight is not chosen.
+ *
+ * Every option is readable without the style sheet, and nothing here needs a script.
+ */
+import type { IconName } from '@robyrew/ui/icons';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+export interface ChipOption {
+  value: string;
+  label: string;
+  /** Where the chip leads: `link` only. */
+  href?: string | undefined;
+  icon?: IconName | undefined;
+  checked?: boolean | undefined;
+}
+
+interface Props {
+  /** The name the inputs post; for links, the start of nothing but the group's own class of names. */
+  name: string;
+  /** What is chosen: the legend of the inputs, the name of the links' navigation. */
+  legend: string;
+  options: readonly ChipOption[];
+  type?: 'link' | 'radio' | 'checkbox';
+  /** Whether the legend is read but not drawn, when a label beside the chips already says it. */
+  legendHidden?: boolean | undefined;
+  /** One of the radio buttons has to be chosen. */
+  required?: boolean | undefined;
+  /** The ids of the hint and of the fault of the choice. */
+  describedby?: string | undefined;
+  /** The answer posted was refused. */
+  invalid?: boolean | undefined;
+  /** The id of the form the inputs post with, when they stand outside it. */
+  form?: string | undefined;
+}
+
+const {
+  name,
+  legend,
+  options,
+  type = 'link',
+  legendHidden = false,
+  required = false,
+  describedby,
+  invalid = false,
+  form,
+} = Astro.props;
+---
+
+{type === 'link' ? (
+  <nav class="mp-chips mp-chips--link" aria-label={legend}>
+    <ul>
+      {options.map((option) => (
+        <li>
+          <a
+            class="mp-chip"
+            href={option.href}
+            aria-current={option.checked === true ? 'true' : undefined}
+          >
+            {option.checked === true ? (
+              <Icon name="check" size={16} />
+            ) : (
+              option.icon !== undefined && <Icon name={option.icon} size={16} />
+            )}
+            <span>{option.label}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+) : (
+  <fieldset class="mp-chips" aria-describedby={describedby}>
+    <legend class:list={['mp-chips-legend', legendHidden && 'mp-chips-legend--hidden']}>
+      {legend}
+    </legend>
+    <div class="mp-chips-row">
+      {options.map((option) => (
+        <label class="mp-chip">
+          <input
+            type={type}
+            name={name}
+            value={option.value}
+            checked={option.checked === true}
+            required={required && type === 'radio'}
+            aria-invalid={invalid ? 'true' : undefined}
+            form={form}
+          />
+          <span class="mp-chip-tick">
+            <Icon name="check" size={16} />
+          </span>
+          {option.icon !== undefined && (
+            <span class="mp-chip-icon">
+              <Icon name={option.icon} size={16} />
+            </span>
+          )}
+          <span>{option.label}</span>
+        </label>
+      ))}
+    </div>
+  </fieldset>
+)}
+
+<style>
+  .mp-chips {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .mp-chips-legend {
+    margin-block-end: 0.5rem;
+    padding: 0;
+    font-size: var(--mp-text-small);
+    font-weight: var(--mp-weight-heading);
+  }
+
+  .mp-chips-legend--hidden {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .mp-chips-row,
+  .mp-chips ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .mp-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    box-sizing: border-box;
+    min-height: var(--mp-target);
+    padding: 0.375rem 1rem;
+    border: 0.0625rem solid var(--mp-control-line);
+    border-radius: 9999rem;
+    background: var(--panel);
+    color: var(--ink);
+    font-size: var(--mp-text-small);
+    font-weight: 590;
+    line-height: 1.25;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      background-color var(--rw-dur-1) var(--rw-ease),
+      color var(--rw-dur-1) var(--rw-ease);
+  }
+
+  .mp-chip :global(.rw-icon) {
+    display: block;
+    flex: none;
+  }
+
+  /* The input lies over its whole chip, not drawn: it takes the finger, the key and the focus itself. */
+  .mp-chip input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .mp-chip-tick {
+    display: none;
+  }
+
+  .mp-chip:has(input:checked) .mp-chip-tick {
+    display: inline-flex;
+  }
+
+  /* The tick takes the place of the option's own icon. */
+  .mp-chip:has(input:checked) .mp-chip-icon {
+    display: none;
+  }
+
+  .mp-chip[aria-current],
+  .mp-chip:has(input:checked) {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--ground);
+  }
+
+  .mp-chip:has(input[aria-invalid='true']):not(:has(input:checked)) {
+    border-color: var(--rw-danger);
+  }
+
+  /* An arrow key moves the choice of a set of radio buttons, and browsers do not all count that as a key's focus. */
+  .mp-chip:focus-visible,
+  .mp-chip:has(input:focus-visible),
+  .mp-chip:has(input[type='radio']:focus) {
+    outline: 0.125rem solid var(--rw-focus);
+    outline-offset: 0.125rem;
+  }
+
+  @media (hover: hover) {
+    .mp-chip:not([aria-current], :has(input:checked)):hover {
+      background: var(--ground-2);
+    }
+  }
+
+  /* On a phone a row of links scrolls sideways to the edges of the screen, a chip cut there saying so. */
+  @media (max-width: 47.999rem) {
+    .mp-chips--link ul {
+      flex-wrap: nowrap;
+      margin-inline: calc(-1 * var(--gutter));
+      padding: 0.25rem var(--gutter);
+      overflow-x: auto;
+      scroll-padding-inline: var(--gutter);
+      scrollbar-width: none;
+    }
+
+    .mp-chips--link li {
+      flex: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .mp-chip[aria-current],
+    .mp-chip:has(input:checked) {
+      border-width: 0.1875rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mp-chip {
+      transition: none;
+    }
+  }
+</style>

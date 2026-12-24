@@ -1,47 +1,43 @@
 ---
 /**
- * Prepare (docs/slices/P1-06.md, decision 17; 05 §5 row 8; P1-04 decision 2): three cards, each a link to
- * a page of the site, in the order Resources, Rules & preparation, Calendar. A card shows only when its
- * page exists (`pagePaths`, as P-38 draws the navigation), and the section is not drawn with no card
- * ("Hidden when empty"). Each card names its page as the navigation does and adds one sentence of its own.
+ * Prepare (docs/slices/P1-06.md, decision 17; 05 §5 row 8; P1-04 decision 2): links to three pages of the
+ * site, in the order Resources, Rules & preparation, Calendar. On a phone one white list of three rows; three
+ * cards from 48 rem, each with one sentence. A link shows only when its page has something to show
+ * (`pagePaths`, as the navigation is drawn; `HomePage` leaves out a page that a list on the same page already
+ * leads to), and the section is not drawn without one ("Hidden when empty"). Each names its page as the
+ * navigation does. The heading asks what Get involved asks: these are for people already accepted.
  */
+import LinkCards from '@platform/content/components/LinkCards.astro';
 import { SECTION_CLASS } from '@platform/content/section';
-import { translator, type Locale, type MessageKey } from '@platform/i18n';
+import { translator, type Locale } from '@platform/i18n';
 
 interface Props {
   locale: Locale;
-  /** The paths of the pages of the site. */
+  /** The paths of the pages to link to, among those of the site that have something to show. */
   pagePaths: readonly string[];
 }
 
 const { locale, pagePaths } = Astro.props;
 const t = translator(locale);
 
-/** The cards of decision 17, in their order. */
-const CARDS: readonly { path: string; name: MessageKey; sentence: MessageKey }[] = [
-  { path: '/resources', name: 'nav.resources', sentence: 'home.prepare.resources' },
-  { path: '/rules', name: 'nav.rules', sentence: 'home.prepare.rules' },
-  { path: '/calendar', name: 'nav.calendar', sentence: 'home.prepare.calendar' },
-];
+/** The links of decision 17, in their order. */
+const LINKS = [
+  { path: '/resources', icon: 'book', name: 'nav.resources', sentence: 'home.prepare.resources' },
+  { path: '/rules', icon: 'checklist', name: 'nav.rules', sentence: 'home.prepare.rules' },
+  { path: '/calendar', icon: 'calendar', name: 'nav.calendar', sentence: 'home.prepare.calendar' },
+] as const;
 
-const cards = CARDS.filter((card) => pagePaths.includes(card.path));
+const items = LINKS.filter((link) => pagePaths.includes(link.path)).map((link) => ({
+  href: link.path,
+  icon: link.icon,
+  name: t(link.name),
+  text: t(link.sentence),
+}));
 ---
 
-{cards.length > 0 && (
-  <section id="prepare" class:list={[SECTION_CLASS, 'flex flex-col gap-8']}>
+{items.length > 0 && (
+  <section id="prepare" class:list={[SECTION_CLASS, 'flex flex-col gap-6 md:gap-8']}>
     <h2 class="text-title text-ink">{t('home.prepare.heading')}</h2>
-    <ul class="grid grid-cols-1 gap-4 md:grid-cols-3">
-      {cards.map((card) => (
-        <li class="flex min-w-0">
-          <a
-            href={card.path}
-            class="flex w-full flex-col gap-2 rounded-card bg-panel p-6 text-ink no-underline hover:bg-ground-2"
-          >
-            <span class="text-heading">{t(card.name)}</span>
-            <span class="text-body text-ink-2">{t(card.sentence)}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
+    <LinkCards items={items} />
   </section>
 )}

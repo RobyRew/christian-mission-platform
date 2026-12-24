@@ -1,7 +1,7 @@
 ---
 /**
  * The history of an application (docs/slices/P1-13.md, decision 17): its events, the newest first, each with
- * what happened, who did it (a name, the applicant, the guardian's link, the platform), when, in UTC, and for
+ * what happened, who did it (a name, the applicant, the guardian's link, the platform), when, and for
  * a change of status what became of its email. No line says that a note or a sensitive group exists or was
  * read.
  */
@@ -12,7 +12,7 @@ import Cell from '../panel/Cell.astro';
 import Empty from '../panel/Empty.astro';
 import Row from '../panel/Row.astro';
 import Table from '../panel/Table.astro';
-import { utcText } from '../staff/words.ts';
+import When from '../staff/When.astro';
 import { actorText, eventText, fieldsText, mailText } from './words.ts';
 
 interface Props {
@@ -42,8 +42,12 @@ const t = translator(locale);
           <p>{eventText(t, event, fieldsText(t, event.fields))}</p>
           {event.mail !== null && <p class="ap-hint">{mailText(t, event.mail)}</p>}
         </Cell>
-        <Cell label={t('applications.history.who')}>{actorText(t, event.actor)}</Cell>
-        <Cell label={t('applications.history.when')}>{utcText(locale, event.at)}</Cell>
+        <Cell label={t('applications.history.who')} phone="sub">
+          {actorText(t, event.actor)}
+        </Cell>
+        <Cell label={t('applications.history.when')} phone="sub">
+          <When at={event.at} locale={locale} />
+        </Cell>
       </Row>
     ))}
   </Table>

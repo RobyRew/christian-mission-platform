@@ -6,6 +6,7 @@
  */
 import { dayIn } from '@platform/core/season/time';
 import type { Locale } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
 
 import type { EventKind, Words } from './input.ts';
 
@@ -154,21 +155,28 @@ export function monthGrid<T>(
   return weeks;
 }
 
-/** The names of the weekdays in `locale`, Monday first: short for the grid's head, long for its labels. */
-export function weekdayNames(locale: Locale): { short: string; long: string }[] {
+/**
+ * The names of the weekdays in `locale`, Monday first: short for the grid's head, one letter for a head with
+ * no room, long for its labels.
+ */
+export function weekdayNames(locale: Locale): { short: string; narrow: string; long: string }[] {
   // 2024-01-01 was a Monday.
   return Array.from({ length: 7 }, (_, index) => {
     const at = new Date(Date.UTC(2024, 0, 1 + index));
     return {
       short: new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(at),
+      narrow: new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' }).format(at),
       long: new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(at),
     };
   });
 }
 
-/** A month's name and year in `locale`: "July 2027". */
+/**
+ * A month's name and year in `locale`: "July 2027". This function and those below write a date as
+ * `siteDateLocale` of `@platform/i18n/dates` has it, English with the day first.
+ */
 export function monthTitle(month: Month, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
@@ -177,9 +185,32 @@ export function monthTitle(month: Month, locale: Locale): string {
 
 /** A day `YYYY-MM-DD` in `locale`, with its weekday: "Saturday 10 July 2027". */
 export function dayTitle(day: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' }).format(
-    new Date(`${day}T00:00:00.000Z`),
-  );
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    dateStyle: 'full',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00.000Z`));
+}
+
+/** A day as a date block draws it: its number large, with the short weekday and the short month. */
+export interface DateBlock {
+  /** "10". */
+  number: string;
+  /** "Sat". */
+  weekday: string;
+  /** "Jul". */
+  month: string;
+}
+
+/** The date block of a day `YYYY-MM-DD` in `locale`. */
+export function dateBlock(day: string, locale: Locale): DateBlock {
+  const at = new Date(`${day}T00:00:00.000Z`);
+  const part = (options: Intl.DateTimeFormatOptions): string =>
+    new Intl.DateTimeFormat(siteDateLocale(locale), { ...options, timeZone: 'UTC' }).format(at);
+  return {
+    number: String(Number(day.slice(8, 10))),
+    weekday: part({ weekday: 'short' }),
+    month: part({ month: 'short' }),
+  };
 }
 
 /** When an event is, in words of `locale`, in its own zone. */
@@ -195,7 +226,7 @@ export interface EventWhen {
 }
 
 /** The offset of `timeZone` at `at` as `Intl` names it in `locale` (`GMT+3`). */
-function zoneName(at: Date, timeZone: string, locale: Locale): string {
+function zoneName(at: Date, timeZone: string, locale: string): string {
   const parts = new Intl.DateTimeFormat(locale, {
     timeZone,
     timeZoneName: 'shortOffset',
@@ -214,12 +245,12 @@ export function eventWhen(
   const date =
     first === last
       ? dayTitle(first, locale)
-      : new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).formatRange(
-          new Date(`${first}T00:00:00.000Z`),
-          new Date(`${last}T00:00:00.000Z`),
-        );
+      : new Intl.DateTimeFormat(siteDateLocale(locale), {
+          dateStyle: 'long',
+          timeZone: 'UTC',
+        }).formatRange(new Date(`${first}T00:00:00.000Z`), new Date(`${last}T00:00:00.000Z`));
   if (event.allDay) return { day: first, date, time: null, zone: null };
-  const clock = new Intl.DateTimeFormat(locale, {
+  const clock = new Intl.DateTimeFormat(siteDateLocale(locale), {
     hour: 'numeric',
     minute: '2-digit',
     timeZone: event.timeZone,

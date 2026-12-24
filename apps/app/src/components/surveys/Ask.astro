@@ -1,0 +1,41 @@
+---
+/**
+ * The question before a survey is sent, closed or removed (docs/slices/P3-07.md, P-97), drawn in the place of
+ * the button that asked it, as a campaign asks before its send: what happens, the button that does it, the way
+ * back. Its form posts the same action with `confirm=yes`.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+
+import '../campaigns/campaigns.css';
+import '../makers/makers.css';
+
+interface Props {
+  does: 'open' | 'close' | 'remove';
+  /** What it does, said whole. */
+  text: string;
+  /** Where the survey's forms post, and the version read. */
+  self: string;
+  version: string;
+  locale: Locale;
+}
+
+const { does, text, self, version, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<div class="cm-ask" role="alert">
+  <p>
+    <strong>{t(`survey.confirm.${does}`)}</strong> {text}
+  </p>
+  <form method="post" action={self} class="mk-actions">
+    <input type="hidden" name="action" value={`survey.${does}`} />
+    <input type="hidden" name="expected" value={version} />
+    <input type="hidden" name="confirm" value="yes" />
+    <Action kind={does === 'open' ? 'primary' : 'danger'}>{t(`survey.button.${does}`)}</Action>
+    <Action kind="quiet" href={self}>
+      {t('survey.confirm.keep')}
+    </Action>
+  </form>
+</div>

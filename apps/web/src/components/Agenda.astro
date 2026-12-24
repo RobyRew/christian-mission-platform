@@ -1,0 +1,196 @@
+---
+/**
+ * The dates of the calendar by month (docs/slices/P1-S2.md; docs/slices/P2-07.md, choice 9; PUB-06): the key
+ * dates of the seasons and the public events, every one the same row. A row is its day as a block, its title
+ * and one line with its hours and its place; it opens in place (`<details>`, no script needed) on the
+ * description, the place on a map and the row as a calendar file.
+ *
+ * - The first live date to come is marked in words (as DateRows.astro marks it) and by its filled block; on a
+ *   phone the word opens the small line, where it takes no line of its own.
+ * - A cancelled event stays in its place, small and struck through, and says so in words.
+ * - Hours are in the zone of the event or the season; the opened row names its offset, and every row does
+ *   when the page lists hours of more than one zone (`zoned`).
+ * - A row's id is the target of the month's grid. A link to it opens it, with a script; without one it is
+ *   brought into view, closed.
+ */
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { AgendaItem, AgendaMonth } from '../calendar.ts';
+
+interface Props {
+  months: readonly AgendaMonth[];
+  /** The id of the row marked as the next one. */
+  next?: string | undefined;
+  /** Whether each month's name is drawn beside its rows; the month's grid has it as its title already. */
+  headed?: boolean;
+  /** The level of a month's name. */
+  level?: 2 | 3;
+  /** Whether each row names the offset of its hours: the page lists more than one zone. */
+  zoned?: boolean;
+}
+
+const { months, next, headed = true, level = 2, zoned = false } = Astro.props;
+const { locale } = Astro.locals;
+const t = translator(locale);
+const Heading = level === 2 ? 'h2' : 'h3';
+const Title = level === 2 && headed ? 'h3' : level === 2 ? 'h2' : 'h4';
+
+/** The parts of the one line under a title: the days of a longer event, its hours, its season, its place. */
+function partsOf(item: AgendaItem): string[] {
+  const time =
+    zoned && item.time !== null && item.zone !== null
+      ? t('events.time', { time: item.time, zone: item.zone })
+      : item.time;
+  const hours = time ?? (item.allDay ? t('events.allDay') : null);
+  const season = item.seasonNamed ? item.season : null;
+  return [item.span, hours, season, ...item.place].filter((part) => part !== null);
+}
+---
+
+<div class="flex min-w-0 flex-col gap-10">
+  {months.map((month) => (
+    <section
+      aria-labelledby={headed ? `month-${month.key}` : undefined}
+      class:list={['grid min-w-0 gap-4', headed && 'lg:grid-cols-[1fr_3fr] lg:gap-8']}
+    >
+      {headed && (
+        <Heading
+          id={`month-${month.key}`}
+          class="text-heading text-ink first-letter:uppercase lg:pt-5"
+        >
+          {month.title}
+        </Heading>
+      )}
+      <ol class="min-w-0 divide-y divide-hair overflow-hidden rounded-card bg-panel">
+        {month.items.map((item) => (
+          <li class="min-w-0">
+            <details id={item.id} class="group/row" data-agenda-row>
+              <summary class="flex cursor-pointer list-none flex-wrap items-center gap-4 p-4 -outline-offset-2 hover:bg-fill sm:px-5 [&::-webkit-details-marker]:hidden">
+                <time
+                  datetime={item.day}
+                  class:list={[
+                    'flex w-14 shrink-0 flex-col items-center rounded-ctl py-2 leading-none tabular-nums',
+                    item.cancelled || item.past
+                      ? 'text-ink-2'
+                      : item.id === next
+                        ? 'bg-ink text-ground'
+                        : 'bg-ground-2 text-ink',
+                  ]}
+                >
+                  <span class="text-small leading-tight">{item.block.weekday}</span>{' '}
+                  <span class="text-heading leading-none">{item.block.number}</span>{' '}
+                  <span class="sr-only">{month.title}</span>
+                </time>
+                <span class="flex min-w-0 flex-1 basis-36 flex-col gap-0.5">
+                  <span class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                    <Title
+                      lang={item.titleLang}
+                      class:list={[
+                        'min-w-0 wrap-break-word',
+                        item.cancelled
+                          ? 'text-small text-ink-2 line-through'
+                          : 'text-body font-semibold',
+                        !item.cancelled && (item.past ? 'text-ink-2' : 'text-ink'),
+                      ]}
+                    >
+                      {item.title}
+                    </Title>
+                    {item.cancelled ? (
+                      <span class="rounded-full border border-hair px-2.5 text-small text-ink-2">
+                        {t('events.cancelled')}
+                      </span>
+                    ) : (
+                      item.id === next && (
+                        <span class="rounded-full bg-ink px-2.5 text-small font-semibold text-ground max-sm:hidden">
+                          {t('mission.date.next')}
+                        </span>
+                      )
+                    )}
+                  </span>
+                  {(partsOf(item).length > 0 || item.id === next) && (
+                    <span class="text-small text-ink-2 wrap-break-word">
+                      {item.id === next && (
+                        <span class="font-semibold text-ink sm:hidden">
+                          {t('mission.date.next')}
+                          {partsOf(item).length > 0 && ' · '}
+                        </span>
+                      )}
+                      {partsOf(item).map((part, index) => (
+                        <Fragment>
+                          {index > 0 && ' · '}
+                          <span>{part}</span>
+                        </Fragment>
+                      ))}
+                    </span>
+                  )}
+                </span>
+                <Icon
+                  name="chevronDown"
+                  size={18}
+                  class="ms-auto shrink-0 text-ink-3 transition-transform group-open/row:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <div class="flex flex-col items-start gap-3 px-4 pb-5 sm:ps-[5.75rem] sm:pe-5">
+                {item.description !== null && (
+                  <p
+                    lang={item.descriptionLang}
+                    class="max-w-measure text-body text-ink wrap-break-word whitespace-pre-line"
+                  >
+                    {item.description}
+                  </p>
+                )}
+                {(item.note !== null || item.instant !== null) && (
+                  <p class="flex flex-wrap gap-x-1 text-small text-ink-2">
+                    {item.note !== null && <span>{item.note}</span>}
+                    {item.note !== null && item.instant !== null && <span>·</span>}
+                    {item.instant !== null && (
+                      <time datetime={item.instant}>
+                        {t('events.time', { time: item.time ?? '', zone: item.zone ?? '' })}
+                      </time>
+                    )}
+                  </p>
+                )}
+                <div class="flex flex-wrap gap-2">
+                  {!item.cancelled && !item.past && (
+                    <a
+                      href={`/calendar/${item.id}.ics`}
+                      class="inline-flex min-h-target items-center gap-2 rounded-full border border-control-line px-4 text-small font-semibold text-ink no-underline hover:bg-fill"
+                    >
+                      <Icon name="calendar" size={16} />
+                      {t('events.addToCalendar')}
+                    </a>
+                  )}
+                  {item.map !== null && (
+                    <a
+                      href={item.map}
+                      rel="noopener noreferrer"
+                      class="inline-flex min-h-target items-center gap-2 rounded-full border border-control-line px-4 text-small font-semibold text-ink no-underline hover:bg-fill"
+                    >
+                      <Icon name="pin" size={16} />
+                      {t('events.public.map')}
+                    </a>
+                  )}
+                </div>
+              </div>
+            </details>
+          </li>
+        ))}
+      </ol>
+    </section>
+  ))}
+</div>
+
+<script>
+  /** Opens the row the address names: a day of the month's grid, or a link from another page. */
+  function openNamed(): void {
+    const row = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (!(row instanceof HTMLDetailsElement)) return;
+    const fold = row.parentElement?.closest('details');
+    if (fold) fold.open = true;
+    row.open = true;
+    row.scrollIntoView({ block: 'nearest' });
+  }
+  window.addEventListener('hashchange', openNamed);
+  openNamed();
+</script>

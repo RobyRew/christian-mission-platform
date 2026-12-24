@@ -1,12 +1,17 @@
 ---
 /**
- * One person on the board or in a team's roster (docs/slices/P2-03.md, TEA-02, TEA-03): their name and what
- * the board weighs (age, languages, region, level, wishes), and, for whoever manages the season's teams, the
- * small form that saves their team, function and level, with the button that takes a member out. No script.
+ * One person on the board or in a team's roster (docs/slices/P2-03.md, TEA-02, TEA-03), on a line: their name
+ * and what the board weighs (age, languages, region, level, wishes). For whoever manages the season's teams the
+ * line opens in place the form that saves their team, function and level, with the button that takes a member
+ * out; opening one closes the one that was open. Someone in no team is placed by choosing one, which the
+ * browser asks for, and their level alone is saved by a button of its own. The form used to stand open under every person, so that a
+ * board of thirteen was seven screens of menus. No script.
  */
 import type { Candidate } from '@platform/season/teams/board';
 import { FUNCTIONS, LEVELS } from '@platform/season/teams/input';
 import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
 import Action from '../panel/Action.astro';
 import Badge from '../panel/Badge.astro';
@@ -23,9 +28,16 @@ interface Props {
   locale: Locale;
   /** Whether the form is drawn. */
   manage: boolean;
+  /** Drawn open: its post was refused. */
+  open?: boolean | undefined;
+  /** What the last post did to this person: said here, where the page comes back to. */
+  done?: string | undefined;
 }
 
-const { person, teams, regions, action, locale, manage } = Astro.props;
+/** More teams than chips read well as: the choice is a menu then. */
+const CHIPS_MAX = 8;
+
+const { person, teams, regions, action, locale, manage, open = false, done } = Astro.props;
 const t = translator(locale);
 const prefix = `person-${person.person}`;
 const region = person.region === null ? undefined : regions.get(person.region);
@@ -35,97 +47,144 @@ const languages = [
     .map((language) => languageText(t, language)),
   ...(person.otherLanguage === null ? [] : [person.otherLanguage]),
 ].join(', ');
-const facts = [
-  person.age === null ? undefined : t('teams.board.years', { age: String(person.age) }),
-  region === undefined ? undefined : nameIn(region, locale),
-  languages === '' ? undefined : languages,
-  levelText(t, person.level),
-].filter((fact): fact is string => fact !== undefined);
 const member = person.member;
+const facts = [
+  member === null ? undefined : functionText(t, member.function),
+  person.age === null ? undefined : t('teams.board.years', { age: String(person.age) }),
+  languages === '' ? undefined : languages,
+  region === undefined ? undefined : nameIn(region, locale),
+  person.level === null ? undefined : levelText(t, person.level),
+]
+  .filter((fact) => fact !== undefined)
+  .join(' · ');
+const wishes = [
+  person.serveWith === null ? undefined : t('teams.board.wish', { text: person.serveWith }),
+  person.preferredLocation === null
+    ? undefined
+    : t('teams.board.prefers', { text: person.preferredLocation }),
+].filter((wish) => wish !== undefined);
+const Line = manage ? 'summary' : 'div';
+const Box = manage ? 'details' : 'div';
 ---
 
 <li class="tm-person" id={prefix}>
-  <p class="tm-name" id={`${prefix}-name`}>
-    {`${person.givenName} ${person.familyName}`}
-  </p>
-  <ul class="tm-facts">
-    {facts.map((fact) => (
-      <li>{fact}</li>
-    ))}
-  </ul>
-  <div class="tm-badges">
-    {member !== null && <Badge tone="info">{functionText(t, member.function)}</Badge>}
-    {person.minor && <Badge tone="warn">{t('teams.board.minor')}</Badge>}
-    {person.returning && <Badge>{t('teams.board.returning')}</Badge>}
-    {member !== null && !member.told && <Badge tone="warn">{t('teams.board.untold')}</Badge>}
-  </div>
-  {person.serveWith !== null && (
-    <p class="tm-wish">{t('teams.board.wish', { text: person.serveWith })}</p>
+  {done !== undefined && (
+    <p class="tm-done" role="status">
+      <Icon name="check" size={16} />
+      {done}
+    </p>
   )}
-  {person.preferredLocation !== null && (
-    <p class="tm-wish">{t('teams.board.prefers', { text: person.preferredLocation })}</p>
-  )}
-  {manage && (
-    <form method="post" action={action} class="tm-form" aria-labelledby={`${prefix}-name`}>
-      <input type="hidden" name="person" value={person.person} />
-      {member !== null && <input type="hidden" name="member" value={member.id} />}
-      <input
-        type="hidden"
-        name="levelWas"
-        value={person.level === null ? '' : String(person.level)}
-      />
-      <label class="tm-field">
-        {t('teams.field.team')}
-        <select name="team">
-          <option value="" selected={member === null}>
-            {t('teams.board.none')}
-          </option>
-          {teams.map((team) => (
-            <option value={team.id} selected={member?.team === team.id}>
-              {team.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label class="tm-field">
-        {t('teams.field.function')}
-        <select name="function">
-          {FUNCTIONS.map((value) => (
-            <option value={value} selected={(member?.function ?? 'helper') === value}>
-              {functionText(t, value)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label class="tm-field">
-        {t('teams.field.level')}
-        <select name="level">
-          <option value="" selected={person.level === null}>
-            {t('teams.level.none')}
-          </option>
-          {LEVELS.map((level) => (
-            <option value={String(level)} selected={person.level === level}>
-              {levelText(t, level)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div class="tm-buttons">
-        <Action name="action" value="save" describedby={`${prefix}-name`}>
-          {t('teams.board.save')}
-        </Action>
-        {member !== null && (
-          <Action
-            kind="quiet"
-            name="action"
-            value="remove"
-            icon="minusCircle"
-            describedby={`${prefix}-name`}
-          >
-            {t('teams.board.remove')}
-          </Action>
+  <Box class="tm-place" name={manage ? 'tm-place' : undefined} open={manage && open}>
+    <Line class="tm-line">
+      <span class="tm-who">
+        <span class="tm-name" id={`${prefix}-name`}>
+          {`${person.givenName} ${person.familyName}`}
+        </span>
+        {person.minor && <Badge tone="warn">{t('teams.board.minor')}</Badge>}
+        {person.returning && <Badge>{t('teams.board.returning')}</Badge>}
+        {member !== null && !member.told && <Badge tone="warn">{t('teams.board.untold')}</Badge>}
+        <span class="tm-facts">{facts}</span>
+        {wishes.map((wish) => (
+          <span class="tm-facts">{wish}</span>
+        ))}
+      </span>
+      {manage && (
+        <span class="tm-open">
+          <span class="tm-open-do">
+            {member === null ? t('teams.board.place') : t('teams.board.change')}
+          </span>
+          <span class="tm-open-close">{t('teams.board.close')}</span>
+        </span>
+      )}
+    </Line>
+    {manage && (
+      <form method="post" action={action} class="tm-form" aria-labelledby={`${prefix}-name`}>
+        <input type="hidden" name="person" value={person.person} />
+        {member !== null && <input type="hidden" name="member" value={member.id} />}
+        <input
+          type="hidden"
+          name="levelWas"
+          value={person.level === null ? '' : String(person.level)}
+        />
+        {teams.length <= CHIPS_MAX ? (
+          <ChoiceChips
+            type="radio"
+            name="team"
+            legend={t('teams.field.team')}
+            required={member === null}
+            options={teams.map((team) => ({
+              value: team.id,
+              label: team.name,
+              checked: member?.team === team.id,
+            }))}
+          />
+        ) : (
+          <label class="tm-field">
+            {t('teams.field.team')}
+            <select name="team" required={member === null}>
+              <option value="" selected={member === null}>
+                {t('teams.board.none')}
+              </option>
+              {teams.map((team) => (
+                <option value={team.id} selected={member?.team === team.id}>
+                  {team.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
-      </div>
-    </form>
-  )}
+        <ChoiceChips
+          type="radio"
+          name="function"
+          legend={t('teams.field.function')}
+          options={FUNCTIONS.map((value) => ({
+            value,
+            label: functionText(t, value),
+            checked: (member?.function ?? 'helper') === value,
+          }))}
+        />
+        <ChoiceChips
+          type="radio"
+          name="level"
+          legend={t('teams.field.level')}
+          options={[
+            { value: '', label: t('teams.level.unset'), checked: person.level === null },
+            ...LEVELS.map((level) => ({
+              value: String(level),
+              label: String(level),
+              checked: person.level === level,
+            })),
+          ]}
+        />
+        <div class="tm-buttons">
+          <Action name="action" value="save" describedby={`${prefix}-name`}>
+            {member === null ? t('teams.board.place') : t('teams.board.save')}
+          </Action>
+          {member === null && (
+            <button
+              type="submit"
+              class="se-button pk-button pk-button--quiet"
+              name="action"
+              value="level"
+              formnovalidate
+              aria-describedby={`${prefix}-name`}
+            >
+              {t('teams.board.saveLevel')}
+            </button>
+          )}
+          {member !== null && (
+            <Action
+              kind="quiet"
+              name="action"
+              value="remove"
+              icon="minusCircle"
+              describedby={`${prefix}-name`}
+            >
+              {t('teams.board.remove')}
+            </Action>
+          )}
+        </div>
+      </form>
+    )}
+  </Box>
 </li>

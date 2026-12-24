@@ -16,9 +16,9 @@ import type { Resource } from '@platform/resources/store';
 
 import Action from '../panel/Action.astro';
 import Badge from '../panel/Badge.astro';
-import Card from '../panel/Card.astro';
 import Cell from '../panel/Cell.astro';
 import Row from '../panel/Row.astro';
+import Section from '../panel/Section.astro';
 import Table from '../panel/Table.astro';
 import { withQuery } from '../staff/paths.ts';
 import { languageLabel, textIn } from '../staff/words.ts';
@@ -57,7 +57,7 @@ const columns = [
 ];
 ---
 
-<Card title={t(`resources.public.kind.${kind}`)} id={heading}>
+<Section title={t(`resources.public.kind.${kind}`)} id={heading}>
   <Table
     caption={t(`resources.public.kind.${kind}`)}
     captionHidden
@@ -77,7 +77,7 @@ const columns = [
               {textIn(resource.title, locale)}
             </a>
           </Cell>
-          <Cell label={t('resources.admin.field.seasons')}>
+          <Cell label={t('resources.admin.field.seasons')} phone="hide">
             {resource.seasons.length === 0 && <p>{t('resources.admin.season.none')}</p>}
             {resource.seasons.map((season) => (
               <p>
@@ -90,14 +90,14 @@ const columns = [
               </p>
             ))}
           </Cell>
-          <Cell label={t('resources.admin.list.languages')}>
+          <Cell label={t('resources.admin.list.languages')} phone="sub">
             {resource.items.length === 0
               ? t('resources.admin.list.noItem')
               : resource.items
                   .map((item) => languageLabel(t, 'resources.admin', item.locale))
                   .join(', ')}
           </Cell>
-          <Cell label={t('resources.admin.filter.published')}>
+          <Cell label={t('resources.admin.filter.published')} phone="end">
             {resource.publishedAt === null ? (
               <Badge>{t('resources.admin.state.unpublished')}</Badge>
             ) : (
@@ -105,7 +105,7 @@ const columns = [
             )}
           </Cell>
           {ordered && (
-            <Cell label={t('resources.admin.list.order')}>
+            <Cell label={t('resources.admin.list.order')} actions>
               <div class="re-moves">
                 {movesAt(index).map((direction) => (
                   <form method="post" action={action} class="se-inline">
@@ -113,7 +113,11 @@ const columns = [
                     <input type="hidden" name="id" value={resource.id} />
                     <input type="hidden" name="direction" value={direction} />
                     <input type="hidden" name="expected" value={String(resource.version)} />
-                    <Action kind="quiet" describedby={title}>
+                    <Action
+                      kind="quiet"
+                      icon={direction === 'up' ? 'chevronUp' : 'chevronDown'}
+                      describedby={title}
+                    >
                       {t(`resources.admin.button.${direction}`)}
                     </Action>
                   </form>
@@ -125,4 +129,4 @@ const columns = [
       );
     })}
   </Table>
-</Card>
+</Section>

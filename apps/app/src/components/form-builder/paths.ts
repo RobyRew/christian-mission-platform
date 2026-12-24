@@ -12,6 +12,9 @@ import { seasonPath } from '../season-editor/paths.ts';
 /** The parameter of the first step of adding a question: the type chosen (ruling 34). */
 export const ADD_PARAMETER = 'add';
 
+/** The parameter that draws one question open, by its key: where a link to it leads. */
+export const QUESTION_PARAMETER = 'question';
+
 /** The fragment of the section that adds a question, and the start of the ids of its fields. */
 export const ADD_ID = 'add';
 

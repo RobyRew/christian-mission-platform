@@ -1,0 +1,32 @@
+---
+/**
+ * A row of a person's own trip whose picture is one of WayIcon.astro: the vehicle they chose, or the T-shirt, which
+ * the icons of the design system have not. Otherwise the row is the kit's (components/panel/ListRow.astro).
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import WayIcon from './WayIcon.astro';
+
+interface Props {
+  picture: Parameters<typeof WayIcon>[0]['way'];
+  label: string;
+  description?: string | undefined;
+  href?: string | undefined;
+}
+
+const { picture, label, description, href } = Astro.props;
+const Main = href === undefined ? 'div' : 'a';
+---
+
+<li class="pk-li">
+  <Main class:list={['pk-row', href === undefined && 'pk-row--static']} href={href}>
+    <span class="pk-row-icon tr-row-icon">
+      <WayIcon way={picture} />
+    </span>
+    <span class="pk-row-text">
+      <span class="pk-row-label">{label}</span>
+      {description !== undefined && <span class="pk-row-description">{description}</span>}
+    </span>
+    {href !== undefined && <Icon name="chevronRight" size={16} class="pk-row-chevron" />}
+  </Main>
+</li>

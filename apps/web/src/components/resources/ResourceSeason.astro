@@ -1,0 +1,125 @@
+---
+/**
+ * The season of the public page of resources (docs/slices/P1-08.md, decision 13): one quiet control that
+ * names the season in use and opens the list of the others: every season, then the seasons a listed resource
+ * carries that are not archived, then the archived ones under "Past seasons", each newest start first
+ * (`seasonChoices`). A season's link drops the kind, which may not be offered under it. A `<details>` of
+ * links, so it needs no script; with one it closes on a click outside and on Escape.
+ *
+ * Nothing is drawn while no resource carries a season: there is nothing to choose.
+ */
+import { fallbackLang } from '@platform/content/values';
+import { textIn } from '@platform/forms/definition';
+import { type Locale, translator } from '@platform/i18n';
+import {
+  type PublicResource,
+  type ResourceFilter,
+  type SeasonChoice,
+  seasonChoices,
+} from '@platform/resources/listing';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { filterHref } from '../../resources.ts';
+
+interface Props {
+  /** Every published resource. */
+  resources: readonly PublicResource[];
+  filter: ResourceFilter;
+  /** The visitor's language; the request's when not given. */
+  locale?: Locale;
+}
+
+const { resources, filter } = Astro.props;
+const locale = Astro.props.locale ?? Astro.locals.locale;
+const t = translator(locale);
+
+interface SeasonLink {
+  href: string;
+  label: string;
+  /** `en` for a season's name drawn in English for want of the visitor's language. */
+  lang?: 'en' | undefined;
+  current: boolean;
+}
+
+const choices = seasonChoices(resources);
+const linkOf = (season: SeasonChoice): SeasonLink => ({
+  href: filterHref(season.slug),
+  label: textIn(season.name, locale),
+  lang: fallbackLang(season.name, locale),
+  current: filter.season === season.slug,
+});
+const present: SeasonLink[] = [
+  {
+    href: filterHref('all'),
+    label: t('resources.public.allSeasons'),
+    current: filter.season === 'all',
+  },
+  ...choices.filter((season) => !season.archived).map(linkOf),
+];
+const past = choices.filter((season) => season.archived).map(linkOf);
+const inUse = [...present, ...past].find((link) => link.current);
+const groups = [
+  { id: 'resources-season-present', label: undefined, links: present },
+  ...(past.length === 0
+    ? []
+    : [{ id: 'resources-season-past', label: t('resources.public.pastSeasons'), links: past }]),
+];
+---
+
+{choices.length > 0 && inUse !== undefined && (
+  <details class="group/season relative max-w-full" data-season-menu>
+    <summary class="inline-flex min-h-target max-w-full cursor-pointer list-none items-center gap-2 rounded-full border border-control-line px-4 text-small font-semibold text-ink hover:bg-fill [&::-webkit-details-marker]:hidden">
+      <Icon name="calendar" size={16} />
+      <span class="sr-only">{t('resources.public.season')}</span>
+      <span lang={inUse.lang} class="min-w-0 wrap-break-word">
+        {inUse.label}
+      </span>
+      <Icon
+        name="chevronDown"
+        size={14}
+        class="transition-transform group-open/season:rotate-180 motion-reduce:transition-none"
+      />
+    </summary>
+    <nav
+      aria-label={t('resources.public.seasons')}
+      class="absolute start-0 top-full z-20 mt-2 w-max max-w-[calc(100vw-2*var(--gutter))] min-w-full rounded-card border border-hair bg-panel p-2 shadow-e2 md:start-auto md:end-0"
+    >
+      {groups.map((group) => (
+        <Fragment>
+          {group.label !== undefined && (
+            <p id={group.id} class="px-3 pt-3 pb-1 text-small text-ink-2">
+              {group.label}
+            </p>
+          )}
+          <ul aria-labelledby={group.label === undefined ? undefined : group.id}>
+            {group.links.map((link) => (
+              <li>
+                <a
+                  href={link.href}
+                  aria-current={link.current ? 'true' : undefined}
+                  class="flex min-h-target items-center justify-between gap-4 rounded-ctl px-3 text-small font-semibold text-ink-2 no-underline hover:bg-fill aria-[current=true]:text-ink"
+                >
+                  <span lang={link.lang}>{link.label}</span>
+                  {link.current && <Icon name="check" size={16} />}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Fragment>
+      ))}
+    </nav>
+  </details>
+)}
+
+<script>
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>('[data-season-menu]')) {
+    document.addEventListener('click', (event) => {
+      if (event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+    });
+    menu.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !menu.open) return;
+      menu.open = false;
+      menu.querySelector('summary')?.focus();
+    });
+  }
+</script>

@@ -5,7 +5,7 @@
  */
 import type { RuleTone } from '@platform/content/blocks';
 import type { ChecklistErrorCode } from '@platform/season/checklists/errors';
-import type { MessageKey } from '@platform/i18n';
+import type { MessageKey, Translate } from '@platform/i18n';
 
 /** The sentence of each refusal. */
 export const REFUSAL_WORDS: Readonly<Record<ChecklistErrorCode, MessageKey>> = {
@@ -34,3 +34,10 @@ export const TONE_WORDS: Readonly<Record<RuleTone, MessageKey>> = {
   bring: 'blocks.ruleCards.bring',
   note: 'blocks.ruleCards.note',
 };
+
+/** How much of a season's checklists is ready: "4 of 6 ready", and "All ready" at the end. */
+export function checklistsProgress(t: Translate, done: number, all: number): string {
+  return done >= all
+    ? t('checklists.allReady')
+    : t('checklists.progress', { done: String(done), all: String(all) });
+}

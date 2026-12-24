@@ -5,10 +5,14 @@
  * With `?corrects=<expense>` the form enters a correcting entry of that accepted expense of the team, in its
  * currency, with a signed difference. The post (`expense.submit` or `expense.draft`,
  * components/finance/actions.ts) leads to the new expense with `?done=`; a refused one draws the form again
- * with what was typed. A team out of reach is 404. Above the form, a receipt to start from
- * (docs/slices/P3-02.md): its capture posts to /portal/money/[team]/receipts and comes back with
- * `?capture=<id>`, which fills the form and joins the new expense. The decoding of the code is the only
- * script (components/finance/CaptureCard.astro). A post a device sent with a key runs once for that key
+ * with what was typed. A team out of reach is 404.
+ *
+ * Two steps, one at a time. First the receipt (docs/slices/P3-02.md, components/finance/ReceiptStart.astro):
+ * its photograph posts to /portal/money/[team]/receipts and comes back with `?capture=<id>`. Then the form,
+ * filled from that capture, which joins the new expense; or empty, for a person who chose to type it
+ * (`?typed=yes`), whose form leads back to the photograph; `?link=yes` opens the first step with the field for
+ * the code's link in sight. The photograph has the only scripts (components/finance/PhotoPick.astro, ReceiptRead.astro and
+ * ReceiptPhoto.astro). A post a device sent with a key runs once for that key
  * (docs/slices/P3-06.md, components/sync/actions.ts); without a connection the worker answers this page with
  * the team's form kept for offline writing, which takes the receipt's photograph in the same post.
  */
@@ -19,23 +23,28 @@ import { captureFill } from '@platform/season/finance/receipts';
 import Action from '../../../../components/panel/Action.astro';
 import Empty from '../../../../components/panel/Empty.astro';
 import Notice from '../../../../components/panel/Notice.astro';
+import SaveBar from '../../../../components/panel/SaveBar.astro';
 import { teamExpenseWrite } from '../../../../components/sync/actions.ts';
 import { SYNC_PATH } from '../../../../components/sync/paths.ts';
 import SyncFields from '../../../../components/sync/SyncFields.astro';
 import { expenseLabel } from '../../../../components/sync/words.ts';
-import CaptureCard from '../../../../components/finance/CaptureCard.astro';
 import ExpenseFields from '../../../../components/finance/ExpenseFields.astro';
 import Lines from '../../../../components/finance/Lines.astro';
+import ReceiptRead from '../../../../components/finance/ReceiptRead.astro';
+import ReceiptStart from '../../../../components/finance/ReceiptStart.astro';
 import {
   leaderRequest,
   loadTeamNewExpense,
   type TeamNewExpensePage,
 } from '../../../../components/finance/load.ts';
 import {
+  LINK_ANCHOR,
+  LINK_PARAMETER,
   teamExpensePath,
   teamNewExpensePath,
   teamReceiptPath,
   teamReceiptsPath,
+  TYPED_PARAMETER,
 } from '../../../../components/finance/paths.ts';
 import { faultsOf, type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
 import { captureForm, moneyText } from '../../../../components/finance/words.ts';
@@ -100,12 +109,18 @@ const originalCategory =
     ? undefined
     : page?.categories.find((each) => each.id === original.current.category);
 const capture = page?.capture;
-const filled = capture === undefined ? undefined : captureForm(t, captureFill(capture));
+const filled = capture === undefined ? undefined : captureForm(captureFill(capture));
 const values: Values =
   posted ??
   (original === undefined
     ? (filled?.values ?? {})
     : { category: original.current.category, currency: original.current.money.currency });
+/** The first step: nothing to correct, nothing captured, nothing typed yet. */
+const starting =
+  original === undefined &&
+  capture === undefined &&
+  posted === undefined &&
+  Astro.url.searchParams.get(TYPED_PARAMETER) === null;
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -116,6 +131,7 @@ const values: Values =
     documentTitle={
       page === undefined ? undefined : `${t('portal.page.newExpense')} · ${page.team.name}`
     }
+    names={page === undefined ? undefined : { '/portal/money/[team]': page.team.name }}
   >
     {missing ? (
       <Empty title={t('finance.refused.not_found')} icon="users" />
@@ -127,10 +143,8 @@ const values: Values =
       </Notice>
     ) : (
       <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        {original === undefined ? (
-          <p class="pk-section-text">{t('finance.portal.newIntro', { team: page.team.name })}</p>
-        ) : (
+        <Lines url={Astro.url} locale={locale} refusal={refusal} form="new" />
+        {original !== undefined && (
           <Notice tone="info">
             <p>
               {t('finance.correction.intro', {
@@ -141,41 +155,62 @@ const values: Values =
             </p>
           </Notice>
         )}
-        {original === undefined && (
-          <CaptureCard
+        {starting ? (
+          <ReceiptStart
             locale={locale}
             action={withQuery(teamReceiptsPath(page.team.id), Astro.url)}
-            capture={capture}
-            photoHref={(receipt) => withQuery(teamReceiptPath(page.team.id, receipt), Astro.url)}
-            againHref={withQuery(teamNewExpensePath(page.team.id), Astro.url)}
+            typeHref={withQuery(teamNewExpensePath(page.team.id), Astro.url, {
+              [TYPED_PARAMETER]: 'yes',
+            })}
+            linkOpen={Astro.url.searchParams.get(LINK_PARAMETER) !== null}
           />
+        ) : (
+          <form
+            method="post"
+            action={withQuery(teamNewExpensePath(page.team.id), Astro.url)}
+            class="fi-form"
+          >
+            {original !== undefined && <input type="hidden" name="corrects" value={original.id} />}
+            {capture !== undefined && (
+              <>
+                <input type="hidden" name="capture" value={capture.id} />
+                <ReceiptRead
+                  locale={locale}
+                  capture={capture}
+                  filled={Object.keys(filled?.notes ?? {}).length > 0}
+                  photoHref={(receipt) => withQuery(teamReceiptPath(team, receipt), Astro.url)}
+                  againHref={withQuery(teamNewExpensePath(team), Astro.url)}
+                  linkHref={`${withQuery(teamNewExpensePath(team), Astro.url, { [LINK_PARAMETER]: 'yes' })}#${LINK_ANCHOR}`}
+                />
+              </>
+            )}
+            {original === undefined && capture === undefined && posted === undefined && (
+              <p class="fi-links">
+                <a href={withQuery(teamNewExpensePath(team), Astro.url)}>
+                  {t('finance.shot.title')}
+                </a>
+              </p>
+            )}
+            <SyncFields owner={actor.person} label={expenseLabel(t, page.team.name)} />
+            <ExpenseFields
+              prefix="new"
+              locale={locale}
+              categories={page.categories}
+              values={values}
+              faults={faultsOf(refusal)}
+              correction={original?.current.money.currency}
+              notes={posted === undefined ? filled?.notes : undefined}
+            />
+            <SaveBar>
+              <Action kind="primary" name="action" value="expense.submit" icon="send">
+                {t('finance.expense.submitNew')}
+              </Action>
+              <Action kind="quiet" name="action" value="expense.draft">
+                {t('finance.expense.saveDraft')}
+              </Action>
+            </SaveBar>
+          </form>
         )}
-        <form
-          method="post"
-          action={withQuery(teamNewExpensePath(page.team.id), Astro.url)}
-          class="fi-form"
-        >
-          {original !== undefined && <input type="hidden" name="corrects" value={original.id} />}
-          {capture !== undefined && <input type="hidden" name="capture" value={capture.id} />}
-          <SyncFields owner={actor.person} label={expenseLabel(t, page.team.name)} />
-          <ExpenseFields
-            prefix="new"
-            locale={locale}
-            categories={page.categories}
-            values={values}
-            faults={faultsOf(refusal)}
-            correction={original?.current.money.currency}
-            notes={posted === undefined ? filled?.notes : undefined}
-          />
-          <div class="fi-buttons">
-            <Action kind="primary" name="action" value="expense.submit" icon="send">
-              {t('finance.expense.submitNew')}
-            </Action>
-            <Action name="action" value="expense.draft" icon="check">
-              {t('finance.expense.saveDraft')}
-            </Action>
-          </div>
-        </form>
       </>
     )}
   </Portal>

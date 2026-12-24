@@ -21,21 +21,19 @@ interface Props {
   language: Locale;
   /** The page's language. */
   locale: Locale;
-  /** Whether the preview is open when the page is drawn. */
-  open?: boolean;
 }
 
-const { preview, language, locale, open = false } = Astro.props;
+const { preview, language, locale } = Astro.props;
 const t = translator(locale);
 const { message, layout } = preview;
 const footer = translate(language, 'email.footer.automatic', { organisation: layout.orgName });
 const id = `preview-${language}`;
 ---
 
-<details class="et-preview" open={open}>
-  <summary class="et-preview-summary" id={id}>
+<section class="et-preview" data-language={language} aria-labelledby={id}>
+  <h3 class="app-sr" id={id}>
     {t('templates.editor.preview.language', { language: languageName(t, language) })}
-  </summary>
+  </h3>
   <div class="et-preview-body">
     <dl class="et-envelope">
       <div>
@@ -67,4 +65,4 @@ const id = `preview-${language}`;
       <pre lang={language}>{message.text}</pre>
     </details>
   </div>
-</details>
+</section>

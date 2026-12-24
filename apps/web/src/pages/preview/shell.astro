@@ -7,10 +7,10 @@
  * It is answered only on a deployment started with WEB_PREVIEW=on. On any other this address is answered
  * like one without a page. Its text is invented, in English only, and is not part of the site.
  */
+import GiveButton from '@platform/content/components/GiveButton.astro';
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
-import Donate from '../../components/Donate.astro';
 import ErrorMessage from '../../components/ErrorMessage.astro';
 import { visitFrom } from '../../donate.ts';
 import Site from '../../layouts/Site.astro';
@@ -63,9 +63,9 @@ const sections = [
         <Button href="#apply" data-apply-anchor>
           Apply
         </Button>
-        <Donate
+        <GiveButton
+          locale={locale}
           buttonId={PREVIEW_FRAME.donateButtonId}
-          look="secondary"
           from={visitFrom(Astro.request, settings.origin)}
         />
         <Button variant="quiet" href="#more">

@@ -4,11 +4,13 @@
  * legend and a field per language, named `<part>.en`, `<part>.ro` and `<part>.es` as the editor's actions
  * read them. English is required where the part is; a Romanian or Spanish text that is missing carries a
  * marker that says the English one is sent there (I18N-01). A fault of a language is drawn under its field,
- * a fault of the part as a whole under the legend. Drawn in the fields of the staff editors
- * (components/staff/editor.css).
+ * a fault of the part as a whole under the legend. The markers the part may name are chips under its fields.
+ * Drawn in the fields of the staff editors (components/staff/editor.css); each language's field carries
+ * `data-language`, by which the editor draws one language at a time (templates.css).
  */
 import { type Locale, translator } from '@platform/i18n';
 
+import Help from '../panel/Help.astro';
 import type { Faults, Values } from '../staff/form.ts';
 
 import { faultText, languageName } from './words.ts';
@@ -25,6 +27,10 @@ interface Props {
   /** Whether the English text is required. */
   required?: boolean;
   hint?: string | undefined;
+  /** A line always drawn: a rule that protects a person. */
+  note?: string | undefined;
+  /** The markers the text may name, each with what stands in its place; its meaning is behind the "i". */
+  holes?: readonly { code: string; word: string }[] | undefined;
 }
 
 const {
@@ -37,19 +43,55 @@ const {
   multiline = false,
   required = false,
   hint,
+  note,
+  holes = [],
 } = Astro.props;
 const t = translator(locale);
 const base = `tpl-${part.replace('.', '-')}`;
 const english = (values[`${part}.en`] ?? '').trim();
 const whole = faults.get(part);
+/** Whether there is anything to say behind the "i". */
+const helped = hint !== undefined || holes.length > 0;
 const LANGUAGES = ['en', 'ro', 'es'] as const;
 ---
 
-<fieldset class="se-fieldset" aria-describedby={hint === undefined ? undefined : `${base}-hint`}>
-  <legend>{legend}</legend>
-  {hint !== undefined && (
-    <p class="se-hint" id={`${base}-hint`}>
-      {hint}
+<fieldset
+  class="se-fieldset et-part"
+  aria-describedby={
+    [note === undefined ? undefined : `${base}-note`, helped ? `${base}-hint` : undefined]
+      .filter((item) => item !== undefined)
+      .join(' ') || undefined
+  }
+>
+  <legend class="app-sr">{legend}</legend>
+  <div class="pk-helped">
+    <div class="pk-help-head">
+      <span class="se-legend" aria-hidden="true">
+        {legend}
+      </span>
+      {helped && <Help about={legend} open={whole !== undefined} />}
+    </div>
+    {helped && (
+      <div class="se-hint pk-help-text" id={`${base}-hint`}>
+        {hint !== undefined && <p>{hint}</p>}
+        {holes.length > 0 && (
+          <>
+            <p>{t('templates.editor.holes.text')}</p>
+            <ul class="et-meanings">
+              {holes.map((hole) => (
+                <li>
+                  <code>{hole.code}</code> {hole.word}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    )}
+  </div>
+  {note !== undefined && (
+    <p class="se-hint" id={`${base}-note`}>
+      {note}
     </p>
   )}
   {whole !== undefined && (
@@ -57,7 +99,7 @@ const LANGUAGES = ['en', 'ro', 'es'] as const;
       {faultText(t, part, whole)}
     </p>
   )}
-  <div class="se-grid">
+  <div class="se-stack">
     {LANGUAGES.map((language) => {
       const name = `${part}.${language}`;
       const id = `${base}-${language}`;
@@ -70,7 +112,7 @@ const LANGUAGES = ['en', 'ro', 'es'] as const;
           .filter((item) => item !== undefined)
           .join(' ') || undefined;
       return (
-        <div class="se-field">
+        <div class="se-field" data-language={language}>
           <label class="se-label" for={id} lang={language}>
             {languageName(translator(language), language)}
           </label>
@@ -114,4 +156,13 @@ const LANGUAGES = ['en', 'ro', 'es'] as const;
       );
     })}
   </div>
+  {holes.length > 0 && (
+    <ul class="et-chips" aria-label={t('templates.editor.holes.title')}>
+      {holes.map((hole) => (
+        <li>
+          <code>{hole.code}</code>
+        </li>
+      ))}
+    </ul>
+  )}
 </fieldset>

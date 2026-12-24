@@ -3,23 +3,31 @@
  * The fields of a block, or of one item of a list in it, as ./fields.ts describes them (docs/slices/
  * P1-04.md, ruling 37): a text in three languages with a marker for each missing Romanian or Spanish text,
  * a rich text with its syntax named under it, a picture with its state and upload, a link, an action, a
- * tone, a figure, and a list with its items. A list draws one empty item more while it has room, filled in
- * to add an item, and a box on each stored item that removes it (./form.ts). An item's fields are drawn by
- * this component again.
+ * tone, a figure, when a step happens, a person's button, and a list with its items, each a closed row that
+ * says its first words and opens its fields (../makers/Part.astro). A list draws one empty item more while it
+ * has room, its last row, filled in to add an item, and in each stored item the buttons that move it and take
+ * it out (../makers/Arrange.astro). A closed row says which languages its item lacks. An item's fields are
+ * drawn by this component again.
  */
 import { BUTTON_LABEL_MAX, HREF_MAX } from '@platform/content/limits';
-import { RULE_TONES } from '@platform/content/blocks';
+import { type MissingTranslation, RULE_TONES } from '@platform/content/blocks';
 import type { MediaAsset } from '@platform/media/assets';
 import { type Locale, translator } from '@platform/i18n';
 
+import Arrange from '../makers/Arrange.astro';
+import Part from '../makers/Part.astro';
+import Badge from '../panel/Badge.astro';
 import Field from '../staff/Field.astro';
 import Translated from '../staff/Translated.astro';
-import { faultText } from '../staff/words.ts';
+import { faultText, languageLabel, textIn } from '../staff/words.ts';
 
 import { controlId, type FieldSpec, pathOf } from './fields.ts';
 import { itemsOf, slotsOf, type Values } from './form.ts';
+import type { ContactRoute } from './load.ts';
 import PictureField from './PictureField.astro';
-import { fieldLabel } from './words.ts';
+import ContactField from './ContactField.astro';
+import WhenField from './WhenField.astro';
+import { fieldLabel, firstWords, writtenOf } from './words.ts';
 
 interface Props {
   specs: readonly FieldSpec[];
@@ -32,12 +40,30 @@ interface Props {
   values: Values;
   faults: ReadonlyMap<string, string>;
   assets: ReadonlyMap<string, MediaAsset>;
+  /** The subjects of the contact form a person's button may choose. */
+  routes: readonly ContactRoute[];
   locale: Locale;
   /** The id of the upload form of the picture field at a path; none for an item not yet stored. */
   uploadForm: (path: string) => string | undefined;
+  /** The texts of the block that lack a translation, and whether the page was asked to show the first. */
+  untranslated: readonly MissingTranslation[];
+  seeksMissing: boolean;
 }
 
-const { specs, parent, block, stored, values, faults, assets, locale, uploadForm } = Astro.props;
+const {
+  specs,
+  parent,
+  block,
+  stored,
+  values,
+  faults,
+  assets,
+  routes,
+  locale,
+  uploadForm,
+  untranslated,
+  seeksMissing,
+} = Astro.props;
 const t = translator(locale);
 
 function childOf(value: unknown, name: string): unknown {
@@ -52,6 +78,38 @@ function textHint(spec: Extract<FieldSpec, { kind: 'text' }>): string {
   if (!spec.optional) lines.push(t('content.hint.required'));
   if (spec.rich) lines.unshift(t('content.hint.richText'));
   return lines.join(' ');
+}
+
+/** Whether a field of the item at `path` was refused: its row is then drawn open. */
+function faultWithin(path: string): boolean {
+  return [...faults.keys()].some((field) => field === path || field.startsWith(`${path}.`));
+}
+
+/** The languages the item at `path` lacks a text in. */
+function lackingAt(path: string): ('ro' | 'es')[] {
+  return (['ro', 'es'] as const).filter((language) =>
+    untranslated.some((text) => text.locale === language && text.field.startsWith(`${path}.`)),
+  );
+}
+
+/** Whether something is typed in the item at `path`, beside the choices a form is drawn with. */
+function typedWithin(path: string): boolean {
+  return Object.entries(values).some(
+    ([field, value]) =>
+      /\.(?:en|ro|es)$/u.test(field) && field.startsWith(`${path}.`) && value !== '',
+  );
+}
+
+/** What an item says first, in the reader's language or as it is written once for all: its closed row's words. */
+function itemWords(fields: readonly FieldSpec[], item: unknown): string {
+  for (const field of fields) {
+    const kept = childOf(item, field.name);
+    const text = writtenOf(kept);
+    const words =
+      text === undefined ? (typeof kept === 'string' ? kept : '') : textIn(text, locale);
+    if ((field.kind === 'text' || field.kind === 'plain') && words !== '') return firstWords(words);
+  }
+  return '';
 }
 
 /** The asset a stored picture names, by its id in lower case. */
@@ -136,6 +194,29 @@ function assetOf(value: unknown): MediaAsset | undefined {
             </p>
           )}
         </div>
+      );
+    case 'when':
+      return (
+        <WhenField
+          id={id}
+          path={path}
+          label={fieldLabel(t, spec.label)}
+          values={values}
+          faults={faults}
+          locale={locale}
+        />
+      );
+    case 'contact':
+      return (
+        <ContactField
+          id={id}
+          name={path}
+          label={fieldLabel(t, spec.label)}
+          value={values[path] ?? ''}
+          routes={routes}
+          locale={locale}
+          fault={fault}
+        />
       );
     case 'picture':
       return (
@@ -258,47 +339,68 @@ function assetOf(value: unknown): MediaAsset | undefined {
               {faultText(t, 'content', fault)}
             </p>
           )}
-          {Array.from({ length: slots }, (_, index) => {
-            const itemPath = pathOf(path, String(index));
-            const itemId = controlId(block, itemPath);
-            const isStored = index < items.length;
-            const removeName = pathOf(itemPath, 'remove');
-            return (
-              <fieldset class="se-fieldset pe-item" id={itemId}>
-                <legend>
-                  {isStored
-                    ? t(`content.item.${spec.item}`, { number: String(index + 1) })
-                    : t('content.item.new', {
-                        item: t(`content.item.${spec.item}`, { number: String(index + 1) }),
-                      })}
-                </legend>
-                {!isStored && <p class="se-hint">{t('content.hint.newItem')}</p>}
-                <Astro.self
-                  specs={spec.fields}
-                  parent={itemPath}
-                  block={block}
-                  stored={items[index]}
-                  values={values}
-                  faults={faults}
-                  assets={assets}
-                  locale={locale}
-                  uploadForm={uploadForm}
-                />
-                {isStored && (
-                  <label class="se-check">
-                    <input
-                      id={`${itemId}-remove`}
-                      type="checkbox"
-                      name={removeName}
-                      value="yes"
-                      checked={values[removeName] === 'yes'}
+          <div class="mk-items">
+            {Array.from({ length: slots }, (_, index) => {
+              const itemPath = pathOf(path, String(index));
+              const itemId = controlId(block, itemPath);
+              const isStored = index < items.length;
+              const lacking = isStored ? lackingAt(itemPath) : [];
+              const itemName = t(`content.item.${spec.item}`, { number: String(index + 1) });
+              return (
+                <Part
+                  id={itemId}
+                  level={3}
+                  title={isStored ? itemName : t('content.item.new', { item: itemName })}
+                  value={isStored ? itemWords(spec.fields, items[index]) : undefined}
+                  adds={!isStored}
+                  open={
+                    faultWithin(itemPath) ||
+                    (seeksMissing && untranslated[0]?.field.startsWith(`${itemPath}.`) === true) ||
+                    (!isStored && (items.length === 0 || typedWithin(itemPath)))
+                  }
+                >
+                  <Fragment slot="state">
+                    {lacking.length > 0 && (
+                      <Badge tone="warn">
+                        {t('panel.translations.missing', {
+                          languages: lacking
+                            .map((language) => languageLabel(t, 'content', language))
+                            .join(', '),
+                        })}
+                      </Badge>
+                    )}
+                  </Fragment>
+                  {!isStored && <p class="se-hint">{t('content.hint.newItem')}</p>}
+                  <Astro.self
+                    specs={spec.fields}
+                    parent={itemPath}
+                    block={block}
+                    stored={items[index]}
+                    values={values}
+                    faults={faults}
+                    assets={assets}
+                    routes={routes}
+                    locale={locale}
+                    uploadForm={uploadForm}
+                    untranslated={untranslated}
+                    seeksMissing={seeksMissing}
+                  />
+                  {isStored && (
+                    <Arrange
+                      path={itemPath}
+                      first={index === 0}
+                      last={index === items.length - 1}
+                      labels={{
+                        up: t('content.item.up', { item: itemName }),
+                        down: t('content.item.down', { item: itemName }),
+                        remove: t('content.item.remove', { item: itemName }),
+                      }}
                     />
-                    <span>{t('content.item.remove')}</span>
-                  </label>
-                )}
-              </fieldset>
-            );
-          })}
+                  )}
+                </Part>
+              );
+            })}
+          </div>
         </fieldset>
       );
     }

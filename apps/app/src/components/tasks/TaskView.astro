@@ -1,8 +1,9 @@
 ---
 /**
- * One task as a member reads it (docs/slices/P3-05.md; TSK-01, TSK-02): its facts, its description, its
- * checklist and its file. For an assignee (`post` given and the task theirs) the buttons that move its state
- * and the ticks of its items, each a form posted to `post` with the task's version where it changes the task.
+ * One task as a member reads it (docs/slices/P3-05.md; TSK-01, TSK-02): its state, its due date, its team and its
+ * people in one line, then what it asks, its checklist and its file. For an assignee (`post` given and the task
+ * theirs) an item is ticked by a tap on its row, and the bar at the foot of the page marks the task done, the
+ * other states beside it. Each is a form posted to `post` with the task's version where it changes the task.
  * No script.
  */
 import { type Locale, translator } from '@platform/i18n';
@@ -11,13 +12,15 @@ import type { TaskDetail } from '@platform/season/tasks/tasks';
 
 import Action from '../panel/Action.astro';
 import Badge from '../panel/Badge.astro';
-import Card from '../panel/Card.astro';
 import List from '../panel/List.astro';
 import ListRow from '../panel/ListRow.astro';
+import SaveBar from '../panel/SaveBar.astro';
 import SyncFields from '../sync/SyncFields.astro';
-import { taskItemLabel, taskLabel } from '../sync/words.ts';
+import { taskLabel } from '../sync/words.ts';
 
-import { dayText, dueOf, moveText, nameOf, stateText } from './words.ts';
+import ItemTicks from './ItemTicks.astro';
+import { FROM_FIELD } from './moved.ts';
+import { dueOf, moveText, nameOf, stateText } from './words.ts';
 
 interface Props {
   task: TaskDetail;
@@ -32,98 +35,73 @@ interface Props {
 
 const { task, locale, post, fileHref, owner } = Astro.props;
 const t = translator(locale);
-// The row of the due date gives the plain date under its label; the mark below it says overdue or today.
 const due = dueOf(t, task, locale);
 const acts = post !== undefined && task.mine && task.seasonState !== 'archived';
+const people =
+  task.assignees.length === 0
+    ? t('tasks.board.nobody')
+    : task.assignees.map((person) => nameOf(person)).join(', ');
+const others = TASK_STATES.filter((state) => state !== task.state && state !== 'done');
 ---
 
-<List label={t('tasks.view.facts')} id="task-facts">
-  <ListRow label={t('tasks.field.team')} detail={task.teamName} />
-  <ListRow label={t('tasks.field.state')} detail={stateText(t, task.state)} />
-  <ListRow
-    label={t('tasks.field.dueOn')}
-    detail={task.dueOn === null ? t('tasks.view.noDate') : dayText(task.dueOn, locale)}
-  />
-  <ListRow
-    label={t('tasks.field.assignees')}
-    detail={
-      task.assignees.length === 0
-        ? t('tasks.board.nobody')
-        : task.assignees.map((person) => nameOf(person)).join(', ')
-    }
-  />
-  {task.attachmentFile !== null && (
+<div class="tk-facts">
+  <p class="pk-badges">
+    <Badge tone={task.state === 'done' ? 'ok' : 'neutral'}>{stateText(t, task.state)}</Badge>
+    {due !== undefined && <Badge tone={due.tone}>{due.text}</Badge>}
+  </p>
+  <p class="tk-people">
+    {task.teamName} · {people}
+  </p>
+</div>
+{task.description !== null && <p class="tk-asked">{task.description}</p>}
+{task.items.length > 0 && (
+  <div class="pk-list-group">
+    <h2 class="pk-list-label" id="task-items">
+      {t('tasks.field.items')} ·{' '}
+      {t('tasks.board.checks', {
+        done: String(task.checks.done),
+        all: String(task.checks.all),
+      })}
+    </h2>
+    <ul class="pk-list" aria-labelledby="task-items">
+      <ItemTicks
+        task={task}
+        items={task.items}
+        locale={locale}
+        action={acts ? post : undefined}
+        owner={owner}
+      />
+    </ul>
+  </div>
+)}
+{task.attachmentFile !== null && (
+  <List>
     <ListRow
       label={task.attachmentFile.name ?? t('tasks.view.file')}
       description={t('tasks.view.fileHint')}
       href={fileHref}
       icon="paperclip"
     />
-  )}
-</List>
-{due !== undefined && due.tone !== 'neutral' && (
-  <p>
-    <Badge tone={due.tone}>{due.text}</Badge>
-  </p>
+  </List>
 )}
 {acts && post !== undefined && (
-  <Card title={t('tasks.view.move')} id="task-move">
-    <form method="post" action={post} class="tk-moves">
-      <input type="hidden" name="action" value="task.state" />
-      <input type="hidden" name="task" value={task.id} />
-      <input type="hidden" name="expected" value={String(task.version)} />
-      <SyncFields owner={owner} label={taskLabel(t, task.title)} />
-      {TASK_STATES.filter((state) => state !== task.state).map((state) => (
-        <Action kind={state === 'done' ? 'primary' : 'secondary'} name="state" value={state}>
+  <form method="post" action={post} class="tk-bar" aria-label={t('tasks.view.move')}>
+    <input type="hidden" name="action" value="task.state" />
+    <input type="hidden" name="task" value={task.id} />
+    <input type="hidden" name="expected" value={String(task.version)} />
+    <input type="hidden" name={FROM_FIELD} value={task.state} />
+    <SyncFields owner={owner} label={taskLabel(t, task.title)} />
+    <SaveBar>
+      {others.map((state) => (
+        <Action kind="quiet" name="state" value={state}>
           {moveText(t, state)}
         </Action>
       ))}
-    </form>
-  </Card>
-)}
-{task.description !== null && (
-  <Card title={t('tasks.field.description')} id="task-description">
-    <p class="tk-text">{task.description}</p>
-  </Card>
-)}
-{task.items.length > 0 && (
-  <Card
-    title={t('tasks.field.items')}
-    id="task-items"
-    description={t('tasks.board.checks', {
-      done: String(task.checks.done),
-      all: String(task.checks.all),
-    })}
-  >
-    <ul class="tk-items">
-      {task.items.map((item) => (
-        <li class:list={['tk-item', item.done && 'tk-item--done']}>
-          <p class="tk-item-label" id={`item-${item.id}`}>
-            {item.label}
-            {item.done && <span class="pn-hidden"> ({t('tasks.item.done')})</span>}
-          </p>
-          {acts && post !== undefined ? (
-            <form method="post" action={post}>
-              <input type="hidden" name="action" value="task.item" />
-              <input type="hidden" name="task" value={task.id} />
-              <input type="hidden" name="item" value={item.id} />
-              <SyncFields owner={owner} label={taskItemLabel(t, task.title, item.label)} />
-              <Action
-                kind="quiet"
-                name="done"
-                value={item.done ? 'no' : 'yes'}
-                describedby={`item-${item.id}`}
-              >
-                {item.done ? t('tasks.item.untick') : t('tasks.item.tick')}
-              </Action>
-            </form>
-          ) : (
-            <Badge tone={item.done ? 'ok' : 'neutral'}>
-              {item.done ? t('tasks.item.done') : t('tasks.item.open')}
-            </Badge>
-          )}
-        </li>
-      ))}
-    </ul>
-  </Card>
+      {task.state !== 'done' && (
+        <Action kind="primary" icon="check" name="state" value="done">
+          {moveText(t, 'done')}
+        </Action>
+      )}
+    </SaveBar>
+  </form>
 )}

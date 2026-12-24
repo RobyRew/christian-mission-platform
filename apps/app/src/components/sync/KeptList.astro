@@ -1,0 +1,25 @@
+---
+/**
+ * Where the pages that work without a connection are listed (docs/slices/P3-06.md): a `<template>` in place, which
+ * draws nothing. The service worker, answering from the device's own copies, writes the list out of it with a row
+ * for each page the device holds (`data-kept-row`, src/portal/worker.ts); with a connection nobody meets it.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+interface Props {
+  locale: Locale;
+}
+
+const t = translator(Astro.props.locale);
+---
+
+<template data-kept-list>
+  <div class="pk-list-group">
+    <h2 class="pk-list-label" id="sync-kept">
+      {t('sync.kept.title')}
+    </h2>
+    <ul class="pk-list" aria-labelledby="sync-kept">
+      @@rows@@
+    </ul>
+  </div>
+</template>

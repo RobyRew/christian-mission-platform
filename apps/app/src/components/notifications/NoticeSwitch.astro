@@ -1,0 +1,63 @@
+---
+/**
+ * One notice as a row with a switch at its end: a button that posts its form, which says its state with
+ * `role="switch"` and, for the eye, by its side and a tick, so that the state does not rest on colour alone. What
+ * the notice is about (`text`) is read by a screen reader with the switch, and drawn under the name with `shown`,
+ * where the name alone does not say what the switch stops. No script.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import './notifications.css';
+
+interface Props {
+  /** The row's id, where the browser comes back after the switch was pressed. */
+  id: string;
+  name: string;
+  /** What the notice is about, one sentence. */
+  text?: string | undefined;
+  /** Draws `text` under the name. */
+  shown?: boolean;
+  on: boolean;
+  /** Where the form posts. */
+  action: string;
+  /** The fields the form posts besides nothing: what is switched and the state asked for. */
+  fields: Readonly<Record<string, string>>;
+}
+
+const { id, name, text, shown = false, on, action, fields } = Astro.props;
+---
+
+<li class="pk-li nt-row" id={id}>
+  <form method="post" action={action} class="nt-form">
+    {Object.entries(fields).map(([field, value]) => (
+      <input type="hidden" name={field} value={value} />
+    ))}
+    <button
+      type="submit"
+      class="pk-row pk-row--button nt-switch"
+      role="switch"
+      aria-checked={on ? 'true' : 'false'}
+      aria-labelledby={`${id}-name`}
+      aria-describedby={text === undefined ? undefined : `${id}-text`}
+    >
+      <span class="pk-row-text">
+        <span class="pk-row-label" id={`${id}-name`}>
+          {name}
+        </span>
+        {text !== undefined && shown && (
+          <span class="pk-row-description" id={`${id}-text`}>
+            {text}
+          </span>
+        )}
+      </span>
+      <span class="nt-track" aria-hidden="true">
+        <Icon name="check" size={14} />
+      </span>
+    </button>
+    {text !== undefined && !shown && (
+      <span class="pn-hidden" id={`${id}-text`}>
+        {text}
+      </span>
+    )}
+  </form>
+</li>

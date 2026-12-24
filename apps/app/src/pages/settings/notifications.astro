@@ -1,41 +1,27 @@
 ---
 /**
- * A person's own choice of notices (docs/slices/P1-14.md, decisions 15 and 25; ruling 21 before part 2c),
- * behind the session guard, in the portal (docs/slices/P2-02.md), whose layout draws its title and its
- * link back to the account. One switch for each
- * kind of notice the person's roles bring them (components/notifications/notices.ts): the daily digest of
- * new applications and the alert of messages addressed to them. Each switch is a form of its own that posts
- * the kind and the state it asks for; the change is saved under the person's own context and the browser
- * comes back here with `?done=saved` at the switch it pressed. A person whose roles bring no notice, and an
- * account linked to no person, read a sentence saying so. While the digest is on, each season it speaks of
- * has a switch of its own (docs/slices/P2-11.md, choice 12), whose form also posts the season. Every person
- * has the switch of campaign emails first (docs/slices/P4-07.md, choice 6), which turns back on what an
- * unsubscribe link turned off.
+ * The address of the email notices (docs/slices/P1-14.md, decisions 15 and 25), behind the session guard: the
+ * emails sent name it, so it stays. The notices are a group of the page of notifications now
+ * (/notifications/settings), and a read of this address leads there, to the group.
  *
- * A post the page does not take (another kind, a value of another form, a form it cannot read) is drawn
- * again with its status and a sentence; any other failure is logged by its name and code and answered 500.
- * No script.
+ * A post of the form this page had is taken as before, under the person's own context (`switchNotice` of
+ * components/notifications/notices.ts), and leads to the switch it changed. A post it does not take is drawn with
+ * its status, a sentence and the way to the page; any other failure is logged by its name and code and answered
+ * 500. No script.
  */
 import { applicantRequest, asOwn } from '../../applicant.ts';
-import {
-  loadNotices,
-  NOTIFICATIONS_PATH,
-  type NoticesPage,
-  switchNotice,
-} from '../../components/notifications/notices.ts';
+import { NOTIFICATION_SETTINGS_PATH } from '../../components/notifications/load.ts';
+import { noticeAnchor, switchNotice } from '../../components/notifications/notices.ts';
+import Action from '../../components/panel/Action.astro';
 import Empty from '../../components/panel/Empty.astro';
 import { UnknownAction } from '../../components/staff/form.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
-import { textIn } from '../../components/staff/words.ts';
 import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
-import '../../components/staff/editor.css';
-import '../../components/notifications/notifications.css';
 
 export const prerender = false;
 
-// The session, the person and the language, the person's own; the answer is stored by no cache.
 const { person, locale, t } = await applicantRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'settings.notifications' };
 
@@ -46,162 +32,29 @@ if (Astro.request.method === 'POST') {
     if (person === undefined) throw new UnknownAction();
     const { pool } = Astro.locals.services();
     const choice = await asOwn(pool, person, (client) => switchNotice(client, person, form));
-    const anchor = choice.season === undefined ? choice.kind : `season-${choice.season}`;
-    Astro.locals.seeOther = `${withQuery(NOTIFICATIONS_PATH, Astro.url, { done: 'saved' })}#notice-${anchor}`;
+    const page = withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url, { done: 'saved' });
+    Astro.locals.seeOther = `${page}#${noticeAnchor(choice)}`;
   } catch (error) {
     refused = formRefusalOf(error)?.status ?? failure(error, 'notices page failed', where).status;
   }
-}
-
-let page: NoticesPage = { kinds: [], seasons: [] };
-if (Astro.locals.seeOther === undefined && refused !== 500 && person !== undefined) {
-  try {
-    const { pool } = Astro.locals.services();
-    page = await asOwn(pool, person, (client) => loadNotices(client, person));
-  } catch (error) {
-    refused = failure(error, 'notices page failed', where).status;
-  }
+} else {
+  Astro.locals.seeOther = `${withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url)}#email`;
 }
 if (refused !== undefined) Astro.response.status = refused;
-
-const title = refused === 500 ? t('error.server.title') : t('settings.notifications.title');
-const self = withQuery(NOTIFICATIONS_PATH, Astro.url);
-const saved = Astro.url.searchParams.get('done') === 'saved' && refused === undefined;
-// The seasons' switches count only while the digest itself is on.
-const digestOn = page.kinds.some(({ kind, enabled }) => kind === 'application_digest' && enabled);
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Portal title={title} locale={locale}>
-    {refused === 500 ? (
-      <Empty title={t('error.server.text')} icon="alert" />
-    ) : (
-      <div class="se-page">
-        {saved && (
-          <div class="se-status" role="status">
-            <p>{t('settings.notifications.saved')}</p>
-          </div>
-        )}
-        {refused !== undefined && (
-          <div class="se-alert" role="alert">
-            <p>{t('settings.notifications.refused')}</p>
-          </div>
-        )}
-        {page.kinds.length === 0 && page.campaigns === undefined ? (
-          <p class="se-lead">{t('settings.notifications.none')}</p>
-        ) : (
-          <>
-            <p class="se-lead">
-              {t(
-                page.kinds.length === 0
-                  ? 'settings.notifications.introCampaigns'
-                  : 'settings.notifications.intro',
-              )}
-            </p>
-            <ul class="nt-list" aria-label={title}>
-              {page.campaigns !== undefined && (
-                <li class="nt-row" id="notice-campaigns">
-                  <div class="nt-text">
-                    <p class="nt-name" id="notice-campaigns-name">
-                      {t('settings.notifications.kind.campaigns.name')}
-                    </p>
-                    <p class="se-hint" id="notice-campaigns-text">
-                      {t('settings.notifications.kind.campaigns.text')}
-                    </p>
-                  </div>
-                  <form method="post" action={self} class="nt-form">
-                    <input type="hidden" name="kind" value="campaigns" />
-                    <input type="hidden" name="enabled" value={page.campaigns ? 'false' : 'true'} />
-                    <button
-                      type="submit"
-                      class="nt-switch"
-                      role="switch"
-                      aria-checked={page.campaigns ? 'true' : 'false'}
-                      aria-labelledby="notice-campaigns-name"
-                      aria-describedby="notice-campaigns-text"
-                    >
-                      <span class="nt-state" aria-hidden="true">
-                        {page.campaigns
-                          ? t('settings.notifications.on')
-                          : t('settings.notifications.off')}
-                      </span>
-                      <span class="nt-track" aria-hidden="true" />
-                    </button>
-                  </form>
-                </li>
-              )}
-              {page.kinds.map(({ kind, enabled }) => (
-                <li class="nt-row" id={`notice-${kind}`}>
-                  <div class="nt-text">
-                    <p class="nt-name" id={`notice-${kind}-name`}>
-                      {t(`settings.notifications.kind.${kind}.name`)}
-                    </p>
-                    <p class="se-hint" id={`notice-${kind}-text`}>
-                      {t(`settings.notifications.kind.${kind}.text`)}
-                    </p>
-                  </div>
-                  <form method="post" action={self} class="nt-form">
-                    <input type="hidden" name="kind" value={kind} />
-                    <input type="hidden" name="enabled" value={enabled ? 'false' : 'true'} />
-                    <button
-                      type="submit"
-                      class="nt-switch"
-                      role="switch"
-                      aria-checked={enabled ? 'true' : 'false'}
-                      aria-labelledby={`notice-${kind}-name`}
-                      aria-describedby={`notice-${kind}-text`}
-                    >
-                      <span class="nt-state" aria-hidden="true">
-                        {enabled ? t('settings.notifications.on') : t('settings.notifications.off')}
-                      </span>
-                      <span class="nt-track" aria-hidden="true" />
-                    </button>
-                  </form>
-                </li>
-              ))}
-            </ul>
-            {digestOn && page.seasons.length > 0 && (
-              <section class="nt-seasons" aria-labelledby="notice-seasons-title">
-                <h2 class="nt-heading" id="notice-seasons-title">
-                  {t('settings.notifications.seasons.title')}
-                </h2>
-                <p class="se-hint">{t('settings.notifications.seasons.intro')}</p>
-                <ul class="nt-list" aria-labelledby="notice-seasons-title">
-                  {page.seasons.map(({ id, name, enabled }) => (
-                    <li class="nt-row" id={`notice-season-${id}`}>
-                      <div class="nt-text">
-                        <p class="nt-name" id={`notice-season-${id}-name`}>
-                          {textIn(name, locale)}
-                        </p>
-                      </div>
-                      <form method="post" action={self} class="nt-form">
-                        <input type="hidden" name="kind" value="application_digest" />
-                        <input type="hidden" name="season" value={id} />
-                        <input type="hidden" name="enabled" value={enabled ? 'false' : 'true'} />
-                        <button
-                          type="submit"
-                          class="nt-switch"
-                          role="switch"
-                          aria-checked={enabled ? 'true' : 'false'}
-                          aria-labelledby={`notice-season-${id}-name`}
-                        >
-                          <span class="nt-state" aria-hidden="true">
-                            {enabled
-                              ? t('settings.notifications.on')
-                              : t('settings.notifications.off')}
-                          </span>
-                          <span class="nt-track" aria-hidden="true" />
-                        </button>
-                      </form>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {page.kinds.length > 0 && <p class="se-hint">{t('settings.notifications.address')}</p>}
-          </>
-        )}
-      </div>
-    )}
+  <Portal
+    title={t(refused === 500 ? 'error.server.title' : 'notifications.settings.title')}
+    locale={locale}
+  >
+    <Empty
+      title={t(refused === 500 ? 'error.server.text' : 'settings.notifications.refused')}
+      icon="alert"
+    >
+      <Action href={withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url)}>
+        {t('notifications.settings.title')}
+      </Action>
+    </Empty>
   </Portal>
 )}

@@ -1,6 +1,6 @@
 /*
- * What only the teams' pages draw (docs/slices/P2-03.md): the board's two sides, a person's card and its small
- * form, a team's figures. `tm-` names a class of these pages. Tokens of packages/ui only
+ * What only the teams' pages draw (docs/slices/P2-03.md): the board's two sides, a person's line and the form it
+ * opens, a team's figures, the line of the publication. `tm-` names a class of these pages. Tokens of packages/ui only
  * (docs/plan/05-design.md §2); every control is a target of the theme's size. No rule here needs a script.
  */
 
@@ -11,9 +11,22 @@
   align-items: start;
 }
 
+/*
+ * Beside the teams the people not placed keep their place while the teams scroll: whoever decides sees both.
+ * A long list of them scrolls inside its own column.
+ */
 @media (width >= 64rem) {
   .tm-board {
-    grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr);
+    grid-template-columns: minmax(20rem, 2fr) minmax(0, 3fr);
+  }
+
+  .tm-side {
+    position: sticky;
+    inset-block-start: 1rem;
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
   }
 }
 
@@ -21,7 +34,7 @@
 .tm-teams {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.75rem;
   min-width: 0;
 }
 
@@ -35,97 +48,209 @@
   font-weight: var(--mp-weight-heading);
 }
 
-/* A person: their name and facts, then the form that places them. */
+.tm-heading > span {
+  color: var(--ink-2);
+  font-weight: normal;
+}
+
+/* The people: one surface, a line for each. Inside a card the card is the surface. */
 .tm-people {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
   margin: 0;
   padding: 0;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
   list-style: none;
 }
 
-.tm-person {
+.pk-card .tm-people {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.tm-person + .tm-person {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.tm-line {
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.875rem 1rem;
-  border: 0.0625rem solid var(--hair-soft);
-  border-radius: var(--rw-r-ctl);
-  background: var(--ground);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--mp-target);
+  padding: 0.75rem 1rem;
+  border-radius: var(--rw-r-card);
+}
+
+.pk-card .tm-line {
+  padding-inline: 0;
+}
+
+.pk-card .tm-person:last-child > .tm-place:not([open]) > .tm-line {
+  padding-block-end: 0;
+}
+
+summary.tm-line {
+  cursor: pointer;
+}
+
+/* With the text at twice its size the button goes under the person, so a name is not cut inside a word. */
+.tm-who {
+  display: flex;
+  flex: 1 1 9rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.5rem;
+  min-width: 0;
 }
 
 .tm-name {
-  margin: 0;
   font-weight: var(--mp-weight-heading);
   overflow-wrap: anywhere;
 }
 
 .tm-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  flex: 1 0 100%;
+  max-width: 100%;
   color: var(--ink-2);
   font-size: var(--mp-text-small);
-}
-
-.tm-wish {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
-/* The small form of a person: its controls in a row that wraps, the buttons at its end. */
+/* What the last post did, on the line of the person it changed. */
+.tm-done {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0.75rem 1rem 0;
+  color: var(--rw-ok);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.pk-card .tm-done {
+  padding-inline: 0;
+}
+
+/* The page comes back to the person it changed: their line stands clear of the top of the window. */
+.tm-person {
+  scroll-margin-block-start: 5rem;
+}
+
+/* What the line opens, drawn as a small button: the line is the target. */
+.tm-open {
+  flex: none;
+  padding: 0.3125rem 0.875rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.tm-open-close,
+.tm-place[open] .tm-open-do {
+  display: none;
+}
+
+.tm-place[open] .tm-open-close {
+  display: inline;
+}
+
+@media (hover: hover) {
+  summary.tm-line:hover .tm-open {
+    background: var(--ground-2);
+  }
+}
+
+/* The form of a person: three choices, one under the other, and its buttons. */
 .tm-form {
   display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.5rem;
+  flex-direction: column;
+  gap: 1rem;
   margin: 0;
+  padding: 0.25rem 1rem 1.25rem;
+}
+
+.pk-card .tm-form {
+  padding-inline: 0;
 }
 
 .tm-field {
   display: flex;
-  flex: 1 1 8rem;
   flex-direction: column;
   gap: 0.25rem;
   min-width: 0;
   font-size: var(--mp-text-small);
-}
-
-/*
- * A menu a finger can hit: WebKit draws its own menu at the height of its text and takes no least height,
- * so the menu is drawn plainly at the theme's target, with its arrow made of two triangles of the ink.
- */
-.tm-field select {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: var(--mp-target);
-  padding: 0.375rem 2rem 0.375rem 0.75rem;
-  border: 0.0625rem solid var(--mp-control-line);
-  border-radius: var(--rw-r-ctl);
-  appearance: none;
-  background-color: var(--panel);
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
-    linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
-  background-position:
-    calc(100% - 1.125rem) 50%,
-    calc(100% - 0.8125rem) 50%;
-  background-size: 0.3125rem 0.3125rem;
-  background-repeat: no-repeat;
-  color: var(--ink);
-  font: inherit;
+  font-weight: var(--mp-weight-heading);
 }
 
 .tm-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+/* A team on the board: its name, that its leader is missing, where it serves. */
+.tm-team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+}
+
+.tm-team a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-underline-offset: 0.25em;
+}
+
+.tm-team .tm-note {
+  flex: 1 0 100%;
+}
+
+/* The publication of the assignments on one line: its state, when, and what is left to tell. */
+.tm-publish {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1.25rem;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+.tm-publish > p {
+  flex: 1 1 min(100%, 14rem);
+}
+
+.tm-publish > form {
+  display: flex;
+  flex: 1 1 min(100%, 20rem);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+
+/* With the text at twice its size the button's words take a second line inside its outline. */
+.tm-publish .pk-button {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+
+.tm-publish > form > .tm-note {
+  flex: 1 1 min(100%, 14rem);
 }
 
 /* A team's figures: short lines of counts under its heading. */

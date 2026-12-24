@@ -42,6 +42,7 @@ const COMPONENTS = [
   'HomeHero.astro',
   'Countdown.astro',
   'HomeFacts.astro',
+  'Contribution.astro',
   'HomeStory.astro',
   'HomeNumbers.astro',
   'Prepare.astro',

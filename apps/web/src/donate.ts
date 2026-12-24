@@ -51,6 +51,15 @@ export function visitFrom(request: Request, origin: string): string | undefined 
   return otherHost(url.hostname, origin);
 }
 
+/**
+ * The host of the other site the visitor came from on a page that "Donate" leads to: the `Referer`'s, or else
+ * the one the link carried in the address (`giveHref`), since on the visitor's second page the `Referer` is
+ * this site's own. Held to the same form, as anyone may write an address.
+ */
+export function cameFrom(request: Request, url: URL, origin: string): string | undefined {
+  return visitFrom(request, origin) ?? otherHost(url.searchParams.get(DONATE_FROM) ?? '', origin);
+}
+
 /** The country of a click when no trusted proxy names one. ISO 3166-1 leaves the code to its users. */
 export const UNKNOWN_COUNTRY = 'ZZ';
 

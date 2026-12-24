@@ -8,6 +8,7 @@
  * checked.
  */
 import { translate, type Locale } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
 
 import { textIn, type Question } from './definition.ts';
 import type { Answer } from './validate.ts';
@@ -25,9 +26,9 @@ export function formatNumber(value: number, locale: Locale): string {
 }
 
 /**
- * A calendar date `YYYY-MM-DD` in the locale's long form. The day is taken as a day in UTC and written in
- * UTC, so the process's time zone never moves it to the day before or after. A text that is not such a date
- * is given back as it is.
+ * A calendar date `YYYY-MM-DD` in the locale's long form, the day first in every language. It is taken as a day
+ * in UTC and written in UTC, so the process's time zone never moves it to the day before or after. A text that
+ * is not such a date is given back as it is.
  */
 export function formatDate(value: string, locale: Locale): string {
   const match = DATE.exec(value);
@@ -41,7 +42,10 @@ export function formatDate(value: string, locale: Locale): string {
   ) {
     return value;
   }
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(instant);
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  }).format(instant);
 }
 
 /** A number answer, given as a number or written as text with `.` or `,` before its decimals. */

@@ -17,9 +17,9 @@ import { failureStatus } from '../src/components/application/failure.ts';
 describe('the day of a moment', () => {
   test("is the one it falls on in the season's zone", () => {
     const moment = '2026-03-04T23:30:00.000Z';
-    expect(dayOfMoment(moment, 'en', 'UTC')).toBe('March 4, 2026');
-    expect(dayOfMoment(moment, 'en', 'Pacific/Kiritimati')).toBe('March 5, 2026');
-    expect(dayOfMoment('2026-03-04T03:30:00.000Z', 'en', 'America/Lima')).toBe('March 3, 2026');
+    expect(dayOfMoment(moment, 'en', 'UTC')).toBe('4 March 2026');
+    expect(dayOfMoment(moment, 'en', 'Pacific/Kiritimati')).toBe('5 March 2026');
+    expect(dayOfMoment('2026-03-04T03:30:00.000Z', 'en', 'America/Lima')).toBe('3 March 2026');
   });
 
   test('a text that is no moment gives no day', () => {

@@ -1,51 +1,86 @@
 /*
- * How a resource reads (docs/slices/P2-05.md): its description, a song's lyrics and chords, its recording,
- * in the portal's page and in the copy a device keeps for offline reading. Tokens only
- * (docs/plan/05-design.md §2).
+ * How the portal's resources are found and read (docs/slices/P2-05.md): the search and the types over the list, a
+ * description, a song's player, its lyrics and chords, in the portal's page and in the copy a device keeps for
+ * offline reading. Tokens only (docs/plan/05-design.md §2).
  */
 
-.rd-doc {
+/* ---- The list ----------------------------------------------------------------------------------------- */
+
+.rd-find {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.rd-search {
+  position: relative;
+  display: flex;
+  margin: 0;
+}
+
+.rd-search input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 3.25rem 0.5rem 1.125rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  appearance: none;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.rd-search ::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+.rd-search button {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0.125rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  padding: 0;
+  border: 0;
+  border-radius: 9999rem;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.rd-search button:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: -0.25rem;
+}
+
+/* A place in the set list, in the place of a song's picture. */
+.rd-number {
+  font-weight: var(--mp-weight-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.rd-kept {
+  display: inline-flex;
+  flex: none;
+  color: var(--ink-3);
+}
+
+/* A row or a list the search left out: the kit's display is stronger than the browser's own rule. */
+.rd-lists [hidden] {
+  display: none;
+}
+
+.rd-lists {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
-  max-width: var(--mp-measure);
 }
 
-.rd-doc h1 {
-  margin: 0;
-  font-size: var(--mp-text-title);
-  font-weight: var(--mp-weight-heading);
-  letter-spacing: var(--mp-tracking-title);
-  line-height: var(--mp-leading-title);
-  text-wrap: balance;
-  overflow-wrap: break-word;
-}
-
-.rd-doc h2 {
-  margin: 0;
-  font-size: var(--mp-text-heading);
-  font-weight: var(--mp-weight-heading);
-  letter-spacing: var(--mp-tracking-heading);
-  line-height: var(--mp-leading-heading);
-}
-
-.rd-doc a {
-  color: var(--ink);
-}
-
-.rd-note {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-  text-wrap: pretty;
-}
-
-.rd-text > h2 {
-  margin: 0 0 0.75rem;
-  font-size: var(--mp-text-body);
-  font-weight: var(--mp-weight-heading);
-  line-height: 1.3;
-}
+/* ---- A resource ---------------------------------------------------------------------------------------- */
 
 .rd-text p {
   max-width: var(--mp-measure);
@@ -58,13 +93,150 @@
   margin-block-start: 0.75rem;
 }
 
+/* The player and the video, one bar under the title; while it plays it stays under the top bar. */
+.rd-player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.rd-player--on {
+  position: sticky;
+  z-index: 14;
+  top: calc(env(safe-area-inset-top) + var(--mp-target) + 0.75rem);
+}
+
+@media (width >= 48rem) {
+  .rd-player--on {
+    top: 1rem;
+  }
+}
+
+.rd-audio {
+  flex: 1 1 15rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rd-song {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+/* The languages and the chords on one control, the larger size at its end. */
+.rd-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+
+.rd-seg {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin: 0;
+  padding: 0.1875rem;
+  border: 0;
+  border-radius: 1.5625rem;
+  background: var(--ground-2);
+}
+
+.rd-seg label,
+.rd-size {
+  position: relative;
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--mp-target);
+  padding-inline: 0.75rem;
+  border-radius: 9999rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  cursor: pointer;
+}
+
+.rd-seg input,
+.rd-size input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rd-seg label:has(input:checked) {
+  background: var(--panel);
+  box-shadow: 0 0 0 0.0625rem var(--mp-control-line);
+  color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+}
+
+.rd-size {
+  flex: none;
+  min-width: var(--mp-target);
+  padding-inline: 0.5rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--mp-text-body);
+}
+
+.rd-size:has(input:checked) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.rd-seg label:has(input:focus-visible),
+.rd-size:has(input:focus-visible) {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+/* The part the control names, alone; where the browser cannot ask, every part under its name. */
+.rd-part-name {
+  margin: 0 0 0.5rem;
+  font-size: var(--mp-text-body);
+  font-weight: var(--mp-weight-heading);
+}
+
+@supports selector(:has(*)) {
+  .rd-part-name {
+    display: none;
+  }
+
+  .rd-song:has(.rd-seg):not(:has(.rd-seg input[value='en']:checked)) [data-part='en'],
+  .rd-song:has(.rd-seg):not(:has(.rd-seg input[value='ro']:checked)) [data-part='ro'],
+  .rd-song:has(.rd-seg):not(:has(.rd-seg input[value='es']:checked)) [data-part='es'],
+  .rd-song:has(.rd-seg):not(:has(.rd-seg input[value='en-chords']:checked)) [data-part='en-chords'],
+  .rd-song:has(.rd-seg):not(:has(.rd-seg input[value='ro-chords']:checked)) [data-part='ro-chords'],
+  .rd-song:has(.rd-seg):not(:has(.rd-seg input[value='es-chords']:checked))
+    [data-part='es-chords'] {
+    display: none;
+  }
+}
+
 /* Lyrics keep their lines; a long line wraps. */
 .rd-lyrics {
   margin: 0;
-  font-size: var(--mp-text-body);
-  line-height: var(--mp-leading-body);
+  font-size: 1.25rem;
+  line-height: 1.5;
   white-space: pre-line;
   overflow-wrap: break-word;
+}
+
+.rd-song:has(.rd-size input:checked) .rd-lyrics {
+  font-size: 1.625rem;
 }
 
 /* Chords stand over the syllables they are played on: each line as written, wider than the screen scrolls. */
@@ -76,62 +248,10 @@
   background: var(--ground-2);
   font-family: ui-monospace, monospace;
   font-size: var(--mp-text-small);
-  line-height: var(--mp-leading-body);
+  line-height: 1.6;
   white-space: pre;
 }
 
-.rd-more {
-  border-block-start: 0.0625rem solid var(--hair-soft);
-}
-
-.rd-more > summary {
-  display: flex;
-  align-items: center;
-  min-height: var(--mp-target);
-  font-weight: var(--mp-weight-heading);
-  cursor: pointer;
-}
-
-.rd-more[open] > summary {
-  margin-block-end: 0.5rem;
-}
-
-.rd-audio {
-  width: 100%;
-}
-
-.rd-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.rd-list > li + li {
-  border-block-start: 0.0625rem solid var(--hair-soft);
-}
-
-.rd-list a {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: var(--mp-target);
-  padding-block: 0.5rem;
-  color: var(--ink);
-}
-
-.rd-list-note {
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-}
-
-.rd-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1.25rem;
-  border: 0.0625rem solid var(--hair-soft);
-  border-radius: var(--rw-r-card);
-  background: var(--panel);
+.rd-song:has(.rd-size input:checked) .rd-chords {
+  font-size: 1.125rem;
 }

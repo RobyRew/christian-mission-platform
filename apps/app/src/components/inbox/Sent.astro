@@ -8,6 +8,7 @@
  * that an answer goes out from the panel and stays in the thread.
  */
 import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import Card from '../panel/Card.astro';
 import { languageLabel, utcText } from '../staff/words.ts';
@@ -76,12 +77,23 @@ const texts: Fact[] =
   proposal === null
     ? [{ name: t('inbox.message.text'), value: message.body ?? '' }]
     : [
-        { name: t('proposal.label.aim'), value: proposal.aim },
-        { name: t('proposal.label.reason'), value: proposal.reason },
+        // One text since the form asks one (0080); a proposal sent before holds two, each with its name.
+        ...(proposal.reason === null
+          ? [{ name: t('proposal.label.about'), value: proposal.aim }]
+          : [
+              { name: t('proposal.label.aim'), value: proposal.aim },
+              { name: t('proposal.label.reason'), value: proposal.reason },
+            ]),
       ];
 ---
 
 <Card title={t('inbox.message.sent')} id="sent">
+  {texts.map((text) => (
+    <div class="se-part">
+      {proposal !== null && <h3>{text.name}</h3>}
+      <p class="in-text" lang={message.locale} set:text={text.value} />
+    </div>
+  ))}
   {place.length > 0 && (
     <dl class="in-facts">
       {place.map((fact) => (
@@ -92,18 +104,18 @@ const texts: Fact[] =
       ))}
     </dl>
   )}
-  {texts.map((text) => (
-    <div class="se-part">
-      <h3>{text.name}</h3>
-      <p class="in-text" lang={message.locale} set:text={text.value} />
-    </div>
-  ))}
-  <dl class="in-facts">
-    {facts.map((fact) => (
-      <div>
-        <dt>{fact.name}</dt>
-        <dd lang={fact.theirs === true ? message.locale : undefined}>{fact.value}</dd>
-      </div>
-    ))}
-  </dl>
+  <details class="in-more">
+    <summary>
+      <span>{t('inbox.message.more')}</span>
+      <Icon name="chevronDown" size={16} />
+    </summary>
+    <dl class="in-facts">
+      {facts.map((fact) => (
+        <div>
+          <dt>{fact.name}</dt>
+          <dd lang={fact.theirs === true ? message.locale : undefined}>{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+  </details>
 </Card>

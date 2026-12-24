@@ -1,71 +1,125 @@
 ---
 /**
- * Events as a list of days (docs/slices/P2-07.md, choice 9; 05 §7): each day a heading, its events on one
- * surface with hairlines between them. An event shows its title, its hours with the zone named, its kind and
- * place, who it is for, and its description; a cancelled one is struck through and says so in words.
+ * Events as a list (docs/slices/P2-07.md, choice 9; 05 §7): under each month's name one row an event, its day as
+ * a block, its title, and its hours and place on one line. A row opens in place (`<details>`, no script) with its
+ * day in full, its description and what one does with it: find the place on a map, join the call, put the event
+ * in a calendar. A cancelled event is one struck line, which says so in words, and opens as the others when
+ * somebody wrote why, or what replaces it.
  */
 import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
-import Badge from '../panel/Badge.astro';
+import Action from '../panel/Action.astro';
 
-import type { DayGroup } from '@platform/season/events/view';
+import type { MonthOfEvents } from './view.ts';
 
 interface Props {
-  groups: readonly DayGroup[];
+  months: readonly MonthOfEvents[];
   locale: Locale;
-  /** The heading level of a day: 2 on a page, 3 under a section's heading. */
-  level?: 2 | 3;
+  /** Leaves the months' names out: the page draws the one month's name itself. */
+  unnamed?: boolean;
 }
 
-const { groups, locale, level = 2 } = Astro.props;
+const { months, locale, unnamed = false } = Astro.props;
 const t = translator(locale);
-const Day = level === 3 ? 'h3' : 'h2';
-const Title = level === 3 ? 'h4' : 'h3';
+type Row = MonthOfEvents['rows'][number];
+/** A cancelled event with nothing to read beside its line is a line; any other row opens. */
+const opens = (row: Row): boolean => !row.event.cancelled || row.event.description !== null;
 ---
 
-<ol class="ev-days">
-  {groups.map((group) => (
-    <li>
-      <Day class="ev-day-title">
-        <time datetime={group.day}>{group.title}</time>
-      </Day>
-      <ul class="ev-events">
-        {group.events.map((event) => (
-          <li
-            class:list={['ev-event', event.cancelled && 'ev-event--cancelled']}
-            id={`event-${event.id}`}
-          >
-            <div class="ev-event-head">
-              <Title class="ev-event-title" lang={event.titleLang}>
-                {event.title}
-              </Title>
-              {event.cancelled && <Badge tone="warn">{t('events.cancelled')}</Badge>}
-              {event.audience !== undefined && <Badge tone="info">{event.audience}</Badge>}
-            </div>
-            {event.days.length > 1 && <p class="ev-event-line">{event.when.date}</p>}
-            <p class="ev-event-line">
-              {event.when.time === null
-                ? t('events.allDay')
-                : t('events.time', { time: event.when.time, zone: event.when.zone ?? '' })}
-            </p>
-            <p class="ev-event-line">
-              {event.kind}
-              {event.place !== null && (
-                <>
-                  {' · '}
-                  <span>{event.place}</span>
-                </>
-              )}
-            </p>
-            {event.season !== null && <p class="ev-event-line">{event.season}</p>}
-            {event.description !== null && (
-              <p class="ev-event-text" lang={event.descriptionLang}>
-                {event.description}
-              </p>
-            )}
-          </li>
-        ))}
+<div class="ev-list">
+  {months.map((month) => (
+    <div class="pk-list-group">
+      <h2 class:list={['pk-list-label', unnamed && 'pn-hidden']} id={`events-${month.month}`}>
+        {month.title}
+      </h2>
+      <ul class="pk-list" aria-labelledby={`events-${month.month}`}>
+        {month.rows.map((row) =>
+          !opens(row) ? (
+            <li class="pk-li ev-off ev-off--line" id={`event-${row.event.id}`}>
+              <s lang={row.event.titleLang}>{row.event.title}</s>
+              <span>
+                {row.short} · {t('events.cancelled')}
+              </span>
+            </li>
+          ) : row.event.cancelled ? (
+            <li class="pk-li ev-row ev-off" id={`event-${row.event.id}`}>
+              <details>
+                <summary class="ev-off--line ev-off-sum">
+                  <s lang={row.event.titleLang}>{row.event.title}</s>
+                  <span>
+                    {row.short} · {t('events.cancelled')}
+                  </span>
+                  <Icon name="chevronDown" size={16} class="ev-chevron" />
+                </summary>
+                <div class="ev-more">
+                  <p class="ev-description" lang={row.event.descriptionLang}>
+                    {row.event.description}
+                  </p>
+                </div>
+              </details>
+            </li>
+          ) : (
+            <li class="pk-li ev-row" id={`event-${row.event.id}`}>
+              <details>
+                <summary class="ev-sum">
+                  <span class="ev-date">
+                    <span class="ev-weekday">{row.weekday}</span>
+                    <span class="ev-number">{row.number}</span>
+                  </span>
+                  <span class="ev-text">
+                    <span class="ev-title" lang={row.event.titleLang}>
+                      {row.event.title}
+                    </span>
+                    <span class="ev-line">
+                      {row.soon !== undefined && (
+                        <>
+                          <span class="ev-soon">{row.soon}</span> ·{' '}
+                        </>
+                      )}
+                      <time datetime={row.event.when.day}>{row.time}</time>
+                      {row.place !== undefined && <span> · {row.place}</span>}
+                    </span>
+                  </span>
+                  <Icon name="chevronDown" size={16} class="ev-chevron" />
+                </summary>
+                <div class="ev-more">
+                  <p class="ev-when">{row.date}</p>
+                  {row.event.description !== null && (
+                    <p class="ev-description" lang={row.event.descriptionLang}>
+                      {row.event.description}
+                    </p>
+                  )}
+                  <p class="ev-line">
+                    {[row.event.kind, row.event.audience, row.season]
+                      .filter((part) => part !== undefined)
+                      .join(' · ')}
+                  </p>
+                  {(row.join !== undefined || row.map !== undefined || row.file !== undefined) && (
+                    <div class="ev-actions">
+                      {row.join !== undefined && (
+                        <Action icon="video" href={row.join}>
+                          {t('events.join')}
+                        </Action>
+                      )}
+                      {row.map !== undefined && (
+                        <Action icon="pin" href={row.map}>
+                          {t('events.map')}
+                        </Action>
+                      )}
+                      {row.file !== undefined && (
+                        <Action icon="calendar" href={row.file}>
+                          {t('events.addToCalendar')}
+                        </Action>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </details>
+            </li>
+          ),
+        )}
       </ul>
-    </li>
+    </div>
   ))}
-</ol>
+</div>

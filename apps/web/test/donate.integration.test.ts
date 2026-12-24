@@ -440,14 +440,14 @@ describe('a site with the donate button, a database and a trusted proxy that nam
   );
 
   test(
-    'a read of the address leads to the page about getting involved, and is not counted',
+    'a read of the address leads to the giving section, and is not counted',
     async () => {
       const answer = await send(site, { path: '/donate?from=search.example' });
 
       expect(answer.status).toBe(303);
       expectNotKept(answer);
       expect(new URL(String(answer.headers['location']), ORIGIN).href).toBe(
-        `${ORIGIN}/get-involved`,
+        `${ORIGIN}/get-involved#give`,
       );
       await settled(site);
       expect(await rows()).toEqual([]);
@@ -456,10 +456,10 @@ describe('a site with the donate button, a database and a trusted proxy that nam
   );
 
   test(
-    'each donate action of a page posts to the site and carries the other site the visitor came from',
+    'the giving section posts to the site and carries the other site the visitor came from',
     async () => {
       const drawn = async (referer: string): Promise<{ actions: string[]; page: Answer }> => {
-        const page = await send(site, { path: '/', headers: { referer } });
+        const page = await send(site, { path: '/get-involved', headers: { referer } });
         expect(page.status).toBe(200);
         const actions = [...page.body.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)]
           .filter(([, , inner = '']) => inner.includes(BUTTON))
@@ -480,6 +480,19 @@ describe('a site with the donate button, a database and a trusted proxy that nam
       ]);
 
       expect((await drawn(`${ORIGIN}/about`)).actions).toEqual(['/donate']);
+
+      // The host goes on with a visitor who opened another page first: in the frame's link, then in the
+      // address of the page it leads to, whose Referer is the site itself.
+      const home = await send(site, {
+        path: '/',
+        headers: { referer: 'https://search.example/results' },
+      });
+      expect(home.body).toContain('href="/get-involved?from=search.example#give"');
+      const second = await send(site, {
+        path: '/get-involved?from=search.example',
+        headers: { referer: `${ORIGIN}/` },
+      });
+      expect(second.body).toContain('action="/donate?from=search.example"');
     },
     LONG_TIMEOUT,
   );
@@ -492,7 +505,9 @@ describe('a site with the donate button, a database and a trusted proxy that nam
       for (const path of ['/', '/get-involved', '/contact', '/an-address-without-a-page']) {
         const page = await send(site, { path });
         expect(page.headers['content-type']).toContain('text/html');
-        expect(page.body).toContain(BUTTON);
+        // "Donate" of the frame leads to the giving section, which alone holds the button.
+        expect(page.body).toContain('href="/get-involved#give"');
+        expect(page.body.includes(BUTTON), path).toBe(path === '/get-involved');
         expect([path, varyOf(page)]).toEqual([path, ['Accept-Language', 'Cookie', 'Referer']]);
       }
       expect((await send(site, { path: '/robots.txt' })).headers['vary']).toBeUndefined();

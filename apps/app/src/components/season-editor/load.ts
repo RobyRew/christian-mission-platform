@@ -16,7 +16,7 @@ import {
 } from '@platform/core/season/states';
 import { currentRevision } from '@platform/content/store';
 import type { Queryable } from '@platform/db/context';
-import type { Locale } from '@platform/i18n';
+import { type Locale, translator } from '@platform/i18n';
 import { getAsset, type MediaAsset, type MediaClient } from '@platform/media/assets';
 import { readiness, type ReadinessItem } from '@platform/season/readiness';
 import {
@@ -37,9 +37,11 @@ import {
   type SeasonWords,
 } from '@platform/season/store';
 
+import { typeName } from '../page-editor/words.ts';
+import { textIn } from '../staff/words.ts';
+
 import { type Due, dueOf } from './due.ts';
 import { blockId, type ItemNames, regionsOnly } from './words.ts';
-import { textIn } from '../staff/words.ts';
 
 export interface RegionRow {
   region: Region;
@@ -122,13 +124,15 @@ type StoredText = Readonly<{ en: string; ro?: string; es?: string }>;
 
 /**
  * The title of each block the items name, by `blockId`, from the current published revision of its page:
- * the block's heading, or a hero's headline; a block with neither has no title. Each page is read once.
+ * the block's heading, or a hero's headline; a block with neither is named by its kind, since its key says
+ * nothing to a reader. Each page is read once.
  */
 async function blockTitles(
   client: MediaClient,
   items: readonly ReadinessItem[],
   locale: Locale,
 ): Promise<Map<string, string>> {
+  const t = translator(locale);
   const titles = new Map<string, string>();
   const pages = new Set(
     items.flatMap((item) =>
@@ -141,7 +145,7 @@ async function blockTitles(
       const title: StoredText | undefined =
         block.type === 'hero' ? block.headline : 'heading' in block ? block.heading : undefined;
       const text = title === undefined ? '' : textIn(title, locale).trim();
-      if (text !== '') titles.set(blockId(page, block.key), text);
+      titles.set(blockId(page, block.key), text === '' ? typeName(t, block.type) : text);
     }
   }
   return titles;

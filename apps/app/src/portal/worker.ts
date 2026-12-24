@@ -2,9 +2,11 @@
  * The portal's service worker (docs/slices/P2-02.md, decision 10; OFF-01; docs/plan/02-architecture.md §9),
  * served as `/sw.js`. It does what OFF-01 and OFF-02 ask of it and no more:
  *
- * - at its install it keeps `/offline` and the style sheets that page names, in a cache of its own;
- * - a navigation to a page of the portal that the network cannot answer is answered with that page, so that
- *   the installed portal starts without a connection and says so;
+ * - at its install it keeps `/offline` in each language and the style sheets that page names, in a cache of its own;
+ * - a navigation to a page of the portal that the network cannot answer is answered with that page, in the language
+ *   of the person's own kept pages, so that the installed portal starts without a connection and says so; the pages
+ *   the device holds are written into it as rows, from the kept copy of `/portal/sync` (nothing of the person is in
+ *   the page as it is kept);
  * - it answers a request for one of those style sheets from its cache;
  * - push (docs/slices/P2-12.md, OFF-04): a push is shown with the sentence and the heading its payload gives
  *   and the mark of the portal; a click on it opens the address the payload names, one under
@@ -20,14 +22,19 @@
  *   without a connection (a checklist's tick, an assignee's task, a team's new expense with its receipt),
  *   giving each a key made on the device. A post the network does not answer is kept, its fields and its
  *   photograph, in the device's IndexedDB with the person the form was drawn for, and answered with
- *   `/portal/sync`. What waits is sent again with the same key at the next page of the portal opened online,
+ *   `/portal/sync`, or, for a change of a task, with the page it was made on, where the task says that it waits and
+ *   offers to take the change back. What waits is sent again with the same key at the next page of the portal opened online,
  *   at a Background Sync where the browser has one, and with "Send now", for the person whose list it read
  *   last only. A write the server remembered (done, or refused by the rules) is let go; one refused before
  *   the rules are asked is held with its reason until the person removes it. A third cache keeps, from the
  *   list `/portal/sync` names (at most every 15 minutes, as the reading list), the pages written in without a
- *   connection; a navigation the network cannot answer to one of them, to "My tasks", to a task or to a
- *   team's new expense is answered with its kept page. `/portal/sync` itself is answered with the device's
- *   writes drawn into its list, from the rows of its `<template>`s.
+ *   connection; a navigation the network cannot answer to one of them, to "My tasks", to a task, to the
+ *   checklists or to a team's new expense is answered with its kept page. `/portal/sync` itself is answered with the device's
+ *   writes drawn into its list, from the rows of its `<template>`s, the held ones first.
+ * - a line at the top of a page of the portal, only when there is something to say (docs/plan/05-design.md §7):
+ *   on a page answered from a cache, that the device is offline, and how many writes wait or the way to what
+ *   works; on a page of the network, that a write of the person signed in was held. It leads to `/portal/sync`. The line is written into
+ *   the answer and kept nowhere, so a kept copy still says nothing of anybody.
  *
  * The reading copies are drawn without the account's name or handle; the pages kept for writing hold what is
  * the person's own and nothing of another person (docs/slices/P3-06.md, choice 7). No other page behind the
@@ -55,9 +62,17 @@
  * person now signed in, and with them lets go of another person's writes.
  */
 import { IDENTITY_PATHS } from '@platform/core/identity';
+import { LANGUAGE_PARAMETER, LOCALES, type MessageKey, translate } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
 
 import { SESSIONS_PATH } from '../components/portal/words.ts';
-import { SYNC_PATH, SYNC_RECORDED_HEADER, SYNC_REPLAY_HEADER } from '../components/sync/paths.ts';
+import { DEFAULT_TIME_ZONE } from '../components/season-editor/values.ts';
+import {
+  SYNC_COPY,
+  SYNC_PATH,
+  SYNC_RECORDED_HEADER,
+  SYNC_REPLAY_HEADER,
+} from '../components/sync/paths.ts';
 
 import { PORTAL_PAGES } from './nav.ts';
 
@@ -104,11 +119,46 @@ export const PUSH_ICON = '/icons/icon-192.png';
 /** Where a push leads when its payload names no address of a notification. */
 export const PUSH_FALLBACK = '/notifications';
 
+/** The sentences of the line the worker draws at the top of a page, in each language. */
+const LINE_WORDS = {
+  offline: 'sync.line.offline',
+  open: 'sync.line.open',
+  waiting: {
+    one: 'sync.line.waiting.one',
+    few: 'sync.line.waiting.few',
+    other: 'sync.line.waiting.other',
+  },
+  held: { one: 'sync.line.held.one', few: 'sync.line.held.few', other: 'sync.line.held.other' },
+} as const satisfies Record<string, MessageKey | Record<string, MessageKey>>;
+
+/** The line's words by language, as the script holds them; a count stands where `{count}` does. */
+export function lineWords(): Record<string, unknown> {
+  return Object.fromEntries(
+    LOCALES.map((locale) => {
+      const word = (key: MessageKey): string => translate(locale, key);
+      const forms = (keys: Readonly<Record<string, MessageKey>>) =>
+        Object.fromEntries(Object.entries(keys).map(([form, key]) => [form, word(key)]));
+      return [
+        locale,
+        {
+          offline: word(LINE_WORDS.offline),
+          open: word(LINE_WORDS.open),
+          waiting: forms(LINE_WORDS.waiting),
+          held: forms(LINE_WORDS.held),
+        },
+      ];
+    }),
+  );
+}
+
 /** The worker's script. Every value it holds is written here as JSON. */
 export function serviceWorkerScript(): string {
   return `'use strict';
 const CACHE = ${JSON.stringify(OFFLINE_CACHE)};
 const OFFLINE = ${JSON.stringify(OFFLINE_PATH)};
+// The offline page in each language, and in the one its own reader would be given.
+const LANGUAGES = ${JSON.stringify(LOCALES)};
+const offlineIn = (lang) => OFFLINE + '?${LANGUAGE_PARAMETER}=' + lang;
 const PATHS = ${JSON.stringify(OFFLINE_PATHS)};
 const READING = ${JSON.stringify(READING_CACHE)};
 const LIST = ${JSON.stringify(READING_LIST)};
@@ -122,11 +172,18 @@ const PUSH_ICON = ${JSON.stringify(PUSH_ICON)};
 const PUSH_FALLBACK = ${JSON.stringify(PUSH_FALLBACK)};
 const WRITING = ${JSON.stringify(WRITING_CACHE)};
 const SYNC = ${JSON.stringify(SYNC_PATH)};
+// The copy of that page a device keeps: in the frame of a page read offline, without the person's name.
+const SYNC_KEPT = SYNC + '?${SYNC_COPY}';
 const QUEUE_DB = ${JSON.stringify(QUEUE_DATABASE)};
 const QUEUE = ${JSON.stringify(QUEUE_STORE)};
 const TAG = ${JSON.stringify(SYNC_TAG)};
 const REPLAY = ${JSON.stringify(SYNC_REPLAY_HEADER)};
 const RECORDED = ${JSON.stringify(SYNC_RECORDED_HEADER)};
+const WORDS = ${JSON.stringify(lineWords())};
+const ZONE = ${JSON.stringify(DEFAULT_TIME_ZONE)};
+const DATES = ${JSON.stringify(Object.fromEntries(LOCALES.map((locale) => [locale, siteDateLocale(locale)])))};
+// Where a page of the portal's frame begins (src/layouts/Portal.astro): the line stands before all it holds.
+const PAGE_START = '<div class="pn-page">';
 // The moment the list was last read, kept as an entry of the reading cache under an address no page has.
 const STAMP = LIST + '/read-at';
 const RESOURCES = '/portal/resources';
@@ -144,6 +201,15 @@ const WRITES = new RegExp(
 const NEW_EXPENSE = new RegExp('^/portal/money/(' + ID + ')/new$');
 const TASK_PAGES = new RegExp('^/portal/(tasks|team/tasks/' + ID + ')$');
 const TASKS_KEPT = '/portal/tasks/offline';
+const MY_TASKS = '/portal/tasks';
+const CHECKLISTS = '/checklists';
+const CHECKLIST = new RegExp('^' + CHECKLISTS + '/' + ID + '$');
+const ONE_TASK = new RegExp('^task-' + ID + '$');
+// The rows of the kept pages, and the place they are written out at (src/components/sync/KeptList.astro).
+const KEPT_ROW = '<template data-kept-row="([^"]+)">([^]*?)</template>';
+const KEPT_LIST = new RegExp('<template data-kept-list>([^]*?)</template>');
+// The forms of the kept tasks, by what they write (data-write).
+const TICK = new RegExp('^(task|item):' + ID + '$');
 // The person whose list was read last, and when, kept as entries of the writing cache.
 const OWNER = SYNC + '/owner';
 const WRITING_STAMP = SYNC + '/read-at';
@@ -309,7 +375,7 @@ async function refreshWriting() {
   if (stamp && Date.now() - Number(await stamp.text()) < EVERY) return;
   let list;
   try {
-    list = await fetch(SYNC, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' });
+    list = await fetch(SYNC_KEPT, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' });
   } catch {
     return;
   }
@@ -348,10 +414,66 @@ async function refreshWriting() {
   await cache.put(WRITING_STAMP, new Response(String(Date.now())));
 }
 
+// Whether the device holds the page of an address, in the cache for writing or in the one for reading.
+async function holds(path) {
+  for (const name of [WRITING, READING]) {
+    const cache = await caches.open(name);
+    if (await cache.match(path, { ignoreSearch: true })) return true;
+  }
+  return false;
+}
+
+// The kept copy of /portal/sync, which names the kept pages in the person's language; '' without one.
+async function syncKept() {
+  const cache = await caches.open(WRITING);
+  const page = await cache.match(SYNC);
+  return page ? page.text() : '';
+}
+
+// The rows of the kept pages a page names, those the device holds alone.
+async function keptRows(text) {
+  const rows = new Map();
+  for (const [, path, row] of text.matchAll(new RegExp(KEPT_ROW, 'g'))) {
+    if (!rows.has(path) && (await holds(path))) rows.set(path, row);
+  }
+  return [...rows.values()];
+}
+
+// A page with the list of the kept pages written out: the person's own, then those the page itself names.
+async function withKept(page) {
+  const text = await page.text();
+  const rows = await keptRows((await syncKept()) + text);
+  const headers = new Headers(page.headers);
+  headers.delete('content-length');
+  const body = rows.length === 0
+    ? text
+    : text.replace(KEPT_LIST, (whole, list) => list.split('@@rows@@').join(rows.join('')));
+  return new Response(body, { status: page.status, statusText: page.statusText, headers });
+}
+
+// The offline page in the language of what the device keeps of the person, else in the device's.
+async function offlinePage() {
+  const reading = await caches.open(READING);
+  const list = await reading.match(LIST);
+  const own = (await syncKept()) || (list ? await list.text() : '');
+  const lang = own ? langOf(own) : String((self.navigator && self.navigator.language) || '').slice(0, 2);
+  const page = (await caches.match(offlineIn(lang), { cacheName: CACHE })) ??
+    (await caches.match(OFFLINE, { cacheName: CACHE }));
+  return page ? withKept(page) : Response.error();
+}
+
 // The page kept for writing that answers a navigation the network cannot: the page itself, the team's kept
-// expense for its new expense, the kept tasks for "My tasks" and a task's page.
+// expense for its new expense, the kept tasks for "My tasks" and a task's page, and for the checklists the first
+// the person has.
 async function keptForWriting(url) {
   const cache = await caches.open(WRITING);
+  if (url.pathname === CHECKLISTS) {
+    for (const [, path] of (await syncKept()).matchAll(/data-keep="([^"]+)"/g)) {
+      const list = CHECKLIST.test(path) ? await cache.match(path, { ignoreSearch: true }) : undefined;
+      if (list) return list;
+    }
+    return undefined;
+  }
   const expense = NEW_EXPENSE.exec(url.pathname);
   const path = expense
     ? '/portal/money/' + expense[1] + '/offline'
@@ -380,6 +502,15 @@ function send(path, type, fields, replay) {
     redirect: replay ? 'follow' : 'manual',
     headers,
   });
+}
+
+// Where a write kept on the device leads: the page of the task it changed, at that task, which says that it waits; for
+// any other, /portal/sync.
+function afterKept(url, form) {
+  const task = 'task-' + String(form.get('task') || '');
+  const own = url.pathname === TASKS_KEPT || TASK_PAGES.test(url.pathname);
+  if (!own || !ONE_TASK.test(task)) return SYNC + '#sync-device';
+  return (url.pathname === TASKS_KEPT ? MY_TASKS : url.pathname) + url.search + '#' + task;
 }
 
 // A post of a page that writes: sent with a key made here; kept with that key when the network fails.
@@ -414,7 +545,7 @@ async function carry(request) {
     if (self.registration.sync) {
       try { await self.registration.sync.register(TAG); } catch { /* sent at the next page */ }
     }
-    return Response.redirect(new URL(SYNC + '#sync-device', self.location.origin).href, 303);
+    return Response.redirect(new URL(afterKept(url, form), self.location.origin).href, 303);
   }
 }
 
@@ -442,6 +573,8 @@ async function sendWaiting() {
     const landed = answer.redirected && answer.ok && new URL(answer.url).origin === self.location.origin;
     if (landed || answer.headers.get(RECORDED)) {
       await dropWrite(entry.id);
+      // What the device keeps is older than this write: the next page opened online reads it again.
+      await (await caches.open(WRITING)).delete(WRITING_STAMP);
       continue;
     }
     const status = answer.status;
@@ -468,35 +601,135 @@ function templateOf(text, kind, name) {
   return found ? found[1] : '';
 }
 
-// /portal/sync with the device's writes of its person drawn into its list, from the rows its page carries.
+function langOf(text) {
+  // theme-lint-allow: a pattern that reads the page's language, not a root element of a page
+  return (/<html[^>]* lang="([a-z]{2})"/.exec(text) || [])[1] || 'en';
+}
+
+// What waits is sent before a page that shows it is read, for a few seconds at most.
+function sendFirst() {
+  return Promise.race([flush(), new Promise((done) => setTimeout(done, 8000))]);
+}
+
+// A page with one line written at its top; a page of another frame as it is. A line is a sentence, and the way to
+// /portal/sync: a link of its own words, or the sentence itself.
+async function withLine(page, lineOf) {
+  const text = await page.clone().text();
+  const at = text.indexOf(PAGE_START);
+  if (at < 0) return page;
+  const lang = langOf(text);
+  const line = lineOf(WORDS[lang] || WORDS.en, (forms, count) =>
+    (forms[new Intl.PluralRules(lang).select(count)] || forms.other).split('{count}').join(String(count)));
+  const start = at + PAGE_START.length;
+  const said = line.to ? '<a href="' + SYNC + line.to + '">' + escapeHtml(line.link) + '</a>' : '';
+  const body = text.slice(0, start) + '<p class="pk-notice pk-notice--info" role="status"><span>' +
+    [line.text ? escapeHtml(line.text) : '', said].filter((part) => part !== '').join(' ') +
+    '</span></p>' + text.slice(start);
+  const headers = new Headers(page.headers);
+  headers.delete('content-length');
+  return new Response(body, { status: page.status, statusText: page.statusText, headers });
+}
+
+// The writes on this device of the person whose list was read last, those of the state given, oldest first.
+async function ownWrites(state) {
+  try {
+    const cache = await caches.open(WRITING);
+    const mark = await cache.match(OWNER);
+    const owner = mark ? await mark.text() : '';
+    if (!owner) return [];
+    return (await waitingWrites())
+      .filter((entry) => entry.owner === owner && entry.state === state)
+      .sort((a, b) => a.at - b.at);
+  } catch {
+    return [];
+  }
+}
+
+// The kept tasks with what waits written into their forms, so that a task marked done without a connection does
+// not look untouched: the form of a tick says what it will be, and that of a moved task takes no second move, which
+// the server would refuse as made on an older version. The form that takes the write back (data-back) is shown in its
+// place and is given the write's key.
+async function withTicks(page, waiting) {
+  const marks = new Map();
+  for (const entry of waiting) {
+    const field = (name) => String((entry.fields.find(([key]) => key === name) || [])[1] || '');
+    const action = field('action');
+    if (action === 'task.state') marks.set('task:' + field('task'), [field('state'), entry.id]);
+    if (action === 'task.item') marks.set('item:' + field('item'), [field('done'), entry.id]);
+  }
+  if (marks.size === 0) return page;
+  let body = await page.text();
+  for (const [key, [value, id]] of marks) {
+    if (!TICK.test(key) || !/^(todo|doing|done|yes|no)$/.test(value)) continue;
+    const mark = 'data-write="' + key + '"';
+    const inert = key.startsWith('task:') ? ' inert' : '';
+    const back = 'data-back="' + key + '"';
+    body = body.split(mark).join(mark + ' data-waits="' + value + '"' + inert)
+      .split(back).join(back + ' data-waits="' + value + '"')
+      .split('"entry:' + key + '"').join('"' + escapeHtml(id) + '"');
+  }
+  const headers = new Headers(page.headers);
+  headers.delete('content-length');
+  return new Response(body, { status: page.status, statusText: page.statusText, headers });
+}
+
+// A page answered from a cache says that the device is offline, and how much waits, or the way to what works now.
+async function offlineLine(page) {
+  const waiting = await ownWrites('waiting');
+  const count = waiting.length;
+  const more = count === 0 && (await keptRows(await syncKept())).length > 0;
+  return withLine(await withTicks(page, waiting), (words, plural) => count > 0
+    ? { link: plural(words.waiting, count), to: '#sync-device' }
+    : { text: words.offline, ...(more ? { link: words.open, to: '#sync-kept' } : {}) });
+}
+
+// A page of the network says only that a write was held: one that waits is on its way as the page opens.
+async function heldLine(page) {
+  if (!page.ok || !(page.headers.get('content-type') || '').startsWith('text/html')) return page;
+  const count = (await ownWrites('held')).length;
+  return count > 0
+    ? withLine(page, (words, plural) => ({ link: plural(words.held, count), to: '#sync-device' }))
+    : page;
+}
+
+// The page a held write was made on, where it is written again: the usual address of a kept page.
+function pageOf(path) {
+  const page = path.split('?')[0];
+  if (page === TASKS_KEPT) return '/portal/tasks';
+  return page.replace(new RegExp('^(/portal/money/' + ID + ')/offline$'), '$1/new');
+}
+
+// /portal/sync with the device's writes of its person drawn into its list, from the rows its page carries: the
+// held first, since they wait for the person; then what waits for a connection, and the button that sends it.
 async function withDevice(page) {
   const text = await page.text();
   const owner = (OWNER_MARK.exec(text) || [])[1] || '';
   try { await dropOthers(owner); } catch { /* drawn as the queue holds it */ }
-  // theme-lint-allow: a pattern that reads the page's language, not a root element of a page
-  const lang = (/<html[^>]* lang="([a-z]{2})"/.exec(text) || [])[1] || 'en';
+  const lang = langOf(text);
   let entries = [];
   try { entries = await waitingWrites(); } catch { entries = []; }
-  const mine = entries.filter((entry) => entry.owner === owner).sort((a, b) => a.at - b.at);
+  const mine = entries.filter((entry) => entry.owner === owner)
+    .sort((a, b) => Number(b.state === 'held') - Number(a.state === 'held') || a.at - b.at);
   const others = entries.length - mine.length;
   let body = text;
   if (mine.length > 0 || others > 0) {
-    // In UTC with the zone named, as the history of the page writes its moments.
-    const when = new Intl.DateTimeFormat(lang, {
-      year: 'numeric',
+    // In the organisation's zone, as the rest of the page writes its hours.
+    const when = new Intl.DateTimeFormat(DATES[lang], {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
-      timeZone: 'UTC',
-      timeZoneName: 'short',
+      hourCycle: 'h23',
+      timeZone: ZONE,
     });
     const rows = mine.map((entry) =>
       templateOf(text, 'row', entry.state === 'held' ? 'held' : 'waiting')
         .split('@@label@@').join(escapeHtml(entry.label || entry.path))
         .split('@@when@@').join(escapeHtml(when.format(new Date(entry.at))))
         .split('@@reason@@').join(templateOf(text, 'reason', entry.reason || 'form'))
+        .split('@@page@@').join(escapeHtml(pageOf(entry.path)))
         .split('@@entry@@').join(escapeHtml(entry.id)));
+    if (mine.some((entry) => entry.state === 'waiting')) rows.push(templateOf(text, 'row', 'send'));
     if (others > 0) rows.push(templateOf(text, 'row', 'other').split('@@count@@').join(String(others)));
     body = text.replace(DEVICE_LIST, (whole, open, close) => open + rows.join('') + close);
   }
@@ -508,14 +741,15 @@ async function withDevice(page) {
 // The answer of /portal/sync: what waits is sent first (for a few seconds at most), then the page is read,
 // or its kept copy without a connection, and the device's writes are drawn into it.
 async function syncPage(request) {
-  await Promise.race([flush(), new Promise((done) => setTimeout(done, 8000))]);
+  await sendFirst();
   let page;
   try {
     page = await fetch(request);
   } catch {
     const cache = await caches.open(WRITING);
     page = await cache.match(SYNC);
-    if (!page) return (await caches.match(OFFLINE, { cacheName: CACHE })) ?? Response.error();
+    if (!page) return offlinePage();
+    return withLine(await withKept(await withDevice(page)), (words) => ({ text: words.offline }));
   }
   if (gone(page)) await forgetSession();
   return page.ok ? withDevice(page) : page;
@@ -530,12 +764,14 @@ async function syncPost(request) {
     form = undefined;
   }
   const action = form ? form.get('action') : null;
+  const back = form ? String(form.get('back') || '') : '';
   if (action === 'sync.forget') {
     try { await dropWrite(String(form.get('entry') || '')); } catch { /* nothing kept */ }
   } else if (action === 'sync.send') {
     await flush();
   }
-  return Response.redirect(new URL(SYNC, self.location.origin).href, 303);
+  const to = ONE_TASK.test(back) ? MY_TASKS + '#' + back : SYNC;
+  return Response.redirect(new URL(to, self.location.origin).href, 303);
 }
 
 // The kept copy for a navigation the network cannot answer: the address itself, the list for the resources,
@@ -586,6 +822,10 @@ self.addEventListener('install', (event) => {
     const text = await page.clone().text();
     await cache.put(OFFLINE, page);
     await cache.addAll(sheetsOf(text));
+    for (const lang of LANGUAGES) {
+      const spoken = await fetch(offlineIn(lang), { cache: 'no-store', credentials: 'omit' });
+      if (spoken.ok) await cache.put(offlineIn(lang), spoken);
+    }
     await self.skipWaiting();
   })());
 });
@@ -691,10 +931,7 @@ self.addEventListener('fetch', (event) => {
       return;
     }
     if (isPortal(url)) {
-      event.respondWith(fetch(request).catch(async () => {
-        const page = await caches.match(OFFLINE, { cacheName: CACHE });
-        return page ?? Response.error();
-      }));
+      event.respondWith(fetch(request).catch(() => offlinePage()));
     }
     return;
   }
@@ -706,13 +943,16 @@ self.addEventListener('fetch', (event) => {
       event.respondWith(syncPage(request));
       return;
     }
-    event.respondWith(fetch(request).catch(async () => {
+    // A task moved without a connection is sent before the tasks are read, not after: the page would show it unmoved.
+    const before = TASK_PAGES.test(url.pathname)
+      ? ownWrites('waiting').then((waiting) => (waiting.length > 0 ? sendFirst() : undefined))
+      : Promise.resolve();
+    event.respondWith(before.then(() => fetch(request)).then(heldLine, async () => {
       const writing = await keptForWriting(url);
-      if (writing) return writing;
+      if (writing) return offlineLine(writing);
       const copy = await kept(url);
-      if (copy) return copy;
-      const page = await caches.match(OFFLINE, { cacheName: CACHE });
-      return page ?? Response.error();
+      if (copy) return offlineLine(copy);
+      return offlinePage();
     }));
     return;
   }

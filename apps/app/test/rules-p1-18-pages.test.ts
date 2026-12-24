@@ -56,20 +56,22 @@ const TABLES = [
 
 describe.each(TABLES)('the table of $name', ({ css, scope }) => {
   const { media, outside } = partsOf(sheet(css));
-  /** The blocks that turn the table's rows into cards: the head is hidden and the cells stack. */
-  const cards = media.filter(
-    (block) =>
-      block.body.includes(`${scope} thead`) &&
-      /thead\s*\{\s*display:\s*none/.test(block.body) &&
-      block.body.includes('attr(data-label)'),
-  );
+  /** Whether the block hides the head of `table`, and so turns its rows into cards. */
+  const hides = (body: string, table: string): boolean =>
+    [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(
+      ([, selectors = '', rules = '']) =>
+        selectors.split(',').some((each) => each.trim() === `${table} thead`) &&
+        /display:\s*none/.test(rules),
+    );
+  const cards = media.filter((block) => hides(block.body, scope));
 
   test('turns into cards below 64rem, and at no other width', () => {
-    expect(cards.map((block) => block.query)).toEqual(['(width < 64rem)']);
-    const [below] = cards;
-    expect(below?.body).toMatch(
-      new RegExp(`${scope.replace(/[.]/g, '\\.')} tr,[\\s\\S]*?display:\\s*block`),
+    // Below 48rem by the rule of every table of the panel, from there to 64rem by the list's own.
+    const shared = partsOf(sheet('../src/layouts/panel.css')).media.filter((block) =>
+      hides(block.body, '.pk-table'),
     );
+    expect(shared.map((block) => block.query)).toEqual(['(max-width: 47.999rem)']);
+    expect(cards.map((block) => block.query)).toEqual(['(48rem <= width < 64rem)']);
   });
 
   test('keeps the head of the table outside any width below that, and outside the media blocks', () => {

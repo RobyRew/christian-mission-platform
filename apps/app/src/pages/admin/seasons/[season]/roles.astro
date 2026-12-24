@@ -44,12 +44,15 @@ const title = failed
   ? t('error.server.title')
   : name === undefined
     ? t('roles.seasonMissing')
-    : t('roles.seasonTitle', { season: name });
+    : name;
 ---
 
 {page.kind === 'draw' && (
   <Panel
     title={title}
+    documentTitle={
+      name === undefined ? undefined : t('season.tab.title', { tab: t('roles.title'), name })
+    }
     locale={locale}
     names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
   >

@@ -1,0 +1,259 @@
+---
+/**
+ * The money of one team as its leader needs it (docs/slices/P3-01.md; FIN-02, FIN-03, FIN-05), drawn by the
+ * team's page and by /portal/money for a person with one team: how much cash is left, in each currency apart;
+ * a new expense; what waits for the reader (cash to confirm, a question to answer, a draft to send), as each
+ * holds back the reconciliation; the expenses by day; and,
+ * folded or one tap away, the cash handed and the reconciliation. The confirmation posts to the team's page.
+ *
+ * The cash in hand is what was confirmed less what was paid from it (`cashOf`); the share of the allocation is
+ * one line in the budget's currency, and says so instead of a sum when an expense has no rate yet. No script.
+ */
+import { categoryName } from '@platform/season/finance/categories';
+import type { ExpenseRow } from '@platform/season/finance/expenses';
+import { isCurrency, type Money } from '@platform/season/finance/money';
+import { type Cash, cashOf, shareOf } from '@platform/season/finance/summary';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import Empty from '../panel/Empty.astro';
+import List from '../panel/List.astro';
+import ListRow from '../panel/ListRow.astro';
+import { withQuery } from '../staff/paths.ts';
+
+import Bar from './Bar.astro';
+import { portalReconciliationPath } from './closing/paths.ts';
+import Fold from './Fold.astro';
+import type { TeamMoneyPage } from './load.ts';
+import { teamExpensePath, teamMoneyPath, teamNewExpensePath } from './paths.ts';
+import {
+  dayHeading,
+  dayShort,
+  expenseName,
+  factsText,
+  moneyLarge,
+  moneyText,
+  moniesText,
+  personText,
+  stateText,
+  stateTone,
+} from './words.ts';
+
+interface Props {
+  page: TeamMoneyPage;
+  locale: Locale;
+  url: URL;
+  /** The reader, whose own cash and expenses wait for them. */
+  person: string | undefined;
+}
+
+const { page, locale, url, person } = Astro.props;
+const t = translator(locale);
+const { team } = page;
+const cash = cashOf(page.advances, page.expenses);
+const money = (amountMinor: number, currency: Money['currency']): string =>
+  moneyText(locale, { amountMinor, currency });
+const toConfirm = page.advances.filter(
+  (advance) =>
+    advance.leader === person && advance.confirmedAt === null && advance.voidedAt === null,
+);
+/**
+ * What a line of cash says under its figure: how much of it is spent; and when more was spent than was
+ * confirmed, what the reader still has to confirm, or by how much.
+ */
+const cashLine = (line: Cash): string => {
+  const waiting = toConfirm
+    .filter((advance) => advance.currency === line.currency)
+    .reduce((sum, advance) => sum + advance.amountMinor, 0);
+  if (waiting > 0 && line.leftMinor < 0) {
+    return t('finance.cash.toConfirm', { amount: money(waiting, line.currency) });
+  }
+  return line.leftMinor < 0
+    ? t('finance.cash.beyond', { amount: money(-line.leftMinor, line.currency) })
+    : t('finance.cash.spent', {
+        spent: money(line.spentMinor, line.currency),
+        total: money(line.handedMinor, line.currency),
+      });
+};
+const currency = isCurrency(page.currency) ? page.currency : undefined;
+const share = currency === undefined ? undefined : shareOf(page.figures, currency);
+
+const own = page.expenses.filter((row) => row.author === person);
+/** The reader's own expenses that wait for them: the questions first, then the drafts nobody reviews yet. */
+const toAct = [
+  ...own.filter((row) => row.state === 'queried'),
+  ...own.filter((row) => row.state === 'draft'),
+];
+const nameOf = (row: ExpenseRow): string => expenseName(t, locale, page.categories, row.current);
+const days = [...new Set(page.expenses.map((row) => row.current.spentOn))];
+const categoryOf = (id: string): string | undefined => {
+  const found = page.categories.find((each) => each.id === id);
+  return found === undefined ? undefined : categoryName(found, locale);
+};
+/** The states a row says with a Badge: what the leader has still to act on, or was told no. */
+const SAID = new Set(['draft', 'queried', 'rejected']);
+---
+
+<section class="pk-card fi-cash" aria-labelledby="cash">
+  <h2 class="fi-cash-title" id="cash">
+    {t('finance.cash.title')}
+  </h2>
+  {cash.length === 0 ? (
+    <p class="fi-note">{t('finance.cash.none')}</p>
+  ) : (
+    cash.map((line) => (
+      <div class="fi-cash-line">
+        <p class="fi-cash-figure">
+          {moneyLarge(locale, {
+            amountMinor: Math.max(0, line.leftMinor),
+            currency: line.currency,
+          })}
+        </p>
+        {line.handedMinor > 0 && <Bar spent={line.spentMinor} total={line.handedMinor} />}
+        <p class="fi-cash-text">{cashLine(line)}</p>
+      </div>
+    ))
+  )}
+  {share !== undefined && currency !== undefined && (
+    <p class="fi-cash-share">
+      {'unrated' in share
+        ? t('finance.cash.shareUnrated', { count: String(share.unrated) })
+        : t('finance.cash.share', {
+            spent: money(share.spentMinor, currency),
+            total: money(share.totalMinor, currency),
+          })}
+    </p>
+  )}
+</section>
+
+{page.canEnter && (
+  <div class="fi-main-action">
+    <Action kind="primary" icon="plus" href={withQuery(teamNewExpensePath(team.id), url)}>
+      {t('finance.expenses.new')}
+    </Action>
+  </div>
+)}
+
+{(toConfirm.length > 0 || toAct.length > 0) && (
+  <List label={t('finance.portal.waiting')} id="advances" level={2}>
+    {toConfirm.map((advance) => (
+      <ListRow
+        label={t('finance.portal.received', {
+          amount: money(advance.amountMinor, advance.currency),
+        })}
+        description={t('finance.portal.receivedFrom', {
+          name: personText(t, page.names, advance.handedBy),
+          day: dayShort(locale, advance.handedOn),
+        })}
+      >
+        <form method="post" action={withQuery(teamMoneyPath(team.id), url)}>
+          <input type="hidden" name="advance" value={advance.id} />
+          <Action name="action" value="advance.confirm" icon="check">
+            {t('finance.advance.confirm')}
+          </Action>
+        </form>
+      </ListRow>
+    ))}
+    {toAct.map((row) => (
+      <ListRow
+        label={t(row.state === 'draft' ? 'finance.portal.send' : 'finance.portal.answer', {
+          merchant: nameOf(row),
+        })}
+        description={factsText([
+          moneyText(locale, row.current.money),
+          dayShort(locale, row.current.spentOn),
+        ])}
+        href={withQuery(teamExpensePath(team.id, row.id), url)}
+      />
+    ))}
+  </List>
+)}
+
+<section class="pk-section" aria-labelledby="expenses">
+  <h2 class="pk-section-title" id="expenses">
+    {t('finance.portal.expenses')}
+  </h2>
+  {page.expenses.length === 0 ? (
+    <Empty title={t('finance.empty.teamExpenses')} icon="list" />
+  ) : (
+    <div class="fi-days">
+      {days.map((day) => (
+        <div>
+          <h3 class="fi-days-head">{dayHeading(locale, day)}</h3>
+          <ul>
+            {page.expenses
+              .filter((row) => row.current.spentOn === day)
+              .map((row) => (
+                <li>
+                  <a class="fi-days-row" href={withQuery(teamExpensePath(team.id, row.id), url)}>
+                    <span class="fi-days-text">
+                      <span class="fi-days-name">{nameOf(row)}</span>
+                      <span class="fi-days-sub">
+                        {factsText([
+                          row.current.merchant === null
+                            ? undefined
+                            : categoryOf(row.current.category),
+                          row.corrects === null ? undefined : t('finance.expense.isCorrection'),
+                          row.state === 'submitted' ? stateText(t, row.state) : undefined,
+                        ])}
+                        {SAID.has(row.state) && (
+                          <Badge tone={stateTone(row.state)}>{stateText(t, row.state)}</Badge>
+                        )}
+                      </span>
+                    </span>
+                    <span class="fi-days-amount">{moneyText(locale, row.current.money)}</span>
+                    <Icon name="chevronRight" size={16} class="fi-days-chevron" />
+                  </a>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  )}
+</section>
+
+<div class="fi-ends">
+  <Fold
+    title={t('finance.portal.advances')}
+    id="handed"
+    detail={moniesText(locale, page.figures.advances)}
+  >
+    {page.advances.length === 0 ? (
+      <p class="fi-note">{t('finance.empty.advances')}</p>
+    ) : (
+      <ul class="fi-history">
+        {page.advances.map((advance) => (
+          <li class="fi-handed">
+            <span>
+              <strong>{money(advance.amountMinor, advance.currency)}</strong>
+              <span class="fi-sub">
+                {t('finance.portal.handed', {
+                  name: personText(t, page.names, advance.handedBy),
+                  to: personText(t, page.names, advance.leader),
+                  day: dayShort(locale, advance.handedOn),
+                })}
+              </span>
+            </span>
+            {advance.voidedAt !== null ? (
+              <Badge>{t('finance.advance.voided')}</Badge>
+            ) : advance.confirmedAt !== null ? (
+              <Badge tone="ok">{t('finance.advance.confirmed')}</Badge>
+            ) : (
+              <Badge tone="warn">{t('finance.advance.unconfirmed')}</Badge>
+            )}
+          </li>
+        ))}
+      </ul>
+    )}
+  </Fold>
+  <List>
+    <ListRow
+      label={t('portal.page.reconciliation')}
+      description={t('finance.reconcile.portalHint')}
+      href={withQuery(portalReconciliationPath(team.id), url)}
+    />
+  </List>
+</div>

@@ -1,15 +1,16 @@
 ---
 /**
- * The filters of the inbox's list (docs/slices/P1-09.md, ruling 25): a form that reads, so that the view it
- * opens is in the address. The language the page was opened in goes with it. The list draws it in the
- * filters of the panel's toolbar (docs/panel.md): a row on a wide screen, a sheet on a phone; with a filter
- * on, the toolbar's own link clears them where a phone shows it without opening the sheet. No script.
+ * The filters of the inbox's list beside its chips of the state (docs/slices/P1-09.md, ruling 25): the kind
+ * and who has the message, a form that reads, so that the view it opens is in the address. The state the chips
+ * chose (`StatusChips`) and the language the page was opened in go with it. The list draws it in the filters
+ * of the panel's toolbar (docs/panel.md): a row on a wide screen, a sheet on a phone; with a filter on, the
+ * toolbar's own link clears them where a phone shows it without opening the sheet. No script.
  */
 import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
 
 import { languageOf } from '../staff/paths.ts';
 
-import { KINDS, ME, NOBODY, STATUSES } from './filter.ts';
+import { KINDS, ME, NOBODY } from './filter.ts';
 import type { InboxList } from './load.ts';
 import { INBOX_PATH } from './paths.ts';
 
@@ -32,66 +33,45 @@ const language = languageOf(url);
   aria-label={t('inbox.filter.title')}
 >
   {language !== undefined && <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />}
-  <div class="se-grid">
-    <div class="se-field">
-      <label class="se-label" for="filter-status">
-        {t('inbox.filter.status')}
-      </label>
-      <select id="filter-status" name="status">
-        <option value="" selected={filter.status === undefined}>
-          {t('inbox.filter.any')}
+  {filter.status !== undefined && <input type="hidden" name="status" value={filter.status} />}
+  {filter.spam === true && <input type="hidden" name="spam" value="yes" />}
+  <div class="se-field">
+    <label class="se-label" for="filter-kind">
+      {t('inbox.filter.kind')}
+    </label>
+    <select id="filter-kind" name="kind">
+      <option value="" selected={filter.kind === undefined}>
+        {t('inbox.filter.any')}
+      </option>
+      {KINDS.map((kind) => (
+        <option value={kind} selected={filter.kind === kind}>
+          {t(`inbox.kind.${kind}`)}
         </option>
-        {STATUSES.map((status) => (
-          <option value={status} selected={filter.status === status}>
-            {t(`inbox.status.${status}`)}
-          </option>
-        ))}
-      </select>
-    </div>
-    <div class="se-field">
-      <label class="se-label" for="filter-kind">
-        {t('inbox.filter.kind')}
-      </label>
-      <select id="filter-kind" name="kind">
-        <option value="" selected={filter.kind === undefined}>
-          {t('inbox.filter.any')}
-        </option>
-        {KINDS.map((kind) => (
-          <option value={kind} selected={filter.kind === kind}>
-            {t(`inbox.kind.${kind}`)}
-          </option>
-        ))}
-      </select>
-    </div>
-    <div class="se-field">
-      <label class="se-label" for="filter-assignee">
-        {t('inbox.filter.assignee')}
-      </label>
-      <select id="filter-assignee" name="assignee">
-        <option value="" selected={filter.assignee === undefined}>
-          {t('inbox.filter.anyone')}
-        </option>
-        <option value={ME} selected={filter.assignee === ME}>
-          {t('inbox.filter.me')}
-        </option>
-        <option value={NOBODY} selected={filter.assignee === NOBODY}>
-          {t('inbox.person.nobody')}
-        </option>
-        {people.map((each) => (
-          <option value={each.person} selected={filter.assignee === each.person}>
-            {each.name}
-          </option>
-        ))}
-      </select>
-    </div>
+      ))}
+    </select>
   </div>
-  <label class="se-check">
-    <input type="checkbox" name="spam" value="yes" checked={filter.spam === true} />
-    {t('inbox.filter.spam')}
-  </label>
-  <div class="se-actions">
-    <button type="submit" class="se-button">
-      {t('inbox.button.filter')}
-    </button>
+  <div class="se-field">
+    <label class="se-label" for="filter-assignee">
+      {t('inbox.filter.assignee')}
+    </label>
+    <select id="filter-assignee" name="assignee">
+      <option value="" selected={filter.assignee === undefined}>
+        {t('inbox.filter.anyone')}
+      </option>
+      <option value={ME} selected={filter.assignee === ME}>
+        {t('inbox.filter.me')}
+      </option>
+      <option value={NOBODY} selected={filter.assignee === NOBODY}>
+        {t('inbox.person.nobody')}
+      </option>
+      {people.map((each) => (
+        <option value={each.person} selected={filter.assignee === each.person}>
+          {each.name}
+        </option>
+      ))}
+    </select>
   </div>
+  <button type="submit" class="se-button pk-button pk-button--secondary">
+    {t('inbox.button.filter')}
+  </button>
 </form>

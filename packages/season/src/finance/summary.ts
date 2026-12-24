@@ -10,7 +10,7 @@ import { isId } from '@platform/core/access/scopes';
 import type { Queryable } from '@platform/db/context';
 
 import { FinanceError } from './errors.ts';
-import type { ExpenseState } from './expenses.ts';
+import type { ExpenseState, PaidFrom } from './expenses.ts';
 import { type Currency, type Money, rowsOf } from './money.ts';
 
 /** The money of one team, or of the season's pot (`team: null`). */
@@ -73,6 +73,83 @@ export function leftOf(figures: Figures, currency: Currency): number | null {
   if (figures.allocationMinor === null) return null;
   const { accepted, waiting } = spentIn(figures, currency);
   return figures.allocationMinor - accepted - waiting;
+}
+
+/**
+ * How much of an allocation is spent, accepted and waiting, in its currency `currency`; or how many of those
+ * expenses have no figure in it (no rate yet, or one in another base currency), and then no sum: a sum that
+ * leaves some out reads as if less was spent. Nothing without an allocation.
+ */
+export function shareOf(
+  figures: Figures,
+  currency: Currency,
+): { spentMinor: number; totalMinor: number } | { unrated: number } | undefined {
+  if (figures.allocationMinor === null) return undefined;
+  const counted = figures.spending.filter((part) =>
+    ['accepted', 'submitted', 'queried'].includes(part.state),
+  );
+  const unrated = counted.reduce(
+    (sum, part) => sum + (part.base.currency === currency ? part.unrated : part.count),
+    0,
+  );
+  if (unrated > 0) return { unrated };
+  const { accepted, waiting } = spentIn(figures, currency);
+  return { spentMinor: accepted + waiting, totalMinor: figures.allocationMinor };
+}
+
+/** The cash of a team in one currency, as whoever carries it counts it. */
+export interface Cash {
+  currency: Currency;
+  /** What was handed and confirmed. */
+  handedMinor: number;
+  /** What was paid from it and is not rejected, whether or not it was reviewed: it left the envelope. */
+  spentMinor: number;
+  /** Of that, what is accepted: what the reconciliation takes (`team_ledger`). */
+  acceptedMinor: number;
+  /** What is left of the cash; below zero when more was paid than was confirmed as received. */
+  leftMinor: number;
+}
+
+/**
+ * The cash of a team by currency, never mixed, from its advances and its expenses: the advances confirmed and
+ * not voided, less the expenses paid from them. It is the reconciliation's balance before the leader's own
+ * money is counted: once every expense is decided the two differ by that alone. A rejected expense stays in
+ * the cash, as the reconciliation asks it back.
+ */
+export function cashOf(
+  advances: readonly {
+    amountMinor: number;
+    currency: Currency;
+    confirmedAt: Date | null;
+    voidedAt: Date | null;
+  }[],
+  expenses: readonly { state: ExpenseState; current: { money: Money; paidFrom: PaidFrom } }[],
+): Cash[] {
+  const cash = new Map<Currency, Cash>();
+  const of = (currency: Currency): Cash => {
+    const known = cash.get(currency) ?? {
+      currency,
+      handedMinor: 0,
+      spentMinor: 0,
+      acceptedMinor: 0,
+      leftMinor: 0,
+    };
+    cash.set(currency, known);
+    return known;
+  };
+  for (const advance of advances) {
+    if (advance.confirmedAt === null || advance.voidedAt !== null) continue;
+    of(advance.currency).handedMinor += advance.amountMinor;
+  }
+  for (const { state, current } of expenses) {
+    if (current.paidFrom !== 'advance' || state === 'rejected') continue;
+    const line = of(current.money.currency);
+    line.spentMinor += current.money.amountMinor;
+    if (state === 'accepted') line.acceptedMinor += current.money.amountMinor;
+  }
+  return [...cash.values()]
+    .map((line) => ({ ...line, leftMinor: line.handedMinor - line.spentMinor }))
+    .sort((one, other) => one.currency.localeCompare(other.currency));
 }
 
 /**
@@ -176,6 +253,43 @@ export async function readFigures(
     if (row.state !== 'rejected') figures.flagged += row.flagged;
   }
   return { teams: teams.map((team) => of(team)), pot };
+}
+
+/** What the money of a team asks of one person. */
+export interface Asked {
+  /** The advances handed to them that they have not confirmed. */
+  confirm: number;
+  /** Their own expenses that were queried and wait for their answer. */
+  answer: number;
+}
+
+/**
+ * What the money of `teams` asks of `person`, by team; a team that asks nothing of them has no entry. A
+ * team may have two leaders: only the one an advance was handed to confirms it (`cash_advance_confirm`), and
+ * only an expense's author answers the question about it.
+ */
+export async function readAsked(
+  client: Queryable,
+  person: string,
+  teams: readonly string[],
+): Promise<Map<string, Asked>> {
+  const rows = rowsOf<{ team: string } & Asked>(
+    await client.query(
+      `select asked.team_id::text as team, sum(asked.confirm)::integer as confirm,
+              sum(asked.answer)::integer as answer
+         from (
+           select team_id, 1 as confirm, 0 as answer from cash_advance
+            where leader_id = $1 and team_id = any($2::uuid[])
+              and confirmed_at is null and voided_at is null
+           union all
+           select team_id, 0, 1 from expense
+            where author_id = $1 and team_id = any($2::uuid[]) and state = 'queried'
+         ) asked
+        group by asked.team_id`,
+      [person, teams],
+    ),
+  );
+  return new Map(rows.map(({ team, confirm, answer }) => [team, { confirm, answer }]));
 }
 
 /** What the expenses of `states` add up to, by currency, in the order of the currencies' codes. */

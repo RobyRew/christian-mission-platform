@@ -1,12 +1,17 @@
 ---
 /**
- * The second-factor page (docs/slices/P1-02.md, decision 20; part 2, ruling 16), behind the session guard,
- * in the portal (docs/slices/P2-02.md), whose layout draws its title and its link back to the account:
+ * The sign-in security of an account: its second sign-in step (docs/slices/P1-02.md, decision 20; part 2,
+ * ruling 16) and its sessions (docs/slices/P2-02.md, decision 7), behind the session guard, in the portal:
  * a signed-in account, whether or not a person is linked to it. A person with a waiting staff role, or
  * whose staff role a guard refused with `second-factor`, is sent here.
  *
- * It says why a second factor is asked and links to the step-up (ruling 13) with this page as the address
- * to come back to. When the person holds staff roles that wait and the session has a second factor, it
+ * The state is the first row. The link to the step-up (ruling 13), with this page as the address to come back to,
+ * is the page's main button only for a person whose role asks for it, and a plain one for anybody else; why it
+ * is asked opens under it. It says "Set up" only to a person known to have no second step or asked for none: for a
+ * person whose staff role is active the page knows that this sign-in did not use one, and says that, not whether
+ * the account has one. Below, since when this device is signed in, and the sign-out on every device, whose
+ * form posts to /account/sessions; the session store keeps no device's name, so none is listed.
+ * When the person holds staff roles that wait and the session has a second factor, it
  * activates them under the person's own context (src/activation.ts) and lists the roles that became
  * active; when the session has none, it lists the roles that wait. The session has one as the guard reads
  * it (rulings 14 and 31): made by the step-up with the class `mfa` within the last fifteen minutes
@@ -39,14 +44,24 @@ import {
   waitingRoles,
 } from '../../activation.ts';
 import { applicantRequest } from '../../applicant.ts';
+import Icon from '@robyrew/ui/components/Icon.astro';
+import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
+import Card from '../../components/panel/Card.astro';
 import Empty from '../../components/panel/Empty.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import Notice from '../../components/panel/Notice.astro';
+import '../../components/portal/person.css';
+import { SESSIONS_PATH } from '../../components/portal/words.ts';
 import RoleList from '../../components/second-factor/RoleList.astro';
 import { returnOf, stepUpAddress } from '../../components/second-factor/words.ts';
+import { withQuery } from '../../components/staff/paths.ts';
+import { portalActor } from '../../portal/actor.ts';
 import { failure } from '../../components/staff/refusal.ts';
+import { whenText } from '../../components/staff/words.ts';
 import Portal from '../../layouts/Portal.astro';
 import { isRecentSignIn } from '../../step-up.ts';
-import '../../components/staff/editor.css';
-import '../../components/second-factor/second-factor.css';
 
 export const prerender = false;
 
@@ -113,68 +128,128 @@ if (person !== undefined) {
     found = { kind: 'failed' };
   }
 }
+// A person whose staff role is active reads whether this session has the factor their role asks for, from the
+// actor the layout reads for its navigation anyway (src/portal/actor.ts): no call to the provider beyond that one.
+const actor = found.kind === 'none' && !stepped ? await portalActor(Astro.locals) : undefined;
+const staff = actor?.assignments.some((assignment) => assignment.staff) ?? false;
+if (staff && actor?.secondFactor === true) enrolled = true;
 if (found.kind === 'failed') Astro.response.status = 500;
 if (found.kind === 'unknown') Astro.response.status = 503;
 
 const title = t('account.secondFactor.title');
 const stepUp = stepUpAddress(Astro.url);
+const waits = found.kind === 'waiting' || found.kind === 'unknown';
+const on = stepped || enrolled;
+/** Whether a role of the person's asks for the step: the way to it is then the page's main button. */
+const needed = waits || staff;
+/** What is known of a person whose role is active, or whose factors the provider did not say: not used here. */
+const unused = !on && (staff || found.kind === 'unknown');
+/** The way back to the page that sent them here, once nothing stands between them and it. */
 const onward =
-  found.kind === 'activated' || found.kind === 'none' ? returnOf(Astro.url) : undefined;
+  (found.kind === 'activated' || found.kind === 'none') && !unused
+    ? returnOf(Astro.url)
+    : undefined;
 ---
 
 <Portal title={found.kind === 'failed' ? t('error.server.title') : title} locale={locale}>
   {found.kind === 'failed' ? (
     <Empty title={t('error.server.text')} icon="alert" />
   ) : (
-    <div class="se-page">
+    <>
       {found.kind === 'activated' && (
-        <div class="se-status" role="status">
-          <h2 id="activated">{t('account.secondFactor.activated.title')}</h2>
+        <Notice tone="done">
+          <p>
+            <strong id="activated">{t('account.secondFactor.activated.title')}</strong>
+          </p>
           <p>{t('account.secondFactor.activated.text')}</p>
           <RoleList roles={found.roles} locale={locale} labelledBy="activated" />
-        </div>
+        </Notice>
       )}
       {found.kind === 'unknown' && (
-        <div class="se-alert" role="status">
+        <Notice tone="refused">
           <p>{t('account.secondFactor.unknown')}</p>
-        </div>
+        </Notice>
       )}
 
-      <section class="se-card" aria-labelledby="why">
-        <h2 id="why">{t('account.secondFactor.why.title')}</h2>
-        <p class="se-lead">{t('account.secondFactor.why.text')}</p>
-        <p class="se-lead">{t('account.secondFactor.why.how')}</p>
-        {stepped ? (
-          <p>{t('account.secondFactor.done')}</p>
-        ) : enrolled ? (
-          <p>{t('account.secondFactor.enrolled')}</p>
-        ) : (
-          <div class="sf-action">
-            <a class="se-button rw-btn--primary" href={stepUp}>
-              {t('account.secondFactor.action')}
-            </a>
-            {(found.kind === 'waiting' || found.kind === 'unknown') && (
-              <p class="se-hint">{t('account.secondFactor.actionHint')}</p>
-            )}
-          </div>
-        )}
-      </section>
-
-      {(found.kind === 'waiting' || found.kind === 'unknown') && (
-        <section class="se-card" aria-labelledby="waiting">
-          <h2 id="waiting">{t('account.secondFactor.waiting.title')}</h2>
-          <p>{t('account.secondFactor.waiting.text')}</p>
-          <RoleList roles={found.roles} locale={locale} labelledBy="waiting" />
-        </section>
-      )}
-      {found.kind === 'none' && <p>{t('account.secondFactor.none')}</p>}
-      {onward !== undefined && (
-        <div class="sf-action">
-          <a class="se-button rw-btn--primary" href={onward}>
-            {t('account.secondFactor.goOn')}
-          </a>
+      <Card title={t('account.secondFactor.step')} id="step">
+        <Fragment slot="actions">
+          {on ? (
+            <Badge tone="ok">{t('settings.notifications.on')}</Badge>
+          ) : found.kind === 'waiting' ? (
+            <Badge tone="warn">{t('settings.notifications.off')}</Badge>
+          ) : unused ? (
+            <Badge tone="warn">{t('account.secondFactor.unused')}</Badge>
+          ) : (
+            <Badge>{t('account.secondFactor.optional')}</Badge>
+          )}
+        </Fragment>
+        <div class="pe-stack">
+          {stepped ? (
+            <p class="pe-text">{t('account.secondFactor.done')}</p>
+          ) : enrolled ? (
+            <p class="pe-text">{t('account.secondFactor.enrolled')}</p>
+          ) : (
+            <p class="pe-text">{t('account.secondFactor.short')}</p>
+          )}
+          {waits && 'roles' in found && (
+            <>
+              <p id="waiting">
+                <strong>{t('account.secondFactor.waiting.title')}</strong>
+              </p>
+              <RoleList roles={found.roles} locale={locale} labelledBy="waiting" />
+            </>
+          )}
+          {on && found.kind === 'none' && <p class="pe-text">{t('account.secondFactor.none')}</p>}
+          {onward !== undefined && (
+            <Action kind="primary" href={onward}>
+              {t('account.secondFactor.goOn')}
+            </Action>
+          )}
+          {!on && (
+            <Action
+              kind={needed ? 'primary' : 'secondary'}
+              href={stepUp}
+              icon="shield"
+              describedby={waits ? 'step-hint' : undefined}
+            >
+              {t(unused ? 'account.secondFactor.stepUp' : 'account.secondFactor.action')}
+            </Action>
+          )}
+          {!on && waits && (
+            <p class="pe-text" id="step-hint">
+              {t('account.secondFactor.actionHint')}
+            </p>
+          )}
+          <details class="pe-why">
+            <summary>
+              {t('account.secondFactor.why.title')}
+              <Icon name="chevronDown" size={14} class="pe-fold-chevron" />
+            </summary>
+            {!on && found.kind === 'none' && <p>{t('account.secondFactor.none')}</p>}
+            <p>{t('account.secondFactor.why.text')}</p>
+            <p>{t('account.secondFactor.why.how')}</p>
+          </details>
         </div>
-      )}
-    </div>
+      </Card>
+
+      <List label={t('portal.page.sessions')} id="sessions" level={2}>
+        <ListRow
+          label={t('portal.sessions.since')}
+          detail={whenText(locale, new Date(session.signedInAt))}
+          icon="monitor"
+        />
+      </List>
+      <Card title={t('portal.sessions.everywhere')} id="everywhere">
+        <div class="pe-stack">
+          <p class="pe-text">{t('portal.sessions.everywhere.text')}</p>
+          <form method="post" action={withQuery(SESSIONS_PATH, Astro.url)}>
+            <input type="hidden" name="action" value="everywhere" />
+            <Action kind="danger" icon="logOut">
+              {t('portal.sessions.everywhere.button')}
+            </Action>
+          </form>
+        </div>
+      </Card>
+    </>
   )}
 </Portal>

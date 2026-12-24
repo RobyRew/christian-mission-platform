@@ -9,6 +9,7 @@ import { type SeasonFacts, seasonValues } from '@platform/core/season/variables'
 import type { Queryable } from '@platform/db/context';
 import { recordAccess, recordChange } from '@platform/db/records';
 import { isLocale, type Locale, type MessageKey, translate } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
 
 import { renderLayout } from '../layout.ts';
 import type { TemplateSettings } from '../settings.ts';
@@ -239,13 +240,16 @@ export interface NoticeEvent {
  */
 export function eventWhen(event: NoticeEvent, locale: Locale): string {
   if (event.allDay) {
-    const days = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: event.timeZone });
+    const days = new Intl.DateTimeFormat(siteDateLocale(locale), {
+      dateStyle: 'long',
+      timeZone: event.timeZone,
+    });
     const last = new Date(event.endsAt.getTime() - 1);
     const first = days.format(event.startsAt);
     const end = days.format(last);
     return first === end ? first : days.formatRange(event.startsAt, last);
   }
-  const moment = new Intl.DateTimeFormat(locale, {
+  const moment = new Intl.DateTimeFormat(siteDateLocale(locale), {
     dateStyle: 'long',
     timeStyle: 'short',
     timeZone: event.timeZone,

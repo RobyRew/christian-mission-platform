@@ -8,7 +8,8 @@ import { describe, expect, test } from 'vitest';
 import type { Block, RuleCard } from '@platform/content/blocks';
 import type { PublishedPage } from '@platform/content/public';
 import { seasonValues } from '@platform/core/season/variables';
-import { LOCALES, type Locale } from '@platform/i18n';
+import { LOCALES, type Locale, translate } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
 import { factsOf, type PublicSeason } from '@platform/season/public';
 
 import { packingCards } from '../src/content-page.ts';
@@ -108,7 +109,7 @@ describe('test 6: missionFacts', () => {
     const written = LOCALES.map((locale) => {
       const facts = missionFacts(featured, locale, valuesFor(featured, locale));
       const start = facts.dates.find(({ label }) => label === 'mission.date.start');
-      const expected = new Intl.DateTimeFormat(locale, {
+      const expected = new Intl.DateTimeFormat(siteDateLocale(locale), {
         dateStyle: 'long',
         timeZone: 'UTC',
       }).format(new Date(Date.UTC(2027, 6, 11)));
@@ -191,9 +192,11 @@ describe('test 6: missionFacts', () => {
     const featured = season();
     const written = LOCALES.map((locale) => {
       const north = missionFacts(featured, locale, valuesFor(featured, locale)).costs[0];
-      const expected = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(
-        250,
-      );
+      const expected = new Intl.NumberFormat(locale, {
+        style: 'currency',
+        currency: 'EUR',
+        trailingZeroDisplay: 'stripIfInteger',
+      }).format(250);
       expect(north?.value, locale).toBe(expected);
       return north?.value;
     });
@@ -250,6 +253,72 @@ function rulesPage(blocks: Block[]): PublishedPage {
     images: new Map(),
   };
 }
+
+describe('the rows of the dates and the large facts', () => {
+  const NOW = new Date('2027-06-01T09:00:00Z');
+
+  test('a row per day in the order of the calendar, short, the year only where it is not the season’s', () => {
+    const featured = season({ registrationOpensOn: '2026-11-01' });
+    const { rows } = missionFacts(featured, 'en', valuesFor(featured, 'en'), NOW);
+    expect(rows.map(({ day }) => day)).toEqual([
+      '2026-11-01',
+      '2027-05-31',
+      '2027-06-20',
+      '2027-07-11',
+      '2027-07-25',
+      '2027-09-05',
+    ]);
+    expect(rows[0]?.value).toBe('1 Nov 2026');
+    expect(rows[1]?.value).toBe('31 May');
+  });
+
+  test('the days gone by are past, and one alone is next', () => {
+    const featured = season();
+    const { rows } = missionFacts(featured, 'en', valuesFor(featured, 'en'), NOW);
+    expect(rows.map(({ past }) => past)).toEqual([true, true, false, false, false, false]);
+    expect(rows.filter(({ next }) => next === true).map(({ day }) => day)).toEqual(['2027-06-20']);
+    const over = missionFacts(featured, 'en', valuesFor(featured, 'en'), new Date('2028-01-01'));
+    expect(over.rows.some(({ next }) => next === true)).toBe(false);
+  });
+
+  test('the hour and the place stand on the training day and on no other', () => {
+    const featured = season();
+    const { rows } = missionFacts(featured, 'en', valuesFor(featured, 'en'), NOW);
+    const detailed = rows.filter(({ detail }) => detail !== undefined);
+    expect(detailed.map(({ day }) => day)).toEqual(['2027-06-20']);
+    expect(detailed[0]?.detail).toContain('Hall of the Example Church');
+    expect(detailed[0]?.detail).toHaveLength(3);
+    const bare = season({ trainingVenue: null, trainingAddress: null, trainingHour: null });
+    expect(
+      missionFacts(bare, 'en', valuesFor(bare, 'en'), NOW).rows.some(
+        ({ detail }) => detail !== undefined,
+      ),
+    ).toBe(false);
+  });
+
+  test('the last day to apply has one name while applications are open, and its own afterwards', () => {
+    const labelIn = (state: PublicSeason['state']) => {
+      const featured = season({ state });
+      const { rows } = missionFacts(featured, 'en', valuesFor(featured, 'en'), NOW);
+      return rows.find(({ day }) => day === featured.registrationClosesOn)?.label;
+    };
+    expect(labelIn('registration_open')).toBe(translate('en', 'home.facts.applyBy'));
+    expect(labelIn('preparation')).toBe(translate('en', 'mission.date.registrationCloses'));
+  });
+
+  test('the large facts follow the state, and the contribution ends when the mission begins', () => {
+    const of = (state: PublicSeason['state']) => {
+      const featured = season({ state });
+      const facts = missionFacts(featured, 'en', valuesFor(featured, 'en'), NOW);
+      return [facts.large.map(({ key }) => key), facts.contributes];
+    };
+    expect(of('announced')).toEqual([['when', 'registration_opens'], true]);
+    expect(of('registration_open')).toEqual([['when', 'apply_by'], true]);
+    expect(of('preparation')).toEqual([['when'], true]);
+    expect(of('in_mission')).toEqual([['when'], false]);
+    expect(of('thanks')).toEqual([[], false]);
+  });
+});
 
 describe('test 7: packingCards', () => {
   const firstBring = card('bring', 'Clothes', 'iclothes001');

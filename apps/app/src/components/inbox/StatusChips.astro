@@ -1,0 +1,52 @@
+---
+/**
+ * The state of the messages a list shows, one tap each (docs/slices/P1-09.md, ruling 25): every message that
+ * is not spam, the new, the open and the closed ones, and those marked spam. Each chip is a link to the list
+ * with that state, which keeps the kind and the assignee of the view and starts at its first page.
+ */
+import type { InboxFilter } from '@platform/contact/inbox';
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import { pageAddress, STATUSES } from './filter.ts';
+
+interface Props {
+  filter: InboxFilter;
+  url: URL;
+  locale: Locale;
+}
+
+const { filter, url, locale } = Astro.props;
+const t = translator(locale);
+
+/** What the chips leave as it is: the kind and the assignee. */
+const kept: InboxFilter = {
+  ...(filter.kind === undefined ? {} : { kind: filter.kind }),
+  ...(filter.assignee === undefined ? {} : { assignee: filter.assignee }),
+};
+const spam = filter.spam === true;
+const chips = [
+  {
+    value: 'all',
+    label: t('inbox.status.all'),
+    href: pageAddress(url, kept, 1),
+    checked: filter.status === undefined && !spam,
+  },
+  ...STATUSES.map((status) => ({
+    value: status as string,
+    label: t(`inbox.status.${status}`),
+    href: pageAddress(url, { ...kept, status }, 1),
+    checked: filter.status === status && !spam,
+  })),
+  {
+    value: 'spam',
+    label: t('inbox.status.spam'),
+    href: pageAddress(url, { ...kept, spam: true }, 1),
+    checked: spam,
+  },
+];
+---
+
+<div class="in-chips">
+  <ChoiceChips name="status" legend={t('inbox.filter.status')} options={chips} />
+</div>

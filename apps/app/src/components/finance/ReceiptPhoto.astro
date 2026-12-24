@@ -1,0 +1,87 @@
+---
+/**
+ * One photograph of a receipt, or the PDF kept in its place (docs/slices/P3-02.md), at one of three sizes: a
+ * link to the whole of it. An image whose copy is not made yet is a sheet with its words, and no link; the
+ * script asks for it again until it is there, and draws it in the sheet's place. Without script the next load of
+ * the page does.
+ */
+import type { ReceiptPhoto } from '@platform/season/finance/receipts';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { utcText } from '../staff/words.ts';
+
+interface Props {
+  photo: ReceiptPhoto;
+  /** Where it is read. */
+  href: string;
+  size: 'large' | 'thumb' | 'small';
+  locale: Locale;
+}
+
+const { photo, href, size, locale } = Astro.props;
+const t = translator(locale);
+const picture = photo.kind === 'image' && photo.ready;
+const Tag = photo.ready ? 'a' : 'span';
+const alt = t('finance.receipt.photoAlt', { at: utcText(locale, photo.createdAt) });
+const waits = photo.kind === 'image' && !photo.ready;
+---
+
+<Tag
+  class:list={['fi-photo', `fi-photo--${size}`, !picture && 'fi-photo--none']}
+  href={photo.ready ? href : undefined}
+  data-photo-wait={waits ? href : undefined}
+  data-alt={waits ? alt : undefined}
+>
+  {picture ? (
+    <img src={href} alt={alt} />
+  ) : (
+    <>
+      <Icon name={photo.kind === 'pdf' ? 'fileText' : 'image'} size={22} />
+      <span class={size === 'large' ? 'fi-photo-words' : 'app-sr'}>
+        {photo.kind === 'pdf' ? t('finance.receipt.pdf') : t('finance.receipt.preparing')}
+      </span>
+    </>
+  )}
+</Tag>
+
+<script>
+  // The photograph just taken, drawn once its copy is made (docs/slices/P3-02.md; 07 §2 rule 1): asked again
+  // every two seconds for a minute and a half, and not while nobody looks at the page.
+  const EVERY_MS = 2_000;
+  const TRIES = 45;
+
+  function draw(sheet: HTMLElement, picture: HTMLImageElement, href: string): void {
+    const link = document.createElement('a');
+    link.className = sheet.className;
+    link.classList.remove('fi-photo--none');
+    link.href = href;
+    picture.alt = sheet.dataset['alt'] ?? '';
+    link.append(picture);
+    sheet.replaceWith(link);
+    if (document.querySelector('[data-photo-wait]') !== null) return;
+    for (const said of document.querySelectorAll('[data-photo-preparing]')) said.remove();
+  }
+
+  function wait(sheet: HTMLElement, href: string, left: number): void {
+    if (left === 0) return;
+    window.setTimeout(() => {
+      if (document.hidden) {
+        wait(sheet, href, left);
+        return;
+      }
+      const picture = new Image();
+      picture.addEventListener('load', () => draw(sheet, picture, href));
+      picture.addEventListener('error', () => wait(sheet, href, left - 1));
+      // The number keeps the browser from answering with the refusal it had before.
+      const address = new URL(href, location.href);
+      address.searchParams.set('try', String(left));
+      picture.src = address.href;
+    }, EVERY_MS);
+  }
+
+  for (const sheet of document.querySelectorAll<HTMLElement>('[data-photo-wait]')) {
+    const href = sheet.dataset['photoWait'];
+    if (href !== undefined) wait(sheet, href, TRIES);
+  }
+</script>

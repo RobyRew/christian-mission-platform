@@ -1,0 +1,27 @@
+---
+/**
+ * How much of a list is done: a slim bar and, beside or under it, the count in words. The bar is the browser's
+ * own `progress`, so that a screen reader reads its value; the words say the same, never the colour alone.
+ */
+import './person.css';
+
+interface Props {
+  done: number;
+  all: number;
+  /** The count in words: "4 of 6 ready". */
+  text: string;
+  /** What is counted, for a screen reader. */
+  label: string;
+  /** In a row of a list: the bar thin and the words small beside it. */
+  inline?: boolean;
+}
+
+const { done, all, text, label, inline = false } = Astro.props;
+---
+
+<span
+  class:list={['pe-progress', inline && 'pe-progress--inline', done >= all && 'pe-progress--full']}
+>
+  <progress class="pe-bar" max={all} value={done} aria-label={label}></progress>
+  <span class="pe-progress-text">{text}</span>
+</span>

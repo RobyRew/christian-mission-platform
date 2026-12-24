@@ -3,14 +3,16 @@
  * A tile with a number (docs/panel.md; docs/slices/P1-18.md, decision 10): its name, the number large in
  * tabular figures, and under it lines that say what the number counts, or the parts it is made of, each a
  * name and its own number. With `href` the tile is a link into the panel. Without a number it shows `hint`,
- * a sentence on what the page holds.
+ * a sentence on what the page holds. `value` may be a list, one line each, for amounts in several currencies.
+ * On a phone two tiles stand side by side; a tile whose number is an amount, a list or has parts takes the
+ * whole row, so that no amount is broken.
  */
 import type { IconName } from '@robyrew/ui/icons';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 interface Props {
   label: string;
-  value?: string | undefined;
+  value?: string | readonly string[] | undefined;
   /** Lines under the number: what it counts. */
   detail?: readonly string[] | undefined;
   /** The parts of the number, each a name and its own number. */
@@ -22,9 +24,18 @@ interface Props {
 
 const { label, value, detail = [], parts = [], hint, href, icon } = Astro.props;
 const Tag = href === undefined ? 'div' : 'a';
+// Amounts written on one line with a point between them are lines too: three currencies broke the headline.
+const values =
+  value === undefined ? [] : typeof value === 'string' ? value.split(' · ') : [...value];
+// A count, a share or a dash; an amount carries the letters or the sign of its currency.
+const isCount =
+  values.length === 1 && parts.length === 0 && /^[\d\s.,/%–—-]*$/.test(values[0] ?? '');
 ---
 
-<Tag class:list={['pk-stat', href !== undefined && 'pk-stat--link']} href={href}>
+<Tag
+  class:list={['pk-stat', href !== undefined && 'pk-stat--link', isCount && 'pk-stat--count']}
+  href={href}
+>
   <span class="pk-stat-head">
     {icon !== undefined && (
       <span class="pk-stat-icon">
@@ -34,7 +45,13 @@ const Tag = href === undefined ? 'div' : 'a';
     <span class="pk-stat-label">{label}</span>
     {href !== undefined && <Icon name="chevronRight" size={16} class="pk-stat-chevron" />}
   </span>
-  {value !== undefined && <span class="pk-stat-value">{value}</span>}
+  {values.length > 0 && (
+    <span class="pk-stat-value">
+      {values.map((line) => (
+        <span>{line}</span>
+      ))}
+    </span>
+  )}
   {detail.length > 0 && (
     <span class="pk-stat-detail">
       {detail.map((line) => (
@@ -52,5 +69,5 @@ const Tag = href === undefined ? 'div' : 'a';
       ))}
     </span>
   )}
-  {value === undefined && hint !== undefined && <span class="pk-stat-hint">{hint}</span>}
+  {values.length === 0 && hint !== undefined && <span class="pk-stat-hint">{hint}</span>}
 </Tag>

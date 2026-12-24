@@ -420,10 +420,17 @@ export function chosenIds(form: URLSearchParams): string[] {
   return tickedRows(form).map((row) => row.id);
 }
 
+/**
+ * The choices of an export: the columns of a file ready to download, posted by its button in one field
+ * (`columns`, the keys between commas), else the ones ticked by hand (`column`).
+ */
 export function parseExport(form: URLSearchParams): ExportPost {
   const ids = form.getAll('id');
   if (ids.length > EXPORT_IDS) throw fault('ids', 'too_many');
-  const columns = form.getAll('column') as ExportKey[];
+  const ready = form.get('columns');
+  const columns = (ready === null ? form.getAll('column') : ready.split(',')).filter(
+    (key) => key !== '',
+  ) as ExportKey[];
   if (columns.length === 0) throw fault('columns', 'required');
   const format = form.get('format');
   if (format !== 'xlsx' && format !== 'csv') throw fault('format', 'required');

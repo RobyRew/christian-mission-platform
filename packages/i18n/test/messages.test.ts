@@ -46,6 +46,9 @@ const BUTTON_LABELS: MessageKey[] = [
   'contact.location.action',
   'contact.thanks.again',
   'proposal.thanks.again',
+  'proposal.phone.add',
+  // The calendar's rows: the place on a map.
+  'events.public.map',
   // The resources' filter capsules, the way to every season and a card's link capsule.
   'resources.public.allSeasons',
   'resources.public.allKinds',
@@ -56,6 +59,8 @@ const BUTTON_LABELS: MessageKey[] = [
   'resources.public.kind.support_letter',
   'resources.public.toAllSeasons',
   'resources.public.link',
+  'resources.public.open',
+  'resources.public.download',
   // The season editor and the regions screen of app (docs/slices/P1-01.md, part 2, ruling 31).
   'season.button.new',
   'season.button.create',
@@ -194,6 +199,9 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'nav.contact': 'Romanian names the contact page "Contact", the same word as English.',
     'home.countdown.minutesShort': 'Romanian shortens minutes to "min", as English does.',
     'home.countdown.secondsShort': 'Romanian shortens seconds to "sec", as English does.',
+    'applications.export.xlsx':
+      'The name of a program and of a file format, the same in every language.',
+    'applications.export.csv': 'The name of a file format, CSV, is the same in every language.',
     'finance.export.format.csv': 'The name of a file format, CSV, is the same in every language.',
     'home.evergreen.headline':
       "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
@@ -214,7 +222,6 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'panel.page.export': 'Romanian says "Export", as English does.',
     'panel.page.moneyExport': 'Romanian says "Export", as English does.',
     'invite.email': 'Romanian says "Email", as English does.',
-    'system.mail.title': 'Romanian says "Email", as English does.',
     'inbox.handle.spam': 'Romanian names unwanted mail "Spam", as in English.',
     'inbox.message.spamBy': 'The text holds only its holes, a name and a time.',
     'applicationPage.dates.event': 'The text holds only its holes, a season and one of its dates.',
@@ -226,14 +233,17 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'announcement.field.body': 'The Romanian word for a text is "Text", as in English.',
     'email.season.announcement.heading': "The heading is the announcement's own title, a hole.",
     'newsletter.notice.announced.heading': "The heading is the season's name, a variable.",
-    'events.feed.address': 'Romanian names a link "Link", as content.field.link does.',
+    'events.online': 'Romanian writes a meeting held on line "Online".',
     'events.time': 'The text holds only its holes, an hour and its zone.',
+    'content.block.heading': 'The text holds only its holes, a place and a type of block.',
+    'questions.card.heading': 'The text holds only its holes, a place and a type of question.',
+    'season.tab.title': 'The text holds only its holes, a season and one of its pages.',
+    'resources.admin.item.pdf': 'The name of a file format, PDF, is the same in every language.',
     'notifications.service.mozilla': 'A browser is named by its own name (P2-12).',
     'showcase.tab': 'The text holds only its holes, a state and its count.',
     'showcase.source.instagram': 'A network is named by its own name (P2-09).',
     'showcase.source.facebook': 'A network is named by its own name (P2-09).',
-    'showcase.public.filter.instagram': 'A network is named by its own name (P2-09).',
-    'showcase.public.filter.facebook': 'A network is named by its own name (P2-09).',
+
     'showcase.consent.online': 'Romanian says "online", as English does.',
     'portal.tab.chat': 'Romanian names the chat "Chat", as English does (P2-14).',
     'chat.portal.title': 'Romanian names the chat "Chat", as English does (P2-14).',
@@ -243,11 +253,13 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'survey.results.question': 'The text holds only its holes, a number and a question (P3-07).',
   },
   es: {
-    'season.itemPart.variable': 'The Spanish word for a variable is "Variable", as in English.',
     'home.countdown.minutesShort': 'Spanish shortens minutos to "min", as English does.',
     'home.evergreen.headline':
       "The evergreen headline is the organisation's name in every language (P1-06, decision 25).",
     'forms.no': 'The Spanish answer "No" is written as the English one.',
+    'applications.export.xlsx':
+      'The name of a program and of a file format, the same in every language.',
+    'applications.export.csv': 'The name of a file format, CSV, is the same in every language.',
     'finance.export.format.csv': 'The name of a file format, CSV, is the same in every language.',
     'finance.conversion.provisional': 'The Spanish word is "Provisional", as in English.',
     'content.left.block': 'The text holds only its holes, the type and the key of a block.',
@@ -262,8 +274,6 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'inbox.routes.roles': 'The Spanish word for roles is "Roles", as in English.',
     'roles.title': 'The Spanish word for roles is "Roles", as in English.',
     'roleDefs.list.title': 'The Spanish word for roles is "Roles", as in English.',
-    'roles.seasonTitle':
-      'The Spanish word for roles is "Roles", as in English; the rest is a hole.',
     'footer.instagram':
       "The footer's link is named by the network's own name (P1-15, decision 16).",
     'footer.facebook': "The footer's link is named by the network's own name (P1-15, decision 16).",
@@ -272,19 +282,21 @@ const SAME_AS_ENGLISH: Partial<Record<'ro' | 'es', Partial<Record<MessageKey, st
     'email.season.announcement.heading': "The heading is the announcement's own title, a hole.",
     'newsletter.notice.announced.heading': "The heading is the season's name, a variable.",
     'events.time': 'The text holds only its holes, an hour and its zone.',
+    'content.block.heading': 'The text holds only its holes, a place and a type of block.',
+    'questions.card.heading': 'The text holds only its holes, a place and a type of question.',
+    'season.tab.title': 'The text holds only its holes, a season and one of its pages.',
+    'resources.admin.item.pdf': 'The name of a file format, PDF, is the same in every language.',
     'notifications.service.mozilla': 'A browser is named by its own name (P2-12).',
     'showcase.tab': 'The text holds only its holes, a state and its count.',
     'showcase.source.instagram': 'A network is named by its own name (P2-09).',
     'showcase.source.facebook': 'A network is named by its own name (P2-09).',
-    'showcase.public.filter.instagram': 'A network is named by its own name (P2-09).',
-    'showcase.public.filter.facebook': 'A network is named by its own name (P2-09).',
+
     'portal.tab.chat': 'Spanish names the chat "Chat", as English does (P2-14).',
     'chat.portal.title': 'Spanish names the chat "Chat", as English does (P2-14).',
     'panel.page.chat': 'Spanish names the chat "Chat", as English does (P2-14).',
     'email.survey.invitation.heading': "The heading is the survey's own title, a hole (P3-07).",
     'email.survey.reminder.heading': "The heading is the survey's own title, a hole (P3-07).",
     'survey.results.question': 'The text holds only its holes, a number and a question (P3-07).',
-    'survey.page.no': 'The Spanish answer "No" is written as the English one (P3-07).',
     'survey.results.no': 'The Spanish answer "No" is written as the English one (P3-07).',
   },
 };

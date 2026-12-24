@@ -1,0 +1,21 @@
+---
+/**
+ * The bar that saves a long form (docs/panel.md): its main button, and at most one quiet way out, kept in
+ * sight while the form scrolls, above the tab bar on a phone and at the foot of the window on a wide screen.
+ * It stands as the last child of the form it saves, so that it comes to rest under the last field. `note`
+ * is a short line beside the buttons, such as when the form was last saved.
+ */
+interface Props {
+  note?: string | undefined;
+  class?: string | undefined;
+}
+
+const { note, class: extra } = Astro.props;
+---
+
+<div class:list={['pk-savebar', extra]}>
+  {note !== undefined && <p class="pk-savebar-note">{note}</p>}
+  <div class="pk-savebar-actions">
+    <slot />
+  </div>
+</div>

@@ -1,0 +1,45 @@
+---
+/**
+ * Who confirmed, reviewed, sent back and closed a team's reconciliation, and the note of the last of them
+ * (docs/slices/P3-04.md; FIN-11), under its figures in the control panel and in the portal alike.
+ */
+import type { MoneyPerson } from '@platform/season/finance/money';
+import type { Reconciliation } from '@platform/season/finance/reconciliation';
+import { type Locale, translator } from '@platform/i18n';
+
+import { utcText } from '../../staff/words.ts';
+import { personText } from '../words.ts';
+
+interface Props {
+  reconciliation: Reconciliation | null;
+  names: ReadonlyMap<string, MoneyPerson>;
+  locale: Locale;
+}
+
+const { reconciliation: held, names, locale } = Astro.props;
+const t = translator(locale);
+const steps =
+  held === null
+    ? []
+    : ([
+        ['finance.reconcile.confirmedBy', held.confirmedBy, held.confirmedAt],
+        ['finance.reconcile.reviewedBy', held.reviewedBy, held.reviewedAt],
+        ['finance.reconcile.returnedBy', held.returnedBy, held.returnedAt],
+        ['finance.reconcile.closedBy', held.closedBy, held.closedAt],
+      ] as const);
+---
+
+{steps.length > 0 && (
+  <ul class="fi-steps">
+    {steps.map(
+      ([key, person, at]) =>
+        person !== null &&
+        at !== null && (
+          <li>{t(key, { name: personText(t, names, person), at: utcText(locale, at) })}</li>
+        ),
+    )}
+  </ul>
+)}
+{held !== null && held.note !== null && (
+  <p class="fi-note">{t('finance.reconcile.note', { note: held.note })}</p>
+)}

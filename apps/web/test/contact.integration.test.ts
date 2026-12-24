@@ -728,16 +728,17 @@ describe('the two forms posted to the site with the forms, on a database read as
         'email',
         'phone',
         'country',
-        'region',
         'place',
         'site',
         'siteDetail',
         'aim',
-        'reason',
         'website',
       ]) {
         expect([name, form.names.has(name)]).toEqual([name, true]);
       }
+      // One text and no region: the form asks neither apart.
+      expect(form.names.has('reason')).toBe(false);
+      expect(form.names.has('region')).toBe(false);
       await sleep(FILL_WAIT_MS);
       const answer = await post(
         site,
@@ -746,13 +747,12 @@ describe('the two forms posted to the site with the forms, on a database read as
           name: 'Carmen Example',
           email: 'carmen.visitor@example.org',
           phone: '+34 600 000 000',
-          country: 'ES',
-          region: '',
+          // This database holds no region, so the form offers the list of every country alone.
+          country: 'PT',
           place: 'Pueblo Ejemplo',
           site: 'other',
           siteDetail: 'El patio de la parroquia',
           aim: 'Una semana de juegos y actividades en el patio.',
-          reason: 'El patio está libre todo el mes de julio.',
         }),
         { client, locale: 'es' },
       );
@@ -778,13 +778,13 @@ describe('the two forms posted to the site with the forms, on a database read as
       expect(proposal).toEqual([
         {
           phone: '+34 600 000 000',
-          country: 'ES',
+          country: 'PT',
           region: null,
           place: 'Pueblo Ejemplo',
           site: 'other',
           site_detail: 'El patio de la parroquia',
           aim: 'Una semana de juegos y actividades en el patio.',
-          reason: 'El patio está libre todo el mes de julio.',
+          reason: null,
         },
       ]);
       expect(standIn.verifications.map((each) => each.idempotencyKey)).toEqual([

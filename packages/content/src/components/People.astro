@@ -4,14 +4,15 @@
  * portrait, the name, the role and the region. Without a picture, or with one whose asset is not in
  * `images`, the card shows a monogram on a canvas tint (docs/plan/05-design.md §4): the first letter of
  * the first and of the last word of the name. The monogram is hidden from screen readers, which read the
- * name beside it.
+ * name beside it. A person with a contact route carries a button that opens the contact form with that route
+ * chosen (`/contact?to=<key>#contact-form`): someone who found their coordinator does not guess who reads.
  *
  * A person without a name or a role is left out, and a block left with no person is not drawn. A text
  * with a variable that has no value in `values` is missing (docs/slices/P1-01.md, decision 13): a role
  * counts as blank, a region is left out, and a portrait whose alternative text is missing gives way to the
  * monogram. The name is not a translated text and is drawn as written.
  */
-import type { Locale } from '@platform/i18n';
+import { type Locale, translator } from '@platform/i18n';
 import type { PeopleBlock } from '../blocks.ts';
 import type { PublicImage } from '../public.ts';
 import { fallbackLang, resolvedText, type Values } from '../values.ts';
@@ -34,6 +35,7 @@ interface Props {
 }
 
 const { block, locale, images, src, values, first = false, class: classes } = Astro.props;
+const t = translator(locale);
 const heading =
   block.heading === undefined ? '' : (resolvedText(block.heading, locale, values) ?? '');
 
@@ -65,6 +67,9 @@ const people = block.people
       image,
       alt: alt ?? '',
       initials: monogram(person.name),
+      // The first name alone, as one person writes to another.
+      first: person.name.split(/\s+/u).at(0) ?? person.name,
+      contact: person.contact,
     };
   })
   .filter(({ name, role }) => name !== '' && role !== '');
@@ -80,38 +85,49 @@ const eagerPerson = first ? people.findIndex(({ image }) => image !== undefined)
       </h2>
     )}
     <ul class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      {people.map(({ name, role, roleLang, region, regionLang, image, alt, initials }, index) => (
-        <li class="flex min-w-0 items-start gap-4">
-          {image !== undefined ? (
-            <Picture
-              image={image}
-              alt={alt}
-              sizes="5rem"
-              eager={index === eagerPerson}
-              src={src}
-              class="aspect-square size-20 shrink-0 rounded-card object-cover"
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              class="flex size-20 shrink-0 items-center justify-center rounded-card bg-ground-2 text-heading text-ink-2"
-            >
-              {initials}
-            </span>
-          )}
-          <div class="flex min-w-0 flex-col gap-1">
-            <p class="text-body font-semibold text-ink">{name}</p>
-            <p lang={roleLang} class="text-small text-ink-2">
-              {role}
-            </p>
-            {region !== '' && (
-              <p lang={regionLang} class="text-small text-ink-3">
-                {region}
-              </p>
+      {people.map((person, index) => {
+        const { name, role, roleLang, region, regionLang, image, alt, initials } = person;
+        return (
+          <li class="flex min-w-0 items-start gap-4">
+            {image !== undefined ? (
+              <Picture
+                image={image}
+                alt={alt}
+                sizes="5rem"
+                eager={index === eagerPerson}
+                src={src}
+                class="aspect-square size-20 shrink-0 rounded-card object-cover"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                class="flex size-20 shrink-0 items-center justify-center rounded-card bg-ground-2 text-heading text-ink-2"
+              >
+                {initials}
+              </span>
             )}
-          </div>
-        </li>
-      ))}
+            <div class="flex min-w-0 flex-col gap-1">
+              <p class="text-body font-semibold text-ink">{name}</p>
+              <p lang={roleLang} class="text-small text-ink-2">
+                {role}
+              </p>
+              {region !== '' && (
+                <p lang={regionLang} class="text-small text-ink-3">
+                  {region}
+                </p>
+              )}
+              {person.contact !== undefined && (
+                <a
+                  href={`/contact?to=${person.contact}#contact-form`}
+                  class="rw-btn mt-2 self-start rounded-full border-ink bg-transparent hover:bg-fill"
+                >
+                  {t('contact.person.write', { name: person.first })}
+                </a>
+              )}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   </section>
 )}

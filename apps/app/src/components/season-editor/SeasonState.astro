@@ -1,0 +1,32 @@
+---
+/**
+ * The state of a season, and whether the home page shows it, as badges beside the title of the season's pages
+ * (the `actions` slot of layouts/Panel.astro): the title is the season's name alone. A phone's top row has room
+ * for the state only; the list of seasons says there which one is featured.
+ */
+import type { SeasonState } from '@platform/core/season/states';
+import { type Locale, translator } from '@platform/i18n';
+
+import '../makers/makers.css';
+import Badge from '../panel/Badge.astro';
+
+import { stateName, stateTone } from './words.ts';
+
+interface Props {
+  state: SeasonState;
+  featured?: boolean | undefined;
+  locale: Locale;
+}
+
+const { state, featured = false, locale } = Astro.props;
+const t = translator(locale);
+---
+
+<span class="mk-head-state">
+  <Badge tone={stateTone(state)}>{stateName(t, state)}</Badge>
+  {featured && (
+    <span class="mk-head-wide">
+      <Badge>{t('season.list.isFeatured')}</Badge>
+    </span>
+  )}
+</span>

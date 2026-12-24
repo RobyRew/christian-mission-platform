@@ -11,22 +11,20 @@ import { categoryName } from '@platform/season/finance/categories';
 import type { Currency, Money } from '@platform/season/finance/money';
 import { incomeOf } from '@platform/season/finance/reconciliation';
 import { leftOf, spentInBase } from '@platform/season/finance/summary';
-import { LANGUAGE_PARAMETER } from '@platform/i18n';
 
 import Action from '../../../components/panel/Action.astro';
 import Badge from '../../../components/panel/Badge.astro';
 import Cell from '../../../components/panel/Cell.astro';
 import Empty from '../../../components/panel/Empty.astro';
 import Row from '../../../components/panel/Row.astro';
+import SeasonPick from '../../../components/panel/SeasonPick.astro';
 import Section from '../../../components/panel/Section.astro';
 import Stat from '../../../components/panel/Stat.astro';
 import Table from '../../../components/panel/Table.astro';
-import Toolbar from '../../../components/panel/Toolbar.astro';
 import { loadSummary, type SummaryPage } from '../../../components/finance/closing/load.ts';
 import {
   EXPORT_PATH,
   RECONCILIATION_PATH,
-  SUMMARY_PATH,
   teamReconciliationPath,
 } from '../../../components/finance/closing/paths.ts';
 import {
@@ -35,11 +33,9 @@ import {
   reconciliationTone,
 } from '../../../components/finance/closing/words.ts';
 import { refusalOf } from '../../../components/finance/refusal.ts';
-import SeasonField from '../../../components/finance/SeasonField.astro';
 import { moneyText, moniesText } from '../../../components/finance/words.ts';
-import { languageOf, withQuery } from '../../../components/staff/paths.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
 import { utcText } from '../../../components/staff/words.ts';
-import { nameIn } from '../../../components/teams/words.ts';
 import Panel from '../../../layouts/Panel.astro';
 import { sees } from '../../../panel/nav.ts';
 import { staffRequest } from '../../../staff.ts';
@@ -59,8 +55,6 @@ try {
 }
 
 const season = page?.season;
-const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
-const language = languageOf(Astro.url);
 const budget = page?.budget?.budget ?? null;
 const currency: Currency | null = budget?.currency ?? null;
 const figures = page?.figures;
@@ -123,24 +117,7 @@ const closing = page?.closing;
     <Empty title={t('finance.empty.seasons')} icon="calendar" />
   ) : (
     <>
-      <p class="pk-section-text">{t('finance.summary.intro', { season: seasonName ?? '' })}</p>
-      <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
-        <form
-          slot="filters"
-          method="get"
-          action={SUMMARY_PATH}
-          class="fi-filters"
-          aria-label={t('finance.filter.title')}
-        >
-          {language !== undefined && (
-            <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
-          )}
-          <SeasonField locale={locale} seasons={page.seasons} season={season} />
-          <div class="fi-buttons">
-            <Action icon="filter">{t('finance.filter.apply')}</Action>
-          </div>
-        </form>
-      </Toolbar>
+      <SeasonPick seasons={page.seasons} season={season} url={Astro.url} locale={locale} />
 
       {closing?.closedAt !== null && closing?.closedAt !== undefined && (
         <p class="fi-note">
@@ -152,10 +129,13 @@ const closing = page?.closing;
       <div class="pk-stats">
         <Stat
           label={t('finance.summary.income')}
-          value={moniesText(
-            locale,
-            income.map((each) => ({ ...each, currency: each.currency as Currency })),
-          )}
+          value={
+            income.length === 0
+              ? '—'
+              : income.map((each) =>
+                  moneyText(locale, { ...each, currency: each.currency as Currency }),
+                )
+          }
           detail={[t('finance.summary.incomeHint')]}
           icon="tag"
         />
@@ -181,10 +161,14 @@ const closing = page?.closing;
           }
           icon="sliders"
         />
-        <Stat label={t('finance.stat.advances')} value={moniesText(locale, advanced)} icon="swap" />
+        <Stat
+          label={t('finance.stat.advances')}
+          value={advanced.length === 0 ? '—' : advanced.map((money) => moneyText(locale, money))}
+          icon="swap"
+        />
         <Stat
           label={t('finance.stat.accepted')}
-          value={moniesText(locale, accepted)}
+          value={accepted.length === 0 ? '—' : accepted.map((money) => moneyText(locale, money))}
           parts={[{ label: t('finance.stat.waiting'), value: moniesText(locale, waiting) }]}
           icon="list"
         />
@@ -199,7 +183,7 @@ const closing = page?.closing;
             { label: t('finance.col.allocation'), numeric: true },
             { label: t('finance.col.accepted'), numeric: true },
             { label: t('finance.col.waiting'), numeric: true },
-            { label: t('finance.col.left'), numeric: true },
+            { label: t('finance.col.leftCounted'), numeric: true },
             { label: t('finance.reconcile.state') },
           ]}
         >
@@ -233,11 +217,19 @@ const closing = page?.closing;
                     {moniesText(locale, spentInBase(each, ['submitted', 'queried']))}
                   </span>
                 </Cell>
-                <Cell label={t('finance.col.left')} numeric>
+                <Cell label={t('finance.col.leftCounted')} numeric>
                   <span class="fi-figure">
-                    {left === null || currency === null
-                      ? '—'
-                      : moneyText(locale, { amountMinor: left, currency })}
+                    {left === null || currency === null ? (
+                      '—'
+                    ) : left < 0 ? (
+                      <Badge tone="warn">
+                        {t('finance.overBy', {
+                          amount: moneyText(locale, { amountMinor: -left, currency }),
+                        })}
+                      </Badge>
+                    ) : (
+                      moneyText(locale, { amountMinor: left, currency })
+                    )}
                   </span>
                 </Cell>
                 <Cell label={t('finance.reconcile.state')}>

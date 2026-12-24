@@ -16,7 +16,8 @@ import type { Locale } from '@platform/i18n';
 
 import { UnknownAction } from '../staff/form.ts';
 
-import { TARGETS } from './load.ts';
+import { placeOf, TARGETS } from './load.ts';
+import { subjectsOf } from './subjects.ts';
 
 /** The line the page draws after an action, by `?done=`. */
 export type ListDone = 'read';
@@ -61,8 +62,12 @@ export async function settingsAction(
   throw new UnknownAction();
 }
 
-/** Marks one notification read and gives the address of what it is about. */
+/**
+ * Marks one notification read and gives the address of what it is about: its own place while the person can read
+ * it, else the page of its kind.
+ */
 export async function openTarget(client: Queryable, id: string): Promise<string> {
   const row = await openNotification(client, id);
-  return TARGETS[row.kind];
+  const known = row.subjectId !== null && (await subjectsOf(client, [row])).has(row.subjectId);
+  return known && row.subjectId !== null ? placeOf(row.kind, row.subjectId) : TARGETS[row.kind];
 }

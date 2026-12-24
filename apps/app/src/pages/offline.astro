@@ -4,16 +4,20 @@
  * docs/plan/05-design.md §7, "the offline page is designed"). Public: the service worker keeps it at its
  * install, without the session's cookie, and answers a navigation of the portal the network cannot answer
  * with it. It names no one, offers no language switch (a link would need the network), and leads back to
- * the portal's home page, and to the resources the device keeps for reading offline, which the worker
- * answers from its cache (docs/slices/P2-05.md, choice 8). No script.
+ * the portal's home page. The worker keeps it in each language, and as it answers with it writes the list of what
+ * works without a connection (docs/slices/P3-06.md; components/sync/KeptList.astro): the pages of the kept copy of
+ * /portal/sync, and the resources, whose row stands here (docs/slices/P2-05.md, choice 8). No script.
  */
 import { LANGUAGE_COOKIE, resolveLocale, translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
 import Message from '../components/application/Message.astro';
+import ListRow from '../components/panel/ListRow.astro';
+import KeptList from '../components/sync/KeptList.astro';
 import App from '../layouts/App.astro';
 import { PORTAL_HOME } from '../portal/nav.ts';
 import { READING_LIST } from '../portal/worker.ts';
+import '../layouts/panel.css';
 import '../styles/site.css';
 
 export const prerender = false;
@@ -30,10 +34,21 @@ const title = t('portal.offline.title');
 ---
 
 <App title={title} locale={locale} languages={false}>
-  <Message title={title} lines={[t('portal.offline.text')]}>
-    <Button href={PORTAL_HOME}>{t('portal.offline.retry')}</Button>
-    <Button variant="secondary" href={READING_LIST}>
-      {t('resources.offline.open')}
-    </Button>
-  </Message>
+  <div class="flex max-w-measure flex-col gap-8">
+    <Message title={title} lines={[t('portal.offline.text')]}>
+      <Button href={PORTAL_HOME}>{t('portal.offline.retry')}</Button>
+    </Message>
+    <KeptList locale={locale} />
+    <template data-kept-row={READING_LIST}>
+      <ListRow label={t('resources.offline.title')} href={READING_LIST} icon="book" />
+    </template>
+  </div>
 </App>
+
+<style is:global>
+  /* The label of a list as the portal's frame draws it, whose sizes this frame has not. */
+  .app-main .pk-list-group .pk-list-label {
+    color: var(--ink-2);
+    font-size: calc(var(--mp-text-small) * 0.8);
+  }
+</style>

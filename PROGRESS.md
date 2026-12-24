@@ -1524,3 +1524,31 @@ the chat track, which is another repository's. The season-wide deletion of ADM-0
   sentence beside it names what is left out.
 - The time CI gives lint, types, unit and integration tests went from 15 to 40 minutes: the run of `5a9753d` was
   cut off at 15.
+
+### 2026-12-24: every screen looked at again, with less text and fewer steps (0082)
+
+- Eight parcels, each built, looked at in a browser by someone else and corrected: the public pages, the public
+  forms, the portal's home and account, the portal's team, tasks and travel, money, and the panel's desk, seasons
+  and content. Then four ends between the parcels: the frames, the desk, the page editor, and the words and dates.
+  The public home page keeps the design the owner chose; its facts show the contribution of one region at a time,
+  and its countdown counts days alone until the mission is near.
+- What changed for a reader: one main button on a page; the reason for a question behind an "i"; chips, tiles and
+  steppers where a list or a text field stood; long records as closed parts that say what they hold; the panel's
+  overview counts what waits, each count leading to its list; System says first what is wrong; an expense starts
+  with the photograph of its receipt; every screen measured at 200 % text on a phone.
+- A proposal of a place asks one question where it asked two (0082). The page editor holds the date of a step, the
+  picture of the donation block and the contact of a person. Days and hours are written the British way in English.
+- Merged with 0080 and P1-19 by hand: the page of the second step, the person's page and System's backups, which
+  keep the rules of 0080 in the new look.
+- Two readers went through the merged screens for rules that had been lost. Corrected: Enter on a ticked row of the
+  applications pressed the first status of the phone's sheet and would have moved every ticked application; a new
+  travel form had "Same place as arrival" ticked, so a place of departure nobody gave was stored; a team's second
+  leader was asked to confirm the cash handed to the first; a season's coordinator got links to editors that refuse
+  them.
+- CI refused the commit of P1-19 on one browser test: on a phone of 360 px in Romanian, in the site's own font, the
+  first question lay 25 px under the bar. The top of the form is tighter below 384 px, and the test measures in that
+  font on every machine.
+- Checks on this tree: format, lint, theme, dependencies, contrast, types and build; 10,340 unit tests; 4,845
+  integration tests before the corrections above, and the file that covers them after; the browser tests in WebKit
+  (466 passed) and Chromium (390 passed), where the four specs that asked for the old screens were rewritten and run
+  again in Chromium.

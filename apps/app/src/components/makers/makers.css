@@ -1,0 +1,414 @@
+/*
+ * What the screens where the staff prepare a season draw alike (docs/panel.md): a record as rows that open in
+ * place (Parts.astro, Part.astro) and what folds under one line of a form (Fold.astro). `mk-` names a class of
+ * these. Tokens of packages/ui only; no rule here needs a script.
+ */
+
+.mk-parts {
+  min-width: 0;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+.mk-part {
+  min-width: 0;
+}
+
+.mk-part + .mk-part {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.mk-part-head {
+  display: grid;
+  grid-template: 'lead text chevron' auto 'lead state chevron' auto / auto minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: center;
+  min-height: 3.75rem;
+  box-sizing: border-box;
+  padding: 0.625rem 1.25rem;
+  border-radius: var(--rw-r-card);
+  cursor: pointer;
+}
+
+.mk-part-lead {
+  grid-area: lead;
+  display: flex;
+  margin-inline-end: 0.75rem;
+}
+
+/* A place given a condition that did not hold is empty, and takes no room. */
+.mk-part-lead:not(:has(*)),
+.mk-part-state:not(:has(*)) {
+  display: none;
+}
+
+/* A picture of a part, small enough to leave the row its height. */
+.mk-part-lead img {
+  display: block;
+  width: 3.5rem;
+  height: 2.25rem;
+  border-radius: 0.375rem;
+  object-fit: cover;
+}
+
+/* The name over the value on a phone, beside it from 768 pixels, where the values of a list line up. */
+.mk-part-text {
+  grid-area: text;
+  display: grid;
+  gap: 0.125rem 1rem;
+  min-width: 0;
+}
+
+.mk-part .mk-part-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: var(--mp-weight-heading);
+  letter-spacing: normal;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.mk-part-value {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.mk-part-state {
+  grid-area: state;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  min-width: 0;
+  margin-block-start: 0.25rem;
+}
+
+.mk-part-chevron {
+  grid-area: chevron;
+  margin-inline-start: 0.75rem;
+  color: var(--ink-3);
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+details[open] > .mk-part-head .mk-part-chevron {
+  transform: rotate(180deg);
+}
+
+.mk-part-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 0.25rem 1.25rem 1.25rem;
+}
+
+.mk-part-body > p {
+  max-width: var(--mp-measure);
+  margin: 0;
+}
+
+/* The items of a part: the same rows, one step in and a step smaller. */
+.mk-part-body > .mk-items {
+  margin-block-start: -0.25rem;
+}
+
+.mk-items {
+  min-width: 0;
+}
+
+.mk-part--item > details > .mk-part-head {
+  min-height: var(--mp-target);
+  padding: 0.375rem 0;
+  border-radius: var(--rw-r-ctl);
+}
+
+/* An item is named a step below the part that holds it and not below the legends inside it (P1-04 ruling 50). */
+.mk-part--item > details > .mk-part-head .mk-part-title {
+  font-size: var(--mp-text-body);
+}
+
+.mk-part--item > details > .mk-part-body {
+  padding: 0.5rem 0 1.25rem;
+}
+
+/* Text at twice its size on a phone: the small picture gives its room to the words. */
+@media (max-width: 18rem) {
+  .mk-part-lead {
+    display: none;
+  }
+}
+
+@media (min-width: 48rem) {
+  .mk-part-head {
+    grid-template: 'lead text state chevron' auto / auto minmax(0, 1fr) auto auto;
+  }
+
+  .mk-part-state {
+    justify-content: flex-end;
+    margin-block-start: 0;
+    margin-inline-start: 0.75rem;
+  }
+
+  .mk-part-text {
+    grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .mk-part-text > .mk-part-title:only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (hover: hover) {
+  .mk-part:not(.mk-part--item) > details:not([open]) > .mk-part-head:hover {
+    background: color-mix(in oklab, var(--ground-2) 45%, transparent);
+  }
+
+  .mk-part--item > details > .mk-part-head:hover .mk-part-chevron {
+    color: var(--ink);
+  }
+}
+
+/* ---- One line that folds what few people need --------------------------------------------------------- */
+
+.mk-fold {
+  min-width: 0;
+}
+
+.mk-fold-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.5rem;
+  min-height: var(--mp-target);
+  cursor: pointer;
+}
+
+.mk-fold .mk-fold-title {
+  margin: 0;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+.mk-fold-value {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  overflow-wrap: anywhere;
+}
+
+.mk-fold-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.mk-fold[open] > .mk-fold-head .mk-fold-chevron {
+  transform: rotate(90deg);
+}
+
+.mk-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding-block: 0.5rem;
+}
+
+/* ---- Forms ---------------------------------------------------------------------------------------------- */
+
+/* Short fields side by side: as many as fit, never narrower than a date reads. */
+.mk-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  align-items: start;
+  gap: 0.875rem 1rem;
+  min-width: 0;
+}
+
+/* A field of a line of words, as a place and its address are, beside fields of a date or an hour. */
+@media (min-width: 48rem) {
+  .mk-wide {
+    grid-column: span 2;
+  }
+}
+
+/* One choice and its button on a line, the button under the choice when both do not fit. */
+.mk-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.mk-line > .se-field {
+  flex: 1 1 14rem;
+}
+
+/* The buttons of a part: the one that saves, then the quiet ones. */
+.mk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* The fields a refusal names, each a link to its control. */
+.mk-faults {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.mk-faults a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  overflow-wrap: anywhere;
+}
+
+/* The buttons that move an item of a list or take it out: a round target each, the icon alone. */
+.mk-arrange {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.mk-arrange-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  padding: 0;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.mk-arrange-button:focus-visible {
+  outline: 0.125rem solid var(--rw-focus);
+  outline-offset: 0.125rem;
+}
+
+@media (hover: hover) {
+  .mk-arrange-button:hover {
+    background: var(--ground-2);
+  }
+}
+
+.mk-enter {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/*
+ * While a row with a form of its own is open (a block, a question), the page's bar and its Publish leave the
+ * screen: they published without what was being typed. The row's own bar, with its Save, takes the place. A
+ * browser without `:has` keeps the page's bar, and the row's stands under its fields.
+ */
+.se-page:has(.mk-part--saves > details[open]) .mk-page-bar {
+  display: none;
+}
+
+@supports not selector(:has(*)) {
+  .mk-part--saves .pk-savebar {
+    position: static;
+  }
+}
+
+/* What a list already holds, by name: words in a pill, nothing to press. */
+.mk-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-names > li {
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999rem;
+  background: var(--ground-2);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+}
+
+/* The state of a record beside its title, among the page's actions. */
+.mk-head-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: center;
+  gap: 0.375rem;
+}
+
+/* What a phone draws in another place than a wide screen: one of the two is drawn. */
+@media (max-width: 47.999rem) {
+  .mk-head-wide {
+    display: none;
+  }
+}
+
+@media (min-width: 48rem) {
+  .mk-phone {
+    display: none;
+  }
+}
+
+/* A short word in a table's column stays whole. */
+.mk-keep {
+  white-space: nowrap;
+}
+
+/* The filters of a list: chips, one group after the other, a line between them where they share a row. */
+.mk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  min-width: 0;
+}
+
+.mk-filters > * {
+  max-width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-part-chevron,
+  .mk-fold-chevron {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .mk-parts {
+    border-color: CanvasText;
+  }
+}
+
+/* Text at twice its size on a phone: a button of a part wraps its words before it is wider than the part. */
+@media (max-width: 18rem) {
+  .mk-actions > *,
+  .mk-line > * {
+    max-width: 100%;
+  }
+
+  .mk-actions .pk-button,
+  .mk-line .pk-button {
+    white-space: normal;
+  }
+}

@@ -24,6 +24,8 @@ import Action from '../../../components/panel/Action.astro';
 import Badge from '../../../components/panel/Badge.astro';
 import Card from '../../../components/panel/Card.astro';
 import Empty from '../../../components/panel/Empty.astro';
+import SaveBar from '../../../components/panel/SaveBar.astro';
+import Fold from '../../../components/makers/Fold.astro';
 import { postedValues, type Values } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import { utcText } from '../../../components/staff/words.ts';
@@ -90,6 +92,11 @@ const toldAt = told?.sentAt ?? told?.scheduledAt ?? null;
     locale={locale}
     names={title === undefined ? {} : { '/admin/events/[event]': title }}
   >
+    {page?.event.cancelled === true && (
+      <span slot="actions" class="mk-head-state">
+        <Badge tone="warn">{t('events.cancelled')}</Badge>
+      </span>
+    )}
     {page === undefined ? (
       missing ? (
         <Empty title={t('events.missing.title')} text={t('events.missing.text')} icon="calendar">
@@ -99,40 +106,46 @@ const toldAt = told?.sentAt ?? told?.scheduledAt ?? null;
         <Empty title={t('error.server.text')} icon="alert" />
       )
     ) : (
-      <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        {page.event.cancelled && (
-          <p>
-            <Badge tone="warn">{t('events.cancelled')}</Badge>
-          </p>
-        )}
-        <form method="post" action={self}>
+      <div class="se-page">
+        <Lines url={Astro.url} locale={locale} refusal={refusal} form="edit" />
+        <form method="post" action={self} class="se-form">
           <input type="hidden" name="expected" value={String(page.event.version)} />
-          <Card>
-            <div class="ev-form">
-              <EventForm
-                id="edit"
-                values={posted ?? recordValues(page.event)}
-                choices={page.choices}
-                locale={locale}
-                faults={faults}
-              />
-            </div>
-            <div class="ev-actions">
-              <Action kind="primary" name="action" value="event.save" icon="check">
-                {t('events.button.save')}
-              </Action>
-            </div>
-          </Card>
+          <EventForm
+            id="edit"
+            values={posted ?? recordValues(page.event)}
+            choices={page.choices}
+            locale={locale}
+            faults={faults}
+          />
+          <SaveBar>
+            <Action kind="primary" name="action" value="event.save">
+              {t('events.button.save')}
+            </Action>
+          </SaveBar>
         </form>
-        <Card
-          title={t('events.state.title')}
-          id="event-state"
-          description={
-            page.event.cancelled ? t('events.state.cancelledText') : t('events.state.text')
-          }
-        >
-          <form method="post" action={self} class="ev-actions">
+        {(offer || told !== null) && (
+          <Card title={t('events.newsletter.title')} id="event-newsletter">
+            {told !== null ? (
+              <p>
+                {t(told.state === 'sent' ? 'events.newsletter.sent' : 'events.newsletter.asked', {
+                  date: toldAt === null ? '' : utcText(locale, toldAt),
+                  count: String(told.recipients),
+                })}
+              </p>
+            ) : (
+              <form method="post" action={self} class="mk-line">
+                <input type="hidden" name="expected" value={String(page.event.version)} />
+                <p>{t('events.newsletter.text')}</p>
+                <Action name="action" value="event.newsletter" icon="send">
+                  {t('events.button.newsletter')}
+                </Action>
+              </form>
+            )}
+          </Card>
+        )}
+        <Fold title={t('events.state.title')} open={page.event.cancelled}>
+          <p>{page.event.cancelled ? t('events.state.cancelledText') : t('events.state.text')}</p>
+          <form method="post" action={self} class="mk-actions">
             <input type="hidden" name="expected" value={String(page.event.version)} />
             {page.event.cancelled ? (
               <Action name="action" value="event.restore" icon="undo">
@@ -147,31 +160,8 @@ const toldAt = told?.sentAt ?? told?.scheduledAt ?? null;
               {t('events.button.remove')}
             </Action>
           </form>
-        </Card>
-        {(offer || told !== null) && (
-          <Card
-            title={t('events.newsletter.title')}
-            id="event-newsletter"
-            description={t(offer ? 'events.newsletter.text' : 'events.newsletter.toldText')}
-          >
-            {told !== null ? (
-              <p>
-                {t(told.state === 'sent' ? 'events.newsletter.sent' : 'events.newsletter.asked', {
-                  date: toldAt === null ? '' : utcText(locale, toldAt),
-                  count: String(told.recipients),
-                })}
-              </p>
-            ) : (
-              <form method="post" action={self} class="ev-actions">
-                <input type="hidden" name="expected" value={String(page.event.version)} />
-                <Action name="action" value="event.newsletter" icon="send">
-                  {t('events.button.newsletter')}
-                </Action>
-              </form>
-            )}
-          </Card>
-        )}
-      </>
+        </Fold>
+      </div>
     )}
   </Panel>
 )}

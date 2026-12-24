@@ -7,6 +7,8 @@
  * The zone's offset is read from `Intl.DateTimeFormat`, the same rules the database's `at time zone`
  * follows; nothing here reads the clock.
  */
+import { siteDateLocale } from '@platform/content/dates';
+import type { Locale } from '@platform/i18n';
 
 /** The zone of an assignment of the organisation or of a region. */
 export const UTC = 'UTC';
@@ -144,15 +146,16 @@ export function endDayOf(end: Date, timeZone: string): Day | undefined {
 }
 
 /** A day written in the page's language, without a zone: the day is the same everywhere. */
-export function dayText(locale: string, day: Day): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: UTC }).format(
-    new Date(Date.UTC(day.year, day.month - 1, day.day)),
-  );
+export function dayText(locale: Locale, day: Day): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    dateStyle: 'medium',
+    timeZone: UTC,
+  }).format(new Date(Date.UTC(day.year, day.month - 1, day.day)));
 }
 
 /** A moment written in the page's language, on the clock of `timeZone`. */
-export function momentText(locale: string, at: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat(locale, {
+export function momentText(locale: Locale, at: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone,

@@ -163,7 +163,7 @@
   border: 0;
 }
 
-.se-fieldset > legend {
+.se-fieldset > legend:not(.app-sr) {
   float: inline-start;
   width: 100%;
   margin-block-end: 0.75rem;
@@ -185,6 +185,59 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
   gap: 1rem;
+}
+
+/* The legend of a text in three languages, read as the group's name and drawn on one line with its help. */
+.se-legend {
+  font-weight: var(--mp-weight-heading);
+  overflow-wrap: break-word;
+}
+
+/* Romanian and Spanish under one line that says which is missing. */
+.se-translations-button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  cursor: pointer;
+}
+
+.se-translations-button .rw-icon {
+  flex: none;
+}
+
+.se-translations-button .se-marker {
+  margin-inline-start: 0;
+}
+
+/* Open, each field says it beside its own label. */
+.se-translations[open] .se-translations-button .se-marker {
+  display: none;
+}
+
+.se-translations-chevron {
+  color: var(--ink-3);
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.se-translations[open] .se-translations-chevron {
+  transform: rotate(90deg);
+}
+
+.se-translations-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ink-2);
+  font-weight: normal;
+}
+
+.se-translations[open] > :not(summary) {
+  padding-block: 0.25rem 0.5rem;
 }
 
 /* The languages of a long text, one under the other at every width. */

@@ -1,0 +1,35 @@
+---
+/**
+ * What most people do not need on a form or at the foot of a page, under one line in the page's own voice:
+ * the time zone of an event, the ways to remove a record. A `details` element, so no script. Drawn `open`
+ * when something in it was refused.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import './makers.css';
+
+interface Props {
+  title: string;
+  /** What it holds now, read without opening it. */
+  value?: string | undefined;
+  open?: boolean | undefined;
+  /** Makes the title a heading of this level. */
+  level?: 3 | 4 | undefined;
+  id?: string | undefined;
+  class?: string | undefined;
+}
+
+const { title, value, open = false, level, id, class: extra } = Astro.props;
+const Title = level === undefined ? 'span' : (`h${String(level)}` as 'h3' | 'h4');
+---
+
+<details class:list={['mk-fold', extra]} open={open} id={id}>
+  <summary class="mk-fold-head">
+    <Icon name="chevronRight" size={16} class="mk-fold-chevron" />
+    <Title class="mk-fold-title">{title}</Title>
+    {value !== undefined && value !== '' && <span class="mk-fold-value">{value}</span>}
+  </summary>
+  <div class="mk-fold-body">
+    <slot />
+  </div>
+</details>

@@ -13,7 +13,7 @@ import { formatDate, formatNumber } from '@platform/forms/format';
 import type { StoredDefinition } from '@platform/forms/store';
 import type { Locale, Translate } from '@platform/i18n';
 
-import { isMessageKey, languageLabel, utcText } from '../staff/words.ts';
+import { isMessageKey, languageLabel, utcText, textIn } from '../staff/words.ts';
 
 /** The name of a type of question. */
 export function typeName(t: Translate, type: QuestionType): string {
@@ -45,11 +45,9 @@ export function fieldWords(t: Translate, field: string, type: QuestionType | und
   const of =
     option === null
       ? fieldLabel(t, text?.[1] ?? name, type)
-      : name === 'place' || name === 'remove'
-        ? t(`questions.option.${name}`, { number })
-        : text === null
-          ? ''
-          : t('questions.option.heading', { number });
+      : text === null
+        ? ''
+        : t('questions.option.heading', { number });
   if (of === '' || language === undefined) return of;
   return `${of} · ${languageLabel(t, 'questions', language as Locale)}`;
 }
@@ -117,13 +115,20 @@ export function missingCounts(definition: Definition): { ro: number; es: number 
   };
 }
 
+/** The languages a question lacks a text in, each once: its closed row says them. */
+export function lackingLanguages(definition: Definition, key: string): ('ro' | 'es')[] {
+  const own = missingTranslations(definition).filter((text) => text.key === key);
+  return (['ro', 'es'] as const).filter((language) => own.some((text) => text.locale === language));
+}
+
 /**
  * The translations each question lacks, for the question that `publish` asks (ruling 34): the question by its
- * heading, and for each language the texts that have none, `Romanian: Question, Option 2`.
+ * heading and its words, and for each language the texts that have none, `Romanian: Question, Option 2`.
  */
 export function missingLines(
   t: Translate,
   definition: Definition,
+  locale: Locale,
 ): { key: string; heading: string; texts: string[] }[] {
   const missing = missingTranslations(definition);
   return definition.questions.flatMap((question, index) => {
@@ -147,6 +152,7 @@ export function missingLines(
         ? []
         : [`${languageLabel(t, 'questions', language)}: ${parts.join(', ')}`];
     });
-    return [{ key: question.key, heading: questionHeading(t, question.type, index + 1), texts }];
+    const heading = `${questionHeading(t, question.type, index + 1)}: ${textIn(question.label, locale)}`;
+    return [{ key: question.key, heading, texts }];
   });
 }

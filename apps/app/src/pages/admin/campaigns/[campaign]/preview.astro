@@ -2,26 +2,22 @@
 /**
  * A campaign's preview, test and schedule (docs/slices/P2-08.md; COM-02), a tab of the campaign, behind
  * `campaigns.send` held anywhere: the message in the language `?locale=` names for a reader of the region
- * `?region=` names (tabs of the three languages, a choice of the season's regions), with the variables that
- * have no value named; a test to the reader's own verified address; and, for a draft, the send now (the
- * screen's one primary) or at a moment in the season's zone; for a scheduled one, the way back to a draft;
- * for one that is sending or sent, what became of its messages. Each post goes through
- * components/campaigns/actions.ts. No script.
+ * `?region=` names (chips of the three languages and of the season's regions), with the variables that have no
+ * value named; a test to the reader's own verified address; and the campaign's last step, the send
+ * (components/campaigns/SendStep.astro). Each post goes through components/campaigns/actions.ts. No script.
  */
 import { seasonText } from '@platform/apply/application';
 import { normalId } from '@platform/core/access/scopes';
 import { isLocale, LOCALES, type Locale } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
 import Action from '../../../../components/panel/Action.astro';
 import Badge from '../../../../components/panel/Badge.astro';
 import Card from '../../../../components/panel/Card.astro';
 import Empty from '../../../../components/panel/Empty.astro';
-import FormGroup from '../../../../components/panel/FormGroup.astro';
-import FormRow from '../../../../components/panel/FormRow.astro';
 import Notice from '../../../../components/panel/Notice.astro';
-import Stat from '../../../../components/panel/Stat.astro';
-import Tabs from '../../../../components/panel/Tabs.astro';
 import { performCampaignAction } from '../../../../components/campaigns/actions.ts';
+import SendStep from '../../../../components/campaigns/SendStep.astro';
 import Lines from '../../../../components/campaigns/Lines.astro';
 import { loadPreview, type PreviewPage } from '../../../../components/campaigns/load.ts';
 import {
@@ -32,10 +28,11 @@ import {
 import { type Refusal, refusalOf } from '../../../../components/campaigns/refusal.ts';
 import { stateText, stateTone } from '../../../../components/campaigns/words.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
-import { languageLabel, utcText } from '../../../../components/staff/words.ts';
+import { languageLabel } from '../../../../components/staff/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { templateSettings } from '../../../../mail.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/staff/editor.css';
 import '../../../../components/campaigns/campaigns.css';
 
 export const prerender = false;
@@ -45,9 +42,20 @@ const id = normalId(Astro.params['campaign'] ?? '') ?? '';
 const where = { requestId: Astro.locals.requestId, page: 'campaign.preview' };
 const settings = templateSettings(Astro.locals.settings);
 const asked = Astro.url.searchParams.get('locale');
-const reader: Locale = isLocale(asked) ? asked : locale;
-const regionAsked = Astro.url.searchParams.get('region') ?? '';
-const region = /^[a-z][a-z0-9-]{0,29}$/.test(regionAsked) ? regionAsked : null;
+const regionAsked = Astro.url.searchParams.get('region');
+/**
+ * The reader the message is drawn for: the one the address names, else a reader of the campaign's own region
+ * and of the language most of the people it reaches read. `region=` alone asks for a reader of no region.
+ */
+const reading = {
+  locale: isLocale(asked) ? asked : undefined,
+  region:
+    regionAsked === null
+      ? undefined
+      : /^[a-z][a-z0-9-]{0,29}$/.test(regionAsked)
+        ? regionAsked
+        : null,
+};
 
 let refusal: Refusal | undefined;
 if (Astro.request.method === 'POST') {
@@ -71,8 +79,8 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
   try {
     page = await loadPreview(Astro.locals.services().pool, actor, {
       id,
-      locale: reader,
-      region,
+      locale: reading.locale,
+      region: reading.region,
       settings,
     });
   } catch (error) {
@@ -85,13 +93,17 @@ if (refusal !== undefined) Astro.response.status = refusal.status;
 else if (missing) Astro.response.status = 404;
 
 const campaign = page?.campaign;
+const reader: Locale = page?.locale ?? locale;
+const region = page?.region ?? null;
 const resolved = page?.preview.resolved;
 const self = withQuery(previewPath(id), Astro.url);
 const members = page?.members ?? [];
 const reachable = members.filter((member) => member.email !== null && !member.optedOut).length;
-const regionOptions = page?.preview.regions ?? [];
 const chosenRegion = region ?? '';
-const zone = campaign?.timeZone ?? 'UTC';
+/** The regions with costs or contacts of their own, and the one asked for when it is not among them. */
+const regionOptions = [
+  ...new Set([...(page?.preview.regions ?? []), ...(region === null ? [] : [region])]),
+];
 /** A region's name in the page's language, by its key; the key for one the list does not hold. */
 function regionName(key: string): string {
   const region = page?.regions.find((each) => each.key === key);
@@ -102,15 +114,23 @@ const title =
     ? t('error.server.title')
     : campaign === undefined
       ? t('campaign.refused.not_found')
-      : t('campaign.preview.title', { name: campaign.name });
+      : campaign.name;
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={title}
+    documentTitle={
+      campaign === undefined ? undefined : t('campaign.preview.title', { name: campaign.name })
+    }
     locale={locale}
     names={campaign === undefined ? {} : { '/admin/campaigns/[campaign]': campaign.name }}
   >
+    {campaign !== undefined && (
+      <span slot="actions" class="mk-head-state">
+        <Badge tone={stateTone(campaign.state)}>{stateText(t, campaign.state)}</Badge>
+      </span>
+    )}
     {refusal?.kind === 'failed' ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : page === undefined || campaign === undefined ? (
@@ -119,41 +139,48 @@ const title =
       </Empty>
     ) : (
       <div class="se-page">
-        <p class="pk-badges">
-          <Badge tone={stateTone(campaign.state)}>{stateText(t, campaign.state)}</Badge>
-        </p>
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
 
-        <Tabs
-          label={t('campaign.preview.languages')}
-          tabs={LOCALES.map((language) => ({
-            href: withQuery(previewPath(campaign.id), Astro.url, {
-              locale: language,
-              ...(region === null ? {} : { region }),
-            }),
-            label: languageLabel(t, 'season', language),
-            current: language === reader,
-          }))}
-        />
-
-        {regionOptions.length > 0 && (
-          <form method="get" action={previewPath(campaign.id)} class="cm-inline cm-form">
-            <input type="hidden" name="locale" value={reader} />
-            {Astro.url.searchParams.get('lang') !== null && (
-              <input type="hidden" name="lang" value={Astro.url.searchParams.get('lang') ?? ''} />
-            )}
-            <label for="reader-region">{t('campaign.preview.region')}</label>
-            <select id="reader-region" name="region">
-              <option value="">{t('campaign.preview.noRegion')}</option>
-              {regionOptions.map((key) => (
-                <option value={key} selected={key === chosenRegion}>
-                  {regionName(key)}
-                </option>
-              ))}
-            </select>
-            <Action type="submit">{t('campaign.button.show')}</Action>
-          </form>
-        )}
+        <div class="mk-filters">
+          <div class="cm-named">
+            <span class="se-label" aria-hidden="true">
+              {t('campaign.preview.languages')}
+            </span>
+            <ChoiceChips
+              name="locale"
+              legend={t('campaign.preview.languages')}
+              options={LOCALES.map((language) => ({
+                value: language,
+                href: withQuery(previewPath(campaign.id), Astro.url, {
+                  locale: language,
+                  region: chosenRegion,
+                }),
+                label: languageLabel(t, 'season', language),
+                checked: language === reader,
+              }))}
+            />
+          </div>
+          {regionOptions.length > 0 && (
+            <div class="cm-named">
+              <span class="se-label" aria-hidden="true">
+                {t('campaign.preview.region')}
+              </span>
+              <ChoiceChips
+                name="region"
+                legend={t('campaign.preview.region')}
+                options={['', ...regionOptions].map((key) => ({
+                  value: key,
+                  href: withQuery(previewPath(campaign.id), Astro.url, {
+                    locale: reader,
+                    region: key,
+                  }),
+                  label: key === '' ? t('campaign.preview.noRegion') : regionName(key),
+                  checked: key === chosenRegion,
+                }))}
+              />
+            </div>
+          )}
+        </div>
 
         {resolved === undefined ? (
           <Empty
@@ -199,30 +226,6 @@ const title =
           </>
         )}
 
-        <div class="pk-stats">
-          <Stat
-            label={t('campaign.page.reaches')}
-            value={String(campaign.state === 'draft' ? reachable : campaign.recipients)}
-            detail={[
-              campaign.state === 'draft'
-                ? t('campaign.page.reachesDetail', { all: String(members.length) })
-                : t('campaign.preview.fixed'),
-            ]}
-            icon="users"
-          />
-          {campaign.state !== 'draft' && (
-            <Stat
-              label={t('campaign.preview.queued')}
-              value={String(campaign.counts.queued)}
-              parts={[
-                { label: t('campaign.preview.waiting'), value: String(campaign.counts.waiting) },
-                { label: t('campaign.preview.skipped'), value: String(campaign.counts.skipped) },
-              ]}
-              icon="send"
-            />
-          )}
-        </div>
-
         {(campaign.state === 'draft' || campaign.state === 'scheduled') && (
           <Card
             title={t('campaign.preview.test')}
@@ -246,62 +249,15 @@ const title =
           </Card>
         )}
 
-        {campaign.state === 'draft' && (
-          <Card
-            title={t('campaign.preview.send')}
-            id="send"
-            description={t('campaign.preview.sendHint', { count: String(reachable) })}
-          >
-            <form method="post" action={self}>
-              <input type="hidden" name="expected" value={String(campaign.version)} />
-              <FormGroup>
-                <FormRow
-                  label={t('campaign.field.at')}
-                  for="at"
-                  hint={t('campaign.field.atHint', { zone })}
-                  hintId="at-hint"
-                >
-                  <input id="at" name="at" type="datetime-local" aria-describedby="at-hint" />
-                </FormRow>
-                <Fragment slot="actions">
-                  <Action name="action" value="schedule" icon="clock">
-                    {t('campaign.button.schedule')}
-                  </Action>
-                </Fragment>
-              </FormGroup>
-            </form>
-            <form method="post" action={self} class="cm-inline">
-              <input type="hidden" name="expected" value={String(campaign.version)} />
-              <input type="hidden" name="at" value="" />
-              <Action kind="primary" name="action" value="schedule" icon="send">
-                {t('campaign.button.sendNow')}
-              </Action>
-            </form>
-          </Card>
-        )}
-
-        {campaign.state === 'scheduled' && campaign.scheduledAt !== null && (
-          <Card
-            title={t('campaign.preview.scheduled')}
-            id="scheduled"
-            description={t('campaign.preview.scheduledAt', {
-              at: utcText(locale, campaign.scheduledAt),
-            })}
-          >
-            <form method="post" action={self}>
-              <input type="hidden" name="expected" value={String(campaign.version)} />
-              <Action name="action" value="unschedule" icon="undo">
-                {t('campaign.button.unschedule')}
-              </Action>
-            </form>
-          </Card>
-        )}
-
-        {campaign.state === 'sent' && campaign.sentAt !== null && (
-          <Notice tone="done">
-            <p>{t('campaign.preview.sentAt', { at: utcText(locale, campaign.sentAt) })}</p>
-          </Notice>
-        )}
+        <Card title={t('campaign.step.send')} id="send">
+          <SendStep
+            campaign={campaign}
+            path={previewPath(campaign.id)}
+            reachable={reachable}
+            locale={locale}
+            subject={resolved?.subject}
+          />
+        </Card>
       </div>
     )}
   </Panel>

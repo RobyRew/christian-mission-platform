@@ -113,6 +113,7 @@ const name = subject?.name ?? '';
         : t('lifecycle.erase.heading', { name })
     }
     documentTitle={t('panel.page.erase')}
+    help={page === undefined ? undefined : t('lifecycle.erase.person')}
     locale={locale}
     names={{ '/admin/people/[person]': name }}
   >
@@ -163,32 +164,34 @@ const name = subject?.name ?? '';
           </Card>
         ) : (
           <>
-            <List
-              label={t('lifecycle.erase.going')}
-              id="erase-going"
-              level={2}
-              footer={t('lifecycle.erase.going.footer')}
-            >
-              {going.length === 0 ? (
-                <ListRow label={t('lifecycle.erase.nothing')} />
-              ) : (
-                going.map((holding) => (
-                  <ListRow label={t(GROUP_WORDS[holding.group])} detail={String(holding.rows)} />
-                ))
-              )}
-            </List>
-            <List label={t('lifecycle.erase.staying')} id="erase-staying" level={2}>
-              {staying.map((holding) => {
-                const why = KEPT_WORDS[holding.group];
-                return (
-                  <ListRow
-                    label={t(GROUP_WORDS[holding.group])}
-                    description={why === undefined ? undefined : t(why)}
-                    detail={String(holding.rows)}
-                  />
-                );
-              })}
-            </List>
+            <div class="pp-erase">
+              <List
+                label={t('lifecycle.erase.going')}
+                id="erase-going"
+                level={2}
+                footer={t('lifecycle.erase.going.footer')}
+              >
+                {going.length === 0 ? (
+                  <ListRow label={t('lifecycle.erase.nothing')} />
+                ) : (
+                  going.map((holding) => (
+                    <ListRow label={t(GROUP_WORDS[holding.group])} detail={String(holding.rows)} />
+                  ))
+                )}
+              </List>
+              <List label={t('lifecycle.erase.staying')} id="erase-staying" level={2}>
+                {staying.map((holding) => {
+                  const why = KEPT_WORDS[holding.group];
+                  return (
+                    <ListRow
+                      label={t(GROUP_WORDS[holding.group])}
+                      description={why === undefined ? undefined : t(why)}
+                      detail={String(holding.rows)}
+                    />
+                  );
+                })}
+              </List>
+            </div>
             <Card
               title={t('lifecycle.erase.title')}
               id="erase-decide"
@@ -198,7 +201,7 @@ const name = subject?.name ?? '';
                 <div class="pp-form">
                   <p>{t('lifecycle.erase.stepUp')}</p>
                   <div class="pp-actions">
-                    <Action icon="lock" href={stepUpAddress(self)}>
+                    <Action kind="primary" icon="lock" href={stepUpAddress(self)}>
                       {t('roles.stepUp.link')}
                     </Action>
                   </div>

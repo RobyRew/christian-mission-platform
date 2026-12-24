@@ -1,18 +1,24 @@
 ---
 /**
- * Testimonials (docs/slices/P2-09.md; PUB-07): the published testimonials, newest first, 24 to a page, as
- * cards with their portrait, words, first name, season and place. The pager's links carry `?page=`; a page
+ * Testimonials (docs/slices/P2-09.md; PUB-07): the published testimonials, newest first, 24 to a page: on the
+ * first page the newest one with a portrait at the full width, and the others as cards with their portrait,
+ * words, first name, place and year. The pager's links carry `?page=`; a page
  * out of form or range is read as the first, never a 404, and the canonical address is `/testimonials`
  * whatever the query (P-43). A failed reading answers with the error page (500). No script.
  */
 import { translator } from '@platform/i18n';
+import type { PublicSeason } from '@platform/season/public';
 import { pageOf, type PublicPage, type PublicTestimonial } from '@platform/showcase/public';
 import Button from '@platform/ui/components/Button.astro';
 
+import ClosingAction from '../components/ClosingAction.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
+import PageHeader from '../components/PageHeader.astro';
 import Pager from '../components/showcase/Pager.astro';
 import TestimonialCard from '../components/showcase/TestimonialCard.astro';
+import { featuredFor } from '../home.ts';
 import Site from '../layouts/Site.astro';
+import { SeasonReadError } from '../season.ts';
 import { ShowcaseReadError, showcaseReader } from '../showcase.ts';
 
 export const prerender = false;
@@ -21,13 +27,20 @@ const { locale } = Astro.locals;
 const t = translator(locale);
 
 let found: PublicPage<PublicTestimonial> | null = null;
+let season: PublicSeason | null = null;
 try {
-  found = await showcaseReader().testimonials(pageOf(Astro.url.searchParams.get('page')));
+  [found, season] = await Promise.all([
+    showcaseReader().testimonials(pageOf(Astro.url.searchParams.get('page'))),
+    featuredFor(Astro.locals),
+  ]);
 } catch (failure) {
-  if (!(failure instanceof ShowcaseReadError)) throw failure;
+  if (!(failure instanceof ShowcaseReadError || failure instanceof SeasonReadError)) throw failure;
   Astro.response.status = 500;
   Astro.response.statusText = 'Internal Server Error';
 }
+/** The one that opens the first page: the newest with a portrait. */
+const lead = found?.page === 1 ? found.items.find((one) => one.photo !== null) : undefined;
+const others = (found?.items ?? []).filter((one) => one !== lead);
 const href = (page: number): string =>
   page === 1 ? '/testimonials' : `/testimonials?page=${String(page)}`;
 ---
@@ -38,11 +51,8 @@ const href = (page: number): string =>
   </Site>
 ) : (
   <Site title={t('nav.testimonials')} description={t('showcase.public.testimonialsIntro')}>
-    <div class="frame flex flex-col gap-10 py-section">
-      <header class="flex flex-col gap-4">
-        <h1 class="text-display text-ink wrap-break-word">{t('nav.testimonials')}</h1>
-        <p class="max-w-measure text-ink-2">{t('showcase.public.testimonialsIntro')}</p>
-      </header>
+    <PageHeader title={t('nav.testimonials')} />
+    <div class="frame flex flex-col gap-10 pt-8 md:pt-10">
       {found.items.length === 0 ? (
         <div class="flex max-w-measure flex-col items-start gap-4">
           <p class="text-ink-2">{t('showcase.public.noTestimonials')}</p>
@@ -52,8 +62,13 @@ const href = (page: number): string =>
         </div>
       ) : (
         <>
-          <ul class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
-            {found.items.map((testimonial) => (
+          <ul class="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3">
+            {lead !== undefined && (
+              <li class="min-w-0 md:col-span-full">
+                <TestimonialCard testimonial={lead} locale={locale} lead />
+              </li>
+            )}
+            {others.map((testimonial) => (
               <li class="min-w-0">
                 <TestimonialCard testimonial={testimonial} locale={locale} />
               </li>
@@ -63,5 +78,6 @@ const href = (page: number): string =>
         </>
       )}
     </div>
+    <ClosingAction locale={locale} season={season} />
   </Site>
 )}

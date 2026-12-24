@@ -174,11 +174,43 @@ export function filterOf(value: string | null): GalleryFilter {
   return GALLERY_FILTERS.find((filter) => filter === value) ?? 'all';
 }
 
-/** One page of the published pictures of a filter, newest first, and how many each source holds. */
+/** A season's slug as the season table checks it; anything else in `?season=` is read as every season. */
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** The season a `?season=` asks for, or null for every one. */
+export function seasonAsked(value: string | null): string | null {
+  return value !== null && value.length <= 60 && SLUG.test(value) ? value : null;
+}
+
+/** Which of the pictures are read: those of a source, and of a season when one is named. */
+export interface GalleryChoice {
+  filter: GalleryFilter;
+  /** The season's slug; null or left out for every season. */
+  season?: string | null;
+}
+
+/** The rows of a choice, `$1` the source and `$2` the season. */
+const CHOSEN = `($1::text = 'all' or source = $1::text) and ($2::text is null or season_slug = $2::text)`;
+
+/** A season the gallery has pictures of. */
+export interface GallerySeason extends PublicSeasonName {
+  pictures: number;
+}
+
+/**
+ * One page of the published pictures of a choice, newest first; how many each source holds, and the seasons
+ * that have pictures, the one published last first. A season no picture carries is read as every season.
+ */
 export async function readPublicGallery(
   client: Queryable,
-  options: { filter: GalleryFilter; page: number },
-): Promise<PublicPage<PublicGalleryItem> & { counts: Record<Source, number> }> {
+  options: GalleryChoice & { page: number },
+): Promise<
+  PublicPage<PublicGalleryItem> & {
+    counts: Record<Source, number>;
+    seasons: GallerySeason[];
+    season: string | null;
+  }
+> {
   const counts: Record<Source, number> = { upload: 0, instagram: 0, facebook: 0 };
   for (const row of rowsOf<{ source: string; total: number }>(
     await client.query(
@@ -187,48 +219,87 @@ export async function readPublicGallery(
   )) {
     if (isSource(row.source)) counts[row.source] = row.total;
   }
+  const seasons = rowsOf<{ slug: string; name: Words; archived: boolean; pictures: number }>(
+    await client.query(
+      `select season_slug as slug, season_name as name, season_archived as archived,
+              count(*)::int as pictures
+         from gallery_item_public
+        where season_slug is not null
+        group by season_slug, season_name, season_archived
+        order by max(published_at) desc, season_slug`,
+    ),
+  );
   const { filter } = options;
-  const total =
-    filter === 'all' ? counts.upload + counts.instagram + counts.facebook : counts[filter];
+  const season = seasons.find((one) => one.slug === options.season)?.slug ?? null;
+  const counted = rowsOf<{ total: number }>(
+    await client.query(`select count(*)::int as total from gallery_item_public where ${CHOSEN}`, [
+      filter,
+      season,
+    ]),
+  )[0];
+  const total = counted?.total ?? 0;
   const { page, pages } = within(total, options.page);
   const rows = rowsOf<GalleryRow>(
     await client.query(
       `select ${GALLERY_COLUMNS} from gallery_item_public
-        where $1::text = 'all' or source = $1::text
+        where ${CHOSEN}
         order by published_at desc, id
-        limit $2 offset $3`,
-      [filter, PAGE_SIZE, (page - 1) * PAGE_SIZE],
+        limit $3 offset $4`,
+      [filter, season, PAGE_SIZE, (page - 1) * PAGE_SIZE],
     ),
   );
-  return { items: await galleryItems(client, rows), page, pages, total, counts };
+  return { items: await galleryItems(client, rows), page, pages, total, counts, seasons, season };
 }
 
-/** A published picture with the ones before and after it in the gallery's order; `null` for none. */
+/**
+ * A published picture with the ones before and after it in the order of the choice it was opened from, and the
+ * page of that choice it stands on.
+ */
 export interface PublicGalleryView {
   item: PublicGalleryItem;
   previous: string | null;
   next: string | null;
+  page: number;
+  /** Whether the picture is of the choice asked for; when it is not, its place is among all of them. */
+  chosen: boolean;
 }
 
-/** One published picture by its id in normal form, with its neighbours; `null` when there is none. */
+/**
+ * One published picture by its id in normal form, with its neighbours; `null` when there is none. A choice the
+ * picture is not of, as an edited address can name, is read as every picture.
+ */
 export async function readPublicGalleryItem(
   client: Queryable,
   id: string,
+  choice: GalleryChoice = { filter: 'all' },
 ): Promise<PublicGalleryView | null> {
-  const rows = rowsOf<GalleryRow & { previous: string | null; next: string | null }>(
-    await client.query(
-      `select * from (
-         select ${GALLERY_COLUMNS},
-                lag(id) over (order by published_at desc, id) as previous,
-                lead(id) over (order by published_at desc, id) as next
-           from gallery_item_public
-       ) ordered
-       where id = $1`,
-      [id],
-    ),
-  );
-  const row = rows[0];
+  const place = async (asked: GalleryChoice) =>
+    rowsOf<GalleryRow & { previous: string | null; next: string | null; place: number }>(
+      await client.query(
+        `select * from (
+           select ${GALLERY_COLUMNS},
+                  lag(id) over ordered as previous,
+                  lead(id) over ordered as next,
+                  (row_number() over ordered)::int as place
+             from gallery_item_public
+            where ${CHOSEN}
+           window ordered as (order by published_at desc, id)
+         ) placed
+         where id = $3`,
+        [asked.filter, asked.season ?? null, id],
+      ),
+    )[0];
+  const every = choice.filter === 'all' && (choice.season ?? null) === null;
+  const among = every ? undefined : await place(choice);
+  const row = among ?? (await place({ filter: 'all' }));
   if (row === undefined) return null;
   const [item] = await galleryItems(client, [row]);
-  return item === undefined ? null : { item, previous: row.previous, next: row.next };
+  if (item === undefined) return null;
+  return {
+    item,
+    previous: row.previous,
+    next: row.next,
+    page: Math.ceil(row.place / PAGE_SIZE),
+    chosen: every || among !== undefined,
+  };
 }

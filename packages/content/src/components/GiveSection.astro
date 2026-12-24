@@ -1,0 +1,152 @@
+---
+/**
+ * The giving section of Get involved (docs/plan/05-design.md §5, row 9 and §7), the one place "Donate" leads
+ * to from the bar, the menu and the footer: one photograph, one sentence on what a gift pays for, the button
+ * that posts to the payment provider with the provider named beside it, and, in a disclosure, the other ways
+ * to give the owner wrote (the bank account among them).
+ *
+ * - `block`: the page's `donate` block; without one the sentence is the site's own.
+ * - `others`: the text the block's link points at on the same page, folded in here under the link's label. A
+ *   link into it opens the disclosure, as a browser opens one that holds the target.
+ * - `picture`: the photograph, the block's or the season's; without one the words take the whole card.
+ *
+ * Nothing is drawn without the donate action and without a link: a sentence alone gives nobody a way to give.
+ */
+import { translator, type Locale } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { DonateBlock, RichTextBlock } from '../blocks.ts';
+import { safeHref } from '../links.ts';
+import type { PublicImage } from '../public.ts';
+import { fallbackLang, resolvedText, type Values } from '../values.ts';
+import { GIVE_ID } from './give.ts';
+import GiveButton from './GiveButton.astro';
+import Picture from './Picture.astro';
+import RichText from './RichText.astro';
+
+interface Props {
+  block: DonateBlock | null;
+  others?: RichTextBlock | undefined;
+  picture?: { image: PublicImage; alt: string } | undefined;
+  locale: Locale;
+  values?: Values | undefined;
+  donateButtonId?: string | undefined;
+  /** The host of the other site the visitor came from, counted with a click of the donate action. */
+  from?: string | undefined;
+  src: (name: string) => string;
+  /** The classes of the section: its column and its distance from the block before. */
+  class?: string;
+}
+
+const {
+  block,
+  others,
+  picture,
+  locale,
+  values,
+  donateButtonId,
+  from,
+  src,
+  class: classes,
+} = Astro.props;
+const t = translator(locale);
+
+const own = block === null ? '' : (resolvedText(block.sentence, locale, values) ?? '');
+const sentence = own === '' ? t('give.sentence') : own;
+const sentenceLang =
+  own === '' || block === null ? undefined : fallbackLang(block.sentence, locale);
+
+const label =
+  block?.link === undefined ? '' : (resolvedText(block.link.label, locale, values) ?? '');
+const labelLang = fallbackLang(block?.link?.label, locale);
+const target = block?.link === undefined ? undefined : safeHref(block.link.href);
+const href = target !== undefined && 'href' in target && label !== '' ? target.href : undefined;
+
+/** The other ways without their own first heading: the disclosure's line already says it. */
+const HEADING = /^#{2,3} [^\n]+\n*/;
+const folded: RichTextBlock | undefined =
+  others === undefined || label === ''
+    ? undefined
+    : {
+        ...others,
+        body: {
+          en: others.body.en.replace(HEADING, ''),
+          ...(others.body.ro === undefined ? {} : { ro: others.body.ro.replace(HEADING, '') }),
+          ...(others.body.es === undefined ? {} : { es: others.body.es.replace(HEADING, '') }),
+        },
+      };
+const donates = donateButtonId !== undefined && donateButtonId !== '';
+---
+
+{(donates || href !== undefined) && (
+  <section id={GIVE_ID} class={classes} data-give>
+    <div
+      id={block?.key}
+      class:list={[
+        'overflow-clip rounded-media bg-panel',
+        picture !== undefined && 'lg:grid lg:grid-cols-2',
+      ]}
+    >
+      {picture !== undefined && (
+        <div class="relative aspect-3/2 w-full bg-ground-2 lg:aspect-auto lg:min-h-96">
+          <Picture
+            image={picture.image}
+            alt={picture.alt}
+            sizes="(min-width: 64rem) 37.5rem, 100vw"
+            src={src}
+            class="absolute inset-0 size-full object-cover"
+          />
+        </div>
+      )}
+      <div class="flex min-w-0 flex-col items-start justify-center gap-6 p-6 sm:p-10">
+        <div class="flex flex-col gap-3">
+          <h2 class="text-title text-balance text-ink">{t('give.title')}</h2>
+          <p lang={sentenceLang} class="max-w-measure text-body text-pretty text-ink-2">
+            {sentence}
+          </p>
+        </div>
+        {donates && (
+          <GiveButton
+            locale={locale}
+            buttonId={donateButtonId}
+            from={from}
+            noteId={`${GIVE_ID}-opens`}
+            wide
+          />
+        )}
+        {folded !== undefined ? (
+          <details class="group w-full border-t border-hair" open={donates ? undefined : true}>
+            <summary
+              lang={labelLang}
+              class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 text-body font-semibold text-ink [&::-webkit-details-marker]:hidden"
+            >
+              {label}
+              <Icon
+                name="chevronDown"
+                size={18}
+                class="flex-none text-ink-3 group-open:rotate-180"
+              />
+            </summary>
+            <div
+              id={folded.key}
+              lang={fallbackLang(folded.body, locale)}
+              class="flex max-w-measure flex-col gap-4 pb-2 text-body text-ink-2 [&_a]:text-ink [&_a]:underline [&_a]:underline-offset-2"
+            >
+              <RichText block={folded} locale={locale} values={values} />
+            </div>
+          </details>
+        ) : (
+          href !== undefined && (
+            <a
+              href={href}
+              lang={labelLang}
+              class="inline-flex min-h-target items-center text-body font-semibold text-ink underline underline-offset-4"
+            >
+              {label}
+            </a>
+          )
+        )}
+      </div>
+    </div>
+  </section>
+)}

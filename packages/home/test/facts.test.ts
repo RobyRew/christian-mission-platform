@@ -80,7 +80,11 @@ function plain(value: string): string {
 }
 
 function money(amountMinor: number, currency: string, locale: Locale): string {
-  return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amountMinor / 100);
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    trailingZeroDisplay: 'stripIfInteger',
+  }).format(amountMinor / 100);
 }
 
 const RANGES = {
@@ -260,7 +264,7 @@ describe('acceptance 3: seasonFacts', () => {
 describe('acceptance 5: contributionOf', () => {
   test("detected: the region's amount from minor units, and the others in the regions' order", () => {
     expect(contributionOf(season(), 'americas', 'en')).toEqual({
-      detected: { region: 'americas', name: 'The Americas', value: '$300.00' },
+      detected: { region: 'americas', name: 'The Americas', value: '$300' },
       others: [
         { region: 'europe', name: 'Europe', value: money(25_000, 'EUR', 'en') },
         { region: 'moldova', name: 'Moldova', value: 'Covered by the local team' },
@@ -281,15 +285,15 @@ describe('acceptance 5: contributionOf', () => {
   test('writes an amount as the language of the page writes it', () => {
     const value = contributionOf(season(), 'europe', 'es').detected?.value ?? '';
     expect(value).toBe(money(25_000, 'EUR', 'es'));
-    expect(plain(value)).toBe('250,00 €');
+    expect(plain(value)).toBe('250 €');
   });
 
   test("not detected: every region, in the regions' order", () => {
     expect(contributionOf(season(), null, 'en')).toEqual({
       detected: null,
       others: [
-        { region: 'europe', name: 'Europe', value: '€250.00' },
-        { region: 'americas', name: 'The Americas', value: '$300.00' },
+        { region: 'europe', name: 'Europe', value: '€250' },
+        { region: 'americas', name: 'The Americas', value: '$300' },
         { region: 'moldova', name: 'Moldova', value: 'Covered by the local team' },
       ],
     });

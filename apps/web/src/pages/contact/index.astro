@@ -1,13 +1,13 @@
 ---
 /**
- * Contact (docs/slices/P1-09.md, decision 19; PUB-10): the published blocks of the page `contact` (its
- * introduction and the people grid of P1-04, with portraits and monograms), then the contact form, then a
- * section with a secondary button to the form that proposes a location.
+ * Contact (docs/slices/P1-09.md, decision 19; PUB-10): the page's head, then the people of the published page
+ * `contact` and the contact form, side by side from 64 rem, with the way to propose a location under the
+ * people; then the page's other blocks.
  *
  * The introduction is a hero without a picture as the first block: its headline is the page's `h1` and its
- * sentence the lead 16 px under it, as /contact/location draws its heading and sentence (`pageHeading` then
- * gives no heading of the page's own). A page whose first block is not a hero has the page's name as its
- * `h1`, and its first block a section below it.
+ * sentence the line under it (PageHeader.astro). A page whose first block is not such a hero has the page's
+ * name as its `h1`. `?to=<route>`, the link of a person's button, opens the form with that route chosen; any
+ * other value is read as none.
  *
  * The page answers `GET` and `POST`. A post runs the guards of decision 8 (`handleContactPost`) before
  * anything else is read, and its answer is this page drawn again, with the faults or with the thanks view,
@@ -23,14 +23,16 @@
 import Blocks from '@platform/content/components/Blocks.astro';
 import type { Block } from '@platform/content/blocks';
 import type { PublicImage } from '@platform/content/public';
-import { pageValues, type Values } from '@platform/content/values';
-import { readRoutes } from '@platform/contact/submit';
+import { fallbackLang, pageValues, resolvedText, type Values } from '@platform/content/values';
+import { type PublicRoute, readRoutes } from '@platform/contact/submit';
 import { translator } from '@platform/i18n';
 import { factsOf, type PublicSeason } from '@platform/season/public';
 import Button from '@platform/ui/components/Button.astro';
 
 import ContactForm from '../../components/contact/ContactForm.astro';
-import { type RouteChoice, routeChoices } from '../../components/contact/form-view.ts';
+import Contacts from '../../components/contact/Contacts.astro';
+import { routeChoices } from '../../components/contact/form-view.ts';
+import PageHeader from '../../components/PageHeader.astro';
 import { ContentReadError, pageContent } from '../../content.ts';
 import { pageDescription, pageHeading } from '../../content-page.ts';
 import { failureFields, webDatabase } from '../../database.ts';
@@ -85,24 +87,42 @@ async function read(): Promise<Read> {
  * The listed routes, for the form's choice; only while a form is drawn. A failed reading draws the form
  * without a choice, and a message then takes `general`; it is logged by its name and code.
  */
-async function choices(): Promise<RouteChoice[]> {
+async function listedRoutes(): Promise<PublicRoute[]> {
   if (state.view !== 'form') return [];
   const database = webDatabase();
   try {
     const pool = database.pool?.();
     if (pool === undefined) return [];
-    return routeChoices(await readRoutes(pool), locale, t);
+    return await readRoutes(pool);
   } catch (failure) {
     database.log.error('contact routes failed', failureFields(failure));
     return [];
   }
 }
 
-const [found, routes] = await Promise.all([read(), choices()]);
+const [found, listed] = await Promise.all([read(), listedRoutes()]);
+const routes = routeChoices(listed, locale, t);
 const name = t('nav.contact');
 const values: Values =
   found.season === null ? new Map() : pageValues(factsOf(found.season), locale);
-const heading = pageHeading(found.blocks, locale, values, name);
+// A hero without a picture is the page's head; one with a picture is drawn as a hero.
+const [opening] = found.blocks;
+const head =
+  opening?.type === 'hero' &&
+  opening.picture === undefined &&
+  pageHeading(found.blocks, locale, values, name) === null
+    ? opening
+    : undefined;
+const headed = opening?.type === 'hero' && head === undefined;
+/**
+ * Whether the page answers a message with its thanks, which on a phone then stand before the people and right
+ * under the page's name: the invitation to write is not repeated.
+ */
+const sent = state.view === 'thanks';
+const people = found.blocks.find((block) => block.type === 'people');
+const others = found.blocks.filter(
+  (block) => block !== head && block !== people && !(headed && block === opening),
+);
 const description = pageDescription(found.blocks, locale, values, t('contact.description'));
 const actions = {
   apply: siteActions(found.season, settings).apply,
@@ -113,37 +133,59 @@ const actions = {
 
 <Site title={name} description={description}>
   <div>
-    {heading !== null && (
-      <div class="frame flex flex-col gap-4 pt-section">
-        <h1 class="max-w-measure text-display text-ink wrap-break-word">{heading}</h1>
-        {found.blocks.length === 0 && (
-          <p class="max-w-measure text-body text-ink-2">{t('contact.intro')}</p>
-        )}
-      </div>
+    {headed && opening !== undefined ? (
+      <Blocks
+        blocks={[opening]}
+        locale={locale}
+        images={found.images}
+        src={src}
+        actions={actions}
+        values={values}
+      />
+    ) : (
+      <PageHeader
+        title={head === undefined ? name : (resolvedText(head.headline, locale, values) ?? name)}
+        titleLang={head === undefined ? undefined : fallbackLang(head.headline, locale)}
+        text={
+          sent || head?.sentence === undefined
+            ? undefined
+            : (resolvedText(head.sentence, locale, values) ?? undefined)
+        }
+        textLang={head === undefined ? undefined : fallbackLang(head.sentence, locale)}
+      />
     )}
+    <div class="frame grid min-w-0 gap-12 pt-10 lg:grid-cols-[2fr_3fr] lg:grid-rows-[auto_1fr] lg:gap-x-12 lg:pt-14">
+      {people !== undefined && !sent && (
+        <Contacts block={people} images={found.images} values={values} routes={listed} />
+      )}
+      <div class="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <ContactForm
+          state={state}
+          routes={routes}
+          chosen={Astro.url.searchParams.get('to') ?? undefined}
+        />
+      </div>
+      {people !== undefined && sent && (
+        <Contacts block={people} images={found.images} values={values} routes={listed} />
+      )}
+      <section aria-labelledby="contact-location" class="min-w-0 lg:col-start-1">
+        <div class="flex flex-col items-start gap-4 rounded-card bg-ground-2 p-5 sm:p-6">
+          <h2 id="contact-location" class="text-heading text-balance text-ink">
+            {t('contact.location.heading')}
+          </h2>
+          <Button variant="secondary" href="/contact/location" class="max-w-full whitespace-normal">
+            {t('contact.location.action')}
+          </Button>
+        </div>
+      </section>
+    </div>
     <Blocks
-      blocks={found.blocks}
+      blocks={others}
       locale={locale}
       images={found.images}
       src={src}
       actions={actions}
       values={values}
     />
-    <div class="frame pt-section">
-      <ContactForm state={state} routes={routes} />
-    </div>
-    <section aria-labelledby="contact-location" class="frame pt-section">
-      <div class="flex flex-col items-start gap-4">
-        <h2 id="contact-location" class="max-w-measure text-title text-ink">
-          {t('contact.location.heading')}
-        </h2>
-        <p class="max-w-measure text-body text-ink-2">{t('contact.location.text')}</p>
-        <p class="mt-4">
-          <Button variant="secondary" href="/contact/location">
-            {t('contact.location.action')}
-          </Button>
-        </p>
-      </div>
-    </section>
   </div>
 </Site>

@@ -1,7 +1,7 @@
 ---
 /**
  * The form of a route, or of a new one (docs/slices/P1-09.md, decision 3, ruling 28): its key, which is
- * read only once the route exists; its label in three languages; its addressee, one `select` of the people
+ * asked of a new one and then posted unseen, but where a refusal names it; its label in three languages; its addressee, one `select` of the people
  * who hold the inbox and the roles that give it; whether the contact form offers it; and its position. What
  * the table refuses is not offered: `general` is always listed and `location` never, each said in a sentence
  * in place of the box, and a built-in route may leave its label empty.
@@ -12,6 +12,7 @@
 import type { Route } from '@platform/contact/routes';
 import { type Locale, translator } from '@platform/i18n';
 
+import Action from '../panel/Action.astro';
 import Field from '../staff/Field.astro';
 import type { Faults, Values } from '../staff/form.ts';
 import Translated from '../staff/Translated.astro';
@@ -20,7 +21,7 @@ import { faultText } from '../staff/words.ts';
 import { routeFieldId, routePrefix } from './fields.ts';
 import type { RoutesPage } from './load.ts';
 import { personValue, roleValue } from './route-actions.ts';
-import { addresseeText, lapsedText } from './words.ts';
+import { addresseeText, isLapsed, lapsedText } from './words.ts';
 
 interface Props {
   /** The route the form changes; absent for the form that adds one. */
@@ -52,11 +53,7 @@ const roles = page.roles.map((role) => ({
 const chosen = values['addressee'] ?? '';
 const offered = [...people, ...roles].some((each) => each.value === chosen);
 // The stored addressee, when it holds the inbox no more: named in a sentence, and no longer a choice.
-const lapsed =
-  route !== undefined &&
-  (route.addressedPerson !== null
-    ? !names.has(route.addressedPerson)
-    : !page.roles.includes(route.addressedRole ?? ''));
+const lapsed = route !== undefined && isLapsed(names, page.roles, route);
 const addresseeFault = faults.get('addressee');
 const listedFault = faults.get('listed');
 const fixed = key === 'general' ? 'always' : key === 'location' ? 'never' : undefined;
@@ -68,22 +65,26 @@ function describedBy(...ids: (string | false)[]): string | undefined {
 }
 ---
 
-<form method="post" action={action} class="se-form" aria-labelledby={prefix}>
+<form method="post" action={action} class="se-form" aria-labelledby={`${prefix}-title`}>
   <input type="hidden" name="action" value={route === undefined ? 'add' : 'save'} />
   {route !== undefined && <input type="hidden" name="expected" value={values['expected'] ?? ''} />}
-  <Field
-    prefix="inbox"
-    id={id('key')}
-    name="key"
-    label={t('inbox.routes.key')}
-    value={key ?? values['key'] ?? ''}
-    locale={locale}
-    hint={route === undefined ? t('inbox.routes.keyHint') : undefined}
-    fault={faults.get('key')}
-    maxlength={KEY_MAX}
-    readonly={route !== undefined}
-    required={route === undefined}
-  />
+  {key !== undefined && !faults.has('key') ? (
+    <input type="hidden" name="key" value={key} />
+  ) : (
+    <Field
+      prefix="inbox"
+      id={id('key')}
+      name="key"
+      label={t('inbox.routes.key')}
+      value={key ?? values['key'] ?? ''}
+      locale={locale}
+      note={route === undefined ? t('inbox.routes.keyHint') : undefined}
+      fault={faults.get('key')}
+      maxlength={KEY_MAX}
+      readonly={route !== undefined}
+      required={route === undefined}
+    />
+  )}
   <Translated
     prefix="inbox"
     id={id('label')}
@@ -185,8 +186,8 @@ function describedBy(...ids: (string | false)[]): string | undefined {
     )}
   </div>
   <div class="se-actions">
-    <button type="submit" class={route === undefined ? 'se-button rw-btn--primary' : 'se-button'}>
+    <Action kind={route === undefined ? 'primary' : 'secondary'}>
       {route === undefined ? t('inbox.button.addRoute') : t('inbox.button.saveRoute')}
-    </button>
+    </Action>
   </div>
 </form>

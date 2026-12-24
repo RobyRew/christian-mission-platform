@@ -104,24 +104,21 @@ test.describe(`the footer's links to the networks ${HOME_TAG}`, () => {
 
     await page.goto(`${WEB_HOME_ORIGIN}/about`);
     const footer = page.getByRole('contentinfo');
-    const group = footer
-      .getByRole('heading', { name: 'Follow us', exact: true })
-      .locator('xpath=following-sibling::ul[1]')
-      .getByRole('link');
-    await expect(group).toHaveText(NETWORKS.map(({ name }) => name));
 
     for (const network of NETWORKS) {
       const link = footer.getByRole('link', { name: network.name, exact: true });
       await expect(link).toHaveAttribute('href', network.href);
-      // Opened in the same window, with no image of the network.
+      // Opened in the same window, with a sign drawn in the page and no image of the network.
       await expect(link).not.toHaveAttribute('target');
-      await expect(link.locator('img, svg, iframe, script')).toHaveCount(0);
+      await expect(link.locator('svg')).toHaveCount(1);
+      await expect(link.locator('img, use, image, iframe, script')).toHaveCount(0);
 
       await tabTo(page, link, browserName);
       await expect(link).toBeFocused();
       const box = await link.boundingBox();
       if (box === null) throw new Error(`The ${network.name} link is not laid out.`);
       expect(box.height, network.name).toBeGreaterThanOrEqual(TARGET);
+      expect(box.width, network.name).toBeGreaterThanOrEqual(TARGET);
     }
 
     await page.waitForLoadState('networkidle');

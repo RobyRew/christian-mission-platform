@@ -4,6 +4,7 @@
  */
 import { formatDate } from '@platform/forms/format';
 import type { Locale, MessageKey } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
 
 import type { ApplySeason } from '../apply/season.ts';
 
@@ -11,7 +12,9 @@ import type { ApplySeason } from '../apply/season.ts';
 export function dayOfMoment(moment: string, locale: Locale, timeZone: string): string {
   const at = new Date(moment);
   if (Number.isNaN(at.getTime())) return '';
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(at);
+  return new Intl.DateTimeFormat(siteDateLocale(locale), { dateStyle: 'long', timeZone }).format(
+    at,
+  );
 }
 
 /** One date of a season, from its first day to its last, both `YYYY-MM-DD`. */
@@ -48,7 +51,10 @@ export function seasonDates(season: ApplySeason): SeasonDate[] {
 export function daysText(date: Pick<SeasonDate, 'from' | 'to'>, locale: Locale): string {
   if (date.from === date.to) return formatDate(date.from, locale);
   // A day is read and written in UTC, so that no zone moves it to the day before or after.
-  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
+  const day = new Intl.DateTimeFormat(siteDateLocale(locale), {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  });
   return day.formatRange(
     new Date(`${date.from}T00:00:00.000Z`),
     new Date(`${date.to}T00:00:00.000Z`),

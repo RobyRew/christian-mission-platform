@@ -34,15 +34,16 @@ export const PORTAL_TAB_LABELS: Readonly<Partial<Record<PortalTab, MessageKey>>>
 };
 
 /**
- * The groups of the side bar, in their order: the season's own pages (the roots of the tabs but "More"),
- * what a person applied for, and their account.
+ * The groups, in their order: what is the season's, what is the team's, and what is the person's own. The
+ * account's group is a list of "More" alone: the side bar has "Your account" in the menu at its foot.
  */
-export const PORTAL_GROUPS = ['season', 'applying', 'account'] as const;
+export const PORTAL_GROUPS = ['season', 'team', 'yours', 'account'] as const;
 export type PortalGroup = (typeof PORTAL_GROUPS)[number];
 
 export const PORTAL_GROUP_LABELS: Readonly<Record<PortalGroup, MessageKey>> = {
   season: 'portal.group.season',
-  applying: 'panel.group.applications',
+  team: 'portal.group.team',
+  yours: 'portal.group.yours',
   account: 'panel.more.account',
 };
 
@@ -55,10 +56,13 @@ export interface PortalPage {
   /** The group of the side bar and of "More" it is an item of. */
   group?: PortalGroup;
   icon?: IconName;
-  /** One line on what it holds, under its name in "More". */
-  hint?: MessageKey;
   /** The tab of the phone's tab bar it is the root of. */
   tab?: PortalTab;
+  /**
+   * The copy a device keeps of the page above it, which the service worker answers at that page's own address: it
+   * has that page's name, stands in its place on the trail, and has no link back, which would lead to itself.
+   */
+  twin?: true;
 }
 
 /** The dashboard, the root of every trail and the address the installed portal starts at. */
@@ -72,13 +76,11 @@ export const PORTAL_MORE = '/more';
  */
 export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   '/home': { label: 'portal.page.home', group: 'season', icon: 'layers', tab: 'home' },
-  // docs/slices/P2-12.md: the person's notifications and their settings.
+  // docs/slices/P2-12.md: the person's notifications and their settings, opened from the bell of every page.
   '/notifications': {
     label: 'notifications.title',
     parent: '/home',
-    group: 'season',
     icon: 'bell',
-    hint: 'notifications.hint',
   },
   '/notifications/settings': { label: 'notifications.settings.title', parent: '/notifications' },
   // docs/slices/P2-07.md: the person's calendar and their feed link.
@@ -87,15 +89,52 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
     parent: '/home',
     group: 'season',
     icon: 'calendar',
-    hint: 'portal.hint.calendar',
   },
   '/calendar/feed': { label: 'events.feed.title', parent: '/calendar' },
+  // docs/slices/P2-06.md: rules and checklists, what an applicant may use beside their application.
+  '/checklists': {
+    label: 'checklists.title',
+    parent: '/home',
+    group: 'season',
+    icon: 'checklist',
+  },
+  '/checklists/rules': { label: 'checklists.rules.title', parent: '/checklists' },
+  '/checklists/[season]': { label: 'checklists.season.title', parent: '/checklists' },
+  // docs/slices/P2-04.md: a person's own trips, and the travel form of one season.
+  '/travel': {
+    label: 'portal.page.travel',
+    parent: '/home',
+    group: 'season',
+    icon: 'globe',
+  },
+  '/travel/[season]': { label: 'trip.form.title', parent: '/travel' },
+  // docs/slices/P2-05.md: the resources of the person's seasons, and one resource. The copies a device keeps
+  // are `KEPT_PAGES`, below.
+  '/portal/resources': {
+    label: 'portal.page.resources',
+    parent: '/home',
+    group: 'season',
+    icon: 'book',
+    tab: 'resources',
+  },
+  '/portal/resources/[resource]': {
+    label: 'portal.page.resource',
+    parent: '/portal/resources',
+  },
+  // docs/slices/P3-07.md: the surveys sent to the person, and one of them to answer.
+  '/surveys': {
+    label: 'survey.own.title',
+    parent: '/home',
+    group: 'season',
+    icon: 'poll',
+  },
+  '/surveys/[survey]': { label: 'survey.own.page', parent: '/surveys' },
   '/more': { label: 'panel.page.more', parent: '/home', icon: 'more', tab: 'more' },
   // docs/slices/P2-03.md: the person's own team, the root of the tab Team.
   '/portal/team': {
     label: 'teams.portal.title',
     parent: '/home',
-    group: 'season',
+    group: 'team',
     icon: 'users',
     tab: 'team',
   },
@@ -111,66 +150,24 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   '/portal/tasks': {
     label: 'tasks.mine.title',
     parent: '/home',
-    group: 'season',
-    icon: 'checklist',
-    hint: 'tasks.mine.hint',
+    group: 'team',
+    icon: 'check',
   },
-  '/portal/tasks/offline': { label: 'sync.tasks.title', parent: '/portal/tasks' },
+  '/portal/tasks/offline': { label: 'tasks.mine.title', parent: '/portal/tasks', twin: true },
   // docs/slices/P2-14.md: the chat service in a frame, the root of the tab Chat.
   '/chat': {
     label: 'chat.portal.title',
     parent: '/home',
-    group: 'season',
+    group: 'team',
     icon: 'message',
     tab: 'chat',
-  },
-  // docs/slices/P3-07.md: the surveys sent to the person, and one of them to answer.
-  '/surveys': {
-    label: 'survey.own.title',
-    parent: '/home',
-    group: 'season',
-    icon: 'poll',
-    hint: 'survey.own.hint',
-  },
-  '/surveys/[survey]': { label: 'survey.own.page', parent: '/surveys' },
-  // docs/slices/P2-09.md: the person's testimonials, and their testimonial of one season.
-  '/portal/testimonials': {
-    label: 'showcase.own.title',
-    parent: '/home',
-    group: 'season',
-    icon: 'message',
-    hint: 'portal.hint.testimonials',
-  },
-  '/portal/testimonials/[season]': { label: 'showcase.own.page', parent: '/portal/testimonials' },
-  // docs/slices/P4-01.md: the seasons the person took part in that say thank you or are archived, and one.
-  '/portal/seasons': {
-    label: 'thanks.past.title',
-    parent: '/home',
-    group: 'season',
-    icon: 'archive',
-    hint: 'thanks.past.hint',
-  },
-  '/portal/seasons/[season]': { label: 'thanks.past.page', parent: '/portal/seasons' },
-  // docs/slices/P2-05.md: the resources of the person's seasons, and one resource. The copies a device keeps
-  // (`/portal/resources/offline`, `/portal/resources/[resource]/offline`) are drawn without this frame.
-  '/portal/resources': {
-    label: 'portal.page.resources',
-    parent: '/home',
-    group: 'season',
-    icon: 'book',
-    tab: 'resources',
-  },
-  '/portal/resources/[resource]': {
-    label: 'portal.page.resource',
-    parent: '/portal/resources',
   },
   // docs/slices/P3-01.md: a leader's teams and their money, one team's, a new expense and one expense.
   '/portal/money': {
     label: 'portal.page.money',
     parent: '/home',
-    group: 'season',
+    group: 'team',
     icon: 'tag',
-    hint: 'portal.hint.money',
   },
   '/portal/money/[team]': { label: 'portal.page.teamMoney', parent: '/portal/money' },
   '/portal/money/[team]/new': { label: 'portal.page.newExpense', parent: '/portal/money/[team]' },
@@ -191,56 +188,48 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
   '/applications': {
     label: 'applicationPage.own',
     parent: '/home',
-    group: 'applying',
+    group: 'yours',
     icon: 'fileText',
-    hint: 'portal.hint.applications',
   },
-  // docs/slices/P2-06.md: rules and checklists, what an applicant may use beside their application.
-  '/checklists': {
-    label: 'checklists.title',
+  // docs/slices/P2-09.md: the person's testimonials, and their testimonial of one season.
+  '/portal/testimonials': {
+    label: 'showcase.own.title',
     parent: '/home',
-    group: 'applying',
-    icon: 'checklist',
-    hint: 'checklists.hint',
+    group: 'yours',
+    icon: 'heart',
   },
-  '/checklists/rules': { label: 'checklists.rules.title', parent: '/checklists' },
-  '/checklists/[season]': { label: 'checklists.season.title', parent: '/checklists' },
-  // docs/slices/P2-04.md: a person's own trips, and the travel form of one season.
-  '/travel': {
-    label: 'portal.page.travel',
+  '/portal/testimonials/[season]': { label: 'showcase.own.page', parent: '/portal/testimonials' },
+  // docs/slices/P4-01.md: the seasons the person took part in that say thank you or are archived, and one.
+  '/portal/seasons': {
+    label: 'thanks.past.title',
     parent: '/home',
-    group: 'applying',
-    icon: 'globe',
-    hint: 'portal.hint.travel',
+    group: 'yours',
+    icon: 'archive',
   },
-  '/travel/[season]': { label: 'trip.form.title', parent: '/travel' },
+  '/portal/seasons/[season]': { label: 'thanks.past.page', parent: '/portal/seasons' },
   '/account': {
     label: 'account.title',
     parent: '/home',
     group: 'account',
     icon: 'userCircle',
-    hint: 'portal.hint.account',
   },
   '/settings/notifications': {
     label: 'settings.notifications.link',
     parent: '/account',
     group: 'account',
     icon: 'bell',
-    hint: 'portal.hint.notifications',
   },
   '/account/second-factor': {
     label: 'account.secondFactor.title',
     parent: '/account',
     group: 'account',
     icon: 'shield',
-    hint: 'portal.hint.secondFactor',
   },
   '/account/sessions': {
     label: 'portal.page.sessions',
     parent: '/account',
     group: 'account',
     icon: 'monitor',
-    hint: 'portal.hint.sessions',
   },
   // docs/slices/P3-06.md: what a device keeps for writing, what waits on it, and what was sent.
   '/portal/sync': {
@@ -248,20 +237,35 @@ export const PORTAL_PAGES: Readonly<Record<string, PortalPage>> = {
     parent: '/account',
     group: 'account',
     icon: 'refresh',
-    hint: 'sync.hint',
   },
   '/account/data': {
     label: 'portal.page.data',
     parent: '/account',
     group: 'account',
     icon: 'archive',
-    hint: 'portal.hint.data',
   },
 };
 
-/** The entry of a pattern, when the manifest has one of its own. */
+/**
+ * The pages a device keeps to read (docs/slices/P2-05.md, choice 8), drawn in the portal's frame without what
+ * is the person's (Portal.astro, `offline`). They are no pages of `PORTAL_PAGES`: the service worker answers
+ * them from its own cache, and no list leads to them.
+ */
+const KEPT_PAGES: Readonly<Record<string, PortalPage>> = {
+  '/portal/resources/offline': { label: 'resources.offline.title', parent: '/portal/resources' },
+  '/portal/resources/[resource]/offline': {
+    label: 'portal.page.resource',
+    parent: '/portal/resources/offline',
+  },
+};
+
+/** The tabs whose root opens without a connection: the resources, from the copies a device keeps. */
+export const OFFLINE_TABS: ReadonlySet<string> = new Set(['/portal/resources']);
+
+/** The entry of a pattern, when the manifest has one of its own or a device keeps its page. */
 export function portalPageOf(pattern: string): PortalPage | undefined {
-  return Object.hasOwn(PORTAL_PAGES, pattern) ? PORTAL_PAGES[pattern] : undefined;
+  if (Object.hasOwn(PORTAL_PAGES, pattern)) return PORTAL_PAGES[pattern];
+  return Object.hasOwn(KEPT_PAGES, pattern) ? KEPT_PAGES[pattern] : undefined;
 }
 
 /** Where a page stands: its pattern in the manifest and the parameters of its address. */
@@ -333,12 +337,23 @@ function nearest(pattern: string, has: (page: PortalPage) => boolean): string | 
 
 /** What the readers below need to draw a link. */
 export interface PortalNavContext {
-  /** The person's actor, when the page read one; the layout reads none (decision 4). */
+  /** The person's actor, read by the page or by the layout (./actor.ts); none when it could not be read. */
   actor: Actor | undefined;
   place: PortalPlace;
   t: Translate;
   /** The page's own address, whose `?lang=` every link keeps. */
   url: URL;
+  /** The names of the records on the page's trail, by the pattern of their route, as the panel's pages give them. */
+  names?: Readonly<Record<string, string>> | undefined;
+}
+
+/** The name of a page on the trail and in the link back: its record's, when the page gave it, or the manifest's. */
+function nameOf(context: PortalNavContext, pattern: string): string {
+  const { names } = context;
+  const given = names !== undefined && Object.hasOwn(names, pattern) ? names[pattern] : undefined;
+  if (given !== undefined) return given;
+  const page = portalPageOf(pattern);
+  return page === undefined ? '' : context.t(page.label);
 }
 
 /** One link of the portal's navigation. */
@@ -347,7 +362,6 @@ export interface PortalLink {
   href: string;
   label: string;
   icon: IconName | undefined;
-  hint: string | undefined;
   /** Whether it leads to the page drawn, or to the item that holds it. */
   current: boolean;
 }
@@ -367,19 +381,18 @@ function linkOf(context: PortalNavContext, pattern: string, current: boolean) {
     href: withQuery(path, context.url),
     label: context.t(page.label),
     icon: page.icon,
-    hint: page.hint === undefined ? undefined : context.t(page.hint),
     current,
   } satisfies PortalLink;
 }
 
-/**
- * The groups of the side bar: each group in its order with the items the person sees, the item that holds
- * the page drawn marked; a group with none is left out.
- */
-export function portalSideBar(context: PortalNavContext): PortalGroupLinks[] {
+/** The groups `draws` holds for, each with the items the person sees; a group with none is left out. */
+function groupsOf(
+  context: PortalNavContext,
+  draws: (group: PortalGroup) => boolean,
+): PortalGroupLinks[] {
   const holder = nearest(context.place.pattern, (page) => page.group !== undefined);
   const groups: PortalGroupLinks[] = [];
-  for (const group of PORTAL_GROUPS) {
+  for (const group of PORTAL_GROUPS.filter(draws)) {
     const items: PortalLink[] = [];
     for (const [pattern, page] of Object.entries(PORTAL_PAGES)) {
       if (page.group !== group || !portalSees(context.actor, pattern, {})) continue;
@@ -391,6 +404,15 @@ export function portalSideBar(context: PortalNavContext): PortalGroupLinks[] {
     }
   }
   return groups;
+}
+
+/**
+ * The groups of the side bar: each group in its order with the items the person sees, the item that holds
+ * the page drawn marked; a group with none is left out. The pages of the account are not here: they are
+ * reached from the account's page, which stands in the menu at the side bar's foot.
+ */
+export function portalSideBar(context: PortalNavContext): PortalGroupLinks[] {
+  return groupsOf(context, (group) => group !== 'account');
 }
 
 /**
@@ -425,14 +447,18 @@ export interface PortalCrumb {
   href: string | undefined;
 }
 
-/** The trail of the page drawn: the home page, each page above, and the page itself last. */
+/**
+ * The trail of the page drawn: the home page, each page above, and the page itself last, a record's page by the
+ * name the page gave it.
+ */
 export function portalTrailOf(context: PortalNavContext): PortalCrumb[] {
-  const chain = portalChainOf(context.place.pattern);
+  const whole = portalChainOf(context.place.pattern);
+  const twin = portalPageOf(context.place.pattern)?.twin === true;
+  const chain = twin ? whole.toSpliced(-2, 1) : whole;
   return chain.map((pattern, index) => {
-    const page = portalPageOf(pattern);
     const path = pathOf(pattern, context.place.params);
     return {
-      label: page === undefined ? '' : context.t(page.label),
+      label: nameOf(context, pattern),
       href:
         index === chain.length - 1 || path === undefined ? undefined : withQuery(path, context.url),
     };
@@ -441,25 +467,30 @@ export function portalTrailOf(context: PortalNavContext): PortalCrumb[] {
 
 /**
  * The link back on a phone: to the parent, by its name. The root of a tab has none. An item of the side bar
- * whose parent is the home page is reached on a phone from "More", so its link back leads there.
+ * whose parent is the home page is reached on a phone from "More", so its link back leads there. `back`, given by
+ * a page that draws a step of its own, leads to the page the step was opened from.
  */
-export function portalBackOf(context: PortalNavContext): PortalCrumb | undefined {
+export function portalBackOf(
+  context: PortalNavContext,
+  back?: PortalCrumb,
+): PortalCrumb | undefined {
+  if (back !== undefined) return back;
   const page = portalPageOf(context.place.pattern);
   if (page === undefined || page.tab !== undefined || page.parent === undefined) return undefined;
+  if (page.twin === true) return undefined;
   const parent =
     page.parent === PORTAL_HOME && page.group !== undefined ? PORTAL_MORE : page.parent;
   const path = pathOf(parent, context.place.params);
-  const above = portalPageOf(parent);
-  if (path === undefined || above === undefined) return undefined;
-  return { label: context.t(above.label), href: withQuery(path, context.url) };
+  if (path === undefined || portalPageOf(parent) === undefined) return undefined;
+  return { label: nameOf(context, parent), href: withQuery(path, context.url) };
 }
 
 /**
- * The lists of "More": every page of the side bar that no tab leads to, nothing marked. The season's group
+ * The lists of "More": every page of a group that no tab leads to, the account's among them, nothing marked. The season's group
  * holds here the pages a phone has no tab for, as the calendar; a group left with none is left out.
  */
 export function portalDirectory(context: PortalNavContext): PortalGroupLinks[] {
-  return portalSideBar(context)
+  return groupsOf(context, () => true)
     .map((group) => ({
       ...group,
       items: group.items

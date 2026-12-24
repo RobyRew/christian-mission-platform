@@ -1,8 +1,10 @@
 ---
 /**
  * The requests about one's data (docs/slices/P2-02.md, decision 8; POR-06), in the portal, behind the session
- * guard: the person's requests with their state, the form that asks for a copy of one's data or for its
- * erasure, and a way to withdraw a request that is still open. Each post acts under the person's own context
+ * guard. A copy of one's data is the page's one main button, its files under it; the erasure stands last, and its
+ * button leads to a step (`?step=erase`) that names what is lost and asks for a tick: nothing on the page is chosen
+ * beforehand. A request that is open stands in its button's place with the day it was made and a way to withdraw
+ * it; the closed ones are folded. Each post acts under the person's own context
  * (components/portal/actions.ts) and comes back with `?done=asked` or `?done=withdrawn`; a refusal of the
  * rules is drawn again with its status and its sentence. An account linked to no person reads that nothing
  * is kept of it beyond the account. The exports made for the person's requests are listed while they are
@@ -12,10 +14,12 @@
  * and code and answered 500. No script.
  */
 import { isPortalError, type PortalErrorCode } from '@platform/apply/portal/errors';
-import { type OwnRequest, REQUEST_KINDS } from '@platform/apply/portal/requests';
+import type { OwnRequest } from '@platform/apply/portal/requests';
 import type { ExportRow } from '@platform/db/lifecycle/export';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
+import { loadOwnExports } from '../../components/lifecycle/load.ts';
 import Action from '../../components/panel/Action.astro';
 import Badge from '../../components/panel/Badge.astro';
 import Card from '../../components/panel/Card.astro';
@@ -23,11 +27,11 @@ import Empty from '../../components/panel/Empty.astro';
 import List from '../../components/panel/List.astro';
 import ListRow from '../../components/panel/ListRow.astro';
 import Notice from '../../components/panel/Notice.astro';
-import { loadOwnExports } from '../../components/lifecycle/load.ts';
-import { ownExportPath } from '../../components/lifecycle/paths.ts';
-import { sizeText } from '../../components/lifecycle/words.ts';
-import { actOnOwnRequest } from '../../components/portal/actions.ts';
+import { actOnOwnRequest, ErasureUnconfirmed } from '../../components/portal/actions.ts';
+import EraseStep from '../../components/portal/EraseStep.astro';
 import { loadOwnRequests } from '../../components/portal/load.ts';
+import OwnExport from '../../components/portal/OwnExport.astro';
+import '../../components/portal/person.css';
 import {
   DATA_PATH,
   dayText,
@@ -50,15 +54,19 @@ const where = { requestId: Astro.locals.requestId, page: 'account.data' };
 
 let refused: 400 | 404 | 409 | 413 | 415 | 500 | undefined;
 let code: PortalErrorCode | undefined;
+let unconfirmed = false;
 if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
     if (person === undefined) throw new UnknownAction();
     const { pool } = Astro.locals.services();
     const { done } = await asOwn(pool, person, (client) => actOnOwnRequest(client, person, form));
-    Astro.locals.seeOther = `${withQuery(DATA_PATH, Astro.url, { done })}#requests`;
+    Astro.locals.seeOther = `${withQuery(DATA_PATH, Astro.url, { done })}`;
   } catch (error) {
-    if (isPortalError(error)) {
+    if (error instanceof ErasureUnconfirmed) {
+      unconfirmed = true;
+      refused = 400;
+    } else if (isPortalError(error)) {
       code = error.code;
       refused = REFUSAL_STATUS[error.code];
     } else {
@@ -84,19 +92,37 @@ if (refused !== undefined) Astro.response.status = refused;
 
 const done = refused === undefined ? Astro.url.searchParams.get('done') : null;
 const self = withQuery(DATA_PATH, Astro.url);
-const open = new Set(requests.filter((one) => one.state === 'open').map((one) => one.kind));
-const askable = REQUEST_KINDS.filter((kind) => !open.has(kind));
+const openOf = (kind: OwnRequest['kind']): OwnRequest | undefined =>
+  requests.find((one) => one.kind === kind && one.state === 'open');
+const copy = openOf('export');
+const erasure = openOf('erasure');
+const closed = requests.filter((one) => one.state !== 'open');
+const [newest, ...older] = exports;
+/** The step before an erasure is asked for: opened from its button, or drawn again without its tick. */
+const erasing =
+  person !== undefined &&
+  refused !== 500 &&
+  erasure === undefined &&
+  (unconfirmed || (refused === undefined && Astro.url.searchParams.get('step') === 'erase'));
+const askedOn = (request: OwnRequest): string =>
+  t('portal.data.asked', { date: dayText(request.createdAt.slice(0, 10), locale) });
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Portal title={t('portal.page.data')} locale={locale}>
+  <Portal
+    title={erasing ? t('portal.data.erase.title') : t('portal.page.data')}
+    locale={locale}
+    help={erasing || person === undefined ? undefined : t('portal.data.intro')}
+    back={erasing ? { label: t('portal.page.data'), href: self } : undefined}
+  >
     {refused === 500 ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : person === undefined ? (
       <Empty title={t('portal.data.noPerson')} icon="archive" />
+    ) : erasing ? (
+      <EraseStep action={self} back={self} locale={locale} missing={unconfirmed} />
     ) : (
       <>
-        <p class="pk-section-text">{t('portal.data.intro')}</p>
         {done === 'asked' && (
           <Notice tone="done">
             <p>{t('portal.data.done.asked')}</p>
@@ -112,81 +138,101 @@ const askable = REQUEST_KINDS.filter((kind) => !open.has(kind));
             <p>{t(code === undefined ? 'portal.data.error.invalid' : REFUSAL_WORDS[code])}</p>
           </Notice>
         )}
-        {askable.length > 0 && (
-          <Card title={t('portal.data.new')} id="new-request">
-            <form method="post" action={self} class="pt-next">
+        <Card title={t(KIND_WORDS.export.name)} id="copy" class="pe-card">
+          <p class="pe-text">{t(KIND_WORDS.export.text)}</p>
+          {copy === undefined ? (
+            <form method="post" action={self}>
               <input type="hidden" name="action" value="ask" />
-              <fieldset class="pt-choice">
-                <legend class="pn-hidden">{t('portal.data.new')}</legend>
-                {askable.map((kind, index) => (
-                  <label class="pt-option">
-                    <input type="radio" name="kind" value={kind} checked={index === 0} />
-                    <span class="pt-option-text">
-                      <span class="pt-option-name">{t(KIND_WORDS[kind].name)}</span>
-                      <span class="pt-option-hint">{t(KIND_WORDS[kind].text)}</span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              <Action kind="primary">{t('portal.data.ask')}</Action>
+              <input type="hidden" name="kind" value="export" />
+              <Action kind="primary">{t('portal.data.askCopy')}</Action>
             </form>
-          </Card>
-        )}
-        {exports.length > 0 && (
+          ) : (
+            <form method="post" action={self} class="pe-asked">
+              <Icon name="clock" size={18} />
+              <span id="copy-asked">{askedOn(copy)}</span>
+              <input type="hidden" name="action" value="withdraw" />
+              <input type="hidden" name="id" value={copy.id} />
+              <Action kind="secondary" describedby="copy-asked copy">
+                {t('portal.data.withdraw')}
+              </Action>
+            </form>
+          )}
+        </Card>
+        {newest !== undefined && (
           <List
             label={t('lifecycle.own.title')}
             id="own-exports"
             level={2}
             footer={t('lifecycle.own.footer')}
           >
-            {exports.map((made) => (
-              <ListRow
-                label={t('lifecycle.own.file', {
-                  date: dayText(made.createdAt.slice(0, 10), locale),
-                })}
-                description={t('lifecycle.own.until', {
-                  date: dayText(made.expiresAt.slice(0, 10), locale),
-                  size: sizeText(made.size, locale),
-                })}
-              >
-                <Action kind="secondary" icon="download" href={ownExportPath(made.id)}>
-                  {t('lifecycle.export.download')}
-                </Action>
-              </ListRow>
-            ))}
+            <OwnExport made={newest} locale={locale} />
+            {older.length > 0 && (
+              <li class="pk-li">
+                <details class="pe-fold">
+                  <summary class="pk-row pe-fold-button">
+                    <span>{t('portal.data.olderFiles', { count: String(older.length) })}</span>
+                    <Icon name="chevronDown" size={16} class="pe-fold-chevron" />
+                  </summary>
+                  <ul class="pe-fold-rows">
+                    {older.map((made) => (
+                      <OwnExport made={made} locale={locale} />
+                    ))}
+                  </ul>
+                </details>
+              </li>
+            )}
           </List>
         )}
-        <div id="requests">
-          {requests.length === 0 ? (
-            <Empty title={t('portal.data.none')} icon="archive" />
+        {closed.length > 0 && (
+          <div class="pk-list">
+            <details class="pe-fold" id="requests">
+              <summary class="pk-row pe-fold-button">
+                <span>{t('portal.data.earlier', { count: String(closed.length) })}</span>
+                <Icon name="chevronDown" size={16} class="pe-fold-chevron" />
+              </summary>
+              <ul class="pe-fold-rows">
+                {closed.map((request) => (
+                  <ListRow
+                    label={t(KIND_WORDS[request.kind].name)}
+                    description={
+                      request.closedAt === null
+                        ? askedOn(request)
+                        : t('portal.data.closed', {
+                            date: dayText(request.closedAt.slice(0, 10), locale),
+                          })
+                    }
+                  >
+                    <Badge tone={STATE_TONE[request.state]}>{t(STATE_WORDS[request.state])}</Badge>
+                  </ListRow>
+                ))}
+              </ul>
+            </details>
+          </div>
+        )}
+        <Card title={t(KIND_WORDS.erasure.name)} id="erase" class="pe-card pe-last">
+          <p class="pe-text">{t(KIND_WORDS.erasure.text)}</p>
+          {erasure === undefined ? (
+            <p>
+              <Action
+                kind="danger"
+                href={withQuery(DATA_PATH, Astro.url, { step: 'erase' })}
+                icon="trash"
+              >
+                {t('portal.data.askErase')}
+              </Action>
+            </p>
           ) : (
-            <List label={t('portal.data.list')} id="requests-list" level={2}>
-              {requests.map((request) => (
-                <ListRow
-                  label={t(KIND_WORDS[request.kind].name)}
-                  description={
-                    request.closedAt === null
-                      ? t('portal.data.asked', {
-                          date: dayText(request.createdAt.slice(0, 10), locale),
-                        })
-                      : t('portal.data.closed', {
-                          date: dayText(request.closedAt.slice(0, 10), locale),
-                        })
-                  }
-                >
-                  <Badge tone={STATE_TONE[request.state]}>{t(STATE_WORDS[request.state])}</Badge>
-                  {request.state === 'open' && (
-                    <form method="post" action={self}>
-                      <input type="hidden" name="action" value="withdraw" />
-                      <input type="hidden" name="id" value={request.id} />
-                      <Action kind="quiet">{t('portal.data.withdraw')}</Action>
-                    </form>
-                  )}
-                </ListRow>
-              ))}
-            </List>
+            <form method="post" action={self} class="pe-asked">
+              <Icon name="clock" size={18} />
+              <span id="erase-asked">{askedOn(erasure)}</span>
+              <input type="hidden" name="action" value="withdraw" />
+              <input type="hidden" name="id" value={erasure.id} />
+              <Action kind="secondary" describedby="erase-asked erase">
+                {t('portal.data.withdraw')}
+              </Action>
+            </form>
           )}
-        </div>
+        </Card>
       </>
     )}
   </Portal>

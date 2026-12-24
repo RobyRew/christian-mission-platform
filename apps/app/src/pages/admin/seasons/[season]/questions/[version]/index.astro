@@ -11,7 +11,6 @@
  * empty-back.ts; hardening review H6, P1-18-pages.1).
  */
 import { normalId } from '@platform/core/access/scopes';
-import { LOCALES } from '@platform/i18n';
 
 import { emptyBack } from '../../../../../../components/form-builder/empty-back.ts';
 import { loadVersion, type VersionPage } from '../../../../../../components/form-builder/load.ts';
@@ -19,12 +18,11 @@ import { previewPath, versionNumberOf } from '../../../../../../components/form-
 import QuestionFacts from '../../../../../../components/form-builder/QuestionFacts.astro';
 import { type Refusal, refusalOf } from '../../../../../../components/form-builder/refusal.ts';
 import { versionText } from '../../../../../../components/form-builder/words.ts';
+import Parts from '../../../../../../components/makers/Parts.astro';
 import Action from '../../../../../../components/panel/Action.astro';
 import Empty from '../../../../../../components/panel/Empty.astro';
-import List from '../../../../../../components/panel/List.astro';
-import ListRow from '../../../../../../components/panel/ListRow.astro';
 import { withQuery } from '../../../../../../components/staff/paths.ts';
-import { languageLabel, textIn } from '../../../../../../components/staff/words.ts';
+import { textIn } from '../../../../../../components/staff/words.ts';
 import Panel from '../../../../../../layouts/Panel.astro';
 import { asStaff, staffRequest } from '../../../../../../staff.ts';
 import '../../../../../../components/staff/editor.css';
@@ -62,12 +60,17 @@ const title =
       ? refusal?.kind === 'not_allowed'
         ? t('questions.refused.not_allowed')
         : t('questions.version.notFound')
-      : t('questions.version.title', { number: String(page.version.version), name });
+      : t('questions.versions.number', { number: String(page.version.version) });
 const back = emptyBack(actor, Astro.params['season']);
 ---
 
 <Panel
   title={title}
+  documentTitle={
+    page === null || name === undefined
+      ? undefined
+      : t('questions.version.title', { number: String(page.version.version), name })
+  }
   locale={locale}
   names={
     page === null || name === undefined
@@ -80,6 +83,17 @@ const back = emptyBack(actor, Astro.params['season']);
         }
   }
 >
+  {page !== null && (
+    <Fragment slot="actions">
+      <Action
+        kind="secondary"
+        icon="eye"
+        href={previewPath(page.season.id, page.version.version, locale, locale)}
+      >
+        {t('questions.draft.preview')}
+      </Action>
+    </Fragment>
+  )}
   {refusal?.kind === 'failed' ? (
     <Empty title={t('error.server.text')} icon="alert" />
   ) : page === null ? (
@@ -90,24 +104,15 @@ const back = emptyBack(actor, Astro.params['season']);
     </Empty>
   ) : (
     <div class="se-page">
-      <p class="pk-section-text">{versionText(t, page.version, locale)}</p>
-      <List label={t('questions.version.previews')} id="previews-heading" level={2}>
-        {LOCALES.map((language) => (
-          <ListRow
-            icon="eye"
-            label={t('questions.draft.preview', {
-              language: languageLabel(t, 'questions', language),
-            })}
-            href={previewPath(page.season.id, page.version.version, language, locale)}
-          />
-        ))}
-      </List>
+      <p class="se-hint">{versionText(t, page.version, locale)}</p>
       {questions.length === 0 ? (
         <Empty title={t('questions.version.empty')} icon="checklist" />
       ) : (
-        questions.map((question, index) => (
-          <QuestionFacts question={question} place={index + 1} locale={locale} />
-        ))
+        <Parts>
+          {questions.map((question, index) => (
+            <QuestionFacts question={question} place={index + 1} locale={locale} />
+          ))}
+        </Parts>
       )}
     </div>
   )}

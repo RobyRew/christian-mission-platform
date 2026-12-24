@@ -8,7 +8,6 @@
  * with its status and what was typed. No script.
  */
 import { CATEGORY_NAME_MOST, categoryName } from '@platform/season/finance/categories';
-import { LANGUAGE_PARAMETER } from '@platform/i18n';
 
 import Action from '../../../components/panel/Action.astro';
 import Badge from '../../../components/panel/Badge.astro';
@@ -18,18 +17,16 @@ import Empty from '../../../components/panel/Empty.astro';
 import FormGroup from '../../../components/panel/FormGroup.astro';
 import FormRow from '../../../components/panel/FormRow.astro';
 import Row from '../../../components/panel/Row.astro';
+import SeasonPick from '../../../components/panel/SeasonPick.astro';
 import Table from '../../../components/panel/Table.astro';
-import Toolbar from '../../../components/panel/Toolbar.astro';
 import { performCategoryAction } from '../../../components/finance/actions.ts';
 import Lines from '../../../components/finance/Lines.astro';
 import { type CategoriesPage, loadCategoriesPage } from '../../../components/finance/load.ts';
 import { CATEGORIES_PATH } from '../../../components/finance/paths.ts';
 import { faultsOf, type Refusal, refusalOf } from '../../../components/finance/refusal.ts';
-import SeasonField from '../../../components/finance/SeasonField.astro';
 import { faultText } from '../../../components/finance/words.ts';
 import { postedValues, type Values } from '../../../components/staff/form.ts';
-import { languageOf, withQuery } from '../../../components/staff/paths.ts';
-import { nameIn } from '../../../components/teams/words.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
 import Panel from '../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/finance/finance.css';
@@ -74,7 +71,6 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 if (refusal !== undefined) Astro.response.status = refusal.status;
 
 const season = page?.season;
-const language = languageOf(Astro.url);
 const faults = faultsOf(refusal);
 const typed = (category: string): Values | undefined =>
   posted !== undefined && (posted['category'] ?? 'new') === category ? posted : undefined;
@@ -88,7 +84,7 @@ const names = [
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Panel title={t('panel.page.categories')} locale={locale}>
+  <Panel title={t('panel.page.categories')} locale={locale} help={t('finance.categories.note')}>
     {page !== undefined && page.canEditCatalogue && (
       <Fragment slot="actions">
         <Action kind="primary" icon="plus" href="#category-new">
@@ -100,30 +96,9 @@ const names = [
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <p class="pk-section-text">
-          {season === undefined
-            ? t('finance.categories.intro')
-            : t('finance.categories.introSeason', { season: nameIn(season.name, locale) })}
-        </p>
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
         {season !== undefined && (
-          <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
-            <form
-              slot="filters"
-              method="get"
-              action={CATEGORIES_PATH}
-              class="fi-filters"
-              aria-label={t('finance.filter.title')}
-            >
-              {language !== undefined && (
-                <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
-              )}
-              <SeasonField locale={locale} seasons={page.seasons} season={season} />
-              <div class="fi-buttons">
-                <Action icon="filter">{t('finance.filter.apply')}</Action>
-              </div>
-            </form>
-          </Toolbar>
+          <SeasonPick seasons={page.seasons} season={season} url={Astro.url} locale={locale} />
         )}
         <Table
           caption={t('panel.page.categories')}
@@ -232,7 +207,6 @@ const names = [
             );
           })}
         </Table>
-        <p class="fi-note">{t('finance.categories.note')}</p>
 
         {page.canEditCatalogue && (
           <Card title={t('finance.categories.add')} id="category-new">

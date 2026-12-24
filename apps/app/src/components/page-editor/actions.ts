@@ -40,6 +40,7 @@ import {
 import { FORM_MAX_BYTES } from '../../staff.ts';
 import { FieldFaults, UnknownAction, versionOf } from '../staff/form.ts';
 
+import { controlId } from './fields.ts';
 import { BlockReader } from './form.ts';
 import { BlockFaults, type Fault } from './refusal.ts';
 
@@ -226,7 +227,14 @@ export function parseAction(form: URLSearchParams): ParsedAction {
 
 /** What an action did: the line to show after the redirect, or the question to ask before it acts. */
 export type Outcome =
-  | { done: Exclude<PageAction, 'publish' | 'schedule'>; notCarried: readonly LeftOut[] }
+  | {
+      done: Exclude<PageAction, 'publish' | 'schedule'>;
+      notCarried: readonly LeftOut[];
+      /** The block an `add` made, or whose item was moved: the editor comes back with it open. */
+      block?: string;
+      /** The control the editor comes back to. */
+      at?: string;
+    }
   | { confirm: 'discard' }
   | { confirm: 'restore'; number: number };
 
@@ -247,7 +255,8 @@ function placeOf(blocks: readonly Block[], block: string): number {
 
 /**
  * Saves the fields of one block. Faults the page finds are refused before the store is called; a refusal
- * of the store that names fields is given back with each field as the post named it.
+ * of the store that names fields is given back with each field as the post named it. Gives the path of the
+ * item a button of a list moved, or of the list it took one out of.
  */
 async function saveBlock(
   client: Queryable,
@@ -258,7 +267,7 @@ async function saveBlock(
     form: URLSearchParams;
     personId: string;
   },
-): Promise<void> {
+): Promise<string | undefined> {
   const draft = await draftAt(client, options.key, options.expected);
   const index = placeOf(draft.blocks, options.block);
   const stored = draft.blocks[index];
@@ -287,6 +296,7 @@ async function saveBlock(
     }
     throw error;
   }
+  return posted.arranged;
 }
 
 /** Runs one action but `publish` and `schedule` inside the page's transaction. */
@@ -304,22 +314,30 @@ export async function performAction(
       const draft = await openDraft(client, { key, personId });
       return { done: 'open', notCarried: draft.notCarried };
     }
-    case 'save':
-      await saveBlock(client, {
+    case 'save': {
+      const arranged = await saveBlock(client, {
         key,
         expected: action.expected,
         block: action.block,
         form: action.form,
         personId,
       });
-      return { done: 'save', notCarried: [] };
+      return {
+        done: 'save',
+        notCarried: [],
+        ...(arranged === undefined
+          ? {}
+          : { block: action.block, at: controlId(action.block, arranged) }),
+      };
+    }
     case 'add': {
       const draft = await draftAt(client, key, action.expected);
       const at = action.after === null ? 0 : placeOf(draft.blocks, action.after) + 1;
       const blocks = [...draft.blocks];
-      blocks.splice(at, 0, newBlock(action.type));
+      const added = newBlock(action.type);
+      blocks.splice(at, 0, added);
       await saveDraft(client, { key, blocks, expected: action.expected, personId });
-      return { done: 'add', notCarried: [] };
+      return { done: 'add', notCarried: [], block: added.key };
     }
     case 'move': {
       const draft = await draftAt(client, key, action.expected);

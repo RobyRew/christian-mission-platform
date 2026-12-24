@@ -1,0 +1,107 @@
+---
+/**
+ * The season a page shows, as a button that opens the list of the others (docs/panel.md): one tap in place of
+ * a menu and its "Show" button. Each season is a link to the page drawn, the rest of its address kept but
+ * what only held for the season left (`DROPPED`). With one season it is that season's name, no menu. The list
+ * is a popover, which Escape and a tap outside close: no script.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { textIn } from '../staff/words.ts';
+import { drawnLocale } from './locale.ts';
+
+interface SeasonChoice {
+  id: string;
+  /** The season's name, written, or in the three languages. */
+  name: string | { en: string; ro?: string; es?: string };
+}
+
+interface Props {
+  seasons: readonly SeasonChoice[];
+  /** The season shown, or its id. */
+  season: string | { id: string };
+  /** The page's address. */
+  url: URL;
+  /** The page's language; inside a layout it is known already. */
+  locale?: Locale | undefined;
+  /** The parameter of the address that names the season. */
+  parameter?: string;
+  /** The id of the list, for a page with two of them. */
+  id?: string;
+}
+
+/** What an address says of a page of rows, of a row or of a post just made: none holds for another season. */
+const DROPPED = ['page', 'after', 'before', 'cursor', 'done', 'error', 'changed', 'team', 'edit'];
+
+const {
+  seasons,
+  season,
+  url,
+  locale: given,
+  parameter = 'season',
+  id = 'pk-season-pick',
+} = Astro.props;
+const locale = given ?? drawnLocale(Astro);
+const t = translator(locale);
+const chosen = typeof season === 'string' ? season : season.id;
+
+function nameOf(name: SeasonChoice['name']): string {
+  return typeof name === 'string' ? name : textIn(name, locale);
+}
+
+function addressOf(id: string): string {
+  const query = new URLSearchParams(url.searchParams);
+  for (const each of DROPPED) query.delete(each);
+  query.set(parameter, id);
+  return `${url.pathname}?${query.toString()}`;
+}
+
+const current = seasons.find((each) => each.id === chosen);
+const label = current === undefined ? t('panel.season.pick') : nameOf(current.name);
+---
+
+{seasons.length <= 1 && current !== undefined ? (
+  <p class="pk-pick pk-pick--one">
+    <Icon name="calendar" size={18} />
+    <span class="pn-hidden">{t('panel.season.pick')}: </span>
+    <span class="pk-pick-label">{label}</span>
+  </p>
+) : (
+  <div class="pk-pick">
+    <button type="button" class="pk-pick-button" popovertarget={id}>
+      <Icon name="calendar" size={18} />
+      <span class="pn-hidden">{t('panel.season.pick')}: </span>
+      <span class="pk-pick-label">{label}</span>
+      <Icon name="chevronDown" size={14} class="pk-pick-chevron" />
+    </button>
+    <nav
+      class="pn-menu pk-options pk-pick-menu"
+      id={id}
+      popover="auto"
+      aria-label={t('panel.season.pick')}
+    >
+      <div class="pk-sheet-head">
+        <p class="pk-sheet-title">{t('panel.season.pick')}</p>
+        <button type="button" class="pk-sheet-close" popovertarget={id} popovertargetaction="hide">
+          <Icon name="x" size={18} />
+          <span class="app-sr">{t('panel.close')}</span>
+        </button>
+      </div>
+      <ul>
+        {seasons.map((each) => (
+          <li>
+            <a
+              class="pn-menu-row"
+              href={addressOf(each.id)}
+              aria-current={each.id === chosen ? 'true' : undefined}
+            >
+              <span class="pk-pick-label">{nameOf(each.name)}</span>
+              {each.id === chosen && <Icon name="check" size={16} />}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </div>
+)}

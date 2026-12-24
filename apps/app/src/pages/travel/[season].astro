@@ -10,28 +10,20 @@
  */
 import { seasonText } from '@platform/apply/application';
 import { TripError } from '@platform/apply/trip/errors';
-import {
-  MEETINGS,
-  type OwnTrip,
-  TRANSPORTS,
-  TRAVEL_LIMITS,
-  type TravelField,
-} from '@platform/apply/trip/travel';
+import type { OwnTrip } from '@platform/apply/trip/travel';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
 import Action from '../../components/panel/Action.astro';
 import Empty from '../../components/panel/Empty.astro';
-import FormGroup from '../../components/panel/FormGroup.astro';
-import FormRow from '../../components/panel/FormRow.astro';
 import Notice from '../../components/panel/Notice.astro';
-import { postedValues, type Values } from '../../components/staff/form.ts';
+import type { Values } from '../../components/staff/form.ts';
 import { withQuery } from '../../components/staff/paths.ts';
-import { saveOwnTravel } from '../../components/trip/actions.ts';
+import { saveOwnTravel, savedValues, travelValuesOf } from '../../components/trip/actions.ts';
 import Lines from '../../components/trip/Lines.astro';
 import { loadOwnTrip } from '../../components/trip/load.ts';
 import { TRAVEL_PATH } from '../../components/trip/paths.ts';
 import { type Refusal, refusalOf } from '../../components/trip/refusal.ts';
-import { meetingText, transportText } from '../../components/trip/words.ts';
+import TravelForm from '../../components/trip/TravelForm.astro';
 import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
 import '../../components/trip/trip.css';
@@ -55,7 +47,7 @@ if (Astro.request.method === 'POST') {
     Astro.locals.seeOther = `${withQuery(TRAVEL_PATH, Astro.url, { done })}#trip-${encodeURIComponent(slug)}`;
   } catch (error) {
     refusal = refusalOf(error, where);
-    if (form !== undefined) posted = postedValues(form);
+    if (form !== undefined) posted = travelValuesOf(form);
   }
 }
 
@@ -74,19 +66,7 @@ if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
 
 const travel = trip?.travel ?? null;
-/** What a field holds: what was typed and refused, else what was saved, else nothing. */
-const value = (field: TravelField): string => {
-  if (posted !== undefined) return posted[field] ?? '';
-  const saved = travel === null ? null : travel[field];
-  return saved ?? '';
-};
 const faults = new Set(refusal?.kind === 'refused' ? refusal.fields : []);
-const fault = (field: TravelField): string | undefined =>
-  faults.has(field) ? t(`trip.fault.${field}`) : undefined;
-const describe = (field: TravelField, hint: boolean): string =>
-  [hint ? `travel-${field}-hint` : '', faults.has(field) ? `travel-${field}-fault` : '']
-    .filter((each) => each !== '')
-    .join(' ');
 const seasonName = trip === undefined ? undefined : seasonText(trip.seasonName, locale);
 ---
 
@@ -94,6 +74,11 @@ const seasonName = trip === undefined ? undefined : seasonText(trip.seasonName, 
   <Portal
     title={t('trip.form.title')}
     locale={locale}
+    help={
+      seasonName === undefined || trip?.open !== true
+        ? undefined
+        : t('trip.form.intro', { season: seasonName })
+    }
     documentTitle={
       seasonName === undefined ? undefined : t('trip.form.document', { season: seasonName })
     }
@@ -106,220 +91,21 @@ const seasonName = trip === undefined ? undefined : seasonText(trip.seasonName, 
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <p class="pk-section-text">{t('trip.form.intro', { season: seasonName ?? '' })}</p>
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
         {!trip.open ? (
           <Notice>
             <p>{t('trip.form.closed')}</p>
           </Notice>
         ) : (
-          <form method="post" action={withQuery(Astro.url.pathname, Astro.url)} class="tr-travel">
-            <input type="hidden" name="action" value="travel.save" />
-            {travel !== null && (
-              <input type="hidden" name="expected" value={String(travel.version)} />
-            )}
-            <FormGroup title={t('trip.form.arrival')} id="travel-arrival">
-              <FormRow
-                label={t('trip.field.arrivalOn')}
-                for="travel-arrivalOn"
-                fault={fault('arrivalOn')}
-                faultId="travel-arrivalOn-fault"
-              >
-                <input
-                  id="travel-arrivalOn"
-                  name="arrivalOn"
-                  type="date"
-                  required
-                  value={value('arrivalOn')}
-                  aria-describedby={describe('arrivalOn', false) || undefined}
-                  aria-invalid={faults.has('arrivalOn') ? 'true' : undefined}
-                />
-              </FormRow>
-              <FormRow
-                label={t('trip.field.arrivalTime')}
-                for="travel-arrivalTime"
-                hint={t('trip.form.timeHint')}
-                hintId="travel-arrivalTime-hint"
-                fault={fault('arrivalTime')}
-                faultId="travel-arrivalTime-fault"
-              >
-                <input
-                  id="travel-arrivalTime"
-                  name="arrivalTime"
-                  type="time"
-                  value={value('arrivalTime')}
-                  aria-describedby={describe('arrivalTime', true)}
-                  aria-invalid={faults.has('arrivalTime') ? 'true' : undefined}
-                />
-              </FormRow>
-              <FormRow
-                label={t('trip.field.arrivalPlace')}
-                for="travel-arrivalPlace"
-                hint={t('trip.form.placeHint')}
-                hintId="travel-arrivalPlace-hint"
-                fault={fault('arrivalPlace')}
-                faultId="travel-arrivalPlace-fault"
-              >
-                <input
-                  id="travel-arrivalPlace"
-                  name="arrivalPlace"
-                  maxlength={String(TRAVEL_LIMITS.place)}
-                  autocomplete="off"
-                  value={value('arrivalPlace')}
-                  aria-describedby={describe('arrivalPlace', true)}
-                  aria-invalid={faults.has('arrivalPlace') ? 'true' : undefined}
-                />
-              </FormRow>
-            </FormGroup>
-
-            <FormGroup title={t('trip.form.departure')} id="travel-departure">
-              <FormRow
-                label={t('trip.field.departureOn')}
-                for="travel-departureOn"
-                fault={fault('departureOn')}
-                faultId="travel-departureOn-fault"
-              >
-                <input
-                  id="travel-departureOn"
-                  name="departureOn"
-                  type="date"
-                  required
-                  value={value('departureOn')}
-                  aria-describedby={describe('departureOn', false) || undefined}
-                  aria-invalid={faults.has('departureOn') ? 'true' : undefined}
-                />
-              </FormRow>
-              <FormRow
-                label={t('trip.field.departureTime')}
-                for="travel-departureTime"
-                hint={t('trip.form.timeHint')}
-                hintId="travel-departureTime-hint"
-                fault={fault('departureTime')}
-                faultId="travel-departureTime-fault"
-              >
-                <input
-                  id="travel-departureTime"
-                  name="departureTime"
-                  type="time"
-                  value={value('departureTime')}
-                  aria-describedby={describe('departureTime', true)}
-                  aria-invalid={faults.has('departureTime') ? 'true' : undefined}
-                />
-              </FormRow>
-              <FormRow
-                label={t('trip.field.departurePlace')}
-                for="travel-departurePlace"
-                fault={fault('departurePlace')}
-                faultId="travel-departurePlace-fault"
-              >
-                <input
-                  id="travel-departurePlace"
-                  name="departurePlace"
-                  maxlength={String(TRAVEL_LIMITS.place)}
-                  autocomplete="off"
-                  value={value('departurePlace')}
-                  aria-describedby={describe('departurePlace', false) || undefined}
-                  aria-invalid={faults.has('departurePlace') ? 'true' : undefined}
-                />
-              </FormRow>
-            </FormGroup>
-
-            <FormGroup title={t('trip.form.way')} id="travel-way">
-              <FormRow
-                label={t('trip.field.transport')}
-                for="travel-transport"
-                fault={fault('transport')}
-                faultId="travel-transport-fault"
-              >
-                <select
-                  id="travel-transport"
-                  name="transport"
-                  required
-                  aria-describedby={describe('transport', false) || undefined}
-                  aria-invalid={faults.has('transport') ? 'true' : undefined}
-                >
-                  <option value="" selected={value('transport') === ''}>
-                    {t('trip.form.choose')}
-                  </option>
-                  {TRANSPORTS.map((each) => (
-                    <option value={each} selected={value('transport') === each}>
-                      {transportText(t, each)}
-                    </option>
-                  ))}
-                </select>
-              </FormRow>
-              <FormRow
-                label={t('trip.field.meeting')}
-                for="travel-meeting"
-                hint={t('trip.form.meetingHint')}
-                hintId="travel-meeting-hint"
-                fault={fault('meeting')}
-                faultId="travel-meeting-fault"
-              >
-                <select
-                  id="travel-meeting"
-                  name="meeting"
-                  required
-                  aria-describedby={describe('meeting', true)}
-                  aria-invalid={faults.has('meeting') ? 'true' : undefined}
-                >
-                  <option value="" selected={value('meeting') === ''}>
-                    {t('trip.form.choose')}
-                  </option>
-                  {MEETINGS.map((each) => (
-                    <option value={each} selected={value('meeting') === each}>
-                      {meetingText(t, each)}
-                    </option>
-                  ))}
-                </select>
-              </FormRow>
-              <FormRow
-                label={t('trip.field.details')}
-                for="travel-details"
-                hint={t('trip.form.detailsHint')}
-                hintId="travel-details-hint"
-                fault={fault('details')}
-                faultId="travel-details-fault"
-              >
-                <textarea
-                  id="travel-details"
-                  name="details"
-                  rows="3"
-                  maxlength={String(TRAVEL_LIMITS.details)}
-                  aria-describedby={describe('details', true)}
-                  aria-invalid={faults.has('details') ? 'true' : undefined}
-                >{`\n${value('details')}`}</textarea>
-              </FormRow>
-            </FormGroup>
-
-            <FormGroup title={t('trip.field.special')} id="travel-special-group">
-              <FormRow
-                label={t('trip.field.special')}
-                for="travel-special"
-                hint={t('trip.form.specialHint')}
-                hintId="travel-special-hint"
-                fault={fault('special')}
-                faultId="travel-special-fault"
-              >
-                <textarea
-                  id="travel-special"
-                  name="special"
-                  rows="4"
-                  maxlength={String(TRAVEL_LIMITS.special)}
-                  aria-describedby={describe('special', true)}
-                  aria-invalid={faults.has('special') ? 'true' : undefined}
-                >{`\n${value('special')}`}</textarea>
-              </FormRow>
-              <Fragment slot="actions">
-                <Action kind="secondary" href={withQuery(TRAVEL_PATH, Astro.url)}>
-                  {t('trip.form.cancel')}
-                </Action>
-                <Action kind="primary" icon="check">
-                  {t('trip.form.save')}
-                </Action>
-              </Fragment>
-            </FormGroup>
-          </form>
+          <TravelForm
+            action={withQuery(Astro.url.pathname, Astro.url)}
+            version={travel?.version}
+            values={posted ?? savedValues(travel)}
+            startsOn={trip.startsOn}
+            endsOn={trip.endsOn}
+            faults={faults}
+            locale={locale}
+          />
         )}
       </>
     )}

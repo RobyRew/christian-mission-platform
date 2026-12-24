@@ -74,8 +74,10 @@ export interface Proposal {
   place: string;
   site: SiteKind;
   siteDetail: string | null;
+  /** Who is there and why this place; with a `reason` beside it, what the mission could do there. */
   aim: string;
-  reason: string;
+  /** Null since the form asks one text (0082_place_reason.sql); an older proposal keeps the one it was sent with. */
+  reason: string | null;
 }
 
 export interface Reply {
@@ -224,7 +226,7 @@ interface ProposalRow {
   site: SiteKind;
   site_detail: string | null;
   aim: string;
-  reason: string;
+  reason: string | null;
 }
 
 interface ReplyRow {

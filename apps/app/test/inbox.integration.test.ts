@@ -1142,7 +1142,7 @@ describe('26. a message, over the database', () => {
     const answered = textOf(mainOf((await view('dan', `${LIST}/${RADU}`)).body));
     expect(answered).toContain('Spune-ne în ce zi putem vorbi');
     expect(answered).toContain('Dan Example');
-    expect(answered).toMatch(/Nov 19, 2026.{0,4}08:05.{0,4}AM.{0,4}UTC/);
+    expect(answered).toMatch(/19 Nov(?: 2026)?, 10:05/);
   });
 
   /** The people the assign form of a new message to `route` offers, as Dan reads it. */

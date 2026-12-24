@@ -1,6 +1,6 @@
 /**
  * The navigation of the public site (docs/slices/P1-05.md): the launch pages in the order they are shown,
- * of which an entry appears only when its page exists.
+ * of which an entry appears only when its page exists and has something to show (`shown-pages.ts`).
  */
 import { LEGAL_PATHS } from '@platform/core/identity';
 import type { MessageKey } from '@platform/i18n';
@@ -38,6 +38,17 @@ export interface Navigation {
   site: LaunchPage[];
   /** The legal pages: the footer. */
   legal: LaunchPage[];
+}
+
+/** The pages the menu sheet sets as large rows, in this order; it sets every other one small, in two columns. */
+const MENU_MAIN: readonly string[] = ['/mission', '/about', '/get-involved', '/calendar'];
+
+/** The pages of the menu sheet in its two groups. */
+export function menuOf(site: readonly LaunchPage[]): { main: LaunchPage[]; rest: LaunchPage[] } {
+  return {
+    main: MENU_MAIN.flatMap((path) => site.filter((page) => page.path === path)),
+    rest: site.filter((page) => !MENU_MAIN.includes(page.path)),
+  };
 }
 
 /** The navigation for a site that has pages at `paths`. */

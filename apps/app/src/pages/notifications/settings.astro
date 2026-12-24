@@ -1,23 +1,27 @@
 ---
 /**
- * The settings of a person's notifications (COM-09, OFF-04; docs/slices/P2-12.md), behind the session guard,
- * in the portal:
+ * What a person is told of (COM-09, OFF-04; docs/slices/P2-12.md, P1-14), behind the session guard, in the
+ * portal, one page for the device, the list and the emails:
  *
- * - a switch for each kind something writes (mute it or let it through), each a form of its own that posts
- *   the kind and the state it asks for, and comes back with `?done=saved` at the switch it pressed;
- * - push on this device: the button whose script asks the browser for a subscription and posts it, the
- *   sentence for iPhone and iPad, and, when the server has no keys of web push, the sentence that push is
- *   off; the devices that receive push, each with a button that removes it;
- * - the way to the email notices of COM-06 (`/settings/notifications`).
+ * - this device: a switch the page's script draws where the browser can be notified; on an iPhone or iPad outside
+ *   the installed portal the sentence of how to install it; nothing at all where the server has no keys of web push
+ *   or the browser cannot;
+ * - a switch for each kind something writes (`action=mute`);
+ * - by email (`action=notice`; components/notifications/notices.ts): the campaign emails, for every person, and
+ *   the notices a person's roles bring them, with a switch for each season of the daily summary while it is on;
+ * - the devices that are notified, folded, each with a button that removes it.
  *
- * Read and changed in the person's own context (components/notifications). A post the page does not take,
- * and a device the rules refuse, are drawn again with their status and a sentence; any other failure is
- * logged by its name and code and answered 500. The page's one script is the button of push: it asks the
- * browser, it fills the form's three fields from the subscription, and it submits the form.
+ * An account without a person has nothing to switch: it reads that notifications start with an application, and
+ * the way to the seasons. Each switch is a form of its own that posts what it switches and the state it asks for, and comes back with
+ * `?done=saved` at its row. Read and changed in the person's own context. A post the page does not take, and a
+ * device the rules refuse, are drawn again with their status and a sentence; any other failure is logged by its
+ * name and code and answered 500.
  */
 import { NotifyError } from '@platform/email/notify/errors';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
+import { APPLY_PATH } from '../../components/application/paths.ts';
 import { settingsAction, type SettingsDone } from '../../components/notifications/actions.ts';
 import {
   loadSettings,
@@ -25,18 +29,27 @@ import {
   pushKey,
   type SettingsPage,
 } from '../../components/notifications/load.ts';
+import {
+  loadNotices,
+  noticeAnchor,
+  type NoticesPage,
+  switchNotice,
+} from '../../components/notifications/notices.ts';
+import NoticeSwitch from '../../components/notifications/NoticeSwitch.astro';
+import '../../components/notifications/notifications.css';
 import Action from '../../components/panel/Action.astro';
-import Card from '../../components/panel/Card.astro';
 import Empty from '../../components/panel/Empty.astro';
 import List from '../../components/panel/List.astro';
 import ListRow from '../../components/panel/ListRow.astro';
 import Notice from '../../components/panel/Notice.astro';
+import '../../components/portal/person.css';
+import { dayText } from '../../components/portal/words.ts';
 import { UnknownAction } from '../../components/staff/form.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
+import { textIn } from '../../components/staff/words.ts';
 import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
-import '../../components/notifications/notifications.css';
 
 export const prerender = false;
 
@@ -50,11 +63,18 @@ if (Astro.request.method === 'POST') {
     const form = await readForm(Astro.request);
     if (person === undefined) throw new UnknownAction();
     const { pool } = Astro.locals.services();
-    const done = await asOwn(pool, person, (client) =>
-      settingsAction(client, person, form, locale),
+    const { done, anchor } = await asOwn(
+      pool,
+      person,
+      async (client): Promise<{ done: SettingsDone; anchor: string }> => {
+        if (form.get('action') === 'notice') {
+          return { done: 'saved', anchor: noticeAnchor(await switchNotice(client, person, form)) };
+        }
+        const did = await settingsAction(client, person, form, locale);
+        return { done: did, anchor: did === 'saved' ? `kind-${form.get('kind') ?? ''}` : 'push' };
+      },
     );
-    const anchor = done === 'saved' ? `#kind-${form.get('kind') ?? ''}` : '#push';
-    Astro.locals.seeOther = `${withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url, { done })}${anchor}`;
+    Astro.locals.seeOther = `${withQuery(NOTIFICATION_SETTINGS_PATH, Astro.url, { done })}#${anchor}`;
   } catch (error) {
     if (error instanceof NotifyError) {
       refused = error.code === 'not_found' ? 400 : 422;
@@ -68,10 +88,14 @@ if (Astro.request.method === 'POST') {
 }
 
 let page: SettingsPage = { kinds: [], devices: [] };
+let notices: NoticesPage = { kinds: [], seasons: [] };
 if (Astro.locals.seeOther === undefined && refused !== 500 && person !== undefined) {
   try {
     const { pool } = Astro.locals.services();
-    page = await asOwn(pool, person, (client) => loadSettings(client, person));
+    [page, notices] = await asOwn(pool, person, async (client) => [
+      await loadSettings(client, person),
+      await loadNotices(client, person),
+    ]);
   } catch (error) {
     refused = failure(error, 'notification settings failed', where).status;
   }
@@ -90,8 +114,10 @@ const done =
   refused === undefined && (asked === 'saved' || asked === 'device' || asked === 'removed')
     ? DONE[asked]
     : undefined;
-// Written in UTC, and the zone named: the reader's own zone is not known to the server.
-const added = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'long' });
+/** The seasons' switches count only while the digest itself is on. */
+const digestOn = notices.kinds.some(
+  ({ kind, enabled }) => kind === 'application_digest' && enabled,
+);
 const title = refused === 500 ? t('error.server.title') : t('notifications.settings.title');
 ---
 
@@ -99,6 +125,12 @@ const title = refused === 500 ? t('error.server.title') : t('notifications.setti
   <Portal title={title} locale={locale}>
     {refused === 500 ? (
       <Empty title={t('error.server.text')} icon="alert" />
+    ) : person === undefined ? (
+      <Empty title={t('notifications.settings.noPerson')} icon="bell">
+        <Action kind="primary" href={withQuery(APPLY_PATH, Astro.url)}>
+          {t('applicationPage.own.apply')}
+        </Action>
+      </Empty>
     ) : (
       <>
         {done !== undefined && <Notice tone="done">{done}</Notice>}
@@ -107,156 +139,259 @@ const title = refused === 500 ? t('error.server.title') : t('notifications.setti
             {refusedDevice ? t('notifications.push.refused') : t('notifications.refused')}
           </Notice>
         )}
-        <List
-          label={t('notifications.settings.kinds')}
-          id="kinds"
-          level={2}
-          footer={t('notifications.settings.kinds.text')}
-        >
-          {page.kinds.map(({ kind, muted }) => (
-            <li class="pk-li nt-row" id={`kind-${kind}`}>
-              <div class="nt-text">
-                <span class="pk-row-label" id={`kind-${kind}-name`}>
-                  {t(`notifications.type.${kind}`)}
-                </span>
-                <span class="pk-row-description" id={`kind-${kind}-text`}>
-                  {t(`notifications.type.${kind}.text`)}
-                </span>
-              </div>
-              <form method="post" action={self} class="nt-form">
-                <input type="hidden" name="action" value="mute" />
-                <input type="hidden" name="kind" value={kind} />
-                <input type="hidden" name="muted" value={muted ? 'false' : 'true'} />
-                <button
-                  type="submit"
-                  class="nt-switch"
-                  role="switch"
-                  aria-checked={muted ? 'false' : 'true'}
-                  aria-labelledby={`kind-${kind}-name`}
-                  aria-describedby={`kind-${kind}-text`}
+        {key !== undefined && (
+          <div class="pk-list-group nt-device" id="push" hidden>
+            <ul class="pk-list" id="push-list" aria-label={t('notifications.push.title')} hidden>
+              <li class="pk-li">
+                <form
+                  method="post"
+                  action={self}
+                  id="push-form"
+                  class="nt-form"
+                  data-key={key}
+                  data-devices={JSON.stringify(page.devices.map(({ id, mark }) => [mark, id]))}
                 >
-                  <span class="nt-state" aria-hidden="true">
-                    {muted ? t('settings.notifications.off') : t('settings.notifications.on')}
-                  </span>
-                  <span class="nt-track" aria-hidden="true" />
-                </button>
-              </form>
-            </li>
-          ))}
-        </List>
-        <Card
-          title={t('notifications.push.title')}
-          id="push"
-          description={t('notifications.push.text')}
-        >
-          {key === undefined ? (
-            <Notice>{t('notifications.push.off')}</Notice>
-          ) : (
-            <form method="post" action={self} id="push-form" data-key={key}>
-              <input type="hidden" name="action" value="device" />
-              <input type="hidden" name="endpoint" value="" />
-              <input type="hidden" name="p256dh" value="" />
-              <input type="hidden" name="auth" value="" />
-              <Action kind="primary" icon="bell">
-                {t('notifications.push.turnOn')}
-              </Action>
-              <p class="pk-row-description" id="push-unsupported" hidden>
-                {t('notifications.push.unsupported')}
+                  <input type="hidden" name="action" value="device" />
+                  <input type="hidden" name="id" value="" />
+                  <input type="hidden" name="endpoint" value="" />
+                  <input type="hidden" name="p256dh" value="" />
+                  <input type="hidden" name="auth" value="" />
+                  <button
+                    type="submit"
+                    class="pk-row pk-row--button nt-switch"
+                    role="switch"
+                    aria-checked="false"
+                    aria-labelledby="push-name"
+                    aria-describedby="push-text"
+                  >
+                    <span class="pk-row-icon">
+                      <Icon name="bell" size={18} />
+                    </span>
+                    <span class="pk-row-label nt-name" id="push-name">
+                      {t('notifications.push.title')}
+                    </span>
+                    <span class="nt-track" aria-hidden="true">
+                      <Icon name="check" size={14} />
+                    </span>
+                  </button>
+                </form>
+              </li>
+            </ul>
+            <div class="nt-lines">
+              <p id="push-text" hidden>
+                {t('notifications.push.text')}
               </p>
-              <p class="pk-row-description" id="push-denied" role="alert" hidden>
+              <p id="push-iphone" hidden>
+                {t('notifications.push.iphone')}
+              </p>
+              <p id="push-denied" role="alert" hidden>
                 {t('notifications.push.denied')}
               </p>
-            </form>
-          )}
-          <Notice>{t('notifications.push.iphone')}</Notice>
-        </Card>
-        <List label={t('notifications.devices.title')} id="devices" level={2}>
-          {page.devices.length === 0 ? (
-            <ListRow label={t('notifications.devices.empty')} icon="monitor" />
-          ) : (
-            page.devices.map((device) => {
-              const name = t(`notifications.service.${device.service ?? 'other'}`);
-              return (
-                <ListRow
-                  label={name}
-                  description={t('notifications.devices.added', {
-                    date: added.format(device.createdAt),
-                  })}
-                  icon="monitor"
-                >
-                  <form method="post" action={self}>
-                    <input type="hidden" name="action" value="remove" />
-                    <input type="hidden" name="id" value={device.id} />
-                    <button
-                      type="submit"
-                      class="se-button pk-button pk-button--quiet"
-                      aria-label={t('notifications.devices.removeOne', { device: name })}
+              <p id="push-failed" role="alert" hidden>
+                {t('notifications.push.refused')}
+              </p>
+            </div>
+          </div>
+        )}
+        {page.kinds.length > 0 && (
+          <List
+            label={t('notifications.settings.kinds')}
+            id="kinds"
+            level={2}
+            footer={t('notifications.settings.kinds.text')}
+          >
+            {page.kinds.map(({ kind, muted }) => (
+              <NoticeSwitch
+                id={`kind-${kind}`}
+                name={t(`notifications.type.${kind}`)}
+                text={t(`notifications.type.${kind}.text`)}
+                on={!muted}
+                action={self}
+                fields={{ action: 'mute', kind, muted: muted ? 'false' : 'true' }}
+              />
+            ))}
+          </List>
+        )}
+        {notices.campaigns !== undefined && (
+          <List
+            label={t('notifications.settings.email')}
+            id="email"
+            level={2}
+            footer={t('settings.notifications.always')}
+          >
+            <NoticeSwitch
+              id="notice-campaigns"
+              name={t('settings.notifications.kind.campaigns.name')}
+              text={t('settings.notifications.kind.campaigns.text')}
+              shown
+              on={notices.campaigns}
+              action={self}
+              fields={{
+                action: 'notice',
+                kind: 'campaigns',
+                enabled: notices.campaigns ? 'false' : 'true',
+              }}
+            />
+            {notices.kinds.map(({ kind, enabled }) => (
+              <NoticeSwitch
+                id={`notice-${kind}`}
+                name={t(`settings.notifications.kind.${kind}.name`)}
+                text={t(`settings.notifications.kind.${kind}.text`)}
+                shown
+                on={enabled}
+                action={self}
+                fields={{ action: 'notice', kind, enabled: enabled ? 'false' : 'true' }}
+              />
+            ))}
+          </List>
+        )}
+        {digestOn && notices.seasons.length > 0 && (
+          <List
+            label={t('settings.notifications.seasons.title')}
+            id="email-seasons"
+            level={2}
+            footer={t('settings.notifications.address')}
+          >
+            {notices.seasons.map(({ id, name, enabled }) => (
+              <NoticeSwitch
+                id={`notice-season-${id}`}
+                name={textIn(name, locale)}
+                on={enabled}
+                action={self}
+                fields={{
+                  action: 'notice',
+                  kind: 'application_digest',
+                  season: id,
+                  enabled: enabled ? 'false' : 'true',
+                }}
+              />
+            ))}
+          </List>
+        )}
+        {page.devices.length > 0 && (
+          <div class="pk-list">
+            <details class="pe-fold" id="devices">
+              <summary class="pk-row pe-fold-button">
+                <span>
+                  {t('notifications.devices.count', { count: String(page.devices.length) })}
+                </span>
+                <Icon name="chevronDown" size={16} class="pe-fold-chevron" />
+              </summary>
+              <ul class="pe-fold-rows">
+                {page.devices.map((device) => {
+                  const name = t(`notifications.service.${device.service ?? 'other'}`);
+                  return (
+                    <ListRow
+                      label={name}
+                      description={t('notifications.devices.added', {
+                        date: dayText(device.createdAt.toISOString().slice(0, 10), locale),
+                      })}
+                      icon="monitor"
                     >
-                      {t('notifications.devices.remove')}
-                    </button>
-                  </form>
-                </ListRow>
-              );
-            })
-          )}
-        </List>
-        <List>
-          <ListRow
-            label={t('settings.notifications.link')}
-            href={withQuery('/settings/notifications', Astro.url)}
-            description={t('portal.hint.notifications')}
-            icon="send"
-          />
-        </List>
+                      <form method="post" action={self}>
+                        <input type="hidden" name="action" value="remove" />
+                        <input type="hidden" name="id" value={device.id} />
+                        <button
+                          type="submit"
+                          class="se-button pk-button pk-button--quiet"
+                          aria-label={t('notifications.devices.removeOne', { device: name })}
+                        >
+                          {t('notifications.devices.remove')}
+                        </button>
+                      </form>
+                    </ListRow>
+                  );
+                })}
+              </ul>
+            </details>
+          </div>
+        )}
       </>
     )}
   </Portal>
 )}
 
 <script>
-  // Push on this device (docs/slices/P2-12.md, OFF-04): asks the browser for permission and a subscription
-  // with the server's key, writes the subscription's endpoint and keys into the form and submits it. A
-  // browser without push says so and the button is turned off; a refused permission says how to allow it.
+  // The switch of this device (docs/slices/P2-12.md, OFF-04). It is drawn only where the browser can be
+  // notified, on when the browser's subscription is one of the person's devices (each named by the digest of its
+  // address). Turned on, it asks the browser for permission and a subscription with the server's key and posts
+  // them; turned off, it ends the subscription and posts the device to remove. On an iPhone or iPad a browser
+  // has push only in the installed portal: the sentence that says how to install it is drawn in its place.
+  const group = document.querySelector('#push');
   const form = document.querySelector('#push-form');
-  if (form instanceof HTMLFormElement) {
+  if (group instanceof HTMLElement && form instanceof HTMLFormElement) {
     const show = (id: string): void => document.getElementById(id)?.removeAttribute('hidden');
+    const button = form.querySelector('button');
     const supported =
       'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-    const button = form.querySelector('button');
-    if (!supported) {
-      show('push-unsupported');
-      button?.setAttribute('disabled', '');
-    }
+    const phone =
+      /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+    const devices = new Map(JSON.parse(form.dataset['devices'] ?? '[]') as [string, string][]);
+    const fill = (name: string, value: string | undefined): void => {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLInputElement) field.value = value ?? '';
+    };
     const bytesOf = (value: string): Uint8Array<ArrayBuffer> => {
       const base = value.replace(/-/g, '+').replace(/_/g, '/');
       const text = atob(base + '='.repeat((4 - (base.length % 4)) % 4));
       return Uint8Array.from(text, (character) => character.charCodeAt(0));
     };
-    const fill = (name: string, value: string | undefined): void => {
-      const field = form.elements.namedItem(name);
-      if (field instanceof HTMLInputElement) field.value = (value ?? '').replace(/=+$/, '');
+    const markOf = async (text: string): Promise<string> => {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
     };
+    const subscription = async (): Promise<PushSubscription | null> => {
+      const registration = await navigator.serviceWorker.getRegistration('/');
+      return (await registration?.pushManager.getSubscription()) ?? null;
+    };
+    const turnOn = async (): Promise<void> => {
+      if ((await Notification.requestPermission()) !== 'granted') {
+        show('push-denied');
+        return;
+      }
+      const registration = await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+      const made = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: bytesOf(form.dataset['key'] ?? ''),
+      });
+      const json = made.toJSON();
+      fill('action', 'device');
+      fill('endpoint', json.endpoint);
+      fill('p256dh', json.keys?.['p256dh']?.replace(/=+$/, ''));
+      fill('auth', json.keys?.['auth']?.replace(/=+$/, ''));
+      form.submit();
+    };
+    const turnOff = async (): Promise<void> => {
+      const current = await subscription();
+      const id = current === null ? undefined : devices.get(await markOf(current.endpoint));
+      await current?.unsubscribe();
+      if (id === undefined) {
+        button?.setAttribute('aria-checked', 'false');
+        return;
+      }
+      fill('action', 'remove');
+      fill('id', id);
+      form.submit();
+    };
+    if (supported) {
+      void (async () => {
+        const current = await subscription();
+        const on = current !== null && devices.has(await markOf(current.endpoint));
+        button?.setAttribute('aria-checked', on ? 'true' : 'false');
+      })().catch(() => undefined);
+      show('push-list');
+      show('push-text');
+      group.hidden = false;
+    } else if (phone) {
+      show('push-iphone');
+      group.hidden = false;
+    }
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      if (!supported) return;
-      void (async () => {
-        const permission = await Notification.requestPermission();
-        if (permission !== 'granted') {
-          show('push-denied');
-          return;
-        }
-        const registration = await navigator.serviceWorker.register('/sw.js');
-        await navigator.serviceWorker.ready;
-        const subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: bytesOf(form.dataset['key'] ?? ''),
-        });
-        const json = subscription.toJSON();
-        fill('endpoint', json.endpoint);
-        fill('p256dh', json.keys?.['p256dh']);
-        fill('auth', json.keys?.['auth']);
-        form.submit();
-      })().catch(() => show('push-unsupported'));
+      const work = button?.getAttribute('aria-checked') === 'true' ? turnOff() : turnOn();
+      work.catch(() => show('push-failed'));
     });
   }
 </script>

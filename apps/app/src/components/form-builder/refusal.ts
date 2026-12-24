@@ -108,8 +108,6 @@ const PART_ORDER = [
   'ro',
   'es',
   'label',
-  'place',
-  'remove',
   'min',
   'minSelected',
   'max',

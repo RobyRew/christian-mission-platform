@@ -16,12 +16,15 @@ import { listMoneySeasons, listMoneyTeams } from '@platform/season/finance/money
 import { listOwnChecklists } from '@platform/season/checklists/own';
 import { type KeptTask, listKeptTasks } from '@platform/season/sync/kept';
 import { listSyncWrites, type SyncWrite } from '@platform/season/sync/writes';
+import type { Queryable } from '@platform/db/context';
 import type { Translated } from '@platform/forms/definition';
 import type pg from 'pg';
 
 import { asOwn } from '../../applicant.ts';
 import { asStaff } from '../../staff.ts';
 import { loadMore } from '../portal/load.ts';
+
+import { partWrites, type ToFix } from './refused.ts';
 
 /** A season whose checklists a device keeps. */
 export interface KeptSeason {
@@ -39,6 +42,10 @@ export interface KeptTeam {
 export interface SyncPage {
   actor: Actor | undefined;
   writes: SyncWrite[];
+  /** The refused writes to put right (./refused.ts). */
+  toFix: ToFix[];
+  /** The writes sent, and the refusals nobody has to answer. */
+  history: SyncWrite[];
   seasons: KeptSeason[];
   teams: KeptTeam[];
   /** The person has tasks given to them: the copy of their tasks is kept. */
@@ -85,12 +92,38 @@ async function keptTeams(pool: pg.Pool, actor: Actor): Promise<KeptTeam[]> {
   });
 }
 
+/**
+ * The keys of the person's refused writes whose line was written again later and taken, from a queue or at once, in
+ * their own context. An expense's line names its team alone, so one expense says nothing of another.
+ */
+async function takenAgain(client: Queryable): Promise<Set<string>> {
+  const { rows } = (await client.query(
+    `select refused.key::text as key
+       from sync_write refused
+      where refused.person_id = ctx_person() and refused.outcome = 'refused'
+        and refused.kind <> 'expense'
+        and exists (
+          select from sync_write taken
+           where taken.person_id = refused.person_id and taken.kind = refused.kind
+             and taken.label = refused.label and taken.outcome = 'done'
+             and taken.sent_at > refused.sent_at
+        )`,
+  )) as { rows: { key: string }[] };
+  return new Set(rows.map((row) => row.key));
+}
+
 export async function loadSyncPage(pool: pg.Pool, person: string): Promise<SyncPage> {
-  const own = await asOwn(pool, person, async (client) => ({
-    writes: await listSyncWrites(client),
-    tasks: (await listKeptTasks(client, person)).length > 0,
-    actor: (await loadMore(client, person)).actor,
-  }));
+  const own = await asOwn(pool, person, async (client) => {
+    const writes = await listSyncWrites(client);
+    const tasks = await listKeptTasks(client, person);
+    const again = await takenAgain(client);
+    return {
+      writes,
+      ...partWrites(writes, { tasks, again, now: new Date() }),
+      tasks: tasks.length > 0,
+      actor: (await loadMore(client, person)).actor,
+    };
+  });
   const { actor } = own;
   return {
     ...own,

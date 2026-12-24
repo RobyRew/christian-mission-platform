@@ -15,7 +15,9 @@
  * secondary; the items of each step are grouped by their code under one heading each (ruling 48). No script.
  *
  * Drawn in the control panel (docs/slices/P1-18.md): a tab of the season's pages, the season's name on the
- * trail, the steps and the history in cards of the panel's kit, the history a table of the kit.
+ * trail and as the title, its state beside it. A step's button stands first, with what waits before it under
+ * it, each line leading to where it is mended; what may be left as it is folds under its count. The history
+ * is a table of the kit, and one line when the state has not changed yet.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { createLogger } from '@platform/core/log';
@@ -24,7 +26,7 @@ import { isNewsletterNotice, requestNewsletterNotice } from '@platform/email/cam
 import { changeState } from '@platform/season/change';
 
 import Action from '../../../../components/panel/Action.astro';
-import Badge from '../../../../components/panel/Badge.astro';
+import Fold from '../../../../components/makers/Fold.astro';
 import Card from '../../../../components/panel/Card.astro';
 import Cell from '../../../../components/panel/Cell.astro';
 import Empty from '../../../../components/panel/Empty.astro';
@@ -33,6 +35,7 @@ import Section from '../../../../components/panel/Section.astro';
 import Table from '../../../../components/panel/Table.astro';
 import { UnknownAction, versionOf } from '../../../../components/staff/form.ts';
 import ItemList from '../../../../components/season-editor/ItemList.astro';
+import SeasonState from '../../../../components/season-editor/SeasonState.astro';
 import { loadStatePage, type StatePage } from '../../../../components/season-editor/load.ts';
 import { appStores } from '../../../../stores.ts';
 import { statePath } from '../../../../components/season-editor/paths.ts';
@@ -40,13 +43,8 @@ import { withQuery } from '../../../../components/staff/paths.ts';
 import RefusalLine from '../../../../components/season-editor/RefusalLine.astro';
 import { type Refusal, refusalOf } from '../../../../components/season-editor/refusal.ts';
 import StatusLine from '../../../../components/staff/StatusLine.astro';
-import {
-  instantText,
-  moveLabel,
-  stateName,
-  stateTone,
-  ERROR_SOURCES,
-} from '../../../../components/season-editor/words.ts';
+import When from '../../../../components/staff/When.astro';
+import { ERROR_SOURCES, moveLabel, stateName } from '../../../../components/season-editor/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { listBack } from '../../../../components/form-builder/empty-back.ts';
 import { asStaff, readForm, staffContext, staffRequest } from '../../../../staff.ts';
@@ -139,15 +137,21 @@ const title =
     ? t('error.server.title')
     : name === undefined
       ? t('season.refused.missing')
-      : t('season.statePage.title', { name });
+      : name;
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={title}
+    documentTitle={
+      name === undefined
+        ? undefined
+        : t('season.tab.title', { tab: t('panel.page.seasonState'), name })
+    }
     locale={locale}
     names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
   >
+    {season !== undefined && <SeasonState slot="actions" state={season.state} locale={locale} />}
     {refusal?.kind === 'failed' ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : page === null || season === undefined ? (
@@ -158,11 +162,6 @@ const title =
       </Empty>
     ) : (
       <div class="se-page">
-        <p class="pk-badges">
-          <Badge tone={stateTone(season.state)}>
-            {t('season.statePage.current', { state: stateName(t, season.state) })}
-          </Badge>
-        </p>
         <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
         <RefusalLine refusal={refusal} locale={locale} fieldId={() => undefined} />
         {Astro.url.searchParams.get('notice') === 'sent' && (
@@ -178,7 +177,13 @@ const title =
 
         {page.warnings.length > 0 && (
           <Card title={t('season.statePage.changed')} id="changed">
-            <ItemList items={page.warnings} locale={locale} names={page.names} level={3} />
+            <ItemList
+              items={page.warnings}
+              locale={locale}
+              names={page.names}
+              level={3}
+              season={season.id}
+            />
           </Card>
         )}
 
@@ -189,76 +194,94 @@ const title =
             const warnings = step.items.filter((item) => item.weight === 'warning');
             const heading = `step-${step.target}`;
             return (
-              <div class="se-part">
+              <div class="se-step">
                 <h3 id={heading}>{stateName(t, step.target)}</h3>
-                {blocking.length > 0 && (
-                  <>
-                    <h4 class="se-label">{t('season.statePage.blocking')}</h4>
-                    <ItemList items={blocking} locale={locale} names={page.names} level={5} />
-                  </>
-                )}
-                {warnings.length > 0 && (
-                  <>
-                    <h4 class="se-label">{t('season.statePage.warnings')}</h4>
-                    <p class="se-hint">{t('season.statePage.warningsNote')}</p>
-                    <ItemList items={warnings} locale={locale} names={page.names} level={5} />
-                  </>
-                )}
                 {step.blocked ? (
                   <p>{t('season.statePage.blocked')}</p>
                 ) : (
-                  <form method="post" action={self} class="se-inline" aria-labelledby={heading}>
-                    {step.items.length === 0 && <p>{t('season.statePage.ready')}</p>}
+                  <form method="post" action={self} class="se-step-act" aria-labelledby={heading}>
                     <input type="hidden" name="target" value={step.target} />
                     <input type="hidden" name="expected" value={String(season.version)} />
+                    <Action kind={step.target === 'archived' ? 'secondary' : 'primary'}>
+                      {moveLabel(t, step.target)}
+                    </Action>
                     {isNewsletterNotice(step.target) && (
                       <label class="cm-check">
                         <input type="checkbox" name="notify" value="yes" checked />
                         <span>{t('season.statePage.notify')}</span>
                       </label>
                     )}
-                    <button
-                      type="submit"
-                      class={step.target === 'archived' ? 'se-button' : 'se-button rw-btn--primary'}
-                    >
-                      {moveLabel(t, step.target)}
-                    </button>
+                    {step.items.length === 0 && step.target !== 'archived' && (
+                      <p class="se-hint">{t('season.statePage.ready')}</p>
+                    )}
                   </form>
+                )}
+                {blocking.length > 0 && (
+                  <>
+                    <h4 class="se-label">{t('season.statePage.blocking')}</h4>
+                    <ItemList
+                      items={blocking}
+                      locale={locale}
+                      names={page.names}
+                      level={5}
+                      season={season.id}
+                    />
+                  </>
+                )}
+                {warnings.length > 0 && (
+                  <Fold
+                    title={t('season.statePage.warnings')}
+                    value={String(warnings.length)}
+                    level={4}
+                  >
+                    <p class="se-hint">{t('season.statePage.warningsNote')}</p>
+                    <ItemList
+                      items={warnings}
+                      locale={locale}
+                      names={page.names}
+                      level={5}
+                      season={season.id}
+                    />
+                  </Fold>
                 )}
               </div>
             );
           })}
         </Card>
 
-        <Section title={t('season.statePage.history')} id="history">
-          {page.history.length === 0 ? (
-            <Empty title={t('season.statePage.noHistory')} icon="history" />
-          ) : (
+        {page.history.length === 0 ? (
+          <p class="se-hint">{t('season.statePage.noHistory')}</p>
+        ) : (
+          <Section title={t('season.statePage.history')} id="history">
             <Table
               caption={t('season.statePage.history')}
               captionHidden
               columns={[
-                { label: t('season.statePage.from') },
                 { label: t('season.statePage.to') },
+                { label: t('season.statePage.from') },
                 { label: t('season.statePage.by') },
                 { label: t('season.statePage.when') },
               ]}
             >
               {page.history.map((row) => (
                 <Row>
-                  <Cell label={t('season.statePage.from')}>{stateName(t, row.from)}</Cell>
-                  <Cell label={t('season.statePage.to')}>{stateName(t, row.to)}</Cell>
-                  <Cell label={t('season.statePage.by')}>
+                  <Cell label={t('season.statePage.to')} head>
+                    {stateName(t, row.to)}
+                  </Cell>
+                  <Cell label={t('season.statePage.from')} phone="sub">
+                    {stateName(t, row.from)}
+                  </Cell>
+                  <Cell label={t('season.statePage.by')} phone="sub">
                     {row.automatic ? t('season.statePage.automatic') : t('season.statePage.person')}
                   </Cell>
-                  <Cell label={t('season.statePage.when')}>
-                    {instantText(locale, row.at, season.timeZone)}
+                  <Cell label={t('season.statePage.when')} phone="end">
+                    <When at={row.at} zone={season.timeZone} />
                   </Cell>
                 </Row>
               ))}
             </Table>
-          )}
-        </Section>
+          </Section>
+        )}
       </div>
     )}
   </Panel>

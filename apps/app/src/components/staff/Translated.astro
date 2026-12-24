@@ -2,12 +2,16 @@
 /**
  * A text in the three languages (docs/slices/P1-01.md, decision 20; part 2, ruling 29; docs/slices/P1-04.md,
  * rulings 29 and 37): a group with its legend and one field per language, named `<name>.en`, `<name>.ro`
- * and `<name>.es`. English is required when the text is; a Romanian or Spanish text that is missing carries
- * a marker that says so in words. The fault of the whole text (a refusal of the store that names the field
- * alone) is drawn under the legend. The words come from the editor's messages, under `prefix`.
+ * and `<name>.es`. English, which is required when the text is, is always in sight. Romanian and Spanish
+ * stand under one line, "Translations", which says in words which of them is missing; it is open when one of
+ * them has a fault, and a closed one is posted with the form as an open one is. The fault of the whole text
+ * (a refusal of the store that names the field alone) is drawn under the legend. The words come from the
+ * editor's messages, under `prefix`.
  */
-import { type Locale, translator } from '@platform/i18n';
+import { type Locale, LOCALE_NAMES, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
+import Help from '../panel/Help.astro';
 import Field from './Field.astro';
 import type { Faults } from './form.ts';
 import { type EditorPrefix, faultText, languageLabel, LANGUAGES } from './words.ts';
@@ -48,45 +52,89 @@ const {
 } = Astro.props;
 const t = translator(locale);
 const whole = faults.get(name);
-const english = (values[`${name}.en`] ?? '').trim();
+const others = LANGUAGES.filter((language) => language !== 'en');
+
+function valueOf(language: Locale): string {
+  return (values[`${name}.${language}`] ?? '').trim();
+}
+
+// A translation is missing where the English text is given and it is not: a text left wholly empty is
+// absent, not untranslated.
+const missing = valueOf('en') === '' ? [] : others.filter((language) => valueOf(language) === '');
+// A message that cannot be seen cannot be answered: a fault of a translation opens the two.
+const open = others.some((language) => faults.has(`${name}.${language}`));
+
+function fieldOf(language: Locale) {
+  const field = `${name}.${language}`;
+  return {
+    id: `${id}-${language}`,
+    name: field,
+    label: languageLabel(t, prefix, language),
+    value: values[field] ?? '',
+    locale,
+    prefix,
+    type: multiline ? ('textarea' as const) : ('text' as const),
+    fault: faults.get(field),
+    required: required && language === 'en',
+    maxlength: max,
+    lang: language,
+  };
+}
 ---
 
-<fieldset class="se-fieldset" aria-describedby={whole === undefined ? undefined : `${id}-fault`}>
-  <legend>{legend}</legend>
-  {hint !== undefined && <p class="se-hint">{hint}</p>}
+<fieldset
+  class="se-fieldset se-translated"
+  aria-describedby={whole === undefined ? undefined : `${id}-fault`}
+>
+  <legend class="app-sr">{legend}</legend>
+  <div class="pk-helped se-translated-head">
+    <div class="pk-help-head">
+      <span class="se-legend" aria-hidden="true">
+        {legend}
+      </span>
+      {hint !== undefined && <Help about={legend} open={whole !== undefined} />}
+    </div>
+    {hint !== undefined && (
+      <p id={`${id}-hint`} class="se-hint pk-help-text">
+        {hint}
+      </p>
+    )}
+  </div>
   {whole !== undefined && (
     <p id={`${id}-fault`} class="se-fault">
       {faultText(t, prefix, whole)}
     </p>
   )}
-  <div class={stacked ? 'se-stack' : 'se-grid'}>
-    {LANGUAGES.map((language) => {
-      const field = `${name}.${language}`;
-      const value = values[field] ?? '';
-      // A marker where the English text is given and this translation is not: a text left wholly
-      // empty is absent, not untranslated.
-      const missing = language !== 'en' && english !== '' && value.trim() === '';
-      return (
-        <Field
-          id={`${id}-${language}`}
-          name={field}
-          label={languageLabel(t, prefix, language)}
-          value={value}
-          locale={locale}
-          prefix={prefix}
-          type={multiline ? 'textarea' : 'text'}
-          fault={faults.get(field)}
-          required={required && language === 'en'}
-          maxlength={max}
-          lang={language}
-        >
-          {missing && (
+  <Field {...fieldOf('en')} />
+  <details class="se-translations" open={open}>
+    <summary class="se-translations-button">
+      <Icon name="chevronRight" size={16} class="se-translations-chevron" />
+      <span>{t('panel.translations')}</span>
+      {missing.length > 0 ? (
+        <span class="se-marker">
+          {t('panel.translations.missing', {
+            languages: missing.map((language) => languageLabel(t, prefix, language)).join(', '),
+          })}
+        </span>
+      ) : (
+        others.some((language) => valueOf(language) !== '') && (
+          <span class="se-translations-done">
+            <Icon name="check" size={16} />
+            {others.map((language) => LOCALE_NAMES[language]).join(', ')}
+          </span>
+        )
+      )}
+    </summary>
+    <div class={stacked ? 'se-stack' : 'se-grid'}>
+      {others.map((language) => (
+        <Field {...fieldOf(language)}>
+          {missing.includes(language) && (
             <span slot="marker" class="se-marker">
               {t(`${prefix}.marker.missing`, { language: languageLabel(t, prefix, language) })}
             </span>
           )}
         </Field>
-      );
-    })}
-  </div>
+      ))}
+    </div>
+  </details>
 </fieldset>

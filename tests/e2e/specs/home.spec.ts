@@ -16,6 +16,7 @@ import {
   publishHome,
   resetHome,
   setFeaturedState,
+  setSeasonStart,
   unfeatureSeason,
 } from '../support/home-fixture.ts';
 import { watchRefusals } from '../support/policy.ts';
@@ -286,7 +287,7 @@ const STATES: Record<PublicState | 'none', StateView> = {
     countdown: true,
     inMissionLine: false,
     facts: { when: true, opens: false, applyBy: false, contribution: true },
-    shown: ALL_SHOWN,
+    shown: { ...ALL_SHOWN, steps: false },
   },
   in_mission: {
     headline: IN_MISSION_LINE,
@@ -296,7 +297,6 @@ const STATES: Record<PublicState | 'none', StateView> = {
     inMissionLine: true,
     facts: { when: true, opens: false, applyBy: false, contribution: false },
     shown: { ...ALL_SHOWN, steps: false },
-    first: DONATE_SENTENCE,
   },
   thanks: {
     headline: 'Thank you for this summer',
@@ -337,7 +337,7 @@ async function expectMainAction(page: Page, action: Action): Promise<void> {
   const top = hero(page);
   const anchors = page.locator('[data-apply-anchor]');
   const signIn = top.getByRole('link', { name: 'Sign in' });
-  const donate = top.getByRole('button', { name: 'Donate' });
+  const donate = top.getByRole('link', { name: 'Donate' });
   const toApp = top.locator(`a[href^="${APP_ORIGIN}"]`);
 
   if (action === 'apply') {
@@ -361,9 +361,10 @@ async function expectMainAction(page: Page, action: Action): Promise<void> {
 
   if (action === 'donate') {
     await expect(donate).toBeVisible();
-    await expect(
-      top.locator('form', { has: page.getByRole('button', { name: 'Donate' }) }),
-    ).toHaveCount(1);
+    // On this page to its give band, which says what a gift pays for; the hero posts nothing.
+    await expect(donate).toHaveAttribute('href', '#bfixdonate1');
+    await expect(page.locator('#bfixdonate1')).toContainText(DONATE_SENTENCE);
+    await expect(top.locator('form')).toHaveCount(0);
     // The secondary form: no fill (05 §2; the lead's reading 3).
     await expect(donate).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   } else {
@@ -428,20 +429,18 @@ test.describe('the page in each state of the featured season', { tag: HOME_TAG }
         .getByRole('link', { name: OTHER_WAYS.label, exact: true });
       if (view.shown.donate) await expect(otherWays).toHaveAttribute('href', OTHER_WAYS.href);
       else await expect(otherWays).toHaveCount(0);
-      // Prepare shows in the states of decision 4's row, with a card for each of its pages that exists
-      // (decision 17): /rules of P1-07, /resources of P1-08 and /calendar of P1-S2, which each name the card
-      // as P1-06's.
-      const prepare = state !== 'in_mission' && state !== 'thanks';
-      expect(after.some((section) => section.includes('Get ready'))).toBe(prepare);
-      const cards = page.locator('main section#prepare').getByRole('link');
-      if (prepare) {
-        await expect(cards).toHaveText([/^Resources/, /^Rules & packing/, /^Calendar/]);
-        expect(
-          await cards.evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
-        ).toEqual(['/resources', '/rules', '/calendar']);
-      } else {
-        await expect(cards).toHaveCount(0);
-      }
+      // The lists of this page lead to the resources and the calendar, so Prepare, which would repeat both, is
+      // not drawn (packages/home/test/prepare.render.test.ts draws its cards).
+      await expect(page.locator('main section#prepare')).toHaveCount(0);
+      // Every state ends with one call: the page's own while registration is open, else the site's action.
+      expect(after.at(-1) ?? '').toContain(
+        {
+          apply: SEEDED_FINAL_LINE,
+          sign_in: 'See your team and your tasks',
+          donate: 'Stand with the team',
+          none: 'Do not miss the next mission',
+        }[view.action],
+      );
       if (view.first !== undefined) {
         expect(after[0] ?? '').toContain(view.first);
       }
@@ -645,9 +644,11 @@ test.describe('the countdown', { tag: HOME_TAG }, () => {
 
   test('changes its sentence at a day boundary', async ({ page }) => {
     const startsAt = await startInstant(page);
-    await page.clock.install({ time: startsAt - 5 * DAY - 2_000 });
+    // The installed clock runs while the page loads, which took longer than the two seconds first left to the
+    // boundary: the page loads five minutes before it, then the clock is stopped one second short.
+    await page.clock.install({ time: startsAt - 5 * DAY - 300_000 });
     await page.goto(HOME);
-    await page.clock.runFor(1_000);
+    await page.clock.pauseAt(startsAt - 5 * DAY - 1_000);
     await expect
       .poll(async () => (await readCountdown(page)).sentence)
       .toBe('5 days until the mission');
@@ -669,6 +670,26 @@ test.describe('the countdown', { tag: HOME_TAG }, () => {
 
     await expect(hero(page).getByText('We are there now')).toBeVisible();
     await expect(hero(page).getByText(/until the mission/)).toBeHidden();
+  });
+
+  test('draws the days alone while more than a week is left: nothing ticks and nothing asks to be paused', async ({
+    page,
+  }) => {
+    await page.clock.install({ time: Date.now() });
+    await page.goto(HOME);
+    await page.clock.runFor(3_000);
+
+    await expect(countdown(page).locator('[data-unit]')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^(Pause|Play)$/ })).toHaveCount(0);
+  });
+});
+
+test.describe('the countdown in its last week', { tag: HOME_TAG }, () => {
+  test.beforeAll(async () => {
+    await setSeasonStart(5);
+  });
+  test.afterAll(async () => {
+    await setSeasonStart(null);
   });
 
   test('stops ticking with the pause control, and ticks again with it', async ({ page }) => {
@@ -824,23 +845,8 @@ function facts(page: Page): Locator {
     .filter({ has: page.locator('dt').filter({ hasText: /^Contribution$/ }) });
 }
 
-/** The text of the contribution's value, without the disclosure of the other regions. */
-function contributionValue(page: Page): Promise<{ own: string; whole: string }> {
-  return page.evaluate(() => {
-    const term = [...document.querySelectorAll('main dt')].find(
-      (element) => element.textContent.trim() === 'Contribution',
-    );
-    let value = term?.nextElementSibling ?? null;
-    while (value !== null && value.tagName !== 'DD') value = value.nextElementSibling;
-    if (value === null) throw new Error('The contribution has no value.');
-    const copy = value.cloneNode(true) as Element;
-    for (const details of copy.querySelectorAll('details')) details.remove();
-    return {
-      own: copy.textContent.replace(/\s+/g, ' ').trim(),
-      whole: value.textContent.replace(/\s+/g, ' ').trim(),
-    };
-  });
-}
+/** The amounts of the contribution in sight: one, or none while no region is chosen. */
+const amountsShown = (page: Page): Locator => page.locator('#contribution-amounts li:visible');
 
 /** Every link of the page to the site itself carries no parameter but the language. */
 function foreignParameters(page: Page): Promise<string[]> {
@@ -860,29 +866,23 @@ function foreignParameters(page: Page): Promise<string[]> {
 test.describe('the facts for a visitor whose browser names Spain', { tag: HOME_TAG }, () => {
   test.use({ extraHTTPHeaders: { 'Accept-Language': 'en-ES' } });
 
-  test("shows the Spanish region's contribution first, and the others behind a disclosure", async ({
+  test("shows the Spanish region's contribution, and another region's when its chip is chosen", async ({
     page,
     context,
   }) => {
     await page.goto(HOME);
     await expect(facts(page)).toHaveCount(1);
 
-    const value = await contributionValue(page);
-    expect(value.own).toContain('West');
-    expect(value.own).toContain('€100.00');
-    expect(value.own).not.toContain('$300.00');
-    const details = facts(page).locator('details');
-    await expect(details).toHaveCount(1);
-    await expect(details.locator('summary')).toHaveText('Other regions');
-    await expect(details).toContainText('East');
-    await expect(details).toContainText('$300.00');
+    await expect(facts(page).getByRole('radio', { name: 'West' })).toBeChecked();
+    await expect(amountsShown(page)).toHaveCount(1);
+    await expect(amountsShown(page)).toContainText('€100');
 
-    const summary = details.locator('summary');
-    await summary.focus();
-    await expect(details).not.toHaveAttribute('open');
-    await page.keyboard.press('Enter');
-    await expect(details).toHaveAttribute('open', '');
-    await expect(details.getByText('$300.00')).toBeVisible();
+    // A choice of the page alone: an arrow key moves it, and nothing is sent or kept.
+    await facts(page).getByRole('radio', { name: 'West' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(facts(page).getByRole('radio', { name: 'Americas' })).toBeChecked();
+    await expect(amountsShown(page)).toHaveCount(1);
+    await expect(amountsShown(page)).toContainText('$300');
 
     expect(
       (await context.cookies()).map(({ name }) => name).filter((name) => name !== 'lang'),
@@ -895,24 +895,25 @@ test.describe('the facts for a visitor whose browser names Spain', { tag: HOME_T
 test.describe('the facts for a visitor whose browser names no country', { tag: HOME_TAG }, () => {
   test.use({ extraHTTPHeaders: { 'Accept-Language': 'en' } });
 
-  test('lists every region with its contribution, in the regions’ order', async ({
+  test('chooses no region and asks for the choice, the regions in their order', async ({
     page,
     context,
   }) => {
     await page.goto(HOME);
 
-    await expect(facts(page).locator('details')).toHaveCount(0);
-    const { whole } = await contributionValue(page);
-    const order = [
-      'East',
-      'A voluntary contribution',
-      'West',
-      '€100.00',
-      'Americas',
-      '$300.00',
-    ].map((part) => whole.indexOf(part));
-    expect(order.every((position) => position >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const regions = facts(page).getByRole('radio');
+    expect(
+      await regions.evaluateAll((inputs) =>
+        inputs.map((input) => input.closest('label')?.textContent.trim()),
+      ),
+    ).toEqual(['East', 'West', 'Americas']);
+    await expect(facts(page).locator('input:checked')).toHaveCount(0);
+    await expect(amountsShown(page)).toHaveCount(0);
+    await expect(facts(page)).toContainText('Choose where you live');
+
+    await facts(page).locator('label').filter({ hasText: 'East' }).click();
+    await expect(amountsShown(page)).toHaveCount(1);
+    await expect(amountsShown(page)).toContainText('A voluntary contribution');
     expect(
       (await context.cookies()).map(({ name }) => name).filter((name) => name !== 'lang'),
     ).toEqual([]);
@@ -1103,7 +1104,8 @@ function cutElements(page: Page): Promise<string[]> {
       return (
         style.visibility !== 'visible' ||
         style.display === 'none' ||
-        ((element.clientWidth <= 1 || element.clientHeight <= 1) &&
+        // A pixel of the page's own unit: two at a text of 200%.
+        ((element.clientWidth <= 2 || element.clientHeight <= 2) &&
           (clips(style, 'x') || clips(style, 'y')))
       );
     };
@@ -1198,10 +1200,6 @@ test.describe('the story at 375', { tag: HOME_TAG }, () => {
     await rootFontAt(page, '200%');
     await page.goto(HOME);
     expect(await rootFontSize(page)).toBe(32);
-    // A digit in the middle of its roll stands partly outside its box by design; the count is paused and
-    // the last roll let finish before anything is measured.
-    await page.getByRole('button', { name: 'Pause' }).click();
-    await page.waitForTimeout(600);
     await scrollToTheEnd(page);
     await entranceDone(page);
 
@@ -1213,7 +1211,7 @@ test.describe('the story at 375', { tag: HOME_TAG }, () => {
 test.describe('the story at 1280', { tag: HOME_TAG }, () => {
   test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
-  test('pins each scene and fades the next one in through the middle of its scroll', async ({
+  test('pins each scene and fades the next one in through the middle of its scroll, never two headlines at once', async ({
     page,
   }) => {
     await page.goto(HOME);
@@ -1227,12 +1225,17 @@ test.describe('the story at 1280', { tag: HOME_TAG }, () => {
     const start = await page.evaluate(() => window.scrollY);
     const end = await page.evaluate(() => document.documentElement.scrollHeight);
     const seen: number[] = [];
-    for (let y = start; y < end; y += 80) {
+    // The words come in over a fifth of half a screen, so the page is read every 20 pixels.
+    for (let y = start; y < end; y += 20) {
       await page.evaluate((top) => {
         window.scrollTo(0, top);
       }, y);
       await page.waitForTimeout(60);
-      seen.push(await drawnOpacity(page, SCENE_WORDS[1]));
+      const leaving = await drawnOpacity(page, SCENE_WORDS[0]);
+      const coming = await drawnOpacity(page, SCENE_WORDS[1]);
+      expect(Math.min(leaving, coming), `at ${String(y)}`).toBeLessThan(0.1);
+      seen.push(coming);
+      if (coming > 0.9) break;
     }
 
     expect(Math.min(...seen)).toBeLessThan(0.1);
@@ -1458,20 +1461,20 @@ test.describe('accessibility of the home page', { tag: HOME_TAG }, () => {
         await expect(page.getByRole('dialog')).toBeHidden();
         await entranceDone(page);
 
-        const disclosure = page.locator('main dl details');
-        if ((await disclosure.count()) > 0) {
-          await disclosure.locator('summary').first().click();
-          await expect(disclosure.first()).toHaveAttribute('open', '');
-          // Opening it may scroll the hero's apply action away, and the bar's pill then fades in: the
+        const region = page.locator('main dl label').first();
+        if ((await region.count()) > 0) {
+          await region.click();
+          await expect(amountsShown(page)).toHaveCount(1);
+          // Choosing one may scroll the hero's apply action away, and the bar's pill then fades in: the
           // contrast is read once it has.
           await entranceDone(page);
-          expect(await a11yViolations(page), `${locale}, disclosure open`).toEqual([]);
+          expect(await a11yViolations(page), `${locale}, region chosen`).toEqual([]);
         }
       }
     });
   }
 
-  test('lets the keyboard reach the skip link, the actions, the pause control, the disclosure, the story and the final call in order, each with the focus ring', async ({
+  test('lets the keyboard reach the skip link, the actions, the regions, the story and the final call in order, each with the focus ring', async ({
     page,
   }) => {
     // The tests of each state leave the last one set.
@@ -1481,8 +1484,7 @@ test.describe('accessibility of the home page', { tag: HOME_TAG }, () => {
       page.getByRole('link', { name: 'Skip to content' }),
       page.locator('[data-apply-anchor]'),
       quietLink(page),
-      page.getByRole('button', { name: /^(Pause|Play)$/ }),
-      facts(page).locator('details summary'),
+      facts(page).getByRole('radio', { name: 'East' }),
       page.getByRole('region', { name: 'Our story' }),
       page.locator('#bseedcall01').getByRole('link', { name: 'Apply' }),
     ];
@@ -1528,8 +1530,11 @@ test.describe('accessibility of the home page', { tag: HOME_TAG }, () => {
     for (const target of targets) {
       await target.focus();
       await expect(target).toBeFocused();
-      await expect(target).toHaveCSS('outline-style', 'solid');
-      await expect(target).toHaveCSS('outline-width', '2px');
+      // A chip's radio button lies over the chip, not drawn: the chip carries the ring.
+      const ringed =
+        (await target.getAttribute('type')) === 'radio' ? target.locator('xpath=..') : target;
+      await expect(ringed).toHaveCSS('outline-style', 'solid');
+      await expect(ringed).toHaveCSS('outline-width', '2px');
     }
   });
 });

@@ -1,0 +1,40 @@
+---
+/**
+ * The form that adds a photograph to an expense (docs/slices/P3-02.md): a tile as small as the photographs it
+ * stands beside, or a line under them, posted as soon as a file is chosen; its button is drawn for a browser without script.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+
+import PhotoPick from './PhotoPick.astro';
+
+interface Props {
+  locale: Locale;
+  /** Where the photograph is posted. */
+  action: string;
+  /** Whether the expense has one already. */
+  another: boolean;
+}
+
+const { locale, action, another } = Astro.props;
+const t = translator(locale);
+---
+
+<form
+  method="post"
+  action={action}
+  enctype="multipart/form-data"
+  class:list={['fi-add', another && 'fi-add--row']}
+>
+  <PhotoPick
+    locale={locale}
+    id="expense-photo"
+    words={another ? t('finance.receipt.addAnother') : t('finance.receipt.add')}
+    send
+    small
+  />
+  <div class="fi-add-send">
+    <Action icon="upload">{t('finance.receipt.addButton')}</Action>
+  </div>
+</form>

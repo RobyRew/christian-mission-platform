@@ -1,0 +1,68 @@
+---
+/**
+ * The step before a person asks for the erasure of their data (/account/data?step=erase): what is lost, that it
+ * cannot be undone, and a box to tick before the button (components/portal/actions.ts refuses the post without
+ * it). The box is never ticked beforehand. What is lost is always drawn: nobody has to ask for it.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+import Card from '../panel/Card.astro';
+
+import './person.css';
+
+interface Props {
+  /** Where the form posts. */
+  action: string;
+  /** The way out: the page the step was opened from. */
+  back: string;
+  locale: Locale;
+  /** The form came without the tick. */
+  missing: boolean;
+}
+
+const { action, back, locale, missing } = Astro.props;
+const t = translator(locale);
+const LOST = ['application', 'team', 'chat', 'files'] as const;
+---
+
+<Card title={t('portal.data.erase.lost')} id="erase-lost">
+  <ul class="pe-lost">
+    {LOST.map((what) => (
+      <li>
+        <Icon name="x" size={18} />
+        <span>{t(`portal.data.erase.lost.${what}`)}</span>
+      </li>
+    ))}
+  </ul>
+  <p class="pe-text">{t('portal.data.erase.after')}</p>
+</Card>
+<form method="post" action={action} class="pe-erase">
+  <input type="hidden" name="action" value="ask" />
+  <input type="hidden" name="kind" value="erasure" />
+  <label class="pe-tick">
+    <input
+      type="checkbox"
+      name="confirm"
+      value="yes"
+      required
+      aria-invalid={missing ? 'true' : undefined}
+      aria-describedby={missing ? 'erase-fault' : undefined}
+    />
+    <span>{t('portal.data.erase.confirm')}</span>
+  </label>
+  {missing && (
+    <p class="pe-fault" id="erase-fault" role="alert">
+      {t('portal.data.erase.missing')}
+    </p>
+  )}
+  <div class="pe-buttons">
+    <Action kind="danger" icon="trash">
+      {t('portal.data.erase.button')}
+    </Action>
+    <Action kind="quiet" href={back}>
+      {t('portal.data.erase.keep')}
+    </Action>
+  </div>
+</form>

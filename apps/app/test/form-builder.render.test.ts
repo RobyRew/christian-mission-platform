@@ -749,13 +749,16 @@ function formFor(markup: string, action: string, where?: Where): Form {
 type Changes = Record<string, string | string[] | null>;
 
 /**
- * What a browser posts from `form`: its controls with their values, the button whose value is `press` (or
- * the first named one), then `changes` over them.
+ * What a browser posts from `form`: its controls with their values, the button whose value is `press` (or the
+ * form's first, named or not, which is the one Enter presses), then `changes` over them.
  */
 function bodyOf(form: Form, changes: Changes = {}, press?: string): URLSearchParams {
   const body = new URLSearchParams();
-  const buttons = form.controls.filter((each) => each.type === 'submit' && nameOf(each) !== '');
-  const pressed = buttons.find((each) => each.value === press) ?? buttons[0];
+  const buttons = form.controls.filter((each) => each.type === 'submit');
+  const pressed = press === undefined ? buttons[0] : buttons.find((each) => each.value === press);
+  if (press !== undefined && pressed === undefined) {
+    throw new Error(`The form has no button that posts ${press}`);
+  }
   for (const control of form.controls) {
     const name = nameOf(control);
     if (name === '' || control.attributes.has('disabled') || control.type === 'file') continue;
@@ -796,20 +799,12 @@ function optionRows(form: Form): Map<string, Control>[] {
   return [...found].sort(([a], [b]) => a - b).map(([, row]) => row);
 }
 
-/** The row's field for the option's place: the one that holds a number (ruling 34). */
-function placeOf(row: Map<string, Control> | undefined): string {
-  const place = [...(row?.values() ?? [])].find(
-    (control) => control.type === 'number' || control.attributes.get('inputmode') === 'numeric',
-  );
-  if (place === undefined) throw new Error('The row of the option has no field for its place');
-  return nameOf(place);
-}
-
-/** The row's box that removes the option (ruling 34), ticked. */
-function removalOf(row: Map<string, Control> | undefined): Changes {
-  const box = [...(row?.values() ?? [])].find((control) => control.type === 'checkbox');
-  if (box === undefined) throw new Error('The row of the option has no box to remove it');
-  return { [nameOf(box)]: box.attributes.get('value') ?? 'on' };
+/** What the buttons of a row of options post in `arrange` (ruling 34), in the order they are drawn. */
+function arrangesOf(form: Form, row: number): string[] {
+  return form.controls
+    .filter((control) => control.type === 'submit' && nameOf(control) === 'arrange')
+    .map((control) => control.value)
+    .filter((value) => value.startsWith(`options.${String(row)}.`));
 }
 
 /** The path and the parameters of what the page left for the 303. */
@@ -1341,7 +1336,13 @@ describe('37. the preview', () => {
       main,
       (tag, attributes) => tag === 'div' && attributes.get('class') === 'pn-page',
     );
-    return elementsOf(page?.markup ?? main, (tag) => tag === 'a')
+    // The page's own actions stand at its title, in the layout's head.
+    const actions = elementsOf(
+      main,
+      (tag, attributes) => tag === 'div' && attributes.get('class') === 'pn-actions',
+    );
+    const own = `${actions.map((each) => each.markup).join('')}${page?.markup ?? main}`;
+    return elementsOf(own, (tag) => tag === 'a')
       .map((link) => link.attributes.get('href') ?? '')
       .filter((href) => !href.startsWith('#'))
       .map((href) => new URL(href, APP_ORIGIN))
@@ -1358,7 +1359,8 @@ describe('37. the preview', () => {
       const opened = (await linksOf({ route, search: '?lang=ro' })).filter(
         (link) => link.path === preview,
       );
-      expect(new Set(opened.map((link) => link.lang)), route).toEqual(new Set(LOCALES));
+      // One preview, in the page's language: the other two are a tap away inside it (the links below).
+      expect(new Set(opened.map((link) => link.lang)), route).toEqual(new Set(['ro']));
       expect(new Set(opened.map((link) => link.editor)), route).toEqual(new Set(['ro']));
     }
     for (const locale of LOCALES) {
@@ -1719,7 +1721,7 @@ describe('34. update', () => {
 });
 
 describe('34. the options of a choice', () => {
-  test('34. a row for each with its key and its place, and two blank rows after them', async () => {
+  test('34. a row for each with its key and the buttons that move and remove it, and two blank rows after them', async () => {
     const form = formFor((await draw()).body, 'update', having(SINGLE));
     const drawnRows = optionRows(form);
     expect(drawnRows).toHaveLength(5);
@@ -1730,9 +1732,15 @@ describe('34. the options of a choice', () => {
     ]);
     for (const row of drawnRows.slice(0, 3)) {
       expect(row.get('key')?.type).toBe('hidden');
-      expect(() => placeOf(row)).not.toThrow();
-      expect(() => removalOf(row)).not.toThrow();
     }
+    // The first has nothing above it, the last nothing under it; a blank row has no button.
+    expect([0, 1, 2, 3, 4].map((row) => arrangesOf(form, row))).toEqual([
+      ['options.0.down', 'options.0.remove'],
+      ['options.1.up', 'options.1.down', 'options.1.remove'],
+      ['options.2.up', 'options.2.remove'],
+      [],
+      [],
+    ]);
     for (const row of drawnRows.slice(3)) {
       expect(row.get('key')?.value ?? '').toBe('');
       for (const language of ['en', 'ro', 'es']) {
@@ -1744,16 +1752,13 @@ describe('34. the options of a choice', () => {
   test('34. changed, added in a blank row and removed at once: the others keep their keys, the new one gets one', async () => {
     const { drawn } = await submit(
       'update',
-      (form) => {
-        const drawnRows = optionRows(form);
-        return {
-          ...removalOf(drawnRows[1]),
-          'options.0.label.en': 'One alpha, changed',
-          'options.3.label.en': 'One delta',
-          'options.3.label.ro': 'Unu delta',
-        };
+      {
+        'options.0.label.en': 'One alpha, changed',
+        'options.3.label.en': 'One delta',
+        'options.3.label.ro': 'Unu delta',
       },
       having(SINGLE),
+      'options.1.remove',
     );
     expectDone(drawn, 'update');
     const question = questionOf(stored(), SINGLE);
@@ -1773,42 +1778,34 @@ describe('34. the options of a choice', () => {
     expect(new Set([...keys, SECOND]).size, 'the new key is of no other option').toBe(4);
   });
 
-  test('34. their places put them in order, each with its own key and texts', async () => {
-    const { drawn } = await submit(
-      'update',
-      (form) => {
-        const drawnRows = optionRows(form).slice(0, 3);
-        const places = drawnRows.map((row) => valueOf(form, placeOf(row)) ?? '');
-        expect(
-          places.map(Number).every((place, index, all) => place > (all[index - 1] ?? -1)),
-          `the places as drawn go up: ${places.join(', ')}`,
-        ).toBe(true);
-        return Object.fromEntries(
-          drawnRows.map((row, index) => [placeOf(row), places[(index + 1) % 3] ?? '']),
-        );
-      },
-      having(MULTIPLE),
-    );
-    expectDone(drawn, 'update');
+  test('34. moved twice, each with its own key and texts', async () => {
+    const first = await submit('update', {}, having(MULTIPLE), 'options.2.up');
+    expectDone(first.drawn, 'update');
+    const second = await submit('update', {}, having(MULTIPLE), 'options.1.up');
+    expectDone(second.drawn, 'update');
     const [alpha, beta, gamma] = options('Many');
     expect(questionOf(stored(), MULTIPLE)).toEqual({
       ...questionOf(everyType(), MULTIPLE),
       options: [gamma, alpha, beta],
     });
   });
+
+  test('34. saved without a button of a row, as Enter saves it, they keep their order', async () => {
+    const { drawn, body } = await submit('update', {}, having(SINGLE));
+    expect(body.has('arrange')).toBe(false);
+    expectDone(drawn, 'update');
+    expect(stored()).toEqual(everyType());
+  });
 });
 
-describe('34. one option moved by its own place alone', () => {
+describe('34. one option moved by its own buttons alone', () => {
   test.each([
-    ['the last given place 1 comes first', 2, '1', [THIRD, FIRST, SECOND]],
-    ['the first given place 3 comes last', 0, '3', [SECOND, THIRD, FIRST]],
-    ['the last given place 2 comes between', 2, '2', [FIRST, THIRD, SECOND]],
-  ] as const)('34. %s', async (_what, row, place, keys) => {
-    const { drawn } = await submit(
-      'update',
-      (form) => ({ [placeOf(optionRows(form)[row])]: place }),
-      having(SINGLE),
-    );
+    ['the last, up, comes between', 'options.2.up', [FIRST, THIRD, SECOND]],
+    ['the first, down, comes between', 'options.0.down', [SECOND, FIRST, THIRD]],
+    ['the second, up, comes first', 'options.1.up', [SECOND, FIRST, THIRD]],
+    ['the second, down, comes last', 'options.1.down', [FIRST, THIRD, SECOND]],
+  ] as const)('34. %s', async (_what, press, keys) => {
+    const { drawn } = await submit('update', {}, having(SINGLE), press);
     expectDone(drawn, 'update');
     const question = questionOf(stored(), SINGLE);
     expect(
@@ -1820,10 +1817,10 @@ describe('34. one option moved by its own place alone', () => {
 describe('34. move and remove, which do not ask first', () => {
   test('34. a question one place up, and one place down', async () => {
     const keys = everyType().map((each) => each.key);
-    const up = await submit('move', {}, having(LONG, 'up'), 'up');
+    const up = await submit('move', {}, having(LONG, 'up'));
     await expectFragment(expectDone(up.drawn, 'move'), LONG);
     expect(stored().map((each) => each.key)).toEqual([LONG, SHORT, ...keys.slice(2)]);
-    const down = await submit('move', {}, having(LONG, 'down'), 'down');
+    const down = await submit('move', {}, having(LONG, 'down'));
     expectDone(down.drawn, 'move');
     expect(stored()).toEqual(everyType());
   });
@@ -1883,11 +1880,26 @@ describe('34. discard and publish ask first', () => {
   /** A draft whose questions are those of the published version. */
   const unchanged = (): StoredDefinition[] => [version(), draft(version().definition.questions)];
 
-  test('40, 43. the editor has one primary button: to publish while the questions differ, to open a draft without one', async () => {
-    expect(primary((await draw()).body)).toEqual([t('questions.button.publish')]);
+  /** The words of the primary buttons in sight while every question is closed: each holds its own save. */
+  const primaryInSight = (markup: string): string[] =>
+    primary(
+      elementsOf(
+        mainOf(markup),
+        (tag, attributes) =>
+          tag === 'section' && (attributes.get('class') ?? '').includes('mk-part--saves'),
+      ).reduce((rest, row) => rest.replace(row.markup, ''), markup),
+    );
+
+  test('40, 43. the editor has one primary button in sight: to publish while the questions differ, to open a draft without one', async () => {
+    expect(primaryInSight((await draw()).body)).toEqual([t('questions.button.publish')]);
+    // An open question has its own save as the primary one, and the page's bar leaves (makers.css).
+    const forms = formsFor((await draw()).body, 'update');
+    for (const form of forms) {
+      expect(primary(`<main>${form.markup}</main>`)).toEqual([t('questions.button.save')]);
+    }
     rows = unchanged();
     const same = await draw();
-    expect(primary(same.body)).toEqual([]);
+    expect(primaryInSight(same.body)).toEqual([]);
     expect(formsFor(same.body, 'publish'), 'the button is drawn all the same').toHaveLength(1);
     rows = [version()];
     expect(primary((await draw()).body)).toEqual([t('questions.button.open-draft')]);
@@ -1901,9 +1913,9 @@ describe('34. discard and publish ask first', () => {
       const { drawn } = await submit('publish');
       const { form } = questionAsked(drawn.body, 'publish');
       expect(primary(`<main>${form.markup}</main>`)).toEqual([t('questions.button.publish')]);
-      expect(primary(drawn.body), 'and no other').toHaveLength(1);
+      expect(primaryInSight(drawn.body), 'and no other').toHaveLength(1);
     }
-    expect(primary((await submit('discard')).drawn.body), 'a discard has none').toEqual([]);
+    expect(primaryInSight((await submit('discard')).drawn.body), 'a discard has none').toEqual([]);
   });
 
   test.each(['discard', 'publish'])(
@@ -1993,7 +2005,7 @@ describe('34. discard and publish ask first', () => {
     expectDone(await draw({ body: bodyOf(form, { 'label.en': 'An added one' }) }), 'add');
     const added = stored().at(-1)?.key ?? '';
     expectDone((await submit('update', {}, having(SHORT))).drawn, 'update');
-    expectDone((await submit('move', {}, having(added, 'up'), 'up')).drawn, 'move');
+    expectDone((await submit('move', {}, having(added, 'up'))).drawn, 'move');
     expectDone((await submit('remove', {}, having(added))).drawn, 'remove');
     const { drawn } = await submit('discard');
     const asked = questionAsked(drawn.body, 'discard');
@@ -2168,15 +2180,7 @@ describe('35, 44. what is refused as invalid: 422, the fault beside its field, t
       'control_character',
       () => ({ 'label.en': 'An\u0007 example' }),
     ],
-    // Ruling 50: a place and a count of options start at 1, and their sentences say so.
-    ['a place of 0', SINGLE, 'options.0.place', 'place', () => ({ 'options.0.place': '0' })],
-    [
-      'a place that is no number',
-      SINGLE,
-      'options.1.place',
-      'place',
-      () => ({ 'options.1.place': 'first' }),
-    ],
+    // Ruling 50: a count of options starts at 1, and its sentence says so.
     ['a fewest of 0 options', MULTIPLE, 'minSelected', 'selected', () => ({ minSelected: '0' })],
     [
       'a most of 0 options',
@@ -2214,16 +2218,25 @@ describe('35, 44. what is refused as invalid: 422, the fault beside its field, t
     }
   });
 
-  test('44. update: fewer than two options is said at the options, and the boxes stay ticked', async () => {
+  /** The draft with the first two options of the single choice alone. */
+  function twoOptions(): StoredDefinition[] {
+    return [
+      version(),
+      draft(
+        everyType().map((question) =>
+          question.key === SINGLE && question.type === 'single_choice'
+            ? { ...question, options: question.options.slice(0, 2) }
+            : question,
+        ),
+      ),
+    ];
+  }
+
+  test('44. update: fewer than two options is said at the options, and the one taken out is still there', async () => {
+    rows = twoOptions();
     const before = rows;
-    const { drawn, body } = await submit(
-      'update',
-      (form) => {
-        const drawnRows = optionRows(form);
-        return { ...removalOf(drawnRows[0]), ...removalOf(drawnRows[1]) };
-      },
-      having(SINGLE),
-    );
+    const { drawn, body } = await submit('update', {}, having(SINGLE), 'options.0.remove');
+    body.delete('arrange');
     expectRefused(drawn, 422, before);
     const again = formFor(drawn.body, 'update', having(SINGLE));
     expectKept(again, body);
@@ -2245,18 +2258,13 @@ describe('35, 44. what is refused as invalid: 422, the fault beside its field, t
   });
 
   test('47. a first option at fault beside too few options keeps its own sentence, and the group says the other', async () => {
+    rows = twoOptions();
     const before = rows;
     const { drawn } = await submit(
       'update',
-      (form) => {
-        const drawnRows = optionRows(form);
-        return {
-          ...removalOf(drawnRows[1]),
-          ...removalOf(drawnRows[2]),
-          'options.0.label.en': long(OPTION_LABEL_MAX),
-        };
-      },
+      { 'options.0.label.en': long(OPTION_LABEL_MAX) },
       having(SINGLE),
+      'options.1.remove',
     );
     expectRefused(drawn, 422, before);
     const again = formFor(drawn.body, 'update', having(SINGLE));
@@ -2269,15 +2277,13 @@ describe('35, 44. what is refused as invalid: 422, the fault beside its field, t
     expect(groups).toEqual([sentenceOf('option_count')]);
   });
 
-  test('50. the sentences of a place and of a count of options name what each takes, in each language', () => {
+  test('50. the sentence of a count of options names what it takes, in each language', () => {
     for (const locale of LOCALES) {
       const said = translator(locale);
-      for (const code of ['place', 'selected'] as const) {
-        const sentence = said(`questions.fault.${code}`);
-        expect(sentence, `${code} in ${locale}`).toMatch(/\b1\b/);
-        expect(sentence).not.toBe(said('questions.fault.whole'));
-        expect(sentence).not.toBe(said('questions.fault.out_of_range'));
-      }
+      const sentence = said('questions.fault.selected');
+      expect(sentence, locale).toMatch(/\b1\b/);
+      expect(sentence).not.toBe(said('questions.fault.whole'));
+      expect(sentence).not.toBe(said('questions.fault.out_of_range'));
       expect(said('questions.fault.selected'), locale).toContain(String(OPTIONS_MAX));
     }
   });
@@ -2299,24 +2305,21 @@ describe('35, 44. what is refused as invalid: 422, the fault beside its field, t
     const before = rows;
     const removed = await submit(
       'update',
-      (form) => ({
-        ...removalOf(optionRows(form)[0]),
-        'options.1.label.en': long(OPTION_LABEL_MAX),
-      }),
+      { 'options.1.label.en': long(OPTION_LABEL_MAX) },
       having(SINGLE),
+      'options.0.remove',
     );
     expectRefused(removed.drawn, 422, before);
     const left = formFor(removed.drawn.body, 'update', having(SINGLE));
     expectFault(removed.drawn.body, left, 'options.1.label.en', removed.form, 'too_long');
+    removed.body.delete('arrange');
     expectKept(left, removed.body);
 
     const moved = await submit(
       'update',
-      (form) => ({
-        [placeOf(optionRows(form)[2])]: '1',
-        'options.2.label.es': 'An <b>example</b>',
-      }),
+      { 'options.2.label.es': 'An <b>example</b>' },
       having(SINGLE),
+      'options.2.up',
     );
     expectRefused(moved.drawn, 422, before);
     const again = formFor(moved.drawn.body, 'update', having(SINGLE));
@@ -2448,6 +2451,8 @@ describe('35, 44. what is refused as invalid: 422, the fault beside its field, t
         "another key on an option of the question's",
         withField(options, 'options.0.key', 'ochosenkey1'),
       ],
+      ['a move of an option that is not there', withField(options, 'arrange', 'options.7.up')],
+      ['an arrange that is none', withField(options, 'arrange', 'options.0.sideways')],
       ['a key on add', withField(add, 'key', 'qchosenkey1')],
       ['a type that is none', withField(add, 'type', 'essay')],
       ['a type on update', withField(update, 'type', 'long_text')],

@@ -1544,7 +1544,7 @@ describe('the open invitations, drawn and posted', () => {
     expect(text).toContain(`${t('roles.invitations.invitedBy')} Ana Example`);
     expect(text).toContain(`${t('roles.list.end')} ${t('roles.list.noEnd')}`);
     expect(text).toContain(t('roles.invitations.expires'));
-    expect(text).toContain('Dec 17, 2026');
+    expect(text).toContain('17 Dec 2026');
     expect(item).toMatch(/name="action" value="resend"/);
     expect(item).toMatch(/name="action" value="cancel"/);
     expect(item).not.toContain('rw-btn--primary');

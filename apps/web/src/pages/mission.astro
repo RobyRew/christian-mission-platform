@@ -1,32 +1,35 @@
 ---
 /**
- * The Mission page (docs/slices/P1-07.md, decisions 7 and 18): the featured season above the page's blocks,
- * drawn from the season and not from blocks, so a new year changes the season and no page.
+ * The Mission page (docs/slices/P1-07.md, decisions 7 and 18): the page's hero, the featured season in three
+ * facts and its dates, then the page's blocks ("how to take part", "questions"). The season's section is drawn
+ * from the season and not from blocks, so a new year changes the season and no page.
  *
- * - With a featured season: the season's name as the page's `h1`, its dates and the training's details, the
- *   contribution by region, and the apply action while registration is open; then the blocks of `mission`
- *   ("how to take part", "questions").
- * - Without one: the page's name, `mission.none`, then the blocks.
- * - When the first block is a hero that carries the page's `h1`, the page opens with that hero and the
- *   season's section follows it (the slot `after-hero`, concept C, D-44): the season's name is a
- *   second-level heading and the apply action is the hero's main action (the slot `hero-actions`), so the
- *   page keeps one `h1` and one main action. Otherwise the season's section comes first (the slot
- *   `before`).
+ * - The hero carries the main action of the season's state in every state: apply, "Get notified", the sign-in
+ *   or donate. Before registration opened it had none, and the page had nothing to press.
+ * - When the first block is no hero that carries the page's `h1`, the season's section comes first (the slot
+ *   `before`) with the season's name as the `h1` and the action under it. Without a featured season it is one
+ *   sentence.
+ * - The steps ("how to take part") are drawn in the states that draw them on the home page (`STEPS_STATES`):
+ *   their first is to apply, which nobody can once the team is chosen.
  *
  * The page is "being written" only without both a published revision and a featured season (decision 5);
  * a failed reading answers with the error page and status 500. The title is the page's name, never the
  * season's, so it does not change with the season (decision 15).
  */
+import { homeState, STEPS_STATES } from '@platform/home/compose';
+import { regionFromLanguages } from '@platform/home/region';
 import { translator } from '@platform/i18n';
-import Button from '@platform/ui/components/Button.astro';
 
 import ContentPage from '../components/ContentPage.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
+import MainActionButton from '../components/MainActionButton.astro';
 import MissionSeason from '../components/MissionSeason.astro';
 import { type ContentPageResult, loadContentPage, readersFor } from '../content-page.ts';
+import { cameFrom } from '../donate.ts';
+import { mainActionOf } from '../home.ts';
 import Site from '../layouts/Site.astro';
 import { missionFacts } from '../mission.ts';
-import { siteActions } from '../site-actions.ts';
+import { regions } from '../season.ts';
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
@@ -49,33 +52,46 @@ const season = view?.season ?? null;
 const facts = view === null || season === null ? null : missionFacts(season, locale, view.values);
 // The first block's hero carries the page's `h1` (decision 4).
 const heroCarries = view !== null && view.heading === null;
-const apply = siteActions(season, settings).apply;
-// With a season and no hero carrying it, the season's name is the `h1` in place of the page's name.
+const action = mainActionOf(season, settings, cameFrom(Astro.request, Astro.url, settings.origin));
+
+/** The visitor's region as their browser names it; none when the regions cannot be read. */
+async function detectedRegion(): Promise<string | null> {
+  if (season === null) return null;
+  try {
+    return regionFromLanguages(Astro.request.headers.get('accept-language'), await regions());
+  } catch {
+    // The reader has logged its failure by its name and code: the visitor chooses the region instead.
+    return null;
+  }
+}
+const region = await detectedRegion();
 const shown: ContentPageResult =
-  view !== null && facts !== null && !heroCarries
-    ? { state: 'published', view: { ...view, heading: null } }
-    : result;
-const heroApply = heroCarries ? apply : undefined;
-const sectionApply = heroCarries ? undefined : apply;
+  view === null
+    ? result
+    : {
+        state: 'published',
+        view: {
+          ...view,
+          blocks: STEPS_STATES.has(homeState(season))
+            ? view.blocks
+            : view.blocks.filter(({ type }) => type !== 'steps'),
+          // With a season and no hero carrying it, the season's name is the `h1` in place of the page's name.
+          heading: facts === null ? view.heading : null,
+        },
+      };
 ---
 
 {shown.state === 'failed' ? (
   <Site title={t('error.server.title')} error>
     <ErrorMessage kind="server" />
   </Site>
-) : heroApply !== undefined ? (
+) : heroCarries ? (
   <ContentPage result={shown} name="nav.mission">
-    <MissionSeason slot="after-hero" facts={facts} heading="h2" />
-    <Button slot="hero-actions" href={heroApply} data-apply-anchor>
-      {t('shell.apply')}
-    </Button>
+    <MissionSeason slot="after-hero" facts={facts} region={region} heading="h2" />
+    {action !== null && <MainActionButton slot="hero-actions" action={action} anchor />}
   </ContentPage>
 ) : (
   <ContentPage result={shown} name="nav.mission">
-    {heroCarries ? (
-      <MissionSeason slot="after-hero" facts={facts} apply={sectionApply} heading="h2" />
-    ) : (
-      <MissionSeason slot="before" facts={facts} apply={sectionApply} heading="h1" />
-    )}
+    <MissionSeason slot="before" facts={facts} region={region} action={action} heading="h1" />
   </ContentPage>
 )}

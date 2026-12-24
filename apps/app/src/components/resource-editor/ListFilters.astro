@@ -1,12 +1,12 @@
 ---
 /**
  * The filters of the list (docs/slices/P1-08.md, ruling 18): a `GET` form, so that the view in use is an
- * address; a select each for the season (or none), the kind and whether the resource is published. With a
- * filter on, a link leads back to every resource. The page's `?lang=` is carried along. The list draws it in
+ * address; a select each for the season (or none) and whether the resource is published. The kind is chosen by
+ * the chips beside it, and the form carries the one in use. With a filter of its own on, a link leads back to
+ * every resource of the kind. The page's `?lang=` is carried along. The list draws it in
  * the filters of the panel's toolbar (docs/panel.md): a row on a wide screen, a sheet on a phone.
  */
 import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
-import { RESOURCE_KINDS } from '@platform/resources/input';
 
 import { languageOf, withQuery } from '../staff/paths.ts';
 
@@ -28,7 +28,7 @@ const inUse = filterParameters(filter);
 
 /** A filter as drawn: the options after the one that filters nothing, each a value and its words. */
 interface Choice {
-  name: 'season' | 'kind' | 'published';
+  name: 'season' | 'published';
   label: string;
   all: string;
   options: { value: string; text: string }[];
@@ -44,15 +44,6 @@ const choices: Choice[] = [
     ],
   },
   {
-    name: 'kind',
-    label: t('resources.admin.field.kind'),
-    all: t('resources.public.allKinds'),
-    options: RESOURCE_KINDS.map((kind) => ({
-      value: kind,
-      text: t(`resources.public.kind.${kind}`),
-    })),
-  },
-  {
     name: 'published',
     label: t('resources.admin.filter.published'),
     all: t('resources.admin.filter.either'),
@@ -66,6 +57,7 @@ const choices: Choice[] = [
 
 <form method="get" action={RESOURCES_PATH} aria-label={t('resources.admin.filter.name')}>
   {language !== undefined && <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />}
+  <input type="hidden" name="kind" value={inUse['kind'] ?? ''} />
   <div class="se-grid re-filters">
     {choices.map((choice) => (
       <div class="se-field">
@@ -87,8 +79,15 @@ const choices: Choice[] = [
     <button type="submit" class="se-button">
       {t('resources.admin.button.filter')}
     </button>
-    {Object.keys(inUse).length > 0 && (
-      <a class="se-link" href={withQuery(RESOURCES_PATH, Astro.url)}>
+    {choices.some((choice) => inUse[choice.name] !== undefined) && (
+      <a
+        class="se-link"
+        href={withQuery(
+          RESOURCES_PATH,
+          Astro.url,
+          filterParameters(filter.kind === undefined ? {} : { kind: filter.kind }),
+        )}
+      >
         {t('resources.admin.filter.clear')}
       </a>
     )}

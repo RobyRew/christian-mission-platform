@@ -26,6 +26,7 @@ import { fitText, sizeText } from '../../../../../components/trip/words.ts';
 import Panel from '../../../../../layouts/Panel.astro';
 import { listBack } from '../../../../../components/form-builder/empty-back.ts';
 import { staffRequest } from '../../../../../staff.ts';
+import '../../../../../components/makers/makers.css';
 import '../../../../../components/trip/trip.css';
 
 export const prerender = false;
@@ -53,7 +54,7 @@ const title = missing
   ? t('trip.tshirts.missing')
   : seasonName === undefined
     ? t('error.server.title')
-    : t('trip.tshirts.title', { season: seasonName });
+    : seasonName;
 const order = page?.order;
 /** A line's counts by cut in words, for the list a phone draws: `Fitted cut 4 · Straight cut 1`. */
 const byFit = (counts: Record<'fitted' | 'straight', number>, noFit: number): string =>
@@ -67,16 +68,24 @@ const file = (format: 'xlsx' | 'csv'): string =>
 
 <Panel
   title={title}
+  documentTitle={
+    seasonName === undefined
+      ? undefined
+      : t('season.tab.title', { tab: t('panel.page.tshirts'), name: seasonName })
+  }
+  help={order === undefined ? undefined : t('trip.tshirts.intro')}
   locale={locale}
   names={seasonName === undefined ? {} : { '/admin/seasons/[season]': seasonName }}
 >
   {order !== undefined && order.totalAdults + order.totalChildren > 0 && (
     <Fragment slot="actions">
       <Action kind="primary" icon="download" href={file('xlsx')}>
-        {t('trip.tshirts.xlsx')}
+        <span class="mk-head-wide">{t('trip.tshirts.xlsx')}</span>
+        <span class="mk-phone">XLSX</span>
       </Action>
-      <Action icon="download" href={file('csv')}>
-        {t('trip.tshirts.csv')}
+      <Action icon="download" labelled href={file('csv')}>
+        <span class="mk-head-wide">{t('trip.tshirts.csv')}</span>
+        <span class="mk-phone">CSV</span>
       </Action>
     </Fragment>
   )}
@@ -92,7 +101,6 @@ const file = (format: 'xlsx' | 'csv'): string =>
     <Empty title={t('trip.tshirts.empty')} text={t('trip.tshirts.emptyText')} icon="package" />
   ) : (
     <>
-      <p class="pk-section-text">{t('trip.tshirts.intro')}</p>
       <div class="pk-stats">
         <Stat
           label={t('trip.tshirts.adults')}

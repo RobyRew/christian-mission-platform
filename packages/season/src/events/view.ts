@@ -8,6 +8,8 @@ import type { Locale, MessageKey, Translate } from '@platform/i18n';
 
 import {
   type CalendarEvent,
+  type DateBlock,
+  dateBlock,
   dayTitle,
   eventDays,
   eventWhen,
@@ -52,6 +54,8 @@ export interface ViewEvent {
   title: string;
   titleLang: 'en' | undefined;
   when: EventWhen;
+  /** The day it starts on, for a date block. */
+  block: DateBlock;
   /** The kind in words. */
   kind: string;
   place: string | null;
@@ -64,17 +68,19 @@ export interface ViewEvent {
   days: string[];
 }
 
-/** One event in the words of `locale`. */
+/** One event in the words of `locale`, its dates with the day first. */
 export function viewEvent(
   event: CalendarEvent & { visibility?: Audience },
   locale: Locale,
   t: Translate,
 ): ViewEvent {
+  const when = eventWhen(event, locale);
   return {
     id: event.id,
     title: wordsIn(event.title, locale),
     titleLang: wordsLang(event.title, locale),
-    when: eventWhen(event, locale),
+    when,
+    block: dateBlock(when.day, locale),
     kind: t(KIND_WORDS[event.kind]),
     place: event.place,
     audience:

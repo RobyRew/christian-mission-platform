@@ -14,7 +14,6 @@
 import type { TaskTeam } from '@platform/season/tasks/tasks';
 import { normalId } from '@platform/core/access/scopes';
 
-import Card from '../../../../components/panel/Card.astro';
 import Empty from '../../../../components/panel/Empty.astro';
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
@@ -72,25 +71,23 @@ const seasons = new Set((teams ?? []).map((each) => each.season.id));
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Portal title={t('tasks.new.title')} locale={locale} actor={actor}>
+  <Portal title={t('tasks.new.title')} locale={locale} actor={actor} help={t('tasks.new.hint')}>
     <Lines url={Astro.url} locale={locale} refusal={refusal} />
     {teams === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : teams.length === 0 ? (
       <Empty title={t('tasks.new.noTeam')} icon="users" />
     ) : (
-      <Card title={t('tasks.new.card')} id="task-new" description={t('tasks.new.hint')}>
-        <NewTask
-          teams={teams}
-          post={post}
-          locale={locale}
-          team={team}
-          posted={posted}
-          refusal={refusal}
-          showSeason={seasons.size > 1}
-          seasonName={(each) => nameIn(each.season.name, locale)}
-        />
-      </Card>
+      <NewTask
+        teams={teams}
+        post={post}
+        locale={locale}
+        team={team}
+        posted={posted}
+        refusal={refusal}
+        showSeason={seasons.size > 1}
+        seasonName={(each) => nameIn(each.season.name, locale)}
+      />
     )}
   </Portal>
 )}

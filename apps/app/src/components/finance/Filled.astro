@@ -1,0 +1,27 @@
+---
+/**
+ * The mark of a field a receipt filled (docs/slices/P3-02.md): a small tick, whose words a screen reader has
+ * and the top of the form explains once (ReceiptRead.astro); or, for a field the reading service was not sure
+ * of, the words that ask to check it. Nothing for a field nobody filled.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Badge from '../panel/Badge.astro';
+
+interface Props {
+  locale: Locale;
+  state: 'read' | 'unsure' | undefined;
+}
+
+const { locale, state } = Astro.props;
+const t = translator(locale);
+---
+
+{state === 'read' && (
+  <span class="fi-tick">
+    <Icon name="check" size={14} />
+    <span class="app-sr">{t('finance.shot.filled')}</span>
+  </span>
+)}
+{state === 'unsure' && <Badge tone="warn">{t('finance.shot.check')}</Badge>}

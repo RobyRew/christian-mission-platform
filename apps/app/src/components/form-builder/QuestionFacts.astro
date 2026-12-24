@@ -7,6 +7,11 @@
 import type { Question } from '@platform/forms/definition';
 import { type Locale, translator } from '@platform/i18n';
 
+import Fold from '../makers/Fold.astro';
+import Part from '../makers/Part.astro';
+import Badge from '../panel/Badge.astro';
+import { languageLabel, textIn } from '../staff/words.ts';
+
 import Texts from './Texts.astro';
 import { fieldLabel, questionHeading, settingLines } from './words.ts';
 
@@ -18,44 +23,49 @@ interface Props {
 
 const { question, place, locale } = Astro.props;
 const t = translator(locale);
-const heading = `${question.key}-heading`;
+/** Its texts in their order: the question, its hint and each option, with the name of each. */
+const texts = [
+  { name: fieldLabel(t, 'label', question.type), words: question.label },
+  ...(question.hint === undefined
+    ? []
+    : [{ name: fieldLabel(t, 'hint', question.type), words: question.hint }]),
+  ...(question.type === 'single_choice' || question.type === 'multiple_choice'
+    ? question.options.map((option, index) => ({
+        name: t('questions.option.heading', { number: String(index + 1) }),
+        words: option.label,
+      }))
+    : []),
+];
+const translated = texts.filter(({ words }) => words.ro !== undefined || words.es !== undefined);
+const lacking = (['ro', 'es'] as const).filter((language) =>
+  texts.some(({ words }) => words[language] === undefined),
+);
 const settings = settingLines(t, question, locale);
 ---
 
-<section class="pk-card" id={question.key} aria-labelledby={heading}>
-  <h2 class="pk-card-title" id={heading}>
-    {questionHeading(t, question.type, place)}
-  </h2>
+<Part
+  id={question.key}
+  title={questionHeading(t, question.type, place)}
+  value={textIn(question.label, locale)}
+>
+  <Fragment slot="state">
+    {lacking.map((language) => (
+      <Badge tone="warn">
+        {t('questions.marker.missing', { language: languageLabel(t, 'questions', language) })}
+      </Badge>
+    ))}
+  </Fragment>
   <p class="fb-tags">
-    <span class="se-tag">
-      {question.required ? t('questions.fact.required') : t('questions.fact.optional')}
-    </span>
-    {question.class === 'C3' && <span class="se-tag">{fieldLabel(t, 'class', question.type)}</span>}
+    <Badge>{question.required ? t('questions.fact.required') : t('questions.fact.optional')}</Badge>
+    {question.class === 'C3' && <Badge tone="info">{fieldLabel(t, 'class', question.type)}</Badge>}
   </p>
   <dl class="fb-facts">
-    <div>
-      <dt>{fieldLabel(t, 'label', question.type)}</dt>
-      <dd>
-        <Texts text={question.label} locale={locale} />
-      </dd>
-    </div>
-    {question.hint !== undefined && (
+    {texts.map((text) => (
       <div>
-        <dt>{fieldLabel(t, 'hint', question.type)}</dt>
-        <dd>
-          <Texts text={question.hint} locale={locale} />
-        </dd>
+        <dt>{text.name}</dt>
+        <dd class="fb-words" set:text={textIn(text.words, locale)} />
       </div>
-    )}
-    {(question.type === 'single_choice' || question.type === 'multiple_choice') &&
-      question.options.map((option, index) => (
-        <div>
-          <dt>{t('questions.option.heading', { number: String(index + 1) })}</dt>
-          <dd>
-            <Texts text={option.label} locale={locale} />
-          </dd>
-        </div>
-      ))}
+    ))}
     {settings.length > 0 && (
       <div>
         <dt>{t('questions.fact.settings')}</dt>
@@ -65,4 +75,18 @@ const settings = settingLines(t, question, locale);
       </div>
     )}
   </dl>
-</section>
+  {translated.length > 0 && (
+    <Fold title={t('panel.translations')}>
+      <dl class="fb-facts">
+        {translated.map((text) => (
+          <div>
+            <dt>{text.name}</dt>
+            <dd>
+              <Texts text={text.words} locale={locale} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Fold>
+  )}
+</Part>

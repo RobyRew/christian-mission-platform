@@ -22,13 +22,14 @@ import Empty from '../../../../components/panel/Empty.astro';
 import Row from '../../../../components/panel/Row.astro';
 import Stat from '../../../../components/panel/Stat.astro';
 import Table from '../../../../components/panel/Table.astro';
-import { dayText } from '../../../../components/portal/words.ts';
+import { dayText, shortDay } from '../../../../components/portal/words.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import { failure } from '../../../../components/staff/refusal.ts';
 import { textIn } from '../../../../components/staff/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { listBack } from '../../../../components/form-builder/empty-back.ts';
 import { staffRequest } from '../../../../staff.ts';
+import '../../../../components/makers/makers.css';
 
 export const prerender = false;
 
@@ -60,8 +61,10 @@ const title = missing
   ? t('checklists.season.missing')
   : seasonName === undefined
     ? t('error.server.title')
-    : t('checklists.staff.title', { season: seasonName });
+    : seasonName;
 const day = (at: Date): string => dayText(at.toISOString().slice(0, 10), locale);
+/** The day somebody read the rules, short enough for a line of the list. */
+const short = (at: Date): string => shortDay(at.toISOString().slice(0, 10), locale, 'short');
 const people = page?.people ?? [];
 const read = people.filter((person) => person.acknowledgedAt !== null).length;
 const ready = people.filter(
@@ -73,6 +76,12 @@ const isStatus = (value: string): value is Status =>
 
 <Panel
   title={title}
+  documentTitle={
+    seasonName === undefined
+      ? undefined
+      : t('season.tab.title', { tab: t('checklists.title'), name: seasonName })
+  }
+  help={page === undefined ? undefined : t('checklists.staff.intro')}
   locale={locale}
   names={seasonName === undefined ? {} : { '/admin/seasons/[season]': seasonName }}
 >
@@ -86,7 +95,6 @@ const isStatus = (value: string): value is Status =>
     <Empty title={t('error.server.text')} icon="alert" />
   ) : (
     <>
-      <p class="pk-section-text">{t('checklists.staff.intro')}</p>
       <p class="pk-section-text">
         {page.rules === null
           ? t('checklists.staff.noRules')
@@ -123,29 +131,33 @@ const isStatus = (value: string): value is Status =>
               <Cell label={t('applications.column.name')} head>
                 {`${person.givenName} ${person.familyName}`}
               </Cell>
-              <Cell label={t('checklists.staff.col.status')}>
+              <Cell label={t('checklists.staff.col.status')} phone="hide">
                 {isStatus(person.status) ? (
                   <Badge tone={statusTone(person.status)}>{statusName(t, person.status)}</Badge>
                 ) : (
                   person.status
                 )}
               </Cell>
-              <Cell label={t('checklists.staff.col.rules')}>
+              <Cell label={t('checklists.staff.col.rules')} phone="end">
                 {person.acknowledgedAt !== null ? (
-                  <Badge tone="ok">
-                    {t('checklists.rules.state.done', { date: day(person.acknowledgedAt) })}
-                  </Badge>
+                  <Fragment>
+                    <Badge tone="ok">{t('checklists.staff.readState')}</Badge>{' '}
+                    <span class="mk-head-wide">{short(person.acknowledgedAt)}</span>
+                  </Fragment>
                 ) : person.earlier ? (
                   <Badge tone="warn">{t('checklists.staff.earlier')}</Badge>
                 ) : (
                   <Badge tone="neutral">{t('checklists.staff.unread')}</Badge>
                 )}
               </Cell>
-              <Cell label={t('checklists.staff.col.items')} numeric>
+              <Cell label={t('checklists.staff.col.items')} numeric phone="sub">
                 {t('checklists.count', {
                   done: String(person.ticked),
                   all: String(page.items),
                 })}
+                {person.acknowledgedAt !== null && (
+                  <span class="mk-phone">{`\u00a0· ${short(person.acknowledgedAt)}`}</span>
+                )}
               </Cell>
             </Row>
           ))}

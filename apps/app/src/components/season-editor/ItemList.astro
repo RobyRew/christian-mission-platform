@@ -1,10 +1,11 @@
 ---
 /**
  * Items of the readiness check (docs/slices/P1-01.md, decision 12; part 2, ruling 48), grouped by their
- * code: each group's sentence once, as a heading of `level`, and under it the list of its items, each by the
- * field, region, language, page, block, variable, resource or question it names. A region is named by its
- * name, a block and a resource by the title the store gives them, a key without one as it is. The groups
- * come in the order of their first item, blocking first, as `readiness` gives them.
+ * code: each group's sentence once, as a heading of `level`, and under it a line for each thing its items are
+ * about (a page, a region, a resource, a field), which leads to where it is mended when `season` is given and
+ * the reader may open that page. A
+ * region is named by its name, a block and a resource by the title the store gives them. The groups come in
+ * the order of their first item, blocking first, as `readiness` gives them.
  *
  * Without `level` the sentence is a paragraph: the list of seasons draws the items inside a table's cell,
  * where a heading would break the table's outline. The outer list carries `role="list"`: WebKit drops the
@@ -13,7 +14,10 @@
 import { type Locale, translator } from '@platform/i18n';
 import type { ReadinessItem } from '@platform/season/readiness';
 
-import { groupsOf, type ItemNames, itemParts, itemText } from './words.ts';
+import { sees } from '../../panel/nav.ts';
+import { withQuery } from '../staff/paths.ts';
+
+import { groupsOf, type ItemNames, itemRows, itemText, type Opens } from './words.ts';
 
 interface Props {
   items: readonly ReadinessItem[];
@@ -21,14 +25,18 @@ interface Props {
   names: ItemNames;
   /** The level of each group's heading, one below the heading the list sits under. */
   level?: 3 | 4 | 5 | undefined;
+  /** The season the items are of: each line then leads to where it is mended. */
+  season?: string | undefined;
 }
 
-const { items, locale, names, level } = Astro.props;
+const { items, locale, names, level, season } = Astro.props;
 const t = translator(locale);
+const { actor } = Astro.locals.access;
+const opens: Opens = (pattern, params) => actor !== undefined && sees(actor, pattern, params);
 const Heading = level === undefined ? 'p' : (`h${String(level)}` as 'h3' | 'h4' | 'h5');
 const groups = groupsOf(items).map((group) => ({
   sentence: itemText(t, group),
-  items: group.items.map((item) => itemParts(t, item, names)).filter((parts) => parts.length > 0),
+  rows: itemRows(t, group.items, names, season, opens),
 }));
 ---
 
@@ -36,22 +44,22 @@ const groups = groupsOf(items).map((group) => ({
   {groups.map((group) => (
     <li class="se-group">
       <Heading class="se-group-title">{group.sentence}</Heading>
-      {group.items.length > 0 && (
-        <ul class="se-items">
-          {group.items.map((parts) => (
-            <li>
-              <dl class="se-item-parts">
-                {parts.map((part) => (
-                  <div>
-                    <dt>{part.label}</dt>
-                    <dd>{part.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul class="se-items">
+        {group.rows.map((row) => (
+          <li class="se-item">
+            {row.href === undefined ? (
+              row.subject !== '' && <span class="se-item-subject">{row.subject}</span>
+            ) : (
+              <a class="se-link se-item-subject" href={withQuery(row.href, Astro.url)}>
+                {row.subject === '' ? t('season.item.mend') : row.subject}
+              </a>
+            )}
+            {row.details.length > 0 && (
+              <span class="se-item-details">{row.details.join(' · ')}</span>
+            )}
+          </li>
+        ))}
+      </ul>
     </li>
   ))}
 </ul>

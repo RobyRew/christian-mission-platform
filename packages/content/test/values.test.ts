@@ -120,7 +120,12 @@ function longDate(locale: Locale, year: number, month: number, day: number): str
 }
 
 function donate(): Block {
-  return { key: DONATE_KEY, type: 'donate', sentence: { en: 'Give with joy' } };
+  return {
+    key: DONATE_KEY,
+    type: 'donate',
+    sentence: { en: 'Give with joy' },
+    link: { label: { en: 'Other ways' }, href: '/contact' },
+  };
 }
 
 describe('test 23: a block text with a variable and the values of the season', () => {
@@ -142,7 +147,7 @@ describe('test 23: a block text with a variable and the values of the season', (
         await draw({
           blocks: [hero],
           locale,
-          values: seasonValues(FACTS, locale, { dateLocale: siteDateLocale(locale) }),
+          values: seasonValues(FACTS, locale),
         }),
       );
 
@@ -296,7 +301,7 @@ describe('test 23: rich text', () => {
 
   it('resolves in text and in link text, and never in the address of a link', async () => {
     const block: Block = { key: RICH_KEY, type: 'rich_text', body: { en: SOURCE } };
-    const values = seasonValues(FACTS, 'en', { dateLocale: siteDateLocale('en') });
+    const values = seasonValues(FACTS, 'en');
 
     const reading = read(await draw({ blocks: [block], locale: 'en', values }));
     const links = all(reading, 'a');

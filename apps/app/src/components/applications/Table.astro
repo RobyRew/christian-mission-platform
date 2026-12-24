@@ -3,8 +3,9 @@
  * The table of applications (docs/slices/P1-13.md, decisions 6, 9, 10 and 28): the name first, a link to the
  * application with the view in its address, then the columns of the view. A column that sorts has its name as
  * a link that sorts by it, and again the other way once it is the order; `aria-sort` says the order. The
- * header stays at the top on a wide screen; below 768 px each row is a card with the box, the name, the
- * status and the flags first.
+ * header stays at the top on a wide screen, where a row is one line. Below 768 px a row is the name with the
+ * status at its end, then the age, the region, the country and the day on one line, then the flags. The season
+ * is a column only while the list holds more than one.
  *
  * Every row has a box with its id and version for the selection's form (`form="ap-selection"`, which stands
  * after the table), ticked when the page was drawn with `select=page`. The status opens to its moves for
@@ -12,11 +13,12 @@
  */
 import { COLUMNS, type ColumnKey } from '@platform/apply/staff/columns';
 import type { Row } from '@platform/apply/staff/list';
-import { FLAGS, type Flag } from '@platform/apply/staff/view';
+import { FLAGS, type Flag, viewQuery } from '@platform/apply/staff/view';
 import { type Locale, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
 import Badge from '../panel/Badge.astro';
+import Cell from '../panel/Cell.astro';
 import type { TablePage, TableRights } from './load.ts';
 import { applicationPath, tableAddress, viewAddress } from './paths.ts';
 import StatusForm from './StatusForm.astro';
@@ -24,10 +26,11 @@ import {
   columnName,
   countryName,
   dayText,
-  flagName,
+  flagBadge,
   languagesText,
   nameIn,
   personName,
+  shortDayText,
   tshirtText,
 } from './words.ts';
 
@@ -46,7 +49,38 @@ const { view } = page;
 const selectable = rights.decide || rights.export;
 const seasons = new Map(page.choices.seasons.map((season) => [season.id, season]));
 const regions = new Map(page.choices.regions.map((region) => [region.id, region]));
-const columns = view.columns.filter((key) => key !== 'name');
+const oneSeason = view.season !== undefined || page.choices.seasons.length <= 1;
+/** The columns after the name: the age beside the status, as a phone's line begins with it. */
+const shown = view.columns.filter(
+  (key) => key !== 'name' && key !== 'age' && !(key === 'season' && oneSeason),
+);
+const columns: ColumnKey[] = view.columns.includes('age')
+  ? shown.includes('status')
+    ? ['status', 'age', ...shown.filter((key) => key !== 'status')]
+    : ['age', ...shown]
+  : shown;
+
+/** Whether the columns are those of a view nobody chose any for (their parameter is not in its address). */
+const standard = !viewQuery(view).has('cols');
+
+/** Where a value stands on a phone (docs/panel.md, `Cell`): what a person scans, and what they opened a column for. */
+const PHONE: Readonly<Record<ColumnKey, 'line' | 'sub' | 'end' | 'hide'>> = {
+  name: 'line',
+  status: 'end',
+  season: 'sub',
+  region: 'sub',
+  country: 'sub',
+  city: 'sub',
+  church: 'hide',
+  age: 'sub',
+  flags: 'line',
+  submitted: 'sub',
+  changed: 'sub',
+  languages: 'line',
+  tshirt: 'line',
+  email: 'line',
+  phone: 'line',
+};
 const sorts = (key: ColumnKey): boolean =>
   COLUMNS.some((column) => column.key === key && column.sorts);
 
@@ -101,9 +135,9 @@ function textOf(row: Row, key: ColumnKey): string | undefined {
     case 'age':
       return row.age === null ? undefined : String(row.age);
     case 'submitted':
-      return dayText(locale, row.submittedAt);
+      return shortDayText(locale, row.submittedAt);
     case 'changed':
-      return dayText(locale, row.updatedAt);
+      return shortDayText(locale, row.updatedAt);
     case 'languages':
       return row.languages === undefined ? undefined : languagesText(t, row.languages);
     case 'tshirt':
@@ -119,7 +153,7 @@ function textOf(row: Row, key: ColumnKey): string | undefined {
 ---
 
 <div class="pk-table-wrap ap-table-wrap">
-  <table class="pk-table ap-table" role="table">
+  <table class:list={['pk-table', 'ap-table', standard && 'ap-table--default']} role="table">
     <caption class="app-sr">{t('applications.caption')}</caption>
     <thead role="rowgroup">
       <tr role="row">
@@ -133,7 +167,7 @@ function textOf(row: Row, key: ColumnKey): string | undefined {
             scope="col"
             role="columnheader"
             aria-sort={ariaSort(key)}
-            class:list={[`ap-col-${key}`]}
+            class:list={[`ap-col-${key}`, key === 'age' && 'pk-num']}
           >
             {sorts(key) ? (
               <a class="ap-sort" href={sortLink(key)}>
@@ -158,14 +192,16 @@ function textOf(row: Row, key: ColumnKey): string | undefined {
           <tr role="row" class:list={['pk-tr', 'ap-tr', row.own && 'ap-tr--own']}>
             {selectable && (
               <td role="cell" class="pk-td ap-select">
-                <input
-                  type="checkbox"
-                  form="ap-selection"
-                  name="item"
-                  value={`${row.id}:${String(row.version)}`}
-                  checked={ticked}
-                  aria-label={t('applications.select.row', { name })}
-                />
+                <label class="ap-tick">
+                  <input
+                    type="checkbox"
+                    form="ap-selection"
+                    name="item"
+                    value={`${row.id}:${String(row.version)}`}
+                    checked={ticked}
+                    aria-label={t('applications.select.row', { name })}
+                  />
+                </label>
               </td>
             )}
             <th scope="row" role="rowheader" id={head} class="pk-td pk-th ap-name">
@@ -173,10 +209,11 @@ function textOf(row: Row, key: ColumnKey): string | undefined {
               {row.own && <Badge tone="info">{t('applications.own')}</Badge>}
             </th>
             {columns.map((key) => (
-              <td
-                role="cell"
-                data-label={columnName(t, key)}
-                class:list={['pk-td', `ap-col-${key}`, key === 'age' && 'pk-num']}
+              <Cell
+                label={columnName(t, key)}
+                phone={PHONE[key]}
+                numeric={key === 'age'}
+                class={`ap-col-${key}`}
               >
                 {key === 'status' ? (
                   rights.decide ? (
@@ -215,16 +252,26 @@ function textOf(row: Row, key: ColumnKey): string | undefined {
                   <span class="pk-badges">
                     {flagsOf(row).map((flag) => (
                       <Badge tone={flag === 'consent_missing' ? 'danger' : 'neutral'}>
-                        {flagName(t, flag)}
+                        {flagBadge(t, flag)}
                       </Badge>
                     ))}
                   </span>
+                ) : key === 'submitted' || key === 'changed' ? (
+                  <time
+                    datetime={(key === 'submitted' ? row.submittedAt : row.updatedAt).toISOString()}
+                    title={dayText(locale, key === 'submitted' ? row.submittedAt : row.updatedAt)}
+                  >
+                    {textOf(row, key)}
+                  </time>
                 ) : (
-                  <span class:list={[textOf(row, key) === undefined && 'ap-none']}>
+                  <span
+                    class:list={[textOf(row, key) === undefined && 'ap-none']}
+                    title={key === 'church' ? textOf(row, key) : undefined}
+                  >
                     {textOf(row, key) ?? '—'}
                   </span>
                 )}
-              </td>
+              </Cell>
             ))}
           </tr>
         );

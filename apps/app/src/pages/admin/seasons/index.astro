@@ -8,10 +8,10 @@
  *
  * Drawn in the control panel (docs/slices/P1-18.md) with its kit: a table whose header stays at the top on
  * a wide screen and whose rows are cards below 768 pixels, each cell under the name of its column; a
- * season's name breaks only between words (ruling 48). The new season and the regions are the page's
- * actions. No script.
+ * season's name breaks only between words (ruling 48). The new season is the page's action; the
+ * regions are beside it in the side bar. No script.
  */
-import { PUBLIC_STATES } from '@platform/core/season/states';
+import { PUBLIC_STATES, type SeasonState } from '@platform/core/season/states';
 
 import Action from '../../../components/panel/Action.astro';
 import Badge from '../../../components/panel/Badge.astro';
@@ -19,14 +19,15 @@ import Cell from '../../../components/panel/Cell.astro';
 import Empty from '../../../components/panel/Empty.astro';
 import Row from '../../../components/panel/Row.astro';
 import Table from '../../../components/panel/Table.astro';
+import type { Due } from '../../../components/season-editor/due.ts';
 import ItemList from '../../../components/season-editor/ItemList.astro';
 import { type ListPage, loadListPage } from '../../../components/season-editor/load.ts';
 import {
   featurePath,
   NEW_SEASON_PATH,
-  REGIONS_PATH,
   seasonPath,
 } from '../../../components/season-editor/paths.ts';
+import { datesText } from '../../../components/season-editor/summary.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import { refusalOf } from '../../../components/season-editor/refusal.ts';
 import StatusLine from '../../../components/staff/StatusLine.astro';
@@ -57,21 +58,19 @@ try {
   }).status;
 }
 
-/** The dates of a season as the list shows them: when registration opens, and when the mission runs. */
-function datesOf(season: ListPage['seasons'][number]): string[] {
-  const lines: string[] = [];
-  if (season.registrationOpensOn !== null) {
-    lines.push(t('season.list.opens', { date: dayText(locale, season.registrationOpensOn) }));
-  }
-  if (season.startsOn !== null && season.endsOn !== null) {
-    lines.push(
-      t('season.list.runs', {
-        start: dayText(locale, season.startsOn),
-        end: dayText(locale, season.endsOn),
-      }),
-    );
-  }
-  return lines.length === 0 ? [t('season.list.noDates')] : lines;
+/** The dates of a season as the list shows them: when the mission runs, and when registration opens. */
+function datesOf(season: ListPage['seasons'][number]): string {
+  return [
+    datesText(t, locale, season),
+    ...(season.registrationOpensOn === null || season.state !== 'draft'
+      ? []
+      : [t('season.list.opens', { date: dayText(locale, season.registrationOpensOn) })]),
+  ].join(' · ');
+}
+
+/** Whether a season's dates are past its state, which is the one case that asks for a look. */
+function isAhead(due: Due): due is Extract<Due, { due: SeasonState }> {
+  return due.kind === 'pending' || due.kind === 'off' || due.kind === 'held';
 }
 
 const columns = [
@@ -89,9 +88,6 @@ const columns = [
 >
   {page !== undefined && (
     <Fragment slot="actions">
-      <Action kind="quiet" icon="pin" href={withQuery(REGIONS_PATH, Astro.url)}>
-        {t('panel.page.regions')}
-      </Action>
       <Action kind="primary" icon="plus" href={withQuery(NEW_SEASON_PATH, Astro.url)}>
         {t('season.button.new')}
       </Action>
@@ -101,7 +97,6 @@ const columns = [
     <Empty title={t('error.server.text')} icon="alert" />
   ) : (
     <>
-      <p class="pk-section-text">{t('season.list.intro')}</p>
       <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
       {page.seasons.length === 0 ? (
         <Empty title={t('season.list.empty')} icon="calendar" />
@@ -117,21 +112,17 @@ const columns = [
                     {textIn(season.name, locale)}
                   </a>
                 </Cell>
-                <Cell label={t('season.list.state')}>
+                <Cell label={t('season.list.state')} phone="end">
                   <Badge tone={stateTone(season.state)}>{stateName(t, season.state)}</Badge>
                 </Cell>
-                <Cell label={t('season.list.dates')}>
-                  {datesOf(season).map((line) => (
-                    <p>{line}</p>
-                  ))}
+                <Cell label={t('season.list.dates')} phone="sub">
+                  {datesOf(season)}
                 </Cell>
-                <Cell label={t('season.list.due')}>
+                <Cell label={t('season.list.due')} phone={isAhead(due) ? 'line' : 'hide'}>
                   {due.kind === 'current' && <p>{t('season.due.current')}</p>}
                   {due.kind === 'draft' && <p>{t('season.due.draft')}</p>}
                   {due.kind === 'final' && <p>{t('season.due.final')}</p>}
-                  {(due.kind === 'pending' || due.kind === 'off' || due.kind === 'held') && (
-                    <p>{t('season.due.ahead', { state: stateName(t, due.due) })}</p>
-                  )}
+                  {isAhead(due) && <p>{t('season.due.ahead', { state: stateName(t, due.due) })}</p>}
                   {due.kind === 'pending' && <p>{t('season.due.pending')}</p>}
                   {due.kind === 'off' && <p>{t('season.due.off')}</p>}
                   {due.kind === 'held' && (
@@ -141,10 +132,8 @@ const columns = [
                     </>
                   )}
                 </Cell>
-                <Cell label={t('season.list.featured')}>
-                  <p>
-                    {season.featured ? t('season.list.isFeatured') : t('season.list.notFeatured')}
-                  </p>
+                <Cell label={t('season.list.featured')} actions>
+                  {season.featured && <Badge>{t('season.list.isFeatured')}</Badge>}
                   {(season.featured || PUBLIC_STATES.includes(season.state)) && (
                     <form
                       method="post"
@@ -158,11 +147,11 @@ const columns = [
                         value={season.featured ? 'false' : 'true'}
                       />
                       <input type="hidden" name="expected" value={String(season.version)} />
-                      <button type="submit" class="se-button" aria-describedby={heading}>
+                      <Action kind="quiet" describedby={heading}>
                         {season.featured
                           ? t('season.button.unfeature')
                           : t('season.button.feature')}
-                      </button>
+                      </Action>
                     </form>
                   )}
                 </Cell>

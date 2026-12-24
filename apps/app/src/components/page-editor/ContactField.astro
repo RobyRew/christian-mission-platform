@@ -1,0 +1,65 @@
+---
+/**
+ * Whether a person of a people block has a button that opens the contact form, and which subject of the form it
+ * chooses: the subjects the form offers a visitor, by the words the form shows, and "No button". A key the
+ * form no longer offers stays in the list under its own name, so that a save of something else keeps it.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Help from '../panel/Help.astro';
+import { faultText, textIn } from '../staff/words.ts';
+
+import type { ContactRoute } from './load.ts';
+
+interface Props {
+  id: string;
+  name: string;
+  label: string;
+  value: string;
+  /** The subjects the contact form offers, in its order. */
+  routes: readonly ContactRoute[];
+  locale: Locale;
+  fault?: string | undefined;
+}
+
+const { id, name, label, value, routes, locale, fault } = Astro.props;
+const t = translator(locale);
+const offered = value === '' || routes.some((route) => route.key === value);
+---
+
+<div class="se-field pk-helped">
+  <div class="pk-help-head">
+    <label class="se-label" for={id}>
+      {label}
+    </label>
+    <Help about={label} open={fault !== undefined} />
+  </div>
+  <select
+    id={id}
+    name={name}
+    aria-describedby={`${id}-hint${fault === undefined ? '' : ` ${id}-fault`}`}
+    aria-invalid={fault === undefined ? undefined : 'true'}
+  >
+    <option value="" selected={value === ''}>
+      {t('content.contact.none')}
+    </option>
+    {routes.map((route) => (
+      <option value={route.key} selected={route.key === value}>
+        {route.label === null ? t('contact.route.general') : textIn(route.label, locale)}
+      </option>
+    ))}
+    {!offered && (
+      <option value={value} selected>
+        {t('content.contact.gone', { key: value })}
+      </option>
+    )}
+  </select>
+  <p id={`${id}-hint`} class="se-hint pk-help-text">
+    {t('content.hint.contact')}
+  </p>
+  {fault !== undefined && (
+    <p id={`${id}-fault`} class="se-fault">
+      {faultText(t, 'content', fault)}
+    </p>
+  )}
+</div>

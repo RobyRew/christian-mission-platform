@@ -11,6 +11,8 @@ import type { OwnView } from '@platform/apply/application';
 import type { Detail } from '@platform/apply/staff/detail';
 import { type StepKey } from '@platform/apply/steps';
 import { fieldsOf } from '@platform/apply/fields';
+import { textIn } from '@platform/forms/definition';
+import { formatAnswer } from '@platform/forms/format';
 import { type Locale, translator } from '@platform/i18n';
 
 import { type AnswerRow, rowsOf } from '../application/answers.ts';
@@ -55,4 +57,18 @@ export function staffRows(detail: Detail, step: StepKey, locale: Locale): Answer
   );
   const rows = rowsOf(step, ownViewOf(detail), detail.email ?? undefined, locale);
   return step === 'health' ? rows.filter((row) => !medical.has(row.label)) : rows;
+}
+
+/** The rows of the season's own questions, against the version answered, in the definition's order. */
+export function questionRows(detail: Detail, locale: Locale): AnswerRow[] {
+  return detail.questions.questions.map((question) => {
+    const answer = detail.extra[question.key];
+    const empty =
+      answer === undefined ||
+      ((typeof answer === 'string' || Array.isArray(answer)) && answer.length === 0);
+    return {
+      label: textIn(question.label, locale),
+      text: empty ? undefined : formatAnswer(question, answer, locale),
+    };
+  });
 }

@@ -2,18 +2,18 @@
 /**
  * The story of the home page (docs/slices/P1-06.md, decisions 11, 12, 13; 05 §3, §5 row 3): the scenes of
  * the first `story` block, each drawn by `Scene.astro` of `@platform/content` as concept C draws it (D-44):
- * its index ("01" to "04"), its few words at a very large size with its second line beneath, and its
- * photograph in a portrait frame whose proportion and crop follow the scene's place.
+ * its few words at a very large size with its second line beneath, and its photograph in a portrait frame
+ * whose proportion and crop follow the scene's place.
  *
  * - Phones (below 48 rem): a horizontal row of snap cards, each `min(100% - 2.5 rem, 26.25 rem)` wide with
  *   the words above a 4:5 photograph, the next card in sight at the edge; the row is a focusable region
  *   with a label, which arrow keys scroll. CSS only. The row runs to the screen's edges and is padded by
  *   the gutter, its snap stops too, so the first card rests on the gutter every other block starts at.
  * - From 48 rem, still form: the scenes stacked, the words beside the photograph on alternating sides.
- * - From 48 rem, with motion allowed, the script (`client/story.ts`) pins each scene for one viewport of
- *   scroll and cross-fades into the next, when every scene fits the viewport and the text is not enlarged
- *   above 125%; otherwise the stacked form stays. While pinned every scene keeps the words on the left and
- *   the photograph on the right, so words cross-fade over words and photographs over photographs; the frame
+ * - From 48 rem, with motion allowed, the script (`client/story.ts`) pins the first three scenes for half a
+ *   viewport of scroll each and fades into the next, the words one after the other; a fourth stands below them, stacked. It pins when
+ *   every scene fits the viewport and the text is not enlarged above 125%; otherwise the stacked form stays. While pinned every scene keeps the words on the left and
+ *   the photograph on the right, so words follow words and photographs fade into photographs; the frame
  *   stands still below the bar and its picture drifts inside it, clipped by the frame (ruling 22). With
  *   reduced motion the scenes fade in as they enter.
  *
@@ -91,20 +91,27 @@ const stepped = storyStepped(scenes.map(({ words }) => words));
 
 <style>
   /*
-   * While the script pins the story, the scenes lie on one another in a single cell, each at its own
-   * height, and cross-fade with the scroll.
+   * While the script pins the story, the scenes lie on one another in a single cell and cross-fade with the
+   * scroll. The cell is the screen below the bar and every scene stands in its middle, so the words and the
+   * photograph share one line and no empty half of a screen is left under them. A scene past the pinned
+   * ones has a row of its own below.
    */
   [data-story-pinned] .story-track {
     display: grid;
-    align-items: start;
+    grid-template-rows: minmax(calc(100svh - var(--mp-bar)), auto);
+    align-items: center;
   }
 
   [data-story-pinned] .story-scene {
     grid-area: 1 / 1;
   }
 
+  [data-story-pinned] .story-scene[data-story-rest] {
+    grid-area: auto;
+  }
+
   /* Pinned, every scene keeps one side: words over words, photographs over photographs. */
-  [data-story-pinned] .story-scene :global([data-scene-words]) {
+  [data-story-pinned] .story-scene:not([data-story-rest]) :global([data-scene-words]) {
     order: 0;
   }
 

@@ -264,7 +264,7 @@ test.describe(`an invitation to a role by email (invitation) ${HOME_TAG}`, () =>
     const accepted = await submit(page, page.getByRole('button', { name: en['invite.accept'] }));
     expect(accepted.status()).toBe(303);
     await expect(page).toHaveURL((url) => url.pathname === SECOND_FACTOR_PATH);
-    const waiting = page.getByRole('region', { name: en['account.secondFactor.waiting.title'] });
+    const waiting = page.getByRole('list', { name: en['account.secondFactor.waiting.title'] });
     await expect(waiting.getByRole('listitem')).toContainText(en['roles.role.editor']);
     expect(await stateOf(id)).toEqual({ accepted: true, roles: ['editor:false'] });
 

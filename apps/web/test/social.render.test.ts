@@ -181,11 +181,17 @@ function linksTo(markup: string, host: string): Anchor[] {
   return anchors;
 }
 
+/** The name a screen reader gives a link that draws a sign and no words. */
+function nameOf(anchor: Anchor | undefined): string | undefined {
+  expect(anchor?.text).toBe('');
+  return /\baria-label="([^"]*)"/i.exec(anchor?.attributes ?? '')?.[1];
+}
+
 describe('acceptance 11: the footer drawn', () => {
   test('11: the messages of the links are written in the three languages', () => {
     for (const locale of ['en', 'ro', 'es'] as const) {
       const t = translator(locale);
-      for (const key of ['footer.social', 'footer.instagram', 'footer.facebook'] as const) {
+      for (const key of ['footer.instagram', 'footer.facebook'] as const) {
         expect(t(key)).not.toBe(key);
         expect(t(key).trim()).not.toBe('');
       }
@@ -193,7 +199,7 @@ describe('acceptance 11: the footer drawn', () => {
   });
 
   test.each(['en', 'ro', 'es'] as const)(
-    '11: with both settings the footer shows a text link per network in %s',
+    '11: with both settings the footer shows one link per network, named after it, in %s',
     async (locale) => {
       const t = translator(locale);
       const footer = footerOf(await drawn(locale, SOCIAL));
@@ -204,10 +210,9 @@ describe('acceptance 11: the footer drawn', () => {
       expect(facebook).toHaveLength(1);
       expect(instagram[0]?.href).toBe(INSTAGRAM);
       expect(facebook[0]?.href).toBe(FACEBOOK);
-      expect(instagram[0]?.text).toBe(t('footer.instagram'));
-      expect(facebook[0]?.text).toBe(t('footer.facebook'));
-      // The group's label names the links.
-      expect(footer).toContain(t('footer.social'));
+      // The sign is drawn on the page itself; the link's name is the network's.
+      expect(nameOf(instagram[0])).toBe(t('footer.instagram'));
+      expect(nameOf(facebook[0])).toBe(t('footer.facebook'));
 
       // In the same window: no target, and nothing that opens another.
       for (const link of [...instagram, ...facebook]) {
@@ -233,18 +238,16 @@ describe('acceptance 11: the footer drawn', () => {
     const footer = footerOf(await drawn('en', { SOCIAL_INSTAGRAM_URL: INSTAGRAM }));
     expect(linksTo(footer, 'instagram.com')).toHaveLength(1);
     expect(linksTo(footer, 'facebook.com')).toHaveLength(0);
-    expect(footer).toContain(translator('en')('footer.social'));
   });
 
   test.each(['en', 'ro', 'es'] as const)(
-    '11: without the settings the footer shows no social link and no empty group in %s',
+    '11: without the settings the footer shows no social link in %s',
     async (locale) => {
       const markup = await drawn(locale, {});
       const footer = footerOf(markup);
       expect(linksTo(footer, 'instagram.com')).toHaveLength(0);
       expect(linksTo(footer, 'facebook.com')).toHaveLength(0);
       expect(markup).not.toMatch(/instagram|facebook/i);
-      expect(footer).not.toContain(translator(locale)('footer.social'));
     },
   );
 });

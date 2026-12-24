@@ -54,6 +54,7 @@ import {
   markSent,
   release,
 } from '../../../packages/email/src/outbox.ts';
+import { siteDateLocale } from '../../../packages/i18n/src/dates.ts';
 import { type MessageKey, translator } from '../../../packages/i18n/src/index.ts';
 import {
   aged,
@@ -936,7 +937,7 @@ describe("ruling 47: the guardian's part of a minor", () => {
       [application],
     );
     const long = (day: string): string =>
-      new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(
+      new Intl.DateTimeFormat(siteDateLocale('en'), { dateStyle: 'long', timeZone: 'UTC' }).format(
         new Date(`${day}T00:00:00Z`),
       );
     return row === undefined

@@ -5,39 +5,238 @@
  * a script.
  */
 
-/* The search: a field as wide as the row allows and its button beside it, one under the other on a phone. */
-.pp-search {
+/* The search, and the filters beside it: a row on a wide screen, a round button on a phone. */
+.pp-tools {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.5rem;
+  align-items: flex-start;
+  gap: 0.5rem 0.75rem;
 }
 
-.pp-search > label {
+.pp-search {
   display: flex;
-  flex: 1 1 16rem;
-  flex-direction: column;
-  gap: 0.25rem;
+  flex: 1 1 14rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+/* The field with its button inside, at its start. */
+.pp-search-field {
+  position: relative;
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.pp-search > .pp-fault {
+  flex: 1 0 100%;
+}
+
+.pn .pp-search-field input[type='search'] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.5rem 0.75rem 0.5rem var(--mp-target);
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.pn .pp-search-field input[aria-invalid='true'] {
+  border-color: var(--rw-danger);
+}
+
+.pp-search-go {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  padding: 0;
+  border: 0;
+  border-radius: 9999rem;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
 }
 
 .pp-filters {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  flex-direction: column;
   gap: 0.75rem;
 }
 
 .pp-filters > label {
   display: flex;
-  flex: 1 1 12rem;
   flex-direction: column;
   gap: 0.25rem;
 }
 
-.pp-label {
-  color: var(--ink-2);
+@media (min-width: 48rem) {
+  .pp-filters,
+  .pp-filters > label {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .pp-filters {
+    flex-wrap: wrap;
+  }
+
+  .pp-filters select {
+    width: auto;
+  }
+
+  .pn .pp-tools .pk-toolbar-open {
+    display: none;
+  }
+}
+
+@media (max-width: 47.999rem) {
+  .pp-tools {
+    flex-wrap: nowrap;
+  }
+
+  .pn .pp-tools .pk-toolbar-open {
+    justify-content: center;
+    width: var(--mp-target);
+    min-width: var(--mp-target);
+    padding: 0;
+    border-radius: 9999rem;
+  }
+
+  .pp-tools .pk-toolbar-open > span {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .pn .pp-tools--filtered .pk-toolbar-open {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--ground);
+  }
+}
+
+/* A number under its column on a wide screen, and with its word in the line of a phone. */
+@media (min-width: 48rem) {
+  .pp-phone {
+    display: none;
+  }
+}
+
+@media (max-width: 47.999rem) {
+  .pk-table .pk-td--sub .pk-td-value > .pp-wide {
+    display: none;
+  }
+}
+
+/* How to reach a person: their state in a word, then the address and the number, each a button of its own. */
+.pp-reach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.pp-reach > .pp-badges {
+  margin: 0;
+}
+
+.pn .se-page .pp-reach > .pp-badges {
+  max-width: none;
+}
+
+@media (max-width: 47.999rem) {
+  .pp-reach > .pp-badges {
+    flex: 1 0 100%;
+  }
+}
+
+.pp-contact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.375rem 1rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  background: var(--panel);
+  color: var(--ink);
   font-size: var(--mp-text-small);
-  font-weight: var(--mp-weight-heading);
+  font-weight: 590;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+/* The people who may be the same, one under the other, each with the way to fold the two records. */
+.pp-pairs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  justify-items: start;
+  padding-block: 0.875rem;
+}
+
+/* A long address breaks inside the card, not at its edge. */
+.pp-stack .pp-pair > .pp-count {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* The merge part is no wider than its pair: the words of its buttons wrap instead. */
+.pp-pair > .pp-open {
+  max-width: 100%;
+}
+
+.pp-pair + .pp-pair {
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pp-pair-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+
+/* A button that opens the form under it. */
+.pp-open > summary {
+  width: fit-content;
+  list-style: none;
+  cursor: pointer;
+}
+
+.pp-open > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pp-open-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin-block-start: 0.75rem;
+}
+
+.pp-open-body p {
+  margin: 0;
 }
 
 /* A count above a list, and the paging links under it. */
@@ -80,14 +279,40 @@
 
 /* A name in a cell that leads to its page, and the words of states beside it. */
 .pp-name {
+  color: inherit;
+  text-underline-offset: 0.2em;
   font-weight: var(--mp-weight-heading);
   overflow-wrap: anywhere;
 }
 
 .pp-badges {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   gap: 0.375rem;
+}
+
+@media (min-width: 48rem) {
+  .pk-table .pp-badges {
+    margin-inline-start: 0.5rem;
+    vertical-align: middle;
+  }
+}
+
+/* A field of these forms: as wide as its place, and a finger high. */
+.pp-stack :is(.pp-form, .pp-rename) input:not([type='checkbox'], [type='hidden']) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mp-target);
+  padding: 0.5rem 0.75rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+}
+
+.pp-stack :is(.pp-form, .pp-rename) input[aria-invalid='true'] {
+  border-color: var(--rw-danger);
 }
 
 /* A form of a card: its fields one under the other, the box that confirms, and its buttons. */
@@ -117,6 +342,30 @@
   margin-block-start: 0.125rem;
 }
 
+/* The two records, either of which may stand: a button each, with the address that tells one from the other. */
+.pp-keeps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pp-keeps .pk-button {
+  padding-block: 0.5rem;
+  text-align: start;
+}
+
+.pp-keep {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.pp-keep > small {
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
 .pp-actions {
   display: flex;
   flex-wrap: wrap;
@@ -131,8 +380,11 @@
   font-weight: normal;
 }
 
-/* The rename of one church, opened under its row. */
+/* What changes one church, opened in its row: the right spelling, or the church it is a spelling of. */
 .pp-rename summary {
+  display: flex;
+  width: fit-content;
+  margin-inline-start: auto;
   list-style: none;
   cursor: pointer;
 }
@@ -165,7 +417,108 @@
   font-size: var(--mp-text-small);
 }
 
-.pp-stack {
+.pp-rename {
+  width: fit-content;
+  margin-inline-start: auto;
+}
+
+@media (min-width: 48rem) {
+  .pk-table .pp-church-more {
+    width: 1%;
+  }
+
+  .pk-table tr:has(.pp-rename[open]) > * {
+    vertical-align: top;
+  }
+
+  .pp-rename > summary > .rw-icon {
+    display: none;
+  }
+}
+
+.pn .pp-rename[open] {
+  width: 24rem;
+  max-width: 100%;
+  text-align: start;
+  white-space: normal;
+}
+
+.pp-rename .pp-merge {
+  margin-block-start: 1rem;
+  padding-block-start: 1rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.pp-merge-text {
+  flex: 1 0 100%;
+}
+
+/* On a phone what changes a church is a round button at the end of its name's line. */
+@media (max-width: 47.999rem) {
+  .pk-table tbody > tr:has(> .pp-church-more) {
+    box-sizing: border-box;
+    min-height: 3.5rem;
+    padding-inline-end: 3.75rem;
+  }
+
+  .pk-table tbody > tr:has(> .pp-church-more) > th {
+    align-self: center;
+  }
+
+  /* It keeps its place when the form opens under the name, so that the same thumb closes it. */
+  .pk-table tbody > tr > .pp-church-more {
+    flex: 1 1 100%;
+    order: 3;
+    margin-block-start: 0;
+    margin-inline-end: -2.75rem;
+  }
+
+  /* Text at twice its size: the name goes up to the button, so that a word of eight letters stands whole. */
+  @media (max-width: 18rem) {
+    .pk-table tbody > tr:has(> .pp-church-more) {
+      padding-inline-end: 2.75rem;
+    }
+
+    .pk-table tbody > tr > .pp-church-more {
+      margin-inline-end: -2rem;
+    }
+  }
+
+  .pn .pk-table .pp-church-more .pp-rename > summary {
+    position: absolute;
+    inset-block-start: 0.375rem;
+    inset-inline-end: 0.5rem;
+    margin: 0;
+  }
+
+  .pn .pp-rename > summary {
+    justify-content: center;
+    width: var(--mp-target);
+    min-width: var(--mp-target);
+    padding: 0;
+  }
+
+  .pp-rename > summary > span {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .pn .pp-rename[open] {
+    width: 100%;
+    padding-block-start: 0.75rem;
+  }
+}
+
+.pp-narrow {
+  max-width: 56rem;
+}
+
+/* Named with the column of a staff screen, whose own gap would win: the names of the list come first here. */
+.pp-stack,
+.pn .se-page.pp-stack {
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -175,4 +528,94 @@
 .pp-stack .pk-notice a {
   color: inherit;
   text-decoration: underline;
+}
+
+/* What few readers of a person's page need, closed on one row (Fold.astro). */
+.pp-fold {
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+.pp-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: var(--mp-target);
+  padding: 0.625rem 1.25rem;
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+}
+
+.pp-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pp-fold h2 {
+  margin: 0;
+  font-size: var(--mp-text-body);
+  font-weight: 590;
+  letter-spacing: normal;
+}
+
+.pp-fold > summary > .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.pp-fold[open] > summary > .rw-icon {
+  transform: rotate(180deg);
+}
+
+.pp-fold-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.25rem 1.25rem 1.25rem;
+}
+
+.pp-fold-body p {
+  margin: 0;
+}
+
+.pp-fold-body > p {
+  max-width: var(--mp-measure);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+@media (hover: hover) {
+  .pp-fold:not([open]) > summary:hover {
+    background: var(--ground);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-fold > summary > .rw-icon {
+    transition: none;
+  }
+}
+
+/* What an erasure takes and what it leaves, beside each other where there is room to compare them. */
+.pp-erase {
+  display: grid;
+  gap: 1.5rem 1rem;
+}
+
+@media (min-width: 64rem) {
+  .pp-erase {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+/* On a narrow phone, or with the text at twice its size, a button's words take a second line, not the card's edge. */
+.pn .pp-stack .pk-button {
+  box-sizing: border-box;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
 }

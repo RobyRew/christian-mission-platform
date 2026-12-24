@@ -1,7 +1,7 @@
 ---
 /**
- * A team's ledger as its reconciliation counts it (docs/slices/P3-04.md; FIN-11), in the control panel and
- * in the portal alike: per currency, the cash handed and confirmed, the accepted expenses paid from it and
+ * A team's ledger as its reconciliation counts it (docs/slices/P3-04.md; FIN-11), in the control panel:
+ * per currency, the cash handed and confirmed, the accepted expenses paid from it and
  * from the leader's own money, and the balance, with a sentence for each: cash to return, owed to the
  * leader, or even. The figures are the ones confirmed while the ledger is held, else the ones counted now.
  * Who confirmed, reviewed, sent back and closed it, and the note, follow. No script.
@@ -14,9 +14,9 @@ import Badge from '../../panel/Badge.astro';
 import Cell from '../../panel/Cell.astro';
 import Row from '../../panel/Row.astro';
 import Table from '../../panel/Table.astro';
-import { utcText } from '../../staff/words.ts';
-import { moneyText, personText } from '../words.ts';
+import { moneyText } from '../words.ts';
 
+import Steps from './Steps.astro';
 import { balanceText, reconciliationStateText, reconciliationTone } from './words.ts';
 
 interface Props {
@@ -31,23 +31,6 @@ const { ledger, names, locale, caption } = Astro.props;
 const t = translator(locale);
 const lines = shownFigures(ledger);
 const held = ledger.reconciliation;
-const history =
-  held === null
-    ? []
-    : ([
-        { key: 'finance.reconcile.confirmedBy', person: held.confirmedBy, at: held.confirmedAt },
-        { key: 'finance.reconcile.reviewedBy', person: held.reviewedBy, at: held.reviewedAt },
-        { key: 'finance.reconcile.returnedBy', person: held.returnedBy, at: held.returnedAt },
-        { key: 'finance.reconcile.closedBy', person: held.closedBy, at: held.closedAt },
-      ].filter((each) => each.person !== null && each.at !== null) as {
-        key:
-          | 'finance.reconcile.confirmedBy'
-          | 'finance.reconcile.reviewedBy'
-          | 'finance.reconcile.returnedBy'
-          | 'finance.reconcile.closedBy';
-        person: string;
-        at: Date;
-      }[]);
 ---
 
 <p class="fi-buttons fi-buttons--line">
@@ -107,15 +90,4 @@ const history =
     ))}
   </Table>
 )}
-{history.length > 0 && (
-  <ul class="fi-history">
-    {history.map((each) => (
-      <li>
-        {t(each.key, { name: personText(t, names, each.person), at: utcText(locale, each.at) })}
-      </li>
-    ))}
-  </ul>
-)}
-{held?.note !== null && held?.note !== undefined && (
-  <p class="fi-note">{t('finance.reconcile.note', { note: held.note })}</p>
-)}
+<Steps reconciliation={held} names={names} locale={locale} />

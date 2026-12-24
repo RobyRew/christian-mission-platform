@@ -1,8 +1,9 @@
 ---
 /**
  * A person's own trips (docs/slices/P2-04.md; APL-18, APL-19), in the portal, behind the session guard: for
- * each season the person is accepted for and that is not archived, their travel details with the way to the
- * form, and their contribution: the amount expected and its state; after a saved form, the line of `?done=`.
+ * each season the person is accepted for and that is not archived, their travel details with the way to change
+ * them at the list's head, their contribution (the amount expected and its state in one row) and the T-shirt of
+ * their application; after a saved form, the line of `?done=`.
  * Read in the person's own context (components/trip/load.ts); an account without a person, or a person
  * accepted nowhere, reads what comes after acceptance and the way to their applications. A failure is logged by its name and code and answered
  * 500. No script.
@@ -11,7 +12,7 @@ import { seasonText } from '@platform/apply/application';
 import type { OwnTrip } from '@platform/apply/trip/travel';
 
 import { applicantRequest } from '../../applicant.ts';
-import { APPLICATIONS_PATH } from '../../components/application/paths.ts';
+import { APPLICATIONS_PATH, seasonPath } from '../../components/application/paths.ts';
 import Action from '../../components/panel/Action.astro';
 import Badge from '../../components/panel/Badge.astro';
 import Empty from '../../components/panel/Empty.astro';
@@ -20,12 +21,14 @@ import ListRow from '../../components/panel/ListRow.astro';
 import Section from '../../components/panel/Section.astro';
 import { withQuery } from '../../components/staff/paths.ts';
 import Lines from '../../components/trip/Lines.astro';
-import { loadOwnTrips } from '../../components/trip/load.ts';
+import { loadTravelHome } from '../../components/trip/load.ts';
 import { travelFormPath } from '../../components/trip/paths.ts';
 import { refusalOf } from '../../components/trip/refusal.ts';
+import TripRow from '../../components/trip/TripRow.astro';
 import {
   meetingText,
-  moneyText,
+  plainMoneyText,
+  shirtText,
   stateText,
   stateTone,
   transportText,
@@ -40,17 +43,20 @@ const { person, locale, t } = await applicantRequest(Astro);
 const where = { requestId: Astro.locals.requestId, page: 'portal.travel' };
 
 let trips: OwnTrip[] | undefined = [];
+let shirt: string | undefined;
 if (person !== undefined) {
   try {
-    trips = await loadOwnTrips(Astro.locals.services().pool, person);
+    const found = await loadTravelHome(Astro.locals.services().pool, person);
+    trips = found.trips;
+    shirt = found.shirt === undefined ? undefined : shirtText(t, found.shirt);
   } catch (error) {
     Astro.response.status = refusalOf(error, where).status;
     trips = undefined;
   }
 }
 const firstMissing = trips?.find((trip) => trip.open && trip.travel === null)?.application;
-const at = (place: string | null, day: string, hour: string | null): string =>
-  place === null ? whenText(day, hour, locale) : `${whenText(day, hour, locale)} · ${place}`;
+const placed = (word: string, place: string | null): string =>
+  place === null ? word : `${word} · ${place}`;
 ---
 
 <Portal title={t('portal.page.travel')} locale={locale}>
@@ -89,44 +95,50 @@ const at = (place: string | null, day: string, hour: string | null): string =>
               </Empty>
             </div>
           ) : (
-            <List
-              label={t('trip.own.travel')}
-              id={`${id}-travel`}
-              level={3}
-              footer={trip.open ? t('trip.own.changeHint') : t('trip.own.closedHint')}
-            >
-              <ListRow
-                label={t('trip.form.arrival')}
-                detail={at(travel.arrivalPlace, travel.arrivalOn, travel.arrivalTime)}
-                icon="logIn"
-              />
-              <ListRow
-                label={t('trip.form.departure')}
-                detail={at(travel.departurePlace, travel.departureOn, travel.departureTime)}
-                icon="logOut"
-              />
-              <ListRow
-                label={t('trip.field.transport')}
-                detail={transportText(t, travel.transport)}
-                icon="send"
-              />
-              <ListRow
-                label={t('trip.field.meeting')}
-                detail={meetingText(t, travel.meeting)}
-                icon="pin"
-              />
-              {travel.details !== null && (
-                <ListRow label={t('trip.field.details')} description={travel.details} icon="info" />
-              )}
-              {travel.special !== null && (
+            <div class="pk-list-group">
+              <div class="tr-list-head">
+                <h3 class="pk-list-label" id={`${id}-travel`}>
+                  {t('trip.own.travel')}
+                </h3>
+                {trip.open && (
+                  <Action kind="quiet" icon="pencil" href={form} describedby={`${id}-travel`}>
+                    {t('trip.own.edit')}
+                  </Action>
+                )}
+              </div>
+              <ul class="pk-list" aria-labelledby={`${id}-travel`}>
                 <ListRow
-                  label={t('trip.field.special')}
-                  description={travel.special}
-                  icon="alert"
+                  label={whenText(travel.arrivalOn, travel.arrivalTime, locale)}
+                  description={placed(t('trip.form.arrival'), travel.arrivalPlace)}
+                  icon="logIn"
                 />
-              )}
-              {trip.open && <ListRow label={t('trip.own.change')} href={form} icon="pencil" />}
-            </List>
+                <ListRow
+                  label={whenText(travel.departureOn, travel.departureTime, locale)}
+                  description={placed(t('trip.form.departure'), travel.departurePlace)}
+                  icon="logOut"
+                />
+                <TripRow
+                  label={transportText(t, travel.transport)}
+                  description={travel.details ?? undefined}
+                  picture={travel.transport}
+                />
+                <ListRow
+                  label={meetingText(t, travel.meeting)}
+                  description={t('trip.field.meeting')}
+                  icon="pin"
+                />
+                {travel.special !== null && (
+                  <ListRow
+                    label={t('trip.field.special')}
+                    description={travel.special}
+                    icon="message"
+                  />
+                )}
+              </ul>
+              <p class="pk-list-footer">
+                {trip.open ? t('trip.own.changeHint') : t('trip.own.closedHint')}
+              </p>
+            </div>
           )}
           <List
             label={t('trip.own.contribution')}
@@ -135,19 +147,29 @@ const at = (place: string | null, day: string, hour: string | null): string =>
             footer={t('trip.own.contributionHint')}
           >
             <ListRow
-              label={t('trip.own.expected')}
-              detail={
-                expected === null ? t('trip.contribution.voluntary') : moneyText(locale, expected)
+              label={
+                expected === null
+                  ? t('trip.contribution.voluntary')
+                  : plainMoneyText(locale, expected)
               }
               description={note}
               icon="tag"
-            />
-            <ListRow label={t('trip.field.state')} icon="checkCircle">
+            >
               <Badge tone={stateTone(trip.contribution.state)}>
                 {stateText(t, trip.contribution.state)}
               </Badge>
             </ListRow>
           </List>
+          {shirt !== undefined && (
+            <List>
+              <TripRow
+                label={t('trip.own.shirt')}
+                description={shirt}
+                href={withQuery(seasonPath(trip.seasonSlug), Astro.url)}
+                picture="shirt"
+              />
+            </List>
+          )}
         </Section>
       );
     })

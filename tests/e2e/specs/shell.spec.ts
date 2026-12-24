@@ -105,9 +105,8 @@ test.describe('an address without a page', () => {
     });
   }
 
-  // The site has pages since P1-07, P1-08 and P1-09: "A page file is all a page needs to appear in the
-  // bar, the menu, the footer and the sitemap" (docs/slices/P1-07.md). The address without a page shows
-  // them as every page of the frame does.
+  // The frame lists the pages with something to show (apps/web/src/shown-pages.ts): this instance has no
+  // database, so its contact page alone. The preview page below draws the frame with every page.
   test('shows the pages the site has in the menu and the footer, and the languages', async ({
     page,
   }) => {
@@ -119,32 +118,15 @@ test.describe('an address without a page', () => {
     await expect(bar.getByRole('link')).toHaveText([ORGANISATION]);
     await expect(bar.getByRole('button')).toHaveText(['Menu']);
     await expect(footer.getByRole('navigation', { name: 'Footer' }).getByRole('link')).toHaveText([
-      'Mission',
-      'About',
-      'Resources',
-      'Get involved',
-      'Rules & packing',
-      'Calendar',
-      'Testimonials',
-      'Gallery',
       'Contact',
-      'Privacy',
-      'Terms',
+      'Sign in',
     ]);
+    // A wrong address is no dead end: the pages that exist are offered under the sentence.
+    await expect(page.getByRole('main').getByRole('link')).toHaveText(['Contact', 'Home page']);
     await bar.getByRole('button', { name: 'Menu' }).click();
     await expect(
       page.getByRole('dialog', { name: 'Menu' }).getByRole('navigation').getByRole('link'),
-    ).toHaveText([
-      'Mission',
-      'About',
-      'Resources',
-      'Get involved',
-      'Rules & packing',
-      'Calendar',
-      'Testimonials',
-      'Gallery',
-      'Contact',
-    ]);
+    ).toHaveText(['Contact']);
     await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Close' }).click();
     // One control for the languages, however many there are: its list opens from it.
     const languages = footer.locator('[data-language-menu]');
@@ -169,19 +151,17 @@ test.describe('an address without a page', () => {
     await expect(menu.getByRole('navigation').getByRole('link')).toHaveText([
       'Mission',
       'About',
-      'Resources',
       'Get involved',
-      'Rules & packing',
       'Calendar',
+      'Resources',
+      'Rules & packing',
       'Testimonials',
       'Gallery',
       'Contact',
     ]);
+    await expect(menu.getByRole('link', { name: 'Donate' })).toBeVisible();
     await expect(
-      menu.getByRole('navigation').getByRole('button', { name: 'Donate' }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('contentinfo').getByRole('button', { name: 'Donate' }),
+      page.getByRole('contentinfo').getByRole('link', { name: 'Donate' }),
     ).toBeAttached();
   });
 });
@@ -252,21 +232,23 @@ test.describe('the frame on a phone', () => {
     await expect(menu.getByRole('navigation').getByRole('link')).toHaveText([
       'Mission',
       'About',
-      'Resources',
       'Get involved',
-      'Rules & packing',
       'Calendar',
+      'Resources',
+      'Rules & packing',
       'Testimonials',
       'Gallery',
       'Contact',
     ]);
-    await expect(
-      menu.getByRole('navigation').getByRole('button', { name: 'Donate' }),
-    ).toBeVisible();
-    // The languages are one row of the sheet that opens their list in place, not a link for each.
+    // The foot of the sheet stays in sight: the site's action, then donate, the sign-in and the language.
+    const foot = menu.locator('[data-menu-foot]');
+    await expect(foot.getByRole('link', { name: 'Apply', exact: true })).toBeInViewport();
+    await expect(foot.getByRole('link', { name: 'Donate' })).toBeInViewport();
+    await expect(foot.getByRole('link', { name: 'Sign in' })).toBeInViewport();
+    // The languages are one control that opens their list, not a link for each.
     const languages = menu.locator('[data-language-menu]');
     await expect(languages).toHaveCount(1);
-    await expect(languages.locator('summary')).toHaveAccessibleName(/^Language\s?English$/);
+    await expect(languages.locator('summary')).toHaveAccessibleName(/^Language:\s?English$/);
     await expect(languages.locator('a').first()).toBeHidden();
     await languages.locator('summary').click();
     await expect(languages.getByRole('list', { name: 'Language' }).getByRole('link')).toHaveText([
@@ -367,7 +349,7 @@ test.describe('the frame on a phone', () => {
     await page.getByRole('button', { name: 'Meniu' }).click();
     const menu = page.getByRole('dialog', { name: 'Meniu' });
     await expect(menu.locator('[data-language-menu] summary')).toHaveAccessibleName(
-      /^Limbă\s?Română$/,
+      /^Limbă:\s?Română$/,
     );
     await menu.locator('[data-language-menu] summary').click();
     await expect(menu.getByRole('link', { name: 'Română' })).toHaveAttribute(
@@ -574,7 +556,7 @@ test.describe('the frame on a wide screen', () => {
       'Resources',
       'Get involved',
     ]);
-    await expect(bar.getByRole('button', { name: 'Donate' })).toBeVisible();
+    await expect(bar.getByRole('link', { name: 'Donate' })).toBeVisible();
     await expect(bar.getByRole('button', { name: 'Menu' })).toBeHidden();
   });
 
@@ -585,7 +567,7 @@ test.describe('the frame on a wide screen', () => {
     const width = page.viewportSize()?.width ?? 0;
 
     const wordmark = await box(bar.locator('[data-wordmark]'));
-    const donate = await box(bar.getByRole('button', { name: 'Donate' }));
+    const donate = await box(bar.getByRole('link', { name: 'Donate' }));
     const language = await box(bar.locator('[data-language-menu] summary'));
     const pill = await box(bar.locator('[data-bar-apply]'));
     expect(rightOf(donate)).toBeLessThanOrEqual(language.x);
@@ -721,7 +703,7 @@ test.describe('the frame on a wide screen', () => {
     await expect(languages).not.toHaveAttribute('open');
   });
 
-  test('lists the pages of the site and the legal pages in the footer, with donate as a button', async ({
+  test('lists the pages of the site in the footer with donate and the sign-in, then the legal pages', async ({
     page,
   }) => {
     await page.goto(PREVIEW);
@@ -737,12 +719,14 @@ test.describe('the frame on a wide screen', () => {
       'Testimonials',
       'Gallery',
       'Contact',
-      'Privacy',
-      'Terms',
+      'Donate',
+      'Sign in',
     ]);
-    await expect(footer.getByRole('navigation', { name: 'Footer' }).getByRole('button')).toHaveText(
-      ['Donate'],
-    );
+    for (const name of ['Privacy', 'Terms']) {
+      await expect(footer.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    // Phones were given a footer of 1 170 px, a quarter of the page; a wide screen one of 870.
+    expect((await box(footer)).height).toBeLessThanOrEqual(320);
     await expect(footer).toContainText(`© ${String(new Date().getFullYear())} ${ORGANISATION}`);
   });
 });

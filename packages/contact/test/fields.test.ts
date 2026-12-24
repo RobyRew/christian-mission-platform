@@ -11,7 +11,7 @@ import { describe, expect, test } from 'vitest';
 
 import { COUNTRIES } from '@platform/i18n/countries';
 
-import { checkLocation, checkMessage, LIMITS } from '../src/fields.ts';
+import { checkLocation, checkMessage, LIMITS, OTHER_COUNTRY } from '../src/fields.ts';
 
 const ROUTES = ['general', 'director'] as const;
 
@@ -358,6 +358,49 @@ describe('test 1: checkLocation accepts what decision 7 allows', () => {
   });
 });
 
+describe('the form of five steps: one text, and a country of a chip or of the list', () => {
+  test('a proposal without a reason is taken, and has none', () => {
+    for (const input of [without(LOCATION, 'reason'), location({ reason: '  ' })]) {
+      const result = checkLocation(input);
+      expect('fields' in result).toBe(true);
+      if (!('fields' in result)) return;
+      expect(result.fields.aim).toBe(LOCATION.aim);
+      expect('reason' in result.fields).toBe(false);
+    }
+  });
+
+  test('a reason of a form drawn before is still taken whole', () => {
+    const result = checkLocation(LOCATION);
+    expect('fields' in result && result.fields.reason).toBe(LOCATION.reason);
+  });
+
+  test('another country is the one of the list, held to the same rule', () => {
+    const other = (countryOther: string) =>
+      checkLocation(location({ country: OTHER_COUNTRY, countryOther }));
+    const taken = other('DE');
+    expect('fields' in taken && taken.fields.country).toBe('DE');
+    expect(other('')).toEqual({ errors: [{ field: 'country', code: 'blank' }] });
+    expect(other('ZZ')).toEqual({ errors: [{ field: 'country', code: 'choice' }] });
+  });
+
+  test('the list says nothing while a chip is chosen', () => {
+    const result = checkLocation(location({ country: 'RO', countryOther: 'DE' }));
+    expect('fields' in result && result.fields.country).toBe('RO');
+  });
+
+  test('the faults come in the order the form asks', () => {
+    const result = checkLocation({ site: 'other' });
+    expect('errors' in result && result.errors.map((error) => error.field)).toEqual([
+      'siteDetail',
+      'country',
+      'place',
+      'aim',
+      'name',
+      'email',
+    ]);
+  });
+});
+
 describe('test 1: checkLocation refuses what decision 7 does not allow', () => {
   test.each([
     ['name', 81],
@@ -403,7 +446,7 @@ describe('test 1: checkLocation refuses what decision 7 does not allow', () => {
     }
   });
 
-  test.each(['name', 'email', 'country', 'place', 'site', 'aim', 'reason'])(
+  test.each(['name', 'email', 'country', 'place', 'site', 'aim'])(
     'a blank or missing %s',
     (field) => {
       const blank = { errors: [{ field, code: 'blank' }] };

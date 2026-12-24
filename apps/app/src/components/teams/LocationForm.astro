@@ -1,0 +1,134 @@
+---
+/**
+ * The form of one location (docs/slices/P2-03.md, TEA-01): the one that adds it, or a location's own, which
+ * also puts it away. A location's own form carries the version it was drawn with.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { Location } from '@platform/season/teams/locations';
+
+import Action from '../panel/Action.astro';
+import Help from '../panel/Help.astro';
+import '../staff/editor.css';
+import type { Values } from '../staff/form.ts';
+
+import '../makers/makers.css';
+
+interface Props {
+  /** The location the form changes; none for the form that adds one. */
+  location?: Location | undefined;
+  /** Where it posts. */
+  action: string;
+  /** The id of the heading that names it. */
+  labelledby: string;
+  values: Values;
+  /** What is wrong with each field, in words. */
+  faults: ReadonlyMap<string, string>;
+  locale: Locale;
+}
+
+const { location, action, labelledby, values, faults, locale } = Astro.props;
+const t = translator(locale);
+const prefix = location === undefined ? 'new' : `edit-${location.id}`;
+const field = (name: 'name' | 'place' | 'note') => ({
+  id: `${prefix}-${name}`,
+  name,
+  'aria-invalid': faults.has(name) ? ('true' as const) : undefined,
+  'aria-describedby':
+    [
+      name === 'name' ? undefined : `${prefix}-${name}-hint`,
+      faults.has(name) ? `${prefix}-${name}-fault` : undefined,
+    ]
+      .filter((id) => id !== undefined)
+      .join(' ') || undefined,
+});
+---
+
+<form method="post" action={action} class="se-form" aria-labelledby={labelledby}>
+  {location !== undefined && (
+    <>
+      <input type="hidden" name="id" value={location.id} />
+      <input type="hidden" name="expected" value={String(location.version)} />
+    </>
+  )}
+  <div class="mk-fields">
+    <div class="se-field mk-wide">
+      <div class="pk-help-head">
+        <label class="se-label" for={`${prefix}-name`}>
+          {t('teams.field.name')}
+        </label>
+      </div>
+      <input {...field('name')} required maxlength="120" value={values['name'] ?? ''} />
+      {faults.has('name') && (
+        <p id={`${prefix}-name-fault`} class="se-fault">
+          {faults.get('name')}
+        </p>
+      )}
+    </div>
+    <div class="se-field pk-helped mk-wide">
+      <div class="pk-help-head">
+        <label class="se-label" for={`${prefix}-place`}>
+          {t('teams.field.place')}
+        </label>
+        <Help about={t('teams.field.place')} open={faults.has('place')} />
+      </div>
+      <input {...field('place')} maxlength="200" value={values['place'] ?? ''} />
+      <p id={`${prefix}-place-hint`} class="se-hint pk-help-text">
+        {t('teams.locations.placeHint')}
+      </p>
+      {faults.has('place') && (
+        <p id={`${prefix}-place-fault`} class="se-fault">
+          {faults.get('place')}
+        </p>
+      )}
+    </div>
+  </div>
+  <div class="se-field pk-helped">
+    <div class="pk-help-head">
+      <label class="se-label" for={`${prefix}-note`}>
+        {t('teams.field.note')}
+      </label>
+      <Help about={t('teams.field.note')} open={faults.has('note')} />
+    </div>
+    <textarea {...field('note')} rows="3" maxlength="1000" set:text={values['note'] ?? ''} />
+    <p id={`${prefix}-note-hint`} class="se-hint pk-help-text">
+      {t('teams.locations.noteHint')}
+    </p>
+    {faults.has('note') && (
+      <p id={`${prefix}-note-fault`} class="se-fault">
+        {faults.get('note')}
+      </p>
+    )}
+  </div>
+  {location !== undefined && (
+    <div class="se-field pk-helped">
+      <div class="pk-help-head">
+        <label class="se-check">
+          <input
+            id={`${prefix}-archived`}
+            name="archived"
+            type="checkbox"
+            value="yes"
+            checked={values['archived'] === 'yes'}
+            aria-describedby={`${prefix}-archived-hint`}
+          />
+          <span>{t('teams.locations.archived')}</span>
+        </label>
+        <Help about={t('teams.locations.archived')} />
+      </div>
+      <p id={`${prefix}-archived-hint`} class="se-hint pk-help-text">
+        {t('teams.locations.archivedHint')}
+      </p>
+    </div>
+  )}
+  <div class="mk-actions">
+    {location === undefined ? (
+      <Action kind="primary" name="action" value="location.add">
+        {t('teams.locations.addButton')}
+      </Action>
+    ) : (
+      <Action name="action" value="location.save" describedby={labelledby}>
+        {t('teams.button.save')}
+      </Action>
+    )}
+  </div>
+</form>

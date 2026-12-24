@@ -53,14 +53,22 @@ export interface PanelPage {
   parent?: string;
   /** The group of the side bar it is an item of; a page without one is reached from another page. */
   group?: PanelGroup;
+  /**
+   * It is opened from a button of its parent, so the side bar leaves it to "More": the side bar of a System
+   * Admin held 45 entries and was cut at a laptop's height. Whoever sees it but not its parent keeps it there.
+   */
+  aside?: boolean;
   /** Its icon in the side bar, the rail, the tab bar, "More" and the overview. */
   icon?: IconName;
-  /** One line on what it holds, under its name in "More" and on its tile of the overview. */
-  hint?: MessageKey;
   /** The tab of the phone's tab bar it is the root of. */
   tab?: PanelTab;
   /** The set of a record's pages it is a tab of, in the order of this manifest. */
   set?: PanelSet;
+  /**
+   * In a long set its tab stands behind "More", after the ones opened every week (components/panel/Tabs.astro): a
+   * season has twelve pages, and most are opened a few times in its life.
+   */
+  later?: true;
 }
 
 /** The overview of the panel, the root of every trail. */
@@ -87,30 +95,29 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'applications',
     icon: 'fileText',
-    hint: 'panel.hint.applications',
     tab: 'applications',
   },
   '/admin/applications/export': {
     label: 'panel.page.export',
     parent: '/admin/applications',
     group: 'applications',
+    aside: true,
     icon: 'download',
-    hint: 'panel.hint.export',
   },
   '/admin/applications/reasons': {
     label: 'panel.page.reasons',
     parent: '/admin/applications',
     group: 'applications',
-    icon: 'eye',
-    hint: 'panel.hint.reasons',
+    aside: true,
+    icon: 'shield',
   },
   // docs/slices/P1-S4.md: the saved views of the table.
   '/admin/applications/views': {
     label: 'panel.page.views',
     parent: '/admin/applications',
     group: 'applications',
-    icon: 'layers',
-    hint: 'panel.hint.views',
+    aside: true,
+    icon: 'copy',
   },
   '/admin/applications/[application]': {
     label: 'panel.page.application',
@@ -122,15 +129,13 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.travel',
     parent: '/admin',
     group: 'applications',
-    icon: 'globe',
-    hint: 'panel.hint.travel',
+    icon: 'send',
   },
   '/admin/contributions': {
     label: 'panel.page.contributions',
     parent: '/admin',
     group: 'applications',
-    icon: 'tag',
-    hint: 'panel.hint.contributions',
+    icon: 'heart',
   },
 
   // Money (docs/slices/P3-01.md): budget against spending, the budget, the advances, the expenses and one
@@ -139,29 +144,25 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.money',
     parent: '/admin',
     group: 'money',
-    icon: 'activity',
-    hint: 'panel.hint.money',
+    icon: 'tag',
   },
   '/admin/money/budget': {
     label: 'panel.page.budget',
     parent: '/admin/money',
     group: 'money',
     icon: 'sliders',
-    hint: 'panel.hint.budget',
   },
   '/admin/money/advances': {
     label: 'panel.page.advances',
     parent: '/admin/money',
     group: 'money',
     icon: 'swap',
-    hint: 'panel.hint.advances',
   },
   '/admin/money/expenses': {
     label: 'panel.page.expenses',
     parent: '/admin/money',
     group: 'money',
     icon: 'list',
-    hint: 'panel.hint.expenses',
   },
   '/admin/money/expenses/new': { label: 'panel.page.newExpense', parent: '/admin/money/expenses' },
   '/admin/money/expenses/[expense]': {
@@ -172,16 +173,16 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.categories',
     parent: '/admin/money',
     group: 'money',
-    icon: 'hash',
-    hint: 'panel.hint.categories',
+    aside: true,
+    icon: 'folder',
   },
   // docs/slices/P3-03.md: the daily exchange rates.
   '/admin/money/rates': {
     label: 'panel.page.rates',
     parent: '/admin/money',
     group: 'money',
-    icon: 'globe',
-    hint: 'panel.hint.rates',
+    aside: true,
+    icon: 'refresh',
   },
   // docs/slices/P3-04.md: the review queue and one decision, the reconciliations and one team's, the season
   // summary, the export pack.
@@ -190,7 +191,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin/money',
     group: 'money',
     icon: 'checklist',
-    hint: 'panel.hint.review',
   },
   '/admin/money/review/[expense]': {
     label: 'panel.page.reviewExpense',
@@ -201,7 +201,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin/money',
     group: 'money',
     icon: 'checkCircle',
-    hint: 'panel.hint.reconciliation',
   },
   '/admin/money/reconciliation/[team]': {
     label: 'panel.page.teamReconciliation',
@@ -211,23 +210,22 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.moneySummary',
     parent: '/admin/money',
     group: 'money',
-    icon: 'layers',
-    hint: 'panel.hint.moneySummary',
+    icon: 'hash',
   },
   '/admin/money/export': {
     label: 'panel.page.moneyExport',
     parent: '/admin/money',
     group: 'money',
-    icon: 'download',
-    hint: 'panel.hint.moneyExport',
+    aside: true,
+    icon: 'external',
   },
   // docs/slices/P4-09.md: the packs of receipt photographs the worker makes.
   '/admin/money/export/packs': {
     label: 'panel.page.moneyPacks',
     parent: '/admin/money/export',
     group: 'money',
+    aside: true,
     icon: 'package',
-    hint: 'panel.hint.moneyPacks',
   },
 
   // Seasons (docs/slices/P1-01.md, P1-11.md, P1-02.md): the seasons, one season and its pages, the regions.
@@ -235,8 +233,7 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.seasons',
     parent: '/admin',
     group: 'seasons',
-    icon: 'calendar',
-    hint: 'panel.hint.seasons',
+    icon: 'sun',
   },
   '/admin/seasons/new': { label: 'panel.page.newSeason', parent: '/admin/seasons' },
   '/admin/seasons/[season]': {
@@ -248,11 +245,13 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.seasonState',
     parent: '/admin/seasons/[season]',
     set: 'season',
+    later: true,
   },
   '/admin/seasons/[season]/questions': {
     label: 'panel.page.questions',
     parent: '/admin/seasons/[season]',
     set: 'season',
+    later: true,
   },
   '/admin/seasons/[season]/questions/[version]': {
     label: 'panel.page.questionsVersion',
@@ -266,12 +265,14 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'roles.title',
     parent: '/admin/seasons/[season]',
     set: 'season',
+    later: true,
   },
   // docs/slices/P1-14.md, part 2c (ruling 21): a season's own words of its emails, a tab of the season.
   '/admin/seasons/[season]/email-templates': {
     label: 'templates.editor.nav.season',
     parent: '/admin/seasons/[season]',
     set: 'season',
+    later: true,
   },
   '/admin/seasons/[season]/email-templates/[key]': {
     label: 'templates.editor.nav.key',
@@ -281,8 +282,7 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.regions',
     parent: '/admin',
     group: 'seasons',
-    icon: 'pin',
-    hint: 'panel.hint.regions',
+    icon: 'globe',
   },
   // docs/slices/P2-03.md: a season's teams as a tab of the season, its board and one team; the locations.
   '/admin/seasons/[season]/teams': {
@@ -319,6 +319,7 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.tshirts',
     parent: '/admin/seasons/[season]',
     set: 'season',
+    later: true,
   },
   // docs/slices/P2-06.md: where the people of a season stand with the rules and the checklists, a tab of it.
   '/admin/seasons/[season]/checklists': {
@@ -331,19 +332,20 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.thanks',
     parent: '/admin/seasons/[season]',
     set: 'season',
+    later: true,
   },
   // docs/slices/P2-10.md: the clone of a season, its last tab; its guard is the organisation's.
   '/admin/seasons/[season]/clone': {
     label: 'panel.page.cloneSeason',
     parent: '/admin/seasons/[season]',
     set: 'season',
+    later: true,
   },
   '/admin/locations': {
     label: 'panel.page.locations',
     parent: '/admin',
     group: 'seasons',
-    icon: 'flag',
-    hint: 'panel.hint.locations',
+    icon: 'pin',
   },
 
   // Content (docs/slices/P1-04.md, P1-08.md): the pages of the public site and its resources.
@@ -351,8 +353,7 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.pages',
     parent: '/admin',
     group: 'content',
-    icon: 'file',
-    hint: 'panel.hint.pages',
+    icon: 'monitor',
     tab: 'content',
   },
   '/admin/pages/[key]': { label: 'panel.page.pageEdit', parent: '/admin/pages', set: 'page' },
@@ -371,7 +372,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'content',
     icon: 'book',
-    hint: 'panel.hint.resources',
   },
   '/admin/resources/new': { label: 'panel.page.newResource', parent: '/admin/resources' },
   '/admin/resources/[resource]': { label: 'panel.page.resource', parent: '/admin/resources' },
@@ -381,7 +381,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'content',
     icon: 'calendar',
-    hint: 'panel.hint.events',
   },
   '/admin/events/new': { label: 'panel.page.newEvent', parent: '/admin/events' },
   '/admin/events/[event]': { label: 'panel.page.event', parent: '/admin/events' },
@@ -390,8 +389,7 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.testimonials',
     parent: '/admin',
     group: 'content',
-    icon: 'message',
-    hint: 'panel.hint.testimonials',
+    icon: 'heart',
   },
   '/admin/testimonials/new': { label: 'panel.page.newTestimonial', parent: '/admin/testimonials' },
   '/admin/testimonials/[testimonial]': {
@@ -403,7 +401,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'content',
     icon: 'image',
-    hint: 'panel.hint.gallery',
   },
   '/admin/gallery/[item]': { label: 'panel.page.galleryItem', parent: '/admin/gallery' },
   // docs/slices/P2-05.md: a song's lyrics and audio, and the set lists of the seasons.
@@ -416,7 +413,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin/resources',
     group: 'content',
     icon: 'music',
-    hint: 'panel.hint.setlists',
   },
 
   // Messages (docs/slices/P1-09.md): the inbox, one message, the routes a visitor chooses among.
@@ -425,7 +421,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'messages',
     icon: 'message',
-    hint: 'panel.hint.inbox',
     tab: 'inbox',
   },
   '/admin/inbox/[id]': { label: 'panel.page.message', parent: '/admin/inbox' },
@@ -433,8 +428,8 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.inboxRoutes',
     parent: '/admin/inbox',
     group: 'messages',
+    aside: true,
     icon: 'send',
-    hint: 'panel.hint.inboxRoutes',
   },
   // docs/slices/P1-14.md, part 2c (ruling 21): the organisation's words of its emails.
   '/admin/email-templates': {
@@ -442,7 +437,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'messages',
     icon: 'pencil',
-    hint: 'templates.editor.nav.hint',
   },
   '/admin/email-templates/[key]': {
     label: 'templates.editor.nav.key',
@@ -454,7 +448,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'messages',
     icon: 'zap',
-    hint: 'panel.hint.campaigns',
   },
   '/admin/campaigns/[campaign]': {
     label: 'panel.page.campaign',
@@ -470,8 +463,7 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.newsletter',
     parent: '/admin',
     group: 'messages',
-    icon: 'bell',
-    hint: 'panel.hint.newsletter',
+    icon: 'file',
   },
   // docs/slices/P3-07.md: the surveys, one survey as a record of four tabs, one respondent's answers.
   '/admin/surveys': {
@@ -479,7 +471,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'messages',
     icon: 'poll',
-    hint: 'panel.hint.surveys',
   },
   '/admin/surveys/[survey]': {
     label: 'panel.page.survey',
@@ -512,7 +503,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'people',
     icon: 'users',
-    hint: 'panel.hint.roles',
   },
   // docs/slices/P2-11.md: the role editor, one role of it, and a holder's delegations.
   '/admin/roles/definitions': {
@@ -520,7 +510,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin/roles',
     group: 'system',
     icon: 'shield',
-    hint: 'panel.hint.roleDefinitions',
   },
   '/admin/roles/definitions/[role]': {
     label: 'panel.page.roleDefinition',
@@ -531,7 +520,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'people',
     icon: 'forward',
-    hint: 'panel.hint.delegations',
   },
   // docs/slices/P2-02.md (decision 8): the requests about personal data.
   '/admin/requests': {
@@ -539,7 +527,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'people',
     icon: 'archive',
-    hint: 'panel.hint.requests',
   },
   // docs/slices/P2-01.md: the people directory, one person, and the list of known churches.
   '/admin/people': {
@@ -547,7 +534,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'people',
     icon: 'userCircle',
-    hint: 'panel.hint.people',
   },
   '/admin/people/[person]': { label: 'panel.page.person', parent: '/admin/people' },
   // docs/slices/P4-02.md: one request about a person's data, a person's erasure, and the data lifecycle.
@@ -558,7 +544,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'system',
     icon: 'clock',
-    hint: 'panel.hint.lifecycle',
   },
   // docs/slices/P4-06.md: the deletion of one season's personal data, reached from the lifecycle's seasons.
   '/admin/lifecycle/seasons/[season]': {
@@ -571,14 +556,12 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'people',
     icon: 'message',
-    hint: 'panel.hint.chat',
   },
   '/admin/churches': {
     label: 'panel.page.churches',
     parent: '/admin',
     group: 'people',
-    icon: 'heart',
-    hint: 'panel.hint.churches',
+    icon: 'flag',
   },
   // docs/slices/P2-13.md: the statistics of applications, the season comparison and the visits, one set of
   // tabs; the audit explorer's two lists; the system panels.
@@ -587,7 +570,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'applications',
     icon: 'activity',
-    hint: 'panel.hint.statistics',
     set: 'statistics',
   },
   '/admin/statistics/seasons': {
@@ -599,8 +581,7 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     label: 'panel.page.visits',
     parent: '/admin',
     group: 'content',
-    icon: 'globe',
-    hint: 'panel.hint.visits',
+    icon: 'eye',
     set: 'statistics',
   },
   '/admin/audit': {
@@ -608,7 +589,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'system',
     icon: 'history',
-    hint: 'panel.hint.audit',
     set: 'audit',
   },
   '/admin/audit/access': { label: 'panel.page.auditAccess', parent: '/admin/audit', set: 'audit' },
@@ -617,7 +597,6 @@ export const PANEL_PAGES: Readonly<Record<string, PanelPage>> = {
     parent: '/admin',
     group: 'system',
     icon: 'server',
-    hint: 'panel.hint.system',
   },
 };
 
@@ -758,13 +737,17 @@ export function chainOf(pattern: string): string[] {
   return chain;
 }
 
-/** The nearest page of the chain of `pattern`, itself included, that `has` holds for. */
-function nearest(pattern: string, has: (page: PanelPage) => boolean): string | undefined {
+/** The nearest page of the chain of `pattern`, itself included, that `has` and `also` hold for. */
+function nearest(
+  pattern: string,
+  has: (page: PanelPage) => boolean,
+  also: (pattern: string) => boolean = () => true,
+): string | undefined {
   return chainOf(pattern)
     .reverse()
     .find((candidate) => {
       const page = panelPageOf(candidate);
-      return page !== undefined && has(page);
+      return page !== undefined && has(page) && also(candidate);
     });
 }
 
@@ -783,9 +766,10 @@ export interface NavLink {
   href: string;
   label: string;
   icon: IconName | undefined;
-  hint: string | undefined;
   /** Whether it leads to the page drawn, or to the item that holds it. */
   current: boolean;
+  /** A tab that a long set keeps behind "More". */
+  later?: true;
 }
 
 /** A group of the side bar, of "More" or of the overview, with the items the person sees. */
@@ -804,29 +788,79 @@ function linkOf(context: NavContext, pattern: string, current: boolean): NavLink
     href: withQuery(path, context.url),
     label: context.t(page.label),
     icon: page.icon,
-    hint: page.hint === undefined ? undefined : context.t(page.hint),
     current,
   };
 }
 
-/**
- * The groups of the side bar (decision 5): each group in its order with the items of the manifest that
- * belong to it and that the person sees, the item that holds the page drawn marked; a group with none is
- * left out.
- */
-export function sideBar(context: NavContext): NavGroup[] {
-  const holder = nearest(context.place.pattern, (page) => page.group !== undefined);
+/** The link to the page of `pattern`, when the person sees it, marked when it is the page drawn. */
+export function linkTo(context: NavContext, pattern: string): NavLink | undefined {
+  if (!sees(context.actor, pattern, context.place.params)) return undefined;
+  return linkOf(context, pattern, context.place.pattern === pattern);
+}
+
+/** The patterns of a group's items that the person sees, in the manifest's order. */
+function itemsOf(context: NavContext, group: PanelGroup): string[] {
+  return Object.entries(PANEL_PAGES)
+    .filter(([pattern, page]) => page.group === group && sees(context.actor, pattern, {}))
+    .map(([pattern]) => pattern);
+}
+
+/** Whether the side bar leaves `pattern` to "More": opened from a page above it that the person sees too. */
+function isAside(context: NavContext, pattern: string): boolean {
+  if (panelPageOf(pattern)?.aside !== true) return false;
+  return chainOf(pattern)
+    .slice(0, -1)
+    .some((above) => {
+      const page = panelPageOf(above);
+      return (
+        page?.group !== undefined &&
+        page.group !== 'overview' &&
+        page.aside !== true &&
+        sees(context.actor, above, {})
+      );
+    });
+}
+
+/** The groups with the items `draws` holds for, the one nearest to the page drawn marked. */
+function groupsOf(context: NavContext, draws: (pattern: string) => boolean): NavGroup[] {
+  // "More" stands beside the groups and marks itself; its parent, the overview, does not hold it.
+  const holder =
+    context.place.pattern === PANEL_MORE
+      ? undefined
+      : nearest(
+          context.place.pattern,
+          (page) => page.group !== undefined,
+          (pattern) => draws(pattern),
+        );
   const groups: NavGroup[] = [];
   for (const group of PANEL_GROUPS) {
     const items: NavLink[] = [];
-    for (const [pattern, page] of Object.entries(PANEL_PAGES)) {
-      if (page.group !== group || !sees(context.actor, pattern, {})) continue;
+    for (const pattern of itemsOf(context, group)) {
+      if (!draws(pattern)) continue;
       const link = linkOf({ ...context, place: { ...context.place, params: {} } }, pattern, false);
       if (link !== undefined) items.push({ ...link, current: pattern === holder });
     }
     if (items.length > 0) groups.push({ group, label: context.t(GROUP_LABELS[group]), items });
   }
   return groups;
+}
+
+/**
+ * The groups of the side bar (decision 5): each group in its order with the items of the manifest that
+ * belong to it and that the person sees, but the ones opened from a button of their parent (`aside`), the
+ * item that holds the page drawn marked; a group with none is left out. The layout draws each group as a
+ * disclosure, the one with the marked item open.
+ */
+export function sideBar(context: NavContext): NavGroup[] {
+  return groupsOf(context, (pattern) => !isAside(context, pattern));
+}
+
+/** The most links a side bar shows with every group open: they fit a laptop's height with their names. */
+const OPEN_LINKS = 14;
+
+/** Whether the side bar of `groups` has room for all of them open, as that of a person of few roles does. */
+export function allOpen(groups: readonly NavGroup[]): boolean {
+  return groups.reduce((links, group) => links + group.items.length, 0) <= OPEN_LINKS;
 }
 
 /**
@@ -925,7 +959,8 @@ export function backOf(
 /**
  * The tabs of the record the page drawn belongs to (decision 6): the pages of the set of the nearest page
  * of its chain that is in one, in the manifest's order, each the person sees for the record its address
- * names; the one that holds the page drawn marked. Nothing for a page in no set, or a set of one tab.
+ * names; the one that holds the page drawn marked, and the ones a long set keeps behind "More" (`later`).
+ * Nothing for a page in no set, or a set of one tab.
  */
 export function setTabs(context: NavContext): NavLink[] {
   const holder = nearest(context.place.pattern, (page) => page.set !== undefined);
@@ -935,17 +970,17 @@ export function setTabs(context: NavContext): NavLink[] {
   for (const [pattern, page] of Object.entries(PANEL_PAGES)) {
     if (page.set !== set || !sees(context.actor, pattern, context.place.params)) continue;
     const link = linkOf(context, pattern, pattern === holder);
-    if (link !== undefined) tabs.push(link);
+    if (link !== undefined) tabs.push(page.later === true ? { ...link, later: true } : link);
   }
   return tabs.length > 1 ? tabs : [];
 }
 
 /**
- * The tiles of the overview (decision 10) and the lists of "More" (decision 9): every group of the side bar
- * with the items the person sees, the overview's own group left out.
+ * The tiles of the overview (decision 10) and the lists of "More" (decision 9): every group with all the items
+ * the person sees, the ones the side bar leaves out among them, the overview's own group left out.
  */
 export function directory(context: NavContext): NavGroup[] {
-  return sideBar(context)
+  return groupsOf(context, () => true)
     .filter((group) => group.group !== 'overview')
     .map((group) => ({
       ...group,

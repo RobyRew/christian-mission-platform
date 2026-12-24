@@ -41,6 +41,8 @@ import {
   expectNoScript,
   follow,
   keyTo,
+  openRow,
+  openTranslations,
   screenRules,
   signIn,
   submit,
@@ -260,6 +262,15 @@ async function openFilters(page: Page): Promise<void> {
   await expect(filters).toBeVisible();
 }
 
+/** Opens the sheet of a phone that holds how a message is handled, with the keyboard, unless it is in sight. */
+async function openHandling(page: Page): Promise<void> {
+  const handling = page.locator('#handling');
+  if (await handling.isVisible()) return;
+  await keyTo(page, page.locator('main .in-bar [popovertarget="handling"]'));
+  await page.keyboard.press('Space');
+  await expect(handling).toBeVisible();
+}
+
 /** Presses "Apply filters" with the keyboard and waits for the list it opens; gives the filters on. */
 async function applyFilters(page: Page): Promise<Record<string, string>> {
   await keyTo(page, page.getByRole('button', { name: en['inbox.button.filter'] }));
@@ -269,6 +280,11 @@ async function applyFilters(page: Page): Promise<Record<string, string>> {
   return Object.fromEntries(
     [...new URL(page.url()).searchParams].filter(([, value]) => value !== ''),
   );
+}
+
+/** A chip of the state over the list, by its word. */
+function chip(page: Page, word: string): Locator {
+  return page.locator('main .in-chips').getByRole('link', { name: word, exact: true });
 }
 
 /** A menu of the filters, by its label. */
@@ -299,6 +315,11 @@ async function act(
   await expectNoScript(page);
 }
 
+/** The routes of the public contact form, each the label of its button: it draws a menu only past five. */
+function offered(page: Page, words: Messages): Locator {
+  return page.getByRole('group', { name: words['contact.label.route'] }).locator('label');
+}
+
 /**
  * The routes the public contact form offers, as it names them in a language. The address names the language
  * each time: the choice is kept in a cookie of the host, which on this machine `app` reads too, so a test
@@ -308,8 +329,7 @@ async function offeredRoutes(page: Page, lang: 'en' | 'ro'): Promise<string[]> {
   const words: Messages = lang === 'en' ? en : ro;
   const response = await page.goto(`${CONTACT_PAGE}?lang=${lang}`);
   expect(response?.status()).toBe(200);
-  const options = page.getByLabel(words['contact.label.route']).locator('option');
-  return (await options.allTextContents()).map((text) => text.trim());
+  return (await offered(page, words).allTextContents()).map((text) => text.trim());
 }
 
 test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
@@ -348,10 +368,10 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       expect((await senders(page)).slice(0, 2)).toEqual([UNWANTED.name, PROPOSAL.name]);
       await expect(page.locator('main')).not.toContainText('@');
 
-      // The filters, opened and set with the keyboard: the view they open is in its address, and holds the
-      // new proposals alone, the seed's among them.
+      // The chip of the state, then the filters, opened and set with the keyboard: the view they open is in
+      // its address, and holds the new proposals alone, the seed's among them.
+      await follow(page, chip(page, en['inbox.status.new']), LIST_PATH);
       await openFilters(page);
-      await choose(page, filter(page, en['inbox.filter.status']), en['inbox.status.new'], 'new');
       await choose(
         page,
         filter(page, en['inbox.filter.kind']),
@@ -367,7 +387,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       // The address alone draws the same view again, with the filters open and as they were set.
       await page.goto(page.url());
       expect(await senders(page)).toEqual(proposals);
-      await expect(filter(page, en['inbox.filter.status'])).toHaveValue('new');
+      await expect(chip(page, en['inbox.status.new'])).toHaveAttribute('aria-current', 'true');
       await expect(filter(page, en['inbox.filter.kind'])).toHaveValue('location');
 
       // The proposal, with what was sent; opening it changes nothing of it.
@@ -386,11 +406,13 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await expect(sent).toContainText(testAddress(PROPOSAL.local));
       await expect(sent).toContainText('Example-on-Sea');
       await expect(sent).toContainText('Our church has a hall and a garden');
+      // No reply yet: the thread is drawn with the first one.
       const thread = page.getByRole('region', { name: en['inbox.thread.title'], exact: true });
-      await expect(thread.getByText(en['inbox.thread.empty'])).toBeVisible();
+      await expect(thread).toHaveCount(0);
       expect(await auditOfMessage(proposal)).toEqual([]);
 
-      // Assigned to Sam.
+      // Assigned to Sam, in the sheet the bar opens.
+      await openHandling(page);
       await choose(
         page,
         page.getByLabel(en['inbox.handle.assignee'], { exact: true }),
@@ -444,6 +466,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       expect(new URL(page.url()).search).toBe('');
       const other = `${LIST_PATH}/${unwanted}`;
       await follow(page, sender(page, UNWANTED.name), other);
+      await openHandling(page);
       await act(page, page.getByRole('button', { name: en['inbox.button.spam'] }), 'spam', other);
       await expect(states(page)).toHaveText([en['inbox.status.closed'], en['inbox.status.spam']]);
       await expect(page.getByText(en['inbox.reply.spam'])).toBeVisible();
@@ -460,16 +483,11 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await page.goto(`${APP_ORIGIN}${LIST_PATH}?status=closed`);
       await expect(sender(page, UNWANTED.name)).toHaveCount(0);
       await page.goto(`${APP_ORIGIN}${LIST_PATH}`);
-      await openFilters(page);
-      const spam = page.getByRole('checkbox', { name: en['inbox.filter.spam'] });
-      await keyTo(page, spam);
-      await page.keyboard.press('Space');
-      await expect(spam).toBeChecked();
-      expect(await applyFilters(page)).toEqual({ spam: 'yes' });
+      await follow(page, chip(page, en['inbox.status.spam']), LIST_PATH);
+      expect(new URL(page.url()).search).toBe('?spam=yes');
       await expect(sender(page, UNWANTED.name)).toHaveCount(1);
       await expect(sender(page, PROPOSAL.name)).toHaveCount(0);
-      await openFilters(page);
-      await expect(page.getByRole('checkbox', { name: en['inbox.filter.spam'] })).toBeChecked();
+      await expect(chip(page, en['inbox.status.spam'])).toHaveAttribute('aria-current', 'true');
 
       // One entry per action, each by Sam; and what the two messages hold now.
       expect(await auditOfMessage(proposal)).toEqual([
@@ -513,6 +531,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await follow(page, page.getByRole('link', { name: en['inbox.toRoutes'] }), ROUTES_PATH);
       await expectNoScript(page);
       const adding = page.getByRole('region', { name: en['inbox.routes.add'] });
+      await openRow(page, adding.locator('> details'));
       const add = adding.getByRole('button', { name: en['inbox.button.addRoute'] });
       await expect(page.locator('main .rw-btn--primary')).toHaveCount(1);
       await expect(add).toHaveClass(/rw-btn--primary/u);
@@ -525,6 +544,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
         labels.getByLabel(new RegExp(`^${en['inbox.language.en']}`, 'u')),
         label.en,
       );
+      await openTranslations(page, labels);
       await typeInto(
         page,
         labels.getByLabel(new RegExp(`^${en['inbox.language.ro']}`, 'u')),
@@ -540,7 +560,11 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await act(page, add, 'add', ROUTES_PATH);
       const card = page.getByRole('region', { name: label.en, exact: true });
       await expect(card).toBeVisible();
-      await expect(card.getByLabel(en['inbox.routes.key'], { exact: true })).toHaveValue(ROUTE_KEY);
+      await expect(card.locator('.mk-part-value')).toHaveText(DAN_NAME);
+      await openRow(page, card.locator('> details'));
+      await expect(card.locator(`[id="route-${ROUTE_KEY}"] input[name="key"]`).first()).toHaveValue(
+        ROUTE_KEY,
+      );
       await expect(
         card.getByLabel(en['inbox.routes.addressee'], { exact: true }).locator('option:checked'),
       ).toHaveText(DAN_NAME);
@@ -549,11 +573,17 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       // its addressee; and it is chosen with the keyboard.
       expect(await offeredRoutes(page, 'ro')).toEqual([...before.ro, label.ro]);
       expect(await offeredRoutes(page, 'en')).toEqual([...before.en, label.en]);
-      await choose(page, page.getByLabel(en['contact.label.route']), label.en, ROUTE_KEY);
+      const radio = page.getByRole('radio', { name: label.en });
+      const checked = offered(page, en).getByRole('radio', { checked: true });
+      await keyTo(page, checked);
+      for (let at = before.en.length; at > 0; at -= 1) await page.keyboard.press('ArrowDown');
+      await expect(radio).toBeChecked();
+      await expect(radio).toHaveValue(ROUTE_KEY);
 
       // Its removal: the first post changes nothing and draws the question, the second removes it.
       await page.goto(`${APP_ORIGIN}${ROUTES_PATH}`);
       const remove = en['inbox.button.removeRoute'];
+      await openRow(page, card.locator('> details'));
       const asked = await submit(page, card.getByRole('button', { name: remove }));
       expect(asked.status()).toBe(200);
       await expectNoScript(page);
@@ -726,6 +756,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
 
       // The assignment done, and a reply refused beside its field with its text kept.
       await open(`${LIST_PATH}/${message}`);
+      await openHandling(page);
       await page
         .getByLabel(words['inbox.handle.assignee'], { exact: true })
         .selectOption(SAM_PERSON);
@@ -770,6 +801,8 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await open(ROUTES_PATH);
       await review('routes', 1);
       const adding = page.getByRole('region', { name: words['inbox.routes.add'] });
+      await openRow(page, adding.locator('> details'));
+      await review('routes-adding', 1);
       await adding.locator('#add-key').fill('Example Camps');
       await adding.locator('#add-label-en').fill('<b>Example</b>');
       await adding.locator('#add-addressee').selectOption(`person:${DAN_PERSON}`);
@@ -777,6 +810,7 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       expect((await submit(page, button('inbox.button.addRoute'))).status()).toBe(422);
       await expect(page.getByRole('alert')).toContainText(words['inbox.refused.invalid']);
       await expect(adding.locator('#add-key')).toHaveValue('Example Camps');
+      await expect(adding.locator('> details')).toHaveAttribute('open', '');
       await review('routes-refused', 1);
       await adding.locator('#add-key').fill(ROUTE_KEY);
       await adding.locator('#add-label-en').fill('A longer example of a label, close to its limit');
@@ -785,8 +819,9 @@ test.describe(`the inbox (inbox) ${HOME_TAG}`, () => {
       await expect(page.getByRole('status')).toHaveText(words['inbox.done.add']);
       await review('routes-added', 1);
       const added = page
-        .locator('main .pk-card')
-        .filter({ has: page.locator(`[id="route-${ROUTE_KEY}-key"]`) });
+        .locator('main .mk-part')
+        .filter({ has: page.locator(`details[id="route-${ROUTE_KEY}"]`) });
+      await openRow(page, added.locator('> details'));
       const remove = added.getByRole('button', { name: words['inbox.button.removeRoute'] });
       expect((await submit(page, remove)).status()).toBe(200);
       await expect(page.getByRole('alert')).toBeVisible();

@@ -216,7 +216,7 @@ describe('test 3: a day as it is written', () => {
   test.each(LOCALES)('is the date and the weekday of seasonValues in %s', (locale) => {
     const given = season();
     // The public site writes its days in its own date locale (English day-month, P-284).
-    const values = seasonValues(factsOf(given), locale, { dateLocale: siteDateLocale(locale) });
+    const values = seasonValues(factsOf(given), locale);
     const { dates } = keyDates(given, locale, BEFORE);
     expect(dates).toHaveLength(SEASON_DAYS.length);
     for (const { variable, label, field } of SEASON_DAYS) {
@@ -593,7 +593,9 @@ describe('test 9: the page in the routes, the navigation and the page keys', () 
   test('/calendar is listed with GET alone and answered by its page file', () => {
     expect(ROUTES['/calendar']).toEqual(['GET']);
     expect(methodsFor(ROUTES, '/calendar')).toEqual(['GET', 'HEAD']);
+    expect(ROUTES['/calendar/[date].ics']).toEqual(['GET']);
     expect(ROUTE_FILES).toContain('./pages/calendar.astro');
+    expect(ROUTE_FILES).toContain('./pages/calendar/[date].ics.ts');
     expect(PAGE_PATHS).toContain('/calendar');
   });
 
@@ -624,7 +626,6 @@ describe('test 9: the words of the page', () => {
       'The key dates of each season, from registration to the evaluation day.',
     'calendar.none': 'There are no dates to show yet.',
     'calendar.past': 'Past',
-    'calendar.startTime': 'at {time} ({zone})',
     'home.prepare.calendar': 'Every key date of the season, from registration to the mission.',
   };
   const KEYS = Object.keys(WORDS) as MessageKey[];
@@ -648,7 +649,7 @@ describe('test 9: the words of the page', () => {
     const keys = (Object.keys(MESSAGES.en) as MessageKey[]).filter(
       (key) => key.startsWith('calendar.') || key === 'home.prepare.calendar',
     );
-    expect(keys.length).toBeGreaterThanOrEqual(4);
+    expect(keys.length).toBeGreaterThanOrEqual(3);
     for (const key of keys) {
       expect(MESSAGES.en[key], key).not.toMatch(/event|subscri|feed|download|\.ics|month/i);
     }

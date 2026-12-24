@@ -12,6 +12,8 @@
 import { normalId } from '@platform/core/access/scopes';
 import { CLONE_PARTS } from '@platform/season/clone';
 
+import Fold from '../../../../components/makers/Fold.astro';
+import Translated from '../../../../components/staff/Translated.astro';
 import Action from '../../../../components/panel/Action.astro';
 import Badge from '../../../../components/panel/Badge.astro';
 import Card from '../../../../components/panel/Card.astro';
@@ -39,7 +41,8 @@ import { type Refusal, refusalOf } from '../../../../components/season-editor/re
 import { stateName } from '../../../../components/season-editor/words.ts';
 import { postedValues } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
-import { textIn, utcText } from '../../../../components/staff/words.ts';
+import When from '../../../../components/staff/When.astro';
+import { textIn } from '../../../../components/staff/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { listBack } from '../../../../components/form-builder/empty-back.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
@@ -90,7 +93,7 @@ const title =
     ? t('error.server.title')
     : seasonName === undefined
       ? t('season.refused.missing')
-      : t('season.clone.title', { season: seasonName });
+      : seasonName;
 const values: Record<string, string> =
   posted ?? (page === undefined ? {} : cloneValues(page.season));
 const faults = refusal?.kind === 'invalid' ? refusal.faults : NO_FAULTS;
@@ -102,12 +105,17 @@ const faultOf = (name: string): string | undefined => {
   return code === undefined ? undefined : t(`season.fault.${code}`);
 };
 const self = withQuery(Astro.url.pathname, Astro.url);
-const LANGUAGES = ['en', 'ro', 'es'] as const;
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={title}
+    documentTitle={
+      seasonName === undefined
+        ? undefined
+        : t('season.tab.title', { tab: t('panel.page.cloneSeason'), name: seasonName })
+    }
+    help={page === undefined ? undefined : t('season.clone.intro')}
     locale={locale}
     names={seasonName === undefined ? {} : { '/admin/seasons/[season]': seasonName }}
   >
@@ -121,45 +129,22 @@ const LANGUAGES = ['en', 'ro', 'es'] as const;
       </Empty>
     ) : (
       <div class="se-page">
-        <p class="pk-section-text">{t('season.clone.intro')}</p>
         <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
 
-        <Card title={t('season.clone.copied')} id="clone-copied">
-          <List id="clone-parts">
-            <ListRow label={t('season.clone.part.dates')} />
-            {CLONE_PARTS.map(({ part }) => (
-              <ListRow label={t(`season.clone.part.${part}`)} detail={String(page.parts[part])} />
-            ))}
-          </List>
-          <p class="se-hint">{t('season.clone.notCopied')}</p>
-        </Card>
-
         <Card title={t('season.clone.new')} id="clone-new">
-          <form method="post" action={self}>
+          <form method="post" action={self} class="se-form">
+            <Translated
+              prefix="season"
+              id="clone-name"
+              name="name"
+              legend={t('season.field.name')}
+              values={values}
+              faults={faults}
+              locale={locale}
+              max={200}
+              required
+            />
             <FormGroup>
-              {LANGUAGES.map((language) => {
-                const name = `name.${language}`;
-                const fault = faultOf(name);
-                return (
-                  <FormRow
-                    label={`${t('season.field.name')} (${t(`season.language.${language}`)})`}
-                    for={fieldId(name)}
-                    fault={fault}
-                    faultId={`${fieldId(name)}-fault`}
-                  >
-                    <input
-                      id={fieldId(name)}
-                      name={name}
-                      lang={language}
-                      value={values[name] ?? ''}
-                      required={language === 'en'}
-                      maxlength={200}
-                      aria-invalid={fault === undefined ? undefined : 'true'}
-                      aria-describedby={fault === undefined ? undefined : `${fieldId(name)}-fault`}
-                    />
-                  </FormRow>
-                );
-              })}
               <FormRow
                 label={t('season.field.slug')}
                 for={fieldId('slug')}
@@ -209,18 +194,24 @@ const LANGUAGES = ['en', 'ro', 'es'] as const;
                 </select>
               </FormRow>
               <Fragment slot="actions">
-                <Action kind="primary" icon="plus">
-                  {t('season.clone.button')}
-                </Action>
+                <p class="se-hint">{t('season.clone.notCopied')}</p>
+                <Action kind="primary">{t('season.clone.button')}</Action>
               </Fragment>
             </FormGroup>
           </form>
         </Card>
 
-        <Section title={t('season.clone.earlier')} id="clone-earlier">
-          {page.clones.length === 0 ? (
-            <Empty title={t('season.clone.none')} icon="calendar" />
-          ) : (
+        <Fold title={t('season.clone.copied')}>
+          <List id="clone-parts">
+            <ListRow label={t('season.clone.part.dates')} />
+            {CLONE_PARTS.map(({ part }) => (
+              <ListRow label={t(`season.clone.part.${part}`)} detail={String(page.parts[part])} />
+            ))}
+          </List>
+        </Fold>
+
+        {page.clones.length > 0 && (
+          <Section title={t('season.clone.earlier')} id="clone-earlier">
             <Table
               caption={t('season.clone.earlier')}
               captionHidden
@@ -238,18 +229,20 @@ const LANGUAGES = ['en', 'ro', 'es'] as const;
                       {textIn(clone.name, locale)}
                     </a>
                   </Cell>
-                  <Cell label={t('season.field.state')}>
+                  <Cell label={t('season.field.state')} phone="end">
                     <Badge>{stateName(t, clone.state)}</Badge>
                   </Cell>
-                  <Cell label={t('season.field.years')} numeric>
+                  <Cell label={t('season.field.years')} numeric phone="hide">
                     {String(clone.years)}
                   </Cell>
-                  <Cell label={t('season.clone.when')}>{utcText(locale, clone.clonedAt)}</Cell>
+                  <Cell label={t('season.clone.when')} phone="sub">
+                    <When at={clone.clonedAt} />
+                  </Cell>
                 </Row>
               ))}
             </Table>
-          )}
-        </Section>
+          </Section>
+        )}
       </div>
     )}
   </Panel>

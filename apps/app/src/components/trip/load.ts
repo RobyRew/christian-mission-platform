@@ -10,6 +10,7 @@ import {
   type ContributionFigures,
   type ContributionFilter,
   type ContributionRow,
+  type ContributionState,
   figuresOf,
   filterContributions,
   readSeasonContributions,
@@ -25,6 +26,7 @@ import {
   type SeasonTravel,
   type TripSeason,
 } from '@platform/apply/trip/travel';
+import type { TshirtFit, TshirtSize } from '@platform/apply/options';
 import { readTshirtOrder, type TshirtOrder } from '@platform/apply/trip/tshirts';
 import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
 import type { Queryable } from '@platform/db/context';
@@ -77,29 +79,40 @@ export interface ContributionsPage {
   /** Every row of the season the reader reaches, and the rows the filter keeps. */
   all: ContributionRow[];
   rows: ContributionRow[];
+  /** The figures of the filter's region, whatever its state; of the whole season without one. */
   figures: ContributionFigures;
+  /** The state the rows are narrowed to: the one asked, or `pending` as the page opens (`pendingFirst`). */
+  state: ContributionState | undefined;
   regions: Region[];
   /** Whether the reader holds `contributions.set` plainly for the season: a form is drawn a row. */
   canSet: boolean;
 }
 
-/** The contributions of the season `asked` names, under `applications.read_contribution`. */
+/**
+ * The contributions of the season `asked` names, under `applications.read_contribution`. With `pendingFirst`, for
+ * an address that says nothing of the state, the rows are those still to pay when there are any.
+ */
 export async function loadContributionsPage(
   pool: pg.Pool,
   actor: Actor,
   asked: string | null,
   filter: ContributionFilter,
+  pendingFirst = false,
 ): Promise<ContributionsPage> {
   return asStaff(pool, actor, 'applications.read_contribution', async (client) => {
     const seasons = await listTripSeasons(client);
     const season = chosenSeason(seasons, asked);
     const all = season === undefined ? [] : await readSeasonContributions(client, season.id);
+    const figures = figuresOf(filterContributions(all, { region: filter.region }));
+    const state =
+      filter.state ?? (pendingFirst && figures.counts.pending > 0 ? 'pending' : undefined);
     return {
       seasons,
       season,
       all,
-      rows: filterContributions(all, filter),
-      figures: figuresOf(all),
+      rows: filterContributions(all, { ...filter, state }),
+      figures,
+      state,
       regions: await listRegions(client),
       canSet:
         season !== undefined &&
@@ -134,6 +147,27 @@ export async function loadTshirtsPage(
 /** The person's own trips, in their own context. */
 export async function loadOwnTrips(pool: pg.Pool, person: string): Promise<OwnTrip[]> {
   return asOwn(pool, person, (client) => listOwnTrips(client, person));
+}
+
+/** The T-shirt a person asked for in their application; a part not given is null. */
+export interface OwnShirt {
+  size: TshirtSize | null;
+  fit: TshirtFit | null;
+}
+
+/** The person's own trips and their T-shirt, in one reading in their own context. */
+export async function loadTravelHome(
+  pool: pg.Pool,
+  person: string,
+): Promise<{ trips: OwnTrip[]; shirt: OwnShirt | undefined }> {
+  return asOwn(pool, person, async (client) => {
+    const trips = await listOwnTrips(client, person);
+    const { rows } = (await client.query(
+      'select tshirt_size as size, tshirt_fit as fit from person where id = $1',
+      [person],
+    )) as { rows: OwnShirt[] };
+    return { trips, shirt: rows[0] };
+  });
 }
 
 /** The person's trip of the season whose slug is `slug`, in their own context. */

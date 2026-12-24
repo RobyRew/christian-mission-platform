@@ -1,26 +1,27 @@
 ---
 /**
- * A leader's teams and their money (docs/slices/P3-01.md; FIN-02, FIN-03, FIN-05; the slice's choice 11),
- * in the portal, behind `money.view` in any place: the teams the reader's own roles name, each with its
- * allocation, the cash handed to its leaders, and what is accepted and waits of its expenses. Each leads to
- * the team's page. Someone who reaches every team's money and leads none is pointed to the control panel. No
- * script.
+ * A leader's money (docs/slices/P3-01.md; FIN-02, FIN-03, FIN-05; the slice's choice 11), in the portal,
+ * behind `money.view` in any place: with one team, that team's money itself, as nobody has to choose from a
+ * list of one (the team's own address leads here then, with the line of what was confirmed there); with several, one row for each, the season and the cash in hand beside its name. The teams are
+ * the ones the reader's own roles name. Someone who reaches every team's money and leads none is pointed to
+ * the control panel. No script.
  */
-import { spentInBase } from '@platform/season/finance/summary';
-import { isCurrency } from '@platform/season/finance/money';
+import { cashOf } from '@platform/season/finance/summary';
 
 import Action from '../../../components/panel/Action.astro';
 import Empty from '../../../components/panel/Empty.astro';
 import List from '../../../components/panel/List.astro';
 import ListRow from '../../../components/panel/ListRow.astro';
-import Section from '../../../components/panel/Section.astro';
 import {
   leaderRequest,
   loadPortalTeams,
-  type PortalTeam,
+  loadTeamMoneyPage,
+  type TeamMoneyPage,
 } from '../../../components/finance/load.ts';
+import Lines from '../../../components/finance/Lines.astro';
 import { MONEY_PATH, teamMoneyPath } from '../../../components/finance/paths.ts';
-import { moneyText, moniesText } from '../../../components/finance/words.ts';
+import TeamMoney from '../../../components/finance/TeamMoney.astro';
+import { moniesText } from '../../../components/finance/words.ts';
 import { failure } from '../../../components/staff/refusal.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import { nameIn } from '../../../components/teams/words.ts';
@@ -29,74 +30,61 @@ import '../../../components/finance/finance.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = await leaderRequest(Astro);
+const { actor, person, locale, t } = await leaderRequest(Astro);
 
-let teams: PortalTeam[] | undefined;
+let teams: TeamMoneyPage[] | undefined;
 try {
-  teams = await loadPortalTeams(Astro.locals.services().pool, actor);
+  const pool = Astro.locals.services().pool;
+  teams = [];
+  for (const { team } of await loadPortalTeams(pool, actor)) {
+    teams.push(await loadTeamMoneyPage(pool, actor, team.id));
+  }
 } catch (error) {
   failure(error, 'money page failed', { requestId: Astro.locals.requestId, page: 'portal.money' });
+  teams = undefined;
   Astro.response.status = 500;
 }
+const only = teams?.length === 1 ? teams[0] : undefined;
+/** The cash in hand of a team, a figure for each currency; nothing below zero is in anyone's hand. */
+const cashText = (page: TeamMoneyPage): string =>
+  moniesText(
+    locale,
+    cashOf(page.advances, page.expenses).map((line) => ({
+      amountMinor: Math.max(0, line.leftMinor),
+      currency: line.currency,
+    })),
+  );
 ---
 
 <Portal
-  title={teams === undefined ? t('error.server.title') : t('portal.page.money')}
+  title={
+    teams === undefined ? t('error.server.title') : (only?.team.name ?? t('portal.page.money'))
+  }
   locale={locale}
   actor={actor}
+  documentTitle={t('portal.page.money')}
 >
   {teams === undefined ? (
     <Empty title={t('error.server.text')} icon="alert" />
+  ) : only !== undefined ? (
+    <>
+      <Lines url={Astro.url} locale={locale} />
+      <TeamMoney page={only} locale={locale} url={Astro.url} person={person} />
+    </>
   ) : teams.length === 0 ? (
     <Empty title={t('finance.portal.none')} text={t('finance.portal.noneText')} icon="tag">
       <Action href={withQuery(MONEY_PATH, Astro.url)}>{t('panel.page.money')}</Action>
     </Empty>
   ) : (
-    <>
-      <p class="pk-section-text">{t('finance.portal.intro')}</p>
-      {teams.map((each) => {
-        const currency = isCurrency(each.currency) ? each.currency : null;
-        return (
-          <Section
-            title={each.team.name}
-            id={`team-${each.team.id}`}
-            description={nameIn(each.season.name, locale)}
-          >
-            <List>
-              <ListRow
-                label={t('finance.col.allocation')}
-                detail={
-                  each.figures.allocationMinor === null || currency === null
-                    ? t('finance.notSet')
-                    : moneyText(locale, { amountMinor: each.figures.allocationMinor, currency })
-                }
-                icon="layers"
-              />
-              <ListRow
-                label={t('finance.col.advances')}
-                detail={moniesText(locale, each.figures.advances)}
-                icon="swap"
-                badge={each.figures.unconfirmed > 0 ? String(each.figures.unconfirmed) : undefined}
-              />
-              <ListRow
-                label={t('finance.col.accepted')}
-                detail={moniesText(locale, spentInBase(each.figures, ['accepted']))}
-                icon="checkCircle"
-              />
-              <ListRow
-                label={t('finance.col.waiting')}
-                detail={moniesText(locale, spentInBase(each.figures, ['submitted', 'queried']))}
-                icon="clock"
-              />
-              <ListRow
-                label={t('finance.portal.open')}
-                href={withQuery(teamMoneyPath(each.team.id), Astro.url)}
-                icon="list"
-              />
-            </List>
-          </Section>
-        );
-      })}
-    </>
+    <List label={t('finance.cash.title')} id="teams" level={2}>
+      {teams.map((page) => (
+        <ListRow
+          label={page.team.name}
+          description={nameIn(page.season.name, locale)}
+          detail={cashText(page)}
+          href={withQuery(teamMoneyPath(page.team.id), Astro.url)}
+        />
+      ))}
+    </List>
   )}
 </Portal>

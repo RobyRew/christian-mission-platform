@@ -1,0 +1,78 @@
+---
+/**
+ * The round box at the start of a task (docs/slices/P3-05.md; TSK-02): a button that marks the task done, or, on a
+ * done one, puts it back to do. One tap, a target of 44 points, its state said by `aria-pressed`; a form that
+ * posts, so no script. On a page a device keeps, the box a tap has filled without a connection takes that back at a
+ * second one, in a form that is shown while the write waits.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { TaskState } from '@platform/season/tasks/input';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import BackFields from '../sync/BackFields.astro';
+import { SYNC_PATH } from '../sync/paths.ts';
+import SyncFields from '../sync/SyncFields.astro';
+import { taskLabel } from '../sync/words.ts';
+
+import { FROM_FIELD } from './moved.ts';
+import { moveText } from './words.ts';
+import '../checklists/checklists.css';
+
+interface Props {
+  task: { id: string; title: string; version: number; state: TaskState };
+  locale: Locale;
+  /** Where the box posts. */
+  action: string;
+  /** The reader, whose posts a device may keep (docs/slices/P3-06.md). */
+  owner?: string | undefined;
+  /** The id of the element that names the task. */
+  describedby: string;
+  /** The page is one a device keeps. */
+  kept?: boolean;
+}
+
+const { task, locale, action, owner, describedby, kept = false } = Astro.props;
+const t = translator(locale);
+const done = task.state === 'done';
+---
+
+<form
+  method="post"
+  action={action}
+  class="tk-tick-form"
+  data-write={owner === undefined ? undefined : `task:${task.id}`}
+>
+  <input type="hidden" name="action" value="task.state" />
+  <input type="hidden" name="task" value={task.id} />
+  <input type="hidden" name="expected" value={String(task.version)} />
+  <input type="hidden" name={FROM_FIELD} value={task.state} />
+  <SyncFields owner={owner} label={taskLabel(t, task.title)} />
+  <button
+    type="submit"
+    class="tk-tick"
+    name="state"
+    value={done ? 'todo' : 'done'}
+    aria-label={moveText(t, 'done')}
+    aria-pressed={done ? 'true' : 'false'}
+    aria-describedby={describedby}
+  >
+    <span class="ck-box" data-done={done ? 'true' : 'false'} aria-hidden="true">
+      <Icon name="check" size={14} />
+    </span>
+  </button>
+</form>
+{kept && (
+  <form method="post" action={SYNC_PATH} class="tk-tick-form" data-back={`task:${task.id}`}>
+    <BackFields of={`task:${task.id}`} task={task.id} />
+    <button
+      type="submit"
+      class="tk-tick"
+      aria-label={t('sync.takeBack')}
+      aria-describedby={describedby}
+    >
+      <span class="ck-box" aria-hidden="true">
+        <Icon name="check" size={14} />
+      </span>
+    </button>
+  </form>
+)}

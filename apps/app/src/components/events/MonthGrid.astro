@@ -1,9 +1,10 @@
 ---
 /**
  * A month as a grid (docs/slices/P2-07.md, choice 9; 05 §7): the month's name between links to the months
- * around it, then a table of weeks from Monday, each day with its number and its events. On a wide screen an
- * event shows its title; on a phone a dot, and the list under the grid says what each is. Today is marked by a
- * ring and in words. No script: the links carry the month in the address.
+ * around it, then a table of weeks from Monday, each day with its number and its events. A day with events is one
+ * link, the whole cell, to the first of them in the list under the grid. On a wide screen an event shows its
+ * title; on a phone a dot. Today is a filled circle, and a word. No script: the links carry the month in the
+ * address.
  */
 import {
   type GridDay,
@@ -28,6 +29,9 @@ const { month, weeks, locale, previous, next } = Astro.props;
 const t = translator(locale);
 const title = monthTitle(month, locale);
 const names = weekdayNames(locale);
+/** The row of the list a day leads to: its first event that stands, else its first. */
+const targetOf = (day: GridDay<GridItem>): string | undefined =>
+  (day.items.find((item) => !item.cancelled) ?? day.items[0])?.id;
 ---
 
 <div class="ev-month-head">
@@ -64,30 +68,29 @@ const names = weekdayNames(locale);
       <tr>
         {week.map((day) => (
           <td class:list={[!day.inMonth && 'ev-outside', day.today && 'ev-today']}>
-            <div class="ev-day">
-              <time class="ev-day-number" datetime={day.day}>
-                {String(Number(day.day.slice(8, 10)))}
-                {day.today && <span class="pn-hidden">{t('events.today')}</span>}
-              </time>
-              {day.items.length > 0 && (
-                <ul
-                  class="ev-items"
-                  aria-label={t(plural(locale, 'events.count', day.items.length), {
-                    count: String(day.items.length),
-                  })}
-                >
-                  {day.items.map((item) => (
-                    <li class:list={['ev-item', item.cancelled && 'ev-item--cancelled']}>
-                      <span class="ev-item-dot" aria-hidden="true" />
-                      <span class="ev-item-text" lang={item.lang}>
-                        {item.title}
-                        {item.cancelled && <span class="pn-hidden">{t('events.cancelled')}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <time class="ev-day-number" datetime={day.day}>
+              {String(Number(day.day.slice(8, 10)))}
+              {day.today && <span class="pn-hidden"> {t('events.today')}</span>}
+            </time>
+            {day.items.length > 0 && (
+              <a class="ev-day" href={`#event-${targetOf(day) ?? ''}`}>
+                <span class="pn-hidden">
+                  {`${String(Number(day.day.slice(8, 10)))} ${title}: ${t(
+                    plural(locale, 'events.count', day.items.length),
+                    { count: String(day.items.length) },
+                  )}`}
+                </span>
+                {day.items.map((item) => (
+                  <span class:list={['ev-item', item.cancelled && 'ev-item--cancelled']}>
+                    <span class="ev-item-dot" aria-hidden="true" />
+                    <span class="ev-item-text" lang={item.lang}>
+                      {item.title}
+                      {item.cancelled && <span class="pn-hidden"> {t('events.cancelled')}</span>}
+                    </span>
+                  </span>
+                ))}
+              </a>
+            )}
           </td>
         ))}
       </tr>

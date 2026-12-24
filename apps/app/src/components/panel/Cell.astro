@@ -1,9 +1,13 @@
 ---
 /**
- * One cell of a Table's Row (docs/panel.md). `label` is the name of its column, which a phone shows above
- * the cell when the row is a card. The cell that names the row is its `head` (a row header, the card's
- * title on a phone, with `id` for the controls of the row to point at). A cell of `actions` holds the
+ * One cell of a Table's Row (docs/panel.md). `label` is the name of its column, which a phone draws at the
+ * start of the cell's line, its value at the end. The cell that names the row is its `head` (a row header, the
+ * card's title on a phone, with `id` for the controls of the row to point at). A cell of `actions` holds the
  * row's buttons and links, without a name on a phone.
+ *
+ * `phone` says what the cell is on a phone: `line` (its name and its value on one line), `sub` (its value alone,
+ * joined with the other `sub` cells under the row's name, as "Moldova · Example City"), `end` (its value alone
+ * at the end of the name's line: an amount, a state) or `hide` (left to the record's own page). A cell with nothing in it, or a dash alone, is not drawn there.
  */
 interface Props {
   /** The name of the cell's column. */
@@ -12,18 +16,48 @@ interface Props {
   id?: string | undefined;
   numeric?: boolean;
   actions?: boolean;
+  phone?: 'line' | 'sub' | 'end' | 'hide';
+  class?: string | undefined;
 }
 
-const { label, head = false, id, numeric = false, actions = false } = Astro.props;
-const classes = ['pk-td', numeric && 'pk-num', actions && 'pk-td-actions'];
+/** What a page writes for a value that is not there. */
+const NOTHING = new Set(['', '—', '–', '-']);
+
+const {
+  label,
+  head = false,
+  id,
+  numeric = false,
+  actions = false,
+  phone = 'line',
+  class: extra,
+} = Astro.props;
+const markup = Astro.slots.has('default') ? await Astro.slots.render('default') : '';
+// A cell that holds an element which draws without a text (a picture, a box to tick) is not empty.
+const empty =
+  !/<(?:img|svg|input|button|select|textarea|video|audio)\b/i.test(markup) &&
+  NOTHING.has(
+    markup
+      .replace(/<[^>]*>/g, '')
+      .replace(/&mdash;/g, '—')
+      .trim(),
+  );
+const classes = [
+  'pk-td',
+  numeric && 'pk-num',
+  actions && 'pk-td-actions',
+  !head && 'pk-cell',
+  !head && !actions && phone !== 'line' && `pk-td--${phone}`,
+  !head && empty && 'pk-td--empty',
+  extra,
+];
 ---
 
+{/* eslint-disable astro/no-set-html-directive -- the cell's own slot, already drawn and escaped by the framework, read above to know whether it is empty */}
 {head ? (
-  <th scope="row" role="rowheader" id={id} class:list={[...classes, 'pk-th']}>
-    <slot />
-  </th>
+  <th scope="row" role="rowheader" id={id} class:list={[...classes, 'pk-th']} set:html={markup} />
 ) : (
   <td role="cell" id={id} data-label={actions ? undefined : label} class:list={classes}>
-    <slot />
+    <div class="pk-td-value" set:html={markup} />
   </td>
 )}

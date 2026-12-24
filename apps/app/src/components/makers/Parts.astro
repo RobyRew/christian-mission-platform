@@ -1,0 +1,18 @@
+---
+/**
+ * The parts of a record that takes more than one screen to edit, one row each on one surface (Part.astro):
+ * a season's details, the blocks of a page, the steps of a campaign. Closed, each row says what the part
+ * holds, so that a person opens the one they came for and no other.
+ */
+import './makers.css';
+
+interface Props {
+  class?: string | undefined;
+}
+
+const { class: extra } = Astro.props;
+---
+
+<div class:list={['mk-parts', extra]}>
+  <slot />
+</div>

@@ -48,11 +48,37 @@ const EXPENSE_FIELDS: readonly ExpenseField[] = [
   'note',
 ];
 
+/**
+ * The value of the day's choice that says another day than today or yesterday was meant, which the field
+ * `OTHER_DAY_FIELD` then holds (components/finance/ExpenseFields.astro). A post with a day alone, as a device
+ * keeps one, is read as before.
+ */
+export const OTHER_DAY = 'other';
+export const OTHER_DAY_FIELD = 'spentOnOther';
+
+/** Whether a post was one of a revision's two: saved, or saved and sent. */
+function isRevision(posted: Readonly<Record<string, string>> | undefined): boolean {
+  return posted?.['action'] === 'expense.revise' || posted?.['action'] === 'expense.revise_submit';
+}
+
+/**
+ * Whether the form of a revision is drawn in place of the expense: for whoever may revise it, once they asked
+ * for it (`?edit=yes`) or when a revision they posted was refused.
+ */
+export function revisionOpen(
+  mayRevise: boolean,
+  asked: boolean,
+  posted: Readonly<Record<string, string>> | undefined,
+): boolean {
+  return mayRevise && (asked || isRevision(posted));
+}
+
 function expenseInput(form: URLSearchParams): Record<ExpenseField, unknown> {
-  return Object.fromEntries(EXPENSE_FIELDS.map((field) => [field, form.get(field)])) as Record<
-    ExpenseField,
-    unknown
-  >;
+  const input = Object.fromEntries(
+    EXPENSE_FIELDS.map((field) => [field, form.get(field)]),
+  ) as Record<ExpenseField, unknown>;
+  if (input.spentOn === OTHER_DAY) input.spentOn = form.get(OTHER_DAY_FIELD);
+  return input;
 }
 
 /**

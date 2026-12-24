@@ -159,28 +159,31 @@ function contactFields(page: Page, words: Words) {
   return {
     name: form.getByLabel(words['contact.label.name']),
     email: form.getByLabel(words['contact.label.email']),
-    route: form.getByLabel(words['contact.label.route']),
     body: form.getByLabel(words['contact.label.body']),
     send: form.getByRole('button', { name: words['contact.send'] }),
   };
 }
 
-/** The fields of the proposal form, found by their labels in `words`. */
+/**
+ * The fields of the proposal form, found by their labels in `words`. The description of the place, the list of
+ * countries and the phone are drawn only once they are asked for.
+ */
 function proposalFields(page: Page, words: Words) {
   const form = formOf(page);
   return {
     name: form.getByLabel(words['contact.label.name']),
     email: form.getByLabel(words['contact.label.email']),
     phone: form.getByLabel(words['proposal.label.phone']),
-    country: form.getByLabel(words['proposal.label.country']),
-    region: form.getByLabel(words['proposal.label.region']),
+    countryOther: form.getByRole('radio', { name: words['proposal.country.other'] }),
+    countries: form.getByRole('combobox', { name: words['proposal.country.other'] }),
     place: form.getByLabel(words['proposal.label.place']),
-    // The kind of site is a group of four radio buttons under the legend `proposal.label.site`.
-    site: form.getByRole('group', { name: words['proposal.label.site'] }),
+    // The kind of site is a group of four radio buttons, drawn as tiles, under `proposal.group.site`.
+    site: form.getByRole('group', { name: words['proposal.group.site'] }),
+    siteFirst: form.getByRole('radio', { name: words['proposal.site.school'], exact: true }),
     siteOther: form.getByRole('radio', { name: words['proposal.site.other'], exact: true }),
     siteDetail: form.getByLabel(words['proposal.label.siteDetail']),
-    aim: form.getByLabel(words['proposal.label.aim']),
-    reason: form.getByLabel(words['proposal.label.reason']),
+    about: form.getByLabel(words['proposal.label.about']),
+    addPhone: form.getByText(words['proposal.phone.add']),
     send: form.getByRole('button', { name: words['proposal.send'] }),
   };
 }
@@ -240,12 +243,11 @@ interface ProposalValues {
   name: string;
   email: string;
   phone: string;
+  /** A country with no chip of its own, chosen in the list of "Another country". */
   country: string;
-  region: string;
   place: string;
   siteDetail: string;
-  aim: string;
-  reason: string;
+  about: string;
 }
 
 /** Fills the proposal form with `values`, the site `other`, the country by its name in the page's language. */
@@ -256,17 +258,17 @@ async function fillProposal(
   values: ProposalValues,
 ): Promise<void> {
   const fields = proposalFields(page, words);
-  await fields.name.fill(values.name);
-  await fields.email.fill(values.email);
-  await fields.phone.fill(values.phone);
-  await fields.country.selectOption({ label: countryName(values.country, locale) });
-  await fields.region.fill(values.region);
-  await fields.place.fill(values.place);
   await expect(fields.site.getByRole('radio')).toHaveCount(4);
   await fields.siteOther.check();
   await fields.siteDetail.fill(values.siteDetail);
-  await fields.aim.fill(values.aim);
-  await fields.reason.fill(values.reason);
+  await fields.countryOther.check();
+  await fields.countries.selectOption({ label: countryName(values.country, locale) });
+  await fields.place.fill(values.place);
+  await fields.about.fill(values.about);
+  await fields.name.fill(values.name);
+  await fields.email.fill(values.email);
+  if (await fields.addPhone.isVisible()) await fields.addPhone.click();
+  await fields.phone.fill(values.phone);
 }
 
 /** A message that passes every rule of decision 6, from the invented sender `local`. */
@@ -284,12 +286,10 @@ function goodProposal(local: string): ProposalValues {
     name: `${local} Example`,
     email: testAddress(local),
     phone: '+40 (21) 555-0100',
-    country: 'RO',
-    region: 'Valea Example',
+    country: 'PT',
     place: 'Satu Example',
     siteDetail: 'A meadow beside the village hall',
-    aim: 'A week of summer camps for the children of the village.',
-    reason: 'The village has no programme for children in the summer.',
+    about: 'Forty children, and no programme for them in the summer.',
   };
 }
 
@@ -339,10 +339,6 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     await expect(fields.email).toBeFocused();
     await page.keyboard.type(message.email);
     await page.keyboard.press('Tab');
-    if ((await fields.route.count()) > 0) {
-      await expect(fields.route).toBeFocused();
-      await page.keyboard.press('Tab');
-    }
     await expect(fields.body).toBeFocused();
     await page.keyboard.type(message.body);
     // The privacy link may stand between the message and the button; the tab order reaches the button.
@@ -380,9 +376,9 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     });
   });
 
-  // The design pass of 2026-12-09: the introduction is the page's lead, 16 px under its title, as the
-  // sentence of /contact/location is under its own, not a section below it.
-  test("the contact page's introduction stands 16 px under its title, as the location page's lead does, at every review width", async ({
+  // The design pass of 2026-12-09: the introduction is the page's lead, right under its title and not a
+  // section below it (PageHeader.astro: 12 px on a phone, 16 px from 48 rem).
+  test("the contact page's introduction stands right under its title at every review width", async ({
     page,
   }) => {
     /** The distance from the bottom of the `h1` to the top of the paragraph after it, and its text. */
@@ -406,11 +402,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
         await page.goto(`${CONTACT}?lang=${locale}`);
         const contact = await lead();
         expect(contact.text, at).toBe(seeded.introduction);
-        await page.goto(`${LOCATION}?lang=${locale}`);
-        const location = await lead();
-        expect(location.text, at).toBe(WORDS[locale]['proposal.intro']);
-        expect(contact.gap, at).toBeCloseTo(16, 1);
-        expect(location.gap, at).toBeCloseTo(16, 1);
+        expect(contact.gap, at).toBeCloseTo(size.width < 768 ? 12 : 16, 1);
       }
     }
   });
@@ -421,7 +413,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
   test('a refused post with many faults lands on the summary heading, focused, just below the bar', async ({
     page,
   }, testInfo) => {
-    await page.setViewportSize({ width: 375, height: 667 });
+    await page.setViewportSize({ width: 320, height: 568 });
     const drawnAt = await open(page, LOCATION, clientOf(testInfo, CLIENT.manyFaults));
     const fields = proposalFields(page, en);
     await waitForFillTime(drawnAt);
@@ -431,7 +423,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     expect(answer.status()).toBe(422);
     const heading = page.getByRole('heading', { name: en['contact.summary'] });
     await expect(heading).toBeFocused();
-    await expect(fields.name).toHaveAttribute('autofocus', '');
+    await expect(fields.siteFirst).toHaveAttribute('autofocus', '');
     const bar = await page.locator('[data-site-bar]').boundingBox();
     const summary = await page.locator('[data-error-summary]').boundingBox();
     const top = await heading.boundingBox();
@@ -442,9 +434,9 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
     // Just below the bar: the scroll padding's 16 px and the summary's inner space.
     expect(top.y - barBottom).toBeLessThanOrEqual(48);
     // The summary and the first field do not both fit on this screen, which is why focus is not on it.
-    const field = await fields.name.boundingBox();
-    if (field === null) throw new Error('No name field');
-    expect(field.y + field.height).toBeGreaterThan(667);
+    const field = await fields.siteFirst.boundingBox();
+    if (field === null) throw new Error('No kind of place');
+    expect(field.y + field.height).toBeGreaterThan(568);
   });
 
   test.describe('without script', () => {
@@ -465,7 +457,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
         (form) => form.firstElementChild?.hasAttribute('data-error-summary') ?? false,
       );
       expect(first).toBe(true);
-      await expect(fields.name).toHaveAttribute('autofocus', '');
+      await expect(fields.siteFirst).toHaveAttribute('autofocus', '');
       await expect(page.getByRole('heading', { name: en['contact.summary'] })).not.toBeFocused();
     });
   });
@@ -672,12 +664,12 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
       proposal: {
         phone: proposal.phone,
         country: proposal.country,
-        region: proposal.region,
+        region: null,
         place: proposal.place,
         site: 'other',
         siteDetail: proposal.siteDetail,
-        aim: proposal.aim,
-        reason: proposal.reason,
+        aim: proposal.about,
+        reason: null,
       },
     });
   });
@@ -770,6 +762,7 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
 
     const fields = proposalFields(page, en);
     await fields.name.fill('Partial Example');
+    await fields.addPhone.click();
     await fields.phone.fill('call me');
     await waitForFillTime(drawnAt);
     const fault = await answerTo(page, LOCATION, () => fields.send.click());
@@ -830,12 +823,10 @@ test.describe(`the contact forms ${HOME_TAG}`, () => {
       name: romanianAt(80),
       email: romanianAt(40, 3).replace(/\s/g, ''),
       phone: '+40 (264) 555-0100 00 00',
-      country: 'RO',
-      region: romanianAt(80, 5),
+      country: 'PT',
       place: romanianAt(120, 9),
       siteDetail: romanianAt(200, 11),
-      aim: romanianAt(2_000, 13),
-      reason: romanianAt(2_000, 17),
+      about: romanianAt(2_000, 13),
     });
     await waitForFillTime(drawnAt);
 

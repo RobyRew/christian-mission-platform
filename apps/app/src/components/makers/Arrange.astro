@@ -1,0 +1,45 @@
+---
+/**
+ * The buttons that move one item of a list up or down, or take it out, among the fields of the form that holds
+ * the list: each is a submit button of that form (`arrange`, with the item's path and what to do), so that
+ * whatever is typed is saved with the move. A number to type and a box that acted at the next save stood in
+ * their place. The form starts with `Enter.astro`, or the Enter key in a field would press the first of these.
+ */
+import type { IconName } from '@robyrew/ui/icons';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import './makers.css';
+
+interface Props {
+  /** The path of the item among the fields of the form: `items.2`. */
+  path: string;
+  first: boolean;
+  last: boolean;
+  /** What each button does and to which item, read by a screen reader and shown on hover. */
+  labels: { up: string; down: string; remove: string };
+}
+
+const { path, first, last, labels } = Astro.props;
+const buttons: { does: 'up' | 'down' | 'remove'; icon: IconName; drawn: boolean }[] = [
+  { does: 'up', icon: 'chevronUp', drawn: !first },
+  { does: 'down', icon: 'chevronDown', drawn: !last },
+  { does: 'remove', icon: 'trash', drawn: true },
+];
+---
+
+<div class="mk-arrange">
+  {buttons
+    .filter((button) => button.drawn)
+    .map(({ does, icon }) => (
+      <button
+        type="submit"
+        class="mk-arrange-button"
+        name="arrange"
+        value={`${path}.${does}`}
+        title={labels[does]}
+        aria-label={labels[does]}
+      >
+        <Icon name={icon} size={20} />
+      </button>
+    ))}
+</div>

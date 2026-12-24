@@ -1,12 +1,13 @@
 ---
 /**
- * The export pack of a season's money (docs/slices/P3-04.md; FIN-13), behind `exports.money` in any place:
- * a GET form that chooses the scope (the season and the filters of the expense list, which the address of
- * the list carries here), the ledger's columns and the format, and leads to the file
- * (`/admin/money/export/file`, which asks a recent sign-in and records the export). The choices are read
- * from the address, so a link to this page reproduces them (ADM-07). No script. The receipt photographs are
- * a pack the worker makes (docs/slices/P4-09.md): their button posts the same scope to the packs, where the
- * pack is listed until it is ready.
+ * The export pack of a season's money (docs/slices/P3-04.md; FIN-13), behind `exports.money` in any place: one
+ * card for each kind of file with its button, which sends `format` with the form it stands in and leads to the
+ * file (`/admin/money/export/file`, which asks a recent sign-in and records the export). The form also holds,
+ * folded, the scope (the filters of the expense list, which the address of the list carries here) and the
+ * ledger's columns. The choices are read from the address, so a link to this page reproduces them (ADM-07): the
+ * button of its `format` is the main one. No script. The receipt photographs are a pack the worker makes
+ * (docs/slices/P4-09.md): their button posts the same scope to the packs, where the pack is listed until it is
+ * ready.
  */
 import { EXPENSE_STATES, expenseFilterOf, POT } from '@platform/season/finance/expenses';
 import { categoryName } from '@platform/season/finance/categories';
@@ -14,9 +15,9 @@ import { columnsOf, isExportFormat, LEDGER_COLUMNS } from '@platform/season/fina
 import { LANGUAGE_PARAMETER } from '@platform/i18n';
 
 import Action from '../../../../components/panel/Action.astro';
-import Card from '../../../../components/panel/Card.astro';
 import Empty from '../../../../components/panel/Empty.astro';
 import Notice from '../../../../components/panel/Notice.astro';
+import SeasonPick from '../../../../components/panel/SeasonPick.astro';
 import {
   type ExportFormPage,
   loadExportForm,
@@ -24,11 +25,12 @@ import {
 import MoreFilters from '../../../../components/finance/closing/MoreFilters.astro';
 import { EXPORT_FILE_PATH, PACKS_PATH } from '../../../../components/finance/closing/paths.ts';
 import { columnText } from '../../../../components/finance/closing/words.ts';
+import Fold from '../../../../components/finance/Fold.astro';
 import { refusalOf } from '../../../../components/finance/refusal.ts';
-import SeasonField from '../../../../components/finance/SeasonField.astro';
 import { stateText } from '../../../../components/finance/words.ts';
+import FileCard from '../../../../components/staff/FileCard.astro';
+import FileCards from '../../../../components/staff/FileCards.astro';
 import { languageOf, withQuery } from '../../../../components/staff/paths.ts';
-import { nameIn } from '../../../../components/teams/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { staffRequest } from '../../../../staff.ts';
 import '../../../../components/finance/finance.css';
@@ -55,10 +57,12 @@ try {
 }
 const season = page?.season;
 const language = languageOf(Astro.url);
+/** The address carries a filter of the expense list: the part that holds them stands open. */
+const scoped = Object.values(filter).some((each) => each !== undefined);
 const FORMAT_WORDS = {
-  xlsx: ['finance.export.format.xlsx', 'finance.export.format.xlsxHint'],
-  csv: ['finance.export.format.csv', 'finance.export.format.csvHint'],
-  pdf: ['finance.export.format.pdf', 'finance.export.format.pdfHint'],
+  xlsx: ['finance.export.format.xlsx', 'finance.export.format.xlsxHint', 'layers'],
+  csv: ['finance.export.format.csv', 'finance.export.format.csvHint', 'list'],
+  pdf: ['finance.export.format.pdf', 'finance.export.format.pdfHint', 'fileText'],
 } as const;
 ---
 
@@ -69,17 +73,87 @@ const FORMAT_WORDS = {
     <Empty title={t('finance.empty.seasons')} icon="calendar" />
   ) : (
     <>
-      <p class="pk-section-text">
-        {t('finance.export.intro', { season: nameIn(season.name, locale) })}
-      </p>
+      <SeasonPick seasons={page.seasons} season={season} url={Astro.url} locale={locale} />
       <form method="get" action={EXPORT_FILE_PATH} class="fi-form" id="export-form">
         {language !== undefined && (
           <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
         )}
-        <Card title={t('finance.export.scope')} id="export-scope">
+        <input type="hidden" name="season" value={season.id} />
+        {/* The first button of a form is the one Enter presses: from a filter, the file the address names. */}
+        <button type="submit" name="format" value={format} hidden></button>
+        {scoped && (
+          <Notice tone="info">
+            <p>
+              <a href="#export-scope">{t('finance.export.only')}</a>
+            </p>
+          </Notice>
+        )}
+        <FileCards title={t('finance.export.format')} id="export-format">
+          {FILE_FORMATS.map((each) => (
+            <FileCard
+              id={`export-${each}`}
+              title={t(FORMAT_WORDS[each][0])}
+              text={t(FORMAT_WORDS[each][1])}
+              icon={FORMAT_WORDS[each][2]}
+            >
+              {each === 'csv' && (
+                <label class="fi-choice">
+                  <input
+                    type="checkbox"
+                    name="separator"
+                    value="semicolon"
+                    checked={semicolon}
+                    aria-describedby="export-semicolon"
+                  />
+                  <span>
+                    {t('finance.export.semicolon')}
+                    <span class="fi-sub" id="export-semicolon">
+                      {t('finance.export.semicolonHint')}
+                    </span>
+                  </span>
+                </label>
+              )}
+              <Action
+                slot="button"
+                kind={format === each ? 'primary' : 'secondary'}
+                icon="download"
+                name="format"
+                value={each}
+                describedby={`export-${each}`}
+              >
+                {t('finance.export.download')}
+              </Action>
+            </FileCard>
+          ))}
+          <FileCard
+            id="export-pack"
+            title={t('finance.export.format.zip')}
+            text={t('finance.pack.formText')}
+            icon="image"
+          >
+            <Fragment slot="button">
+              <Action
+                icon="package"
+                formaction={withQuery(PACKS_PATH, Astro.url)}
+                formmethod="post"
+                describedby="export-pack"
+              >
+                {t('finance.pack.ask')}
+              </Action>
+              <Action kind="quiet" href={withQuery(PACKS_PATH, Astro.url, { season: season.id })}>
+                {t('finance.pack.toList')}
+              </Action>
+            </Fragment>
+          </FileCard>
+        </FileCards>
+
+        <Notice tone="info">
+          <p>{t('finance.export.recorded')}</p>
+        </Notice>
+
+        <Fold title={t('finance.export.only')} id="export-scope" open={scoped}>
           <p class="fi-note">{t('finance.export.scopeText')}</p>
           <div class="fi-filters">
-            <SeasonField locale={locale} seasons={page.seasons} season={season} />
             <div class="fi-field">
               <label for="export-team">{t('finance.filter.team')}</label>
               <select id="export-team" name="team">
@@ -124,31 +198,13 @@ const FORMAT_WORDS = {
             </div>
             <MoreFilters locale={locale} filter={filter} names={page.names} prefix="export" />
           </div>
-        </Card>
+        </Fold>
 
-        <Card title={t('finance.export.format')} id="export-format">
-          <fieldset class="fi-choices">
-            <legend class="fi-note">{t('finance.export.formatText')}</legend>
-            {FILE_FORMATS.map((each) => (
-              <label class="fi-choice">
-                <input type="radio" name="format" value={each} checked={format === each} />
-                <span>
-                  <strong>{t(FORMAT_WORDS[each][0])}</strong>
-                  <span class="fi-sub">{t(FORMAT_WORDS[each][1])}</span>
-                </span>
-              </label>
-            ))}
-            <label class="fi-choice">
-              <input type="checkbox" name="separator" value="semicolon" checked={semicolon} />
-              <span>
-                {t('finance.export.semicolon')}
-                <span class="fi-sub">{t('finance.export.semicolonHint')}</span>
-              </span>
-            </label>
-          </fieldset>
-        </Card>
-
-        <Card title={t('finance.export.columns')} id="export-columns">
+        <Fold
+          title={t('finance.export.columns')}
+          id="export-columns"
+          detail={`${String(columns.size)} / ${String(LEDGER_COLUMNS.length)}`}
+        >
           <fieldset class="fi-choices fi-choices--grid">
             <legend class="fi-note">{t('finance.export.columnsText')}</legend>
             {LEDGER_COLUMNS.map((column) => (
@@ -158,40 +214,7 @@ const FORMAT_WORDS = {
               </label>
             ))}
           </fieldset>
-        </Card>
-
-        <Notice tone="info">
-          <p>{t('finance.export.recorded')}</p>
-        </Notice>
-        <div class="fi-buttons">
-          <Action kind="primary" icon="download">
-            {t('finance.export.download')}
-          </Action>
-        </div>
-
-        <Card
-          title={t('finance.export.format.zip')}
-          id="export-pack"
-          description={t('finance.pack.formText')}
-        >
-          <div class="fi-buttons">
-            <Action
-              kind="secondary"
-              icon="package"
-              formaction={withQuery(PACKS_PATH, Astro.url)}
-              formmethod="post"
-            >
-              {t('finance.pack.ask')}
-            </Action>
-            <Action
-              kind="quiet"
-              icon="list"
-              href={withQuery(PACKS_PATH, Astro.url, { season: season.id })}
-            >
-              {t('finance.pack.toList')}
-            </Action>
-          </div>
-        </Card>
+        </Fold>
       </form>
     </>
   )}

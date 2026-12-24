@@ -335,7 +335,7 @@ describe('test 26: the frame of app', () => {
       expect(textOf(drawn.body)).toContain(ORG_NAME);
       // The page itself is still drawn inside the frame.
       const [main] = elements(drawn.body, 'main');
-      expect(main?.text).toContain(translator(locale)('account.text'));
+      expect(main?.text).toContain(translator(locale)('portal.page.data'));
     },
   );
 

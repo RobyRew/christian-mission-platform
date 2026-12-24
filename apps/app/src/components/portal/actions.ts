@@ -28,8 +28,15 @@ export function saveLanguage(
 /** What a post of the person's data page did. */
 export type RequestDone = 'asked' | 'withdrawn';
 
+/** An erasure asked for without the box of its confirmation ticked: nothing is asked, the step is drawn again. */
+export class ErasureUnconfirmed extends Error {
+  override readonly name = 'ErasureUnconfirmed';
+}
+
 /**
- * Asks for a request (`action=ask`, `kind`) or withdraws one (`action=withdraw`, `id`) of the person's own.
+ * Asks for a request (`action=ask`, `kind`) or withdraws one (`action=withdraw`, `id`) of the person's own. The
+ * erasure is asked for only with `confirm=yes`, the box of the step that names what is lost: it used to be one tap
+ * on the page's brightest button, chosen beforehand once a copy had been asked for.
  */
 export async function actOnOwnRequest(
   client: pg.PoolClient,
@@ -38,7 +45,9 @@ export async function actOnOwnRequest(
 ): Promise<{ done: RequestDone; request: OwnRequest }> {
   const action = form.get('action');
   if (action === 'ask') {
-    return { done: 'asked', request: await askRequest(client, person, { kind: form.get('kind') }) };
+    const kind = form.get('kind');
+    if (kind === 'erasure' && form.get('confirm') !== 'yes') throw new ErasureUnconfirmed();
+    return { done: 'asked', request: await askRequest(client, person, { kind }) };
   }
   if (action === 'withdraw') {
     return {

@@ -1,0 +1,36 @@
+---
+/**
+ * One part of the system page (docs/slices/P2-13.md): a line with its name, how it stands in a few words and,
+ * when that is good or bad, a mark, which opens what it is made of. A part that needs a look is drawn open. No
+ * script.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  id: string;
+  title: string;
+  /** How it stands: a number or a few words. */
+  state: string;
+  /** Whether that is good, needs a look, or says neither. The words of `state` say it too. */
+  tone?: 'ok' | 'danger' | 'neutral';
+  open?: boolean;
+}
+
+const { id, title, state, tone = 'neutral', open = false } = Astro.props;
+---
+
+<details class="rp-fold" id={id} open={open}>
+  <summary>
+    <Icon
+      name={tone === 'danger' ? 'alert' : tone === 'ok' ? 'checkCircle' : 'info'}
+      size={20}
+      class={`rp-fold-mark rp-fold-mark--${tone}`}
+    />
+    <span class="rp-fold-title">{title}</span>
+    <span class="rp-fold-state">{state}</span>
+    <Icon name="chevronDown" size={16} class="rp-fold-chevron" />
+  </summary>
+  <div class="rp-fold-body">
+    <slot />
+  </div>
+</details>

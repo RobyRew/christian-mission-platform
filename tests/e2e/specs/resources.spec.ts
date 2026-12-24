@@ -69,6 +69,18 @@ async function filterLink(page: Page, to: Destination): Promise<Locator> {
   throw new Error(`No filter link leads to ${JSON.stringify(to)} on ${page.url()}`);
 }
 
+/** The control of the season: it names the one in use, and holds the links to the others. */
+function seasons(page: Page): Locator {
+  return page.locator('main details[data-season-menu]');
+}
+
+/** The link of the filter that leads to `to`, in view: the seasons stand in a list that opens. */
+async function shownLink(page: Page, to: Destination): Promise<Locator> {
+  const link = await filterLink(page, to);
+  if (!(await link.isVisible())) await seasons(page).locator('summary').click();
+  return link;
+}
+
 /** Whether the filter offers a link to `to`. */
 async function offers(page: Page, to: Destination): Promise<boolean> {
   try {
@@ -179,7 +191,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       await expect(main.locator('select')).toHaveCount(0);
 
       // All seasons: the untagged game appears, with the game of 2025.
-      await (await filterLink(page, { season: 'all' })).click();
+      await (await shownLink(page, { season: 'all' })).click();
       await expect(page).toHaveURL(/[?&]season=all(&|$)/);
       await expect(main).toContainText(UNTAGGED_GAME.title.en);
       await expect(main).toContainText(PAST_GAME.title.en);
@@ -190,20 +202,20 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
         'true',
       );
 
-      // The past season: its game, marked as of a past season; nothing of 2027 and nothing untagged.
-      await (await filterLink(page, { season: PAST_SEASON_SLUG })).click();
+      // The past season: its game, under the season's own name; nothing of 2027 and nothing untagged.
+      await (await shownLink(page, { season: PAST_SEASON_SLUG })).click();
       await expect(page).toHaveURL(new RegExp(`[?&]season=${PAST_SEASON_SLUG}(&|$)`));
       await expect(main).toContainText(PAST_GAME.title.en);
       await expect(main).not.toContainText(LESSON.title.en);
       await expect(main).not.toContainText(UNTAGGED_GAME.title.en);
-      const past = card(page, PAST_GAME);
-      await expect(past).toContainText(textIn(restored.pastSeasonName, 'en'));
-      await expect(past).toContainText(/past season/i);
+      await expect(seasons(page).locator('summary')).toContainText(
+        textIn(restored.pastSeasonName, 'en'),
+      );
 
       // Back to the featured season, then the kind row narrows the list to its songs.
-      await (await filterLink(page, { season: CURRENT_SEASON.slug })).click();
+      await (await shownLink(page, { season: CURRENT_SEASON.slug })).click();
       await expect(main).toContainText(LESSON.title.en);
-      await (await filterLink(page, { season: CURRENT_SEASON.slug, kind: 'song' })).click();
+      await (await shownLink(page, { season: CURRENT_SEASON.slug, kind: 'song' })).click();
       await expect(page).toHaveURL(/[?&]kind=song(&|$)/);
       await expect(main).toContainText(SONG.title.en);
       await expect(main).not.toContainText(LESSON.title.en);
@@ -212,7 +224,7 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       ).toHaveAttribute('aria-current', 'true');
 
       // And to the lessons.
-      await (await filterLink(page, { season: CURRENT_SEASON.slug, kind: 'lesson' })).click();
+      await (await shownLink(page, { season: CURRENT_SEASON.slug, kind: 'lesson' })).click();
       await expect(main).toContainText(LESSON.title.en);
       await expect(main).not.toContainText(SONG.title.en);
     });
@@ -234,6 +246,10 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       browserName,
     }) => {
       await page.goto(RESOURCES);
+      // The control of the season opens by a key press, and its list comes next in the order.
+      await seasons(page).locator('summary').focus();
+      await page.keyboard.press('Enter');
+      await expect(seasons(page)).toHaveAttribute('open', '');
       const links = await filterLinks(page);
       expect(links.length).toBeGreaterThan(1);
       const [first, ...rest] = links;
@@ -341,11 +357,12 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       }
     });
 
-    test('the season names, the featured season not marked past', async ({ page }) => {
+    test('the season in use is named once, by its control, and by no resource', async ({
+      page,
+    }) => {
       await page.goto(RESOURCES);
-      const lesson = card(page, LESSON);
-      await expect(lesson).toContainText(CURRENT_SEASON.name.en);
-      await expect(lesson).not.toContainText(/past season/i);
+      await expect(seasons(page).locator('summary')).toContainText(CURRENT_SEASON.name.en);
+      await expect(card(page, LESSON)).not.toContainText(CURRENT_SEASON.name.en);
     });
 
     test('a description as typed: a {…} kept, a line break, a blank line between paragraphs', async ({
@@ -389,7 +406,9 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
 
       const lesson = card(page, LESSON, 'ro');
-      await expect(lesson).toContainText(textIn(CURRENT_SEASON.name, 'ro'));
+      await expect(seasons(page).locator('summary')).toContainText(
+        textIn(CURRENT_SEASON.name, 'ro'),
+      );
       const links = await lesson
         .locator('a[href^="https://example.org/"]')
         .evaluateAll((found) => found.map((link) => link.getAttribute('href')));
@@ -408,8 +427,9 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
 
     test('the past season by its name in Romanian', async ({ page }) => {
       await page.goto(`${RESOURCES}?season=${PAST_SEASON_SLUG}`);
-      const past = card(page, PAST_GAME, 'ro');
-      await expect(past).toContainText(textIn(restored.pastSeasonName, 'ro'));
+      await expect(seasons(page).locator('summary')).toContainText(
+        textIn(restored.pastSeasonName, 'ro'),
+      );
     });
   });
 
@@ -422,7 +442,9 @@ test.describe('the public resources page', { tag: HOME_TAG }, () => {
       await page.goto(`${RESOURCES}?season=${PAST_SEASON_SLUG}`);
       await expect(page.locator('html')).toHaveAttribute('lang', 'es');
       const past = card(page, PAST_GAME, 'es');
-      await expect(past).toContainText(textIn(restored.pastSeasonName, 'es'));
+      await expect(seasons(page).locator('summary')).toContainText(
+        textIn(restored.pastSeasonName, 'es'),
+      );
       // The title has no Spanish either: the English one is shown.
       await expect(past).toContainText(PAST_GAME.title.en);
     });

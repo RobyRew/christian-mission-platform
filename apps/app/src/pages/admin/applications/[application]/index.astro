@@ -6,7 +6,11 @@
  * is in components/applications/load.ts; the screen is `Detail.astro`. No script.
  */
 import Detail from '../../../../components/applications/Detail.astro';
-import { detailStatus, readDetailScreen } from '../../../../components/applications/load.ts';
+import {
+  detailStatus,
+  readDetailScreen,
+  readNeighbours,
+} from '../../../../components/applications/load.ts';
 import { openedGroups, viewOfUrl } from '../../../../components/applications/paths.ts';
 import { appKeyRing } from '../../../../keys.ts';
 import { staffRequest } from '../../../../staff.ts';
@@ -15,13 +19,20 @@ export const prerender = false;
 
 const { actor, locale } = staffRequest(Astro);
 const holder = appKeyRing(Astro.locals.settings);
-const screen = await readDetailScreen(Astro.locals.services().pool, actor, {
-  id: Astro.params['application'] ?? '',
+const { pool } = Astro.locals.services();
+const id = Astro.params['application'] ?? '';
+const view = viewOfUrl(Astro.url);
+const where = { requestId: Astro.locals.requestId, page: 'applications.detail' };
+const screen = await readDetailScreen(pool, actor, {
+  id,
   opened: openedGroups(Astro.url),
   ring: holder === undefined ? undefined : () => holder.ring(),
-  where: { requestId: Astro.locals.requestId, page: 'applications.detail' },
+  where,
 });
-Astro.response.status = detailStatus(screen);
+const status = detailStatus(screen);
+Astro.response.status = status;
+const neighbours =
+  status === 200 ? await readNeighbours(pool, actor, { id, view, locale, where }) : undefined;
 ---
 
 <Detail
@@ -29,7 +40,8 @@ Astro.response.status = detailStatus(screen);
   rights={screen.rights}
   groups={screen.groups}
   trip={screen.trip}
-  view={viewOfUrl(Astro.url)}
+  neighbours={neighbours}
+  view={view}
   url={Astro.url}
   locale={locale}
 />

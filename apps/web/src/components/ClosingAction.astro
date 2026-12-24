@@ -1,0 +1,44 @@
+---
+/**
+ * The end of a page: one line and the one action of the season's state (Apply, Get notified, Sign in or
+ * Donate), so that no page runs out into the footer. ContentPage.astro draws it after a page whose last block
+ * is not a call already; a page with a frame of its own puts it last. Nothing is drawn when the state's action
+ * leads nowhere, as "Get notified" on a deployment without the newsletter's settings.
+ */
+import { SECTION_CLASS } from '@platform/content/section';
+import type { MainAction } from '@platform/home/compose';
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
+import type { PublicSeason } from '@platform/season/public';
+
+import { cameFrom } from '../donate.ts';
+import { mainActionOf } from '../home.ts';
+import MainActionButton from './MainActionButton.astro';
+
+interface Props {
+  locale: Locale;
+  /** The featured season, or null without one. */
+  season: PublicSeason | null;
+}
+
+const { locale, season } = Astro.props;
+const { settings } = Astro.locals;
+const t = translator(locale);
+const action = mainActionOf(season, settings, cameFrom(Astro.request, Astro.url, settings.origin));
+
+const LINES: Readonly<Record<MainAction['kind'], MessageKey>> = {
+  apply: 'home.finalCall.line',
+  notify: 'closing.notify',
+  sign_in: 'closing.signIn',
+  donate: 'closing.donate',
+};
+---
+
+{action !== null && (
+  <section
+    class:list={[SECTION_CLASS, 'flex flex-col items-start gap-6 md:gap-8']}
+    data-closing-action
+  >
+    <h2 class="max-w-measure text-title text-balance text-ink">{t(LINES[action.kind])}</h2>
+    <MainActionButton action={action} />
+  </section>
+)}

@@ -223,7 +223,7 @@ async function grantEditor(page: Page, email: string): Promise<number> {
 function dayAhead(days: number): { iso: string; text: string } {
   const at = new Date(Date.now() + days * 86_400_000);
   const iso = at.toISOString().slice(0, 10);
-  const text = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(
+  const text = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(
     Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()),
   );
   return { iso, text };
@@ -477,7 +477,7 @@ test.describe(`the roles screen (roles) ${HOME_TAG}`, () => {
       await page.setViewportSize({ width, height });
       const response = await page.goto(`${APP_ORIGIN}${SECOND_FACTOR_PATH}`);
       expect(response?.status()).toBe(200);
-      const waiting = page.getByRole('region', { name: en['account.secondFactor.waiting.title'] });
+      const waiting = page.getByRole('list', { name: en['account.secondFactor.waiting.title'] });
       await expect(waiting.getByRole('listitem')).toHaveCount(1);
       await expect(waiting.getByRole('listitem')).toContainText(en['roles.role.editor']);
       await expect(

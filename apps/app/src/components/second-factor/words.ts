@@ -5,6 +5,7 @@
  * screen and message (`roleName` of ../roles/words.ts).
  */
 import { type Locale, type Translate } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
 
 import type { OwnRole, RoleScope } from '../../activation.ts';
 import { isOwnPath } from '../../staff.ts';
@@ -60,8 +61,9 @@ export function scopeText(t: Translate, scope: RoleScope, locale: Locale): strin
 export function roleLine(t: Translate, role: OwnRole, locale: Locale): string {
   const parts = { role: roleName(t, role.role), scope: scopeText(t, role.scope, locale) };
   if (role.begins === undefined) return t('account.secondFactor.item', parts);
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: UTC }).format(
-    role.begins,
-  );
+  const date = new Intl.DateTimeFormat(siteDateLocale(locale), {
+    dateStyle: 'long',
+    timeZone: UTC,
+  }).format(role.begins);
   return t('account.secondFactor.itemFrom', { ...parts, date });
 }

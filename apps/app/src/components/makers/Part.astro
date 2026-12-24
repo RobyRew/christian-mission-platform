@@ -1,0 +1,79 @@
+---
+/**
+ * One part of a record (Parts.astro), or one item of a part when it stands inside another: a row with its
+ * name and its value, which opens in place what edits it. A `details` element, so no script; the page draws
+ * it `open` when it answers a refused post of the part, so that what was typed is in sight.
+ *
+ * The heading names the region the part is, for a reader who moves by headings or by regions. The slot
+ * `lead` stands before the name (a picture's thumbnail), `state` at the row's end (a badge).
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import './makers.css';
+
+interface Props {
+  /** The id of the part; its heading has `<id>-title`. */
+  id: string;
+  title: string;
+  /** What the part holds, read without opening it. */
+  value?: string | undefined;
+  open?: boolean | undefined;
+  /** 2 for a part of the page, 3 for an item of a part. */
+  level?: 2 | 3 | 4;
+  /** The language of the title, when it is a record's own words in another language than the page's. */
+  titleLang?: string | undefined;
+  /** The row that adds one more to the list: its last, with a plus before its name. */
+  adds?: boolean;
+  class?: string | undefined;
+}
+
+const {
+  id,
+  title,
+  value,
+  open = false,
+  level = 2,
+  titleLang,
+  adds = false,
+  class: extra,
+} = Astro.props;
+const Heading = `h${String(level)}` as 'h2' | 'h3' | 'h4';
+const Region = level === 2 ? 'section' : 'div';
+---
+
+<Region
+  class:list={['mk-part', level > 2 && 'mk-part--item', extra]}
+  role={level === 2 ? undefined : 'group'}
+  aria-labelledby={`${id}-title`}
+>
+  <details id={id} open={open}>
+    <summary class="mk-part-head">
+      {adds ? (
+        <span class="mk-part-lead">
+          <Icon name="plus" size={18} />
+        </span>
+      ) : (
+        Astro.slots.has('lead') && (
+          <span class="mk-part-lead">
+            <slot name="lead" />
+          </span>
+        )
+      )}
+      <span class="mk-part-text">
+        <Heading class="mk-part-title" id={`${id}-title`} lang={titleLang}>
+          {title}
+        </Heading>
+        {value !== undefined && value !== '' && <span class="mk-part-value">{value}</span>}
+      </span>
+      {Astro.slots.has('state') && (
+        <span class="mk-part-state">
+          <slot name="state" />
+        </span>
+      )}
+      <Icon name="chevronDown" size={18} class="mk-part-chevron" />
+    </summary>
+    <div class="mk-part-body">
+      <slot />
+    </div>
+  </details>
+</Region>

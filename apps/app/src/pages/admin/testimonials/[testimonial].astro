@@ -7,6 +7,7 @@
  * and comes back with `?done=`; a deletion goes to the list. A refused post is drawn again with its status.
  * No script.
  */
+import { siteDateLocale } from '@platform/content/dates';
 import { normalId } from '@platform/core/access/scopes';
 
 import ConsentFields from '../../../components/showcase/ConsentFields.astro';
@@ -86,7 +87,9 @@ const status = testimonial?.status;
 const shown = status === 'published';
 const closed = status === 'withdrawn';
 const dateText = (date: Date): string =>
-  new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+  new Intl.DateTimeFormat(siteDateLocale(locale), { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    date,
+  );
 ---
 
 {Astro.locals.seeOther === undefined && (

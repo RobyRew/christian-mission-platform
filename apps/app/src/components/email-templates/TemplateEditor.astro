@@ -1,9 +1,10 @@
 ---
 /**
  * The editor of one key at one level (docs/slices/P1-14.md, decisions 5 to 8 and 26), the same at the
- * organisation's level and at a season's: the level whose words apply now and the translations they lack,
- * the markers of the key's holes and what each stands for, the form of the words in the three languages,
- * the removal of the level's own words, and a preview of each language with sample values.
+ * organisation's level and at a season's: a line with the level whose words apply now and the translations they
+ * lack; the form of the words beside the email as it is sent, in one language at a time, chosen by the chips
+ * above both (`:has()` in templates.css; every language is drawn without it); the markers of the key's holes
+ * under the field they are for; and, folded, the removal of the level's own words.
  *
  * The form is drawn from the level's own words, else from the words that apply now, so that a first save
  * starts from them. A refused save is drawn again with the values posted and each fault beside its field,
@@ -12,12 +13,15 @@
  * save. No script.
  */
 import { LOCALES, type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
+import Fold from '../makers/Fold.astro';
 import Action from '../panel/Action.astro';
 import Badge from '../panel/Badge.astro';
 import Card from '../panel/Card.astro';
+import Help from '../panel/Help.astro';
 import Notice from '../panel/Notice.astro';
-import Section from '../panel/Section.astro';
+import SaveBar from '../panel/SaveBar.astro';
 import { utcText } from '../staff/words.ts';
 
 import { paragraphSlots } from './load.ts';
@@ -26,15 +30,7 @@ import { keyAddress, type Level } from './paths.ts';
 import Preview from './Preview.astro';
 import { faultsOf } from './refusal.ts';
 import TextPart from './TextPart.astro';
-import {
-  doneLine,
-  faultText,
-  holeText,
-  keyPurpose,
-  languageName,
-  levelName,
-  partName,
-} from './words.ts';
+import { doneLine, faultText, holeText, languageName, levelName, partName } from './words.ts';
 
 type Drawn = Extract<EditorResult, { kind: 'draw' }>;
 
@@ -54,11 +50,15 @@ const faults = faultsOf(refusal);
 const slots = paragraphSlots(values);
 const self = keyAddress(level, key, url);
 const done = doneLine(t, url.searchParams.get('done'));
-const purpose = keyPurpose(t, key);
 const ro = data.missing.filter((item) => item.locale === 'ro').length;
 const es = data.missing.filter((item) => item.locale === 'es').length;
 /** The holes a subject may name (decision 4). */
 const SUBJECT_HOLES: ReadonlySet<string> = new Set(['organisation', 'season']);
+/** The markers of the key that pass `allowed`, as a part lists them. */
+const holesOf = (allowed: (hole: string) => boolean): { code: string; word: string }[] =>
+  entry.holes
+    .filter((hole) => allowed(hole))
+    .map((hole) => ({ code: `{${hole}}`, word: holeText(t, hole) }));
 const LONGEST = { subject: 200, preheader: 150, heading: 120, paragraph: 1000, action: 40 };
 
 /** The id of the control a fault names: the first field of a part for a fault of the whole. */
@@ -135,158 +135,156 @@ const sharedSubject = entry.sharedSubject
     </section>
   )}
 
-  <Card title={t('templates.editor.use.title')} id="in-use" description={purpose}>
-    <p class="pk-badges">
-      <Badge
-        tone={data.applies === 'default' ? 'neutral' : data.applies === 'season' ? 'ok' : 'info'}
-      >
-        {levelName(t, data.applies)}
-      </Badge>
+  <div class="et-line">
+    <Badge
+      tone={data.applies === 'default' ? 'neutral' : data.applies === 'season' ? 'ok' : 'info'}
+    >
+      {levelName(t, data.applies)}
+    </Badge>
+    <p class="se-hint">
+      {[
+        data.own === undefined
+          ? undefined
+          : t('templates.editor.use.own', { time: utcText(locale, data.own.updatedAt) }),
+        ro + es === 0
+          ? t('templates.editor.use.noneMissing')
+          : t('templates.editor.use.missing', { ro: String(ro), es: String(es) }),
+      ]
+        .filter((line) => line !== undefined)
+        .join(' ')}
     </p>
-    <p>
-      {data.own === undefined
-        ? t(
-            `templates.editor.use.none.${data.applies === 'organisation' ? 'organisation' : 'default'}`,
-          )
-        : t('templates.editor.use.own', { time: utcText(locale, data.own.updatedAt) })}
-    </p>
-    <p>
-      {ro + es === 0
-        ? t('templates.editor.use.noneMissing')
-        : t('templates.editor.use.missing', { ro: String(ro), es: String(es) })}
-    </p>
-    {sharedSubject !== undefined && (
-      <p class="se-hint">
-        {t('templates.editor.use.shared', { subject: sharedSubject.preview.message.subject })}
-      </p>
-    )}
-  </Card>
+  </div>
 
-  <Card
-    title={t('templates.editor.holes.title')}
-    id="markers"
-    description={t('templates.editor.holes.text')}
-  >
-    <dl class="et-holes">
-      {entry.holes.map((hole) => (
-        <div class="et-hole">
-          <dt>
-            <code>{`{${hole}}`}</code>
-          </dt>
-          <dd>
-            {holeText(t, hole)}
-            {!entry.sharedSubject && SUBJECT_HOLES.has(hole) && (
-              <span class="et-hole-note">{t('templates.editor.holes.subject')}</span>
-            )}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  </Card>
-
-  <Card
-    title={t('templates.editor.form.title')}
-    id="words"
-    description={t('templates.editor.form.text')}
-  >
-    <form method="post" action={self} class="se-form" aria-labelledby="words">
-      <input type="hidden" name="action" value="save" />
-      <input type="hidden" name="expected" value={data.expected} />
-      {!entry.sharedSubject && (
-        <>
+  <div class="et-work">
+    <ChoiceChips
+      type="radio"
+      name="shown"
+      legend={t('templates.editor.shown')}
+      options={LOCALES.map((language) => ({
+        value: language,
+        label: languageName(t, language),
+        checked: language === locale,
+      }))}
+    />
+    <div class="et-sides">
+      <Card>
+        <h2 class="app-sr" id="words">
+          {t('templates.editor.form.title')}
+        </h2>
+        {sharedSubject !== undefined && (
+          <p class="se-hint">
+            {t('templates.editor.use.shared', { subject: sharedSubject.preview.message.subject })}
+          </p>
+        )}
+        <form method="post" action={self} class="se-form" aria-labelledby="words">
+          <input type="hidden" name="action" value="save" />
+          <input type="hidden" name="expected" value={data.expected} />
+          {!entry.sharedSubject && (
+            <>
+              <TextPart
+                part="subject"
+                legend={partName(t, 'subject')}
+                values={values}
+                faults={faults}
+                locale={locale}
+                max={LONGEST.subject}
+                required
+                note={t('templates.editor.hint.subject')}
+                holes={holesOf((hole) => SUBJECT_HOLES.has(hole))}
+              />
+              <TextPart
+                part="preheader"
+                legend={partName(t, 'preheader')}
+                values={values}
+                faults={faults}
+                locale={locale}
+                max={LONGEST.preheader}
+                hint={t('templates.editor.hint.preheader')}
+              />
+            </>
+          )}
           <TextPart
-            part="subject"
-            legend={partName(t, 'subject')}
+            part="heading"
+            legend={partName(t, 'heading')}
             values={values}
             faults={faults}
             locale={locale}
-            max={LONGEST.subject}
+            max={LONGEST.heading}
             required
-            hint={t('templates.editor.hint.subject')}
+            holes={holesOf(() => true)}
           />
-          <TextPart
-            part="preheader"
-            legend={partName(t, 'preheader')}
-            values={values}
-            faults={faults}
-            locale={locale}
-            max={LONGEST.preheader}
-            hint={t('templates.editor.hint.preheader')}
-          />
-        </>
-      )}
-      <TextPart
-        part="heading"
-        legend={partName(t, 'heading')}
-        values={values}
-        faults={faults}
-        locale={locale}
-        max={LONGEST.heading}
-        required
-      />
-      {faults.has('paragraphs') && (
-        <p class="se-fault">{faultText(t, 'paragraphs', faults.get('paragraphs') ?? 'invalid')}</p>
-      )}
-      {Array.from({ length: slots }, (_, index) => (
-        <TextPart
-          part={`paragraphs.${String(index)}`}
-          legend={partName(t, `paragraphs.${String(index)}`)}
-          values={values}
-          faults={faults}
-          locale={locale}
-          max={LONGEST.paragraph}
-          multiline
-          required={index === 0}
-          hint={index === slots - 1 && index > 0 ? t('templates.editor.hint.paragraph') : undefined}
-        />
-      ))}
-      {entry.action !== 'none' && (
-        <TextPart
-          part="action"
-          legend={partName(t, 'action')}
-          values={values}
-          faults={faults}
-          locale={locale}
-          max={LONGEST.action}
-          required
-          hint={t('templates.editor.hint.action')}
-        />
-      )}
-      <div class="se-actions">
-        <Action kind="primary">{t('templates.editor.button.save')}</Action>
-      </div>
-    </form>
-    {data.own !== undefined && confirm === undefined && (
-      <form method="post" action={self} class="se-inline et-reset">
+          {faults.has('paragraphs') && (
+            <p class="se-fault">
+              {faultText(t, 'paragraphs', faults.get('paragraphs') ?? 'invalid')}
+            </p>
+          )}
+          {Array.from({ length: slots }, (_, index) => (
+            <TextPart
+              part={`paragraphs.${String(index)}`}
+              legend={partName(t, `paragraphs.${String(index)}`)}
+              values={values}
+              faults={faults}
+              locale={locale}
+              max={LONGEST.paragraph}
+              multiline
+              required={index === 0}
+              hint={
+                index === slots - 1 && index > 0 ? t('templates.editor.hint.paragraph') : undefined
+              }
+            />
+          ))}
+          {entry.action !== 'none' && (
+            <TextPart
+              part="action"
+              legend={partName(t, 'action')}
+              values={values}
+              faults={faults}
+              locale={locale}
+              max={LONGEST.action}
+              required
+              hint={t('templates.editor.hint.action')}
+            />
+          )}
+          <SaveBar>
+            <Action kind="primary">{t('templates.editor.button.save')}</Action>
+          </SaveBar>
+        </form>
+      </Card>
+
+      <section class="et-seen" id="preview" aria-labelledby="preview-title">
+        <div class="pk-helped">
+          <div class="pk-help-head">
+            <h2 class="pk-card-title" id="preview-title">
+              {t('templates.editor.preview.title')}
+            </h2>
+            <Help about={t('templates.editor.preview.title')} />
+          </div>
+          <p class="se-hint pk-help-text">{t('templates.editor.preview.text')}</p>
+        </div>
+        {LOCALES.map((language) => {
+          const found = data.previews.find((item) => item.locale === language);
+          return (
+            found !== undefined && (
+              <Preview preview={found.preview} language={language} locale={locale} />
+            )
+          );
+        })}
+      </section>
+    </div>
+  </div>
+
+  {data.own !== undefined && confirm === undefined && (
+    <Fold title={t('templates.editor.button.reset')}>
+      <form method="post" action={self} class="mk-line">
         <input type="hidden" name="action" value="reset" />
         <input type="hidden" name="expected" value={data.expected} />
-        <p class="se-hint" id="reset-hint">
+        <p id="reset-hint">
           {t(
             `templates.editor.reset.text.${data.below === 'organisation' ? 'organisation' : 'default'}`,
           )}
         </p>
         <Action describedby="reset-hint">{t('templates.editor.button.reset')}</Action>
       </form>
-    )}
-  </Card>
-
-  <Section
-    title={t('templates.editor.preview.title')}
-    id="preview"
-    description={t('templates.editor.preview.text')}
-  >
-    {LOCALES.map((language) => {
-      const found = data.previews.find((item) => item.locale === language);
-      return (
-        found !== undefined && (
-          <Preview
-            preview={found.preview}
-            language={language}
-            locale={locale}
-            open={language === locale}
-          />
-        )
-      );
-    })}
-  </Section>
+    </Fold>
+  )}
 </div>

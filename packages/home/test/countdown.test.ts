@@ -73,8 +73,9 @@ describe('acceptance 6: countdownView, the figures', () => {
     expect(view).toMatchObject({ days: '1', hours: '00', minutes: '00', seconds: '01' });
   });
 
-  test('keeps the day box three digits wide, and widens it for a fourth', () => {
-    expect(countdownView(STARTS_AT, before(5), 'en')?.dayDigits).toBe(3);
+  test('makes the day box as wide as the digits shown', () => {
+    expect(countdownView(STARTS_AT, before(5), 'en')?.dayDigits).toBe(1);
+    expect(countdownView(STARTS_AT, before(42), 'en')?.dayDigits).toBe(2);
     expect(countdownView(STARTS_AT, before(100), 'en')?.dayDigits).toBe(3);
     expect(countdownView(STARTS_AT, before(999, 23), 'en')?.dayDigits).toBe(3);
     expect(countdownView(STARTS_AT, before(1_000), 'en')?.dayDigits).toBe(4);

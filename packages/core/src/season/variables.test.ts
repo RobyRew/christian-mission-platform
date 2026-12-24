@@ -64,12 +64,12 @@ const EXPECTED: Record<Locale, Expected> = {
   en: {
     name: 'Example Mission 2027',
     dates: {
-      'season.registration_opens': 'March 1, 2027',
-      'season.registration_closes': 'June 12, 2027',
-      'season.training_day': 'July 4, 2027',
-      'season.start': 'July 18, 2027',
-      'season.end': 'July 24, 2027',
-      'season.evaluation_day': 'August 8, 2027',
+      'season.registration_opens': '1 March 2027',
+      'season.registration_closes': '12 June 2027',
+      'season.training_day': '4 July 2027',
+      'season.start': '18 July 2027',
+      'season.end': '24 July 2027',
+      'season.evaluation_day': '8 August 2027',
     },
     weekdays: {
       'season.registration_opens.weekday': 'Monday',
@@ -79,9 +79,9 @@ const EXPECTED: Record<Locale, Expected> = {
       'season.end.weekday': 'Saturday',
       'season.evaluation_day.weekday': 'Sunday',
     },
-    startHour: '10:00 AM',
-    trainingHour: '9:30 AM',
-    americas: '$300.00',
+    startHour: '10:00',
+    trainingHour: '9:30',
+    americas: '$300',
     americasNote: 'Flight included',
     east: '¥15,000',
     west: 'Voluntary amount',
@@ -106,7 +106,7 @@ const EXPECTED: Record<Locale, Expected> = {
     },
     startHour: '10:00',
     trainingHour: '9:30',
-    americas: `300,00${NBSP}USD`,
+    americas: `300${NBSP}USD`,
     americasNote: 'Zborul inclus',
     east: `15.000${NBSP}JPY`,
     west: 'Sumă voluntară',
@@ -132,7 +132,7 @@ const EXPECTED: Record<Locale, Expected> = {
     },
     startHour: '10:00',
     trainingHour: '9:30',
-    americas: `300,00${NBSP}US$`,
+    americas: `300${NBSP}US$`,
     americasNote: 'Vuelo incluido',
     east: `15.000${NBSP}JPY`,
     west: 'Cantidad voluntaria',
@@ -231,13 +231,23 @@ describe('acceptance 3: seasonValues', () => {
     });
   }
 
-  test('3: 30000 USD is $300.00 in en', () => {
-    expect(seasonValues(FACTS, 'en').get('cost.americas')).toBe('$300.00');
+  test('3: 30000 USD is $300 in en, without the zeros of a whole amount', () => {
+    expect(seasonValues(FACTS, 'en').get('cost.americas')).toBe('$300');
+  });
+
+  test('3: an amount that is not whole keeps its fraction', () => {
+    const [cost] = FACTS.costs;
+    if (cost === undefined) throw new Error('The facts have no cost');
+    const values = seasonValues(
+      { ...FACTS, costs: [{ ...cost, region: 'east', amountMinor: 30_050, currency: 'USD' }] },
+      'en',
+    );
+    expect(values.get('cost.east')).toBe('$300.50');
   });
 
   test('3: cost and cost.note follow the region given, and are absent without one', () => {
     const americas = seasonValues(FACTS, 'en', { region: 'americas' });
-    expect(americas.get('cost')).toBe('$300.00');
+    expect(americas.get('cost')).toBe('$300');
     expect(americas.get('cost.note')).toBe('Flight included');
 
     const west = seasonValues(FACTS, 'es', { region: 'west' });
@@ -274,7 +284,7 @@ describe('acceptance 3: seasonValues', () => {
     expect(values.has('season.training_day.weekday')).toBe(false);
     expect(values.has('season.training_hour')).toBe(false);
     expect(values.has('season.training_venue')).toBe(false);
-    expect(values.get('season.start')).toBe('July 18, 2027');
+    expect(values.get('season.start')).toBe('18 July 2027');
   });
 
   test('3: minorToAmount counts by the currency fraction digits', () => {
@@ -289,11 +299,11 @@ describe('acceptance 4: resolveText', () => {
   test('4: replaces every variable, each time it appears', () => {
     const values = new Map([
       ['season.name', 'Example Mission 2027'],
-      ['season.start', 'July 18, 2027'],
+      ['season.start', '18 July 2027'],
     ]);
     expect(
       resolveText('{season.name} starts on {season.start}. See you on {season.start}!', values),
-    ).toBe('Example Mission 2027 starts on July 18, 2027. See you on July 18, 2027!');
+    ).toBe('Example Mission 2027 starts on 18 July 2027. See you on 18 July 2027!');
   });
 
   test('4: a text with no variable is given back as it is, other braces included', () => {

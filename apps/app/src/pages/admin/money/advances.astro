@@ -9,7 +9,6 @@
  */
 import { advanceTotals } from '@platform/season/finance/advances';
 import { CURRENCIES, leadersOf } from '@platform/season/finance/money';
-import { LANGUAGE_PARAMETER } from '@platform/i18n';
 
 import Action from '../../../components/panel/Action.astro';
 import Badge from '../../../components/panel/Badge.astro';
@@ -19,20 +18,18 @@ import Empty from '../../../components/panel/Empty.astro';
 import FormGroup from '../../../components/panel/FormGroup.astro';
 import FormRow from '../../../components/panel/FormRow.astro';
 import Row from '../../../components/panel/Row.astro';
+import SeasonPick from '../../../components/panel/SeasonPick.astro';
 import Stat from '../../../components/panel/Stat.astro';
 import Table from '../../../components/panel/Table.astro';
-import Toolbar from '../../../components/panel/Toolbar.astro';
 import { performAdvanceAction } from '../../../components/finance/actions.ts';
 import Lines from '../../../components/finance/Lines.astro';
 import { type AdvancesPage, loadAdvancesPage } from '../../../components/finance/load.ts';
 import { ADVANCES_PATH } from '../../../components/finance/paths.ts';
 import { faultsOf, type Refusal, refusalOf } from '../../../components/finance/refusal.ts';
-import SeasonField from '../../../components/finance/SeasonField.astro';
-import { dayText, faultText, moneyText, personText } from '../../../components/finance/words.ts';
+import { dayShort, faultText, moneyText, personText } from '../../../components/finance/words.ts';
 import { postedValues, type Values } from '../../../components/staff/form.ts';
-import { languageOf, withQuery } from '../../../components/staff/paths.ts';
-import { utcText } from '../../../components/staff/words.ts';
-import { nameIn } from '../../../components/teams/words.ts';
+import { withQuery } from '../../../components/staff/paths.ts';
+import When from '../../../components/staff/When.astro';
 import Panel from '../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/finance/finance.css';
@@ -74,8 +71,6 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 if (refusal !== undefined) Astro.response.status = refusal.status;
 
 const season = page?.season;
-const seasonName = season === undefined ? undefined : nameIn(season.name, locale);
-const language = languageOf(Astro.url);
 const faults = posted?.['action'] === 'advance.record' ? faultsOf(refusal) : new Set<string>();
 const typed = posted?.['action'] === 'advance.record' ? posted : undefined;
 const teamName = (team: string): string =>
@@ -97,7 +92,7 @@ const describe = (field: string, hint: boolean): string | undefined =>
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Panel title={t('panel.page.advances')} locale={locale}>
+  <Panel title={t('panel.page.advances')} locale={locale} help={t('finance.advances.intro')}>
     {page !== undefined && page.canRecord && (
       <Fragment slot="actions">
         <Action kind="primary" icon="plus" href="#advance-new">
@@ -111,25 +106,8 @@ const describe = (field: string, hint: boolean): string | undefined =>
       <Empty title={t('finance.empty.seasons')} icon="calendar" />
     ) : (
       <>
-        <p class="pk-section-text">{t('finance.advances.intro', { season: seasonName ?? '' })}</p>
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        <Toolbar locale={locale} filtersLabel={t('finance.filter.title')}>
-          <form
-            slot="filters"
-            method="get"
-            action={ADVANCES_PATH}
-            class="fi-filters"
-            aria-label={t('finance.filter.title')}
-          >
-            {language !== undefined && (
-              <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
-            )}
-            <SeasonField locale={locale} seasons={page.seasons} season={season} />
-            <div class="fi-buttons">
-              <Action icon="filter">{t('finance.filter.apply')}</Action>
-            </div>
-          </form>
-        </Toolbar>
+        <SeasonPick seasons={page.seasons} season={season} url={Astro.url} locale={locale} />
         <div class="pk-stats">
           {advanceTotals(page.advances).map((total) => (
             <Stat
@@ -176,34 +154,40 @@ const describe = (field: string, hint: boolean): string | undefined =>
                   {personText(t, page.names, advance.leader)}
                   <span class="fi-sub">{teamName(advance.team)}</span>
                 </Cell>
-                <Cell label={t('finance.col.amount')} numeric>
+                <Cell label={t('finance.col.amount')} numeric phone="end">
                   {moneyText(locale, {
                     amountMinor: advance.amountMinor,
                     currency: advance.currency,
                   })}
                 </Cell>
-                <Cell label={t('finance.col.handedOn')}>
-                  {dayText(locale, advance.handedOn)}
-                  {advance.note !== null && <span class="fi-sub">{advance.note}</span>}
+                <Cell label={t('finance.col.handedOn')} phone="sub">
+                  {dayShort(locale, advance.handedOn)}
+                  {advance.note !== null && (
+                    <>
+                      <span class="fi-phone"> · </span>
+                      <span class="fi-sub">{advance.note}</span>
+                    </>
+                  )}
                 </Cell>
-                <Cell label={t('finance.col.handedBy')}>
+                <Cell label={t('finance.col.handedBy')} phone="hide">
                   {personText(t, page.names, advance.handedBy)}
-                  <span class="fi-sub">{utcText(locale, advance.recordedAt)}</span>
                 </Cell>
-                <Cell label={t('finance.col.state')}>
+                <Cell label={t('finance.col.state')} phone="sub">
                   {advance.voidedAt !== null ? (
                     <Badge tone="neutral">{t('finance.advance.voided')}</Badge>
                   ) : advance.confirmedAt !== null ? (
                     <>
                       <Badge tone="ok">{t('finance.advance.confirmed')}</Badge>
-                      <span class="fi-sub">{utcText(locale, advance.confirmedAt)}</span>
+                      <span class="fi-sub fi-wide">
+                        <When at={advance.confirmedAt} />
+                      </span>
                     </>
                   ) : (
                     <Badge tone="warn">{t('finance.advance.unconfirmed')}</Badge>
                   )}
                 </Cell>
                 {page.canRecord && (
-                  <Cell label={t('finance.col.change')}>
+                  <Cell label={t('finance.col.change')} actions>
                     {advance.voidedAt === null && advance.confirmedAt === null ? (
                       <form method="post" action={view()} class="fi-buttons">
                         <input type="hidden" name="advance" value={advance.id} />
@@ -219,7 +203,7 @@ const describe = (field: string, hint: boolean): string | undefined =>
                         </Action>
                       </form>
                     ) : (
-                      <span class="fi-sub">—</span>
+                      '—'
                     )}
                   </Cell>
                 )}

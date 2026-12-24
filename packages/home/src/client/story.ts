@@ -4,8 +4,10 @@
  * that `components/HomeStory.astro` marks `data-story`:
  *
  * - From 48 rem, with motion allowed, when every scene fits the viewport below the bar and the root font
- *   size is not enlarged above 125%: the scenes are pinned, one viewport of scroll each (`SCENE.pin`), the
- *   next fading in over the middle 40% of that scroll (`SCENE.crossFade`) while the one before fades out.
+ *   size is not enlarged above 125%: the first scenes (`SCENE.most`) are pinned, half a viewport of scroll each
+ *   (`SCENE.pin`), the next taking its place over the middle 40% of that scroll (`SCENE.crossFade`): the
+ *   photographs fade into one another, while the old words leave in the first half and the new ones come in
+ *   during the second, since two headlines over each other cannot be read where the reader stops; a later scene stands under them, stacked (`data-story-rest`).
  *   Each frame stands still below the bar and its picture drifts inside it, `MOTION.drift` of the
  *   viewport's height in all, clipped by the frame and scaled just enough that the drift shows no edge
  *   (ruling 22; `pictureDrift`), so no frame slides under the bar. Only opacity and transform change. The checks run again on resize and when the media queries change; a failed check
@@ -92,7 +94,12 @@ class Story {
   /** Whether every scene's content fits the viewport below the bar, measured as it is laid out now. */
   fits(): boolean {
     const room = window.innerHeight - barHeight();
-    return this.#scenes.every((scene) => scene.getBoundingClientRect().height <= room);
+    return this.pinning.every((scene) => scene.getBoundingClientRect().height <= room);
+  }
+
+  /** The scenes the story pins: its first ones, at most `SCENE.most`. */
+  get pinning(): HTMLElement[] {
+    return this.#scenes.slice(0, SCENE.most);
   }
 
   /** Whether the story has more than one scene, the least a cross-fade needs. */
@@ -114,8 +121,9 @@ class Story {
     this.#building = true;
     try {
       const { gsap, ScrollTrigger } = await loadLibrary();
-      const scenes = this.#scenes;
+      const scenes = this.pinning;
       this.#root.setAttribute('data-story-pinned', '');
+      for (const scene of this.#scenes.slice(SCENE.most)) scene.setAttribute('data-story-rest', '');
       const context = gsap.context(() => {
         const timeline = gsap.timeline({
           defaults: { ease: 'none' },
@@ -129,18 +137,30 @@ class Story {
           },
         });
         const [from, to] = SCENE.crossFade;
+        const half = (to - from) / 2;
+        const part = (scene: HTMLElement | undefined, name: string): HTMLElement | null =>
+          scene?.querySelector<HTMLElement>(`[${name}]`) ?? null;
         scenes.forEach((scene, index) => {
           if (index === 0) return;
           const previous = scenes[index - 1];
           const at = index - 1 + from;
-          timeline.fromTo(scene, { opacity: 0 }, { opacity: 1, duration: to - from }, at);
-          if (previous !== undefined)
-            timeline.to(previous, { opacity: 0, duration: to - from }, at);
+          for (const [name, duration, wait] of [
+            ['data-story-media', to - from, 0],
+            ['data-scene-words', half, half],
+          ] as const) {
+            const next = part(scene, name);
+            const last = part(previous, name);
+            if (next !== null)
+              timeline.fromTo(next, { opacity: 0 }, { opacity: 1, duration }, at + wait);
+            if (last !== null) timeline.to(last, { opacity: 0, duration }, at);
+          }
         });
-        // The last scene keeps its viewport of scroll: the timeline lasts one unit per scene.
+        // The last scene keeps its own share of scroll: the timeline lasts one unit per scene.
         timeline.set({}, {}, scenes.length);
         // The frame (`data-story-media`, which clips) stays where the pin holds it; only its picture moves.
-        for (const frame of this.#root.querySelectorAll<HTMLElement>('[data-story-media]')) {
+        for (const scene of scenes) {
+          const frame = scene.querySelector<HTMLElement>('[data-story-media]');
+          if (frame === null) continue;
           const picture = frame.querySelector<HTMLElement>('img');
           if (picture === null) continue;
           const drift = (): { travel: number; scale: number } =>
@@ -156,6 +176,7 @@ class Story {
       this.#revert = () => {
         context.revert();
         this.#root.removeAttribute('data-story-pinned');
+        for (const scene of this.#scenes) scene.removeAttribute('data-story-rest');
       };
       ScrollTrigger.refresh();
       // The pinned form lays the scenes on one another; a scene that no longer fits takes the pins down.

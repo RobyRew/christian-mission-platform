@@ -23,6 +23,12 @@ export const FEED_PATH = '/calendar/feed';
 /** The public events as a calendar file. */
 export const PUBLIC_FILE_PATH = '/events.ics';
 
+/** One public event as a calendar file, in the language of the page. */
+export function publicEventFilePath(event: string, locale: string): string {
+  const query = new URLSearchParams({ event, lang: locale });
+  return `${PUBLIC_FILE_PATH}?${query.toString()}`;
+}
+
 /** A person's feed, at its token. */
 export function feedFilePath(token: string): string {
   return `/feeds/${encodeURIComponent(token)}.ics`;

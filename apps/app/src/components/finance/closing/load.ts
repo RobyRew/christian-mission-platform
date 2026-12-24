@@ -8,7 +8,7 @@
  */
 import { type Actor, authorize, isPlain } from '@platform/core/access/authorize';
 import type { PermissionKey } from '@platform/core/access/catalogue';
-import type { Target } from '@platform/core/access/scopes';
+import { normalId, type Target } from '@platform/core/access/scopes';
 import { type BudgetView, readBudget } from '@platform/season/finance/budget';
 import { type Category, listCategories } from '@platform/season/finance/categories';
 import { FinanceError } from '@platform/season/finance/errors';
@@ -45,9 +45,11 @@ import {
 } from '@platform/season/finance/review';
 import { type Figures, readFigures } from '@platform/season/finance/summary';
 import type { Queryable } from '@platform/db/context';
+import type { Locale, Translate } from '@platform/i18n';
 import type pg from 'pg';
 
 import { asStaff, asStaffHolding } from '../../../staff.ts';
+import { expenseName, factsText, moneyText } from '../words.ts';
 
 /** Whether the actor holds `permission` plainly for `target`. */
 function holds(actor: Actor, permission: PermissionKey, target: Target): boolean {
@@ -85,14 +87,14 @@ export interface ReviewQueuePage extends SeasonChoice {
 }
 
 /**
- * The submitted expenses of the season `asked` names that the reader reviews and did not write, narrowed to
- * one team or the pot, under `expenses.review` as the reader holds it.
+ * The submitted expenses of the season `asked` names that the reader reviews and did not write, under
+ * `expenses.review` as the reader holds it. The page narrows them to a team itself, as it says of each team
+ * how much waits.
  */
 export async function loadReviewQueue(
   pool: pg.Pool,
   actor: Actor,
   asked: string | null,
-  team: string | undefined,
 ): Promise<ReviewQueuePage> {
   return asStaffHolding(
     pool,
@@ -111,7 +113,7 @@ export async function loadReviewQueue(
         teams: await listMoneyTeams(client, season.id),
         categories: await listCategories(client, season.id),
         names: await moneyNames(client, season.id),
-        queue: await listReviewQueue(client, season.id, actor.person, team),
+        queue: await listReviewQueue(client, season.id, actor.person),
       };
     },
   );
@@ -198,6 +200,37 @@ export async function nextWaiting(
       return queue.find((each) => each.id !== decided)?.id;
     },
   );
+}
+
+/**
+ * The expense a decision was about, in the words of the line that says it was taken: its name and its amount.
+ * Read in the reader's own reach, as the address that names it may be anyone's; nothing for one out of it.
+ */
+export async function decidedText(
+  pool: pg.Pool,
+  actor: Actor,
+  t: Translate,
+  locale: Locale,
+  asked: string | null,
+): Promise<string | undefined> {
+  const id = normalId(asked ?? '');
+  if (id === undefined) return undefined;
+  try {
+    return await asStaffHolding(
+      pool,
+      actor,
+      'expenses.review',
+      ['entered_by_treasurer'],
+      async (client) => {
+        const { season, current } = await readExpense(client, id);
+        const name = expenseName(t, locale, await listCategories(client, season), current);
+        return factsText([name, moneyText(locale, current.money)]);
+      },
+    );
+  } catch (error) {
+    if (error instanceof FinanceError) return undefined;
+    throw error;
+  }
 }
 
 export interface ReconciliationsPage extends SeasonChoice {

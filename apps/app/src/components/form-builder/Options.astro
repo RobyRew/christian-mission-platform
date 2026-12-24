@@ -1,8 +1,8 @@
 ---
 /**
  * The options of a choice as rows (docs/slices/P1-11.md, part 2, ruling 34), each a text in the three
- * languages. A stored option carries its key in a hidden field, its place as a number, and a box that
- * removes it when the question is saved. The rows after the stored ones are for new options: one left blank
+ * languages. A stored option carries its key in a hidden field and the buttons that move it up and down and
+ * take it out, which save the question with that done (../makers/Arrange.astro). The rows after the stored ones are for new options: one left blank
  * is none. The form that adds a question draws new rows alone, without places, since they are added in the
  * order written.
  *
@@ -14,13 +14,12 @@
 import { OPTION_LABEL_MAX, OPTIONS_MAX, OPTIONS_MIN } from '@platform/forms/limits';
 import { type Locale, translator } from '@platform/i18n';
 
-import Field from '../staff/Field.astro';
+import Arrange from '../makers/Arrange.astro';
 import type { Faults, Values } from '../staff/form.ts';
 import Translated from '../staff/Translated.astro';
 import { faultText } from '../staff/words.ts';
 
-import Check from './Check.astro';
-import { controlId, firstControl, TICKED } from './form.ts';
+import { controlId, firstControl } from './form.ts';
 
 interface Props {
   /** The key of the question, or `add`: the start of each field's id. */
@@ -54,7 +53,6 @@ const list = Array.from({ length: rows }, (_, row) => {
       max: String(OPTIONS_MAX),
       length: String(OPTION_LABEL_MAX),
     })}
-    {stored > 0 && ` ${t('questions.hint.place')}`}
   </p>
   {whole !== undefined && !atFirst && (
     <p id={faultId} class="se-fault">
@@ -76,29 +74,19 @@ const list = Array.from({ length: rows }, (_, row) => {
         max={OPTION_LABEL_MAX}
       />
       {isStored && (
-        <div class="fb-option-tools">
+        <>
           <input type="hidden" name={`${name}.key`} value={values[`${name}.key`] ?? ''} />
-          <Field
-            prefix="questions"
-            id={controlId(question, `${name}.place`)}
-            name={`${name}.place`}
-            label={t('questions.option.place', { number })}
-            value={values[`${name}.place`] ?? ''}
-            locale={locale}
-            fault={faults.get(`${name}.place`)}
-            inputmode="numeric"
-            maxlength={2}
+          <Arrange
+            path={name}
+            first={number === '1'}
+            last={number === String(stored)}
+            labels={{
+              up: t('questions.option.up', { number }),
+              down: t('questions.option.down', { number }),
+              remove: t('questions.option.remove', { number }),
+            }}
           />
-          <Check
-            id={controlId(question, `${name}.remove`)}
-            name={`${name}.remove`}
-            value={TICKED}
-            checked={values[`${name}.remove`] === TICKED}
-            label={t('questions.option.remove', { number })}
-            locale={locale}
-            fault={faults.get(`${name}.remove`)}
-          />
-        </div>
+        </>
       )}
     </div>
   ))}

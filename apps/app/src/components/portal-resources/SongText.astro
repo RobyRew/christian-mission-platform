@@ -1,10 +1,11 @@
 ---
 /**
- * A song's lyrics (docs/slices/P2-05.md, choice 9; POR-03): in the reader's language first, or the first
- * language it has; the lyrics in its other languages and the chords of each, each closed under its name
- * (`<details>`, no script). Drawn in the portal's page and in the copy a device keeps.
+ * A song's lyrics (docs/slices/P2-05.md, choice 9; POR-03), set large for a phone held at arm's length: the
+ * reader's language first, its other languages and the chords a tap away on one control, and "Aa" for a larger
+ * size. The control and the size are inputs the style sheet reads (`:has()`), so the copy a device keeps works
+ * as the page does and needs no script; a browser without `:has()` draws every part under its name.
  */
-import { type Locale, translator } from '@platform/i18n';
+import { LOCALE_NAMES, type Locale, translator } from '@platform/i18n';
 import type { SongLyrics } from '@platform/resources/song';
 
 import { inReadersOrder } from './words.ts';
@@ -12,43 +13,78 @@ import { inReadersOrder } from './words.ts';
 interface Props {
   lyrics: readonly SongLyrics[];
   locale: Locale;
-  /** The id of the heading of the first lyrics. */
+  /** The id of the heading, and the start of the names of its inputs. */
   id: string;
 }
 
 const { lyrics, locale, id } = Astro.props;
 const t = translator(locale);
-const [first, ...others] = inReadersOrder(lyrics, locale);
-const languageOf = (entry: SongLyrics): string => t(`resources.public.language.${entry.locale}`);
+const entries = inReadersOrder(lyrics, locale);
+const chorded = entries.filter((entry) => entry.chords !== null);
+/** What the control offers: the lyrics in each language, then the chords of each that has them. */
+const parts = [
+  ...entries.map((entry) => ({
+    key: entry.locale as string,
+    label: LOCALE_NAMES[entry.locale],
+    lang: entry.locale,
+    text: entry.lyrics,
+    chords: false,
+  })),
+  ...chorded.map((entry) => ({
+    key: `${entry.locale}-chords`,
+    label:
+      chorded.length === 1
+        ? t('resources.song.chords')
+        : `${t('resources.song.chords')} · ${LOCALE_NAMES[entry.locale]}`,
+    lang: entry.locale,
+    text: entry.chords ?? '',
+    chords: true,
+  })),
+];
 ---
 
-{first !== undefined && (
-  <section class="rd-text" aria-labelledby={id}>
-    <h2 id={id}>{t('resources.song.lyricsIn', { language: languageOf(first) })}</h2>
-    <p class="rd-lyrics" lang={first.locale}>
-      {first.lyrics}
-    </p>
-    {first.chords !== null && (
-      <details class="rd-more">
-        <summary>{t('resources.song.chordsIn', { language: languageOf(first) })}</summary>
-        <pre class="rd-chords" lang={first.locale}>{first.chords}</pre>
-      </details>
-    )}
-    {others.map((entry) => (
-      <>
-        <details class="rd-more">
-          <summary>{t('resources.song.lyricsIn', { language: languageOf(entry) })}</summary>
-          <p class="rd-lyrics" lang={entry.locale}>
-            {entry.lyrics}
+{parts.length > 0 && (
+  <section class="rd-song" aria-labelledby={id}>
+    <h2 class="pn-hidden" id={id}>
+      {t('resources.song.lyrics')}
+    </h2>
+    <div class="rd-tools">
+      {parts.length > 1 && (
+        <fieldset class="rd-seg">
+          <legend class="pn-hidden">{t('resources.song.show')}</legend>
+          {parts.map((part, index) => (
+            <label>
+              <input
+                type="radio"
+                name={`${id}-part`}
+                value={part.key}
+                checked={index === 0}
+                autocomplete="off"
+              />
+              <span lang={part.chords ? undefined : part.lang}>{part.label}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <label class="rd-size">
+        <input type="checkbox" autocomplete="off" />
+        <span aria-hidden="true">
+          A<small>a</small>
+        </span>
+        <span class="pn-hidden">{t('resources.song.larger')}</span>
+      </label>
+    </div>
+    {parts.map((part) => (
+      <div class="rd-part" data-part={part.key}>
+        {parts.length > 1 && <h3 class="rd-part-name">{part.label}</h3>}
+        {part.chords ? (
+          <pre class="rd-chords" lang={part.lang}>{part.text}</pre>
+        ) : (
+          <p class="rd-lyrics" lang={part.lang}>
+            {part.text}
           </p>
-        </details>
-        {entry.chords !== null && (
-          <details class="rd-more">
-            <summary>{t('resources.song.chordsIn', { language: languageOf(entry) })}</summary>
-            <pre class="rd-chords" lang={entry.locale}>{entry.chords}</pre>
-          </details>
         )}
-      </>
+      </div>
     ))}
   </section>
 )}

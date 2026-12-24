@@ -9,6 +9,7 @@ import type { SensitiveGroup } from '@platform/apply/staff/sensitive';
 import type { AgeBand, Flag, Status } from '@platform/apply/staff/view';
 import { fieldSpec } from '@platform/apply/fields';
 import { isOption, LANGUAGES, TSHIRT_FITS, TSHIRT_SIZES } from '@platform/apply/options';
+import { siteDateLocale } from '@platform/content/dates';
 import { countryNames, type Locale, type MessageKey, type Translate } from '@platform/i18n';
 
 import type { StaffReason } from './refusal.ts';
@@ -40,6 +41,11 @@ export function columnName(t: Translate, column: ColumnKey): string {
 
 export function flagName(t: Translate, flag: Flag): string {
   return t(`applications.flag.${flag}`);
+}
+
+/** A flag in the one or two words of a badge: beside "Minor", what is missing says itself. */
+export function flagBadge(t: Translate, flag: Flag): string {
+  return flag === 'consent_missing' ? t('applications.badge.consent_missing') : flagName(t, flag);
 }
 
 export function ageBandName(t: Translate, band: AgeBand): string {
@@ -74,8 +80,18 @@ export function countryName(locale: Locale, code: string | null): string | undef
 
 /** A day of an instant, in the page's language, in UTC as the staff screens write times. */
 export function dayText(locale: Locale, at: Date): string {
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
     year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(at);
+}
+
+/** A day of an instant in the short form of a list: the year only when it is not this one. */
+export function shortDayText(locale: Locale, at: Date, now: Date = new Date()): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    ...(at.getUTCFullYear() === now.getUTCFullYear() ? {} : { year: 'numeric' }),
     month: 'short',
     day: 'numeric',
     timeZone: 'UTC',

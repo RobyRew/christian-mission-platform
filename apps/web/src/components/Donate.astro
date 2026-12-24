@@ -1,54 +1,27 @@
 ---
 /**
- * The donate action (docs/slices/P1-10.md): a form that posts the organisation's hosted button to the site,
- * which counts the click and passes the post on to the payment provider, from one button in the platform's
- * own style. It needs no script. The form takes no room in a layout, so the button stands where a link
- * would.
+ * "Donate" in the frame: a link to the giving section of Get involved, which says what a gift pays for, names
+ * the payment provider and holds the button that posts to it (docs/plan/05-design.md §7). It had been that
+ * button itself, drawn as a link, and one tap sent a visitor to the provider without a word.
  *
- * - `quiet`: as a quiet link of the navigation bar;
- * - `row`: as a row of the menu sheet;
- * - `footer`: as a link of the footer;
- * - `secondary`: the platform's secondary button.
- *
- * The first three carry the classes of the link they stand for (looks.ts); a button adds the pointer and
- * the start alignment of a link's text, which a link has and a button does not.
+ * `look` is the place it stands in, whose links it looks like (looks.ts): the bar and the menu's last line, or
+ * the footer.
  */
-import { donateForm } from '@platform/core/donate';
+import { giveHref } from '@platform/content/components/give.ts';
 import { translator } from '@platform/i18n';
-import Button from '@platform/ui/components/Button.astro';
 
-import { BAR_LINK, FOOTER_LINK, MENU_ROW } from './looks.ts';
+import { BAR_LINK, FOOTER_LINK } from './looks.ts';
 
 interface Props {
-  /** The id of the organisation's hosted button. */
-  buttonId: string;
-  look: 'quiet' | 'row' | 'footer' | 'secondary';
-  /** The host of the other site the visitor came from (`visitFrom`), counted with the click. */
+  look: 'bar' | 'footer';
+  /** The host of the other site the visitor came from, kept in the address for the count of a click. */
   from?: string | undefined;
 }
 
-const { buttonId, look, from } = Astro.props;
+const { look, from } = Astro.props;
 const t = translator(Astro.locals.locale);
-const { action, fields } = donateForm(buttonId, from);
-const classes = {
-  quiet: BAR_LINK,
-  // A link in the sheet's grid stretches across it; a button is as wide as its words unless told.
-  row: `${MENU_ROW} w-full justify-start`,
-  footer: FOOTER_LINK,
-};
 ---
 
-<form method="post" action={action} target="_top" class="contents">
-  {fields.map(({ name, value }) => (
-    <input type="hidden" name={name} value={value} />
-  ))}
-  {look === 'secondary' ? (
-    <Button variant="secondary" type="submit">
-      {t('shell.donate')}
-    </Button>
-  ) : (
-    <button type="submit" class:list={[classes[look], 'cursor-pointer text-start']}>
-      {t('shell.donate')}
-    </button>
-  )}
-</form>
+<a href={giveHref(from)} class={look === 'bar' ? BAR_LINK : FOOTER_LINK} data-donate>
+  {t('shell.donate')}
+</a>

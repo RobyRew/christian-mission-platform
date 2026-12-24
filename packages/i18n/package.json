@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./countries": "./src/countries.ts",
+    "./dates": "./src/dates.ts",
     "./review": "./src/review.ts"
   },
   "scripts": {

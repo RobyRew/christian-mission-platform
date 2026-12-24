@@ -4,6 +4,7 @@
  * the blocks a draft did not carry (`?left=`). Each comes from the messages `content.*`.
  */
 import {
+  type Block,
   BLOCK_KEY,
   BLOCK_TYPES,
   type BlockType,
@@ -12,9 +13,9 @@ import {
   RETIRED_BLOCK_TYPES,
 } from '@platform/content/blocks';
 import type { LeftOut } from '@platform/content/store';
-import type { Translate } from '@platform/i18n';
+import type { Locale, Translate } from '@platform/i18n';
 
-import { isMessageKey, languageLabel } from '../staff/words.ts';
+import { isMessageKey, languageLabel, textIn } from '../staff/words.ts';
 
 import { type FieldLabel, locate } from './fields.ts';
 
@@ -32,6 +33,60 @@ export function typeName(t: Translate, type: string): string {
 /** The heading of a block's card: its type and its place on the page, counted from one. */
 export function blockHeading(t: Translate, type: BlockType, place: number): string {
   return t('content.block.heading', { type: typeName(t, type), place: String(place) });
+}
+
+/** The first words of a text's source without the marks of its syntax, on one line. */
+function plainStart(source: string): string {
+  return source
+    .replace(/\[([^\]]*)\]\([^)]*\)/gu, '$1')
+    .replace(/^\s*(?:#{2,3}|-|\d+\.)\s+/gmu, '')
+    .replace(/[*_]/gu, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
+/** The longest line a closed row shows of a text. */
+const WORDS_MAX = 90;
+
+/** `text` as a closed row shows it: its beginning, cut between two words. */
+export function firstWords(text: string): string {
+  const plain = plainStart(text);
+  if (plain.length <= WORDS_MAX) return plain;
+  const cut = plain.slice(0, WORDS_MAX);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 40))}…`;
+}
+
+type Written = Readonly<{ en: string; ro?: string; es?: string }>;
+
+/** The value as a text in the three languages, when it is one. */
+export function writtenOf(value: unknown): Written | undefined {
+  return typeof value === 'object' &&
+    value !== null &&
+    'en' in value &&
+    typeof value.en === 'string'
+    ? (value as Written)
+    : undefined;
+}
+
+/** The fields whose words tell one block from the next, the first one written taken. */
+const TELLING = ['headline', 'heading', 'title', 'body', 'text', 'sentence'] as const;
+
+/** What a block says first, in the reader's language: what its closed row shows. */
+export function blockWords(block: Block, locale: Locale): string {
+  const fields = block as unknown as Readonly<Record<string, unknown>>;
+  for (const field of TELLING) {
+    const text = writtenOf(fields[field]);
+    if (text === undefined) continue;
+    const words = firstWords(textIn(text, locale));
+    if (words !== '') return words;
+  }
+  // A block without a heading of its own, such as a story, is told by the first words of its first scene.
+  const list: readonly unknown[] =
+    Object.values(fields).find((value) => Array.isArray(value)) ?? [];
+  const first = list[0];
+  const inside: unknown[] = typeof first === 'object' && first !== null ? Object.values(first) : [];
+  const text = inside.map((value) => writtenOf(value)).find((value) => value !== undefined);
+  return text === undefined ? '' : firstWords(textIn(text, locale));
 }
 
 /** The label of a field, by its label in the description of the block's fields. */

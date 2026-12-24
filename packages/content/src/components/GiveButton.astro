@@ -1,0 +1,52 @@
+---
+/**
+ * The donate action (docs/slices/P1-10.md): a form that posts the organisation's hosted button to the site,
+ * which counts the click and passes the post on to the payment provider. It needs no script. Beside the
+ * button the provider is named, since the press leaves the site: nobody is sent off without a word. The button
+ * is described by that note, so a screen reader that lands on it says it too.
+ */
+import { donateForm } from '@platform/core/donate';
+import { translator, type Locale } from '@platform/i18n';
+import Button from '@platform/ui/components/Button.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  locale: Locale;
+  /** The id of the organisation's hosted donate button. */
+  buttonId: string;
+  /** The host of the other site the visitor came from, counted with a click. */
+  from?: string | undefined;
+  /** The id of the note beside the button, unique on the page: given where a page can draw two. */
+  noteId?: string;
+  /** The one action of its section: filled with ink, as wide as its column on a phone and large above. */
+  wide?: boolean;
+}
+
+const { locale, buttonId, from, noteId = 'donate-opens', wide = false } = Astro.props;
+const t = translator(locale);
+const { action, fields } = donateForm(buttonId, from);
+---
+
+<div class:list={['flex flex-wrap items-center gap-x-4 gap-y-2', wide && 'w-full sm:w-auto']}>
+  <form method="post" action={action} target="_top" class="contents">
+    {fields.map(({ name, value }) => (
+      <input type="hidden" name={name} value={value} />
+    ))}
+    <Button
+      variant="secondary"
+      size="large"
+      type="submit"
+      class:list={[
+        'cursor-pointer',
+        wide && 'w-full bg-ink! text-ground hover:bg-ink-2! sm:w-auto sm:min-w-56',
+      ]}
+      aria-describedby={noteId}
+    >
+      {t('shell.donate')}
+    </Button>
+  </form>
+  <span id={noteId} class="inline-flex items-center gap-1.5 text-small text-ink-3">
+    <Icon name="external" size={16} />
+    {t('give.opens')}
+  </span>
+</div>

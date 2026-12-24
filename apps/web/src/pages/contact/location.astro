@@ -1,7 +1,8 @@
 ---
 /**
- * Propose a location (docs/slices/P1-09.md, decision 19; PUB-17), reached from the contact page: a heading,
- * a sentence and the form that proposes a location.
+ * Propose a location (docs/slices/P1-09.md, decision 19; PUB-17), reached from the contact page: a heading
+ * and the form that proposes a location. The countries of the organisation's own regions are offered first;
+ * when they cannot be read the form offers the list of every country alone.
  *
  * The page answers `GET` and `POST`. A post runs the guards of decision 8 (`handleContactPost`), and its
  * answer is this page drawn again, with the faults or with the thanks view, never a redirect: the status is
@@ -13,8 +14,10 @@
 import { translator } from '@platform/i18n';
 
 import LocationForm from '../../components/contact/LocationForm.astro';
+import PageHeader from '../../components/PageHeader.astro';
 import { freshState, handleContactPost } from '../../forms/post.ts';
 import Site from '../../layouts/Site.astro';
+import { regions, SeasonReadError } from '../../season.ts';
 
 export const prerender = false;
 
@@ -30,14 +33,27 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 if (state.retryAfter !== undefined) {
   Astro.response.headers.set('Retry-After', String(state.retryAfter));
 }
+
+/** The most countries offered as chips. */
+const NEAR = 6;
+
+/** The countries of the regions, each once, in the order of the regions; only while a form is drawn. */
+async function nearCountries(): Promise<string[]> {
+  if (state.view !== 'form') return [];
+  try {
+    return [...new Set((await regions()).flatMap((region) => region.countries))].slice(0, NEAR);
+  } catch (failure) {
+    // The reader has logged it by its name and code.
+    if (failure instanceof SeasonReadError) return [];
+    throw failure;
+  }
+}
+const near = await nearCountries();
 ---
 
 <Site title={t('proposal.heading')} description={t('proposal.description')}>
-  <div class="frame flex flex-col gap-12 pt-section">
-    <div class="flex flex-col gap-4">
-      <h1 class="max-w-measure text-display text-ink wrap-break-word">{t('proposal.heading')}</h1>
-      <p class="max-w-measure text-body text-ink-2">{t('proposal.intro')}</p>
-    </div>
-    <LocationForm state={state} />
+  <PageHeader title={t('proposal.heading')} />
+  <div class="frame pt-8 md:pt-10">
+    <LocationForm state={state} near={near} />
   </div>
 </Site>

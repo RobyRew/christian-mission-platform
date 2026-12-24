@@ -1,12 +1,13 @@
 ---
 /**
- * The person's feed link (docs/slices/P2-07.md, choice 7; POR-05), in the portal, behind the session guard:
- * whether a live link exists and when it was made, a post that makes a new one (revoking the one before) and
- * a post that revokes it. A new link is drawn once, on the answer to its post, never sent through a redirect
+ * "Add to my calendar" (docs/slices/P2-07.md, choice 7; POR-05), in the portal, behind the session guard: one
+ * button that makes the person's feed link and answers with the ways to use it (open it in the calendar, copy
+ * it); with a live link, since when it is connected, the post that makes a new one (revoking the one before) and,
+ * folded, the post that revokes it. A new link is drawn once, on the answer to its post, never sent through a redirect
  * and never stored: only its digest is kept. Each post acts in the person's own context
  * (components/events/actions.ts). A refusal is drawn again with its status; a form the page does not read
  * keeps its status (400, 413, 415); any other failure is logged by its name and code and answered 500.
- * No script.
+ * The one script copies the link; without it the address stands in a field to copy from.
  */
 import { EventError } from '@platform/season/events/errors';
 
@@ -24,6 +25,7 @@ import { dayText } from '../../components/portal/words.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
+import Icon from '@robyrew/ui/components/Icon.astro';
 import '../../components/events/events.css';
 
 export const prerender = false;
@@ -78,7 +80,6 @@ const subscribe =
       <Empty title={t('events.portal.noPerson')} icon="calendar" />
     ) : (
       <>
-        <p class="pk-section-text">{t('events.feed.intro')}</p>
         {done === 'revoked' && (
           <Notice tone="done">
             <p>{t('events.feed.revoked')}</p>
@@ -89,59 +90,120 @@ const subscribe =
             <p>{refusalText(t, refusalCode(refusal))}</p>
           </Notice>
         )}
-        {made !== undefined && subscribe !== undefined && (
-          <Card title={t('events.feed.madeTitle')} id="feed-made">
-            <Notice tone="done">
-              <p>{t('events.feed.made')}</p>
-            </Notice>
-            <label class="pk-frow-label" for="feed-link">
-              {t('events.feed.address')}
-            </label>
-            <input id="feed-link" class="ev-link" type="url" readonly value={made} />
-            <div class="ev-actions">
-              <Action kind="primary" icon="calendar" href={subscribe}>
-                {t('events.feed.subscribe')}
-              </Action>
-            </div>
-          </Card>
-        )}
-        <Card title={t('events.feed.linkTitle')} id="feed-link-state">
-          <p class="pk-section-text">
-            {link === null
-              ? t('events.feed.none')
-              : t('events.feed.live', {
-                  date: dayText(link.createdAt.toISOString().slice(0, 10), locale),
-                })}
-          </p>
-          <form method="post" action={self} class="ev-actions">
-            {link === null ? (
-              <Action
-                kind={made === undefined ? 'primary' : 'secondary'}
-                name="action"
-                value="feed.issue"
-                icon="plus"
-              >
+        <Card>
+          {made !== undefined && subscribe !== undefined ? (
+            <>
+              <div class="ev-actions ev-actions--wide">
+                <Action kind="primary" icon="calendar" href={subscribe}>
+                  {t('events.feed.subscribe')}
+                </Action>
+                <button
+                  type="button"
+                  class="se-button pk-button pk-button--secondary"
+                  data-copy="feed-link"
+                  data-copied={t('events.feed.copied')}
+                  hidden
+                >
+                  <Icon name="copy" size={18} />
+                  <span aria-live="polite">{t('events.feed.copy')}</span>
+                </button>
+              </div>
+              <div class="ev-address">
+                <label class="pk-frow-label" for="feed-link">
+                  {t('events.feed.address')}
+                </label>
+                <input
+                  id="feed-link"
+                  class="ev-link"
+                  type="url"
+                  readonly
+                  value={made}
+                  aria-describedby="feed-once"
+                />
+                <p class="pk-frow-hint" id="feed-once">
+                  {t('events.feed.made')}
+                </p>
+              </div>
+            </>
+          ) : link === null ? (
+            <form method="post" action={self} class="ev-actions ev-actions--wide">
+              <Action kind="primary" name="action" value="feed.issue" icon="calendar">
                 {t('events.feed.issue')}
               </Action>
-            ) : (
-              <>
-                <Action
-                  kind={made === undefined ? 'primary' : 'secondary'}
-                  name="action"
-                  value="feed.issue"
-                  icon="refresh"
-                >
-                  {t('events.feed.renew')}
-                </Action>
-                <Action kind="danger" name="action" value="feed.revoke" icon="xCircle">
-                  {t('events.feed.revoke')}
-                </Action>
-              </>
-            )}
-          </form>
-          {link !== null && <p class="pk-frow-hint">{t('events.feed.renewHint')}</p>}
+            </form>
+          ) : (
+            <form method="post" action={self} class="ev-connected">
+              <p class="ev-since">
+                <Icon name="checkCircle" size={20} />
+                <span>
+                  {t('events.feed.since', {
+                    date: dayText(link.createdAt.toISOString().slice(0, 10), locale),
+                  })}
+                </span>
+              </p>
+              <Action
+                kind="secondary"
+                name="action"
+                value="feed.issue"
+                icon="refresh"
+                describedby="feed-renew"
+              >
+                {t('events.feed.renew')}
+              </Action>
+              <p class="pk-frow-hint" id="feed-renew">
+                {t('events.feed.renewHint')}
+              </p>
+            </form>
+          )}
+          <p class="ev-private">
+            <Icon name="lock" size={18} />
+            <span>{t('events.feed.private')}</span>
+          </p>
         </Card>
+        {link !== null && (
+          <details class="ev-stop">
+            <summary>
+              <span>{t('events.feed.stop')}</span>
+              <Icon name="chevronDown" size={16} />
+            </summary>
+            <form method="post" action={self}>
+              <p class="pk-frow-hint" id="feed-stop">
+                {t('events.feed.revokeHint')}
+              </p>
+              <Action
+                kind="danger"
+                name="action"
+                value="feed.revoke"
+                icon="xCircle"
+                describedby="feed-stop"
+              >
+                {t('events.feed.revoke')}
+              </Action>
+            </form>
+          </details>
+        )}
       </>
     )}
   </Portal>
 )}
+
+<script>
+  // Copies the link of the field the button names, and says so in the button's own words. Without the clipboard,
+  // or without this script, the button is not drawn and the field holds the address.
+  for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy]')) {
+    const field = document.querySelector<HTMLInputElement>(`#${button.dataset['copy'] ?? ''}`);
+    const words = button.querySelector('span');
+    if (field === null || words === null || !('clipboard' in navigator)) continue;
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      navigator.clipboard.writeText(field.value).then(
+        () => {
+          words.textContent = button.dataset['copied'] ?? words.textContent;
+        },
+        () => {
+          field.select();
+        },
+      );
+    });
+  }
+</script>

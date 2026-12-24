@@ -1,20 +1,38 @@
 ---
 /**
- * The fields of an expense (docs/slices/P3-01.md; FIN-05, FIN-06): amount and currency, day, category,
- * merchant, document type, how it was paid, and a note, which an expense without a document needs. Drawn
- * inside a page's own form, with what was typed, read or refused in `values` and the fields at fault in
- * `faults`. A correcting entry takes a signed amount in the currency of what it corrects. A field filled from
- * a receipt says where it came from in `notes` (docs/slices/P3-02.md), drawn as its hint. No script.
+ * The fields of an expense (docs/slices/P3-01.md; FIN-05, FIN-06), drawn for one hand at a till: the amount in
+ * large figures with its currency as chips, the category as tiles, the day as today, yesterday or another
+ * one, the shop, then the document and what it was paid with as chips. Each choice is a real input of the
+ * page's own form, so nothing here needs a script, with what was typed, read or refused in `values` and the
+ * fields at fault in `faults`.
+ *
+ * - The note is drawn when the expense has no document, which needs one, or when "Add a note" is ticked, or
+ *   when it holds something already.
+ * - A correcting entry takes a signed amount in the currency of what it corrects.
+ * - A field filled from a receipt carries a tick (`notes`, docs/slices/P3-02.md), and one the reading service
+ *   was not sure of says to check it.
+ * - The amount is written with the decimal mark of the reader's language, in the field and in its example.
+ * - Each part has an id that names its field (`expenseFieldId`), which the line of a refusal leads to.
+ * - `plainDay` asks the day as a date alone: a page a device keeps may be opened days later, when its "Today"
+ *   would name the day it was kept.
  */
 import { categoryName, type Category } from '@platform/season/finance/categories';
 import { DOCUMENTS, EXPENSE_LIMITS, PAID_FROM } from '@platform/season/finance/expenses';
 import { CURRENCIES } from '@platform/season/finance/money';
 import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
-import FormGroup from '../panel/FormGroup.astro';
-import FormRow from '../panel/FormRow.astro';
-
-import { documentText, faultText, paidText } from './words.ts';
+import { OTHER_DAY, OTHER_DAY_FIELD } from './actions.ts';
+import Filled from './Filled.astro';
+import {
+  amountField,
+  daysNow,
+  documentText,
+  expenseFieldId,
+  faultText,
+  paidText,
+} from './words.ts';
 
 interface Props {
   /** What the ids of the fields begin with, unique on the page. */
@@ -26,206 +44,299 @@ interface Props {
   faults: ReadonlySet<string>;
   /** A correcting entry: a signed amount, in the currency of what it corrects. */
   correction?: string | undefined;
-  /** Where a field was filled from, by the field's name: its hint in place of the usual one. */
-  notes?: Readonly<Record<string, string>> | undefined;
+  /** The fields filled from a receipt, by name, and how sure each is. */
+  notes?: Readonly<Record<string, 'read' | 'unsure'>> | undefined;
+  /** The day as a date alone, for a page a device keeps. */
+  plainDay?: boolean;
 }
 
-const { prefix, locale, categories, values, faults, correction, notes = {} } = Astro.props;
+const {
+  prefix,
+  locale,
+  categories,
+  values,
+  faults,
+  correction,
+  notes = {},
+  plainDay = false,
+} = Astro.props;
 const t = translator(locale);
 const id = (field: string): string => `${prefix}-${field}`;
-const describe = (field: string, hint: boolean): string | undefined =>
-  [hint ? `${id(field)}-hint` : '', faults.has(field) ? `${id(field)}-fault` : '']
-    .filter((each) => each !== '')
-    .join(' ') || undefined;
+const part = (field: string): string => expenseFieldId(prefix, field);
 const value = (field: string): string => values[field] ?? '';
-/** The hint of a field: where it was filled from, else `usual`. */
-const hintOf = (field: string, usual?: string): string | undefined =>
-  Object.hasOwn(notes, field) ? notes[field] : usual;
-const today = new Date().toISOString().slice(0, 10);
+const fault = (field: string): string | undefined => faultText(t, faults, field);
+const faultId = (field: string): string | undefined =>
+  fault(field) === undefined ? undefined : `${id(field)}-fault`;
+const invalid = (field: string): 'true' | undefined => (faults.has(field) ? 'true' : undefined);
+const { today, yesterday } = daysNow();
+// A form drawn again holds the choice and the other day's field apart; a revision and a receipt hold a day.
+const day = value('spentOn') === OTHER_DAY ? value(OTHER_DAY_FIELD) : value('spentOn') || today;
+const another = !plainDay && day !== today && day !== yesterday;
+const document = value('document') || 'fiscal_receipt';
+const noteOpen = value('note') !== '' || faults.has('note');
 const chosen = value('category');
+// The amount and its currency carry one mark, the less sure of the two.
+const amountState = notes['currency'] === 'unsure' ? 'unsure' : notes['amount'];
 ---
 
-<FormGroup title={t('finance.expense.what')} id={id('what')}>
-  <FormRow
-    label={t('finance.field.amount')}
-    for={id('amount')}
-    hint={hintOf(
-      'amount',
-      correction === undefined ? t('finance.hint.amount') : t('finance.hint.correction'),
-    )}
-    hintId={`${id('amount')}-hint`}
-    fault={faultText(t, faults, 'amount')}
-    faultId={`${id('amount')}-fault`}
-  >
-    <input
-      id={id('amount')}
-      name="amount"
-      inputmode="decimal"
-      maxlength="18"
-      autocomplete="off"
-      required
-      value={value('amount')}
-      aria-describedby={describe('amount', true)}
-      aria-invalid={faults.has('amount') ? 'true' : undefined}
-    />
-  </FormRow>
-  <FormRow
-    label={t('finance.field.currency')}
-    for={id('currency')}
-    hint={hintOf('currency')}
-    hintId={`${id('currency')}-hint`}
-    fault={faultText(t, faults, 'currency')}
-    faultId={`${id('currency')}-fault`}
-  >
-    {correction === undefined ? (
-      <span class="fi-menu">
-        <select
-          id={id('currency')}
-          name="currency"
-          aria-describedby={describe('currency', hintOf('currency') !== undefined)}
-          aria-invalid={faults.has('currency') ? 'true' : undefined}
-        >
-          {CURRENCIES.map((currency) => (
-            <option value={currency} selected={(value('currency') || 'MDL') === currency}>
-              {currency}
-            </option>
-          ))}
-        </select>
-      </span>
-    ) : (
-      <span class="fi-menu">
-        <select id={id('currency')} name="currency">
-          <option value={correction} selected>
-            {correction}
-          </option>
-        </select>
-      </span>
-    )}
-  </FormRow>
-  <FormRow
-    label={t('finance.field.spentOn')}
-    for={id('spentOn')}
-    hint={hintOf('spentOn')}
-    hintId={`${id('spentOn')}-hint`}
-    fault={faultText(t, faults, 'spentOn')}
-    faultId={`${id('spentOn')}-fault`}
-  >
-    <input
-      id={id('spentOn')}
-      name="spentOn"
-      type="date"
-      required
-      max={today}
-      value={value('spentOn') || today}
-      aria-describedby={describe('spentOn', hintOf('spentOn') !== undefined)}
-      aria-invalid={faults.has('spentOn') ? 'true' : undefined}
-    />
-  </FormRow>
-  <FormRow
-    label={t('finance.field.category')}
-    for={id('category')}
-    fault={faultText(t, faults, 'category')}
-    faultId={`${id('category')}-fault`}
-  >
-    <span class="fi-menu">
-      <select
-        id={id('category')}
-        name="category"
+<div class="fi-fields">
+  <section class="pk-card fi-ask">
+    <div class="fi-ask-head">
+      <label class="fi-ask-label" for={id('amount')}>
+        {t('finance.field.amount')}
+      </label>
+      <Filled locale={locale} state={amountState} />
+    </div>
+    <div class="fi-amount">
+      {/* A phone's keyboard of decimals has no minus, which a correcting entry may need. */}
+      <input
+        id={id('amount')}
+        class="fi-amount-input"
+        name="amount"
+        inputmode={correction === undefined ? 'decimal' : 'text'}
+        maxlength="18"
+        autocomplete="off"
+        placeholder={amountField(locale, correction === undefined ? '0.00' : '-20.00')}
         required
-        aria-describedby={describe('category', false)}
-        aria-invalid={faults.has('category') ? 'true' : undefined}
-      >
-        <option value="" selected={chosen === ''}>
-          {t('finance.choose')}
-        </option>
-        {categories.map((category) => (
-          <option value={category.id} selected={chosen === category.id}>
-            {categoryName(category, locale)}
-          </option>
-        ))}
-      </select>
-    </span>
-  </FormRow>
-  <FormRow
-    label={t('finance.field.merchant')}
-    for={id('merchant')}
-    hint={hintOf('merchant', t('finance.hint.merchant'))}
-    hintId={`${id('merchant')}-hint`}
-    fault={faultText(t, faults, 'merchant')}
-    faultId={`${id('merchant')}-fault`}
-  >
-    <input
-      id={id('merchant')}
-      name="merchant"
-      maxlength={String(EXPENSE_LIMITS.merchant)}
-      autocomplete="off"
-      value={value('merchant')}
-      aria-describedby={describe('merchant', true)}
-      aria-invalid={faults.has('merchant') ? 'true' : undefined}
-    />
-  </FormRow>
-</FormGroup>
+        value={amountField(locale, value('amount'))}
+        aria-describedby={
+          [correction === undefined ? undefined : `${id('amount')}-note`, faultId('amount')]
+            .filter((each) => each !== undefined)
+            .join(' ') || undefined
+        }
+        aria-invalid={invalid('amount')}
+      />
+      {correction === undefined ? (
+        <ChoiceChips
+          name="currency"
+          type="radio"
+          legend={t('finance.field.currency')}
+          legendHidden
+          options={CURRENCIES.map((currency) => ({
+            value: currency,
+            label: currency,
+            checked: (value('currency') || 'MDL') === currency,
+          }))}
+          describedby={faultId('currency')}
+          invalid={faults.has('currency')}
+        />
+      ) : (
+        <span class="fi-amount-fixed">
+          <input type="hidden" name="currency" value={correction} />
+          {correction}
+        </span>
+      )}
+    </div>
+    {correction !== undefined && (
+      <p class="fi-note" id={`${id('amount')}-note`}>
+        {t('finance.hint.correction')}
+      </p>
+    )}
+    {fault('amount') !== undefined && (
+      <p class="pk-frow-fault" id={faultId('amount')}>
+        {fault('amount')}
+      </p>
+    )}
+    {fault('currency') !== undefined && (
+      <p class="pk-frow-fault" id={faultId('currency')}>
+        {fault('currency')}
+      </p>
+    )}
+  </section>
 
-<FormGroup title={t('finance.expense.how')} id={id('how')}>
-  <FormRow
-    label={t('finance.field.document')}
-    for={id('document')}
-    hint={hintOf('document', t('finance.hint.document'))}
-    hintId={`${id('document')}-hint`}
-    fault={faultText(t, faults, 'document')}
-    faultId={`${id('document')}-fault`}
-  >
-    <span class="fi-menu">
-      <select
-        id={id('document')}
-        name="document"
-        aria-describedby={describe('document', true)}
-        aria-invalid={faults.has('document') ? 'true' : undefined}
-      >
-        {DOCUMENTS.map((document) => (
-          <option value={document} selected={(value('document') || 'fiscal_receipt') === document}>
-            {documentText(t, document)}
-          </option>
+  <section class="pk-card fi-ask">
+    <fieldset class="fi-tiles" id={part('category')} aria-describedby={faultId('category')}>
+      <legend class="fi-ask-label">{t('finance.field.category')}</legend>
+      <div class="fi-tiles-grid">
+        {categories.map((category) => (
+          <label class="fi-tile">
+            <input
+              type="radio"
+              name="category"
+              value={category.id}
+              required
+              checked={chosen === category.id}
+              aria-invalid={invalid('category')}
+            />
+            <span>{categoryName(category, locale)}</span>
+            <span class="fi-tile-tick">
+              <Icon name="check" size={16} />
+            </span>
+          </label>
         ))}
-      </select>
-    </span>
-  </FormRow>
-  <FormRow
-    label={t('finance.field.paidFrom')}
-    for={id('paidFrom')}
-    fault={faultText(t, faults, 'paidFrom')}
-    faultId={`${id('paidFrom')}-fault`}
-  >
-    <span class="fi-menu">
-      <select
-        id={id('paidFrom')}
+      </div>
+    </fieldset>
+    {fault('category') !== undefined && (
+      <p class="pk-frow-fault" id={faultId('category')}>
+        {fault('category')}
+      </p>
+    )}
+  </section>
+
+  <section class="pk-card fi-ask fi-ask--parts">
+    <div class="fi-part" id={part('spentOn')}>
+      {plainDay ? (
+        <>
+          <label class="fi-ask-label" for={id('spentOn')}>
+            {t('finance.field.spentOn')}
+          </label>
+          <input
+            id={id('spentOn')}
+            class="fi-input fi-input--day"
+            name="spentOn"
+            type="date"
+            required
+            value={day}
+            aria-describedby={faultId('spentOn')}
+            aria-invalid={invalid('spentOn')}
+          />
+        </>
+      ) : (
+        <div class="fi-day">
+          <div class="fi-ask-head">
+            <span class="fi-ask-label" aria-hidden="true">
+              {t('finance.field.spentOn')}
+            </span>
+            <Filled locale={locale} state={notes['spentOn']} />
+          </div>
+          <ChoiceChips
+            name="spentOn"
+            type="radio"
+            legend={t('finance.field.spentOn')}
+            legendHidden
+            options={[
+              { value: today, label: t('finance.day.today'), checked: day === today },
+              { value: yesterday, label: t('finance.day.yesterday'), checked: day === yesterday },
+              { value: OTHER_DAY, label: t('finance.day.other'), checked: another },
+            ]}
+            describedby={faultId('spentOn')}
+            invalid={faults.has('spentOn')}
+          />
+          <input
+            id={id('spentOn')}
+            class="fi-input fi-input--day"
+            name={OTHER_DAY_FIELD}
+            type="date"
+            max={today}
+            value={another ? day : ''}
+            aria-label={t('finance.day.which')}
+            aria-describedby={faultId('spentOn')}
+            aria-invalid={invalid('spentOn')}
+          />
+        </div>
+      )}
+      {fault('spentOn') !== undefined && (
+        <p class="pk-frow-fault" id={faultId('spentOn')}>
+          {fault('spentOn')}
+        </p>
+      )}
+    </div>
+
+    <div class="fi-part">
+      <div class="fi-ask-head">
+        <label class="fi-ask-label" for={id('merchant')}>
+          {t('finance.field.merchant')}
+        </label>
+        <Filled locale={locale} state={notes['merchant']} />
+      </div>
+      <input
+        id={id('merchant')}
+        class="fi-input"
+        name="merchant"
+        maxlength={String(EXPENSE_LIMITS.merchant)}
+        autocomplete="off"
+        value={value('merchant')}
+        aria-describedby={faultId('merchant')}
+        aria-invalid={invalid('merchant')}
+      />
+      {fault('merchant') !== undefined && (
+        <p class="pk-frow-fault" id={faultId('merchant')}>
+          {fault('merchant')}
+        </p>
+      )}
+    </div>
+
+    <div class="fi-part" id={part('paidFrom')}>
+      <div class="fi-ask-head">
+        <span class="fi-ask-label" aria-hidden="true">
+          {t('finance.field.paidFrom')}
+        </span>
+      </div>
+      <ChoiceChips
         name="paidFrom"
-        aria-describedby={describe('paidFrom', false)}
-        aria-invalid={faults.has('paidFrom') ? 'true' : undefined}
-      >
-        {PAID_FROM.map((paidFrom) => (
-          <option value={paidFrom} selected={(value('paidFrom') || 'advance') === paidFrom}>
-            {paidText(t, paidFrom)}
-          </option>
-        ))}
-      </select>
-    </span>
-  </FormRow>
-  <FormRow
-    label={t('finance.field.note')}
-    for={id('note')}
-    hint={t('finance.hint.note')}
-    hintId={`${id('note')}-hint`}
-    fault={faultText(t, faults, 'note')}
-    faultId={`${id('note')}-fault`}
-  >
-    <textarea
-      id={id('note')}
-      name="note"
-      rows="3"
-      maxlength={String(EXPENSE_LIMITS.note)}
-      aria-describedby={describe('note', true)}
-      aria-invalid={faults.has('note') ? 'true' : undefined}
-    >{value('note')}</textarea>
-  </FormRow>
-</FormGroup>
+        type="radio"
+        legend={t('finance.field.paidFrom')}
+        legendHidden
+        options={PAID_FROM.map((paidFrom) => ({
+          value: paidFrom,
+          label: paidText(t, paidFrom),
+          checked: (value('paidFrom') || 'advance') === paidFrom,
+        }))}
+        describedby={faultId('paidFrom')}
+        invalid={faults.has('paidFrom')}
+      />
+      {fault('paidFrom') !== undefined && (
+        <p class="pk-frow-fault" id={faultId('paidFrom')}>
+          {fault('paidFrom')}
+        </p>
+      )}
+    </div>
+
+    <div class="fi-part" id={part('document')}>
+      <div class="fi-ask-head">
+        <span class="fi-ask-label" aria-hidden="true">
+          {t('finance.field.document')}
+        </span>
+        <Filled locale={locale} state={notes['document']} />
+      </div>
+      <ChoiceChips
+        name="document"
+        type="radio"
+        legend={t('finance.field.document')}
+        legendHidden
+        options={DOCUMENTS.map((each) => ({
+          value: each,
+          label: documentText(t, each),
+          checked: document === each,
+        }))}
+        describedby={faultId('document')}
+        invalid={faults.has('document')}
+      />
+      {fault('document') !== undefined && (
+        <p class="pk-frow-fault" id={faultId('document')}>
+          {fault('document')}
+        </p>
+      )}
+      {/* A box without a name: it opens the note and is posted nowhere. */}
+      <label class="fi-note-open">
+        <input type="checkbox" checked={noteOpen} />
+        <Icon name="plus" size={18} />
+        <span>{t('finance.shot.addNote')}</span>
+      </label>
+      <div class="fi-note-part">
+        <label class="fi-ask-label" for={id('note')}>
+          {t('finance.field.note')}
+        </label>
+        <p class="fi-note fi-note-needed" id={`${id('note')}-needed`}>
+          {t('finance.hint.noDocument')}
+        </p>
+        <textarea
+          id={id('note')}
+          class="fi-input"
+          name="note"
+          rows="2"
+          maxlength={String(EXPENSE_LIMITS.note)}
+          aria-describedby={[`${id('note')}-needed`, faultId('note')]
+            .filter((each) => each !== undefined)
+            .join(' ')}
+          aria-invalid={invalid('note')}
+        >{value('note')}</textarea>
+        {fault('note') !== undefined && (
+          <p class="pk-frow-fault" id={faultId('note')}>
+            {fault('note')}
+          </p>
+        )}
+      </div>
+    </div>
+  </section>
+</div>

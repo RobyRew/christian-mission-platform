@@ -1,9 +1,9 @@
 ---
 /**
  * `/portal/tasks`, "My tasks" (docs/slices/P3-05.md; TSK-02, TSK-03), behind the session guard: the tasks
- * given to the person across their teams, as a board of three states, the overdue and those due today marked.
- * Each card leads to its task, and carries the buttons that move it (`task.state`, posted here in the person's
- * own context, components/tasks/actions.ts). Read in the person's own context. No script. A post a device
+ * given to the person across their teams, by their due day, the overdue and those due today marked. Each row
+ * leads to its task, and its box marks the task done (`task.state`, posted here in the person's own context,
+ * components/tasks/actions.ts); the line after it offers the way back. Read in the person's own context. No script. A post a device
  * sent with a key runs once for that key (docs/slices/P3-06.md, components/sync/actions.ts).
  */
 import type { TaskCard } from '@platform/season/tasks/tasks';
@@ -16,6 +16,7 @@ import { ownTaskWrite } from '../../components/sync/actions.ts';
 import Board from '../../components/tasks/Board.astro';
 import Lines from '../../components/tasks/Lines.astro';
 import { loadMyTasks } from '../../components/tasks/load.ts';
+import { doneParameters, movedOf } from '../../components/tasks/moved.ts';
 import { MY_TASKS_PATH, portalTaskPath } from '../../components/tasks/paths.ts';
 import { type Refusal, refusalOf } from '../../components/tasks/refusal.ts';
 import Portal from '../../layouts/Portal.astro';
@@ -37,7 +38,9 @@ if (Astro.request.method === 'POST') {
     const { pool } = Astro.locals.services();
     const done = await ownTaskWrite(pool, person, form, Astro);
     Astro.locals.seeOther =
-      done === undefined ? SYNC_PATH : withQuery(MY_TASKS_PATH, Astro.url, { done: done.done });
+      done === undefined
+        ? SYNC_PATH
+        : withQuery(MY_TASKS_PATH, Astro.url, doneParameters(form, done));
   } catch (error) {
     refusal = refusalOf(error, where);
   }
@@ -56,11 +59,17 @@ if (Astro.locals.seeOther === undefined && person !== undefined) {
   }
 }
 if (refusal !== undefined) Astro.response.status = refusal.status;
+const moved = movedOf(Astro.url, tasks ?? []);
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Portal title={t('tasks.mine.title')} locale={locale} actor={actor}>
-    <Lines url={Astro.url} locale={locale} refusal={refusal} />
+    <Lines
+      url={Astro.url}
+      locale={locale}
+      refusal={refusal}
+      moved={moved === undefined ? undefined : { task: moved, action: self, owner: person }}
+    />
     {tasks === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : tasks.length === 0 ? (
@@ -73,6 +82,7 @@ if (refusal !== undefined) Astro.response.status = refusal.status;
         href={(task) => withQuery(portalTaskPath(task.id), Astro.url)}
         move={{ action: self, may: (task) => task.mine, owner: person }}
         showTeam
+        own
       />
     )}
   </Portal>

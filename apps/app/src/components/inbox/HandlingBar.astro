@@ -1,0 +1,57 @@
+---
+/**
+ * The bar of a message on a phone (docs/slices/P1-09.md, decision 16), over the tab bar from any place of the message:
+ * the button that closes or reopens it, or takes the spam mark off, and "More", which opens the rest of what is done
+ * with it (Handling.astro). The page's one primary stays the button that sends the reply. From 768 pixels the card of
+ * the page says all of it, and the bar is not drawn (inbox.css).
+ */
+import type { MessageDetail } from '@platform/contact/inbox';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import SaveBar from '../panel/SaveBar.astro';
+
+import { HANDLING_ID } from './fields.ts';
+import { MOVES } from './moves.ts';
+
+interface Props {
+  message: MessageDetail;
+  /** The address the form posts to. */
+  action: string;
+  /** Whether the rest is a sheet, which "More" opens, or stands in the page after a refusal. */
+  sheet: boolean;
+  locale: Locale;
+}
+
+const { message, action, sheet, locale } = Astro.props;
+const t = translator(locale);
+const last = MOVES[message.status].at(-1);
+---
+
+<SaveBar class="in-bar">
+  {sheet && (
+    <button
+      type="button"
+      class="se-button pk-button pk-button--quiet"
+      popovertarget={HANDLING_ID}
+      aria-haspopup="dialog"
+    >
+      {t('panel.page.more')}
+    </button>
+  )}
+  <form method="post" action={action} class="in-bar-main">
+    <input type="hidden" name="expected" value={String(message.version)} />
+    <input type="hidden" name="action" value={message.spam ? 'spam' : 'status'} />
+    {message.spam ? (
+      <Action name="spam" value="no">
+        {t('inbox.button.notSpam')}
+      </Action>
+    ) : (
+      last !== undefined && (
+        <Action name="status" value={last.to}>
+          {t(last.words)}
+        </Action>
+      )
+    )}
+  </form>
+</SaveBar>

@@ -19,7 +19,7 @@ import { withQuery } from '../staff/paths.ts';
 import { expectedOf, type Outcome, performPost } from './actions.ts';
 import { QUESTION_FORM_MAX_BYTES } from './form.ts';
 import { loadQuestions, type QuestionsPage } from './load.ts';
-import { ADD_ID } from './paths.ts';
+import { ADD_ID, QUESTION_PARAMETER } from './paths.ts';
 import { type Refusal, refusalOf } from './refusal.ts';
 
 /** The form refused as `invalid`: its question (or `add`), its values and the draft it was drawn from. */
@@ -72,7 +72,15 @@ export async function questionsRequest(options: {
       if ('confirm' in outcome) {
         confirm = outcome.confirm;
       } else {
-        const back = withQuery(base, url, { done: outcome.done });
+        // A question just added comes back open, since what it asks beside its words is set next; so does one
+        // whose option was moved or taken out, where the next one may be.
+        const stays = outcome.done === 'add' || (read.has('arrange') && outcome.done === 'update');
+        const back = withQuery(base, url, {
+          done: outcome.done,
+          ...(stays && outcome.question !== undefined
+            ? { [QUESTION_PARAMETER]: outcome.question }
+            : {}),
+        });
         seeOther = outcome.question === undefined ? back : `${back}#${outcome.question}`;
       }
     } catch (error) {

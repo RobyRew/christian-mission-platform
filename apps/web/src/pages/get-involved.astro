@@ -1,30 +1,47 @@
 ---
 /**
- * Get involved (docs/slices/P1-07.md, decisions 10 to 12 and ruling 20): the page `get-involved` drawn from
- * its blocks (the ways to take part, the donate band with the site's donate action, "other ways to give"),
- * then the packing list: the `bring` cards of the published Rules page, read here beside this page's own
- * revision, so the two pages show one list; then the support letter of the featured season, read from the
- * public resources.
+ * Get involved (docs/slices/P1-07.md, decisions 10 to 12 and ruling 20): the way in for someone who has yet to
+ * choose one. The hero carries the main action of the season's state; under it stand the three ways as cards
+ * (join a team, donate, offer a place); then the page's blocks, whose donate block is the giving section every
+ * "Donate" of the site leads to (`#give`).
  *
- * Without a published revision of this page it answers 200 with its name and one sentence, and asks not to
- * be indexed; a failed reading of either page, of the season or of the resources answers with the error
- * page and status 500 (decision 5).
+ * What serves a person already accepted is a row each, not a section: "What to bring" leads to the packing list
+ * on the Rules page while there is one, and the support letter to its card among the resources while the
+ * featured season has one. Both had been drawn here whole, and the page ended in a list of socks. Neither is
+ * drawn without a featured season or once the mission is over: nobody is coming then.
+ *
+ * Without a published revision the page still draws the ways and the giving section where the site has a
+ * donate action, since "Donate" leads here; without either it answers 200 with its name and one sentence, and
+ * asks not to be indexed. A failed reading of either page, of the season or of the resources answers with the
+ * error page and status 500 (decision 5).
  */
-import type { PublishedPage } from '@platform/content/public';
+import GiveSection from '@platform/content/components/GiveSection.astro';
+import LinkCards from '@platform/content/components/LinkCards.astro';
+import type { PublicImage, PublishedPage } from '@platform/content/public';
+import { safeHref } from '@platform/content/links';
+import { ruleCardId } from '@platform/content/components/rule-card.ts';
+import { SECTION_CLASS, SPLIT_CLASS } from '@platform/content/section';
+import { resolvedText } from '@platform/content/values';
 import { translator } from '@platform/i18n';
 import type { PublicResource } from '@platform/resources/listing';
 
 import ContentPage from '../components/ContentPage.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
-import PackingList from '../components/PackingList.astro';
-import SupportLetter from '../components/SupportLetter.astro';
+import MainActionButton from '../components/MainActionButton.astro';
+import WaysIn from '../components/WaysIn.astro';
 import { ContentReadError, pageContent } from '../content.ts';
 import { loadContentPage, packingCards, readersFor } from '../content-page.ts';
+import { cameFrom } from '../donate.ts';
+import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
+import { HomeReadError, mainActionOf, seasonImages } from '../home.ts';
 import Site from '../layouts/Site.astro';
 import { publicResources, ResourceReadError, supportLetter } from '../resources.ts';
+import { shownPages } from '../shown-pages.ts';
+import { siteActions } from '../site-actions.ts';
 
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
+const donateButtonId = settings.donate?.paypalButtonId;
 
 /** What the page reads beside its own revision and the featured season. */
 interface Beside {
@@ -50,6 +67,7 @@ const [result, beside] = await Promise.all([
     locale,
     origin: settings.origin,
     organisation: settings.organisation,
+    ownContent: donateButtonId !== undefined,
     readers: readersFor(Astro.locals),
   }),
   readBeside(),
@@ -60,10 +78,63 @@ if (page === null) {
   Astro.response.status = 500;
   Astro.response.statusText = 'Internal Server Error';
 }
-// Both sections are drawn only on a published page (ContentPage.astro), whose values and season they take.
+
 const view = page?.state === 'published' ? page.view : undefined;
-const cards = packingCards(beside?.rules ?? null);
-const letter = supportLetter(beside?.resources ?? [], view?.season?.slug ?? null);
+const season = view?.season ?? null;
+const from = cameFrom(Astro.request, Astro.url, settings.origin);
+const action = mainActionOf(season, settings, from);
+const apply = siteActions(season, settings).apply;
+const mission = page !== null && (await shownPages(settings)).has('/mission');
+const heroCarries = view !== undefined && view.heading === null;
+
+/**
+ * The photograph of the giving section when its block names none: the season's own. A failed reading leaves
+ * the section with its words, as the page's one purpose does not hang on a picture.
+ */
+async function seasonPicture(): Promise<{ image: PublicImage; alt: string } | undefined> {
+  const hero = season?.hero ?? null;
+  if (hero === null) return undefined;
+  try {
+    const image = (await seasonImages(season)).get(hero.asset);
+    const alt = hero.alt === null ? '' : resolvedText(hero.alt, locale, view?.values);
+    if (image === undefined || image.variants.length === 0 || alt === null) return undefined;
+    return { image, alt };
+  } catch (failure) {
+    if (failure instanceof HomeReadError) return undefined;
+    throw failure;
+  }
+}
+const picture = view === undefined ? undefined : await seasonPicture();
+
+const donateBlock = view?.blocks.find((block) => block.type === 'donate');
+const donates = donateButtonId !== undefined || donateBlock?.link !== undefined;
+// The letter, unless every address it holds is one the site refuses as a link: its card then opens nothing.
+const found = supportLetter(beside?.resources ?? [], season?.slug ?? null);
+const opens = found?.items.some((item) => item.type === 'pdf' || 'href' in safeHref(item.href));
+const letter = opens === true ? found : null;
+const [packing] = packingCards(beside?.rules ?? null);
+const coming = season !== null && season.state !== 'thanks';
+const rows = [
+  ...(packing === undefined
+    ? []
+    : [
+        {
+          href: `/rules#${ruleCardId(packing)}`,
+          icon: 'checklist' as const,
+          name: t('getInvolved.packing'),
+        },
+      ]),
+  ...(letter === null
+    ? []
+    : [
+        {
+          href: `/resources#resource-${letter.id}`,
+          icon: 'fileText' as const,
+          name: t('getInvolved.letter.title'),
+          text: t('getInvolved.letter.text'),
+        },
+      ]),
+];
 ---
 
 {page === null ? (
@@ -71,8 +142,35 @@ const letter = supportLetter(beside?.resources ?? [], view?.season?.slug ?? null
     <ErrorMessage kind="server" />
   </Site>
 ) : (
-  <ContentPage result={page} name="nav.getInvolved">
-    <PackingList slot="after" cards={cards} locale={locale} values={view?.values} />
-    <SupportLetter slot="after" letter={letter} locale={locale} />
+  <ContentPage result={page} name="nav.getInvolved" giving={{ picture }}>
+    {action !== null && <MainActionButton slot="hero-actions" action={action} anchor />}
+    <WaysIn
+      slot={heroCarries ? 'after-hero' : 'before'}
+      apply={apply}
+      notify={settings.forms === undefined ? undefined : NEWSLETTER_PATH}
+      mission={mission}
+      donates={donates}
+    />
+    <Fragment slot="before-call">
+      {donateBlock === undefined && (
+        <GiveSection
+          block={null}
+          picture={picture}
+          locale={locale}
+          donateButtonId={donateButtonId}
+          from={from}
+          src={(name: string) => `/files/${name}`}
+          class={SECTION_CLASS}
+        />
+      )}
+      {coming && rows.length > 0 && (
+        <section class={SECTION_CLASS} data-prepared>
+          <div class={SPLIT_CLASS}>
+            <h2 class="text-title text-ink">{t('getInvolved.accepted')}</h2>
+            <LinkCards items={rows} look="rows" sentences />
+          </div>
+        </section>
+      )}
+    </Fragment>
   </ContentPage>
 )}

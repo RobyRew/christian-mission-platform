@@ -4,6 +4,7 @@
  * who did something in a record. Figures are written by `@platform/email/reports/format`, as the emails
  * write them.
  */
+import { siteDateLocale } from '@platform/content/dates';
 import type { AuditFilter, RecordActor } from '@platform/db/reports/audit';
 import type { AgeBand, SentStatus } from '@platform/db/reports/statistics';
 import type { Locale, Translate } from '@platform/i18n';
@@ -56,7 +57,7 @@ export function referrerText(t: Translate, host: string): string {
 
 /** A day `YYYY-MM-DD` as the locale writes a short date. */
 export function dayText(locale: Locale, day: string): string {
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
@@ -65,9 +66,10 @@ export function dayText(locale: Locale, day: string): string {
 
 /** A day `YYYY-MM-DD` with its year. */
 export function dateText(locale: Locale, day: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
-    new Date(`${day}T00:00:00Z`),
-  );
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
 }
 
 /** Who did something: a person's name, a system context, or a person whose record is gone. */

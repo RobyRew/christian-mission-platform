@@ -1047,7 +1047,7 @@ describe('18. the list shows the resources by kind and position', () => {
 });
 
 describe('31. the filters of the list live in its address', () => {
-  test('18. the filters are a GET form to the list: every season by its id and none, the four kinds, yes and no', async () => {
+  test('18. the filters are a GET form to the list: every season by its id and none, yes and no, and the kind in use', async () => {
     const { body } = await draw(LIST);
     const form = filterForm(body);
     expect(form.element.attributes.get('method')?.toLowerCase() ?? 'get').toBe('get');
@@ -1055,8 +1055,19 @@ describe('31. the filters of the list live in its address', () => {
     expect(offered(form, 'season')).toEqual(
       expect.arrayContaining(['none', ...SEASONS.map((season) => season.id)]),
     );
-    expect(offered(form, 'kind')).toEqual(expect.arrayContaining([...RESOURCE_KINDS]));
     expect(offered(form, 'published')).toEqual(expect.arrayContaining(['yes', 'no']));
+    const songs = filterForm((await draw(`${LIST}?kind=song`)).body);
+    expect(valueOf(songs, 'kind')).toBe('song');
+  });
+
+  test('18. the kinds are links to the list, one each and one for all, which keep the other filters', async () => {
+    const { body } = await draw(`${LIST}?published=yes`);
+    const kinds = linksOf(body).filter(
+      (url) => url.pathname === LIST && url.searchParams.get('published') === 'yes',
+    );
+    expect(new Set(kinds.map((url) => url.searchParams.get('kind')))).toEqual(
+      new Set([null, ...RESOURCE_KINDS]),
+    );
   });
 
   test.each<[string, Record<string, string>, string[]]>([
@@ -1459,10 +1470,10 @@ function uploadForm(markup: string, locale: ResourceLocale): Form {
   return form;
 }
 
-/** What the page says in the part of a language: the section its upload form is in. */
+/** What the page says in the part of a language: the row that opens its upload form. */
 function partText(markup: string, locale: ResourceLocale): string {
-  const part = uploadForm(markup, locale).element.around.find((each) => each.tag === 'section');
-  if (part === undefined) throw new Error(`The upload form in ${locale} is in no section`);
+  const part = uploadForm(markup, locale).element.around.find((each) => each.tag === 'details');
+  if (part === undefined) throw new Error(`The upload form in ${locale} is in no row`);
   return textOf(part.inner);
 }
 
@@ -1945,8 +1956,9 @@ describe('28. the input of link.set', () => {
       expectRefused(drawn, 422, before, 'a link over a PDF');
       expect(writes, 'the writes asked of the store').toEqual([]);
       expect(said(drawn.body)).toContain(t('resources.admin.fault.pdf'));
+      // Each language is a row of its own that opens (components/makers/Part.astro).
       const part = uploadForm(drawn.body, 'en').element.around.find(
-        (each) => each.tag === 'section',
+        (each) => each.tag === 'details',
       );
       const alerts = elementsOf(drawn.body).filter(
         (each) => each.attributes.get('role') === 'alert',

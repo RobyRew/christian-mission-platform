@@ -39,6 +39,18 @@ export function teamNewExpensePath(team: string): string {
   return `${teamMoneyPath(team)}/new`;
 }
 
+/** What the address of a new expense says when the person types it instead of photographing its receipt. */
+export const TYPED_PARAMETER = 'typed';
+
+/** What the address of a new expense says when the person gives the link of the receipt's code by hand. */
+export const LINK_PARAMETER = 'link';
+
+/** Where the first step of a new expense asks for that link (ReceiptStart.astro). */
+export const LINK_ANCHOR = 'receipt-code';
+
+/** What the address after a review's decision names: the expense it was about. */
+export const DECIDED_PARAMETER = 'of';
+
 /** One expense of a team, in the portal. */
 export function teamExpensePath(team: string, expense: string): string {
   return `${teamMoneyPath(team)}/${encodeURIComponent(expense)}`;

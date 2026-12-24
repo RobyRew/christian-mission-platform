@@ -286,6 +286,36 @@ describe('test 9: submit_contact_message as web_ro', () => {
   );
 
   test(
+    'stores a proposal of one text with no reason, and holds a reason that is given to its limits (0080)',
+    async () => {
+      const { reason, ...one } = PROPOSAL;
+      const submission = randomUUID();
+      expect(await call({ submission, kind: 'location', location: one })).toBe('stored');
+      const [stored] = await messagesOf(submission);
+      const fields = await admin(
+        'select aim, reason from location_proposal where message_id = $1',
+        [stored?.id],
+      );
+      expect(fields.rows).toEqual([{ aim: PROPOSAL.aim, reason: null }]);
+
+      for (const given of ['', 'too short', `${reason}\u0007`, 'a'.repeat(2001)]) {
+        const refused = randomUUID();
+        await expect(
+          call({ submission: refused, kind: 'location', location: { ...one, reason: given } }),
+        ).rejects.toMatchObject({ code: '22023' });
+        expect(await messagesOf(refused)).toEqual([]);
+      }
+      // The one text is asked for still.
+      const { aim, ...none } = one;
+      expect(aim).not.toBe('');
+      await expect(
+        call({ submission: randomUUID(), kind: 'location', location: none }),
+      ).rejects.toMatchObject({ code: '22023' });
+    },
+    LONG_TIMEOUT,
+  );
+
+  test(
     "copies the route's addressee when it is stored, so that changing the route later moves no message",
     async () => {
       const submission = randomUUID();

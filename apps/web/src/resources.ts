@@ -14,7 +14,7 @@ import { resolvedText, type Values } from '@platform/content/values';
 import type { Logger } from '@platform/core/log';
 import type { Locale } from '@platform/i18n';
 import type { ResourceKind } from '@platform/resources/input';
-import type { PublicResource, ResourceFilter } from '@platform/resources/listing';
+import type { PublicResource } from '@platform/resources/listing';
 import { readPublicResources } from '@platform/resources/public';
 
 import { codeOf, failureFields, type PoolSource, webDatabase } from './database.ts';
@@ -76,21 +76,18 @@ export function publicResources(): Promise<PublicResource[]> {
 
 /**
  * The address of a view of the filter (decision 13): `?season=<slug>` or `?season=all`, then `&kind=<kind>`
- * when a kind is chosen. It carries no `lang`: the language is the visitor's, never the address's (D-08).
+ * when a kind is chosen and `&q=<words>` when a title is searched for. It carries no `lang`: the language is
+ * the visitor's, never the address's (D-08).
  */
-export function filterHref(season: string, kind: ResourceKind | 'all' = 'all'): string {
+export function filterHref(
+  season: string,
+  kind: ResourceKind | 'all' = 'all',
+  search = '',
+): string {
   const query = new URLSearchParams({ season });
   if (kind !== 'all') query.set('kind', kind);
+  if (search !== '') query.set('q', search);
   return `${RESOURCES_PATH}?${query.toString()}`;
-}
-
-/** Whether `filter` is the view of `season` and `kind`: the link to it is the current one. */
-export function isCurrent(
-  filter: ResourceFilter,
-  season: string,
-  kind: ResourceKind | 'all' = filter.kind,
-): boolean {
-  return filter.season === season && filter.kind === kind;
 }
 
 /**

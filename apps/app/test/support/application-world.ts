@@ -39,6 +39,7 @@ import { createPool, withClient } from '../../../../packages/db/src/client.ts';
 import { withContext } from '../../../../packages/db/src/context.ts';
 import { migratedDatabase } from '../../../../packages/db/test/support/database.ts';
 import type { Question } from '../../../../packages/forms/src/definition.ts';
+import { siteDateLocale } from '../../../../packages/i18n/src/dates.ts';
 import type { Locale } from '../../../../packages/i18n/src/index.ts';
 import { createAuth } from '../../src/session.ts';
 import { loadSettings } from '../../src/settings.ts';
@@ -590,7 +591,7 @@ export async function closeRegistration(world: World, one?: string): Promise<voi
 function formsOfDay(day: string, locale: Locale): string[] {
   const instant = new Date(`${day}T00:00:00Z`);
   return (['full', 'long', 'medium'] as const).map((dateStyle) =>
-    new Intl.DateTimeFormat(locale, { dateStyle, timeZone: 'UTC' }).format(instant),
+    new Intl.DateTimeFormat(siteDateLocale(locale), { dateStyle, timeZone: 'UTC' }).format(instant),
   );
 }
 

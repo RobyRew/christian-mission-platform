@@ -2,25 +2,32 @@
 /**
  * The lines of a money page after a post (docs/slices/P3-01.md): `?done=<action>` in a status region, and a
  * refusal of the post the page was drawn again for, with the fields at fault, or the refusal an endpoint of
- * receipts led back with (`?error=`), in an alert.
+ * receipts led back with (`?error=`), in an alert. With `form` each field at fault is a link to where the form
+ * asks it, which may be a screen or two below. `decided` names the expense a review's decision was about.
  */
 import { type Locale, translator } from '@platform/i18n';
 
 import Notice from '../panel/Notice.astro';
 
 import { type Refusal, refusalCode } from './refusal.ts';
-import { doneText, fieldsText, receiptErrorText, refusalText } from './words.ts';
+import { doneText, expenseFieldId, fieldsNamed, receiptErrorText, refusalText } from './words.ts';
 
 interface Props {
   url: URL;
   locale: Locale;
   refusal?: Refusal | undefined;
+  /** What the ids of the expense's form on the page begin with. */
+  form?: string | undefined;
+  /** The expense the decision of `?done=` was about, in words. */
+  decided?: string | undefined;
 }
 
-const { url, locale, refusal } = Astro.props;
+const { url, locale, refusal, form, decided } = Astro.props;
 const t = translator(locale);
-const done = refusal === undefined ? doneText(t, url.searchParams.get('done')) : undefined;
-const fields = refusal?.kind === 'refused' ? fieldsText(t, refusal.fields) : '';
+const done = refusal === undefined ? doneText(t, url.searchParams.get('done'), decided) : undefined;
+const fields = refusal?.kind === 'refused' ? fieldsNamed(t, refusal.fields) : [];
+/** The sentence around the names of the fields, cut where they stand. */
+const [before = '', after = ''] = t('finance.refused.fields', { fields: '\n' }).split('\n');
 // An endpoint of receipts leads back with `?error=receipt.<code>` (docs/slices/P3-02.md).
 const error =
   refusal === undefined ? receiptErrorText(t, url.searchParams.get('error')) : undefined;
@@ -39,6 +46,17 @@ const error =
 {refusal !== undefined && (
   <Notice tone="refused" role="alert">
     <p>{refusalText(t, refusalCode(refusal))}</p>
-    {fields !== '' && <p>{t('finance.refused.fields', { fields })}</p>}
+    {fields.length > 0 && (
+      <p>
+        {before}
+        {fields.map(({ field, words }, index) => (
+          <>
+            {index > 0 && ', '}
+            {form === undefined ? words : <a href={`#${expenseFieldId(form, field)}`}>{words}</a>}
+          </>
+        ))}
+        {after}
+      </p>
+    )}
   </Notice>
 )}

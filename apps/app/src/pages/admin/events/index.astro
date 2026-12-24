@@ -7,7 +7,9 @@
  * back here with `?done=event.remove`. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
-import { eventWhen, wordsIn, wordsLang } from '@platform/season/events/calendar';
+import { siteDateLocale } from '@platform/content/dates';
+import { wordsIn, wordsLang } from '@platform/season/events/calendar';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 import type { EventFilter, EventRow } from '@platform/season/events/events';
 
 import Lines from '../../../components/events/Lines.astro';
@@ -21,11 +23,11 @@ import Cell from '../../../components/panel/Cell.astro';
 import Empty from '../../../components/panel/Empty.astro';
 import Row from '../../../components/panel/Row.astro';
 import Table from '../../../components/panel/Table.astro';
-import Tabs from '../../../components/panel/Tabs.astro';
 import { withQuery } from '../../../components/staff/paths.ts';
 import Panel from '../../../layouts/Panel.astro';
 import { staffRequest } from '../../../staff.ts';
 import '../../../components/events/events.css';
+import '../../../components/makers/makers.css';
 
 export const prerender = false;
 
@@ -70,12 +72,21 @@ function audienceText(event: EventRow): string {
   return place === null ? audience : `${audience}: ${place}`;
 }
 
-/** When an event is, in its own zone. */
+/** When an event is, in its own zone, the day before the month: "Sat, 16 Jan 2027, 10:00–13:00". */
 function whenText(event: EventRow): string {
-  const when = eventWhen(event, locale);
-  return when.time === null
-    ? when.date
-    : `${when.date}, ${t('events.time', { time: when.time, zone: when.zone ?? '' })}`;
+  const format = new Intl.DateTimeFormat(siteDateLocale(locale), {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: event.timeZone,
+    ...(event.allDay ? {} : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+  });
+  // The end of an all-day event is the midnight after its last day.
+  const last = event.allDay ? new Date(event.endsAt.getTime() - 1) : event.endsAt;
+  return last <= event.startsAt
+    ? format.format(event.startsAt)
+    : format.formatRange(event.startsAt, last);
 }
 ---
 
@@ -91,40 +102,47 @@ function whenText(event: EventRow): string {
     <Empty title={t('error.server.text')} icon="alert" />
   ) : (
     <>
-      <p class="pk-section-text">{t('events.intro')}</p>
       <Lines url={Astro.url} locale={locale} refusal={refusal} />
-      <Tabs
-        label={t('events.filter.when')}
-        tabs={[
-          {
-            href: listPath({ when: 'coming' }),
-            label: t('events.filter.coming'),
-            current: filter.when === 'coming',
-          },
-          {
-            href: listPath({ when: 'past' }),
-            label: t('events.filter.past'),
-            current: filter.when === 'past',
-          },
-        ]}
-      />
-      {page.choices.seasons.length > 0 && (
-        <Tabs
-          label={t('events.filter.season')}
-          tabs={[
+      <div class="mk-filters">
+        <ChoiceChips
+          name="when"
+          legend={t('events.filter.when')}
+          options={[
             {
-              href: listPath({ season: null }),
-              label: t('events.filter.allSeasons'),
-              current: season === null,
+              value: 'coming',
+              href: listPath({ when: 'coming' }),
+              label: t('events.filter.coming'),
+              checked: filter.when === 'coming',
             },
-            ...page.choices.seasons.map((each) => ({
-              href: listPath({ season: each.id }),
-              label: wordsIn(each.name, locale),
-              current: season === each.id,
-            })),
+            {
+              value: 'past',
+              href: listPath({ when: 'past' }),
+              label: t('events.filter.past'),
+              checked: filter.when === 'past',
+            },
           ]}
         />
-      )}
+        {page.choices.seasons.length > 0 && (
+          <ChoiceChips
+            name="season"
+            legend={t('events.filter.season')}
+            options={[
+              {
+                value: '',
+                href: listPath({ season: null }),
+                label: t('events.filter.allSeasons'),
+                checked: season === null,
+              },
+              ...page.choices.seasons.map((each) => ({
+                value: each.id,
+                href: listPath({ season: each.id }),
+                label: wordsIn(each.name, locale),
+                checked: season === each.id,
+              })),
+            ]}
+          />
+        )}
+      </div>
       {page.events.length === 0 ? (
         <Empty
           title={filter.when === 'past' ? t('events.empty.past') : t('events.empty.coming')}
@@ -152,19 +170,18 @@ function whenText(event: EventRow): string {
                 >
                   {wordsIn(event.title, locale)}
                 </a>
+                {event.cancelled && <Badge tone="warn">{t('events.cancelled')}</Badge>}
               </Cell>
-              <Cell label={t('events.column.when')}>{whenText(event)}</Cell>
-              <Cell label={t('events.field.kind')}>
+              <Cell label={t('events.column.when')} phone="sub">
+                {whenText(event)}
+              </Cell>
+              <Cell label={t('events.field.kind')} phone="hide" class="mk-keep">
                 {t(KIND_WORDS[event.kind])}
-                {event.cancelled && (
-                  <>
-                    {' '}
-                    <Badge tone="warn">{t('events.cancelled')}</Badge>
-                  </>
-                )}
               </Cell>
-              <Cell label={t('events.field.audience')}>{audienceText(event)}</Cell>
-              <Cell label={t('events.field.season')}>
+              <Cell label={t('events.field.audience')} phone="sub">
+                {audienceText(event)}
+              </Cell>
+              <Cell label={t('events.field.season')} phone="hide">
                 {event.seasonName === null
                   ? t('events.choice.noSeason')
                   : wordsIn(event.seasonName, locale)}

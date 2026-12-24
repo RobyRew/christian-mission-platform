@@ -1,31 +1,42 @@
 ---
 /**
- * One block of the draft as a card (docs/slices/P1-04.md, rulings 31 and 37): its heading (its type and
- * place), the form of its fields that saves the block, the upload form of each of its picture fields, the
- * buttons that move it up and down and remove it, and the form that adds a block of a type after it. Each
- * is a form of its own carrying the draft's version (`expected`); every button names the block by its
- * heading (`aria-describedby`). No script.
+ * One block of the draft (docs/slices/P1-04.md, rulings 31 and 37), a closed row with its place, its type, its
+ * first words and the languages it lacks, which opens the form of its fields that saves the block, the upload
+ * form of each of its picture fields and, folded, the buttons that move it up and down and remove it and the
+ * form that adds a block of a type after it. Each is a form of its own carrying the draft's version
+ * (`expected`); every button names the block by its heading (`aria-describedby`). No script.
  *
  * A hero is only ever the first block (decision 6): it has no move buttons, the block after it does not
  * move up past it, and no block can add a hero after itself.
  *
- * Drawn as a card of the control panel's kit (docs/panel.md): its own `id` is the block's key, the anchor
- * the editor's actions come back to, so it carries the card's classes on its own element, its heading a
- * child of it.
+ * The row is ../makers/Part.astro: its `id` is the block's key, the anchor the editor's links come to
+ * (`?block=<key>#<key>`, which draws it open).
  */
-import { BLOCK_TYPES, type Block, type BlockType, type PageKey } from '@platform/content/blocks';
+import {
+  BLOCK_TYPES,
+  type Block,
+  type BlockType,
+  missingTranslations,
+  type PageKey,
+} from '@platform/content/blocks';
 import type { MediaAsset } from '@platform/media/assets';
 import { type Locale, translator } from '@platform/i18n';
 
+import Enter from '../makers/Enter.astro';
+import Fold from '../makers/Fold.astro';
+import Part from '../makers/Part.astro';
 import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import SaveBar from '../panel/SaveBar.astro';
 import { withQuery } from '../staff/paths.ts';
-import { faultText } from '../staff/words.ts';
+import { faultText, languageLabel } from '../staff/words.ts';
 
 import { addTypeId, BLOCK_FIELDS, controlId } from './fields.ts';
 import Fields from './Fields.astro';
 import { picturePaths, type Values } from './form.ts';
+import type { ContactRoute } from './load.ts';
 import { uploadPath } from './paths.ts';
-import { blockHeading, typeName } from './words.ts';
+import { blockHeading, blockWords, missingCounts, typeName } from './words.ts';
 
 interface Props {
   page: PageKey;
@@ -42,12 +53,18 @@ interface Props {
   values: Values;
   faults: ReadonlyMap<string, string>;
   assets: ReadonlyMap<string, MediaAsset>;
+  /** The subjects of the contact form a person's button may choose. */
+  routes: readonly ContactRoute[];
   locale: Locale;
   url: URL;
   /** Where the editor's forms post. */
   self: string;
   /** The code of the fault of its add form's type, when an add after this block was refused for it. */
   addFault?: string | undefined;
+  /** Drawn open: asked for, added a moment ago, or refused. */
+  open: boolean;
+  /** Reached for its missing translations: the first item that lacks one is drawn open too. */
+  seeksMissing: boolean;
 }
 
 const {
@@ -61,13 +78,19 @@ const {
   values,
   faults,
   assets,
+  routes,
   locale,
   url,
   self,
   addFault,
+  open,
+  seeksMissing,
 } = Astro.props;
 const t = translator(locale);
-const heading = `${block.key}-heading`;
+const heading = `${block.key}-title`;
+const untranslated = missingTranslations([block]);
+const missing = missingCounts(untranslated);
+const lacking = (['ro', 'es'] as const).filter((language) => missing[language] > 0);
 const version = String(expected);
 const uploads = new Map(
   picturePaths(block).map((path) => [path, `${controlId(block.key, path)}-upload`]),
@@ -79,10 +102,22 @@ const addable = BLOCK_TYPES.filter((type) => type !== 'hero');
 const addType = addTypeId(block.key);
 ---
 
-<section class="pk-card pe-block" id={block.key} aria-labelledby={heading}>
-  <h3 class="pk-card-title" id={heading}>
-    {blockHeading(t, block.type, place)}
-  </h3>
+<Part
+  id={block.key}
+  title={blockHeading(t, block.type, place)}
+  value={blockWords(block, locale)}
+  open={open}
+  class="pe-block mk-part--saves"
+>
+  <Fragment slot="state">
+    {lacking.length > 0 && (
+      <Badge tone="warn">
+        {t('panel.translations.missing', {
+          languages: lacking.map((language) => languageLabel(t, 'content', language)).join(', '),
+        })}
+      </Badge>
+    )}
+  </Fragment>
   <form
     method="post"
     action={self}
@@ -93,6 +128,7 @@ const addType = addTypeId(block.key);
     <input type="hidden" name="action" value="save" />
     <input type="hidden" name="expected" value={version} />
     <input type="hidden" name="block" value={block.key} />
+    <Enter />
     <Fields
       specs={BLOCK_FIELDS[block.type]}
       parent=""
@@ -101,14 +137,17 @@ const addType = addTypeId(block.key);
       values={values}
       faults={faults}
       assets={assets}
+      routes={routes}
       locale={locale}
+      untranslated={untranslated}
+      seeksMissing={seeksMissing}
       uploadForm={(path: string) => uploads.get(path)}
     />
-    <div class="se-actions">
-      <Action icon="check" describedby={heading}>
+    <SaveBar>
+      <Action kind="primary" describedby={heading}>
         {t('content.button.save')}
       </Action>
-    </div>
+    </SaveBar>
   </form>
   {[...uploads].map(([path, id]) => (
     <form
@@ -123,66 +162,68 @@ const addType = addTypeId(block.key);
       <input type="hidden" name="expected" value={version} />
     </form>
   ))}
-  <div class="se-actions pe-tools">
-    {canUp && (
+  <Fold title={t('content.block.more')} open={addFault !== undefined}>
+    <div class="mk-actions">
+      {canUp && (
+        <form method="post" action={self} class="se-inline">
+          <input type="hidden" name="action" value="move" />
+          <input type="hidden" name="expected" value={version} />
+          <input type="hidden" name="block" value={block.key} />
+          <input type="hidden" name="direction" value="up" />
+          <Action kind="quiet" icon="chevronUp" describedby={heading}>
+            {t('content.button.up')}
+          </Action>
+        </form>
+      )}
+      {canDown && (
+        <form method="post" action={self} class="se-inline">
+          <input type="hidden" name="action" value="move" />
+          <input type="hidden" name="expected" value={version} />
+          <input type="hidden" name="block" value={block.key} />
+          <input type="hidden" name="direction" value="down" />
+          <Action kind="quiet" icon="chevronDown" describedby={heading}>
+            {t('content.button.down')}
+          </Action>
+        </form>
+      )}
       <form method="post" action={self} class="se-inline">
-        <input type="hidden" name="action" value="move" />
+        <input type="hidden" name="action" value="remove" />
         <input type="hidden" name="expected" value={version} />
         <input type="hidden" name="block" value={block.key} />
-        <input type="hidden" name="direction" value="up" />
-        <Action kind="quiet" icon="chevronUp" describedby={heading}>
-          {t('content.button.up')}
+        <Action kind="danger" icon="trash" describedby={heading}>
+          {t('content.button.remove')}
+        </Action>
+      </form>
+    </div>
+    {room && (
+      <form method="post" action={self} class="se-inline pe-add">
+        <input type="hidden" name="action" value="add" />
+        <input type="hidden" name="expected" value={version} />
+        <input type="hidden" name="after" value={block.key} />
+        <div class="se-field">
+          <label class="se-label" for={addType}>
+            {t('content.add.after')}
+          </label>
+          <select
+            id={addType}
+            name="type"
+            aria-invalid={addFault === undefined ? undefined : 'true'}
+            aria-describedby={addFault === undefined ? undefined : `${addType}-fault`}
+          >
+            {addable.map((type) => (
+              <option value={type}>{typeName(t, type)}</option>
+            ))}
+          </select>
+          {addFault !== undefined && (
+            <p id={`${addType}-fault`} class="se-fault">
+              {faultText(t, 'content', addFault)}
+            </p>
+          )}
+        </div>
+        <Action icon="plus" describedby={heading}>
+          {t('content.button.add')}
         </Action>
       </form>
     )}
-    {canDown && (
-      <form method="post" action={self} class="se-inline">
-        <input type="hidden" name="action" value="move" />
-        <input type="hidden" name="expected" value={version} />
-        <input type="hidden" name="block" value={block.key} />
-        <input type="hidden" name="direction" value="down" />
-        <Action kind="quiet" icon="chevronDown" describedby={heading}>
-          {t('content.button.down')}
-        </Action>
-      </form>
-    )}
-    <form method="post" action={self} class="se-inline">
-      <input type="hidden" name="action" value="remove" />
-      <input type="hidden" name="expected" value={version} />
-      <input type="hidden" name="block" value={block.key} />
-      <Action kind="danger" icon="trash" describedby={heading}>
-        {t('content.button.remove')}
-      </Action>
-    </form>
-  </div>
-  {room && (
-    <form method="post" action={self} class="se-inline pe-add">
-      <input type="hidden" name="action" value="add" />
-      <input type="hidden" name="expected" value={version} />
-      <input type="hidden" name="after" value={block.key} />
-      <div class="se-field">
-        <label class="se-label" for={addType}>
-          {t('content.add.after')}
-        </label>
-        <select
-          id={addType}
-          name="type"
-          aria-invalid={addFault === undefined ? undefined : 'true'}
-          aria-describedby={addFault === undefined ? undefined : `${addType}-fault`}
-        >
-          {addable.map((type) => (
-            <option value={type}>{typeName(t, type)}</option>
-          ))}
-        </select>
-        {addFault !== undefined && (
-          <p id={`${addType}-fault`} class="se-fault">
-            {faultText(t, 'content', addFault)}
-          </p>
-        )}
-      </div>
-      <Action icon="plus" describedby={heading}>
-        {t('content.button.add')}
-      </Action>
-    </form>
-  )}
-</section>
+  </Fold>
+</Part>

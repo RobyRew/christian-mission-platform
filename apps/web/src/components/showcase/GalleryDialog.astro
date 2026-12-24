@@ -1,0 +1,333 @@
+---
+/**
+ * The picture opened over the gallery (docs/plan/05-design.md §5, row 7; PUB-08): a full-screen dialog on
+ * ink that holds the pictures of the grid's page side by side. A finger swipes between them (the browser's
+ * own scrolling, stopped at each picture), the arrow keys and the two round buttons step, and a button, the
+ * Escape key or the browser's Back closes it. The grid under it is never left, so closing keeps the place,
+ * the page and the choice.
+ *
+ * Over the picture stand its place among those of the page ("5 / 24") and the button that closes; on a phone
+ * the round buttons have a strip of their own under it, so that nothing lies on the words. A picture with more
+ * to say than fits scrolls in its place. A phone held sideways gives the picture the height of the screen and
+ * sets its words beside it. Each step is announced by the picture's words and its place.
+ *
+ * While it is open the address is the picture's own, so that what is copied or shared leads to its page.
+ * Without a script, or where the browser has no dialog, each tile is an ordinary link to that page.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const round =
+  'inline-flex size-target shrink-0 cursor-pointer items-center justify-center rounded-full bg-ground/15 text-ground hover:bg-ground/30 aria-disabled:cursor-default aria-disabled:bg-ground/5 aria-disabled:text-ground/40';
+---
+
+<dialog
+  aria-label={t('nav.gallery')}
+  class="gallery-dialog fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-ink p-0 text-ground open:flex open:flex-col"
+  data-gallery-dialog
+>
+  <div class="gallery-head flex flex-none items-center justify-between gap-4">
+    <p aria-hidden="true" class="text-small tabular-nums" data-gallery-place></p>
+    <p role="status" class="sr-only" data-gallery-status></p>
+    <button type="button" aria-label={t('showcase.public.close')} class={round} data-gallery-close>
+      <Icon name="x" size={20} />
+    </button>
+  </div>
+  <ul
+    class="gallery-track flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden"
+    data-gallery-track
+  ></ul>
+  <div class="gallery-steps flex flex-none items-center justify-center gap-6 *:pointer-events-auto">
+    <button
+      type="button"
+      aria-label={t('showcase.public.previousPicture')}
+      class={round}
+      data-gallery-step="-1"
+    >
+      <Icon name="chevronLeft" size={20} />
+    </button>
+    <button
+      type="button"
+      aria-label={t('showcase.public.nextPicture')}
+      class={round}
+      data-gallery-step="1"
+    >
+      <Icon name="chevronRight" size={20} />
+    </button>
+  </div>
+</dialog>
+
+<style>
+  /* The focus ring is ink, which this ground is too. */
+  .gallery-dialog {
+    --rw-focus: var(--ground);
+  }
+
+  .gallery-dialog::backdrop {
+    background: var(--ink);
+  }
+
+  .gallery-track {
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+  }
+
+  :global(html:has(.gallery-dialog[open])) {
+    overflow: hidden;
+  }
+
+  .gallery-head {
+    padding: max(0.75rem, env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right))
+      0.75rem max(var(--gutter), env(safe-area-inset-left));
+  }
+
+  .gallery-steps {
+    padding: 0.75rem var(--gutter) max(1rem, env(safe-area-inset-bottom));
+  }
+
+  /* The slides are the tiles' own templates (GalleryTile.astro), copied in when the dialog first opens. */
+  .gallery-track :global(.gallery-slide) {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    padding-inline: var(--gutter);
+    overflow-y: auto;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+  }
+
+  .gallery-track :global(figure) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+    margin-block: auto;
+  }
+
+  .gallery-track :global(img) {
+    max-height: calc(100dvh - 19rem);
+  }
+
+  /* With room at the sides, or none above and under, the round buttons stand beside the picture. */
+  @media (min-width: 48rem), (max-height: 30rem) {
+    .gallery-steps {
+      position: absolute;
+      inset-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+      top: 50%;
+      justify-content: space-between;
+      padding: 0;
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+
+    .gallery-track :global(.gallery-slide) {
+      padding-inline: 5.5rem;
+      padding-block-end: 1.5rem;
+    }
+  }
+
+  @media (min-width: 48rem) and (min-height: 30.001rem) {
+    .gallery-track :global(img) {
+      max-height: calc(100dvh - 17.5rem);
+    }
+  }
+
+  @media (max-height: 30rem) and (orientation: landscape) {
+    .gallery-track :global(figure) {
+      flex-direction: row;
+      justify-content: center;
+      gap: 1.5rem;
+    }
+
+    .gallery-track :global(picture) {
+      flex: none;
+      max-width: 60%;
+    }
+
+    .gallery-track :global(img) {
+      max-height: calc(100dvh - 6rem);
+    }
+  }
+</style>
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('[data-gallery-dialog]');
+  const track = dialog?.querySelector<HTMLElement>('[data-gallery-track]');
+  const tiles = [...document.querySelectorAll<HTMLAnchorElement>('a[data-gallery-open]')];
+
+  if (dialog && track && typeof dialog.showModal === 'function') {
+    const steps = [...dialog.querySelectorAll<HTMLButtonElement>('[data-gallery-step]')];
+    const place = dialog.querySelector<HTMLElement>('[data-gallery-place]');
+    const status = dialog.querySelector<HTMLElement>('[data-gallery-status]');
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    let current = 0;
+    /** The picture a step is still scrolling to; a finger or a wheel on the way takes over. */
+    let aim: number | undefined;
+    /** The dialog was closed by itself, and the address is on its way back to the grid's. */
+    let leaving = false;
+
+    /** The state of the history entry the dialog stands on: the id of the picture it opened with. */
+    const stateOf = (state: unknown): string | undefined => {
+      if (typeof state !== 'object' || state === null || !('picture' in state)) return undefined;
+      return typeof state.picture === 'string' ? state.picture : undefined;
+    };
+
+    const settle = (index: number): void => {
+      current = index;
+      // Only what is in view can be reached: the slides beside it wait out of the way of the Tab key.
+      [...track.children].forEach((slide, at) => {
+        slide.toggleAttribute('inert', at !== index);
+      });
+      // Marked, not disabled: a disabled button would drop the focus it holds, and the arrow keys with it.
+      for (const button of steps) {
+        const to = index + Number(button.dataset['galleryStep']);
+        button.setAttribute('aria-disabled', String(to < 0 || to >= tiles.length));
+      }
+      const slide = track.children[index];
+      const at = `${String(index + 1)} / ${String(tiles.length)}`;
+      const words = slide?.querySelector('img')?.alt ?? '';
+      const said = words === '' ? at : `${words}, ${at}`;
+      if (place) place.textContent = at;
+      if (status && status.textContent !== said) status.textContent = said;
+      const caption = slide?.querySelector<HTMLElement>('[data-gallery-caption]');
+      const more = slide?.querySelector<HTMLElement>('[data-gallery-more]');
+      if (caption && more && caption.classList.contains('line-clamp-3')) {
+        more.hidden = caption.scrollHeight <= caption.clientHeight + 1;
+      }
+      const tile = tiles[index];
+      if (tile && dialog.open && stateOf(history.state) !== undefined) {
+        history.replaceState({ picture: tile.dataset['galleryOpen'] }, '', tile.href);
+      }
+    };
+
+    const show = (index: number, smooth: boolean): void => {
+      aim = index;
+      track.children[index]?.scrollIntoView({
+        behavior: smooth && !still.matches ? 'smooth' : 'instant',
+        block: 'nearest',
+        inline: 'start',
+      });
+      settle(index);
+    };
+
+    const step = (by: number): void => {
+      const to = current + by;
+      if (to >= 0 && to < tiles.length) show(to, true);
+    };
+
+    /** Gives the focus back to the tile of the picture that was open, in view when it was not. */
+    const land = (): void => {
+      const tile = tiles[current];
+      tile?.focus({ preventScroll: true });
+      // After the browser's own return to where the page stood, which would undo it.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          tile?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        });
+      });
+    };
+
+    const open = (index: number): void => {
+      if (track.children.length === 0) {
+        for (const tile of tiles) {
+          const slide = tile.parentElement?.querySelector<HTMLTemplateElement>(
+            'template[data-gallery-slide]',
+          );
+          if (slide) track.append(slide.content.cloneNode(true));
+        }
+      }
+      dialog.showModal();
+      show(index, false);
+      dialog.querySelector<HTMLElement>('[data-gallery-close]')?.focus();
+    };
+
+    tiles.forEach((tile, index) => {
+      tile.addEventListener('click', (event) => {
+        // A new tab, a new window and a download stay the browser's.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        history.pushState({ picture: tile.dataset['galleryOpen'] }, '', tile.href);
+        open(index);
+      });
+    });
+
+    for (const button of steps) {
+      button.addEventListener('click', () => {
+        step(Number(button.dataset['galleryStep']));
+      });
+    }
+    dialog.querySelector('[data-gallery-close]')?.addEventListener('click', () => {
+      dialog.close();
+    });
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft') step(-1);
+      else if (event.key === 'ArrowRight') step(1);
+      else if (event.key === 'ArrowUp') track.children[current]?.scrollBy({ top: -80 });
+      else if (event.key === 'ArrowDown') track.children[current]?.scrollBy({ top: 80 });
+      else return;
+      event.preventDefault();
+    });
+
+    // The rest of a long caption, in its place: the picture above it scrolls away when both do not fit.
+    track.addEventListener('click', (event) => {
+      const more =
+        event.target instanceof Element ? event.target.closest('[data-gallery-more]') : null;
+      const caption = more?.parentElement?.querySelector<HTMLElement>('[data-gallery-caption]');
+      if (!(more instanceof HTMLElement) || !caption) return;
+      caption.classList.remove('line-clamp-3');
+      caption.tabIndex = -1;
+      caption.focus({ preventScroll: true });
+      more.hidden = true;
+    });
+
+    for (const own of ['touchstart', 'wheel'] as const) {
+      track.addEventListener(
+        own,
+        () => {
+          aim = undefined;
+        },
+        { passive: true },
+      );
+    }
+
+    // A swipe ends on a picture; the one it ended on is the one that is open.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    track.addEventListener('scroll', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const at = Math.round(track.scrollLeft / track.clientWidth);
+        // A pause on the way of a step is not where it ends: quick steps would lose count.
+        if (!dialog.open || (aim !== undefined && at !== aim)) return;
+        aim = undefined;
+        settle(at);
+      }, 120);
+    });
+
+    // Closed by the button or by Escape, the address goes back to the grid's; closed by Back, it already has.
+    dialog.addEventListener('close', () => {
+      leaving = stateOf(history.state) !== undefined;
+      if (leaving) history.back();
+      else land();
+    });
+    window.addEventListener('popstate', (event) => {
+      const picture = stateOf(event.state);
+      if (picture === undefined) {
+        if (dialog.open) dialog.close();
+        else if (leaving) land();
+        leaving = false;
+        return;
+      }
+      const index = tiles.findIndex((tile) => tile.dataset['galleryOpen'] === picture);
+      if (index >= 0 && !dialog.open) open(index);
+    });
+  }
+</script>

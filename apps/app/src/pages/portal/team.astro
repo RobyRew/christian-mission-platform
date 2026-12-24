@@ -7,8 +7,8 @@
  * person's own context; the reading is recorded (`readOwnTeams`). An account without a person, or a person in
  * no published team, gets the empty state. No script.
  *
- * A member who leads a team reads, under the roster, each member's arrival and departure, or that they have
- * not given them (docs/slices/P2-15.md, choices 3 and 4), read in a context made for `applications.read`.
+ * A member who leads a team reads, on each member's row, their arrival and departure, or that they have not
+ * given them (docs/slices/P2-15.md, choices 3 and 4), read in a context made for `applications.read`.
  *
  * Drawn in the portal's layout as the root of the tab Team (docs/slices/P2-05.md; docs/portal.md): the
  * person's actor, read in their own context as the dashboard reads it, lets the layout draw the tabs the
@@ -16,16 +16,18 @@
  */
 import type { Actor } from '@platform/core/access/authorize';
 import type { TravelDetails } from '@platform/apply/trip/travel';
-import type { OwnTeam } from '@platform/season/teams/portal';
+import type { OwnTeam, RosterEntry } from '@platform/season/teams/portal';
+import { plural, translate } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import { applicantRequest, asOwn } from '../../applicant.ts';
 import { failureStatus } from '../../components/application/failure.ts';
 import Action from '../../components/panel/Action.astro';
 import Empty from '../../components/panel/Empty.astro';
-import List from '../../components/panel/List.astro';
-import ListRow from '../../components/panel/ListRow.astro';
 import Notice from '../../components/panel/Notice.astro';
-import Section from '../../components/panel/Section.astro';
+import Badge from '../../components/panel/Badge.astro';
+import { CHAT_PATH } from '../../components/chat/load.ts';
+import '../../components/portal/person.css';
 import { loadMore } from '../../components/portal/load.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { loadOwnTeams, loadTeamTravel } from '../../components/teams/load.ts';
@@ -35,6 +37,7 @@ import { SECOND_FACTOR_PATH } from '../../components/teams/paths.ts';
 import { ageGroupsLine, functionText, nameIn } from '../../components/teams/words.ts';
 import { failure } from '../../components/staff/refusal.ts';
 import Portal from '../../layouts/Portal.astro';
+import { portalSees } from '../../portal/nav.ts';
 
 export const prerender = false;
 
@@ -72,6 +75,37 @@ const found = await find();
 if (found.kind === 'unavailable') Astro.response.status = found.status;
 const title =
   found.kind === 'unavailable' ? t('guardian.unavailable.title') : t('teams.portal.title');
+const opensChat = found.kind === 'list' && portalSees(found.actor, CHAT_PATH, {});
+
+/** The place of a function in the list of people: whoever leads first. */
+const RANKS = ['leader', 'assistant_leader', 'teacher', 'helper', 'other'];
+function peopleOf(team: OwnTeam): RosterEntry[] {
+  return [...team.roster].sort(
+    (one, other) => RANKS.indexOf(one.function) - RANKS.indexOf(other.function),
+  );
+}
+/** Between two facts of a line: bound to the one before it, so that no line starts with the dot. */
+const DOT = '\u00a0· ';
+/** "60 children · 4–6, 7–10 · You: leader", of what is known. */
+function factsOf(team: OwnTeam): string {
+  return [
+    team.expectedChildren === null
+      ? undefined
+      : translate(locale, plural(locale, 'teams.portal.children', team.expectedChildren), {
+          count: String(team.expectedChildren),
+        }),
+    team.ageGroups.length === 0 ? undefined : ageGroupsLine(team.ageGroups),
+    t('teams.portal.yourFunction', { function: functionText(t, team.function).toLowerCase() }),
+  ]
+    .filter((part) => part !== undefined)
+    .join(DOT);
+}
+/** The team's place and season, without the village when the team is named after it: the heading says it. */
+function placeOf(team: OwnTeam): string {
+  return [team.location.name === team.name ? null : team.location.name, team.location.place]
+    .filter((part) => part !== null)
+    .join(', ');
+}
 ---
 
 <Portal title={title} locale={locale} actor={found.kind === 'list' ? found.actor : undefined}>
@@ -83,39 +117,19 @@ const title =
     found.teams.map((team) => {
       const id = `team-${team.team}`;
       const travel = found.travel.get(team.team);
-      const leaders = team.roster.filter(
-        (entry) => entry.function === 'leader' || entry.function === 'assistant_leader',
-      );
       return (
-        <Section
-          title={team.name}
-          id={id}
-          description={
-            team.location.place === null
-              ? team.location.name
-              : `${team.location.name}, ${team.location.place}`
-          }
-        >
-          <List label={nameIn(team.season.name, locale)} id={`${id}-facts`}>
-            <ListRow label={t('teams.portal.function')} detail={functionText(t, team.function)} />
-            {team.expectedChildren !== null && (
-              <ListRow
-                label={t('teams.field.expectedChildren')}
-                detail={String(team.expectedChildren)}
-              />
-            )}
-            {team.ageGroups.length > 0 && (
-              <ListRow label={t('teams.field.ageGroups')} detail={ageGroupsLine(team.ageGroups)} />
-            )}
-            {team.albumUrl !== null && (
-              <ListRow label={t('teams.portal.album')} href={team.albumUrl} icon="image" />
-            )}
-            <ListRow
-              label={t('tasks.team.open')}
-              href={withQuery(TEAM_TASKS_PATH, Astro.url, { team: team.team })}
-              icon="checklist"
-            />
-          </List>
+        <section class="pe-team" aria-labelledby={id}>
+          <header class="pe-team-head">
+            <h2 class="pe-team-name" id={id}>
+              {team.name}
+            </h2>
+            <p class="pe-text">
+              {[placeOf(team), nameIn(team.season.name, locale)]
+                .filter((part) => part !== '')
+                .join(DOT)}
+            </p>
+            <p>{factsOf(team)}</p>
+          </header>
           {team.leaderWaits && (
             <Notice tone="info">
               <p>{t('teams.portal.waits')}</p>
@@ -126,64 +140,104 @@ const title =
               </p>
             </Notice>
           )}
-          {leaders.length > 0 && (
-            <List label={t('teams.portal.leaders')} id={`${id}-leaders`} level={3}>
-              {leaders.map((entry) => (
-                <>
-                  <ListRow
-                    label={`${entry.givenName} ${entry.familyName}`}
-                    detail={functionText(t, entry.function)}
-                    icon="userCircle"
-                  />
-                  {entry.email !== null && (
-                    <ListRow label={entry.email} href={`mailto:${entry.email}`} icon="send" />
-                  )}
-                  {entry.phone !== null && (
-                    <ListRow label={entry.phone} href={`tel:${entry.phone}`} icon="phone" />
-                  )}
-                </>
-              ))}
-            </List>
-          )}
-          <List label={t('teams.portal.roster')} id={`${id}-roster`} level={3}>
-            {team.roster.map((entry) => (
-              <ListRow
-                label={
-                  entry.own
-                    ? `${entry.givenName} ${entry.familyName} (${t('teams.portal.you')})`
-                    : `${entry.givenName} ${entry.familyName}`
-                }
-                detail={functionText(t, entry.function)}
-              />
-            ))}
-          </List>
-          {travel !== undefined && (
-            <List
-              label={t('teams.portal.travel')}
-              id={`${id}-travel`}
-              level={3}
-              footer={t('teams.portal.travelHint')}
-            >
-              {team.roster.map((entry) => {
-                const own = travel.get(entry.person);
+          <ul class="pe-ways">
+            {opensChat && (
+              <li>
+                <a class="pe-way" href={withQuery(CHAT_PATH, Astro.url)}>
+                  <Icon name="message" size={22} />
+                  <span>{t('portal.tab.chat')}</span>
+                </a>
+              </li>
+            )}
+            <li>
+              <a class="pe-way" href={withQuery(TEAM_TASKS_PATH, Astro.url, { team: team.team })}>
+                <Icon name="check" size={22} />
+                <span>{t('teams.portal.tasks')}</span>
+              </a>
+            </li>
+            {team.albumUrl !== null && (
+              <li>
+                <a class="pe-way" href={team.albumUrl}>
+                  <Icon name="image" size={22} />
+                  <span>{t('teams.portal.photos')}</span>
+                </a>
+              </li>
+            )}
+          </ul>
+          <div class="pk-list-group">
+            <h3 class="pk-list-label" id={`${id}-people`}>
+              {t('teams.portal.people', { count: String(team.roster.length) })}
+            </h3>
+            <ul class="pk-list" aria-labelledby={`${id}-people`}>
+              {peopleOf(team).map((entry) => {
+                const name = `${entry.givenName} ${entry.familyName}`;
+                const own = travel?.get(entry.person);
                 return (
-                  <ListRow
-                    label={`${entry.givenName} ${entry.familyName}`}
-                    detail={
-                      own === undefined
-                        ? t('teams.portal.travelMissing')
-                        : t('teams.portal.travelLine', {
-                            arrival: whenText(own.arrivalOn, own.arrivalTime, locale),
-                            departure: whenText(own.departureOn, own.departureTime, locale),
-                          })
-                    }
-                    description={own?.arrivalPlace ?? undefined}
-                  />
+                  <li class="pk-li">
+                    <div class="pk-row pe-person">
+                      <span class="pe-initials" aria-hidden="true">
+                        {`${entry.givenName.slice(0, 1)}${entry.familyName.slice(0, 1)}`}
+                      </span>
+                      <span class="pk-row-text">
+                        <span class="pk-row-label">
+                          {entry.own ? `${name} (${t('teams.portal.you')})` : name}
+                        </span>
+                        <span class="pk-row-description">{functionText(t, entry.function)}</span>
+                        {own !== undefined && (
+                          <span class="pk-row-description pe-travel">
+                            <Icon name="calendar" size={14} />
+                            <span>
+                              <span class="pn-hidden">{t('portal.page.travel')}: </span>
+                              {t('teams.portal.travelLine', {
+                                arrival: whenText(own.arrivalOn, own.arrivalTime, locale),
+                                departure: whenText(own.departureOn, own.departureTime, locale),
+                              })}
+                              {own.arrivalPlace !== null && ` · ${own.arrivalPlace}`}
+                            </span>
+                          </span>
+                        )}
+                        {travel !== undefined && own === undefined && (
+                          <span class="pe-travel">
+                            <Badge tone="warn">{t('teams.portal.travelMissing')}</Badge>
+                          </span>
+                        )}
+                      </span>
+                      {!entry.own && (entry.phone !== null || entry.email !== null) && (
+                        <span class="pe-contact">
+                          {entry.phone !== null && <span>{entry.phone}</span>}
+                          {entry.email !== null && <span>{entry.email}</span>}
+                        </span>
+                      )}
+                      {!entry.own && (entry.phone !== null || entry.email !== null) && (
+                        <span class="pe-reach">
+                          {entry.phone !== null && (
+                            <a
+                              class="pe-round"
+                              href={`tel:${entry.phone}`}
+                              aria-label={`${t('teams.portal.call', { name })}, ${entry.phone}`}
+                            >
+                              <Icon name="phone" size={20} />
+                            </a>
+                          )}
+                          {entry.email !== null && (
+                            <a
+                              class="pe-round"
+                              href={`mailto:${entry.email}`}
+                              aria-label={`${t('teams.portal.write', { name })}, ${entry.email}`}
+                            >
+                              <Icon name="send" size={20} />
+                            </a>
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  </li>
                 );
               })}
-            </List>
-          )}
-        </Section>
+            </ul>
+            {travel !== undefined && <p class="pk-list-footer">{t('teams.portal.travelHint')}</p>}
+          </div>
+        </section>
       );
     })}
 </Portal>

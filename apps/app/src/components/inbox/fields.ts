@@ -7,6 +7,8 @@
 export const REPLY_ID = 'reply-body';
 /** The person a message is given to. */
 export const ASSIGNEE_ID = 'assign-assignee';
+/** What is done with a message: the sheet the bar of a phone opens. */
+export const HANDLING_ID = 'handling';
 
 /**
  * The start of the ids of a route's form: `route-<key>`, or `add` for the form of a new one. A key holds no

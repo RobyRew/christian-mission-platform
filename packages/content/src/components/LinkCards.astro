@@ -1,0 +1,95 @@
+---
+/**
+ * A few ways on, each a link with an icon: on a phone one white list of rows, name and chevron; from 48 rem a
+ * card each, with its sentence and an arrow at the top. `look="rows"` keeps the rows at every width, for a
+ * short list beside other words. The whole row or card is the link; the icon and the mark are drawn only. In a
+ * list narrower than 18 rem, as with enlarged text, a name too long for its line is hyphenated, and the space
+ * around it stays a share of the screen.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+import type { IconName } from '@robyrew/ui/icons';
+
+export interface LinkCard {
+  href: string;
+  icon: IconName;
+  name: string;
+  /** Drawn on a card; on a row only with `sentences`. */
+  text?: string | undefined;
+}
+
+interface Props {
+  items: readonly LinkCard[];
+  look?: 'cards' | 'rows';
+  /** The rows of a phone carry the sentences too, for a visitor who has yet to learn what each way is. */
+  sentences?: boolean;
+}
+
+const { items, look = 'cards', sentences = false } = Astro.props;
+const cards = look === 'cards';
+/** One to three cards share the row evenly. Written out, so the style sheet finds each class. */
+const COLUMNS: Readonly<Record<number, string>> = { 1: '', 2: 'md:grid-cols-2' };
+---
+
+{items.length > 0 && (
+  <ul
+    role="list"
+    class:list={[
+      '@container grid list-none grid-cols-1 rounded-card bg-panel ps-0',
+      cards && ['md:gap-4 md:bg-transparent', COLUMNS[items.length] ?? 'md:grid-cols-3'],
+    ]}
+  >
+    {items.map((item) => (
+      <li
+        class:list={['min-w-0 not-first:border-t not-first:border-hair', cards && 'md:border-t-0!']}
+      >
+        <a
+          href={item.href}
+          class:list={[
+            'group grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-[min(1rem,5vw)] rounded-card px-[min(1rem,5vw)] py-3 text-ink no-underline hover:bg-ground-2 sm:px-5',
+            cards && 'md:h-full md:content-start md:gap-y-8 md:bg-panel md:p-6',
+          ]}
+        >
+          <span
+            class:list={[
+              'inline-flex text-ink-2',
+              cards &&
+                'md:size-12 md:items-center md:justify-center md:rounded-full md:bg-ground md:text-ink',
+            ]}
+          >
+            <Icon name={item.icon} size={22} />
+          </span>
+          <span
+            class:list={[
+              'flex min-w-0 flex-col gap-0.5',
+              cards && 'md:order-3 md:col-span-3 md:gap-2',
+            ]}
+          >
+            <span
+              class:list={[
+                'text-body font-semibold wrap-break-word @max-[18rem]:hyphens-auto [-webkit-hyphenate-limit-after:5] [-webkit-hyphenate-limit-before:5] [hyphenate-limit-chars:10_5_5]',
+                cards && 'md:text-heading',
+              ]}
+            >
+              {item.name}
+            </span>
+            {item.text !== undefined && item.text !== '' && (cards || sentences) && (
+              <span
+                class:list={[
+                  'text-small text-pretty text-ink-2',
+                  cards && 'md:text-body',
+                  !sentences && 'hidden md:inline',
+                ]}
+              >
+                {item.text}
+              </span>
+            )}
+          </span>
+          <span class:list={['inline-flex text-ink-3', cards && 'md:order-2 md:justify-self-end']}>
+            <Icon name="chevronRight" size={18} class={cards ? 'md:hidden' : ''} />
+            {cards && <Icon name="arrowRight" size={20} class="hidden md:block" />}
+          </span>
+        </a>
+      </li>
+    ))}
+  </ul>
+)}

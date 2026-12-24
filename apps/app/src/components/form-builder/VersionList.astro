@@ -7,6 +7,7 @@
 import type { VersionSummary } from '@platform/forms/store';
 import { type Locale, translator } from '@platform/i18n';
 
+import Part from '../makers/Part.astro';
 import Badge from '../panel/Badge.astro';
 import { withQuery } from '../staff/paths.ts';
 import { utcText } from '../staff/words.ts';
@@ -22,17 +23,33 @@ interface Props {
   base?: string | undefined;
   /** Whether each version links to its page and its preview. */
   links?: boolean | undefined;
+  /** Drawn open: the page holds nothing else to change. */
+  open?: boolean | undefined;
 }
 
-const { season, versions, locale, url, base = questionsPath(season), links = true } = Astro.props;
+const {
+  season,
+  versions,
+  locale,
+  url,
+  base = questionsPath(season),
+  links = true,
+  open = false,
+} = Astro.props;
 const t = translator(locale);
 const current = versions.find((version) => version.status === 'published')?.version;
 ---
 
-<section class="pk-card fb-versions" id="versions" aria-labelledby="versions-heading">
-  <h2 class="pk-card-title" id="versions-heading">
-    {t('questions.versions.title')}
-  </h2>
+<Part
+  id="versions"
+  title={t('questions.versions.title')}
+  value={
+    current === undefined
+      ? t('questions.versions.noneYet')
+      : t('questions.versions.inUse', { number: String(current) })
+  }
+  open={open}
+>
   {versions.length === 0 ? (
     <p>{t('questions.versions.none')}</p>
   ) : (
@@ -69,4 +86,4 @@ const current = versions.find((version) => version.status === 'published')?.vers
       })}
     </ul>
   )}
-</section>
+</Part>

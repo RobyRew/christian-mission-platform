@@ -12,6 +12,9 @@
  * (P1-01 decision 13), and given to every text. Only the hero's picture is fetched at once and first;
  * every other picture is lazy.
  *
+ * The slot `closing` is the page's one next step (the site's action for the season's state), drawn after the
+ * sections unless the last of them is a call already.
+ *
  * The page adds no space below its last section: the site's footer opens with the section gap, and a
  * padding here doubled it.
  */
@@ -26,10 +29,11 @@ import RuleCards from '@platform/content/components/RuleCards.astro';
 import Steps from '@platform/content/components/Steps.astro';
 import Story from '@platform/content/components/Story.astro';
 import Teaser from '@platform/content/components/Teaser.astro';
-import type { BlockFeeds } from '@platform/content/feeds';
+import { giveHref } from '@platform/content/components/give.ts';
+import { type BlockFeeds, drawnItems, FEED_PATHS } from '@platform/content/feeds';
 import type { PublicImage } from '@platform/content/public';
 import { SECTION_CLASS } from '@platform/content/section';
-import { pageValues, resolvedRichText, type Values } from '@platform/content/values';
+import { pageValues, resolvedRichText, resolvedText, type Values } from '@platform/content/values';
 import type { Locale } from '@platform/i18n';
 import { factsOf, type PublicRegion, type PublicSeason } from '@platform/season/public';
 
@@ -96,23 +100,47 @@ const given = (value: string | undefined): string | undefined =>
 const apply = state === 'registration_open' ? given(links.apply) : undefined;
 const donate = given(donateButtonId);
 const notify = given(links.notify);
+/**
+ * The first give band the page draws: the hero's "Donate" leads to it instead of to another page, where the
+ * visitor would read one sentence and press again.
+ */
+const band =
+  donate === undefined
+    ? undefined
+    : blocks.find(
+        (block) =>
+          block.type === 'donate' && (resolvedText(block.sentence, locale, values) ?? '') !== '',
+      );
 const action = mainAction(state, {
   signIn: links.signIn,
   ...(apply === undefined ? {} : { apply }),
   ...(notify === undefined ? {} : { notify }),
-  ...(donate === undefined ? {} : { donateButtonId: donate }),
+  ...(donate === undefined ? {} : { give: band === undefined ? giveHref(from) : `#${band.key}` }),
 });
 
-/** The Prepare cards whose pages exist (decision 17). */
+/**
+ * The Prepare cards whose pages exist (decision 17), less a page that a list of this page leads to already. When
+ * that leaves one card alone there is none: a section of its own for one link says less than the menu.
+ */
 const PREPARE_PATHS = ['/resources', '/rules', '/calendar'];
-const prepareCards = PREPARE_PATHS.filter((path) => pagePaths.includes(path)).length;
+const listed = new Set(
+  blocks.flatMap((block) =>
+    (block.type === 'resources_teaser' || block.type === 'events_teaser') &&
+    (feeds === undefined || drawnItems(block.type, feeds[block.type]).length > 0)
+      ? [FEED_PATHS[block.type]]
+      : [],
+  ),
+);
+const existing = PREPARE_PATHS.filter((path) => pagePaths.includes(path));
+const unlisted = existing.filter((path) => !listed.has(path));
+const preparePaths = unlisted.length === 1 && existing.length > 1 ? [] : unlisted;
 
 const sections = composeHome({
   blocks,
   state,
   hasApply: apply !== undefined,
   hasDonate: donate !== undefined,
-  prepareCards,
+  prepareCards: preparePaths.length,
 });
 
 /** A rich text with something to draw once resolved: its component writes no wrapper of its own. */
@@ -135,7 +163,6 @@ function hasRichText(block: RichTextBlock): boolean {
             values={values}
             organisation={organisation}
             action={action}
-            from={from}
             images={images}
             src={src}
             now={now}
@@ -165,7 +192,7 @@ function hasRichText(block: RichTextBlock): boolean {
       case 'numbers':
         return <HomeNumbers block={section.block} locale={locale} values={values} />;
       case 'prepare':
-        return <Prepare locale={locale} pagePaths={pagePaths} />;
+        return <Prepare locale={locale} pagePaths={preparePaths} />;
       case 'final':
         return (
           <FinalCall
@@ -277,4 +304,5 @@ function hasRichText(block: RichTextBlock): boolean {
       }
     }
   })}
+  {sections.at(-1)?.kind !== 'final' && <slot name="closing" />}
 </div>

@@ -10,7 +10,7 @@
  * No script.
  */
 import { normalId } from '@platform/core/access/scopes';
-import { RECONCILIATION_NOTE_MOST } from '@platform/season/finance/reconciliation';
+import { RECONCILIATION_NOTE_MOST, shownFigures } from '@platform/season/finance/reconciliation';
 
 import Action from '../../../../components/panel/Action.astro';
 import Card from '../../../../components/panel/Card.astro';
@@ -28,6 +28,7 @@ import {
   type TeamReconciliationPage,
 } from '../../../../components/finance/closing/load.ts';
 import { teamReconciliationPath } from '../../../../components/finance/closing/paths.ts';
+import { balanceText } from '../../../../components/finance/closing/words.ts';
 import Lines from '../../../../components/finance/Lines.astro';
 import { ADVANCES_PATH, EXPENSES_PATH } from '../../../../components/finance/paths.ts';
 import { faultsOf, type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
@@ -83,6 +84,9 @@ else if (refusal !== undefined) Astro.response.status = refusal.status;
 const title = page?.team.name ?? t('panel.page.teamReconciliation');
 const faults = faultsOf(refusal);
 const held = page?.ledger.reconciliation ?? null;
+/** The question before the close is asked (`?ask=close`), or its post was refused. */
+const asking =
+  Astro.url.searchParams.get('ask') === 'close' || posted?.['action'] === 'reconcile.close';
 /** What still waits in the ledger, by state, with the list it leads to. */
 const waiting =
   page === undefined
@@ -156,54 +160,73 @@ const waiting =
           </Notice>
         ) : null}
 
-        {(page.canReview || page.canClose) && held !== null && (
-          <Card
-            title={
-              page.canReview
-                ? t('finance.reconcile.reviewTitle')
-                : t('finance.reconcile.closeTitle')
-            }
-            id="reconcile-decide"
-          >
+        {page.canReview && held !== null && (
+          <Card title={t('finance.reconcile.reviewTitle')} id="reconcile-decide">
             <form method="post" action={self} class="fi-form">
               <input type="hidden" name="expected" value={String(held.version)} />
               <input type="hidden" name="season" value={page.season.id} />
-              <FormGroup
-                description={
-                  page.canReview
-                    ? t('finance.reconcile.reviewText')
-                    : t('finance.reconcile.closeText')
-                }
-              >
-                {page.canReview && (
-                  <FormRow
-                    label={t('finance.reconcile.reviewNote')}
-                    for="reconcile-review-note"
-                    hint={t('finance.reconcile.reviewNoteHint')}
-                    hintId="reconcile-review-note-hint"
-                  >
-                    <textarea
-                      id="reconcile-review-note"
-                      name="note"
-                      rows="2"
-                      maxlength={String(RECONCILIATION_NOTE_MOST)}
-                      aria-describedby="reconcile-review-note-hint"
-                    >{posted?.['action'] === 'reconcile.review' ? (posted['note'] ?? '') : ''}</textarea>
-                  </FormRow>
-                )}
+              <FormGroup description={t('finance.reconcile.reviewText')}>
+                <FormRow
+                  label={t('finance.reconcile.reviewNote')}
+                  for="reconcile-review-note"
+                  hint={t('finance.reconcile.reviewNoteHint')}
+                  hintId="reconcile-review-note-hint"
+                >
+                  <textarea
+                    id="reconcile-review-note"
+                    name="note"
+                    rows="2"
+                    maxlength={String(RECONCILIATION_NOTE_MOST)}
+                    aria-describedby="reconcile-review-note-hint"
+                  >{posted?.['action'] === 'reconcile.review' ? (posted['note'] ?? '') : ''}</textarea>
+                </FormRow>
                 <Fragment slot="actions">
-                  {page.canReview ? (
-                    <Action kind="primary" name="action" value="reconcile.review" icon="check">
-                      {t('finance.reconcile.review')}
-                    </Action>
-                  ) : (
-                    <Action kind="primary" name="action" value="reconcile.close" icon="lock">
-                      {t('finance.reconcile.close')}
-                    </Action>
-                  )}
+                  <Action kind="primary" name="action" value="reconcile.review" icon="check">
+                    {t('finance.reconcile.review')}
+                  </Action>
                 </Fragment>
               </FormGroup>
             </form>
+          </Card>
+        )}
+
+        {/* The close is final: its button leads to the question, which names the team and its balance. */}
+        {page.canClose && held !== null && (
+          <Card title={t('finance.reconcile.closeTitle')} id="reconcile-decide">
+            <p class="fi-note">{t('finance.reconcile.closeText')}</p>
+            {asking ? (
+              <form method="post" action={self} class="fi-confirm">
+                <input type="hidden" name="expected" value={String(held.version)} />
+                <input type="hidden" name="season" value={page.season.id} />
+                <p>
+                  <strong>
+                    {t('finance.reconcile.closeAsk', {
+                      team: page.team.name,
+                      balance: shownFigures(page.ledger)
+                        .map((line) => balanceText(t, locale, line.balance, line.currency))
+                        .join(' · '),
+                    })}
+                  </strong>
+                </p>
+                <div class="fi-buttons">
+                  <Action kind="primary" name="action" value="reconcile.close" icon="lock">
+                    {t('finance.reconcile.closeYes')}
+                  </Action>
+                  <Action kind="quiet" href={`${self}#reconcile-decide`}>
+                    {t('finance.expense.cancel')}
+                  </Action>
+                </div>
+              </form>
+            ) : (
+              <div class="fi-buttons">
+                <Action
+                  icon="lock"
+                  href={`${withQuery(teamReconciliationPath(team), Astro.url, { ask: 'close' })}#reconcile-decide`}
+                >
+                  {t('finance.reconcile.close')}
+                </Action>
+              </div>
+            )}
           </Card>
         )}
 

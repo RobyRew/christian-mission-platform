@@ -14,6 +14,7 @@ import Badge from '../../../components/panel/Badge.astro';
 import Card from '../../../components/panel/Card.astro';
 import Cell from '../../../components/panel/Cell.astro';
 import Empty from '../../../components/panel/Empty.astro';
+import SeasonPick from '../../../components/panel/SeasonPick.astro';
 import Row from '../../../components/panel/Row.astro';
 import Table from '../../../components/panel/Table.astro';
 import { LEVEL_WORDS } from '../../../components/portal-resources/words.ts';
@@ -25,7 +26,6 @@ import {
 } from '../../../components/resource-editor/paths.ts';
 import { type Refusal, refusalOf } from '../../../components/resource-editor/refusal.ts';
 import RefusalLine from '../../../components/resource-editor/RefusalLine.astro';
-import { seasonOption } from '../../../components/resource-editor/words.ts';
 import { parseSetlistAction, performSetlistAction } from '../../../components/setlists/actions.ts';
 import { loadSetlists, type SetlistPage } from '../../../components/setlists/load.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
@@ -78,40 +78,20 @@ const seasonName = season === undefined ? '' : textIn(season.name, locale);
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={refusal?.kind === 'failed' ? t('error.server.title') : t('resources.setlist.title')}
+    help={page === undefined ? undefined : t('resources.setlist.intro')}
     locale={locale}
   >
+    {page !== undefined && season !== undefined && (
+      <SeasonPick slot="actions" seasons={page.seasons} season={season.id} url={Astro.url} />
+    )}
     {refusal?.kind === 'failed' || page === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : season === undefined ? (
       <Empty title={t('resources.setlist.noSeason')} icon="music" />
     ) : (
       <div class="se-page">
-        <p class="pk-section-text">{t('resources.setlist.intro')}</p>
         <StatusLine url={Astro.url} locale={locale} prefix="resources.admin" sources={new Set()} />
         <RefusalLine refusal={refusal} locale={locale} />
-
-        <Card>
-          <form method="get" action={SETLISTS_PATH} class="se-inline">
-            {Astro.url.searchParams.get('lang') !== null && (
-              <input type="hidden" name="lang" value={Astro.url.searchParams.get('lang')} />
-            )}
-            <div class="se-field">
-              <label class="se-label" for="setlist-season">
-                {t('resources.admin.filter.season')}
-              </label>
-              <select id="setlist-season" name="season">
-                {page.seasons.map((candidate) => (
-                  <option value={candidate.id} selected={candidate.id === season.id}>
-                    {`${seasonOption(t, locale, candidate)} (${String(candidate.songs)})`}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div class="se-actions">
-              <Action icon="eye">{t('resources.setlist.show')}</Action>
-            </div>
-          </form>
-        </Card>
 
         {page.list.length === 0 ? (
           <Empty title={t('resources.setlist.empty', { season: seasonName })} icon="music" />
@@ -129,7 +109,7 @@ const seasonName = season === undefined ? '' : textIn(season.name, locale);
               const id = `setlist-${entry.resource}`;
               return (
                 <Row>
-                  <Cell label={t('resources.setlist.place')} numeric>
+                  <Cell label={t('resources.setlist.place')} numeric phone="hide">
                     {String(entry.position)}
                   </Cell>
                   <Cell label={t('resources.setlist.song')} head id={id}>
@@ -141,7 +121,7 @@ const seasonName = season === undefined ? '' : textIn(season.name, locale);
                       {textIn(entry.title, locale)}
                     </a>
                   </Cell>
-                  <Cell label={t('resources.setlist.state')}>
+                  <Cell label={t('resources.setlist.state')} phone="end">
                     <span class="pk-badges">
                       {entry.published ? (
                         <Badge tone="ok">{t('resources.admin.state.published')}</Badge>

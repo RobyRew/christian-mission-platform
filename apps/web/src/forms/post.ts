@@ -48,17 +48,19 @@ export const CHALLENGE_FIELD = 'cf-turnstile-response';
 /** The fields of each form as it posts them, in the order the form shows them. */
 export const FORM_FIELDS: Readonly<Record<ContactKind, readonly string[]>> = {
   message: ['name', 'email', 'route', 'body'],
+  // `region` and `reason` are asked no more; a form drawn before still posts them.
   location: [
+    'site',
+    'siteDetail',
+    'country',
+    'countryOther',
+    'region',
+    'place',
+    'aim',
+    'reason',
     'name',
     'email',
     'phone',
-    'country',
-    'region',
-    'place',
-    'site',
-    'siteDetail',
-    'aim',
-    'reason',
   ],
 };
 

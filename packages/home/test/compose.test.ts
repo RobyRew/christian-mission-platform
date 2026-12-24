@@ -168,7 +168,7 @@ const LINKS = {
   apply: 'https://app.example.org/apply/summer-camps-2027',
   signIn: 'https://app.example.org/auth/sign-in',
   notify: 'https://example.org/notify',
-  donateButtonId: 'BUTTON123',
+  give: '/get-involved#give',
 };
 
 describe('acceptance 1: homeState', () => {
@@ -204,8 +204,8 @@ describe('acceptance 1: mainAction', () => {
     });
   });
 
-  test('is donate in in_mission, only with a button id', () => {
-    expect(mainAction('in_mission', LINKS)).toEqual({ kind: 'donate', buttonId: 'BUTTON123' });
+  test('is donate in in_mission, only with the address of the giving section', () => {
+    expect(mainAction('in_mission', LINKS)).toEqual({ kind: 'donate', href: LINKS.give });
     expect(mainAction('in_mission', { signIn: LINKS.signIn, apply: LINKS.apply })).toBeNull();
   });
 
@@ -216,7 +216,7 @@ describe('acceptance 1: mainAction', () => {
         mainAction(state, {
           signIn: LINKS.signIn,
           apply: LINKS.apply,
-          donateButtonId: 'BUTTON123',
+          give: LINKS.give,
         }),
         state,
       ).toBeNull();
@@ -326,30 +326,34 @@ describe('acceptance 2: composeHome per state (decision 4)', () => {
     'call_to_action',
   ];
 
-  test('keeps every section in announced, preparation and none', () => {
-    for (const state of ['announced', 'preparation', 'none'] as const) {
+  test('keeps every section in announced and none', () => {
+    for (const state of ['announced', 'none'] as const) {
       expect(names(compose(page(), state)), state).toEqual(ALL);
     }
+  });
+
+  test('leaves out the steps alone in preparation, when nobody can apply any more', () => {
+    expect(names(compose(page(), 'preparation'))).toEqual(ALL.filter((name) => name !== 'steps'));
   });
 
   test('keeps every section in registration_open and adds the default final call', () => {
     expect(names(compose(page(), 'registration_open'))).toEqual([...ALL, 'final']);
   });
 
-  test('leaves out the steps and moves the first donate block after the hero in in_mission', () => {
+  test('leaves out the steps and keeps each donate block in its place in in_mission', () => {
     const first = donate();
     const second = donate();
     const blocks = [hero(), story(), steps(), facts(), numbers(), first, questions(), second];
     const sections = compose(blocks, 'in_mission', { prepareCards: 3 });
     expect(names(sections)).not.toContain('steps');
     expect(names(sections)).not.toContain('prepare');
-    expect(sections[1]).toEqual({ kind: 'block', block: first });
+    expect(sections[4]).toEqual({ kind: 'block', block: first });
     expect(names(sections)).toEqual([
       'hero',
-      'donate',
       'story',
       'facts',
       'numbers',
+      'donate',
       'questions',
       'donate',
     ]);
@@ -397,24 +401,24 @@ describe('acceptance 2: composeHome per state (decision 4)', () => {
 });
 
 describe('acceptance 2: composeHome places Prepare', () => {
-  test('before the first donate block, even after a questions block', () => {
+  test('after the questions, whatever follows them', () => {
     const sections = compose([hero(), story(), questions(), donate(), donate()], 'none', {
       prepareCards: 2,
     });
     expect(names(sections)).toEqual(['hero', 'story', 'questions', 'prepare', 'donate', 'donate']);
   });
 
-  test('else before the first questions block', () => {
+  test('after the last of several questions blocks', () => {
     const sections = compose([hero(), story(), questions(), people(), questions()], 'none', {
       prepareCards: 1,
     });
     expect(names(sections)).toEqual([
       'hero',
       'story',
-      'prepare',
       'questions',
       'people',
       'questions',
+      'prepare',
     ]);
   });
 
@@ -454,7 +458,7 @@ describe('acceptance 2: composeHome places Prepare', () => {
   test('in announced and preparation as in none', () => {
     for (const state of ['announced', 'preparation'] as const) {
       const sections = compose([hero(), story(), questions()], state, { prepareCards: 2 });
-      expect(names(sections), state).toEqual(['hero', 'facts', 'story', 'prepare', 'questions']);
+      expect(names(sections), state).toEqual(['hero', 'facts', 'story', 'questions', 'prepare']);
     }
   });
 });

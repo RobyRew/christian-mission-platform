@@ -1,0 +1,70 @@
+---
+/**
+ * The markers a campaign's text may name, each as the words of what it becomes with its code beside, folded
+ * under the text they are written in: a wall of eighteen codes stood before the first field.
+ */
+import { CAMPAIGN_LINKS, NAME_VARIABLE } from '@platform/email/campaigns/texts';
+import { type Locale, type MessageKey, translator } from '@platform/i18n';
+
+import Fold from '../makers/Fold.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+
+const SEASON_VARIABLES = [
+  'season.name',
+  'season.start',
+  'season.start.weekday',
+  'season.end',
+  'season.training_day',
+  'season.training_day.weekday',
+  'season.training_hour',
+  'season.training_venue',
+  'season.training_address',
+  'cost',
+  'contact',
+] as const;
+
+const WORDS: Readonly<Record<string, MessageKey>> = {
+  [NAME_VARIABLE]: 'campaign.variable.name',
+  'season.name': 'campaign.variable.season',
+  'season.start': 'campaign.variable.start',
+  'season.start.weekday': 'campaign.variable.startWeekday',
+  'season.end': 'campaign.variable.end',
+  'season.training_day': 'campaign.variable.trainingDay',
+  'season.training_day.weekday': 'campaign.variable.trainingWeekday',
+  'season.training_hour': 'campaign.variable.trainingHour',
+  'season.training_venue': 'campaign.variable.trainingVenue',
+  'season.training_address': 'campaign.variable.trainingAddress',
+  cost: 'campaign.variable.cost',
+  contact: 'campaign.variable.contact',
+  'link.portal': 'campaign.variable.portal',
+  'link.lessons': 'campaign.variable.lessons',
+  'link.songs': 'campaign.variable.songs',
+  'link.planning': 'campaign.variable.planning',
+  'link.rules': 'campaign.variable.rules',
+  'link.mission': 'campaign.variable.mission',
+};
+const variables = [NAME_VARIABLE, ...SEASON_VARIABLES, ...CAMPAIGN_LINKS].map((name) => {
+  const word = WORDS[name];
+  return { code: `{${name}}`, word: word === undefined ? undefined : t(word) };
+});
+---
+
+<Fold title={t('campaign.page.variables')}>
+  <p class="se-hint">{t('campaign.page.variablesHint')}</p>
+  <dl class="cm-variables">
+    {variables.map((variable) => (
+      <div>
+        <dt>{variable.word}</dt>
+        <dd>
+          <code>{variable.code}</code>
+        </dd>
+      </div>
+    ))}
+  </dl>
+</Fold>

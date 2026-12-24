@@ -17,7 +17,6 @@
 import type { Block, HeroBlock } from '@platform/content/blocks';
 import type { BlockFeeds } from '@platform/content/feeds';
 import type { PublicImage } from '@platform/content/public';
-import { siteDateLocale } from '@platform/content/dates';
 import { resolvedText } from '@platform/content/values';
 import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
 import { resolveText, seasonValues } from '@platform/core/season/variables';
@@ -27,15 +26,16 @@ import { preloadOf } from '@platform/home/poster';
 import { translator } from '@platform/i18n';
 import { factsOf, type PublicRegion, type PublicSeason } from '@platform/season/public';
 
+import ClosingAction from '../components/ClosingAction.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
 import { ContentReadError, pageContent } from '../content.ts';
-import { visitFrom } from '../donate.ts';
+import { cameFrom } from '../donate.ts';
 import { blockFeeds } from '../feeds.ts';
 import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
 import { featuredFor, HomeReadError, seasonEvent, seasonImages, shareImageOf } from '../home.ts';
 import Site from '../layouts/Site.astro';
-import { PAGE_PATHS } from '../routes.ts';
 import { regions, SeasonReadError } from '../season.ts';
+import { shownPages } from '../shown-pages.ts';
 import { siteActions } from '../site-actions.ts';
 
 const { locale, settings } = Astro.locals;
@@ -92,10 +92,7 @@ if (found === null) {
 
 const season = found?.season ?? null;
 const heroBlock = found?.blocks.find((block): block is HeroBlock => block.type === 'hero');
-const values =
-  season === null
-    ? undefined
-    : seasonValues(factsOf(season), locale, { dateLocale: siteDateLocale(locale) });
+const values = season === null ? undefined : seasonValues(factsOf(season), locale);
 
 /** The hero's picture as HomeHero chooses it: the season's hero, else the hero block's picture. */
 function heroImage(): PublicImage | undefined {
@@ -145,6 +142,8 @@ const event = seasonEvent(season, {
   image: share,
 });
 const apply = siteActions(season, settings).apply;
+// "Already coming?" links to the pages the navigation holds, which are the ones with something to show.
+const shown = await shownPages(settings);
 ---
 
 {found === null ? (
@@ -167,12 +166,15 @@ const apply = siteActions(season, settings).apply;
         ...(settings.forms === undefined ? {} : { notify: NEWSLETTER_PATH }),
       }}
       donateButtonId={settings.donate?.paypalButtonId}
-      from={visitFrom(Astro.request, settings.origin)}
-      pagePaths={PAGE_PATHS}
+      from={cameFrom(Astro.request, Astro.url, settings.origin)}
+      pagePaths={[...shown]}
       organisation={settings.organisation}
       src={src}
       now={now}
       feeds={found.feeds}
-    />
+    >
+      {/* Drawn unless the page ends with a call of its own (HomePage.astro). */}
+      <ClosingAction slot="closing" locale={locale} season={season} />
+    </HomePage>
   </Site>
 )}

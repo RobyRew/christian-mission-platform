@@ -1,0 +1,26 @@
+---
+/**
+ * An instant that stands alone (docs/panel.md): the short form a person reads (`whenText`: "Today, 09:20",
+ * "2 Dec, 09:20") in a `time` element whose title says the whole of it with its zone, and whose `datetime` is
+ * the instant itself.
+ */
+import type { Locale } from '@platform/i18n';
+
+import { drawnLocale } from '../panel/locale.ts';
+import { fullText, whenText } from './words.ts';
+
+interface Props {
+  at: Date;
+  /** The time zone it is read in: the season's, or, left out, the organisation's. */
+  zone?: string | undefined;
+  /** The page's language; inside a layout it is known already. */
+  locale?: Locale | undefined;
+}
+
+const { at, zone, locale: given } = Astro.props;
+const locale = given ?? drawnLocale(Astro);
+---
+
+<time datetime={at.toISOString()} title={fullText(locale, at, zone)}>
+  {whenText(locale, at, zone)}
+</time>

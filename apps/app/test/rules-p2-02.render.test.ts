@@ -116,7 +116,7 @@ describe('/account POST (account.astro)', () => {
     expect(vi.mocked(saveLanguage)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(saveLanguage).mock.calls[0]?.[1]).toBe(PERSON.person);
     expect(vi.mocked(saveLanguage).mock.calls[0]?.[2].get('locale')).toBe('ro');
-    expect(done.locals.seeOther).toBe('/account?done=language#language');
+    expect(done.locals.seeOther).toBe('/account?done=language');
     expect(done.locals.seeOther).not.toMatch(/[?&]lang=/);
     expect(done.status).toBe(200);
   });

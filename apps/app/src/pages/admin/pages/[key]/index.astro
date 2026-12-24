@@ -37,7 +37,7 @@ import {
 } from '@platform/content/blocks';
 import { MAX_BLOCKS } from '@platform/content/limits';
 import { isPageKey } from '@platform/content/store';
-import { LOCALES } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import {
   PAGE_FORM_MAX_BYTES,
@@ -46,13 +46,13 @@ import {
   performAction,
 } from '../../../../components/page-editor/actions.ts';
 import BlockCard from '../../../../components/page-editor/BlockCard.astro';
+import Part from '../../../../components/makers/Part.astro';
+import Parts from '../../../../components/makers/Parts.astro';
 import Action from '../../../../components/panel/Action.astro';
 import Card from '../../../../components/panel/Card.astro';
 import Empty from '../../../../components/panel/Empty.astro';
-import List from '../../../../components/panel/List.astro';
-import ListRow from '../../../../components/panel/ListRow.astro';
-import Section from '../../../../components/panel/Section.astro';
-import { addTypeId } from '../../../../components/page-editor/fields.ts';
+import SaveBar from '../../../../components/panel/SaveBar.astro';
+import { addTypeId, controlId } from '../../../../components/page-editor/fields.ts';
 import { blockValues, type Values } from '../../../../components/page-editor/form.ts';
 import { type EditorPage, loadEditor } from '../../../../components/page-editor/load.ts';
 import { pagePath, PAGES_PATH, previewPath } from '../../../../components/page-editor/paths.ts';
@@ -79,7 +79,7 @@ import {
 import { postedValues } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import StatusLine from '../../../../components/staff/StatusLine.astro';
-import { faultText, languageLabel, utcText } from '../../../../components/staff/words.ts';
+import { faultText, utcText } from '../../../../components/staff/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
@@ -138,10 +138,12 @@ if (Astro.request.method === 'POST' && key !== undefined) {
             : { action: 'discard' };
       } else {
         const left = leftParameter(outcome.notCarried);
-        Astro.locals.seeOther = withQuery(pagePath(key), Astro.url, {
+        const back = withQuery(pagePath(key), Astro.url, {
           done: outcome.done,
           ...(left === undefined ? {} : { left }),
+          ...(outcome.block === undefined ? {} : { block: outcome.block }),
         });
+        Astro.locals.seeOther = outcome.at === undefined ? back : `${back}#${outcome.at}`;
       }
     }
   } catch (error) {
@@ -177,7 +179,16 @@ const blocks: readonly Block[] = draft?.blocks ?? [];
 const expected = draft === null ? '' : String(draft.version);
 const self = withQuery(Astro.url.pathname, Astro.url);
 const left = leftOfParameter(Astro.url.searchParams.get('left'));
-const missing = missingCounts(missingTranslations(blocks));
+const untranslated = missingTranslations(blocks);
+const missing = missingCounts(untranslated);
+/** The first text that lacks a translation, where the count of them leads: its item in a list, or its block. */
+const firstMissing = untranslated[0];
+const missingItem = /^[A-Za-z]+\.[0-9]+(?=\.)/u.exec(firstMissing?.field ?? '')?.[0];
+/** The parameter of that link beside `block`: the item that lacks the text is drawn open. */
+const MISSING_PARAMETER = 'missing';
+const seeksMissing = Astro.url.searchParams.has(MISSING_PARAMETER);
+/** The block asked for by a link, or changed a moment ago: it is drawn open. */
+const asked = Astro.url.searchParams.get('block');
 const room = blocks.length < MAX_BLOCKS;
 // A block added first would go before a hero, which only the first block may be: a page that starts with
 // a hero adds blocks after it. A page without one at its start has none, and may add one first.
@@ -206,12 +217,18 @@ const title =
     ? t('error.server.title')
     : name === undefined || page === undefined
       ? t('content.refused.not_found')
-      : t('content.editor.title', { page: name });
+      : name;
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={title}
+    documentTitle={
+      name === undefined || page === undefined
+        ? undefined
+        : t('content.editor.title', { page: name })
+    }
+    help={draft === null ? undefined : t('content.editor.publishHint')}
     locale={locale}
     names={name === undefined ? {} : { '/admin/pages/[key]': name }}
   >
@@ -223,14 +240,6 @@ const title =
       </Empty>
     ) : (
       <div class="se-page">
-        <p class="pk-section-text">
-          {page.current === null
-            ? t('content.editor.notPublished')
-            : t('content.editor.current', {
-                number: String(page.current.number),
-                time: utcText(locale, page.current.publishedAt),
-              })}
-        </p>
         <StatusLine url={Astro.url} locale={locale} prefix="content" sources={ERROR_SOURCES} />
         {left.length > 0 && (
           <div class="se-alert" role="status">
@@ -275,6 +284,14 @@ const title =
             id="open-heading"
             description={t('content.editor.noDraft')}
           >
+            <p class="se-hint">
+              {page.current === null
+                ? t('content.editor.notPublished')
+                : t('content.editor.current', {
+                    number: String(page.current.number),
+                    time: utcText(locale, page.current.publishedAt),
+                  })}
+            </p>
             <form method="post" action={self} class="se-inline">
               <input type="hidden" name="action" value="open" />
               <Action kind="primary" icon="pencil">
@@ -284,74 +301,123 @@ const title =
           </Card>
         ) : (
           <>
-            <Card
-              title={t('content.editor.draftTitle')}
-              id="draft-heading"
-              description={t('content.editor.draft', { time: utcText(locale, draft.updatedAt) })}
-            >
-              <p>
-                {missing.ro + missing.es === 0
-                  ? t('content.editor.noneMissing')
-                  : t('content.editor.missing', {
-                      ro: String(missing.ro),
-                      es: String(missing.es),
-                    })}
+            {missing.ro + missing.es > 0 && firstMissing !== undefined && (
+              <p class="pe-missing">
+                <Icon name="globe" size={18} />
+                <a
+                  class="se-link"
+                  href={`${withQuery(pagePath(page.key), Astro.url, {
+                    block: firstMissing.block,
+                    [MISSING_PARAMETER]: '1',
+                  })}#${
+                    missingItem === undefined
+                      ? firstMissing.block
+                      : controlId(firstMissing.block, missingItem)
+                  }`}
+                >
+                  {t('content.editor.missing', {
+                    ro: String(missing.ro),
+                    es: String(missing.es),
+                  })}
+                </a>
               </p>
-              <List label={t('content.editor.previews')} id="previews-heading" level={3}>
-                {LOCALES.map((language) => (
-                  <ListRow
-                    icon="eye"
-                    label={t('content.editor.preview', {
-                      language: languageLabel(t, 'content', language),
-                    })}
-                    href={previewPath(page.key, 'draft', language, locale)}
-                  />
-                ))}
-              </List>
-              {draft.leftOut.length > 0 && (
-                <div class="se-alert" role="status">
-                  <p>{t('content.left.leftOut')}</p>
-                  <ul>
-                    {draft.leftOut.map((block) => (
-                      <li>{leftOutName(t, block)}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <p class="se-hint">{t('content.editor.publishHint')}</p>
-              <div class="se-actions">
-                <form method="post" action={self} class="se-inline">
-                  <input type="hidden" name="action" value="publish" />
-                  <input type="hidden" name="expected" value={expected} />
-                  <Action kind="primary" icon="upload">
-                    {t('content.button.publish')}
-                  </Action>
-                </form>
-                <form method="post" action={self} class="se-inline">
-                  <input type="hidden" name="action" value="discard" />
-                  <input type="hidden" name="expected" value={expected} />
-                  <Action kind="danger" icon="trash">
-                    {t('content.button.discard')}
-                  </Action>
-                </form>
+            )}
+            {draft.leftOut.length > 0 && (
+              <div class="se-alert" role="status">
+                <p>{t('content.left.leftOut')}</p>
+                <ul>
+                  {draft.leftOut.map((block) => (
+                    <li>{leftOutName(t, block)}</li>
+                  ))}
+                </ul>
               </div>
-              <section class="pe-schedule" aria-labelledby="schedule-heading">
-                <h3 id="schedule-heading" class="pe-schedule-title">
-                  {t('content.schedule.title')}
-                </h3>
-                {schedule === null ? (
-                  <p class="se-hint">{t('content.schedule.none')}</p>
-                ) : schedule.holds ? (
-                  <p role="status">
-                    {t('content.schedule.at', { time: utcText(locale, schedule.publishAt) })}
-                  </p>
-                ) : (
-                  <div class="se-alert" role="status">
-                    <p>
-                      {t('content.schedule.void', { time: utcText(locale, schedule.publishAt) })}
-                    </p>
-                  </div>
-                )}
+            )}
+            {schedule !== null && !schedule.holds && (
+              <div class="se-alert" role="status">
+                <p>{t('content.schedule.void', { time: utcText(locale, schedule.publishAt) })}</p>
+              </div>
+            )}
+            {blocks.length === 0 && <p>{t('content.editor.empty')}</p>}
+            {!room && (
+              <p class="se-hint">{t('content.editor.full', { max: String(MAX_BLOCKS) })}</p>
+            )}
+            <Parts>
+              {room && firstAddable && (
+                <Part
+                  id="add-first"
+                  title={t('content.add.first')}
+                  adds
+                  open={blocks.length === 0 || addFault?.after === ''}
+                >
+                  <form method="post" action={self} class="se-inline pe-add">
+                    <input type="hidden" name="action" value="add" />
+                    <input type="hidden" name="expected" value={expected} />
+                    <input type="hidden" name="after" value="" />
+                    <div class="se-field">
+                      <label class="se-label" for={addTypeId('')}>
+                        {t('content.add.first')}
+                      </label>
+                      <select
+                        id={addTypeId('')}
+                        name="type"
+                        aria-invalid={addFault?.after === '' ? 'true' : undefined}
+                        aria-describedby={
+                          addFault?.after === '' ? `${addTypeId('')}-fault` : undefined
+                        }
+                      >
+                        {BLOCK_TYPES.map((type) => (
+                          <option value={type}>{typeName(t, type)}</option>
+                        ))}
+                      </select>
+                      {addFault?.after === '' && (
+                        <p id={`${addTypeId('')}-fault`} class="se-fault">
+                          {faultText(t, 'content', addFault.code)}
+                        </p>
+                      )}
+                    </div>
+                    <Action icon="plus">{t('content.button.add')}</Action>
+                  </form>
+                </Part>
+              )}
+              {blocks.map((block, index) => (
+                <BlockCard
+                  page={page.key}
+                  block={block}
+                  place={index + 1}
+                  addFault={addFault?.after === block.key ? addFault.code : undefined}
+                  previous={blocks[index - 1]?.type}
+                  last={index === blocks.length - 1}
+                  room={room}
+                  expected={draft.version}
+                  values={valuesOf(block)}
+                  faults={faultsOfBlock(refusal, block.key)}
+                  assets={page.assets}
+                  routes={page.routes}
+                  locale={locale}
+                  url={Astro.url}
+                  self={self}
+                  seeksMissing={seeksMissing && asked === block.key}
+                  open={
+                    asked === block.key ||
+                    posted?.block === block.key ||
+                    addFault?.after === block.key ||
+                    faultsOfBlock(refusal, block.key).size > 0
+                  }
+                />
+              ))}
+            </Parts>
+
+            <Parts>
+              <Part
+                id="schedule"
+                title={t('content.schedule.title')}
+                value={
+                  schedule === null || !schedule.holds
+                    ? t('content.schedule.none')
+                    : t('content.schedule.at', { time: utcText(locale, schedule.publishAt) })
+                }
+                open={atFault !== undefined || (schedule !== null && !schedule.holds)}
+              >
                 <form method="post" action={self} class="se-inline">
                   <input type="hidden" name="action" value="schedule" />
                   <input type="hidden" name="expected" value={expected} />
@@ -395,63 +461,39 @@ const title =
                     </Action>
                   </form>
                 )}
-              </section>
-            </Card>
-
-            <Section title={t('content.editor.blocks')} id="blocks-heading" class="pe-blocks">
-              {blocks.length === 0 && <p>{t('content.editor.empty')}</p>}
-              {!room && (
-                <p class="se-hint">{t('content.editor.full', { max: String(MAX_BLOCKS) })}</p>
-              )}
-              {room && firstAddable && (
-                <form method="post" action={self} class="se-inline pe-add">
-                  <input type="hidden" name="action" value="add" />
+              </Part>
+              <Part id="discard" title={t('content.button.discard')}>
+                <form method="post" action={self} class="se-inline">
+                  <input type="hidden" name="action" value="discard" />
                   <input type="hidden" name="expected" value={expected} />
-                  <input type="hidden" name="after" value="" />
-                  <div class="se-field">
-                    <label class="se-label" for={addTypeId('')}>
-                      {t('content.add.first')}
-                    </label>
-                    <select
-                      id={addTypeId('')}
-                      name="type"
-                      aria-invalid={addFault?.after === '' ? 'true' : undefined}
-                      aria-describedby={
-                        addFault?.after === '' ? `${addTypeId('')}-fault` : undefined
-                      }
-                    >
-                      {BLOCK_TYPES.map((type) => (
-                        <option value={type}>{typeName(t, type)}</option>
-                      ))}
-                    </select>
-                    {addFault?.after === '' && (
-                      <p id={`${addTypeId('')}-fault`} class="se-fault">
-                        {faultText(t, 'content', addFault.code)}
-                      </p>
-                    )}
-                  </div>
-                  <Action icon="plus">{t('content.button.add')}</Action>
+                  <Action kind="danger" icon="trash">
+                    {t('content.button.discard')}
+                  </Action>
                 </form>
-              )}
-              {blocks.map((block, index) => (
-                <BlockCard
-                  page={page.key}
-                  block={block}
-                  place={index + 1}
-                  addFault={addFault?.after === block.key ? addFault.code : undefined}
-                  previous={blocks[index - 1]?.type}
-                  last={index === blocks.length - 1}
-                  room={room}
-                  expected={draft.version}
-                  values={valuesOf(block)}
-                  faults={faultsOfBlock(refusal, block.key)}
-                  assets={page.assets}
-                  locale={locale}
-                  url={Astro.url}
-                  self={self}
-                />
-              ))}
-            </Section>
+              </Part>
+            </Parts>
+            <p class="se-hint">
+              {page.current === null
+                ? t('content.editor.notPublished')
+                : t('content.editor.current', {
+                    number: String(page.current.number),
+                    time: utcText(locale, page.current.publishedAt),
+                  })}
+            </p>
+
+            <SaveBar
+              class="mk-page-bar"
+              note={t('content.editor.draft', { time: utcText(locale, draft.updatedAt) })}
+            >
+              <Action kind="quiet" icon="eye" href={previewPath(page.key, 'draft', locale, locale)}>
+                {t('content.editor.preview')}
+              </Action>
+              <form method="post" action={self}>
+                <input type="hidden" name="action" value="publish" />
+                <input type="hidden" name="expected" value={expected} />
+                <Action kind="primary">{t('content.button.publish')}</Action>
+              </form>
+            </SaveBar>
           </>
         )}
       </div>

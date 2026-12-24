@@ -3,18 +3,23 @@
  * The change of one application's status (docs/slices/P1-13.md, decisions 9, 11 and 13): a button for each
  * move it may make, with the box "Email the applicant" ticked above them, and the version the page was drawn
  * with. In a row of the table it posts to the selection's route as one ticked row and opens from the status
- * badge as a `<details>`; on the detail it posts to the application's own route, and the page's primary
- * action at the title submits the same form (`id`).
+ * badge as a `<details>`; on the detail it posts to the application's own route: in a card beside the record
+ * on a wide screen, and in a bar (`SaveBar`) that stays over the phone's tab bar from any place of the record.
+ * There the next step of the process is the screen's one primary button and the other moves open under "More"
+ * (a popover, inside the form).
  *
- * Without a move it says why: one's own application is a colleague's to decide, an archived season keeps its
- * statuses, and a minor without a guardian's consent is not accepted, with a link to the form that records
- * one.
+ * Without a move it says why: an archived season keeps its statuses, and in a row a minor without a
+ * guardian's consent is not accepted; the detail says both of one's own application and of a missing consent
+ * at the record's head, where every screen shows them.
  */
 import type { Status, View } from '@platform/apply/staff/view';
 import { type Locale, translator } from '@platform/i18n';
 
+import Icon from '@robyrew/ui/components/Icon.astro';
+
 import Badge from '../panel/Badge.astro';
-import { type MoveFacts, movesOf } from './moves.ts';
+import SaveBar from '../panel/SaveBar.astro';
+import { type MoveFacts, movesOf, nextMove } from './moves.ts';
 import { detailRoutePath, SELECTION_STATUS_PATH, viewAddress } from './paths.ts';
 import { moveName, statusName, statusTone } from './words.ts';
 
@@ -25,27 +30,14 @@ interface Props {
   view: View;
   url: URL;
   locale: Locale;
-  place: 'row' | 'detail';
+  place: 'row' | 'detail' | 'bar';
   /** The form's id, for a button outside it. */
   id?: string | undefined;
   /** The id of what names the application, for the buttons of a row. */
   describedby?: string | undefined;
-  /** Whether a consent form stands on the page for a link to it. */
-  consentForm?: boolean;
 }
 
-const {
-  application,
-  version,
-  facts,
-  view,
-  url,
-  locale,
-  place,
-  id,
-  describedby,
-  consentForm = false,
-} = Astro.props;
+const { application, version, facts, view, url, locale, place, id, describedby } = Astro.props;
 const t = translator(locale);
 const moves = movesOf(facts);
 const action =
@@ -56,6 +48,9 @@ const emailId = `${id ?? `ap-move-${application}`}-email`;
 const blocked =
   facts.consentMissing && facts.status !== 'accepted' && !facts.own && !facts.archived;
 const badge = statusName(t, facts.status);
+const next = nextMove(facts.status, moves);
+const others = moves.filter((to) => to !== next);
+const leaves = (to: Status): boolean => to === 'declined' || to === 'withdrawn';
 ---
 
 {place === 'row' ? (
@@ -81,16 +76,95 @@ const badge = statusName(t, facts.status);
             class="se-button pk-button pk-button--secondary"
             aria-describedby={describedby}
           >
-            {moveName(t, facts.status, to as Status)}
+            {moveName(t, facts.status, to)}
           </button>
         ))}
         {blocked && <p class="ap-hint">{t('applications.move.consent')}</p>}
       </form>
     </details>
   )
+) : place === 'bar' ? (
+  moves.length > 0 && (
+    <form method="post" action={action} class="ap-decide" id={id}>
+      <input type="hidden" name="expected" value={String(version)} />
+      <SaveBar>
+        <label class="ap-check" for={emailId}>
+          <input type="checkbox" name="email" id={emailId} checked />
+          <span>{t('applications.move.emailShort')}</span>
+        </label>
+        {others.length > 0 && (
+          <>
+            <button
+              type="button"
+              class:list={[
+                'se-button',
+                'pk-button',
+                'pk-button--secondary',
+                next !== undefined && 'ap-more',
+              ]}
+              popovertarget="ap-moves"
+            >
+              {next === undefined ? (
+                <span>{t('applications.selection.change')}</span>
+              ) : (
+                <>
+                  <Icon name="more" size={18} />
+                  <span>{t('panel.page.more')}</span>
+                </>
+              )}
+            </button>
+            <div
+              class="pn-menu pk-options"
+              id="ap-moves"
+              popover="auto"
+              aria-label={t('applications.selection.change')}
+            >
+              <div class="pk-sheet-head">
+                <p class="pk-sheet-title">{t('applications.selection.change')}</p>
+                <button
+                  type="button"
+                  class="pk-sheet-close"
+                  popovertarget="ap-moves"
+                  popovertargetaction="hide"
+                >
+                  <Icon name="x" size={18} />
+                  <span class="app-sr">{t('panel.close')}</span>
+                </button>
+              </div>
+              <div class="ap-sheet-moves">
+                {others.map((to) => (
+                  <button
+                    type="submit"
+                    name="to"
+                    value={to}
+                    class:list={[
+                      'se-button',
+                      'pk-button',
+                      leaves(to) ? 'pk-button--danger' : 'pk-button--secondary',
+                    ]}
+                  >
+                    {moveName(t, facts.status, to)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+        {next !== undefined && (
+          <button
+            type="submit"
+            name="to"
+            value={next}
+            class="se-button pk-button pk-button--primary rw-btn--primary"
+          >
+            {moveName(t, facts.status, next)}
+          </button>
+        )}
+      </SaveBar>
+    </form>
+  )
 ) : (
   <>
-    {facts.own && <p>{t('applications.move.own')}</p>}
     {!facts.own && facts.archived && <p>{t('applications.move.archived')}</p>}
     {moves.length > 0 && (
       <form method="post" action={action} class="ap-moves ap-moves--detail" id={id}>
@@ -100,7 +174,7 @@ const badge = statusName(t, facts.status);
           <span>{t('applications.move.email')}</span>
         </label>
         <div class="ap-moves-buttons">
-          {moves.map((to) => (
+          {[...(next === undefined ? [] : [next]), ...others].map((to) => (
             <button
               type="submit"
               name="to"
@@ -108,29 +182,18 @@ const badge = statusName(t, facts.status);
               class:list={[
                 'se-button',
                 'pk-button',
-                to === 'declined' || to === 'withdrawn'
-                  ? 'pk-button--danger'
-                  : 'pk-button--secondary',
+                to === next
+                  ? 'pk-button--primary rw-btn--primary'
+                  : leaves(to)
+                    ? 'pk-button--danger'
+                    : 'pk-button--secondary',
               ]}
             >
-              {moveName(t, facts.status, to as Status)}
+              {moveName(t, facts.status, to)}
             </button>
           ))}
         </div>
       </form>
-    )}
-    {blocked && (
-      <p>
-        {t('applications.move.consent')}
-        {consentForm && (
-          <>
-            {' '}
-            <a class="se-link" href="#consent-record">
-              {t('applications.move.toConsent')}
-            </a>
-          </>
-        )}
-      </p>
     )}
   </>
 )}

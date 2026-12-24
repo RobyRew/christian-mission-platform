@@ -12,13 +12,12 @@
  * `at` says where it stands, which decides only where the list opens:
  * - `bar`: under the trigger and as wide as it, a row's name under the trigger's, the check under the
  *   chevron;
- * - `sheet`: a row of the menu sheet ("Language" and the language in use) that opens the list in place;
+ * - `sheet`: above the trigger and ending with it, as it stands last on the line at the foot of the menu
+ *   sheet;
  * - `footer`: above the trigger, as the footer ends the page.
  */
 import { LOCALE_NAMES, LOCALES, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
-
-import { MENU_ROW } from './looks.ts';
 
 interface Props {
   at: 'bar' | 'sheet' | 'footer';
@@ -34,7 +33,7 @@ const LIST =
   'max-h-[calc(var(--spacing-target)_*_8_+_var(--spacing)_*_2)] overflow-y-auto overscroll-contain rounded-card border border-hair bg-ground p-1';
 const PLACE = {
   bar: 'absolute -inset-x-px top-full z-10 mt-1 shadow-e3',
-  sheet: 'mt-2',
+  sheet: 'absolute end-0 bottom-full z-10 mb-1 w-max min-w-full shadow-e3',
   footer: 'absolute start-0 bottom-full z-10 mb-1 w-max min-w-full shadow-e3',
 } as const;
 ---
@@ -43,36 +42,28 @@ const PLACE = {
   class:list={['relative', at === 'footer' && 'justify-self-start', extra]}
   data-language-menu
 >
-  {at === 'sheet' ? (
-    <summary
-      class:list={[MENU_ROW, 'cursor-pointer list-none gap-3 [&::-webkit-details-marker]:hidden']}
-    >
-      <Icon name="globe" size={20} />
-      {t('shell.language')}
-      <span class="ms-auto text-body text-ink-2" lang={locale}>
-        {LOCALE_NAMES[locale]}
-      </span>
-      <Icon name="chevronDown" size={16} class="text-ink-2" />
-    </summary>
-  ) : (
-    <summary class="flex min-h-target cursor-pointer list-none items-center gap-2 rounded-full px-3 text-small font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
-      <Icon name="globe" size={16} />
-      <span class="sr-only">{t('shell.language')}:</span>
-      {/* Every name is laid in the same place and one is shown: the trigger is as wide as the longest. */}
-      <span class="grid">
-        {LOCALES.map((other) => (
-          <span
-            class:list={['col-start-1 row-start-1', other !== locale && 'invisible']}
-            lang={other}
-            aria-hidden={other === locale ? undefined : 'true'}
-          >
-            {LOCALE_NAMES[other]}
-          </span>
-        ))}
-      </span>
-      <Icon name="chevronDown" size={14} />
-    </summary>
-  )}
+  <summary
+    class:list={[
+      'flex min-h-target cursor-pointer list-none items-center gap-2 rounded-full px-3 text-small font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden',
+      at === 'sheet' && 'pe-0',
+    ]}
+  >
+    <Icon name="globe" size={16} />
+    <span class="sr-only">{t('shell.language')}:</span>
+    {/* Every name is laid in the same place and one is shown: the trigger is as wide as the longest. */}
+    <span class="grid">
+      {LOCALES.map((other) => (
+        <span
+          class:list={['col-start-1 row-start-1', other !== locale && 'invisible']}
+          lang={other}
+          aria-hidden={other === locale ? undefined : 'true'}
+        >
+          {LOCALE_NAMES[other]}
+        </span>
+      ))}
+    </span>
+    <Icon name="chevronDown" size={14} />
+  </summary>
   {/* A row's name starts where the trigger's does, past the globe; its mark ends under the chevron. */}
   <ul class:list={[LIST, PLACE[at]]} aria-label={t('shell.language')}>
     {LOCALES.map((other) => (

@@ -37,6 +37,18 @@ export const MOST_MINOR = 100_000_000_000;
 const AMOUNT = /^(-)?([0-9]{1,12})(?:[.,]([0-9]{1,2}))?$/;
 
 /**
+ * The same with its thousands grouped, as the pages write amounts: `1.250,50` or `1,250.50`. Only with both
+ * separators: `1.250` alone is a thousand to one reader and a mistyped fraction to another.
+ */
+const GROUPED = /^-?[0-9]{1,3}(?:(?:\.[0-9]{3})+,|(?:,[0-9]{3})+\.)[0-9]{1,2}$/;
+
+/** The amount without the separator that groups its thousands, when it is written with both. */
+function ungrouped(written: string): string {
+  if (!GROUPED.test(written)) return written;
+  return written.replaceAll(written.lastIndexOf(',') > written.lastIndexOf('.') ? '.' : ',', '');
+}
+
+/**
  * The minor units of what a person typed in the field `field`: `invalid` for a text that is no amount, one
  * above what the tables hold, a negative one where `signed` is not given, and zero where `positive` is
  * (every amount but a budget's, a line's and an allocation's).
@@ -47,7 +59,7 @@ export function readMinor(
   options: { signed?: boolean; positive?: boolean } = {},
 ): number {
   const written = typeof value === 'string' ? value.trim().replaceAll(' ', '') : '';
-  const match = AMOUNT.exec(written);
+  const match = AMOUNT.exec(ungrouped(written));
   if (match === null) throw new FinanceError('invalid', [field]);
   const negative = match[1] === '-';
   if (negative && options.signed !== true) throw new FinanceError('invalid', [field]);
@@ -133,7 +145,8 @@ export function rowsOf<R>(result: unknown): R[] {
 export interface MoneySeason {
   id: string;
   slug: string;
-  name: Record<string, string>;
+  /** Its name in the three languages; in English always. */
+  name: { en: string; ro?: string; es?: string };
   state: SeasonState;
   featured: boolean;
 }

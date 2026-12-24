@@ -18,6 +18,7 @@ import { ownTaskWrite } from '../../../../../components/sync/actions.ts';
 import { SYNC_PATH } from '../../../../../components/sync/paths.ts';
 import Lines from '../../../../../components/tasks/Lines.astro';
 import { loadOwnTask } from '../../../../../components/tasks/load.ts';
+import { doneParameters, movedOf } from '../../../../../components/tasks/moved.ts';
 import {
   portalAttachmentPath,
   portalEditPath,
@@ -47,7 +48,7 @@ if (Astro.request.method === 'POST' && id !== undefined) {
     Astro.locals.seeOther =
       done === undefined
         ? SYNC_PATH
-        : withQuery(portalTaskPath(id), Astro.url, { done: done.done });
+        : withQuery(portalTaskPath(id), Astro.url, doneParameters(form, done));
   } catch (error) {
     refusal = refusalOf(error, where);
   }
@@ -71,6 +72,7 @@ if (Astro.locals.seeOther === undefined && !missing && id !== undefined && perso
 }
 if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
+const moved = movedOf(Astro.url, task === undefined || !task.mine ? [] : [task]);
 ---
 
 {Astro.locals.seeOther === undefined && (
@@ -97,7 +99,20 @@ else if (refusal !== undefined) Astro.response.status = refusal.status;
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <Lines
+          url={Astro.url}
+          locale={locale}
+          refusal={refusal}
+          moved={
+            moved === undefined
+              ? undefined
+              : {
+                  task: moved,
+                  action: withQuery(portalTaskPath(task.id), Astro.url),
+                  owner: person,
+                }
+          }
+        />
         <TaskView
           task={task}
           locale={locale}

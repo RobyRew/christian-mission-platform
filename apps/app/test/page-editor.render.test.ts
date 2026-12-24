@@ -1376,8 +1376,8 @@ describe("32. a page's picture marked decorative with an alternative text is the
   });
 });
 
-describe('31. an item of a list is removed by its box', () => {
-  test('31. save: each stored item has a box items.N.remove; an item whose box is ticked is removed, the others kept', async () => {
+describe('31. an item of a list is moved and removed by its buttons', () => {
+  test('31. save: each stored item has its buttons; the item whose button removes it is taken out, the others kept', async () => {
     const [hero, text] = blocks();
     if (hero === undefined || text === undefined) throw new Error('The fixture lacks a block');
     const first = {
@@ -1401,20 +1401,19 @@ describe('31. an item of a list is removed by its box', () => {
     vi.mocked(getDraft).mockResolvedValue(draft({ blocks: [hero, text, questions] }));
     const page = await draw();
     const form = formFor(page.body, 'save', having(QUESTIONS));
-    const boxes = form.controls
-      .filter(
-        (control) =>
-          control.attributes.get('type') === 'checkbox' &&
-          /^items\.[0-9]+\.remove$/.test(control.attributes.get('name') ?? ''),
-      )
-      .map((control) => control.attributes.get('name'));
-    // The empty item drawn after the stored ones has no box.
-    expect(boxes).toEqual(['items.0.remove', 'items.1.remove']);
-    const drawn = await draw({ body: bodyOf(form, { 'items.0.remove': 'yes' }) });
+    const buttons = form.controls
+      .filter((control) => control.attributes.get('name') === 'arrange')
+      .map((control) => control.attributes.get('value'));
+    // The empty item drawn after the stored ones has none; the first cannot go up, the last cannot go down.
+    expect(buttons).toEqual(['items.0.down', 'items.0.remove', 'items.1.up', 'items.1.remove']);
+    const drawn = await draw({ body: bodyOf(form, { arrange: 'items.0.remove' }) });
     expect(redirectOf(drawn).searchParams.get('done')).toBe('save');
     const saved = savedBlocks();
     expect(saved.slice(0, 2)).toEqual([hero, text]);
     expect(saved[2]).toEqual({ ...questions, items: [second] });
+    vi.mocked(saveDraft).mockClear();
+    await draw({ body: bodyOf(form, { arrange: 'items.0.down' }) });
+    expect(savedBlocks()[2]).toEqual({ ...questions, items: [second, first] });
   });
 });
 
@@ -1428,14 +1427,14 @@ describe('37. a rich-text field names its syntax under it', () => {
   });
 });
 
-describe('30. the current revision by its number, and a time in UTC with the zone named', () => {
-  test('30. the editor names the current revision by its number, and its time in UTC with the zone named, whatever the zone of the server', async () => {
+describe('30. the current revision by its number, and a time in the organisation’s zone', () => {
+  test('30. the editor names the current revision by its number, and its time in the organisation’s zone, whatever the zone of the server', async () => {
     vi.mocked(currentRevision).mockResolvedValue({
       ...published(),
       number: 41,
       publishedAt: new Date('2026-11-01T21:05:00.000Z'),
     });
-    // The server's own zone is set far from UTC, so that a time written in it differs.
+    // The server's own zone is set far from Bucharest's, so that a time written in it differs.
     const zone = process.env['TZ'];
     process.env['TZ'] = 'Pacific/Auckland';
     let drawn: Drawn;
@@ -1455,9 +1454,8 @@ describe('30. the current revision by its number, and a time in UTC with the zon
     expect(start, words).toBeGreaterThanOrEqual(0);
     const end = words.indexOf(after, start + before.length);
     const time = words.slice(start + before.length, end);
-    expect(time).toContain('UTC');
-    expect(time).toMatch(/\b09:05\b/);
-    expect(time).toContain('Nov 1,');
+    // 21:05 in UTC on 1 November is 23:05 in Bucharest; the zone is not written on every line.
+    expect(time).toMatch(/^1 Nov(?: 2026)?, 23:05$/);
   });
 });
 
@@ -1540,11 +1538,11 @@ describe('the history and the preview: the rules the mutation check found no tes
     for (const form of forms) expect(valueOf(form, 'expected')).toBe('');
   });
 
-  test('30. the history writes each time in UTC with the zone named, whatever the zone of the server', async () => {
+  test('30. the history writes each time in the organisation’s zone, whatever the zone of the server', async () => {
     vi.mocked(history).mockResolvedValue([
       { number: 3, publishedAt: new Date('2026-11-01T21:05:00.000Z') },
     ]);
-    // The server's own zone is set far from UTC, so that a time written in it differs.
+    // The server's own zone is set far from Bucharest's, so that a time written in it differs.
     const zone = process.env['TZ'];
     process.env['TZ'] = 'Pacific/Auckland';
     let drawn: Drawn;
@@ -1565,9 +1563,8 @@ describe('the history and the preview: the rules the mutation check found no tes
       .map((match) => textOf(match[2] ?? ''));
     expect(cells).toHaveLength(1);
     const [time = ''] = cells;
-    expect(time).toContain('UTC');
-    expect(time).toMatch(/\b09:05\b/);
-    expect(time).toContain('Nov 1,');
+    // 21:05 in UTC on 1 November is 23:05 in Bucharest; the zone is not written on every line.
+    expect(time).toMatch(/^1 Nov(?: 2026)?, 23:05$/);
   });
 
   test('49. the history answers a context that may not act with 403 and its own sentence', async () => {

@@ -1,0 +1,72 @@
+---
+/**
+ * What is said of a picture of the gallery, on its own page and in the dialog over the grid: its caption (the
+ * organisation's own words, or the post's as it was published), its season by the year, and for a synced post
+ * its counts and the way to it. Nothing missing is drawn as missing. In the dialog (`short`) a long caption is
+ * its first three lines and a button that shows the rest, which the dialog's script shows only where there is
+ * a rest.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import { wordsIn } from '@platform/showcase/input';
+import type { PublicGalleryItem } from '@platform/showcase/public';
+
+import { seasonYear } from '../../showcase.ts';
+
+interface Props {
+  item: PublicGalleryItem;
+  locale: Locale;
+  /** Three lines of the caption, and a button for more. */
+  short?: boolean;
+}
+
+const { item, locale, short = false } = Astro.props;
+const t = translator(locale);
+const own = item.caption === null ? null : wordsIn(item.caption, locale);
+const caption = own?.text ?? item.postCaption;
+const season = item.season === null ? null : seasonYear(item.season, locale);
+const network = item.source === 'upload' ? null : item.source;
+---
+
+{(caption !== null || season !== null || network !== null) && (
+  <figcaption class="flex max-w-measure flex-col gap-1">
+    {caption !== null && (
+      <p
+        class:list={['text-body wrap-break-word', short && 'line-clamp-3 outline-none']}
+        lang={own === null || own.lang === locale ? undefined : own.lang}
+        data-gallery-caption={short}
+      >
+        {caption}
+      </p>
+    )}
+    {caption !== null && short && (
+      <button
+        type="button"
+        hidden
+        class="min-h-target cursor-pointer self-start text-small font-semibold underline [&[hidden]]:hidden"
+        data-gallery-more
+      >
+        {t('showcase.public.wholeText')}
+      </button>
+    )}
+    <p class="flex flex-wrap items-center gap-x-3 text-small">
+      {season !== null && <span lang={season.lang}>{season.text}</span>}
+      {item.likes !== null && (
+        <span>{t('showcase.public.likes', { count: String(item.likes) })}</span>
+      )}
+      {item.comments !== null && (
+        <span>{t('showcase.public.comments', { count: String(item.comments) })}</span>
+      )}
+      {item.permalink !== null && network !== null && (
+        <a
+          href={item.permalink}
+          rel="noopener noreferrer"
+          class="inline-flex min-h-target items-center underline"
+        >
+          {network === 'facebook'
+            ? t('showcase.public.onFacebook')
+            : t('showcase.public.onInstagram')}
+        </a>
+      )}
+    </p>
+  </figcaption>
+)}

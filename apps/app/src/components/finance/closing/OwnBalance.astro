@@ -1,0 +1,67 @@
+---
+/**
+ * What a leader returns or is owed, in one currency (docs/slices/P3-04.md; FIN-11), in the portal: the answer
+ * in words and in large type, never as a sum with a minus sign, and under it the sum it comes from. While
+ * something of the team still waits the answer is not final, and its words say so (`soFar`). `note` says what
+ * the figures count, and the default slot is where the reconciliation stands, at the answer's side.
+ */
+import type { LedgerLine } from '@platform/season/finance/reconciliation';
+import { type Locale, translator } from '@platform/i18n';
+
+import { moneyLarge, moneyText } from '../words.ts';
+
+interface Props {
+  line: LedgerLine;
+  locale: Locale;
+  /** Whether an expense or an advance may still change the figure. */
+  soFar?: boolean;
+  /** What the figures count. */
+  note?: string | undefined;
+}
+
+const { line, locale, soFar = false, note } = Astro.props;
+const t = translator(locale);
+const money = (amountMinor: number): string =>
+  moneyText(locale, { amountMinor, currency: line.currency });
+const id = `balance-${line.currency}`;
+const answer = soFar
+  ? (['finance.reconcile.youReturnSoFar', 'finance.reconcile.youAreOwedSoFar'] as const)
+  : (['finance.reconcile.youReturn', 'finance.reconcile.youAreOwed'] as const);
+---
+
+<section class="pk-card fi-balance" aria-labelledby={id}>
+  <slot />
+  <h2 class="fi-balance-title" id={id}>
+    {line.balance === 0 ? (
+      t('finance.reconcile.even', { currency: line.currency })
+    ) : (
+      <>
+        <span>{t(line.balance > 0 ? answer[0] : answer[1])}</span>{' '}
+        <strong>
+          {moneyLarge(locale, {
+            amountMinor: Math.abs(line.balance),
+            currency: line.currency,
+          })}
+        </strong>
+      </>
+    )}
+  </h2>
+  <dl class="fi-lines">
+    <div>
+      <dt>{t('finance.reconcile.received')}</dt>
+      <dd>{money(line.handed)}</dd>
+    </div>
+    <div>
+      <dt>{t('finance.reconcile.fromAdvance')}</dt>
+      <dd>{money(line.advance)}</dd>
+    </div>
+    <div>
+      <dt>{t('finance.reconcile.fromOwn')}</dt>
+      <dd>{money(line.own)}</dd>
+    </div>
+  </dl>
+  {line.other !== 0 && (
+    <p class="fi-note">{t('finance.reconcile.other', { amount: money(line.other) })}</p>
+  )}
+  {note !== undefined && <p class="fi-note">{note}</p>}
+</section>

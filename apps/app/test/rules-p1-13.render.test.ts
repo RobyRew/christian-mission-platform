@@ -60,6 +60,16 @@ describe('the export’s form', () => {
     expect(formats.map((each) => each.value)).toEqual(['xlsx', 'csv']);
     expect(formats.filter((each) => each.checked).map((each) => each.value)).toEqual(['xlsx']);
   });
+
+  test('Enter sends the ticked columns: the first button names no columns of its own', async () => {
+    const drawn = await exportFormIn('en');
+    const buttons = [...drawn.slice(drawn.indexOf('<form')).matchAll(/<button\b[^>]*>/g)].map(
+      (found) => found[0],
+    );
+    expect(buttons[0]).toMatch(/\btype="submit"/);
+    expect(buttons[0]).not.toMatch(/\b(?:name|disabled)\b/);
+    expect(buttons.filter((tag) => /\bname="columns"/.test(tag)).length).toBeGreaterThan(0);
+  });
 });
 
 describe('the search field', () => {
@@ -85,7 +95,9 @@ describe('the search field', () => {
 
   test('draws an empty field, with no fault, for a search not made', async () => {
     const markup = await searchWith(undefined, undefined);
-    expect(markup).not.toMatch(/value="[^"]/);
+    const field = /<input[^>]* name="text"[^>]*>/.exec(markup)?.[0] ?? '';
+    expect(field).toContain('type="search"');
+    expect(field).not.toMatch(/value="[^"]/);
     expect(markup).not.toContain('aria-invalid');
     expect(markup).not.toContain('ap-search-fault');
   });

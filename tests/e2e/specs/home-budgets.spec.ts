@@ -301,15 +301,13 @@ test.describe('the budgets CI measures in Chromium', { tag: HOME_TAG }, () => {
     expect(p75).toBeLessThanOrEqual(LCP_BUDGET_MS);
   });
 
-  test('keeps the interaction to next paint within 200 ms for the disclosure, the pause control and the menu', async ({
+  test('keeps the interaction to next paint within 200 ms for the region chips and the menu', async ({
     browser,
   }) => {
-    // A browser that names Spain, so that the facts have a region disclosure.
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       isMobile: true,
       hasTouch: true,
-      extraHTTPHeaders: { 'Accept-Language': 'en-ES' },
     });
     await context.addInitScript(() => {
       const longest: Record<string, number> = {};
@@ -351,15 +349,11 @@ test.describe('the budgets CI measures in Chromium', { tag: HOME_TAG }, () => {
       );
     }
 
-    await measure('disclosure', async () => {
-      const summary = page.locator('main dl details summary').first();
-      await summary.scrollIntoViewIfNeeded();
-      await summary.click();
-    });
-    await measure('pause control', async () => {
-      const control = page.getByRole('button', { name: /^(Pause|Play)$/ });
-      await control.scrollIntoViewIfNeeded();
-      await control.click();
+    await measure('region chips', async () => {
+      const chip = page.locator('main .contribution label').nth(1);
+      await chip.scrollIntoViewIfNeeded();
+      await chip.click();
+      await expect(chip.locator('input')).toBeChecked();
     });
     await measure('menu', async () => {
       await page.evaluate(() => {

@@ -1,9 +1,10 @@
 ---
 /**
  * A column chart over days or weeks drawn by the server (docs/slices/P2-13.md): one column of inline SVG for
- * each point, its height the point's share of the largest, with the largest figure on top and the first and
- * last day under it. The figure's caption says what is counted and the total; each column carries its day and
- * number as a title. No script, no style attribute.
+ * each point, its height the point's share of the largest, with the first and last day under it. The figure's
+ * caption says what is counted and the total. Up to twelve points each column has its number over it; more of
+ * them have the largest figure on top, and each its day and number as a title. One point is no chart: it is
+ * its number and its day. No script, no style attribute.
  */
 interface Props {
   caption: string;
@@ -11,6 +12,9 @@ interface Props {
   /** The largest point, written as the locale writes it. */
   mostText: (value: number) => string;
 }
+
+/** The most points whose numbers are drawn over their columns. */
+const FEW = 12;
 
 const { caption, points, mostText } = Astro.props;
 const most = Math.max(1, ...points.map((point) => point.value));
@@ -23,37 +27,63 @@ const last = points.at(-1);
 
 <figure class="rp-columns">
   <figcaption class="rp-columns-caption">{caption}</figcaption>
-  <div class="rp-columns-plot">
-    <span class="rp-columns-most">{mostText(most)}</span>
-    <svg
-      class="rp-columns-svg"
-      viewBox={`0 0 ${String(viewWidth)} 100`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label={caption}
-    >
-      <line
-        class="rp-axis"
-        x1="0"
-        y1="100"
-        x2={String(viewWidth)}
-        y2="100"
-        vector-effect="non-scaling-stroke"
-      />
-      {points.map((point, index) => (
-        <rect
-          class="rp-column"
-          x={String(index * step + 1)}
-          y={String(100 - heightOf(point.value))}
-          width={String(step - 2)}
-          height={String(heightOf(point.value))}
-        >
-          <title>{`${point.label}: ${mostText(point.value)}`}</title>
-        </rect>
+  {points.length === 1 && first !== undefined ? (
+    <p class="rp-single">
+      <strong>{mostText(first.value)}</strong>
+      <span>{first.label}</span>
+    </p>
+  ) : points.length <= FEW ? (
+    <ol class="rp-posts">
+      {points.map((point) => (
+        <li>
+          <span class="rp-post-value">{mostText(point.value)}</span>
+          <svg class="rp-post" aria-hidden="true" focusable="false">
+            <rect
+              class="rp-column"
+              x="0"
+              y={`${String(100 - heightOf(point.value))}%`}
+              width="100%"
+              height="110%"
+              rx="4"
+            />
+          </svg>
+          <span class="rp-post-label">{point.label}</span>
+        </li>
       ))}
-    </svg>
-  </div>
-  {first !== undefined && last !== undefined && (
+    </ol>
+  ) : (
+    <div class="rp-columns-plot">
+      <span class="rp-columns-most">{mostText(most)}</span>
+      <svg
+        class="rp-columns-svg"
+        viewBox={`0 0 ${String(viewWidth)} 100`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={caption}
+      >
+        <line
+          class="rp-axis"
+          x1="0"
+          y1="100"
+          x2={String(viewWidth)}
+          y2="100"
+          vector-effect="non-scaling-stroke"
+        />
+        {points.map((point, index) => (
+          <rect
+            class="rp-column"
+            x={String(index * step + 1)}
+            y={String(100 - heightOf(point.value))}
+            width={String(step - 2)}
+            height={String(heightOf(point.value))}
+          >
+            <title>{`${point.label}: ${mostText(point.value)}`}</title>
+          </rect>
+        ))}
+      </svg>
+    </div>
+  )}
+  {points.length > FEW && first !== undefined && last !== undefined && (
     <p class="rp-columns-ends">
       <span>{first.label}</span>
       <span>{last.label}</span>

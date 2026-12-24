@@ -158,6 +158,8 @@ const APPLY = `${APP}/apply/brindle-summer-2027`;
 const SIGN_IN = `${APP}/auth/sign-in`;
 /** 100 days, 3 hours, 4 minutes and 5 seconds before the start below. */
 const NOW = new Date('2027-04-02T03:55:55Z');
+/** 5 days, 3 hours, 4 minutes and 5 seconds before it: the last week, when the seconds are drawn too. */
+const LAST_WEEK = new Date('2027-07-06T03:55:55Z');
 /** 10:00 in Bucharest, summer time (UTC+3). */
 const STARTS_AT = new Date('2027-07-11T07:00:00Z');
 
@@ -275,12 +277,27 @@ function countdownDrawn(root: Node): boolean {
 }
 
 describe('acceptance 12: the countdown', () => {
-  it('12: draws the days large and the hours, minutes and seconds padded, hidden from screen readers', async () => {
+  it('12: draws the days large and, in the last week, the hours, minutes and seconds padded, hidden from screen readers', async () => {
     for (const state of COUNTING) {
-      const root = await drawHome({ season: seasonIn(state) });
-      // 100 days, 03 hours, 04 minutes, 05 seconds, in that order (decision 8).
-      expect(hiddenDigits(root), state).toContain('100030405');
+      const root = await drawHome({ season: seasonIn(state), now: LAST_WEEK });
+      // 5 days, 03 hours, 04 minutes, 05 seconds, in that order (decision 8).
+      expect(hiddenDigits(root), state).toContain('5030405');
     }
+  });
+
+  it('draws the days alone while more than seven remain, with nothing that ticks and nothing to pause', async () => {
+    const units = (root: Node): (string | undefined)[] =>
+      withAttribute(root, 'data-unit').map((element) => element.attributes.get('data-unit'));
+    const far = await drawHome({ season: seasonIn('registration_open') });
+    expect(hiddenDigits(far)).toBe('100');
+    expect(units(far)).toEqual(['days']);
+    expect(withAttribute(far, 'data-countdown-pause')).toEqual([]);
+    // Eight days and a second, then a second under eight: the row joins with the seventh day.
+    const at = (left: number): Date => new Date(STARTS_AT.getTime() - left * 1000);
+    const eight = await drawHome({ season: seasonIn('preparation'), now: at(8 * 86_400 + 1) });
+    expect(units(eight)).toEqual(['days']);
+    const seven = await drawHome({ season: seasonIn('preparation'), now: at(8 * 86_400 - 1) });
+    expect(units(seven)).toEqual(['days', 'hours', 'minutes', 'seconds']);
   });
 
   it('12: writes the instant it counts to for the script', async () => {
@@ -407,6 +424,7 @@ describe('ruling 8: no colour is animated (05 §3)', () => {
   it("changes the tint of the pause control and of Prepare's cards at once on hover", async () => {
     const root = await drawHome({
       season: seasonIn('preparation'),
+      now: LAST_WEEK,
       pagePaths: ['/resources', '/rules', '/calendar'],
     });
     const pause = elementsOf(root).filter((element) =>
@@ -441,7 +459,9 @@ describe('design round 1: the pause control and the in-mission line', () => {
   }
 
   it('draws the pause control as a 44 pt icon button named by its label, with no words of its own', async () => {
-    const control = pauseOf(await drawHome({ season: seasonIn('registration_open') }));
+    const control = pauseOf(
+      await drawHome({ season: seasonIn('registration_open'), now: LAST_WEEK }),
+    );
     expect(control.tag).toBe('button');
     expect(control.attributes.get('aria-label')).toBe(t('home.countdown.pause'));
     expect(textOf(control)).toBe('');
@@ -452,7 +472,7 @@ describe('design round 1: the pause control and the in-mission line', () => {
   });
 
   it('21: sets the pause control after the seconds, on their line at every width', async () => {
-    const root = await drawHome({ season: seasonIn('registration_open') });
+    const root = await drawHome({ season: seasonIn('registration_open'), now: LAST_WEEK });
     const control = pauseOf(root);
     const [seconds] = elementsOf(root).filter(
       (element) => element.attributes.get('data-unit') === 'seconds',
@@ -474,7 +494,9 @@ describe('design round 1: the pause control and the in-mission line', () => {
   });
 
   it('9: draws the pause control hidden until its script runs, its room kept', async () => {
-    const control = pauseOf(await drawHome({ season: seasonIn('registration_open') }));
+    const control = pauseOf(
+      await drawHome({ season: seasonIn('registration_open'), now: LAST_WEEK }),
+    );
     expect(classesOf(control)).toContain('invisible');
     expect(classesOf(control)).not.toContain('hidden');
   });

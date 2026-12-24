@@ -4,7 +4,7 @@
  * its title with its tone said first to a screen reader, and each item a row that is a button. The button
  * posts the state it sets (`done=1` to tick, `done=0` to clear), so a second press of the same button
  * changes nothing, and says its state with `aria-pressed`. In an archived season (`readOnly`) the rows are
- * read, with the state said in words to a screen reader. No script.
+ * read, with the state said in words to a screen reader. What is not done stands above what is. No script.
  */
 import type { Locale } from '@platform/i18n';
 import { translator } from '@platform/i18n';
@@ -27,9 +27,15 @@ interface Props {
   readOnly: boolean;
   /** The person, whose ticks a device may keep (docs/slices/P3-06.md). */
   owner?: string | undefined;
+  /** The page the lists are drawn on is /checklists, and a tick comes back there. */
+  listed?: boolean;
 }
 
-const { card, locale, ticked, action, readOnly, owner } = Astro.props;
+const { card, locale, ticked, action, readOnly, owner, listed = false } = Astro.props;
+const items = [
+  ...card.items.filter((item) => !ticked.has(item.key)),
+  ...card.items.filter((item) => ticked.has(item.key)),
+];
 const t = translator(locale);
 const titleId = `${card.id}-title`;
 ---
@@ -40,7 +46,7 @@ const titleId = `${card.id}-title`;
     <span lang={card.titleLang}>{card.title}</span>
   </h2>
   <ul class="pk-list" aria-labelledby={titleId}>
-    {card.items.map((item) => {
+    {items.map((item) => {
       const done = ticked.has(item.key);
       const box = (
         <span class="ck-box" data-done={done ? 'true' : 'false'} aria-hidden="true">
@@ -69,6 +75,7 @@ const titleId = `${card.id}-title`;
               <input type="hidden" name="action" value="item" />
               <input type="hidden" name="item" value={item.key} />
               <input type="hidden" name="done" value={done ? '0' : '1'} />
+              {listed && <input type="hidden" name="from" value="list" />}
               <SyncFields owner={owner} label={checklistLabel(t, item.text)} />
               <button
                 type="submit"

@@ -426,7 +426,12 @@ describe('ruling 24. the regions screen, read', () => {
   test('24. gives every control of a form a label, and the new form every field of region.save', async () => {
     const drawn = await draw();
     const form = newForm(drawn.body);
-    for (const name of ['key', 'name.en', 'name.ro', 'name.es', 'position', 'countries']) {
+    // The number that keeps the order and the countries already there are carried, not typed.
+    for (const name of ['position', 'countries']) {
+      expect(form.inputs.get(name)?.get('type'), name).toBe('hidden');
+    }
+    expect(form.markup).toMatch(/<select\b[^>]*\bname="country"/);
+    for (const name of ['key', 'name.en', 'name.ro', 'name.es']) {
       const input = form.inputs.get(name);
       expect(input, name).toBeDefined();
       const id = input?.get('id') ?? '';
@@ -716,7 +721,7 @@ describe('ruling 48. one primary button on the regions screen', () => {
       );
     expect(primary(addForm(drawn.body))).toEqual([true]);
     for (const region of REGIONS) {
-      expect(primary(formOfKey(drawn.body, region.key)), region.key).toEqual([false]);
+      expect(primary(formOfKey(drawn.body, region.key)), region.key).not.toContain(true);
     }
     expect(drawn.body.match(/\bclass="[^"]*\brw-btn--primary\b/g) ?? []).toHaveLength(1);
   });
@@ -1142,6 +1147,51 @@ describe("ruling 48. the screen rules on a season's page", () => {
   });
 });
 
+describe('the parts of a season are closed rows that say what they hold (components/makers/Part.astro)', () => {
+  /** Whether the row `id` is drawn open. */
+  const isOpen = (markup: string, id: string): boolean => {
+    const row = tags(markup, 'details').find((each) => each.attributes.get('id') === id);
+    if (row === undefined) throw new Error(`No row ${id}`);
+    return row.attributes.has('open');
+  };
+  const PARTS = ['identity', 'costs', 'contacts', 'words', 'hero', 'advance'];
+
+  test('read, every part is closed; ?open= opens the one it names', async () => {
+    const drawn = await drawAt(SeasonPage, { path: SEASON_PATH });
+    for (const part of PARTS) expect(isOpen(drawn.body, part), part).toBe(false);
+    const asked = await drawAt(SeasonPage, { path: `${SEASON_PATH}?open=costs` });
+    for (const part of PARTS) expect(isOpen(asked.body, part), part).toBe(part === 'costs');
+  });
+
+  test('a refused post opens its own part and its own row with what was typed, and no other', async () => {
+    const body = new URLSearchParams({
+      action: 'cost.set',
+      expected: '7',
+      region: 'west',
+      amount_minor: 'a lot',
+      currency: 'EUR',
+      'note.en': '',
+      'note.ro': '',
+      'note.es': '',
+    });
+    const drawn = await drawAt(SeasonPage, { path: SEASON_PATH, body });
+    expect(drawn.status).toBe(422);
+    for (const part of PARTS) expect(isOpen(drawn.body, part), part).toBe(part === 'costs');
+    for (const region of REGIONS) {
+      expect(isOpen(drawn.body, `region-${region.key}-cost`), region.key).toBe(
+        region.key === 'west',
+      );
+    }
+    const form = onlyForm(
+      drawn.body,
+      'cost.set',
+      (each) => each.inputs.get('region')?.get('value') === 'west',
+    );
+    expect(form.inputs.get('amount_minor')?.get('value')).toBe('a lot');
+    expect(form.inputs.get('amount_minor')?.get('aria-invalid')).toBe('true');
+  });
+});
+
 /** The part of the state page under the heading of the step into `target`. */
 function stepOf(markup: string, target: string): string {
   const start = markup.indexOf(`id="step-${target}"`);
@@ -1178,11 +1228,14 @@ describe('ruling 48. the screen rules on the state page', () => {
       t('season.item.block_untranslated'),
       t('season.item.resource_untagged'),
     ]);
-    expect(groups.map((group) => group.items.length)).toEqual([2, 2, 2]);
+    // A line for each thing its items are about: the name, the page of the two blocks, the two resources.
+    expect(groups.map((group) => group.items.length)).toEqual([1, 1, 2]);
+    expect(groups[0]?.items[0]).toContain(languageName(t, 'ro'));
+    expect(groups[0]?.items[0]).toContain(languageName(t, 'es'));
     expect(textOf(drawn.body).split(t('season.item.name_untranslated')).length - 1).toBe(1);
   });
 
-  test('48. a block and a resource are named by their title where the store gives one, by their id otherwise', async () => {
+  test('48. a block and a resource are named by their title where the store gives one; a block without one by its kind, a resource by its id', async () => {
     const query = vi.spyOn(standIn.client, 'query').mockImplementation(((text: string) =>
       Promise.resolve(
         /\bfrom resource\b/.test(text)
@@ -1198,7 +1251,8 @@ describe('ruling 48. the screen rules on the state page', () => {
       const blocks = groups.find((group) => group.heading === t('season.item.block_untranslated'));
       expect(blocks?.items[0]).toContain('Example facts');
       expect(blocks?.items[0]).not.toContain(BLOCK_TITLED);
-      expect(blocks?.items[1]).toContain(BLOCK_UNTITLED);
+      expect(blocks?.items[0]).toContain(t('content.type.story'));
+      expect(blocks?.items[0]).not.toContain(BLOCK_UNTITLED);
       const resources = groups.find(
         (group) => group.heading === t('season.item.resource_untagged'),
       );
@@ -1447,13 +1501,17 @@ describe('ruling 46. the decorative box is drawn as the alternative text is stor
 });
 
 describe("ruling 41. the key of a region's own form cannot be changed in the markup", () => {
-  test("41. the key field of a region's own form is readonly; the add form's is not", async () => {
+  test("41. the key of a region's own form is posted and not a field to write in; the add form's is", async () => {
     const drawn = await draw();
     for (const region of REGIONS) {
-      expect(formOfKey(drawn.body, region.key).inputs.get('key')?.has('readonly'), region.key).toBe(
-        true,
+      expect(formOfKey(drawn.body, region.key).inputs.get('key')?.get('type'), region.key).toBe(
+        'hidden',
       );
     }
+    // Drawn only when it was refused, and then read-only.
+    const refused = await draw({ body: ownPostOf(drawn.body, 'east', { key: 'west' }) });
+    expect(formOfKey(refused.body, 'east').inputs.get('key')?.has('readonly')).toBe(true);
+    expect(addForm(drawn.body).inputs.get('key')?.get('type')).toBe('text');
     expect(addForm(drawn.body).inputs.get('key')?.has('readonly')).toBe(false);
   });
 });

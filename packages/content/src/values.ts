@@ -14,7 +14,6 @@ import { resolveText, type SeasonFacts, seasonValues } from '@platform/core/seas
 import { textIn, type Translated } from '@platform/forms/definition';
 import type { Locale } from '@platform/i18n';
 
-import { siteDateLocale } from './dates.ts';
 import { parseRichText, type Inline, type RichBlock } from './rich-text.ts';
 
 /**
@@ -37,10 +36,10 @@ export function pageValues(
   locale: Locale,
   options: { region?: string } = {},
 ): Values {
-  const values = seasonValues(facts, locale, { ...options, dateLocale: siteDateLocale(locale) });
+  const values = seasonValues(facts, locale, options);
   if (locale === 'en') return values;
   return Object.assign(new Map(values), {
-    english: seasonValues(facts, 'en', { ...options, dateLocale: siteDateLocale('en') }),
+    english: seasonValues(facts, 'en', options),
   });
 }
 

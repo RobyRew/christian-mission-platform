@@ -3,12 +3,13 @@
  * The saved views of the table of applications (docs/slices/P1-S4.md; APL-15), behind `applications.read` in
  * any place, the table's own permission. The table's action "Saved views" opens this page with the table's
  * address, which the first card saves under a name, for the person alone or for everyone who holds the
- * permission. Then the person's own views, each opened in one step, renamed, shared or removed; then the views
- * others shared. A post goes through components/saved-views/actions.ts; after it the browser comes back with
+ * permission. Then the person's own views, each opened by its name and, under "Change", renamed, shared or
+ * removed; then the views others shared, when there are any. A post goes through components/saved-views/actions.ts; after it the browser comes back with
  * `?done=`, and a refused post draws the page again with its status. No script.
  */
 import { savedQuery } from '@platform/apply/staff/view';
 import { filterCount, type SavedView } from '@platform/apply/staff/views';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import Action from '../../../components/panel/Action.astro';
 import Badge from '../../../components/panel/Badge.astro';
@@ -17,6 +18,8 @@ import Cell from '../../../components/panel/Cell.astro';
 import Empty from '../../../components/panel/Empty.astro';
 import FormGroup from '../../../components/panel/FormGroup.astro';
 import FormRow from '../../../components/panel/FormRow.astro';
+import List from '../../../components/panel/List.astro';
+import ListRow from '../../../components/panel/ListRow.astro';
 import Notice from '../../../components/panel/Notice.astro';
 import Row from '../../../components/panel/Row.astro';
 import Section from '../../../components/panel/Section.astro';
@@ -37,6 +40,7 @@ import {
 import { loadViews, type ViewsPage } from '../../../components/saved-views/load.ts';
 import Panel from '../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../staff.ts';
+import '../../../components/staff/editor.css';
 import '../../../components/saved-views/views.css';
 
 export const prerender = false;
@@ -84,19 +88,24 @@ const refusalText =
         : t('error.server.text');
 // What a refused save typed, drawn again in its field.
 const typedName = posted?.get('action') === 'save' ? (posted.get('name') ?? '') : '';
+// The view whose change was refused: its form is drawn open, with what was typed.
+const editing =
+  refusal !== undefined && posted?.get('action') === 'change'
+    ? (posted.get('id') ?? undefined)
+    : undefined;
 const opened = (view: SavedView): string => viewAddress(APPLICATIONS_PATH, view.view, Astro.url);
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={page === undefined ? t('error.server.title') : t('panel.page.views')}
+    help={page === undefined ? undefined : t('savedViews.intro')}
     locale={locale}
   >
     {page === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <p class="pk-section-text">{t('savedViews.intro')}</p>
         {doneText !== undefined && (
           <Notice tone="done">
             <p>{doneText}</p>
@@ -163,6 +172,7 @@ const opened = (view: SavedView): string => viewAddress(APPLICATIONS_PATH, view.
             <Table
               caption={t('savedViews.mine.title')}
               captionHidden
+              class="sv-list"
               columns={[
                 { label: t('savedViews.column.name') },
                 { label: t('savedViews.column.sharing') },
@@ -174,23 +184,24 @@ const opened = (view: SavedView): string => viewAddress(APPLICATIONS_PATH, view.
                   <Cell label={t('savedViews.column.name')} head id={`view-${view.id}`}>
                     <a href={opened(view)}>{view.name}</a>
                     <p class="sv-line">
-                      {t('savedViews.save.text', { count: String(filterCount(view.view)) })}
+                      {t('savedViews.filters', { count: String(filterCount(view.view)) })}
                     </p>
                   </Cell>
-                  <Cell label={t('savedViews.column.sharing')}>
+                  <Cell label={t('savedViews.column.sharing')} phone="end">
                     <Badge tone={view.shared ? 'info' : 'neutral'}>
                       {t(view.shared ? 'savedViews.badge.shared' : 'savedViews.badge.private')}
                     </Badge>
                   </Cell>
                   <Cell label={t('savedViews.button.edit')} actions>
-                    <div class="sv-actions">
-                      <Action kind="secondary" href={opened(view)} icon="forward">
-                        {t('savedViews.button.open')}
-                      </Action>
-                      <details class="sv-edit">
-                        <summary class="se-button pk-button pk-button--quiet">
-                          {t('savedViews.button.edit')}
-                        </summary>
+                    <details class="sv-edit" open={editing === view.id}>
+                      <summary
+                        class="se-button pk-button pk-button--quiet"
+                        aria-describedby={`view-${view.id}`}
+                      >
+                        <Icon name="more" size={18} />
+                        <span>{t('savedViews.button.edit')}</span>
+                      </summary>
+                      <div class="sv-sheet se-page">
                         <form method="post" action={self}>
                           <input type="hidden" name="action" value="change" />
                           <input type="hidden" name="id" value={view.id} />
@@ -198,32 +209,41 @@ const opened = (view: SavedView): string => viewAddress(APPLICATIONS_PATH, view.
                             <span>{t('savedViews.field.name')}</span>
                             <input
                               name="name"
-                              value={view.name}
+                              value={editing === view.id ? (posted?.get('name') ?? '') : view.name}
                               maxlength={80}
                               autocomplete="off"
                               aria-describedby={`view-${view.id}`}
+                              aria-invalid={editing === view.id ? 'true' : undefined}
                             />
                           </label>
                           <label class="sv-check">
-                            <input name="shared" type="checkbox" checked={view.shared} />
+                            <input
+                              name="shared"
+                              type="checkbox"
+                              checked={
+                                editing === view.id ? posted?.has('shared') === true : view.shared
+                              }
+                            />
                             <span>{t('savedViews.field.shared')}</span>
                           </label>
-                          <Action>{t('savedViews.button.change')}</Action>
+                          <Action describedby={`view-${view.id}`}>
+                            {t('savedViews.button.change')}
+                          </Action>
                         </form>
-                      </details>
-                      <form method="post" action={self}>
-                        <input type="hidden" name="id" value={view.id} />
-                        <Action
-                          kind="danger"
-                          name="action"
-                          value="remove"
-                          icon="minusCircle"
-                          describedby={`view-${view.id}`}
-                        >
-                          {t('savedViews.button.remove')}
-                        </Action>
-                      </form>
-                    </div>
+                        <form method="post" action={self} class="sv-remove">
+                          <input type="hidden" name="id" value={view.id} />
+                          <Action
+                            kind="danger"
+                            name="action"
+                            value="remove"
+                            icon="trash"
+                            describedby={`view-${view.id}`}
+                          >
+                            {t('savedViews.button.remove')}
+                          </Action>
+                        </form>
+                      </div>
+                    </details>
                   </Cell>
                 </Row>
               ))}
@@ -231,38 +251,17 @@ const opened = (view: SavedView): string => viewAddress(APPLICATIONS_PATH, view.
           )}
         </Section>
 
-        <Section title={t('savedViews.shared.title')} id="views-shared">
-          {page.shared.length === 0 ? (
-            <Empty title={t('savedViews.shared.empty')} icon="layers" />
-          ) : (
-            <Table
-              caption={t('savedViews.shared.title')}
-              captionHidden
-              columns={[
-                { label: t('savedViews.column.name') },
-                { label: t('savedViews.button.open'), hidden: true },
-              ]}
-            >
-              {page.shared.map((view) => (
-                <Row>
-                  <Cell label={t('savedViews.column.name')} head id={`view-${view.id}`}>
-                    <a href={opened(view)}>{view.name}</a>
-                  </Cell>
-                  <Cell label={t('savedViews.button.open')} actions>
-                    <Action
-                      kind="secondary"
-                      href={opened(view)}
-                      icon="forward"
-                      describedby={`view-${view.id}`}
-                    >
-                      {t('savedViews.button.open')}
-                    </Action>
-                  </Cell>
-                </Row>
-              ))}
-            </Table>
-          )}
-        </Section>
+        {page.shared.length > 0 && (
+          <List label={t('savedViews.shared.title')} id="views-shared" level={2}>
+            {page.shared.map((view) => (
+              <ListRow
+                label={view.name}
+                description={t('savedViews.filters', { count: String(filterCount(view.view)) })}
+                href={opened(view)}
+              />
+            ))}
+          </List>
+        )}
       </>
     )}
   </Panel>

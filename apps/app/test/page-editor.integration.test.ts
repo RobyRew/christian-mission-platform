@@ -1415,12 +1415,12 @@ describe('33. discard, and restore over a draft, change nothing without confirm=
   beforeAll(async () => {
     await opened('get-involved');
     const drawn = await view(ana, editor('get-involved'));
-    const field = firstEnglish(formFor(drawn.body, 'save', having('bseedgstep1')));
+    const field = firstEnglish(formFor(drawn.body, 'save', having('bseedgcall1')));
     const { answer } = await submit(
       'get-involved',
       'save',
       { [field]: 'Example words kept by the question' },
-      having('bseedgstep1'),
+      having('bseedgcall1'),
     );
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
   }, LONG_TIMEOUT);
@@ -1698,8 +1698,15 @@ describe("48. the preview's links back carry the language the editor was drawn i
     const editing = await view(ana, `${editor('home')}?lang=ro`);
     expect(editing.status).toBe(200);
     expect(htmlLanguage(editing.body)).toBe('ro');
-    const preview = linkTo(
+    // The editor has one preview, in its own language; the English one is a tap away inside it.
+    const own = linkTo(
       editing.body,
+      'the preview of the draft',
+      (url) =>
+        url.pathname === `${editor('home')}/preview` && url.searchParams.get('lang') === 'ro',
+    );
+    const preview = linkTo(
+      (await view(ana, `${own.pathname}${own.search}`)).body,
       'the English preview of the draft',
       (url) =>
         url.pathname === `${editor('home')}/preview` && url.searchParams.get('lang') === 'en',

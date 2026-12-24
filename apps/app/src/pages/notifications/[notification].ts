@@ -1,7 +1,7 @@
 /**
  * One notification opened (docs/slices/P2-12.md, choice 5), behind the session guard: the list's rows and a
  * push lead here. It is marked read in the person's own context and the browser is sent on, 303, to what it
- * is about (components/notifications/load.ts, `TARGETS`), in the language of the address. One that is not
+ * is about (components/notifications/load.ts, `placeOf`), in the language of the address. One that is not
  * the person's, or an id of another form, answers 404; any other failure is logged by its name and code and
  * answered 500.
  */
@@ -32,7 +32,10 @@ export const GET = (async ({ locals, params, url }) => {
     const target = await asOwn(pool, person, (client) =>
       openTarget(client, params['notification'] ?? ''),
     );
-    return seeOther(withQuery(target, url));
+    // The language goes before the place on the page.
+    const [path = target, place] = target.split('#');
+    const address = withQuery(path, url);
+    return seeOther(place === undefined ? address : `${address}#${place}`);
   } catch (error) {
     if (error instanceof NotifyError && error.code === 'not_found') return bare(404);
     log.error('notification failed', { ...failureFields(error), requestId: locals.requestId });

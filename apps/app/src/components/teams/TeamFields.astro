@@ -1,0 +1,117 @@
+---
+/**
+ * The fields of a team (docs/slices/P2-03.md, TEA-02): its location, its name, the children expected, their
+ * age groups and the album. The page of the teams adds one with them, a team's own page changes it.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { Location } from '@platform/season/teams/locations';
+
+import FormRow from '../panel/FormRow.astro';
+import type { Values } from '../staff/form.ts';
+
+interface Props {
+  /** The locations offered: the ones in use without a team, and the team's own. */
+  locations: readonly Location[];
+  values: Values;
+  /** What is wrong with each field, in words. */
+  faults: ReadonlyMap<string, string>;
+  locale: Locale;
+}
+
+const { locations, values, faults, locale } = Astro.props;
+const t = translator(locale);
+const value = (field: string): string => values[field] ?? '';
+const invalid = (field: string): 'true' | undefined => (faults.has(field) ? 'true' : undefined);
+---
+
+<FormRow
+  label={t('teams.field.location')}
+  for="team-location"
+  fault={faults.get('location')}
+  faultId="team-location-fault"
+>
+  <select
+    id="team-location"
+    name="location"
+    required
+    aria-describedby="team-location-fault"
+    aria-invalid={invalid('location')}
+  >
+    {locations.map((location) => (
+      <option value={location.id} selected={value('location') === location.id}>
+        {location.place === null ? location.name : `${location.name}, ${location.place}`}
+      </option>
+    ))}
+  </select>
+</FormRow>
+<FormRow
+  label={t('teams.field.name')}
+  for="team-name"
+  hint={t('teams.add.nameHint')}
+  hintId="team-name-hint"
+  fault={faults.get('name')}
+  faultId="team-name-fault"
+>
+  <input
+    id="team-name"
+    name="name"
+    maxlength="120"
+    value={value('name')}
+    aria-describedby="team-name-hint team-name-fault"
+    aria-invalid={invalid('name')}
+  />
+</FormRow>
+<FormRow
+  label={t('teams.field.expectedChildren')}
+  for="team-children"
+  fault={faults.get('expectedChildren')}
+  faultId="team-children-fault"
+>
+  <input
+    id="team-children"
+    name="expectedChildren"
+    inputmode="numeric"
+    maxlength="4"
+    value={value('expectedChildren')}
+    aria-describedby="team-children-fault"
+    aria-invalid={invalid('expectedChildren')}
+  />
+</FormRow>
+<FormRow
+  label={t('teams.field.ageGroups')}
+  for="team-ages"
+  hint={t('teams.add.ageGroupsHint')}
+  hintId="team-ages-hint"
+  fault={faults.get('ageGroups')}
+  faultId="team-ages-fault"
+>
+  <input
+    id="team-ages"
+    name="ageGroups"
+    maxlength="100"
+    placeholder="4-6, 7-10"
+    value={value('ageGroups')}
+    aria-describedby="team-ages-hint team-ages-fault"
+    aria-invalid={invalid('ageGroups')}
+  />
+</FormRow>
+<FormRow
+  label={t('teams.field.albumUrl')}
+  for="team-album"
+  hint={t('teams.add.albumHint')}
+  hintId="team-album-hint"
+  fault={faults.get('albumUrl')}
+  faultId="team-album-fault"
+>
+  <input
+    id="team-album"
+    name="albumUrl"
+    type="url"
+    inputmode="url"
+    maxlength="500"
+    placeholder="https://"
+    value={value('albumUrl')}
+    aria-describedby="team-album-hint team-album-fault"
+    aria-invalid={invalid('albumUrl')}
+  />
+</FormRow>

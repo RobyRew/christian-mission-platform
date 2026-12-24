@@ -1,28 +1,64 @@
 /*
- * The second-factor page (docs/slices/P1-02.md, part 2, ruling 16), imported after the sheet of the staff
- * pages (../staff/editor.css), whose classes it draws with. `sf-` names a class of this page. Tokens of
+ * What `/auth/failed` says after a sign-in that did not finish (docs/slices/P1-02.md, part 2, ruling 13): one line,
+ * one button, and the second step under a line that opens. `sf-` names a class of this page. Tokens of
  * packages/ui only (docs/plan/05-design.md §2). No rule here needs a script.
  */
-
-/* The roles that became active, or that wait: one line each, at the measure of the page's text. */
-.sf-roles {
+.sf-failed {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  align-items: flex-start;
+  gap: 1rem;
   max-width: var(--mp-measure);
+}
+
+.sf-failed h1 {
   margin: 0;
-  padding-inline-start: 1.25rem;
-  overflow-wrap: anywhere;
+  font-size: var(--mp-text-title);
+  font-weight: var(--mp-weight-display);
+  letter-spacing: var(--mp-tracking-title);
+  line-height: var(--mp-leading-title);
+  text-wrap: balance;
 }
 
-/* The way to the step-up: the page's one primary action, a link drawn as a button. */
-.sf-action {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.5rem;
+.sf-failed p {
+  margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.sf-button {
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--mp-target);
+  padding: 0.5rem 1.25rem;
+  border-radius: 9999rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: var(--mp-weight-heading);
+  text-decoration: none;
 }
 
-.sf-action .se-button {
+.sf-why > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
   min-height: var(--mp-target);
+  color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+  list-style: none;
+  cursor: pointer;
+}
+
+.sf-why > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sf-why a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  text-underline-offset: 0.1875rem;
 }

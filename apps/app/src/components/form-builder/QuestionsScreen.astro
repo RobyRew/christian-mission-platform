@@ -13,30 +13,31 @@
  */
 import type { FormKind, Question, QuestionType } from '@platform/forms/definition';
 import { MAX_QUESTIONS } from '@platform/forms/limits';
-import { LOCALES, type Locale, translator } from '@platform/i18n';
+import { type Locale, translator } from '@platform/i18n';
 
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Part from '../makers/Part.astro';
+import Parts from '../makers/Parts.astro';
 import Action from '../panel/Action.astro';
 import Card from '../panel/Card.astro';
-import List from '../panel/List.astro';
-import ListRow from '../panel/ListRow.astro';
-import Section from '../panel/Section.astro';
+import SaveBar from '../panel/SaveBar.astro';
 import type { Values } from '../staff/form.ts';
 import { withQuery } from '../staff/paths.ts';
 import StatusLine from '../staff/StatusLine.astro';
-import { languageLabel, utcText } from '../staff/words.ts';
+import { utcText } from '../staff/words.ts';
 
 import { expectedOf, isQuestionType } from './actions.ts';
 import AddQuestion from './AddQuestion.astro';
 import { questionValues } from './form.ts';
 import type { QuestionsPage } from './load.ts';
-import { ADD_ID, ADD_PARAMETER, previewPathIn, versionPathIn } from './paths.ts';
+import { ADD_ID, ADD_PARAMETER, previewPathIn, QUESTION_PARAMETER } from './paths.ts';
 import QuestionEditor from './QuestionEditor.astro';
-import QuestionIndex from './QuestionIndex.astro';
 import RefusalLine from './RefusalLine.astro';
 import { faultsOf, type Refusal } from './refusal.ts';
 import type { Posted } from './request.ts';
 import VersionList from './VersionList.astro';
-import { missingCounts, missingLines } from './words.ts';
+import { lackingLanguages, missingCounts, missingLines } from './words.ts';
 
 interface Props {
   page: QuestionsPage;
@@ -78,7 +79,7 @@ const questions: readonly Question[] = draft?.definition.questions ?? [];
 const self = withQuery(url.pathname, url);
 const missing = draft === null ? { ro: 0, es: 0 } : missingCounts(draft.definition);
 const untranslated =
-  confirm === 'publish' && draft !== null ? missingLines(t, draft.definition) : [];
+  confirm === 'publish' && draft !== null ? missingLines(t, draft.definition, locale) : [];
 
 /** The type of the question being added: of the refused post, or the one the first step chose. */
 const addType = ((): QuestionType | undefined => {
@@ -97,187 +98,136 @@ function valuesOf(question: Question): Values {
 }
 
 const current = page.current;
+/** The question a link asks for, or one added a moment ago: it is drawn open. */
+const asked = url.searchParams.get(QUESTION_PARAMETER);
+/** The address that draws one question open and comes to it. */
+function questionLink(key: string): string {
+  return `${withQuery(url.pathname, url, { [QUESTION_PARAMETER]: key })}#${key}`;
+}
+/** The first question that lacks a translation, where the count of them leads. */
+const firstMissing = questions.find(
+  (question) => draft !== null && lackingLanguages(draft.definition, question.key).length > 0,
+)?.key;
 ---
 
 <div class="se-page fb-page">
-  {draft !== null && (
-    <p class="fb-to-versions">
-      <a href="#versions">{t('questions.versions.title')}</a>
-    </p>
-  )}
-  <div class="fb-columns">
-    <div class="fb-main">
-      <StatusLine url={url} locale={locale} prefix="questions" sources={ERROR_SOURCES} />
-      <RefusalLine refusal={refusal} questions={questions} locale={locale} adding={addType} />
-      {archived && refusal?.kind !== 'archived' && <p>{t('questions.refused.archived')}</p>}
+  <StatusLine url={url} locale={locale} prefix="questions" sources={ERROR_SOURCES} />
+  <RefusalLine refusal={refusal} questions={questions} locale={locale} adding={addType} />
+  {archived && refusal?.kind !== 'archived' && <p>{t('questions.refused.archived')}</p>}
 
-      {confirm !== undefined && draft !== null && (
-        <section class="se-alert" role="alert" aria-labelledby="confirm-heading">
-          <h2 id="confirm-heading">
-            {confirm === 'publish'
-              ? t('questions.confirm.publish', { number: String(draft.version) })
-              : t('questions.confirm.discard')}
-          </h2>
-          <p>
-            {confirm === 'publish'
-              ? t('questions.confirm.publishText')
-              : current === null
-                ? t('questions.confirm.discardFirst')
-                : t('questions.confirm.discardText', { number: String(current.version) })}
-          </p>
-          {untranslated.length > 0 && (
-            <>
-              <p>{t('questions.confirm.missing')}</p>
-              <ul>
-                {untranslated.map((line) => (
-                  <li>
-                    <a href={`#${line.key}`}>{line.heading}</a>
-                    {line.texts.map((text) => (
-                      <p>{text}</p>
-                    ))}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          <form method="post" action={self} class="se-inline">
-            <input type="hidden" name="action" value={confirm} />
-            <input type="hidden" name="draft" value={draft.id} />
-            <input type="hidden" name="expected" value={expected} />
-            <input type="hidden" name="confirm" value="yes" />
-            <Action kind={confirm === 'publish' ? 'primary' : 'danger'}>
-              {confirm === 'publish'
-                ? t('questions.button.publish')
-                : t('questions.button.discard')}
-            </Action>
-            <a class="se-link" href={self}>
-              {t('questions.confirm.keep')}
-            </a>
-          </form>
-        </section>
-      )}
-
-      {draft === null && !archived && (
-        <Card
-          title={
-            current === null
-              ? t('questions.open.first')
-              : t('questions.open.title', { number: String(current.version) })
-          }
-          id="open-heading"
-          description={current === null ? words.firstText : words.text}
-        >
-          {current !== null && links && (
-            <p>
-              <a class="se-link" href={withQuery(versionPathIn(base, current.version), url)}>
-                {t('questions.open.read', {
-                  number: String(current.version),
-                  count: String(current.definition.questions.length),
-                })}
-              </a>
-            </p>
-          )}
-          <form method="post" action={self} class="se-inline">
-            <input type="hidden" name="action" value="open-draft" />
-            <Action kind="primary" icon="pencil">
-              {t('questions.button.open-draft')}
-            </Action>
-          </form>
-        </Card>
-      )}
-
-      {draft !== null && (
+  {confirm !== undefined && draft !== null && (
+    <section class="se-alert" role="alert" aria-labelledby="confirm-heading">
+      <h2 id="confirm-heading">
+        {confirm === 'publish'
+          ? t('questions.confirm.publish', { number: String(draft.version) })
+          : t('questions.confirm.discard')}
+      </h2>
+      <p>
+        {confirm === 'publish'
+          ? t('questions.confirm.publishText')
+          : current === null
+            ? t('questions.confirm.discardFirst')
+            : t('questions.confirm.discardText', { number: String(current.version) })}
+      </p>
+      {untranslated.length > 0 && (
         <>
-          <Card
-            title={t('questions.draft.title', { number: String(draft.version) })}
-            id="draft-heading"
-            description={words.saved(utcText(locale, draft.updatedAt))}
-          >
-            {!page.changed && (
-              <p>
-                {current === null
-                  ? words.unchangedFirst
-                  : t('questions.draft.unchanged', { number: String(current.version) })}
-              </p>
-            )}
-            {questions.length > 0 && (
-              <p>
-                {missing.ro + missing.es === 0
-                  ? t('questions.draft.noneMissing')
-                  : t('questions.draft.missing', {
-                      ro: String(missing.ro),
-                      es: String(missing.es),
-                    })}
-              </p>
-            )}
-            {links && (
-              <List label={t('questions.draft.previews')} id="previews-heading" level={3}>
-                {LOCALES.map((language) => (
-                  <ListRow
-                    icon="eye"
-                    label={t('questions.draft.preview', {
-                      language: languageLabel(t, 'questions', language),
-                    })}
-                    href={previewPathIn(base, draft.version, language, locale)}
-                  />
+          <p>{t('questions.confirm.missing')}</p>
+          <ul>
+            {untranslated.map((line) => (
+              <li>
+                <a href={questionLink(line.key)}>{line.heading}</a>
+                {line.texts.map((text) => (
+                  <p>{text}</p>
                 ))}
-              </List>
-            )}
-            {confirm === undefined && (
-              <div class="se-actions">
-                <form method="post" action={self} class="se-inline">
-                  <input type="hidden" name="action" value="publish" />
-                  <input type="hidden" name="draft" value={draft.id} />
-                  <input type="hidden" name="expected" value={expected} />
-                  <Action kind={page.changed ? 'primary' : 'secondary'} icon="upload">
-                    {t('questions.button.publish')}
-                  </Action>
-                </form>
-                <form method="post" action={self} class="se-inline">
-                  <input type="hidden" name="action" value="discard" />
-                  <input type="hidden" name="draft" value={draft.id} />
-                  <input type="hidden" name="expected" value={expected} />
-                  <Action kind="danger" icon="trash">
-                    {t('questions.button.discard')}
-                  </Action>
-                </form>
-              </div>
-            )}
-          </Card>
-
-          <Section title={t('questions.draft.questions')} id="questions-heading">
-            {questions.length === 0 && <p>{t('questions.draft.empty')}</p>}
-            {questions.length > 1 && (
-              <QuestionIndex questions={questions} locale={locale} labelledby="questions-heading" />
-            )}
-            {questions.map((question, index) => (
-              <QuestionEditor
-                question={question}
-                place={index + 1}
-                last={index === questions.length - 1}
-                draft={draft.id}
-                expected={expected}
-                values={valuesOf(question)}
-                faults={faultsOf(refusal, question.key)}
-                locale={locale}
-                self={self}
-              />
+              </li>
             ))}
-            <AddQuestion
-              type={addType}
-              room={questions.length < MAX_QUESTIONS}
-              draft={draft.id}
-              expected={expected}
-              values={posted?.question === ADD_ID ? posted.values : {}}
-              faults={faultsOf(refusal, ADD_ID)}
-              locale={locale}
-              url={url}
-              self={self}
-            />
-          </Section>
+          </ul>
         </>
       )}
-    </div>
+      <form method="post" action={self} class="se-inline">
+        <input type="hidden" name="action" value={confirm} />
+        <input type="hidden" name="draft" value={draft.id} />
+        <input type="hidden" name="expected" value={expected} />
+        <input type="hidden" name="confirm" value="yes" />
+        <Action kind={confirm === 'publish' ? 'primary' : 'danger'}>
+          {confirm === 'publish' ? t('questions.button.publish') : t('questions.button.discard')}
+        </Action>
+        <a class="se-link" href={self}>
+          {t('questions.confirm.keep')}
+        </a>
+      </form>
+    </section>
+  )}
+
+  {draft === null && !archived && (
+    <Card
+      title={
+        current === null
+          ? t('questions.open.first')
+          : t('questions.open.title', { number: String(current.version) })
+      }
+      id="open-heading"
+      description={current === null ? words.firstText : words.text}
+    >
+      <form method="post" action={self} class="se-inline">
+        <input type="hidden" name="action" value="open-draft" />
+        <Action kind="primary" icon="pencil">
+          {t('questions.button.open-draft')}
+        </Action>
+      </form>
+    </Card>
+  )}
+
+  {draft !== null && (
+    <>
+      {!page.changed && (
+        <p class="se-hint">
+          {current === null
+            ? words.unchangedFirst
+            : t('questions.draft.unchanged', { number: String(current.version) })}
+        </p>
+      )}
+      {firstMissing !== undefined && (
+        <p class="fb-missing">
+          <Icon name="globe" size={18} />
+          <a class="se-link" href={questionLink(firstMissing)}>
+            {t('questions.draft.missing', { ro: String(missing.ro), es: String(missing.es) })}
+          </a>
+        </p>
+      )}
+      <Parts>
+        {questions.map((question, index) => (
+          <QuestionEditor
+            question={question}
+            place={index + 1}
+            last={index === questions.length - 1}
+            draft={draft.id}
+            expected={expected}
+            values={valuesOf(question)}
+            faults={faultsOf(refusal, question.key)}
+            locale={locale}
+            self={self}
+            lacking={lackingLanguages(draft.definition, question.key)}
+            open={asked === question.key || posted?.question === question.key}
+          />
+        ))}
+        <AddQuestion
+          type={addType}
+          room={questions.length < MAX_QUESTIONS}
+          draft={draft.id}
+          expected={expected}
+          values={posted?.question === ADD_ID ? posted.values : {}}
+          faults={faultsOf(refusal, ADD_ID)}
+          locale={locale}
+          url={url}
+          self={self}
+          open={questions.length === 0 || questions.length >= MAX_QUESTIONS}
+        />
+      </Parts>
+    </>
+  )}
+
+  <Parts>
     <VersionList
       season={season.id}
       versions={page.versions}
@@ -285,6 +235,37 @@ const current = page.current;
       url={url}
       base={base}
       links={links}
+      open={draft === null && page.versions.length > 1}
     />
-  </div>
+    {draft !== null && confirm === undefined && (
+      <Part id="discard" title={t('questions.button.discard')}>
+        <form method="post" action={self} class="mk-actions">
+          <input type="hidden" name="action" value="discard" />
+          <input type="hidden" name="draft" value={draft.id} />
+          <input type="hidden" name="expected" value={expected} />
+          <Action kind="danger" icon="trash">
+            {t('questions.button.discard')}
+          </Action>
+        </form>
+      </Part>
+    )}
+  </Parts>
+
+  {draft !== null && confirm === undefined && (
+    <SaveBar class="mk-page-bar" note={words.saved(utcText(locale, draft.updatedAt))}>
+      {links && (
+        <Action kind="quiet" icon="eye" href={previewPathIn(base, draft.version, locale, locale)}>
+          {t('questions.draft.preview')}
+        </Action>
+      )}
+      <form method="post" action={self}>
+        <input type="hidden" name="action" value="publish" />
+        <input type="hidden" name="draft" value={draft.id} />
+        <input type="hidden" name="expected" value={expected} />
+        <Action kind={page.changed ? 'primary' : 'secondary'}>
+          {t('questions.button.publish')}
+        </Action>
+      </form>
+    </SaveBar>
+  )}
 </div>

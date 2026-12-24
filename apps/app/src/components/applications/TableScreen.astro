@@ -2,8 +2,9 @@
 /**
  * The screen of the table of applications (docs/slices/P1-13.md, decisions 6 to 10 and 28), drawn by the
  * table's page and again by the selection's route when some of a selection were left as they were. The
- * centre of the panel: the statuses as tiles that filter, the search, a toolbar with the filters (a sheet on
- * a phone) and the columns, the table, its pages, and the selection's bar.
+ * centre of the panel: the statuses as chips that filter, one row with the search and the filters (on a phone
+ * two icons beside the field: the filters' sheet and the columns), how many there are with the link that ticks
+ * them all, the table, its pages, and the selection's bar.
  *
  * The page's actions at the title: the export of the view and, for someone who reads the audit, the list of
  * the reasons given to open sensitive data. After a search the page says how many were found and that its
@@ -17,6 +18,7 @@ import Empty from '../panel/Empty.astro';
 import Notice from '../panel/Notice.astro';
 import Toolbar from '../panel/Toolbar.astro';
 import Panel from '../../layouts/Panel.astro';
+import { panelPageOf } from '../../panel/nav.ts';
 import { withQuery } from '../staff/paths.ts';
 import Columns from './Columns.astro';
 import Filters from './Filters.astro';
@@ -50,6 +52,8 @@ const done = url.searchParams.get('done');
 const count = Number(url.searchParams.get('count') ?? '');
 const pages = page === undefined ? 1 : Math.max(1, Math.ceil(page.total / PAGE_SIZE));
 const view = page?.view;
+/** Whether the filters narrow the list, which the button of their sheet says on a phone. */
+const filtered = view !== undefined && isNarrowed({ ...view, status: [] });
 ---
 
 {/* The place is the table's page also where a refused selection draws it again at
@@ -62,11 +66,19 @@ const view = page?.view;
   {page !== undefined && view !== undefined && (
     <Fragment slot="actions">
       {/* The saved views (docs/slices/P1-S4.md), opened with this view to save it. */}
-      <Action kind="quiet" icon="layers" href={viewAddress(VIEWS_PATH, { ...view, page: 1 }, url)}>
+      <Action
+        kind="quiet"
+        icon={panelPageOf(VIEWS_PATH)?.icon}
+        href={viewAddress(VIEWS_PATH, { ...view, page: 1 }, url)}
+      >
         {t('panel.page.views')}
       </Action>
       {rights.reasons && (
-        <Action kind="quiet" icon="eye" href={withQuery(REASONS_PATH, url)}>
+        <Action
+          kind="quiet"
+          icon={panelPageOf(REASONS_PATH)?.icon}
+          href={withQuery(REASONS_PATH, url)}
+        >
           {t('panel.page.reasons')}
         </Action>
       )}
@@ -114,24 +126,22 @@ const view = page?.view;
       {page.counts !== null && (
         <StatusCounts view={view} counts={page.counts} url={url} locale={locale} />
       )}
-      <div class="ap-searchrow">
+      <div class:list={['ap-tools', filtered && 'ap-tools--filtered']}>
         <Search
           view={view}
           url={url}
           locale={locale}
           text={page.search?.text ?? searchText}
           fault={fault === 'search' ? 'invalid' : undefined}
-        />
-        <Columns view={view} url={url} locale={locale} place="wide" />
+        >
+          <Toolbar locale={locale} id="ap-filters">
+            <Fragment slot="filters">
+              <Filters view={view} choices={page.choices} url={url} locale={locale} />
+            </Fragment>
+          </Toolbar>
+        </Search>
+        <Columns view={view} url={url} locale={locale} place="phone" />
       </div>
-      <Toolbar locale={locale} id="ap-filters">
-        <Fragment slot="filters">
-          <Filters view={view} choices={page.choices} url={url} locale={locale} />
-        </Fragment>
-        <Fragment slot="actions">
-          <Columns view={view} url={url} locale={locale} place="phone" />
-        </Fragment>
-      </Toolbar>
       {page.search !== null && (
         <Notice tone="info">
           <p>
@@ -176,9 +186,22 @@ const view = page?.view;
         )
       ) : (
         <>
-          <p class="ap-total">
-            {t('applications.total', { count: countText(locale, page.total) })}
-          </p>
+          <div class="ap-listhead">
+            <p class="ap-total">
+              {t('applications.total', { count: countText(locale, page.total) })}
+            </p>
+            {(rights.decide || rights.export) && (
+              <a
+                class="ap-link"
+                href={
+                  ticked ? tableAddress(url, view) : tableAddress(url, view, {}, { select: 'page' })
+                }
+              >
+                {ticked ? t('applications.select.none') : t('applications.select.page')}
+              </a>
+            )}
+            <Columns view={view} url={url} locale={locale} place="wide" />
+          </div>
           <Table page={page} rights={rights} url={url} locale={locale} ticked={ticked} />
           {page.search === null && pages > 1 && (
             <nav class="ap-pager" aria-label={t('applications.pages.label')}>

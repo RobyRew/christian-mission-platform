@@ -1,0 +1,19 @@
+---
+/**
+ * The fields of a form that takes back a write a kept page made without a connection (docs/slices/P3-06.md): the
+ * post `sync.forget` of /portal/sync, which the service worker answers and leads back from to the task. The write's
+ * own key is the device's: the worker writes it where `entry:` names what the form is of, as it marks the form.
+ */
+interface Props {
+  /** What the write is of, as `data-write` of its form names it: `task:<id>` or `item:<id>`. */
+  of: string;
+  /** The task whose row the person comes back to. */
+  task: string;
+}
+
+const { of, task } = Astro.props;
+---
+
+<input type="hidden" name="action" value="sync.forget" />
+<input type="hidden" name="entry" value={`entry:${of}`} />
+<input type="hidden" name="back" value={`task-${task}`} />

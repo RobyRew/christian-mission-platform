@@ -67,7 +67,8 @@ function surveyInput(form: URLSearchParams) {
 }
 
 /**
- * A post of one survey's page: `survey.save`, `survey.open`, `survey.remind`, `survey.extend`,
+ * A post of one survey's page: `survey.save`, `survey.save.open` (the draft saved, then the question before it
+ * is sent), `survey.open`, `survey.remind`, `survey.extend`,
  * `survey.close` and `survey.remove`, each with the version read. `href` is the survey's address in the
  * portal, the button of its emails.
  */
@@ -82,6 +83,13 @@ export async function performSurveyAction(
     case 'survey.save':
       await saveSurvey(client, { id, expected, values: surveyInput(form) });
       return { path: surveyPath(id), done: 'save' };
+    case 'survey.save.open': {
+      const values = surveyInput(form);
+      // The send refuses a survey without its last day: said before the question, not after its answer.
+      if (values.closesOn === null) throw new SurveyError('invalid', ['closesOn']);
+      await saveSurvey(client, { id, expected, values });
+      return { confirm: 'open' };
+    }
     case 'survey.open': {
       if (!confirmed) return { confirm: 'open' };
       const sent = await openSurvey(client, { id, expected, href, settings });

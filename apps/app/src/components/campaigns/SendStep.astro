@@ -1,0 +1,163 @@
+---
+/**
+ * The last step of a campaign (docs/slices/P2-08.md; COM-02): for a draft, the send at once and the send at a
+ * moment in the season's zone on one line; for a scheduled one, when it goes and the way back to a draft; for
+ * one that is sending or sent, what became of its messages. A send at once is asked twice: the button names
+ * how many people it goes to and leads to the question (`?ask=send`), which names the message and whose button
+ * posts it. Where the draft's form stands on the same page (`draft`), both ways to send are buttons of that
+ * form: what was typed is saved first, and the question is asked about what was saved. No script.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { Campaign } from '@platform/email/campaigns/campaigns';
+
+import Action from '../panel/Action.astro';
+import Stat from '../panel/Stat.astro';
+import { withQuery } from '../staff/paths.ts';
+import { utcText } from '../staff/words.ts';
+
+import '../makers/makers.css';
+
+interface Props {
+  campaign: Campaign;
+  /** The page the step stands on, where it posts and where the question is asked. */
+  path: string;
+  /** How many people have an address that takes campaigns. */
+  reachable: number;
+  locale: Locale;
+  /** The id of the form that edits the draft, when it stands on the page. */
+  draft?: string | undefined;
+  /** The subject as its readers get it; none while the message is not written. */
+  subject: string | undefined;
+  /** The moment of a refused schedule, as typed, and whether it was what was refused. */
+  at?: string | undefined;
+  atFault?: boolean | undefined;
+}
+
+const { campaign, path, reachable, locale, draft, subject, at = '', atFault = false } = Astro.props;
+const t = translator(locale);
+const self = withQuery(path, Astro.url);
+const asking = Astro.url.searchParams.get('ask') === 'send';
+const count = String(reachable);
+const version = String(campaign.version);
+const zone = campaign.timeZone ?? 'UTC';
+/** The moment is a field of the draft's form, or a form of its own where that one is not on the page. */
+const Later = draft === undefined ? 'form' : 'div';
+---
+
+{campaign.state === 'draft' ? (
+  reachable === 0 ? (
+    <p>{t('campaign.refused.no_audience')}</p>
+  ) : asking && subject === undefined ? (
+    <p role="alert">{t('campaign.refused.incomplete')}</p>
+  ) : asking ? (
+    <div class="cm-ask" role="alert">
+      <p>
+        <strong>{t('campaign.send.ask', { count, subject: subject ?? '' })}</strong>{' '}
+        {t('campaign.send.final')}
+      </p>
+      <form method="post" action={self} class="mk-actions">
+        <input type="hidden" name="expected" value={version} />
+        <input type="hidden" name="at" value="" />
+        <Action kind="primary" name="action" value="schedule" icon="send">
+          {t('campaign.send.yes')}
+        </Action>
+        <Action kind="quiet" href={`${self}#send`}>
+          {t('campaign.send.no')}
+        </Action>
+      </form>
+    </div>
+  ) : (
+    <>
+      <div class="cm-send">
+        {draft === undefined ? (
+          <Action
+            kind="secondary"
+            icon="send"
+            href={`${withQuery(path, Astro.url, { ask: 'send' })}#send`}
+          >
+            {t('campaign.send.now', { count })}
+          </Action>
+        ) : (
+          <Action kind="secondary" icon="send" form={draft} name="action" value="save.send">
+            {t('campaign.send.now', { count })}
+          </Action>
+        )}
+        <Later
+          method={draft === undefined ? 'post' : undefined}
+          action={draft === undefined ? self : undefined}
+          class="cm-later"
+        >
+          {draft === undefined && <input type="hidden" name="expected" value={version} />}
+          <label class="se-label" for="at">
+            {t('campaign.send.later')}
+          </label>
+          <div class="mk-line">
+            <input
+              id="at"
+              name="at"
+              type="datetime-local"
+              form={draft}
+              value={at}
+              required={draft === undefined}
+              aria-invalid={atFault ? 'true' : undefined}
+              aria-describedby={atFault ? 'at-fault at-hint' : 'at-hint'}
+            />
+            <Action
+              icon="clock"
+              form={draft}
+              name="action"
+              value={draft === undefined ? 'schedule' : 'save.schedule'}
+            >
+              {t('campaign.button.schedule')}
+            </Action>
+          </div>
+        </Later>
+      </div>
+      {atFault && (
+        <p id="at-fault" class="se-fault">
+          {t('campaign.fault.at')}
+        </p>
+      )}
+      <p id="at-hint" class="se-hint">
+        {t('campaign.send.zone', { zone })}
+      </p>
+    </>
+  )
+) : (
+  <>
+    {campaign.state === 'scheduled' && campaign.scheduledAt !== null && (
+      <div class="mk-line">
+        <p>
+          {t('campaign.preview.scheduledAt', { at: utcText(locale, campaign.scheduledAt, zone) })}
+        </p>
+        <form method="post" action={self}>
+          <input type="hidden" name="expected" value={version} />
+          <Action name="action" value="unschedule" icon="undo">
+            {t('campaign.button.unschedule')}
+          </Action>
+        </form>
+      </div>
+    )}
+    {campaign.state === 'sent' && campaign.sentAt !== null && (
+      <p>{t('campaign.preview.sentAt', { at: utcText(locale, campaign.sentAt, zone) })}</p>
+    )}
+    <div class="pk-stats">
+      <Stat label={t('campaign.page.reaches')} value={String(campaign.recipients)} icon="users" />
+      <Stat
+        label={t('campaign.preview.queued')}
+        value={String(campaign.counts.queued)}
+        icon="send"
+      />
+      <Stat
+        label={t('campaign.preview.waiting')}
+        value={String(campaign.counts.waiting)}
+        icon="clock"
+      />
+      <Stat
+        label={t('campaign.preview.skipped')}
+        value={String(campaign.counts.skipped)}
+        icon="minusCircle"
+      />
+    </div>
+  </>
+)}

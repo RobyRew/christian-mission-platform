@@ -5,7 +5,8 @@
  * the session and the place the page stands at; nothing here names a page of the panel.
  *
  * - From 1024 px: a side bar 264 px wide, opaque, with its own scroll: the organisation's mark, the groups
- *   with the items the person sees, and the account's menu at its foot. Beside it the trail, the title (the
+ *   with the items the person sees, each a disclosure, the one that holds the page open and the others
+ *   closed (all open when they are few, and a group of one item that item), then "More" with every page, and the account's menu at its foot. Beside it the trail, the title (the
  *   page's `h1`) with the page's actions at its right, the tabs of the record, then the page.
  * - From 768 to 1023 px: the side bar is a rail of icons with their names under them.
  * - Below 768 px: no side bar. A row with the link back to the parent and the page's actions, the title
@@ -25,11 +26,15 @@ import Icon from '@robyrew/ui/components/Icon.astro';
 
 import LanguageMenu from '../components/LanguageMenu.astro';
 import Bell from '../components/notifications/Bell.astro';
+import Help from '../components/panel/Help.astro';
 import Tabs from '../components/panel/Tabs.astro';
 import { withQuery } from '../components/staff/paths.ts';
 import {
+  allOpen,
   backOf,
+  linkTo,
   type NavContext,
+  PANEL_MORE,
   placeOf,
   setTabs,
   sideBar,
@@ -58,9 +63,11 @@ interface Props {
    * drawn again at `/admin/applications/[application]/notes` stands at the application's page.
    */
   place?: string | undefined;
+  /** A sentence of help about the page, behind the "i" at the title's end. */
+  help?: string | undefined;
 }
 
-const { title, locale, names = {}, back, documentTitle, titleLang, place } = Astro.props;
+const { title, locale, names = {}, back, documentTitle, titleLang, place, help } = Astro.props;
 const { session, actor } = Astro.locals.access;
 // The guard passes a page under `/admin` with a session and an actor; a page reached without them is a
 // fault of the manifest of routes.
@@ -68,6 +75,8 @@ if (session === undefined || actor === undefined) {
   throw new Error('A page of the control panel was reached without a session and an actor');
 }
 const { settings } = Astro.locals;
+// The kit's own words are written in the page's language (components/panel/locale.ts).
+Astro.locals.locale = locale;
 const t = translator(locale);
 const frame = frameOf({
   locale,
@@ -82,10 +91,13 @@ const context: NavContext = {
   url: Astro.url,
 };
 const groups = sideBar(context);
+const more = linkTo(context, PANEL_MORE);
 const tabs = tabBar(context);
 const trail = trailOf(context, names);
 const backLink = backOf(context, names, back);
 const views = setTabs(context);
+// A person of few roles has every group open; a longer side bar opens one at a time.
+const open = allOpen(groups);
 const accountHref = withQuery('/account', Astro.url);
 ---
 
@@ -110,15 +122,9 @@ const accountHref = withQuery('/account', Astro.url);
           </a>
         </div>
         <nav class="pn-nav" aria-label={t('panel.name')}>
-          {groups.map((group) => (
-            <section class="pn-group" aria-labelledby={`pn-group-${group.group}`}>
-              <h2
-                class:list={['pn-group-title', group.group === 'overview' && 'pn-hidden']}
-                id={`pn-group-${group.group}`}
-              >
-                {group.label}
-              </h2>
-              <ul class="pn-items">
+          {groups.map((group) =>
+            group.items.length === 1 ? (
+              <ul class:list={['pn-items', group.group !== 'overview' && 'pn-items--one']}>
                 {group.items.map((item) => (
                   <li>
                     <a
@@ -132,8 +138,43 @@ const accountHref = withQuery('/account', Astro.url);
                   </li>
                 ))}
               </ul>
-            </section>
-          ))}
+            ) : (
+              <details
+                class="pn-group"
+                name={open ? undefined : 'pn-group'}
+                open={open || group.items.some((item) => item.current)}
+              >
+                <summary class="pn-group-title">
+                  <span>{group.label}</span>
+                  <Icon name="chevronRight" size={14} class="pn-group-chevron" />
+                </summary>
+                <ul class="pn-items" aria-label={group.label}>
+                  {group.items.map((item) => (
+                    <li>
+                      <a
+                        class="pn-item"
+                        href={item.href}
+                        aria-current={item.current ? 'page' : undefined}
+                      >
+                        {item.icon !== undefined && <Icon name={item.icon} size={20} />}
+                        <span class="pn-item-label">{item.label}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ),
+          )}
+          {more !== undefined && (
+            <a
+              class="pn-item pn-item--more"
+              href={more.href}
+              aria-current={more.current ? 'page' : undefined}
+            >
+              {more.icon !== undefined && <Icon name={more.icon} size={20} />}
+              <span class="pn-item-label">{more.label}</span>
+            </a>
+          )}
         </nav>
         <div class="pn-side-foot">
           <details class="pn-account">
@@ -194,9 +235,13 @@ const accountHref = withQuery('/account', Astro.url);
               </ol>
             </nav>
           )}
-          <h1 class="pn-title" lang={titleLang}>
-            {title}
-          </h1>
+          <div class="pk-helped pn-titled">
+            <h1 class="pn-title" lang={titleLang}>
+              {title}
+            </h1>
+            {help !== undefined && <Help about={title} />}
+            {help !== undefined && <p class="pk-help-text">{help}</p>}
+          </div>
           <div class="pn-actions">
             <Bell locale={locale} />
             {Astro.slots.has('actions') && <slot name="actions" />}

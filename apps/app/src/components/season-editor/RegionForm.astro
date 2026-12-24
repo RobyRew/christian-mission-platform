@@ -1,0 +1,186 @@
+---
+/**
+ * The form of one region (docs/slices/P1-01.md, part 2, rulings 24 and 41): the one that adds it, or a region's
+ * own. The key is written once: a region's own form posts it unseen, and draws it only when a post was refused
+ * for it. So are the number that keeps the order, which the two buttons change, and the countries the region
+ * has, which are drawn as names: a country is added from the list, where each says the region it leaves, since
+ * the store moves a country and never leaves one without a region.
+ */
+import { countryNames, type Locale, translator } from '@platform/i18n';
+
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import '../makers/makers.css';
+import Action from '../panel/Action.astro';
+import Help from '../panel/Help.astro';
+import Field from '../staff/Field.astro';
+import type { Values } from '../staff/form.ts';
+import Translated from '../staff/Translated.astro';
+
+import type { Faults } from './form.ts';
+import { countriesOf, NEW_REGION } from './region.ts';
+
+interface Props {
+  /** The region's key, or `NEW_REGION`. */
+  form: string;
+  /** Where it posts. */
+  action: string;
+  /** The id of the heading that names it. */
+  labelledby: string;
+  values: Values;
+  faults: Faults;
+  locale: Locale;
+  /** The name of the region each country is in, by its code. */
+  placed: ReadonlyMap<string, string>;
+  /** Whether the region is the first or the last of its list, which it cannot leave that way. */
+  first?: boolean;
+  last?: boolean;
+}
+
+/** The most characters of a region's name, as `0016_season.sql` checks it. */
+const REGION_NAME_MAX = 60;
+
+const {
+  form,
+  action,
+  labelledby,
+  values,
+  faults,
+  locale,
+  placed,
+  first = false,
+  last = false,
+} = Astro.props;
+const t = translator(locale);
+const adding = form === NEW_REGION;
+const prefix = `region-${form}`;
+const countries = countryNames(locale);
+const nameOf = new Map(countries.map((country) => [country.code, country.name]));
+const has = countriesOf(values['countries'] ?? '');
+const chosen = values['country'] ?? '';
+---
+
+<form method="post" action={action} class="se-form" aria-labelledby={labelledby}>
+  <input type="hidden" name="action" value="region.save" />
+  <input type="hidden" name="form" value={form} />
+  <Translated
+    prefix="season"
+    id={`${prefix}-name`}
+    name="name"
+    legend={t('region.name')}
+    values={values}
+    faults={faults}
+    locale={locale}
+    max={REGION_NAME_MAX}
+    required
+  />
+  <div class="se-field pk-helped">
+    <div class="pk-help-head">
+      <label class="se-label" for={`${prefix}-country`}>
+        {t('region.countries')}
+      </label>
+      <Help about={t('region.countries')} open={faults.has('countries')} />
+    </div>
+    {has.length > 0 && (
+      <ul class="mk-names">
+        {has.map((code) => (
+          <li>{nameOf.get(code) ?? code}</li>
+        ))}
+      </ul>
+    )}
+    <select id={`${prefix}-country`} name="country" aria-describedby={`${prefix}-country-hint`}>
+      <option value="">{t('region.countryAdd')}</option>
+      {countries
+        .filter((country) => !has.includes(country.code))
+        .map(({ code, name }) => (
+          <option value={code} selected={code === chosen}>
+            {placed.has(code) ? `${name} · ${placed.get(code) ?? ''}` : name}
+          </option>
+        ))}
+    </select>
+    <p id={`${prefix}-country-hint`} class="se-hint pk-help-text">
+      {t('region.countriesHint')}
+    </p>
+  </div>
+  <div class="mk-fields">
+    {adding || faults.has('key') ? (
+      <Field
+        prefix="season"
+        id={`${prefix}-key`}
+        name="key"
+        label={t('region.key')}
+        value={adding ? (values['key'] ?? '') : form}
+        locale={locale}
+        note={adding ? t('region.keyHint') : undefined}
+        fault={faults.get('key')}
+        maxlength={30}
+        readonly={!adding}
+        required
+      />
+    ) : (
+      <input type="hidden" name="key" value={form} />
+    )}
+    {faults.has('countries') ? (
+      <Field
+        prefix="season"
+        id={`${prefix}-countries`}
+        name="countries"
+        label={t('season.field.countries')}
+        value={values['countries'] ?? ''}
+        locale={locale}
+        fault={faults.get('countries')}
+      />
+    ) : (
+      <input type="hidden" name="countries" value={has.join(' ')} />
+    )}
+    {faults.has('position') ? (
+      <Field
+        prefix="season"
+        id={`${prefix}-position`}
+        name="position"
+        label={t('season.field.position')}
+        value={values['position'] ?? ''}
+        locale={locale}
+        fault={faults.get('position')}
+        inputmode="numeric"
+        maxlength={4}
+        required
+      />
+    ) : (
+      <input type="hidden" name="position" value={values['position'] ?? ''} />
+    )}
+  </div>
+  <div class="mk-actions">
+    <Action kind={adding ? 'primary' : 'secondary'} describedby={labelledby}>
+      {adding ? t('region.button.add') : t('region.button.save')}
+    </Action>
+    {!adding && (
+      <div class="mk-arrange">
+        {!first && (
+          <button
+            class="mk-arrange-button"
+            name="move"
+            value="up"
+            aria-label={t('region.button.up')}
+            title={t('region.button.up')}
+            aria-describedby={labelledby}
+          >
+            <Icon name="chevronUp" size={18} />
+          </button>
+        )}
+        {!last && (
+          <button
+            class="mk-arrange-button"
+            name="move"
+            value="down"
+            aria-label={t('region.button.down')}
+            title={t('region.button.down')}
+            aria-describedby={labelledby}
+          >
+            <Icon name="chevronDown" size={18} />
+          </button>
+        )}
+      </div>
+    )}
+  </div>
+</form>

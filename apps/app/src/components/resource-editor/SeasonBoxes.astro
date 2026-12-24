@@ -7,6 +7,7 @@
 import { fallbackLang } from '@platform/content/values';
 import { type Locale, translator } from '@platform/i18n';
 
+import Action from '../panel/Action.astro';
 import { faultText, textIn } from '../staff/words.ts';
 
 import type { TaggableSeason } from './load.ts';
@@ -36,7 +37,7 @@ const t = translator(locale);
       fault === undefined ? 'resource-seasons-hint' : 'resource-seasons-hint resource-seasons-fault'
     }
   >
-    <legend>{t('resources.admin.seasons.legend')}</legend>
+    <legend class="app-sr">{t('resources.admin.seasons.legend')}</legend>
     <p id="resource-seasons-hint" class="se-hint">
       {t('resources.admin.hint.seasons')}
     </p>
@@ -66,9 +67,7 @@ const t = translator(locale);
       ))}
     </ul>
   </fieldset>
-  <div class="se-actions">
-    <button type="submit" class="se-button">
-      {t('resources.admin.button.seasons')}
-    </button>
+  <div class="mk-actions">
+    <Action>{t('resources.admin.button.seasons')}</Action>
   </div>
 </form>

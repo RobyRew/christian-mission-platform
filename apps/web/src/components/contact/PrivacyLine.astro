@@ -1,0 +1,21 @@
+---
+/**
+ * The one line under the send button of a form: what the answers are for, and the way to the privacy page.
+ * Always drawn: it is said to a person who is about to give an address.
+ */
+import { translator } from '@platform/i18n';
+
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+const t = translator(Astro.locals.locale);
+---
+
+<p class="text-small text-ink-2">
+  {text}{' '}
+  <a href="/privacy" class="text-ink underline">
+    {t('contact.privacy.link')}
+  </a>
+</p>

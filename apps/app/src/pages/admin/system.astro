@@ -1,14 +1,18 @@
 ---
 /**
- * The system panels (docs/slices/P2-13.md; SYS-01), behind `system.manage` for the organisation: uptime and
- * certificates from the probe, the last good backup with a warning when it is older than 36 hours or the latest
- * failed, email volume and bounces of 30 days and the suppression list, storage
- * by kind and by person, active accounts by country, the queue's jobs of the last day with their errors, and
- * the versions. Aggregates only, no message and no form's content; the list of storage by person is recorded
- * as a read. The health email (SYS-02) is chosen here; the post goes through components/reports/actions.ts
- * and the browser comes back with `?done=`. No script.
+ * The system panels (docs/slices/P2-13.md; SYS-01), behind `system.manage` for the organisation. First what is
+ * wrong, each line leading to its part, or that nothing is; then the parts, a line each that opens it: uptime
+ * and certificates from the probe, backups, email volume and bounces of 30 days and the suppression list, the
+ * queue's jobs of the last day with their errors, storage by kind and by person, active accounts by country,
+ * and the versions. A part that needs a look is drawn open. What the probe has not measured is said as not
+ * measured, never as well: the last good backup with a warning when it is older than 36 hours or the latest
+ * failed, checks that stopped with their time, and a service that missed checks since yesterday with its share.
+ * Aggregates only, no message and no form's content; the list of storage by person is
+ * recorded as a read. The health email (SYS-02) is chosen here; the post goes through
+ * components/reports/actions.ts and the browser comes back with `?done=`. No script.
  */
 import { backupWarnings, uptimeOf } from '@platform/db/reports/system';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import Badge from '../../components/panel/Badge.astro';
 import Cell from '../../components/panel/Cell.astro';
@@ -17,13 +21,13 @@ import List from '../../components/panel/List.astro';
 import ListRow from '../../components/panel/ListRow.astro';
 import Notice from '../../components/panel/Notice.astro';
 import Row from '../../components/panel/Row.astro';
-import Section from '../../components/panel/Section.astro';
-import Stat from '../../components/panel/Stat.astro';
 import Table from '../../components/panel/Table.astro';
 import { performReportAction } from '../../components/reports/actions.ts';
 import Bars from '../../components/reports/Bars.astro';
 import Cadence from '../../components/reports/Cadence.astro';
 import Columns from '../../components/reports/Columns.astro';
+import Fold from '../../components/reports/Fold.astro';
+import { isLate } from '../../components/reports/late.ts';
 import { loadSystem, type SystemPage } from '../../components/reports/load.ts';
 import { SYSTEM_PATH } from '../../components/reports/paths.ts';
 import { type Refusal, refusalOf } from '../../components/reports/refusal.ts';
@@ -39,6 +43,7 @@ import {
 } from '../../components/reports/words.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import { utcText } from '../../components/staff/words.ts';
+import When from '../../components/staff/When.astro';
 import Panel from '../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../staff.ts';
 import '../../components/reports/reports.css';
@@ -90,362 +95,487 @@ const shareOrNone = (probes: number, ok: number): string => {
   const share = uptimeOf({ probes, ok });
   return share === undefined ? t('system.notMeasured') : shareText(locale, share);
 };
+
+const read = Date.now();
+const late = (probe: SystemPage['probes'][number]): boolean => isLate(probe, read);
+const lastText = (probe: SystemPage['probes'][number]): string =>
+  t('system.last', { when: utcText(locale, probe.latestAt) });
+
+const latestText = (probe: SystemPage['probes'][number]): string => {
+  if (probe.kind === 'uptime') {
+    return probe.latestOk
+      ? t('system.answered', { ms: count(probe.latestValue ?? 0) })
+      : t('system.noAnswer');
+  }
+  return probe.latestValue === null
+    ? t('system.certificate.unread')
+    : t('system.certificate.days', { days: count(probe.latestValue) });
+};
+const probesBad =
+  [...uptime, ...certificates].some((probe) => !probe.latestOk) || uptime.some(late);
+/** What there is to say of the backups when they are not well, the failed one with its time. */
+const backupFaults =
+  backup === undefined || warned === undefined
+    ? []
+    : [
+        ...(warned.failed
+          ? [t('system.backup.failedText', { when: utcText(locale, backup.latest.at) })]
+          : []),
+        ...(warned.late ? [t('system.backup.lateText')] : []),
+        ...(backup.good === undefined ? [t('system.backup.noneGood')] : []),
+      ];
+/** A service that answers now and did not at every check of the last 24 hours, with its share. */
+const missed = uptime
+  .filter((probe) => probe.latestOk && !late(probe) && probe.ok < probe.probes)
+  .map((probe) =>
+    t('system.uptime.dayShare', {
+      target: probe.target,
+      share: shareOrNone(probe.probes, probe.ok),
+    }),
+  );
+/** What needs a look, each with the part of the page it is in. */
+const problems: { text: string; href: string }[] = [
+  ...[...uptime, ...certificates]
+    .filter((probe) => !probe.latestOk)
+    .map((probe) => ({ text: `${probe.target}: ${latestText(probe)}`, href: '#uptime' })),
+  ...uptime
+    .filter((probe) => probe.latestOk && late(probe))
+    .map((probe) => ({ text: `${probe.target}: ${lastText(probe)}`, href: '#uptime' })),
+  ...backupFaults.map((text) => ({ text, href: '#backups' })),
+  ...(undelivered > 0
+    ? [
+        {
+          text: `${t('system.stat.mail')}: ${t('system.mail.undelivered')} ${count(undelivered)}`,
+          href: '#mail',
+        },
+      ]
+    : []),
+  ...(page !== undefined && page.jobs.dead > 0
+    ? [{ text: `${t('system.stat.jobs')}: ${count(page.jobs.dead)}`, href: '#jobs' }]
+    : []),
+];
+/** What nothing was recorded of yet, which is not the same as being well. */
+const unmeasured = [
+  ...(uptime.length === 0 ? [t('system.uptime.title')] : []),
+  ...(backup === undefined ? [t('system.backup.title')] : []),
+];
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={page === undefined ? t('error.server.title') : t('panel.page.system')}
     locale={locale}
+    help={page === undefined ? undefined : t('system.intro')}
   >
     <Status url={Astro.url} locale={locale} refusal={refusal} />
     {page === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <p class="pk-section-text">{t('system.intro')}</p>
-        <div class="pk-stats">
-          <Stat
-            label={t('system.stat.storage')}
-            value={bytesText(locale, storageTotal.bytes)}
-            detail={[t('system.files', { count: count(storageTotal.files) })]}
-            icon="archive"
+        <div
+          class:list={[
+            'rp-verdict',
+            problems.length > 0
+              ? 'rp-verdict--danger'
+              : unmeasured.length > 0 && 'rp-verdict--neutral',
+          ]}
+        >
+          <Icon
+            name={problems.length > 0 ? 'alert' : unmeasured.length > 0 ? 'info' : 'checkCircle'}
+            size={24}
           />
-          <Stat
-            label={t('system.stat.mail')}
-            value={count(page.mail.total)}
-            parts={[
-              { label: t('system.mail.sent'), value: count(page.mail.states.sent) },
-              { label: t('system.mail.undelivered'), value: count(undelivered) },
-            ]}
-            icon="send"
-          />
-          <Stat
-            label={t('system.stat.jobs')}
-            value={count(page.jobs.dead)}
-            detail={[t('system.stat.jobsText')]}
-            icon="activity"
-          />
-          <Stat
-            label={t('system.stat.accounts')}
-            value={count(accountsTotal)}
-            parts={[{ label: t('system.signedIn'), value: count(page.signedIn) }]}
-            icon="users"
-          />
+          <div>
+            <h2 class="rp-verdict-title">
+              {problems.length > 0
+                ? t('system.verdict.look')
+                : unmeasured.length > 0
+                  ? t('system.verdict.partly')
+                  : t(missed.length > 0 ? 'system.verdict.now' : 'system.verdict.well')}
+            </h2>
+            {problems.length + unmeasured.length + missed.length > 0 && (
+              <ul>
+                {problems.map((problem) => (
+                  <li>
+                    <a class="rp-link" href={problem.href}>
+                      {problem.text}
+                    </a>
+                  </li>
+                ))}
+                {missed.map((text) => (
+                  <li>
+                    <a class="rp-link" href="#uptime">
+                      {text}
+                    </a>
+                  </li>
+                ))}
+                {unmeasured.map((part) => (
+                  <li class="rp-muted">{`${part}: ${t('system.notMeasured')}`}</li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
 
-        <Section title={t('system.uptime.title')} id="uptime" description={t('system.uptime.text')}>
-          {uptime.length + certificates.length === 0 ? (
-            <Empty
-              title={t('system.uptime.empty')}
-              text={t('system.uptime.emptyText')}
-              icon="activity"
-            />
-          ) : (
-            <Table
-              caption={t('system.uptime.title')}
-              captionHidden
-              columns={[
-                { label: t('system.col.target') },
-                { label: t('system.col.check') },
-                { label: t('system.col.day') },
-                { label: t('system.col.latest') },
-                { label: t('system.col.when') },
-              ]}
-            >
-              {uptime.map((probe) => (
-                <Row>
-                  <Cell label={t('system.col.target')} head>
-                    <span class="rp-code">{probe.target}</span>
-                  </Cell>
-                  <Cell label={t('system.col.check')}>{t('system.check.uptime')}</Cell>
-                  <Cell label={t('system.col.day')}>{shareOrNone(probe.probes, probe.ok)}</Cell>
-                  <Cell label={t('system.col.latest')}>
-                    <Badge tone={probe.latestOk ? 'ok' : 'danger'}>
-                      {probe.latestOk
-                        ? t('system.answered', { ms: count(probe.latestValue ?? 0) })
-                        : t('system.noAnswer')}
-                    </Badge>
-                  </Cell>
-                  <Cell label={t('system.col.when')}>{utcText(locale, probe.latestAt)}</Cell>
-                </Row>
-              ))}
-              {certificates.map((probe) => (
-                <Row>
-                  <Cell label={t('system.col.target')} head>
-                    <span class="rp-code">{probe.target}</span>
-                  </Cell>
-                  <Cell label={t('system.col.check')}>{t('system.check.certificate')}</Cell>
-                  <Cell label={t('system.col.day')}>{shareOrNone(probe.probes, probe.ok)}</Cell>
-                  <Cell label={t('system.col.latest')}>
-                    <Badge tone={probe.latestOk ? 'ok' : 'warn'}>
-                      {probe.latestValue === null
-                        ? t('system.certificate.unread')
-                        : t('system.certificate.days', { days: count(probe.latestValue) })}
-                    </Badge>
-                  </Cell>
-                  <Cell label={t('system.col.when')}>{utcText(locale, probe.latestAt)}</Cell>
-                </Row>
-              ))}
-            </Table>
-          )}
-        </Section>
-
-        <Section title={t('system.backup.title')} id="backups">
-          {backup === undefined || warned === undefined ? (
-            <Empty
-              title={t('system.backup.empty')}
-              text={t('system.backup.emptyText')}
-              icon="archive"
-            />
-          ) : (
-            <>
-              {(warned.failed || warned.late) && (
-                <Notice tone="refused">
-                  {warned.failed && (
-                    <p>
-                      {t('system.backup.failedText', { when: utcText(locale, backup.latest.at) })}
-                    </p>
-                  )}
-                  {warned.late && <p>{t('system.backup.lateText')}</p>}
-                </Notice>
-              )}
-              <List>
-                {backup.good === undefined ? (
-                  <ListRow label={t('system.backup.noneGood')}>
-                    <Badge tone="danger">{t('system.backup.failed')}</Badge>
-                  </ListRow>
-                ) : (
-                  <ListRow
-                    label={[
-                      nearText(locale, backup.good.at, page.now),
-                      ...(backup.good.bytes === null ? [] : [bytesText(locale, backup.good.bytes)]),
-                    ].join(' · ')}
-                    description={[utcText(locale, backup.good.at), backup.good.copy]
-                      .filter((each) => each !== null)
-                      .join(' · ')}
-                  >
-                    <Badge tone={warned.late ? 'danger' : 'ok'}>
-                      {t(warned.late ? 'system.backup.late' : 'system.backup.ok')}
-                    </Badge>
-                  </ListRow>
+        <div class="rp-folds">
+          <Fold
+            id="uptime"
+            title={t('system.uptime.title')}
+            tone={probesBad ? 'danger' : uptime.length === 0 ? 'neutral' : 'ok'}
+            state={
+              uptime.length === 0
+                ? t('system.notMeasured')
+                : [
+                    t('system.uptime.answering', {
+                      count: count(uptime.filter((probe) => probe.latestOk).length),
+                      total: count(uptime.length),
+                    }),
+                    ...missed,
+                  ].join(' · ')
+            }
+            open={probesBad}
+          >
+            {uptime.length + certificates.length === 0 ? (
+              <Empty
+                title={t('system.uptime.empty')}
+                text={t('system.uptime.emptyText')}
+                icon="activity"
+              />
+            ) : (
+              <Table
+                caption={t('system.uptime.title')}
+                captionHidden
+                columns={[
+                  { label: t('system.col.target') },
+                  { label: t('system.col.check') },
+                  { label: t('system.col.day') },
+                  { label: t('system.col.latest') },
+                  { label: t('system.col.when') },
+                ]}
+              >
+                {[...uptime, ...certificates].map((probe) => (
+                  <Row>
+                    <Cell label={t('system.col.target')} head>
+                      <span class="rp-code">{probe.target}</span>
+                    </Cell>
+                    <Cell label={t('system.col.check')} phone="sub">
+                      {t(
+                        probe.kind === 'uptime'
+                          ? 'system.check.uptime'
+                          : 'system.check.certificate',
+                      )}
+                    </Cell>
+                    <Cell label={t('system.col.day')} phone="sub">
+                      {shareOrNone(probe.probes, probe.ok)}
+                    </Cell>
+                    <Cell label={t('system.col.latest')} phone="end">
+                      <Badge
+                        tone={probe.latestOk ? 'ok' : probe.kind === 'uptime' ? 'danger' : 'warn'}
+                      >
+                        {latestText(probe)}
+                      </Badge>
+                    </Cell>
+                    <Cell label={t('system.col.when')} phone="sub">
+                      <When at={probe.latestAt} locale={locale} />
+                    </Cell>
+                  </Row>
+                ))}
+              </Table>
+            )}
+          </Fold>
+          <Fold
+            id="backups"
+            title={t('system.backup.title')}
+            tone={backupFaults.length > 0 ? 'danger' : backup === undefined ? 'neutral' : 'ok'}
+            state={
+              backup === undefined || page === undefined
+                ? t('system.backup.empty')
+                : backup.good === undefined
+                  ? t('system.backup.noneGood')
+                  : `${t(warned?.late === true ? 'system.backup.late' : warned?.failed === true ? 'system.backup.failed' : 'system.backup.ok')} · ${nearText(locale, backup.good.at, page.now)}`
+            }
+            open={backupFaults.length > 0}
+          >
+            {backup === undefined || warned === undefined ? (
+              <Empty
+                title={t('system.backup.empty')}
+                text={t('system.backup.emptyText')}
+                icon="archive"
+              />
+            ) : (
+              <>
+                {(warned.failed || warned.late) && (
+                  <Notice tone="refused">
+                    {warned.failed && (
+                      <p>
+                        {t('system.backup.failedText', { when: utcText(locale, backup.latest.at) })}
+                      </p>
+                    )}
+                    {warned.late && <p>{t('system.backup.lateText')}</p>}
+                  </Notice>
                 )}
-              </List>
-            </>
-          )}
-        </Section>
-
-        <Section title={t('system.mail.title')} id="mail" description={t('system.mail.text')}>
-          {page.mail.total === 0 ? (
-            <Empty title={t('system.mail.empty')} icon="send" />
-          ) : (
+                <List>
+                  {backup.good === undefined ? (
+                    <ListRow label={t('system.backup.noneGood')}>
+                      <Badge tone="danger">{t('system.backup.failed')}</Badge>
+                    </ListRow>
+                  ) : (
+                    <ListRow
+                      label={[
+                        nearText(locale, backup.good.at, page.now),
+                        ...(backup.good.bytes === null
+                          ? []
+                          : [bytesText(locale, backup.good.bytes)]),
+                      ].join(' · ')}
+                      description={[utcText(locale, backup.good.at), backup.good.copy]
+                        .filter((each) => each !== null)
+                        .join(' · ')}
+                    >
+                      <Badge tone={warned.late ? 'danger' : 'ok'}>
+                        {t(warned.late ? 'system.backup.late' : 'system.backup.ok')}
+                      </Badge>
+                    </ListRow>
+                  )}
+                </List>
+              </>
+            )}
+          </Fold>
+          <Fold
+            id="mail"
+            title={t('system.stat.mail')}
+            tone={undelivered > 0 ? 'danger' : 'neutral'}
+            state={
+              undelivered > 0
+                ? `${count(page.mail.total)} · ${t('system.mail.undelivered')}: ${count(undelivered)}`
+                : count(page.mail.total)
+            }
+            open={undelivered > 0}
+          >
+            {page.mail.total === 0 ? (
+              <Empty title={t('system.mail.empty')} icon="send" />
+            ) : (
+              <div class="rp-grid">
+                <div class="rp-chart">
+                  <Columns
+                    caption={t('system.mail.byDay')}
+                    points={page.mail.days.map((day) => ({
+                      label: dayText(locale, day.day),
+                      value: day.total,
+                    }))}
+                    mostText={count}
+                  />
+                </div>
+                <div class="rp-chart">
+                  <h3 class="rp-chart-title">{t('system.mail.byKind')}</h3>
+                  <Bars
+                    caption={t('system.mail.byKind')}
+                    labelHead={t('system.col.kind')}
+                    valueHead={t('system.col.count')}
+                    rows={page.mail.families.map((family) => ({
+                      label: t('system.mail.familyCounts', {
+                        family: family.family,
+                        undelivered: count(family.undelivered),
+                      }),
+                      value: family.total,
+                      text: count(family.total),
+                    }))}
+                  />
+                </div>
+              </div>
+            )}
+            <div class="rp-chart">
+              <h3 class="rp-chart-title">{t('system.suppression.title')}</h3>
+              {page.suppressions.length === 0 ? (
+                <p class="rp-muted">{t('system.suppression.empty')}</p>
+              ) : (
+                <Bars
+                  caption={t('system.suppression.title')}
+                  labelHead={t('system.col.reason')}
+                  valueHead={t('system.col.count')}
+                  rows={page.suppressions.map((row) => ({
+                    label: t('system.suppression.counts', {
+                      reason: t(`system.suppression.${row.reason}`, { source: row.source }),
+                      recent: count(row.recent),
+                    }),
+                    value: row.total,
+                    text: count(row.total),
+                  }))}
+                />
+              )}
+            </div>
+          </Fold>
+          <Fold
+            id="jobs"
+            title={t('system.jobs.title')}
+            tone={page.jobs.dead > 0 ? 'danger' : 'ok'}
+            state={`${t('system.jobs.dead')}: ${count(page.jobs.dead)}`}
+            open={page.jobs.dead > 0}
+          >
+            {page.jobs.kinds.length === 0 ? (
+              <Empty title={t('system.jobs.empty')} icon="activity" />
+            ) : (
+              <Table
+                caption={t('system.jobs.title')}
+                captionHidden
+                columns={[
+                  { label: t('system.col.kind') },
+                  { label: t('system.jobs.pending'), numeric: true },
+                  { label: t('system.jobs.running'), numeric: true },
+                  { label: t('system.jobs.done'), numeric: true },
+                  { label: t('system.jobs.dead'), numeric: true },
+                  { label: t('system.jobs.late') },
+                ]}
+              >
+                {page.jobs.kinds.map((kind) => (
+                  <Row>
+                    <Cell label={t('system.col.kind')} head>
+                      <span class="rp-code">{kind.kind}</span>
+                    </Cell>
+                    <Cell label={t('system.jobs.pending')} numeric>
+                      {count(kind.pending)}
+                    </Cell>
+                    <Cell label={t('system.jobs.running')} numeric>
+                      {count(kind.running)}
+                    </Cell>
+                    <Cell label={t('system.jobs.done')} numeric>
+                      {count(kind.done)}
+                    </Cell>
+                    <Cell label={t('system.jobs.dead')} numeric>
+                      {kind.dead > 0 ? <Badge tone="danger">{count(kind.dead)}</Badge> : count(0)}
+                    </Cell>
+                    <Cell label={t('system.jobs.late')}>
+                      {kind.lateSeconds === null || kind.lateSeconds < 60
+                        ? t('system.jobs.onTime')
+                        : t('system.jobs.lateBy', {
+                            minutes: count(Math.floor(kind.lateSeconds / 60)),
+                          })}
+                    </Cell>
+                  </Row>
+                ))}
+              </Table>
+            )}
+            {page.jobs.errors.length > 0 && (
+              <Table
+                caption={t('system.errors.title')}
+                columns={[
+                  { label: t('system.col.kind') },
+                  { label: t('system.col.error') },
+                  { label: t('system.col.count'), numeric: true },
+                  { label: t('system.col.when') },
+                ]}
+              >
+                {page.jobs.errors.map((error) => (
+                  <Row>
+                    <Cell label={t('system.col.kind')} head>
+                      <span class="rp-code">{error.kind}</span>
+                    </Cell>
+                    <Cell label={t('system.col.error')}>
+                      <span class="rp-code">{error.code}</span>
+                    </Cell>
+                    <Cell label={t('system.col.count')} numeric>
+                      {count(error.count)}
+                    </Cell>
+                    <Cell label={t('system.col.when')}>
+                      <When at={error.latest} locale={locale} />
+                    </Cell>
+                  </Row>
+                ))}
+              </Table>
+            )}
+          </Fold>
+          <Fold
+            id="storage"
+            title={t('system.storage.title')}
+            state={`${bytesText(locale, storageTotal.bytes)} · ${t('system.files', { count: count(storageTotal.files) })}`}
+          >
             <div class="rp-grid">
               <div class="rp-chart">
-                <Columns
-                  caption={t('system.mail.byDay')}
-                  points={page.mail.days.map((day) => ({
-                    label: dayText(locale, day.day),
-                    value: day.total,
-                  }))}
-                  mostText={count}
-                />
+                <h3 class="rp-chart-title">{t('system.storage.byKind')}</h3>
+                {page.storage.length === 0 ? (
+                  <p class="rp-muted">{t('system.storage.empty')}</p>
+                ) : (
+                  <Bars
+                    caption={t('system.storage.byKind')}
+                    labelHead={t('system.col.kind')}
+                    valueHead={t('system.col.size')}
+                    rows={page.storage.map((row) => ({
+                      label: storageKindText(t, row.kind, row.visibility),
+                      value: row.bytes,
+                      text: bytesText(locale, row.bytes),
+                    }))}
+                  />
+                )}
               </div>
               <div class="rp-chart">
-                <h3 class="rp-chart-title">{t('system.mail.byKind')}</h3>
-                <Bars
-                  caption={t('system.mail.byKind')}
-                  labelHead={t('system.col.kind')}
-                  valueHead={t('system.col.count')}
-                  rows={page.mail.families.map((family) => ({
-                    label: t('system.mail.familyCounts', {
-                      family: family.family,
-                      undelivered: count(family.undelivered),
-                    }),
-                    value: family.total,
-                    text: count(family.total),
-                  }))}
-                />
+                <h3 class="rp-chart-title">{t('system.storage.byPerson')}</h3>
+                {page.storagePeople.length === 0 ? (
+                  <p class="rp-muted">{t('system.storage.empty')}</p>
+                ) : (
+                  <Bars
+                    caption={t('system.storage.byPerson')}
+                    labelHead={t('system.col.person')}
+                    valueHead={t('system.col.size')}
+                    rows={page.storagePeople.map((row) => ({
+                      label:
+                        row.givenName === null || row.familyName === null
+                          ? t('audit.gone')
+                          : `${row.givenName} ${row.familyName}`,
+                      value: row.bytes,
+                      text: bytesText(locale, row.bytes),
+                    }))}
+                  />
+                )}
+                <p class="rp-note">{t('system.storage.recorded')}</p>
               </div>
             </div>
-          )}
-          <div class="rp-chart">
-            <h3 class="rp-chart-title">{t('system.suppression.title')}</h3>
-            {page.suppressions.length === 0 ? (
-              <p class="rp-muted">{t('system.suppression.empty')}</p>
-            ) : (
-              <Bars
-                caption={t('system.suppression.title')}
-                labelHead={t('system.col.reason')}
-                valueHead={t('system.col.count')}
-                rows={page.suppressions.map((row) => ({
-                  label: t('system.suppression.counts', {
-                    reason: t(`system.suppression.${row.reason}`, { source: row.source }),
-                    recent: count(row.recent),
-                  }),
-                  value: row.total,
-                  text: count(row.total),
-                }))}
-              />
-            )}
-          </div>
-        </Section>
-
-        <Section title={t('system.storage.title')} id="storage">
-          <div class="rp-grid">
+          </Fold>
+          <Fold
+            id="accounts"
+            title={t('system.accounts.title')}
+            state={`${count(accountsTotal)} · ${t('system.signedIn')}: ${count(page.signedIn)}`}
+          >
             <div class="rp-chart">
-              <h3 class="rp-chart-title">{t('system.storage.byKind')}</h3>
-              {page.storage.length === 0 ? (
-                <p class="rp-muted">{t('system.storage.empty')}</p>
+              {page.accounts.length === 0 ? (
+                <p class="rp-muted">{t('system.accounts.empty')}</p>
               ) : (
                 <Bars
-                  caption={t('system.storage.byKind')}
-                  labelHead={t('system.col.kind')}
-                  valueHead={t('system.col.size')}
-                  rows={page.storage.map((row) => ({
-                    label: storageKindText(t, row.kind, row.visibility),
-                    value: row.bytes,
-                    text: bytesText(locale, row.bytes),
+                  caption={t('system.accounts.title')}
+                  labelHead={t('statistics.col.country')}
+                  valueHead={t('system.col.count')}
+                  rows={page.accounts.slice(0, 15).map((row) => ({
+                    label: countryText(t, row.country, locale),
+                    value: row.accounts,
+                    text: count(row.accounts),
                   }))}
                 />
               )}
             </div>
-            <div class="rp-chart">
-              <h3 class="rp-chart-title">{t('system.storage.byPerson')}</h3>
-              {page.storagePeople.length === 0 ? (
-                <p class="rp-muted">{t('system.storage.empty')}</p>
-              ) : (
-                <Bars
-                  caption={t('system.storage.byPerson')}
-                  labelHead={t('system.col.person')}
-                  valueHead={t('system.col.size')}
-                  rows={page.storagePeople.map((row) => ({
-                    label:
-                      row.givenName === null || row.familyName === null
-                        ? t('audit.gone')
-                        : `${row.givenName} ${row.familyName}`,
-                    value: row.bytes,
-                    text: bytesText(locale, row.bytes),
-                  }))}
-                />
-              )}
-              <p class="rp-note">{t('system.storage.recorded')}</p>
-            </div>
-          </div>
-        </Section>
-
-        <Section
-          title={t('system.accounts.title')}
-          id="accounts"
-          description={t('system.accounts.text')}
-        >
-          <div class="rp-chart">
-            {page.accounts.length === 0 ? (
-              <p class="rp-muted">{t('system.accounts.empty')}</p>
-            ) : (
-              <Bars
-                caption={t('system.accounts.title')}
-                labelHead={t('statistics.col.country')}
-                valueHead={t('system.col.count')}
-                rows={page.accounts.slice(0, 15).map((row) => ({
-                  label: countryText(t, row.country, locale),
-                  value: row.accounts,
-                  text: count(row.accounts),
-                }))}
+          </Fold>
+          <Fold
+            id="versions"
+            title={t('system.versions.title')}
+            state={page.versions?.latest ?? t('system.notMeasured')}
+          >
+            <List>
+              <ListRow
+                label={t('system.versions.database')}
+                detail={page.versions?.database ?? t('system.notMeasured')}
               />
-            )}
-          </div>
-        </Section>
-
-        <Section title={t('system.jobs.title')} id="jobs" description={t('system.jobs.text')}>
-          {page.jobs.kinds.length === 0 ? (
-            <Empty title={t('system.jobs.empty')} icon="activity" />
-          ) : (
-            <Table
-              caption={t('system.jobs.title')}
-              captionHidden
-              columns={[
-                { label: t('system.col.kind') },
-                { label: t('system.jobs.pending'), numeric: true },
-                { label: t('system.jobs.running'), numeric: true },
-                { label: t('system.jobs.done'), numeric: true },
-                { label: t('system.jobs.dead'), numeric: true },
-                { label: t('system.jobs.late') },
-              ]}
-            >
-              {page.jobs.kinds.map((kind) => (
-                <Row>
-                  <Cell label={t('system.col.kind')} head>
-                    <span class="rp-code">{kind.kind}</span>
-                  </Cell>
-                  <Cell label={t('system.jobs.pending')} numeric>
-                    {count(kind.pending)}
-                  </Cell>
-                  <Cell label={t('system.jobs.running')} numeric>
-                    {count(kind.running)}
-                  </Cell>
-                  <Cell label={t('system.jobs.done')} numeric>
-                    {count(kind.done)}
-                  </Cell>
-                  <Cell label={t('system.jobs.dead')} numeric>
-                    {kind.dead > 0 ? <Badge tone="danger">{count(kind.dead)}</Badge> : count(0)}
-                  </Cell>
-                  <Cell label={t('system.jobs.late')}>
-                    {kind.lateSeconds === null || kind.lateSeconds < 60
-                      ? t('system.jobs.onTime')
-                      : t('system.jobs.lateBy', {
-                          minutes: count(Math.floor(kind.lateSeconds / 60)),
-                        })}
-                  </Cell>
-                </Row>
-              ))}
-            </Table>
-          )}
-          {page.jobs.errors.length > 0 && (
-            <Table
-              caption={t('system.errors.title')}
-              columns={[
-                { label: t('system.col.kind') },
-                { label: t('system.col.error') },
-                { label: t('system.col.count'), numeric: true },
-                { label: t('system.col.when') },
-              ]}
-            >
-              {page.jobs.errors.map((error) => (
-                <Row>
-                  <Cell label={t('system.col.kind')} head>
-                    <span class="rp-code">{error.kind}</span>
-                  </Cell>
-                  <Cell label={t('system.col.error')}>
-                    <span class="rp-code">{error.code}</span>
-                  </Cell>
-                  <Cell label={t('system.col.count')} numeric>
-                    {count(error.count)}
-                  </Cell>
-                  <Cell label={t('system.col.when')}>{utcText(locale, error.latest)}</Cell>
-                </Row>
-              ))}
-            </Table>
-          )}
-        </Section>
-
-        <List label={t('system.versions.title')} id="versions" level={2}>
-          <ListRow
-            label={t('system.versions.database')}
-            detail={page.versions?.database ?? t('system.notMeasured')}
-          />
-          <ListRow
-            label={t('system.versions.migrations')}
-            detail={page.versions?.latest ?? t('system.notMeasured')}
-            description={
-              page.versions?.appliedAt === null || page.versions?.appliedAt === undefined
-                ? undefined
-                : t('system.versions.applied', {
-                    count: count(page.versions.migrations),
-                    when: utcText(locale, page.versions.appliedAt),
-                  })
-            }
-          />
-          <ListRow label={t('system.versions.runtime')} detail={process.version} />
-        </List>
+              <ListRow
+                label={t('system.versions.migrations')}
+                detail={page.versions?.latest ?? t('system.notMeasured')}
+                description={
+                  page.versions?.appliedAt === null || page.versions?.appliedAt === undefined
+                    ? undefined
+                    : t('system.versions.applied', {
+                        count: count(page.versions.migrations),
+                        when: utcText(locale, page.versions.appliedAt),
+                      })
+                }
+              />
+              <ListRow label={t('system.versions.runtime')} detail={process.version} />
+            </List>
+          </Fold>
+        </div>
 
         {page.health !== undefined && (
           <Cadence report="health" cadence={page.health} action={self} locale={locale} />

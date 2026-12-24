@@ -2,7 +2,8 @@
  * The words of the task pages (docs/slices/P3-05.md): a state, a due date and its mark, a refusal, the fields
  * it names, and the line `?done=` shows. Each is a message key of packages/i18n.
  */
-import type { MessageKey, Translate } from '@platform/i18n';
+import { siteDateLocale } from '@platform/content/dates';
+import type { Locale, MessageKey, Translate } from '@platform/i18n';
 import type { TaskErrorCode } from '@platform/season/tasks/errors';
 import { isTeamFunction } from '@platform/season/teams/input';
 import type { TaskState } from '@platform/season/tasks/input';
@@ -32,9 +33,9 @@ export function moveText(t: Translate, state: TaskState): string {
 }
 
 /** A date of the calendar `YYYY-MM-DD` in the page's language, read as a day of no time zone. */
-export function dayText(day: string, locale: string): string {
+export function dayText(day: string, locale: Locale): string {
   const date = new Date(`${day}T12:00:00.000Z`);
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -42,14 +43,25 @@ export function dayText(day: string, locale: string): string {
   }).format(date);
 }
 
+/** A date as a due line writes it: the year only when it is not this one. */
+function shortDayText(day: string, locale: Locale, now: Date): string {
+  if (!day.startsWith(`${String(now.getUTCFullYear())}-`)) return dayText(day, locale);
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T12:00:00.000Z`));
+}
+
 /** The due line of a task and the tone of its mark: overdue, due today, a date, or none. */
 export function dueOf(
   t: Translate,
   task: Pick<TaskCard, 'dueOn' | 'overdue' | 'dueToday'>,
-  locale: string,
+  locale: Locale,
+  now: Date = new Date(),
 ): { text: string; tone: 'danger' | 'warn' | 'neutral' } | undefined {
   if (task.dueOn === null) return undefined;
-  const date = dayText(task.dueOn, locale);
+  const date = shortDayText(task.dueOn, locale, now);
   if (task.overdue) return { text: t('tasks.due.overdue', { date }), tone: 'danger' };
   if (task.dueToday) return { text: t('tasks.due.today'), tone: 'warn' };
   return { text: t('tasks.due.on', { date }), tone: 'neutral' };

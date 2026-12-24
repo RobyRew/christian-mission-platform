@@ -36,6 +36,8 @@ export const ROUTES: Readonly<Record<string, readonly Method[]>> = {
   '/terms': ['GET'],
   // The key dates of the seasons (docs/slices/P1-S2.md).
   '/calendar': ['GET'],
+  // One of its rows as a calendar file ("Add to calendar").
+  '/calendar/[date].ics': ['GET'],
   // The public resources (docs/slices/P1-08.md, part 1).
   '/resources': ['GET'],
   // Testimonials and the gallery (docs/slices/P2-09.md).

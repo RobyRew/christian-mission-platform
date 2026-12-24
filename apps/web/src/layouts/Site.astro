@@ -15,7 +15,8 @@ import { translator } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
 
 import { failureFields, webDatabase } from '../database.ts';
-import { visitFrom } from '../donate.ts';
+import { cameFrom } from '../donate.ts';
+import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
 import { type EventData, featuredFor } from '../home.ts';
 import { SeasonReadError } from '../season.ts';
 import { siteActions, type SiteActions } from '../site-actions.ts';
@@ -23,7 +24,7 @@ import Head from '../components/Head.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import { navigation as navigationOf, type Navigation } from '../navigation.ts';
-import { PAGE_PATHS } from '../routes.ts';
+import { shownPages } from '../shown-pages.ts';
 
 interface Props {
   /** The page's own title; without it the title is the organisation's name. */
@@ -85,11 +86,13 @@ async function featuredOrNone(): Promise<PublicSeason | null> {
 // A preview page shows the frame it gives, and reads no season.
 const actions: SiteActions =
   preview === undefined ? siteActions(await featuredOrNone(), settings) : preview;
-const shown = preview?.navigation ?? navigationOf(new Set(PAGE_PATHS));
+// The pages that have something to show, read once a minute.
+const shown = preview?.navigation ?? navigationOf(await shownPages(settings));
 // The donate action is the settings' hosted button, or none.
-const donateButtonId = preview?.donateButtonId ?? settings.donate?.paypalButtonId;
+const donates = (preview?.donateButtonId ?? settings.donate?.paypalButtonId) !== undefined;
+const notify = settings.forms === undefined ? undefined : NEWSLETTER_PATH;
 // Where the visitor came from, for the counter of the donate action.
-const from = visitFrom(Astro.request, settings.origin);
+const from = cameFrom(Astro.request, Astro.url, settings.origin);
 const organisation = preview?.organisation ?? settings.organisation;
 // The way in for the team and the volunteers: the portal's home in app, which sends a visitor without a
 // session to the sign-in and back, and leads a person whose roles open it on to the control panel.
@@ -119,7 +122,8 @@ const signIn = new URL('/home', settings.appOrigin).href;
     <SiteHeader
       navigation={shown}
       apply={actions.apply}
-      donateButtonId={donateButtonId}
+      notify={notify}
+      donates={donates}
       signIn={signIn}
       from={from}
       organisation={organisation}
@@ -129,10 +133,36 @@ const signIn = new URL('/home', settings.appOrigin).href;
     </main>
     <SiteFooter
       navigation={shown}
-      donateButtonId={donateButtonId}
+      donates={donates}
       signIn={signIn}
       from={from}
       organisation={organisation}
     />
   </body>
 </html>
+
+<style is:global>
+  /*
+   * The large sizes stop growing with the text at a share of the screen: at a text of 200% a headline had grown
+   * past its column and its words were cut in two. At the ordinary size none of these is reached but the
+   * headline's, on a screen of 320.
+   */
+  body {
+    --text-display: min(var(--mp-text-display), 12vw);
+    --text-title: min(var(--mp-text-title), 12vw);
+    --text-heading: min(var(--mp-text-heading), 10vw);
+    --text-card: min(var(--mp-text-card), 16vw);
+  }
+
+  /* A screen of few letters to a line, by the browser's own text size: a word too long for it is hyphenated, never
+     one of thirteen letters or fewer, which the sizes above let a line hold whole. */
+  @media (max-width: 21rem) {
+    :is(h1, h2, h3) {
+      -webkit-hyphens: auto;
+      hyphens: auto;
+      -webkit-hyphenate-limit-before: 7;
+      -webkit-hyphenate-limit-after: 7;
+      hyphenate-limit-chars: 14 5 5;
+    }
+  }
+</style>

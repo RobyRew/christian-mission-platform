@@ -42,7 +42,7 @@ import {
   listReceipts,
   readCapture,
 } from '@platform/season/finance/receipts';
-import { type Figures, readFigures } from '@platform/season/finance/summary';
+import { type Asked, type Figures, readAsked, readFigures } from '@platform/season/finance/summary';
 import type { Queryable } from '@platform/db/context';
 import type { AstroGlobal } from 'astro';
 import type pg from 'pg';
@@ -356,48 +356,37 @@ export async function loadCategoriesPage(
   });
 }
 
-/** One team a leader's roles name, with its season, its figures and the budget's currency. */
+/** One team a leader's roles name whose money asks something of them, with its season. */
 export interface PortalTeam {
   team: MoneyTeam;
   season: MoneySeason;
-  figures: Figures;
-  /** The team's allocation's currency, when it has one. */
-  currency: string | null;
+  asks: Asked;
 }
 
 /**
- * The teams whose money the actor's own roles name (a team's leader), the newest season first, each with
- * its figures, under `money.view`. Staff who reach every team use the control panel (the slice's choice 11).
+ * The teams whose money the actor's own roles name (a team's leader) and asks something of the actor, the
+ * newest season first, under `money.view`. Staff who reach every team use the control panel (the slice's
+ * choice 11).
  */
 export async function loadPortalTeams(pool: pg.Pool, actor: Actor): Promise<PortalTeam[]> {
   const named = new Set(plainContext(actor, 'money.view').teams);
-  const seasonsOf = new Map<string, string>();
-  for (const assignment of actor.assignments) {
-    if (assignment.scope.type === 'team' && named.has(assignment.scope.id)) {
-      seasonsOf.set(assignment.scope.id, assignment.scope.season);
-    }
-  }
-  if (seasonsOf.size === 0) return [];
+  const led = actor.assignments.flatMap(({ scope }) =>
+    scope.type === 'team' && named.has(scope.id) ? [scope] : [],
+  );
+  if (led.length === 0) return [];
   return asStaff(pool, actor, 'money.view', async (client) => {
-    const seasons = await listMoneySeasons(client, 'money.view');
+    const asked = await readAsked(
+      client,
+      actor.person,
+      led.map((scope) => scope.id),
+    );
+    if (asked.size === 0) return [];
     const found: PortalTeam[] = [];
-    for (const season of seasons) {
-      const wanted = [...seasonsOf].filter(([, of]) => of === season.id).map(([team]) => team);
-      if (wanted.length === 0) continue;
-      const teams = (await listMoneyTeams(client, season.id)).filter((team) =>
-        wanted.includes(team.id),
-      );
-      const figures = await readFigures(
-        client,
-        season.id,
-        teams.map((team) => team.id),
-      );
-      const budget = await readBudget(client, season.id);
-      for (const [index, team] of teams.entries()) {
-        const own = figures.teams[index];
-        if (own === undefined) continue;
-        const allocation = budget.allocations.find((each) => each.team === team.id);
-        found.push({ team, season, figures: own, currency: allocation?.currency ?? null });
+    for (const season of await listMoneySeasons(client, 'money.view')) {
+      if (!led.some((scope) => scope.season === season.id && asked.has(scope.id))) continue;
+      for (const team of await listMoneyTeams(client, season.id)) {
+        const asks = asked.get(team.id);
+        if (asks !== undefined) found.push({ team, season, asks });
       }
     }
     return found;
@@ -412,6 +401,7 @@ export interface TeamMoneyPage {
   currency: string | null;
   advances: Advance[];
   expenses: ExpenseRow[];
+  categories: Category[];
   names: Map<string, MoneyPerson>;
   /** Whether the reader enters the team's expenses. */
   canEnter: boolean;
@@ -453,6 +443,7 @@ export async function loadTeamMoneyPage(
       currency: budget.allocations.find((each) => each.team === team)?.currency ?? null,
       advances: await listAdvances(client, season, team),
       expenses: await listExpenses(client, season, { team }),
+      categories: await listCategories(client, season),
       names: await moneyNames(client, season),
       canEnter: open(place.season) && holds(actor, 'expenses.enter', { team }),
     };

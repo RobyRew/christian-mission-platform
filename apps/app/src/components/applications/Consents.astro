@@ -2,7 +2,8 @@
 /**
  * The consents of an application (docs/slices/P1-13.md, decisions 13, 14 and 20): the applicant's answers as
  * they stand (the newest of each kind), and for a minor whether the guardian's consent is in force, the last
- * link sent to the guardian, and the guardian's answers with who recorded them. For someone who records
+ * link sent to the guardian, and the guardian's answers with who recorded them. The texts without an answer
+ * are named together on one line. For someone who records
  * consents, a minor's application that was sent and is neither declined nor withdrawn has the form that
  * records a consent heard by phone or on paper (`ConsentForm.astro`).
  */
@@ -36,14 +37,10 @@ const LABELS: Readonly<Record<ConsentKind, MessageKey>> = {
   guardian_chat: 'applications.consent.chat',
 };
 
-function answerOf(kind: ConsentKind): {
-  text: string;
-  detail: string | undefined;
-  given: boolean | undefined;
-} {
+/** An answer in words, with when it was given and who recorded it; undefined where there is none. */
+function answerOf(kind: ConsentKind): { text: string; detail: string } | undefined {
   const record = latest.get(kind);
-  if (record === undefined)
-    return { text: t('forms.notAnswered'), detail: undefined, given: undefined };
+  if (record === undefined) return undefined;
   const when = utcText(locale, record.at);
   return {
     text: t(record.given ? 'forms.yes' : 'forms.no'),
@@ -51,29 +48,44 @@ function answerOf(kind: ConsentKind): {
       record.recordedBy === null
         ? when
         : `${t('applications.consent.recordedBy', { name: record.recordedBy })} · ${when}`,
-    given: record.given,
   };
 }
+
+/** The answers of a list of texts, and the names of those without one. */
+function listOf(kinds: readonly ConsentKind[]) {
+  const rows = kinds.flatMap((kind) => {
+    const answer = answerOf(kind);
+    return answer === undefined ? [] : [{ label: t(LABELS[kind]), ...answer }];
+  });
+  const open = kinds.filter((kind) => !latest.has(kind)).map((kind) => t(LABELS[kind]));
+  return { rows, open };
+}
+const applicant = listOf(APPLICANT_CONSENTS);
+const guardian = listOf(GUARDIAN_CONSENTS);
 const request = detail.guardian.request;
 ---
 
-<dl class="ap-dl">
-  {APPLICANT_CONSENTS.map((kind) => {
-    const answer = answerOf(kind);
-    return (
+{applicant.rows.length > 0 && (
+  <dl class="ap-dl">
+    {applicant.rows.map((row) => (
       <div class="ap-dl-row">
-        <dt>{t(LABELS[kind])}</dt>
+        <dt>{row.label}</dt>
         <dd>
-          {answer.text}
-          {answer.detail !== undefined && <span class="ap-hint"> · {answer.detail}</span>}
+          {row.text}
+          <span class="ap-hint"> · {row.detail}</span>
         </dd>
       </div>
-    );
-  })}
-</dl>
+    ))}
+  </dl>
+)}
+{applicant.open.length > 0 && (
+  <p class="ap-none-yet">
+    <span class="ap-hint">{t('forms.notAnswered')}:</span> {applicant.open.join(' · ')}
+  </p>
+)}
 {detail.minor && (
   <>
-    <h4 class="ap-sub">{t('applications.consent.guardian')}</h4>
+    <h3 class="ap-sub">{t('applications.consent.guardian')}</h3>
     <p class="pk-badges">
       <Badge tone={detail.guardian.consentGiven ? 'ok' : 'danger'}>
         {detail.guardian.consentGiven
@@ -88,19 +100,23 @@ const request = detail.guardian.request;
           ` · ${t(request.outcome === 'given' ? 'applications.evidence.given' : 'applications.evidence.declined')}`}
       </p>
     )}
-    <dl class="ap-dl">
-      {GUARDIAN_CONSENTS.map((kind) => {
-        const answer = answerOf(kind);
-        return (
+    {guardian.rows.length > 0 && (
+      <dl class="ap-dl">
+        {guardian.rows.map((row) => (
           <div class="ap-dl-row">
-            <dt>{t(LABELS[kind])}</dt>
+            <dt>{row.label}</dt>
             <dd>
-              {answer.text}
-              {answer.detail !== undefined && <span class="ap-hint"> · {answer.detail}</span>}
+              {row.text}
+              <span class="ap-hint"> · {row.detail}</span>
             </dd>
           </div>
-        );
-      })}
-    </dl>
+        ))}
+      </dl>
+    )}
+    {guardian.open.length > 0 && (
+      <p class="ap-none-yet">
+        <span class="ap-hint">{t('forms.notAnswered')}:</span> {guardian.open.join(' · ')}
+      </p>
+    )}
   </>
 )}

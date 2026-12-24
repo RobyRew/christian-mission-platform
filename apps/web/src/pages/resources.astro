@@ -1,8 +1,8 @@
 ---
 /**
- * Resources (docs/slices/P1-08.md, decision 13; PUB-04): the blocks of the page `resources` as its
- * introduction, with the values of the featured season, then the filter and the list of the published
- * resources.
+ * Resources (docs/slices/P1-08.md, decision 13; PUB-04): the page's name with the season beside it, the kinds
+ * as one row of chips, a search by title above a long list of songs (`?q=`), and the published resources as
+ * rows. A hero of the page `resources` stands over them; its other blocks come after them.
  *
  * Read in parallel: the published blocks of `resources`, the featured season (shared with the frame through
  * `featuredFor`) and the published resources. A failed reading answers with the error page (500); each
@@ -19,12 +19,17 @@ import type { Block } from '@platform/content/blocks';
 import type { PublicImage } from '@platform/content/public';
 import { pageValues, resolvedText, type Values } from '@platform/content/values';
 import { translator } from '@platform/i18n';
-import { type PublicResource, readFilter } from '@platform/resources/listing';
+import { listed, type PublicResource, readFilter } from '@platform/resources/listing';
 import { factsOf, type PublicSeason } from '@platform/season/public';
 
+import ClosingAction from '../components/ClosingAction.astro';
 import ErrorMessage from '../components/ErrorMessage.astro';
+import PageHeader from '../components/PageHeader.astro';
 import ResourceFilter from '../components/resources/ResourceFilter.astro';
 import ResourceList from '../components/resources/ResourceList.astro';
+import ResourceSearch from '../components/resources/ResourceSearch.astro';
+import ResourceSeason from '../components/resources/ResourceSeason.astro';
+import { SEARCH_ABOVE, SEARCH_MAX } from '../components/resources/search.ts';
 import { ContentReadError, pageContent } from '../content.ts';
 import { visitFrom } from '../donate.ts';
 import { featuredFor } from '../home.ts';
@@ -87,6 +92,14 @@ const heading = resourcesHeading(blocks, locale, values, name);
 // card, so it offers no season and no kind and never makes the featured season the default either.
 const resources = (found?.resources ?? []).filter((resource) => resource.items.length > 0);
 const filter = readFilter(Astro.url.searchParams, resources, season?.slug ?? null);
+// The songs of the season, whatever the kind chosen: the field does not come and go with a chip.
+const songs =
+  listed(resources, { ...filter, kind: 'all' }).find((group) => group.kind === 'song')?.resources ??
+  [];
+const searched = songs.length > SEARCH_ABOVE;
+const query = searched ? (Astro.url.searchParams.get('q') ?? '').trim().slice(0, SEARCH_MAX) : '';
+const heroes = heading === null ? blocks.slice(0, 1) : [];
+const others = blocks.slice(heroes.length);
 const actions = {
   apply: siteActions(season, settings).apply,
   donateButtonId: settings.donate?.paypalButtonId,
@@ -112,23 +125,39 @@ const describedBy = sentence === undefined ? {} : { description: sentence };
 ) : (
   <Site title={name} {...describedBy}>
     <div>
-      {heading !== null && (
-        <div class="frame pt-section">
-          <h1 class="max-w-measure text-display text-ink wrap-break-word">{heading}</h1>
-        </div>
+      {heading === null ? (
+        <Blocks
+          blocks={heroes}
+          locale={locale}
+          images={found.images}
+          src={src}
+          actions={actions}
+          values={values}
+        />
+      ) : (
+        <PageHeader title={heading}>
+          <ResourceSeason resources={resources} filter={filter} locale={locale} />
+        </PageHeader>
       )}
+      <div class="frame flex flex-col gap-6 pt-8">
+        {heading === null && (
+          <ResourceSeason resources={resources} filter={filter} locale={locale} />
+        )}
+        <ResourceFilter resources={resources} filter={filter} query={query} locale={locale} />
+        {searched && <ResourceSearch filter={filter} query={query} />}
+        <ResourceList resources={resources} filter={filter} query={query} locale={locale} />
+      </div>
       <Blocks
-        blocks={found.blocks}
+        blocks={others}
         locale={locale}
         images={found.images}
         src={src}
         actions={actions}
         values={values}
       />
-      <div class="frame flex flex-col gap-12 pt-section">
-        <ResourceFilter resources={resources} filter={filter} locale={locale} />
-        <ResourceList resources={resources} filter={filter} locale={locale} />
-      </div>
+      {others.at(-1)?.type !== 'call_to_action' && (
+        <ClosingAction locale={locale} season={season} />
+      )}
     </div>
   </Site>
 )}

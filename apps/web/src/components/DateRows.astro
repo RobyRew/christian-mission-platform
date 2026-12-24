@@ -1,0 +1,61 @@
+---
+/**
+ * Dates as rows: the label at the start and the short date at the end of one line at every width, a detail
+ * (the hour and the place of the training day) under the label. The first date still to come carries a tag;
+ * a date gone by is muted and carries a tick a screen reader hears as a word, so neither is told by colour
+ * alone. Used where dates are read as a list; nothing is drawn without a row.
+ */
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import type { DateRow } from '../mission.ts';
+
+interface Props {
+  rows: readonly DateRow[];
+}
+
+const { rows } = Astro.props;
+const t = translator(Astro.locals.locale);
+---
+
+{rows.length > 0 && (
+  <dl class="flex flex-col">
+    {rows.map((row) => (
+      <div
+        class:list={[
+          'flex min-w-0 items-baseline justify-between gap-4 border-t border-hair py-3',
+          row.past === true ? 'text-ink-3' : 'text-ink',
+        ]}
+      >
+        <dt class="flex min-w-0 flex-col gap-0.5">
+          <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-body wrap-break-word">
+            <span class:list={[row.next === true && 'font-semibold']}>{row.label}</span>
+            {row.past === true && (
+              <span class="inline-flex flex-none">
+                <Icon name="check" size={16} label={t('calendar.past')} />
+              </span>
+            )}
+            {row.next === true && (
+              <span class="rounded-full bg-ink px-2.5 py-0.5 text-small font-semibold text-ground">
+                {t('mission.date.next')}
+              </span>
+            )}
+          </span>
+          {row.detail !== undefined && (
+            <span class="text-small text-ink-2 wrap-break-word">
+              {row.detail.map((part, index) => (
+                <Fragment>
+                  {index > 0 && ', '}
+                  <span>{part}</span>
+                </Fragment>
+              ))}
+            </span>
+          )}
+        </dt>
+        <dd class="flex-none text-end text-body font-semibold tabular-nums">
+          <time datetime={row.day}>{row.value}</time>
+        </dd>
+      </div>
+    ))}
+  </dl>
+)}

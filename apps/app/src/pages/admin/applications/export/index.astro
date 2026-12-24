@@ -61,12 +61,13 @@ const here =
   view === undefined ? EXPORT_PATH : viewAddress(EXPORT_PATH, { ...view, page: 1 }, Astro.url);
 ---
 
-<Panel title={t('panel.page.export')} locale={locale} back={back}>
+<Panel
+  title={t('panel.page.export')}
+  locale={locale}
+  back={back}
+  help={t('applications.export.intro')}
+>
   <div class="ap ap-export">
-    <a class="ap-back se-link" href={back}>
-      {t('applications.detail.back')}
-    </a>
-    <p class="pk-section-text">{t('applications.export.intro')}</p>
     {error === 'too_many' && (
       <Notice tone="refused" role="alert">
         <p>{t('applications.export.tooMany')}</p>
@@ -94,6 +95,7 @@ const here =
         locale={locale}
         recent={isRecentSignIn(session, Date.now())}
         here={here}
+        fault={error === 'columns' || error === 'too_many'}
       />
     )}
   </div>

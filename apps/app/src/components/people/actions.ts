@@ -41,8 +41,9 @@ export function searchOf(form: URLSearchParams): string {
 }
 
 /**
- * A merge posted from the page of `person` (`source` and `target`, one of them `person`), with the box that
- * says the two were checked to be one person. Gives the person whose page to come back to: the one that
+ * A merge posted from the page of `person`, with the box that says the two were checked to be one person:
+ * `target` is the record that stands, `source` the one folded into it, or, where the form does not name it, the
+ * other of the two of `pair`. One of them is `person`. Gives the person whose page to come back to: the one that
  * stands after a merge, the page's own after a refusal.
  */
 export async function performMerge(
@@ -50,8 +51,9 @@ export async function performMerge(
   actor: Actor,
   a: { person: string; form: URLSearchParams },
 ): Promise<{ outcome: Outcome<'merge' | 'mergeAlumni'>; back: string }> {
-  const source = a.form.get('source') ?? '';
   const target = a.form.get('target') ?? '';
+  const source =
+    a.form.get('source') ?? a.form.getAll('pair').find((each) => each !== target) ?? '';
   if (!isLowerId(source) || !isLowerId(target) || (source !== a.person && target !== a.person)) {
     return { outcome: { refused: 'not_found' }, back: a.person };
   }

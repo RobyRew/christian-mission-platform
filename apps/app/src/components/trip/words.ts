@@ -7,6 +7,7 @@ import type { ChildSize, TshirtFit, TshirtSize } from '@platform/apply/options';
 import type { ContributionState, Money } from '@platform/apply/trip/contributions';
 import type { TripErrorCode } from '@platform/apply/trip/errors';
 import type { Meeting, Transport } from '@platform/apply/trip/travel';
+import { siteDateLocale } from '@platform/content/dates';
 import type { Locale, MessageKey, Translate } from '@platform/i18n';
 
 const STATE_WORDS: Readonly<Record<ContributionState, MessageKey>> = {
@@ -47,6 +48,15 @@ export function transportText(t: Translate, value: Transport): string {
   return t(TRANSPORT_WORDS[value]);
 }
 
+/** What the field of a journey's details asks for, by the way one travels. */
+export const DETAILS_WORDS: Readonly<Record<Transport, MessageKey>> = {
+  plane: 'trip.form.details.plane',
+  train: 'trip.form.details.train',
+  bus: 'trip.form.details.bus',
+  car: 'trip.form.details.car',
+  other: 'trip.form.details.other',
+};
+
 const MEETING_WORDS: Readonly<Record<Meeting, MessageKey>> = {
   own_way: 'trip.meeting.own_way',
   pickup: 'trip.meeting.pickup',
@@ -64,6 +74,21 @@ export function moneyText(locale: Locale, money: Money): string {
   return format.format(money.amountMinor / 10 ** digits);
 }
 
+/** An amount as a row's own name: "500 RON", the fraction only when it has one. */
+export function plainMoneyText(locale: Locale, money: Money): string {
+  const digits =
+    new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: money.currency,
+    }).resolvedOptions().maximumFractionDigits ?? 2;
+  const whole = money.amountMinor % 10 ** digits === 0;
+  const amount = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: whole ? 0 : digits,
+    maximumFractionDigits: digits,
+  }).format(money.amountMinor / 10 ** digits);
+  return `${amount} ${money.currency}`;
+}
+
 /** An amount in minor units as a person types it back into the form: units, a point, the fraction. */
 export function amountInput(money: Money): string {
   const digits =
@@ -77,12 +102,24 @@ export function amountInput(money: Money): string {
 
 /** A day `YYYY-MM-DD` as the reader's language writes it, short, with its weekday. */
 export function shortDay(day: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
   }).format(new Date(`${day}T00:00:00Z`));
+}
+
+/** A day as a chip or a sentence holds it, without a full stop or a comma of its own: "Sun 1 Aug". */
+export function plainDay(day: string, locale: Locale): string {
+  return shortDay(day, locale).replace(/[.,]/g, '');
+}
+
+/** The day `days` after (or before) the day `YYYY-MM-DD`. */
+export function dayBeside(day: string, days: number): string {
+  const at = new Date(`${day}T00:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + days);
+  return at.toISOString().slice(0, 10);
 }
 
 /** A day and an hour, either part of which may be missing: `Mon, 6 Jul · 14:30`. */
@@ -100,6 +137,16 @@ export function sizeText(t: Translate, size: TshirtSize | ChildSize): string {
 /** A cut in words. */
 export function fitText(t: Translate, fit: TshirtFit): string {
   return t(`apply.option.tshirtFits.${fit}`);
+}
+
+/** The T-shirt a person asked for, as one line: "Size M · Straight cut"; nothing for one without a size. */
+export function shirtText(
+  t: Translate,
+  shirt: { size: TshirtSize | null; fit: TshirtFit | null },
+): string | undefined {
+  if (shirt.size === null) return undefined;
+  const size = sizeText(t, shirt.size);
+  return shirt.fit === null ? size : `${size} · ${fitText(t, shirt.fit)}`;
 }
 
 /** The sentence of each refusal; `form` is a post the page did not read, `failed` anything else. */

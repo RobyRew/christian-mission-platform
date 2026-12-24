@@ -1,0 +1,29 @@
+---
+/**
+ * The small "i" that opens a sentence of help (docs/panel.md): a round target of 44 points, a `details` element
+ * and so no script. It draws the button alone; the text stands beside it, a paragraph of the class
+ * `pk-help-text` inside the nearest element of the class `pk-helped`, which panel.css shows while the button is
+ * open. Closed, the text is still there for a screen reader, so that a control may name it in
+ * `aria-describedby`; a browser without `:has()` shows it always.
+ */
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { drawnLocale } from './locale.ts';
+
+interface Props {
+  /** What the help is about: the button is read as "Help: <about>". */
+  about: string;
+  /** Drawn open, as for a field whose answer was refused. */
+  open?: boolean;
+}
+
+const { about, open = false } = Astro.props;
+const t = translator(drawnLocale(Astro));
+---
+
+<details class="pk-help" open={open}>
+  <summary class="pk-help-button" aria-label={t('panel.help', { about })}>
+    <Icon name="info" size={18} />
+  </summary>
+</details>

@@ -1,7 +1,8 @@
 ---
 /**
  * `/chat` (docs/slices/P2-14.md; CHT-11, 06 §3.1), behind `chat.use` in any place: the chat service drawn in
- * a frame, the root of the tab Chat. Each drawing issues a ticket in the person's own context, valid 60
+ * a frame, the root of the tab Chat, which has the whole of the window between the bars (`frame="app"` of the
+ * layout): a notice above it takes its room from the conversation, not from the line where one writes. Each drawing issues a ticket in the person's own context, valid 60
  * seconds and used once, which the frame's address carries in its fragment; the service exchanges it for a
  * session of its own origin. A season whose chat waits for the guardian's consent is named above the frame.
  * Without the chat service's settings the page says the chat is not available yet. A failure is logged by
@@ -36,7 +37,12 @@ try {
 }
 ---
 
-<Portal title={t('chat.portal.title')} locale={locale} actor={actor}>
+<Portal
+  title={t('chat.portal.title')}
+  locale={locale}
+  actor={actor}
+  frame={page?.kind === 'frame' ? 'app' : 'page'}
+>
   {page === undefined && <Empty title={t('error.server.text')} icon="alert" />}
   {(page?.kind === 'off' || page?.kind === 'nobody') && (
     <Empty title={t('chat.off.title')} text={t('chat.off.text')} icon="message" />
@@ -44,13 +50,11 @@ try {
   {page?.kind === 'frame' && (
     <>
       {page.gates.length > 0 && (
-        <div class="ch-gates">
-          <Notice tone="info">
-            {page.gates.map((gate) => (
-              <p>{t('chat.gate.guardian', { season: textIn(gate.name, locale) })}</p>
-            ))}
-          </Notice>
-        </div>
+        <Notice tone="info">
+          {page.gates.map((gate) => (
+            <p>{t('chat.gate.guardian', { season: textIn(gate.name, locale) })}</p>
+          ))}
+        </Notice>
       )}
       <iframe
         class="ch-frame"

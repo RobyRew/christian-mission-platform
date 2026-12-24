@@ -60,6 +60,8 @@ export type FieldLabel =
   | 'name'
   | 'role'
   | 'region'
+  | 'date'
+  | 'contact'
   | 'title'
   | 'tone'
   | 'facts'
@@ -114,6 +116,20 @@ export interface PictureSpec {
   label: FieldLabel;
 }
 
+/** When a step happens: a day of the season, a day of the calendar or a few words (./when.ts). */
+export interface WhenSpec {
+  kind: 'when';
+  name: string;
+  label: FieldLabel;
+}
+
+/** The subject of the contact form a person's button chooses; none, and there is no button. */
+export interface ContactSpec {
+  kind: 'contact';
+  name: string;
+  label: FieldLabel;
+}
+
 /** A link: its label in the three languages and its address. Left wholly blank, there is no link. */
 export interface LinkSpec {
   kind: 'link';
@@ -150,7 +166,16 @@ export interface ListSpec {
 }
 
 export type FieldSpec =
-  TextSpec | PlainSpec | NumberSpec | PictureSpec | LinkSpec | ActionSpec | ToneSpec | ListSpec;
+  | TextSpec
+  | PlainSpec
+  | NumberSpec
+  | PictureSpec
+  | WhenSpec
+  | ContactSpec
+  | LinkSpec
+  | ActionSpec
+  | ToneSpec
+  | ListSpec;
 
 /** A text field, labelled by its own name. */
 function text(
@@ -219,10 +244,11 @@ export const BLOCK_FIELDS: Readonly<Record<BlockType, readonly FieldSpec[]>> = {
     HEADING,
     list('items', 'steps', 'step', STEPS_COUNT, [
       text('label', STEP_LABEL_MAX),
+      { kind: 'when', name: 'date', label: 'date' },
       text('text', STEP_TEXT_MAX, { multiline: true, optional: true }),
     ]),
   ],
-  donate: [text('sentence', SENTENCE_MAX, { oneLine: true }), LINK],
+  donate: [text('sentence', SENTENCE_MAX, { oneLine: true }), PICTURE, LINK],
   questions: [
     HEADING,
     list('items', 'questions', 'question', QUESTIONS_COUNT, [
@@ -239,6 +265,7 @@ export const BLOCK_FIELDS: Readonly<Record<BlockType, readonly FieldSpec[]>> = {
       text('role', ROLE_MAX),
       text('region', REGION_MAX, { optional: true }),
       PICTURE,
+      { kind: 'contact', name: 'contact', label: 'contact' },
     ]),
   ],
   rule_cards: [
@@ -317,6 +344,14 @@ export function locate(type: BlockType, field: string): { parts: Part[]; control
           return { parts, control: pathOf(path, `alt.${language}`) };
         }
         return { parts, control: pathOf(path, next === 'decorative' ? 'decorative' : 'file') };
+      case 'when': {
+        // The words of a step's day are named by their language, a day of the calendar by its own control.
+        if (isLanguageStep(next)) parts.push({ kind: 'language', locale: next });
+        return {
+          parts,
+          control: isLanguageStep(next) || next === 'day' ? pathOf(path, next) : path,
+        };
+      }
       case 'link':
       case 'action': {
         if (next === 'href' || next === 'kind') return { parts, control: pathOf(path, next) };

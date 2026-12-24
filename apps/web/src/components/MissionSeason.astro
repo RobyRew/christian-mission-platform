@@ -1,73 +1,54 @@
 ---
 /**
- * The featured season on the Mission page, above the page's blocks (docs/slices/P1-07.md, decision 7): its
- * name, its dates with the training's details under the training day, the contribution by region, then the
- * apply action while registration is open. Drawn from the season, not from blocks, so a new season changes
- * this section and no page.
+ * The featured season on the Mission page (docs/slices/P1-07.md, decision 7), right after the page's hero: its
+ * name, then three large facts (when, the date an applicant needs now, the contribution of the visitor's
+ * region) and every date in a disclosure, open where the state leaves no large fact. Seven rows of dates and a table of regions had stood here, and a
+ * reader looked for the one of each that was theirs. Drawn from the season, not from blocks, so a new season
+ * changes this section and no page.
  *
  * - `facts`: the season as `missionFacts` gives it; null without a featured season, when the section is one
- *   sentence under the page's name.
- * - `apply`: the apply address, given only while registration is open and only where this button is the
- *   page's main action. It carries `data-apply-anchor`, so the bar's own apply pill steps aside.
+ *   sentence.
+ * - `region`: the visitor's region as their browser names it, whose contribution is shown first.
+ * - `action`: the season's main action, given only where this button is the page's main action.
  * - `heading`: the level of the season's name, `h1` unless the page's first block is a hero that carries
- *   the page's `h1` (one `h1` per page, docs/plan/05-design.md §11). The section's own headings, the dates
- *   and the contribution by region, sit one level below it (after the review of part 1, ruling 11).
- *
- * No script; theme tokens only.
+ *   the page's `h1` (one `h1` per page, docs/plan/05-design.md §11).
  */
-import { type MessageKey, translator } from '@platform/i18n';
-import Button from '@platform/ui/components/Button.astro';
+import Contribution from '@platform/home/components/Contribution.astro';
+import type { MainAction } from '@platform/home/compose';
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { MissionFacts } from '../mission.ts';
+import DateRows from './DateRows.astro';
+import MainActionButton from './MainActionButton.astro';
 
 interface Props {
   facts: MissionFacts | null;
-  apply?: string | undefined;
+  region?: string | null;
+  action?: MainAction | null | undefined;
   heading?: 'h1' | 'h2';
 }
 
-const { facts, apply, heading = 'h1' } = Astro.props;
-const t = translator(Astro.locals.locale);
-
-interface Row {
-  label: string;
-  value: string;
-  /** A detail of the training, drawn under the training day. */
-  detail: boolean;
-}
-
-/** The days up to the training day, in decision 7's order: the training's details follow them. */
-const UP_TO_TRAINING: ReadonlySet<MessageKey> = new Set([
-  'mission.date.registrationOpens',
-  'mission.date.registrationCloses',
-  'mission.date.trainingDay',
-]);
-
-/** The dates in their order, with the training's details under the training day, or in its place. */
-function rowsOf(season: MissionFacts): Row[] {
-  const details: [MessageKey, string | undefined][] = [
-    ['mission.training.venue', season.training?.venue],
-    ['mission.training.address', season.training?.address],
-    ['mission.training.hour', season.training?.hour],
-  ];
-  const training = details.flatMap(([label, value]) =>
-    value === undefined ? [] : [{ label: t(label), value, detail: true }],
-  );
-  const day = (date: MissionFacts['dates'][number]): Row => ({
-    label: t(date.label),
-    value: date.value,
-    detail: false,
-  });
-  return [
-    ...season.dates.filter((date) => UP_TO_TRAINING.has(date.label)).map(day),
-    ...training,
-    ...season.dates.filter((date) => !UP_TO_TRAINING.has(date.label)).map(day),
-  ];
-}
-
-const rows = facts === null ? [] : rowsOf(facts);
+const { facts, region = null, action = null, heading = 'h1' } = Astro.props;
+const { locale } = Astro.locals;
+const t = translator(locale);
 const Name = heading;
-const Part = heading === 'h1' ? 'h2' : 'h3';
+const contributions = (facts?.contributes === true ? facts.costs : []).map(
+  ({ regionName, regionLang, ...cost }) => ({
+    ...cost,
+    name: regionName,
+    nameLang: regionLang,
+  }),
+);
+const count = (facts?.large.length ?? 0) + (contributions.length > 0 ? 1 : 0);
+/** The facts share the row evenly from 64 rem. Written out, so the style sheet finds each class. */
+const COLUMNS: Readonly<Record<number, string>> = {
+  1: '',
+  2: 'lg:grid-cols-2',
+  3: 'lg:grid-cols-3',
+};
+const fact = 'flex min-w-0 flex-col border-b border-hair pt-5 pb-6';
+const label = 'text-small font-semibold text-ink-3';
 ---
 
 {facts === null ? (
@@ -75,7 +56,7 @@ const Part = heading === 'h1' ? 'h2' : 'h3';
     <p class="max-w-measure text-body text-ink-2">{t('mission.none')}</p>
   </section>
 ) : (
-  <section class="frame flex flex-col gap-10 pt-section">
+  <section class="frame flex flex-col gap-8 pt-section" data-mission-season>
     <Name
       lang={facts.nameLang}
       class:list={[
@@ -85,66 +66,40 @@ const Part = heading === 'h1' ? 'h2' : 'h3';
     >
       {facts.name}
     </Name>
-    {(rows.length > 0 || facts.costs.length > 0) && (
-      <div class="grid grid-cols-1 gap-10 lg:grid-cols-2">
-        {rows.length > 0 && (
-          <div class="flex min-w-0 flex-col gap-4">
-            <Part class="text-heading text-ink">{t('mission.dates')}</Part>
-            <dl class="flex flex-col">
-              {rows.map((row) => (
-                <div
-                  class:list={[
-                    'flex min-w-0 flex-col gap-1 border-t border-hair py-3 sm:flex-row sm:gap-4',
-                    row.detail && 'ps-4',
-                  ]}
-                >
-                  {/* A detail row stands in by ps-4 and its label is narrower by as much, so every
-                      value starts on one edge. */}
-                  <dt
-                    class:list={[
-                      'text-small font-semibold text-ink-2 sm:shrink-0',
-                      row.detail ? 'sm:w-44' : 'sm:w-48',
-                    ]}
-                  >
-                    {row.label}
-                  </dt>
-                  <dd class="min-w-0 text-body text-ink wrap-break-word">{row.value}</dd>
-                </div>
-              ))}
-            </dl>
+    <div class="flex flex-col">
+      {count > 0 && (
+        <dl class:list={['grid grid-cols-1 border-t border-ink lg:gap-x-10', COLUMNS[count]]}>
+          {facts.large.map((entry) => (
+            <div class={fact}>
+              <dt class={label}>{entry.label}</dt>
+              <dd class="mt-1.5 text-title text-balance text-ink">{entry.value}</dd>
+            </div>
+          ))}
+          {contributions.length > 0 && (
+            <div class={fact}>
+              <dt class={label}>{t('home.facts.contribution')}</dt>
+              <dd>
+                <Contribution contributions={contributions} region={region} locale={locale} />
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {facts.rows.length > 0 && (
+        <details class="group border-b border-hair" open={count === 0}>
+          <summary class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 text-body font-semibold text-ink [&::-webkit-details-marker]:hidden">
+            {t('mission.allDates')}
+            <Icon name="chevronDown" size={18} class="flex-none text-ink-3 group-open:rotate-180" />
+          </summary>
+          <div class="pb-3 lg:w-1/2">
+            <DateRows rows={facts.rows} />
           </div>
-        )}
-        {facts.costs.length > 0 && (
-          <div class="flex min-w-0 flex-col gap-4">
-            <Part class="text-heading text-ink">{t('mission.costs')}</Part>
-            <ul class="flex flex-col">
-              {facts.costs.map((cost) => (
-                <li class="flex min-w-0 flex-col gap-1 border-t border-hair py-3">
-                  <span class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <span lang={cost.regionLang} class="text-small font-semibold text-ink-2">
-                      {cost.regionName}
-                    </span>
-                    <span lang={cost.valueLang} class="text-body text-ink wrap-break-word">
-                      {cost.value}
-                    </span>
-                  </span>
-                  {cost.note !== undefined && (
-                    <span lang={cost.noteLang} class="text-small text-ink-2 wrap-break-word">
-                      {cost.note}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
-    )}
-    {apply !== undefined && (
+        </details>
+      )}
+    </div>
+    {action !== null && (
       <p>
-        <Button href={apply} data-apply-anchor>
-          {t('shell.apply')}
-        </Button>
+        <MainActionButton action={action} anchor />
       </p>
     )}
   </section>

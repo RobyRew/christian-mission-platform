@@ -291,14 +291,18 @@ describe('P1-S3: the footer box', () => {
     return /<footer\b[\s\S]*?<\/footer>/i.exec(markup)?.[0] ?? '';
   }
 
+  // The box is a link to the page of the box, where the address is typed once.
   test('drawn on a page when form settings exist, not on /newsletter, not without form settings', async () => {
-    const onAbout = await footer('/about');
-    expect(onAbout).toContain('action="/newsletter"');
-    expect(onAbout).toContain('name="step"');
-    expect(await footer('/')).toContain('action="/newsletter"');
-    expect(await footer('/newsletter')).not.toContain('name="step"');
+    const box = /<a\b[^>]*href="\/newsletter"/;
+    expect(await footer('/about')).toMatch(box);
+    expect(await footer('/')).toMatch(box);
+    expect(await footer('/newsletter')).not.toMatch(box);
     const without = testSettings();
     expect(without.forms).toBeUndefined();
-    expect(await footer('/about', without)).not.toContain('name="step"');
+    expect(await footer('/about', without)).not.toMatch(box);
+  });
+
+  test('it holds no form, so the page stays cacheable and takes no address', async () => {
+    expect(await footer('/about')).not.toMatch(/<(form|input)\b/);
   });
 });

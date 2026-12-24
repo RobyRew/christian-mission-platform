@@ -1,14 +1,14 @@
 /*
  * The staff screens of applications in the control panel (docs/slices/P1-13.md, decision 28; docs/panel.md):
- * the tiles of the statuses, the search, the pickers of the filters, the table and its cards on a phone, the
+ * the chips of the statuses, the row of the search and the filters, the table and its rows on a phone, the
  * selection's bar, and the record of one application. Tokens of packages/ui and the panel's own measures only;
- * glass only on what floats (the open pickers and menus on a wide screen, the selection's bar). No script.
+ * glass only on what floats (the open pickers and menus on a wide screen). No script.
  */
 
 .ap {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
   min-width: 0;
 }
 
@@ -16,7 +16,7 @@
   margin: 0;
 }
 
-.ap :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea) {
+.ap :is(input:not([type='checkbox'], [type='radio'], [type='file']), textarea) {
   box-sizing: border-box;
   width: 100%;
   min-height: var(--mp-target);
@@ -26,19 +26,6 @@
   background: var(--ground);
   color: var(--ink);
   font: inherit;
-}
-
-.ap select[name] {
-  padding-inline-end: 2.25rem;
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position:
-    calc(100% - 1.125rem) 50%,
-    calc(100% - 0.75rem) 50%;
-  background-size: 0.375rem 0.375rem;
-  background-repeat: no-repeat;
-  appearance: none;
 }
 
 .ap textarea {
@@ -55,17 +42,6 @@
   font-weight: var(--mp-weight-heading);
   text-decoration: underline;
   text-underline-offset: 0.25rem;
-}
-
-/* The way back to the same view of the table; on a phone the layout's link back leads there. */
-.ap-back {
-  align-self: flex-start;
-}
-
-@media (max-width: 47.999rem) {
-  .ap-back {
-    display: none;
-  }
 }
 
 .ap-hint {
@@ -100,138 +76,64 @@
   cursor: pointer;
 }
 
-/* ---- The statuses as tiles ------------------------------------------------------------------------------ */
-
-.ap-counts ul {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ap-count {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  box-sizing: border-box;
-  min-height: 4.5rem;
-  padding: 0.75rem 0.875rem;
-  border: 0.0625rem solid var(--hair-soft);
-  border-radius: var(--rw-r-card);
-  background: var(--panel);
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.ap-count-label {
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
-  font-weight: var(--mp-weight-heading);
-}
-
-.ap-count-value {
-  font-size: var(--mp-text-heading);
-  font-weight: var(--mp-weight-heading);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--mp-leading-heading);
-}
-
-/* The tile of the view's status: a border of ink and its weight, never a colour alone. */
-.ap-count[aria-current='page'] {
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 0.0625rem var(--ink);
-}
-
-@media (hover: hover) {
-  .ap-count:hover {
-    background: color-mix(in srgb, var(--ground) 60%, var(--panel));
-  }
-}
-
-/* On a phone the tiles are one row that scrolls sideways, as the segments of a phone's own lists. */
-@media (max-width: 63.999rem) {
-  .ap-counts {
-    margin-inline: calc(var(--gutter) * -1);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .ap-counts ul {
-    display: flex;
-    gap: 0.5rem;
-    width: max-content;
-    padding-inline: var(--gutter);
-  }
-
-  .ap-count {
-    min-width: 7.5rem;
-    min-height: 4rem;
-  }
-
-  .ap-count-value {
-    font-size: var(--mp-text-body);
-  }
-}
-
 /* ---- The search, the filters and the columns ---------------------------------------------------------- */
 
-.ap-searchrow {
+/* On a phone the field takes the row, and the filters and the columns are two round buttons at its end. */
+.ap-tools {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.ap-tools > .ap-search {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.ap-search {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 0.5rem;
 }
 
-.ap-searchrow > .ap-search {
-  flex: 1 1 20rem;
-}
-
-.ap-search {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
 .ap-search-field {
   position: relative;
-  flex: 1 1 16rem;
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.ap-search > .ap-fault {
+  flex: 1 0 100%;
 }
 
 .ap .ap-search-field input[type='search'] {
-  padding-inline-start: 2.5rem;
+  padding-inline-start: var(--mp-target);
   border-radius: 9999rem;
-  background: var(--ground-2);
+  background: var(--panel);
 }
 
-.ap-search-icon {
+.ap-search-go {
   position: absolute;
-  inset-block-start: 50%;
-  inset-inline-start: 0.875rem;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  padding: 0;
+  border: 0;
+  border-radius: 9999rem;
+  background: none;
   color: var(--ink-2);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.ap-search .ap-fault {
-  flex-basis: 100%;
+  cursor: pointer;
 }
 
 .ap-filters {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-}
-
-/*
- * The button that opens the filters' sheet is a phone's: the staff screens' button rule names two classes
- * and would draw it on a wide screen too, where the filters stand in the page.
- */
-@media (min-width: 48rem) {
-  .ap .pk-toolbar .pk-toolbar-open {
-    display: none;
-  }
 }
 
 .ap-field {
@@ -245,17 +147,6 @@
   color: var(--ink-2);
   font-size: var(--mp-text-small);
   font-weight: var(--mp-weight-heading);
-}
-
-.ap-field--inline {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.ap-field--inline select {
-  width: auto;
-  min-width: 10rem;
 }
 
 .ap-pick,
@@ -273,15 +164,15 @@
   padding: 0.5rem 0.875rem;
   border: 0.0625rem solid var(--mp-control-line);
   border-radius: var(--rw-r-ctl);
-  background: var(--ground);
+  background: var(--panel);
   color: var(--ink);
   cursor: pointer;
 }
 
 .ap-pick-button::after {
   content: '';
-  width: 0.5rem;
-  height: 0.5rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
   border-inline-end: 0.125rem solid currentColor;
   border-block-end: 0.125rem solid currentColor;
   transform: rotate(45deg) translateY(-0.125rem);
@@ -307,25 +198,6 @@
   gap: 0.5rem;
 }
 
-@media (max-width: 47.999rem) {
-  .ap-menu--wide {
-    display: none;
-  }
-
-  .ap-menu--phone .ap-menu-body {
-    margin-block-start: 0.5rem;
-    border: 0.0625rem solid var(--hair-soft);
-    border-radius: var(--rw-r-card);
-    background: var(--panel);
-  }
-}
-
-@media (min-width: 48rem) {
-  .ap-menu--phone {
-    display: none;
-  }
-}
-
 .ap-menu > summary {
   list-style: none;
 }
@@ -343,16 +215,107 @@
   font-weight: var(--mp-weight-heading);
 }
 
-/* From 768 px the filters are one row of controls; an open picker or menu floats over the page as glass. */
+@media (max-width: 47.999rem) {
+  /* The chosen chip comes first, where the row opens; the row's end fades, since more chips lie beyond it. */
+  .ap .ap-counts li:has(> [aria-current]) {
+    order: -1;
+  }
+
+  .ap .ap-counts nav.mp-chips--link ul {
+    padding-inline-end: 2.5rem;
+    mask-image: linear-gradient(to right, var(--ink) calc(100% - 2.5rem), transparent);
+  }
+
+  .ap-menu--wide {
+    display: none;
+  }
+
+  .ap .pk-toolbar .pk-toolbar-open,
+  .ap :is(.ap-round, .ap-more, .ap-bar-export) {
+    position: relative;
+    justify-content: center;
+    width: var(--mp-target);
+    min-width: var(--mp-target);
+    padding: 0;
+    border-radius: 9999rem;
+  }
+
+  .ap .pk-toolbar .pk-toolbar-open > span,
+  .ap :is(.ap-round, .ap-more, .ap-bar-export) > span {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* A list the filters narrow says so on their button. */
+  .ap-tools--filtered .pk-toolbar .pk-toolbar-open {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--ground);
+  }
+
+  .ap-menu--phone {
+    position: static;
+  }
+
+  .ap-menu--phone .ap-menu-body {
+    position: absolute;
+    z-index: 16;
+    inset-block-start: calc(100% + 0.5rem);
+    inset-inline: 0;
+    max-height: 60dvh;
+    overflow-y: auto;
+    border: 0.0625rem solid var(--hair);
+    border-radius: var(--rw-r-card);
+    background: var(--panel);
+    box-shadow: var(--pn-shadow);
+  }
+}
+
+/* From 48rem the search and the filters are one row of controls; an open picker or menu floats over the page. */
 @media (min-width: 48rem) {
+  .ap-menu--phone {
+    display: none;
+  }
+
+  .ap-tools {
+    flex-wrap: wrap;
+  }
+
+  .ap-tools .pk-toolbar {
+    display: block;
+  }
+
   .ap-filters {
     flex-direction: row;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* The control says what it narrows: its name is read, and not drawn twice. */
+  .ap-filters .ap-field-label {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .ap-filters .ap-field {
-    flex: 0 1 14rem;
+    position: relative;
+    width: 10.5rem;
+  }
+
+  .pn .ap-filters :is(.ap-field select, .ap-pick-button) {
+    border-radius: 9999rem;
+    background-color: var(--panel);
+    font-size: var(--mp-text-small);
+    font-weight: 590;
   }
 
   .ap-pick-body,
@@ -368,14 +331,10 @@
     max-height: 60dvh;
     overflow-y: auto;
     padding: 0.5rem 0.875rem;
-    border: 0.0625rem solid color-mix(in srgb, var(--ink) 8%, transparent);
+    border: 0.0625rem solid var(--hair);
     border-radius: var(--rw-r-card);
-    background: color-mix(in srgb, var(--ground) 92%, transparent);
-    -webkit-backdrop-filter: blur(1.5rem) saturate(1.8);
-    backdrop-filter: blur(1.5rem) saturate(1.8);
-    box-shadow:
-      0 0.75rem 2rem color-mix(in srgb, var(--ink) 12%, transparent),
-      0 0.125rem 0.375rem color-mix(in srgb, var(--ink) 6%, transparent);
+    background: var(--panel);
+    box-shadow: var(--pn-shadow);
   }
 
   .ap-menu-body {
@@ -384,21 +343,59 @@
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .ap-pick-body,
-  .ap-menu-body,
-  .ap-bar {
-    background: var(--ground);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
+/* ---- The table ----------------------------------------------------------------------------------------- */
+
+/* How many there are, the link that ticks them all, and on a wide screen the columns at the end. */
+.ap-listhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  min-height: var(--mp-target);
+  margin-block-end: -0.625rem;
+  font-size: var(--mp-text-small);
 }
 
-/* ---- The table ----------------------------------------------------------------------------------------- */
+.ap-listhead > .ap-menu {
+  margin-inline-start: auto;
+}
 
 .ap-total {
   color: var(--ink-2);
-  font-size: var(--mp-text-small);
+}
+
+.ap-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font-weight: var(--mp-weight-heading);
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-underline-offset: 0.25rem;
+}
+
+/* The ticked rows are counted for the selection's bar, which stands after the table. */
+.ap {
+  counter-reset: ap-picked;
+}
+
+.ap-table .ap-select input:checked {
+  counter-increment: ap-picked;
+}
+
+/* A box to tick is as wide as a finger, whatever the box itself measures. */
+.ap-tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  cursor: pointer;
+}
+
+.ap-tick input {
+  margin: 0;
 }
 
 /* A cell breaks between words, as a season's name does in every list (P1-01 ruling 48); an address anywhere. */
@@ -406,21 +403,8 @@
   overflow-wrap: normal;
 }
 
-.ap-table .ap-col-flags .pk-badge {
-  white-space: normal;
-}
-
 .ap-table .ap-col-email {
   overflow-wrap: anywhere;
-}
-
-.ap-table .ap-select {
-  width: 2.75rem;
-  padding-inline-end: 0;
-}
-
-.ap-table .ap-select input {
-  margin: 0;
 }
 
 .ap-sort {
@@ -437,21 +421,129 @@
   text-underline-offset: 0.25rem;
 }
 
-.ap-table .ap-name {
-  min-width: 8rem;
-}
-
 .ap-table .ap-name a {
   overflow-wrap: normal;
   word-break: normal;
 }
 
-.ap-table .ap-name .pk-badge {
-  margin-inline-start: 0.5rem;
+@media (min-width: 48rem) {
+  /* A row is one line: the height is the status's, which a finger opens. */
+  .ap-table tbody :is(th, td) {
+    padding-block: 0.1875rem;
+  }
+
+  .ap-table :is(th, td) {
+    padding-inline: 0.5rem;
+  }
+
+  /* A long church is cut at the end of its line: the cell's title and the application say the whole of it. */
+  .ap-table .ap-col-church {
+    max-width: 12rem;
+  }
+
+  .ap-table .ap-col-church .pk-td-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The badges take their own width, and what is left goes to the names. */
+  .ap-table .ap-col-flags {
+    width: 1%;
+  }
+
+  .ap-table .ap-select {
+    width: var(--mp-target);
+    padding-inline: 0.25rem 0;
+  }
+
+  .ap-table .ap-name {
+    min-width: 9rem;
+  }
+
+  .ap-table .ap-name .pk-badge {
+    margin-inline-start: 0.5rem;
+  }
+
+  .ap-table :is(.ap-col-region, .ap-col-country, .ap-col-age, .ap-col-submitted, .ap-col-changed) {
+    white-space: nowrap;
+  }
+
+  .ap-table .ap-col-flags .pk-badges {
+    flex-wrap: nowrap;
+  }
+
+  /* The moves of a row open over the rows under it. */
+  .ap-status {
+    position: relative;
+  }
 }
 
-.ap-table .ap-col-age {
-  white-space: nowrap;
+/*
+ * Beside the panel's side bar or its rail there is no room for every column of a list nobody chose columns for: the
+ * church is then left to the application below 100rem, and below 88rem the country and the region, which the
+ * filters still hold: the widths are those of the Romanian words, longer than the English and the Spanish.
+ * The columns a person chose are all drawn.
+ */
+@media (min-width: 48rem) and (max-width: 99.999rem) {
+  .ap-table--default .ap-col-church {
+    display: none;
+  }
+}
+
+@media (min-width: 48rem) and (max-width: 87.999rem) {
+  .ap-table--default :is(.ap-col-country, .ap-col-region) {
+    display: none;
+  }
+}
+
+@media (min-width: 48rem) and (max-width: 71.999rem) {
+  .ap-table thead :is(th, .ap-col-submitted) {
+    white-space: normal;
+    overflow-wrap: normal;
+  }
+
+  .ap-table .ap-name {
+    min-width: 8rem;
+  }
+
+  .ap-table :is(th, td) {
+    padding-inline: 0.375rem;
+  }
+
+  .ap-table .ap-col-flags .pk-badges {
+    flex-wrap: wrap;
+  }
+
+  .ap-filters .ap-field {
+    width: 8.5rem;
+  }
+}
+
+@media (min-width: 48rem) and (max-width: 63.999rem) {
+  .ap-table .ap-name {
+    min-width: 7rem;
+  }
+
+  .ap-table :is(th, td) {
+    padding-inline: 0.25rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .ap-status > .ap-moves {
+    position: absolute;
+    z-index: 14;
+    inset-block-start: 100%;
+    inset-inline-start: 0;
+    width: max-content;
+    max-width: 18rem;
+    padding: 0.5rem 0.875rem 0.875rem;
+    border: 0.0625rem solid var(--hair);
+    border-radius: var(--rw-r-card);
+    background: var(--panel);
+    box-shadow: var(--pn-shadow);
+  }
 }
 
 /* The status opens to its moves in place: a `<details>` whose badge is the button. */
@@ -499,84 +591,91 @@
   min-width: 0;
 }
 
-/* Below 768 px each row is a card: the box and the name first, then the status and the flags, then the rest. */
+/*
+ * Below 768 px a row is the kit's: the name with the status at its end, the facts on one line, the flags. The box
+ * to tick stands before the two lines, over the surface that opens the application.
+ */
 @media (max-width: 47.999rem) {
-  .ap-table tbody tr.ap-tr {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.5rem 0.75rem;
-    align-items: start;
+  .ap-table tbody tr.ap-tr:has(> .ap-select) {
+    padding-inline-start: 3.25rem;
   }
 
-  .ap-table tbody tr.ap-tr > * {
-    grid-column: 1 / -1;
-  }
-
-  .ap-table tbody tr.ap-tr > .ap-select {
-    grid-column: 1;
-    width: auto;
-    padding-block-start: 0.125rem;
-  }
-
-  .ap-table tbody tr.ap-tr > .ap-select + .ap-name {
-    grid-column: 2;
-  }
-
-  .ap-table tbody tr.ap-tr > td[data-label] {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    padding-block-start: 0.375rem;
-    border-block-start: 0.0625rem solid var(--hair-soft);
-  }
-
-  .ap-table tbody tr.ap-tr > td[data-label]::before {
-    flex: none;
-    margin: 0;
-  }
-
-  .ap-table tbody tr.ap-tr > td[data-label] > * {
-    margin: 0;
-    text-align: end;
-  }
-
-  .ap-table tbody tr.ap-tr > td.ap-col-status,
-  .ap-table tbody tr.ap-tr > td.ap-col-flags {
-    border-block-start: 0;
-    padding-block-start: 0;
-  }
-
-  .ap-table tbody tr.ap-tr > td.ap-col-status::before,
-  .ap-table tbody tr.ap-tr > td.ap-col-flags::before {
+  .ap-table tbody tr.ap-tr > td.ap-select {
     position: absolute;
-    width: 0.0625rem;
-    height: 0.0625rem;
-    overflow: hidden;
-    clip-path: inset(50%);
+    z-index: 1;
+    inset-block-start: 0.1875rem;
+    inset-inline-start: 0.25rem;
+    flex: none;
+    width: var(--mp-target);
+    margin: 0;
   }
 
   .ap-table tbody tr.ap-tr > td.ap-col-status {
-    order: -1;
-    justify-content: flex-start;
+    max-width: none;
+  }
+
+  .ap-table .ap-col-status .pk-badge {
+    white-space: nowrap;
+  }
+
+  /* Text at twice its size: the status and each fact have a line of their own then, and start it under the box to tick. */
+  @media (max-width: 18rem) {
+    .ap-table tbody tr.ap-tr:has(> .ap-select) > :is(td.ap-col-status, td.pk-td--sub) {
+      margin-inline-start: -2.25rem;
+    }
+
+    /* The whole line and what the margin takes back: with less, two facts shared a line, one over the other. */
+    .ap-table tbody tr.ap-tr:has(> .ap-select) > td.pk-td--sub {
+      flex-basis: calc(100% + 2.25rem);
+    }
+
+    .ap-table .ap-col-status .pk-badge {
+      gap: 0.25rem;
+      padding-inline: 0.375rem;
+    }
+
+    .ap-status > summary .pk-badge::after {
+      margin-inline: 0 0.125rem;
+    }
+  }
+
+  /* The same on a screen of 320: the arrow at the row's end lay over the name. */
+  @media (max-width: 11rem) {
+    .ap-table tbody tr.ap-tr:has(> .pk-th a)::after {
+      content: none;
+    }
+  }
+
+  .ap-status > summary {
+    min-height: 1.75rem;
+  }
+
+  /* The finger's height of the badge, over the line it stands on. */
+  .ap-status > summary::after {
+    content: '';
+    position: absolute;
+    inset: -0.5rem 0;
+  }
+
+  /* Opened, the moves take the row under the facts. */
+  .ap-table tbody tr.ap-tr > td.ap-col-status:has(details[open]) {
+    flex: 1 1 100%;
+    order: 4;
+    max-width: none;
+    margin-inline-start: 0;
+  }
+
+  .ap-table tbody tr.ap-tr > td.ap-col-status:has(details[open]) .pk-td-value {
+    flex: 1;
+    text-align: start;
   }
 
   .ap-table tbody tr.ap-tr > td.ap-col-flags {
-    order: -1;
-    justify-content: flex-start;
+    margin-block-start: 0.375rem;
   }
 
-  .ap-table tbody tr.ap-tr > td.ap-col-flags:has(.pk-badges:empty) {
-    display: none;
-  }
-
-  .ap-table tbody tr.ap-tr > .ap-select,
-  .ap-table tbody tr.ap-tr > .ap-name {
-    order: -2;
-  }
-
-  .ap-status[open] {
-    flex: 1 1 auto;
+  .ap-table tbody tr.ap-tr > td.ap-col-flags::before {
+    content: none;
   }
 }
 
@@ -601,79 +700,103 @@
 
 .ap-bar {
   position: sticky;
-  z-index: 10;
+  z-index: 13;
   bottom: calc(env(safe-area-inset-bottom) + var(--pn-tabbar) + 1rem);
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
-  padding: 0.625rem 0.875rem;
-  border: 0.0625rem solid color-mix(in srgb, var(--ink) 8%, transparent);
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 0.0625rem solid var(--hair);
   border-radius: var(--rw-r-card);
-  background: color-mix(in srgb, var(--ground) 86%, transparent);
-  -webkit-backdrop-filter: blur(1.5rem) saturate(1.8);
-  backdrop-filter: blur(1.5rem) saturate(1.8);
-  box-shadow:
-    0 0.75rem 2rem color-mix(in srgb, var(--ink) 12%, transparent),
-    0 0.125rem 0.375rem color-mix(in srgb, var(--ink) 6%, transparent);
+  background: var(--panel);
+  box-shadow: var(--pn-shadow);
 }
 
-.ap-bar .ap-field-label,
-.ap-bar-select {
-  white-space: nowrap;
+/* With nothing ticked there is nothing to act on. A browser without `:has` draws the bar always. */
+@supports selector(:has(:checked)) {
+  .ap:not(:has(.ap-select input:checked)) .ap-bar {
+    display: none;
+  }
 }
 
-.ap-bar-change {
-  display: flex;
-  flex-wrap: wrap;
+.ap-bar-clear {
+  display: inline-flex;
   align-items: center;
-  gap: 0.5rem 0.75rem;
+  gap: 0.375rem;
+  min-height: var(--mp-target);
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 9999rem;
+  background: var(--ground-2);
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--mp-weight-heading);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  cursor: pointer;
 }
 
-/* On a phone the bar keeps to two rows: the target and its button, then the box, the export and the page. */
+.ap-bar-count::before {
+  content: counter(ap-picked);
+}
+
+/* A sheet over a list is read without the list behind it. */
 @media (max-width: 47.999rem) {
-  .ap-bar {
-    gap: 0.375rem 0.5rem;
-    padding: 0.5rem 0.625rem;
+  .ap .pk-filters {
+    background: var(--ground);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.ap-bar-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+@media (max-width: 47.999rem) {
+  .ap-bar-open {
+    flex: 1 1 auto;
   }
 
-  .ap-bar-change {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.375rem 0.5rem;
-    width: 100%;
-  }
-
-  .ap-bar-change .ap-field-label {
-    position: absolute;
-    width: 0.0625rem;
-    height: 0.0625rem;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .ap-bar-change .ap-field--inline select {
-    min-width: 0;
-    width: 100%;
-  }
-
-  .ap-bar-change .ap-check {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .ap-bar > .ap-bar-select {
-    order: 2;
+  /* In the sheet each status is a button of its own. */
+  .ap-bar-fields > .ap-field,
+  .pn .se-button.ap-bar-go {
+    display: none;
   }
 }
 
 @media (min-width: 48rem) {
   .ap-bar {
     bottom: 1rem;
+    gap: 0.75rem;
   }
 
-  .ap-bar-change {
-    margin-inline-start: auto;
+  .pn .se-button.ap-bar-open,
+  .ap-bar-moves {
+    display: none;
+  }
+
+  .ap-bar-fields {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem 1rem;
+  }
+
+  .ap-field--inline {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .ap-field--inline .ap-field-label {
+    white-space: nowrap;
+  }
+
+  .ap-field--inline select {
+    width: auto;
   }
 }
 
@@ -684,43 +807,115 @@
 
 /* ---- One application ----------------------------------------------------------------------------------- */
 
-.ap-record {
+/* Under the person's name: the state, a line of facts, how to reach them, and the way along the list. */
+.ap-head {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.625rem;
 }
 
-.ap-record-head {
+.ap-head-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
+  gap: 0.25rem 1rem;
 }
 
-.ap-person {
-  margin: 0;
-  font-size: var(--mp-text-heading);
-  font-weight: var(--mp-weight-heading);
-  letter-spacing: var(--mp-tracking-heading);
-  line-height: var(--mp-leading-heading);
+.ap-head-row > .pk-badges {
+  flex: 1 1 8rem;
 }
 
-.ap-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
-  gap: 0.75rem 1.25rem;
-  margin: 0;
+.ap-line {
+  color: var(--ink-2);
 }
 
-.ap-facts dt,
+.ap-reach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ap-contact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  min-height: var(--mp-target);
+  max-width: 100%;
+  padding: 0.375rem 1rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  font-weight: 590;
+  text-decoration: none;
+}
+
+.ap-contact > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap-near {
+  display: inline-flex;
+  margin-inline-start: auto;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.ap-near-place {
+  padding-inline: 0.25rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ap-near-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  border-radius: 9999rem;
+  background: var(--ground-2);
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  .ap-contact:hover {
+    background: var(--ground-2);
+  }
+
+  .ap-near-link:hover {
+    background: var(--pn-press);
+  }
+}
+
+.ap-need {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.875rem 1rem;
+  border: 0.0625rem solid var(--rw-danger);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+.ap-need > .rw-icon {
+  flex: none;
+  margin-block-start: 0.1875rem;
+  color: var(--rw-danger);
+}
+
 .ap-dl dt {
   color: var(--ink-2);
   font-size: var(--mp-text-small);
-  font-weight: var(--mp-weight-heading);
 }
 
-.ap-facts dd,
 .ap-dl dd {
   margin: 0;
   overflow-wrap: anywhere;
@@ -745,10 +940,37 @@
     grid-template-columns: minmax(0, 1fr) 22rem;
   }
 
+  /* The card of the status stays in sight; the bar is for a screen without room for it. */
   .ap-detail-side {
     position: sticky;
     top: 1.5rem;
   }
+
+  .ap-decide {
+    display: none;
+  }
+}
+
+@media (max-width: 79.999rem) {
+  .ap-status-card {
+    display: none;
+  }
+
+  /* The form is no box of its own, so that its bar keeps in sight along the whole record. */
+  .ap-decide {
+    display: contents;
+  }
+}
+
+.ap-decide .ap-check {
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: var(--mp-text-small);
+}
+
+.ap-sheet-moves {
+  display: grid;
+  gap: 0.5rem;
 }
 
 /* Beside the record a form is narrow: its rows keep the label above the control at every width. */
@@ -763,31 +985,89 @@
   gap: 0.75rem;
 }
 
-@media (min-width: 64rem) {
-  .ap-answers {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ap-answers > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-}
-
 .ap-dl {
   display: flex;
   flex-direction: column;
   margin: 0;
 }
 
+.ap .ap-none-yet {
+  padding-block: 0.5rem;
+}
+
 .ap-dl-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
+  display: grid;
+  gap: 0.125rem 1.5rem;
   padding-block: 0.5rem;
 }
 
 .ap-dl-row + .ap-dl-row {
   border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+@media (min-width: 48rem) {
+  .ap-dl-row {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    align-items: baseline;
+  }
+}
+
+/* One line that opens what is not needed at once: the questions left out, a form for the rare case. */
+.ap-fold-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: var(--mp-target);
+  padding-inline: 1.25rem;
+  color: var(--ink);
+  font-weight: 590;
+  list-style: none;
+  cursor: pointer;
+}
+
+.ap-fold-button::-webkit-details-marker {
+  display: none;
+}
+
+.ap-fold-button > .rw-icon {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.ap-fold[open] > .ap-fold-button > .rw-icon {
+  transform: rotate(180deg);
+}
+
+.ap-answers > .ap-fold,
+.ap-folded {
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+}
+
+.pk-card.ap-folded {
+  padding: 0;
+}
+
+.ap-fold-body {
+  padding: 0 1.25rem 1.25rem;
+}
+
+.ap-open > summary {
+  width: fit-content;
+  list-style: none;
+}
+
+.ap-open[open] > summary {
+  margin-block-end: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-fold-button > .rw-icon {
+    transition: none;
+  }
 }
 
 .ap-groups {
@@ -931,4 +1211,56 @@
   padding: 0;
   border: 0;
   min-width: 0;
+}
+
+.ap-export {
+  max-width: 56rem;
+}
+
+.ap-export-format {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* What separates the columns is asked of the kind of file that has one. */
+@supports selector(:has(:checked)) {
+  .ap-export-format:not(:has(input[value='csv']:checked)) .ap-separator {
+    display: none;
+  }
+}
+
+.ap-columns legend {
+  margin-block-end: 0.25rem;
+  padding: 0;
+  font-weight: 590;
+}
+
+.ap-columns + .ap-columns,
+.ap-hint + .ap-columns {
+  margin-block-start: 1.25rem;
+}
+
+.ap-export-hand {
+  margin-block-start: 1.25rem;
+}
+
+.ap-columns .ap-check > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Text at twice its size on a phone: a bar of three rows would cover what it is about, so it stands at the end. */
+@media (max-width: 18rem) {
+  .ap-bar,
+  .ap-decide .pk-savebar {
+    position: static;
+  }
+
+  .ap-bar {
+    flex-wrap: wrap;
+  }
 }

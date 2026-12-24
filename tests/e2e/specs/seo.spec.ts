@@ -150,26 +150,10 @@ test.describe('a deployment that is indexed and counts its visits', () => {
     expect(sitemap.headers()['content-type']).toBe('application/xml; charset=utf-8');
     const written = await sitemap.text();
     expect(written.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
-    // The home page (docs/slices/P1-06.md, ruling 14) and every page file since: "A page file is all a
-    // page needs to appear in the bar, the menu, the footer and the sitemap" (docs/slices/P1-07.md), which
-    // brings the six pages of P1-07, /resources of P1-08 and the two form pages of P1-09. The preview and
-    // the error pages, which are not pages of the site, are absent.
-    const paths = [
-      '/',
-      '/about',
-      '/calendar',
-      '/contact',
-      '/contact/location',
-      '/gallery',
-      '/get-involved',
-      '/mission',
-      '/newsletter',
-      '/privacy',
-      '/resources',
-      '/rules',
-      '/terms',
-      '/testimonials',
-    ];
+    // This deployment has no database, so its content pages have nothing to show and are not listed
+    // (src/shown-pages.ts); Get involved holds the giving section of its donate action. The preview and the
+    // error pages, which are not pages of the site, are absent.
+    const paths = ['/', '/contact', '/contact/location', '/get-involved', '/newsletter'];
     expect(written.match(/<loc>[^<]*<\/loc>/g)).toEqual(
       paths.map((path) => `<loc>${WEB_LIVE_ORIGIN}${path}</loc>`),
     );

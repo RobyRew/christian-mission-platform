@@ -99,7 +99,7 @@ describe('eventWhen writes days or a span of days for an all-day event, day and 
 
   test('a one-day all-day event gives the one day, with no hour and no zone', () => {
     const text = eventWhen(event({}), 'en');
-    expect(text).toBe('March 10, 2031');
+    expect(text).toBe('10 March 2031');
     expect(text).not.toContain(ZONE);
   });
 
@@ -123,9 +123,8 @@ describe('eventWhen writes days or a span of days for an all-day event, day and 
       'en',
     );
     // 15:30 UTC is 17:30 in Bucharest that day.
-    expect(text).toContain('March 10, 2031');
-    expect(text).toContain('5:30');
-    expect(text).toContain('PM');
+    expect(text).toContain('10 March 2031');
+    expect(text).toContain('17:30');
     expect(text.endsWith(`(${ZONE})`)).toBe(true);
   });
 
@@ -139,6 +138,6 @@ describe('eventWhen writes days or a span of days for an all-day event, day and 
       }),
       'en',
     );
-    expect(text).toContain('March 11, 2031');
+    expect(text).toContain('11 March 2031');
   });
 });

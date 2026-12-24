@@ -15,12 +15,16 @@
   --pn-rail: 4.5rem;
   --pn-tabbar: 3.5rem;
   --pn-gap: 1.5rem;
-  --pn-glass: color-mix(in srgb, var(--ground) 86%, transparent);
+  --pn-glass: color-mix(in srgb, var(--ground) 92%, transparent);
   --pn-shadow:
     0 0.75rem 2rem color-mix(in srgb, var(--ink) 12%, transparent),
     0 0.125rem 0.375rem color-mix(in srgb, var(--ink) 6%, transparent);
   --pn-press: color-mix(in srgb, var(--ink) 6%, transparent);
   --pn-small: calc(var(--mp-text-small) * 0.8);
+  /* The longest name of a tab of the tab bar in the three languages, in em ("Applications"). */
+  --pn-tab-word: 6.4;
+  /* A line of the small size: --mp-measure is an em, and at this size it broke at 40 characters. */
+  --pn-measure: 36em;
 
   margin: 0;
   min-height: 100dvh;
@@ -106,7 +110,12 @@
   overscroll-behavior: contain;
 }
 
-.pn-group + .pn-group {
+.pn-group {
+  margin-block-start: 0.25rem;
+}
+
+/* The portal's groups are few and stand open, under a name; the panel's are disclosures. */
+section.pn-group + .pn-group {
   margin-block-start: 1rem;
 }
 
@@ -119,6 +128,47 @@
   letter-spacing: 0.04em;
   line-height: 1.6;
   text-transform: uppercase;
+}
+
+summary.pn-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: var(--mp-target);
+  margin: 0;
+  border-radius: var(--rw-r-ctl);
+  color: var(--ink);
+  font-size: var(--mp-text-small);
+  letter-spacing: normal;
+  line-height: 1.25;
+  text-transform: none;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--rw-dur-1) var(--rw-ease);
+}
+
+.pn-group-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.pn-group[open] > .pn-group-title .pn-group-chevron {
+  transform: rotate(90deg);
+}
+
+.pn-group[open] > .pn-items {
+  padding-block-end: 0.5rem;
+}
+
+.pn-item--more {
+  margin-block-start: 0.5rem;
+}
+
+/* A group of one page is that page, with the room of a group's name above it. */
+.pn-items--one {
+  margin-block-start: 0.25rem;
 }
 
 .pn-items {
@@ -298,7 +348,7 @@
  */
 .pn-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(var(--mp-target), 1fr) auto;
   grid-template-areas:
     'back actions'
     'title title';
@@ -318,6 +368,7 @@
 
 .pn-back {
   grid-area: back;
+  align-self: start;
   justify-self: start;
   display: inline-flex;
   align-items: center;
@@ -330,6 +381,10 @@
   color: var(--ink);
   font-weight: 590;
   text-decoration: none;
+}
+
+.pn-back .rw-icon {
+  flex: none;
 }
 
 .pn-back span {
@@ -386,10 +441,30 @@
   overflow-wrap: anywhere;
 }
 
-.pn-title {
+/* The title and the help at its end; the text it opens goes under both. */
+.pn-titled {
   grid-area: title;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+
+.pn-titled > .pk-help-text {
+  flex: 1 0 100%;
+  margin: 0.5rem 0 0;
+}
+
+.pn-titled .pk-help-button {
+  margin-block: 0;
+  margin-inline-start: 0.125rem;
+}
+
+.pn-title {
+  max-width: 100%;
   margin: 0.25rem 0 0;
-  font-size: var(--mp-text-title);
+  /* With the text at twice its size a word of fourteen letters still stands whole on a phone's line. */
+  font-size: min(var(--mp-text-title), 10vw);
   font-weight: var(--mp-weight-display);
   letter-spacing: var(--mp-tracking-title);
   line-height: var(--mp-leading-title);
@@ -407,17 +482,18 @@
 }
 
 /*
- * On a phone an action with an icon is the icon alone in a round button, as a phone's bar draws it; its
- * name is still read by a screen reader.
+ * On a phone the main action keeps its words: an orange circle with an arrow or a plus told nobody what it did.
+ * The others, when they have an icon, are the icon alone in a round button, as a phone's bar draws them, each
+ * name still read by a screen reader; with `labelled` an action keeps its words too, and goes under the title.
  */
 @media (max-width: 47.999rem) {
-  .pn-actions .pk-button:has(.rw-icon) {
+  .pn-actions .pk-button:has(.rw-icon):not(.rw-btn--primary, .pk-button--labelled) {
     width: var(--mp-target);
     min-height: var(--mp-target);
     padding: 0;
   }
 
-  .pn-actions .pk-button:has(.rw-icon) > span {
+  .pn-actions .pk-button:has(.rw-icon):not(.rw-btn--primary, .pk-button--labelled) > span {
     position: absolute;
     width: 0.0625rem;
     height: 0.0625rem;
@@ -428,6 +504,82 @@
 
   .pn-actions .pk-button--quiet:has(.rw-icon) {
     background: var(--pn-press);
+  }
+
+  .pn-actions .rw-btn--primary {
+    padding-inline: 0.875rem 1rem;
+  }
+
+  /*
+   * Beside an action with its words the link back is its chevron alone, its name still read by a screen reader:
+   * cut to "Bu…" the name told nobody where it leads.
+   */
+  :is(.pn-head, .pt-top):has(.pn-actions :is(.rw-btn--primary, .pk-button--labelled)) .pn-back {
+    justify-content: center;
+    width: var(--mp-target);
+    padding-inline: 0;
+  }
+
+  :is(.pn-head, .pt-top):has(.pn-actions :is(.rw-btn--primary, .pk-button--labelled))
+    .pn-back
+    > span {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/*
+ * Text at twice its size on a phone: the row over the title holds the link back as its chevron alone and the icons
+ * beside it, and an action with its words takes a line of its own under them, its words wrapping before it is wider
+ * than the screen. The link back stands over the empty box at the start of the actions' first line.
+ */
+@media (max-width: 18rem) {
+  .pn-head {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'actions'
+      'title';
+  }
+
+  .pn-head::before {
+    display: none;
+  }
+
+  :is(.pn-head, .pt-top) .pn-back {
+    position: relative;
+    z-index: 1;
+    grid-area: actions;
+    justify-content: center;
+    width: var(--mp-target);
+    padding-inline: 0;
+  }
+
+  :is(.pn-head, .pt-top) .pn-back > span {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  :is(.pn-head, .pt-top) .pn-actions {
+    justify-self: stretch;
+  }
+
+  :is(.pn-head, .pt-top):has(> .pn-back) .pn-actions::before {
+    content: '';
+    width: var(--mp-target);
+    min-height: var(--mp-target);
+    margin-inline-end: auto;
+  }
+
+  .pn-actions .rw-btn--primary .rw-icon {
+    display: none;
   }
 }
 
@@ -455,6 +607,38 @@
   -webkit-backdrop-filter: blur(1.5rem) saturate(1.8);
   backdrop-filter: blur(1.5rem) saturate(1.8);
   box-shadow: var(--pn-shadow);
+  container-type: inline-size;
+}
+
+/*
+ * How many tabs share the bar. Their names grow with the text only as far as the longest of them stands whole in its
+ * share: past it they were cut to "Reso…".
+ */
+.pn-tabbar ul {
+  --pn-tabs: 5;
+}
+
+.pn-tabbar ul:has(> :nth-child(4):last-child) {
+  --pn-tabs: 4;
+}
+
+.pn-tabbar ul:has(> :nth-child(-n + 3):last-child) {
+  --pn-tabs: 3;
+}
+
+/*
+ * What scrolls under the capsule fades into the ground across the whole window, so that no word is read through it
+ * or beside it. It belongs to the page, not to the bar: the bar's blur makes it the box its fixed children are
+ * laid out in, and there the fade was a square inside the capsule.
+ */
+.pn-main::after {
+  content: '';
+  position: fixed;
+  z-index: 10;
+  inset: auto 0 0;
+  height: calc(var(--pn-tabbar) + env(safe-area-inset-bottom) + 1.75rem);
+  background: linear-gradient(to top, var(--ground) 65%, transparent);
+  pointer-events: none;
 }
 
 .pn-tabbar ul {
@@ -473,10 +657,12 @@
   justify-content: center;
   gap: 0.125rem;
   min-height: calc(var(--pn-tabbar) - 0.5rem);
-  padding-inline: 0.125rem;
   border-radius: 9999rem;
   color: var(--ink-2);
-  font-size: calc(var(--mp-text-small) * 0.74);
+  font-size: min(
+    calc(var(--mp-text-small) * 0.74),
+    calc((100cqi - 0.5rem) / (var(--pn-tabs) * var(--pn-tab-word)))
+  );
   font-weight: 590;
   letter-spacing: -0.01em;
   line-height: 1.1;
@@ -500,6 +686,37 @@
   font-weight: var(--mp-weight-heading);
 }
 
+@media (max-width: 18rem) {
+  .pn-tabbar {
+    inset-inline: max(0.25rem, env(safe-area-inset-left)) max(0.25rem, env(safe-area-inset-right));
+  }
+}
+
+/*
+ * A field that takes the focus, or that a refusal's line leads to, comes to rest clear of what floats at the
+ * window's foot (WCAG 2.2, 2.4.11): the tab bar on a phone, and the bar that saves a form over it.
+ */
+html:has(.pn .pk-savebar) {
+  scroll-padding-block: 5rem 7rem;
+}
+
+@media (max-width: 47.999rem) {
+  html:has(.pn-tabbar) {
+    scroll-padding-block-end: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
+  html:has(.pn .pk-savebar) {
+    scroll-padding-block-end: calc(11rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* With the text at twice its size that bar is in the page's flow (`.pk-savebar`). */
+@media (max-width: 18rem) {
+  html:has(.pn .pk-savebar) {
+    scroll-padding-block: 1rem calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 /* ---- From 768 px: the rail ---------------------------------------------------------------------------- */
 
 @media (min-width: 48rem) {
@@ -519,7 +736,8 @@
     background: var(--ground-2);
   }
 
-  .pn-tabbar {
+  .pn-tabbar,
+  .pn-main::after {
     display: none;
   }
 
@@ -531,14 +749,29 @@
     display: none;
   }
 
+  /* The actions stand at the title's end, and under it when they would leave it too little of the line. */
   .pn-head {
-    grid-template-areas:
-      'trail trail'
-      'title actions';
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
     align-items: end;
     gap: 0.5rem 1.5rem;
     padding-block-start: 0;
     margin-block-end: 1.5rem;
+  }
+
+  .pn-head > .pn-trail {
+    flex: 0 0 100%;
+  }
+
+  .pn-head > .pn-titled {
+    flex: 1 1 14rem;
+    min-width: min-content;
+    max-width: 100%;
+  }
+
+  .pn-head > .pn-actions {
+    flex: 0 1 auto;
   }
 
   .pn-back {
@@ -567,7 +800,7 @@
     padding: 0.75rem 0.375rem;
   }
 
-  .pn-group-title {
+  section.pn-group > .pn-group-title {
     position: absolute;
     width: 0.0625rem;
     height: 0.0625rem;
@@ -576,9 +809,24 @@
     white-space: nowrap;
   }
 
-  .pn-group + .pn-group {
-    margin-block-start: 0.5rem;
-    padding-block-start: 0.5rem;
+  /* A group of the panel is opened here too: its name in the rail's small letters over its chevron. */
+  summary.pn-group-title {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.125rem;
+    min-height: 3.25rem;
+    padding: 0.375rem 0;
+    font-size: calc(var(--mp-text-small) * 0.72);
+    line-height: 1.15;
+    text-align: center;
+  }
+
+  .pn-group + .pn-group,
+  .pn-items + .pn-group,
+  .pn-items--one,
+  .pn-item--more {
+    margin-block-start: 0.25rem;
+    padding-block-start: 0.25rem;
     border-block-start: 0.0625rem solid var(--hair);
   }
 
@@ -637,13 +885,15 @@
 
 /* With a mouse the side bar is as dense as a console's: rows of 36 px, a finger's 44 px everywhere else. */
 @media (min-width: 64rem) and (pointer: fine) {
-  .pn-item {
+  .pn-item,
+  summary.pn-group-title {
     min-height: 2.25rem;
   }
 }
 
 @media (hover: hover) {
   .pn-item:hover,
+  summary.pn-group-title:hover,
   .pn-menu-row:hover,
   .pn-account-button:hover,
   .pn-mark:hover,
@@ -872,7 +1122,7 @@
 
 .pk-section-text,
 .pk-card-text {
-  max-width: var(--mp-measure);
+  max-width: var(--pn-measure);
   margin: 0;
   color: var(--ink-2);
   font-size: var(--mp-text-small);
@@ -912,6 +1162,25 @@
   text-wrap: pretty;
 }
 
+/* A group of fields or a table on a card is a part of the card: no second box round it, the hairlines alone. */
+.pk-card .pk-fgroup-rows {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.pk-card .pk-fgroup-rows > * {
+  padding-inline: 0;
+}
+
+.pk-card .pk-fgroup-rows > :first-child {
+  padding-block-start: 0.25rem;
+}
+
+.pk-card :is(.pk-fgroup-title, .pk-fgroup-text) {
+  padding-inline: 0;
+}
+
 /* ---- Lists: inset grouped, as a phone's settings ------------------------------------------------------- */
 
 .pk-list-group {
@@ -935,7 +1204,7 @@
 }
 
 .pk-list-footer {
-  max-width: var(--mp-measure);
+  max-width: var(--pn-measure);
   margin: 0;
   padding-inline: 1rem;
   color: var(--ink-3);
@@ -997,9 +1266,22 @@
   overflow-wrap: anywhere;
 }
 
+/*
+ * The value at a row's end stands whole on the name's line while it leaves the name 7rem; else it goes under the
+ * name, at the row's end.
+ */
+.pk-row:has(> .pk-row-detail) {
+  flex-wrap: wrap;
+}
+
+.pk-row-text:has(+ .pk-row-detail) {
+  flex-basis: min(7rem, 60%);
+}
+
 .pk-row-detail {
-  flex: none;
-  max-width: 45%;
+  flex: 0 1 auto;
+  max-width: 100%;
+  margin-inline-start: auto;
   color: var(--ink-2);
   font-size: var(--mp-text-small);
   text-align: end;
@@ -1022,6 +1304,35 @@
 
 .pk-row-end form {
   margin: 0;
+}
+
+/* A row that is a link and holds a control of its own beside it. */
+.pk-li--end {
+  display: flex;
+  align-items: center;
+}
+
+.pk-li--end > .pk-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.pk-row-beside {
+  padding-inline-end: 0.75rem;
+}
+
+/* What was not read: a dot at the row's start, and the name in bold. */
+.pk-row--unread::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999rem;
+  background: var(--ink);
+}
+
+.pk-row--unread .pk-row-label {
+  font-weight: var(--mp-weight-heading);
 }
 
 .pk-row[aria-current='page'] .pk-row-label {
@@ -1053,6 +1364,17 @@
 
 a.pk-row:active {
   background: var(--ground-2);
+}
+
+/* Text at twice its size on a phone: what stands at a row's end goes under its words, not beside them. */
+@media (max-width: 18rem) {
+  .pk-row {
+    flex-wrap: wrap;
+  }
+
+  .pk-row-text {
+    flex-basis: 8rem;
+  }
 }
 
 /* A row that is a form's one button, such as the sign-out of "More". */
@@ -1105,7 +1427,63 @@ a.pk-row:active {
   border-block-end: 0.0625rem solid var(--hair);
 }
 
-.pk-tabs ul {
+/* On a phone a long set is the button under this rule; from 48rem it is the row. */
+.pk-tabs-menu {
+  display: none;
+}
+
+@media (max-width: 47.999rem) {
+  .pk-tabs--many {
+    display: none;
+  }
+
+  .pk-tabs-menu {
+    display: block;
+    margin-block: -0.25rem 1.25rem;
+  }
+
+  .pk-tabs-button {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--mp-target);
+    padding: 0 1rem;
+    border: 0.0625rem solid var(--mp-control-line);
+    border-radius: var(--rw-r-ctl);
+    background: var(--panel);
+    color: var(--ink);
+    font: inherit;
+    font-weight: var(--mp-weight-heading);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .pk-tabs-current {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  @media (max-width: 18rem) {
+    .pk-tabs-button {
+      padding-inline: 0.625rem;
+      gap: 0.25rem;
+    }
+  }
+
+  .pk-tabs-chevron {
+    flex: none;
+    transition: transform var(--rw-dur-1) var(--rw-ease);
+  }
+
+  .pk-tabs-menu:has(:popover-open) .pk-tabs-chevron {
+    transform: rotate(180deg);
+  }
+}
+
+.pk-tabs > ul {
   display: flex;
   gap: 0.25rem;
   margin: 0 0 -0.0625rem;
@@ -1131,10 +1509,55 @@ a.pk-row:active {
     border-color var(--rw-dur-1) var(--rw-ease);
 }
 
-.pk-tab[aria-current='page'] {
+.pk-tab[aria-current] {
   border-block-end-color: var(--ink);
   color: var(--ink);
   font-weight: var(--mp-weight-heading);
+}
+
+/* The last tab of a long set: a button that opens the list of the others, drawn as the tabs beside it. */
+.pk-tab--more {
+  gap: 0.25rem;
+  border-width: 0 0 0.125rem;
+  background: none;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.pk-tab--more .pk-tabs-chevron {
+  flex: none;
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.pk-tabs:has(:popover-open) .pk-tabs-chevron {
+  transform: rotate(180deg);
+}
+
+/* The button is the last of the row: where its list does not fit after it, it opens towards the row's start. */
+.pn-menu.pk-tabs-later {
+  margin-inline: 0 0.75rem;
+  position-try-fallbacks: flip-inline, flip-block;
+}
+
+/* The rest of the tabs in the phone's sheet, under their word. */
+.pk-tabs-part {
+  margin: 0.5rem 0 0;
+  padding: 0.75rem 0.75rem 0.25rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+  color: var(--ink-3);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+}
+
+/* What a long set still shows goes on a second line where it does not fit, none cut at the edge. */
+.pk-tabs--many > ul {
+  flex-wrap: wrap;
+  gap: 0;
+}
+
+.pk-tabs--many .pk-tab {
+  padding-inline: 0.625rem;
 }
 
 @media (hover: hover) {
@@ -1143,7 +1566,7 @@ a.pk-row:active {
     border-block-end-color: var(--hair);
   }
 
-  .pk-tab[aria-current='page']:hover {
+  .pk-tab[aria-current]:hover {
     border-block-end-color: var(--ink);
   }
 }
@@ -1250,13 +1673,36 @@ a.pk-row:active {
   margin: 0;
 }
 
-.pk-table td > * + * {
+/* A sentence under the name of a row describes it and is no part of the name. */
+.pk-table .pk-th :is(p, small) {
+  font-size: var(--mp-text-small);
+  font-weight: normal;
+}
+
+.pk-table :is(td, .pk-td-value) > * + * {
   margin-block-start: 0.25rem;
 }
 
-.pk-num {
+/* Two classes, over `.pk-table :is(th, td)`: with one the columns of numbers stood at the start. */
+.pk-table .pk-num {
   font-variant-numeric: tabular-nums;
   text-align: end;
+  white-space: nowrap;
+}
+
+/* Two words of state side by side. */
+.pk-table .pk-td-value > .pk-badge + .pk-badge {
+  margin-block-start: 0;
+  margin-inline-start: 0.375rem;
+}
+
+/* The sentences a cell holds beside its number wrap as any other. */
+.pk-table .pk-num :is(p, small, form, details) {
+  white-space: normal;
+}
+
+.pk-td--end .pk-td-value {
+  min-width: 0;
 }
 
 .pk-td-actions {
@@ -1293,20 +1739,36 @@ a.pk-row:active {
     display: none;
   }
 
+  /* One surface, a hairline between two rows, as an inset list. */
   .pk-table tbody {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .pk-table tbody tr {
-    display: flex;
-    flex-direction: column;
-    gap: 0.625rem;
-    padding: 1rem;
+    overflow: clip;
     border: 0.0625rem solid var(--hair-soft);
     border-radius: var(--rw-r-card);
     background: var(--panel);
+  }
+
+  /*
+   * A row: its name and what stands at the name's end on the first line, the `sub` values joined under it, then
+   * one line for each other value. A row with `sub` values has an empty box between its first line and them.
+   */
+  .pk-table tbody tr {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.75rem;
+    padding: 0.75rem 1rem;
+  }
+
+  .pk-table tbody tr + tr {
+    border-block-start: 0.0625rem solid var(--hair-soft);
+  }
+
+  .pk-table tbody tr:has(> .pk-td--sub)::before {
+    content: '';
+    flex: 0 0 100%;
+    order: 1;
+    height: 0;
   }
 
   .pk-table :is(th, td),
@@ -1318,19 +1780,251 @@ a.pk-row:active {
     text-align: start;
   }
 
-  .pk-table td[data-label]::before {
+  .pk-table tbody > tr > th {
+    flex: 1 1 60%;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  /*
+   * The name's own line. A link in it is 44 points high by a padding that an inline box does not add to its line,
+   * so the name stands at the row's top beside the chevron; a word of state stands after it where there is room.
+   */
+  .pk-table .pk-th a {
+    display: inline;
+    min-height: 0;
+    padding-block: 0.75rem;
+  }
+
+  .pk-table .pk-th > a:not(:only-child) {
+    margin-inline-end: 0.5rem;
+  }
+
+  .pk-table .pk-th > :has(> .pk-badge) {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+
+  /* A cell written without `Cell` keeps its column's name above it. */
+  .pk-table tbody > tr > td {
+    flex: 1 1 100%;
+    order: 3;
+    min-width: 0;
+    margin-block-start: 0.375rem;
+  }
+
+  .pk-table td[data-label]:not(.pk-cell)::before {
     content: attr(data-label);
     display: block;
     margin-block-end: 0.125rem;
     color: var(--ink-3);
     font-size: var(--pn-small);
     font-weight: var(--mp-weight-heading);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
 
-  .pk-td-actions {
+  /* The column's name at the start of the line, its value at the end. */
+  .pk-table tbody > tr > .pk-cell {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+  }
+
+  .pk-table .pk-cell[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    max-width: 45%;
+    color: var(--ink-2);
+    text-align: start;
     white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  /*
+   * A cell with fields in it is a small form: its name over them, and they as wide as the row. Fields folded in a
+   * closed `details` are not in it until they are opened.
+   */
+  .pk-table
+    tbody
+    > tr
+    > .pk-cell:has(input:not([type='hidden']), select, textarea):not(:has(details:not([open]))) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pk-table
+    .pk-cell:has(input:not([type='hidden']), select, textarea):not(:has(details:not([open])))
+    .pk-td-value {
+    text-align: start;
+  }
+
+  .pk-table .pk-cell .pk-td-value {
+    min-width: 0;
+    text-align: end;
+  }
+
+  .pk-table tbody > tr > .pk-td-actions {
+    white-space: normal;
+  }
+
+  .pk-table .pk-td-actions .pk-td-value {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .pk-table .pk-td-actions .pk-td-value > * + * {
+    margin-block-start: 0;
+  }
+
+  .pk-table tbody > tr > .pk-td--sub {
+    display: block;
+    flex: 0 1 auto;
+    order: 2;
+    margin-block-start: 0.125rem;
+    color: var(--ink-2);
+  }
+
+  .pk-table .pk-td--sub .pk-td-value,
+  .pk-table .pk-td--sub .pk-td-value > * {
+    display: inline;
+    text-align: start;
+  }
+
+  .pk-table .pk-td--sub[data-label]::before {
+    content: none;
+  }
+
+  .pk-table tr:has(> .pk-td--sub) {
+    column-gap: 0;
+  }
+
+  /* The point stands after a value that has another after it, so that no line starts with one. */
+  .pk-table
+    .pk-td--sub:not(.pk-td--empty):has(~ .pk-td--sub:not(.pk-td--empty))
+    .pk-td-value::after {
+    content: '\00a0·\00a0';
+  }
+
+  /* No narrower than its longest word, which a share of a narrow row had cut in two. */
+  .pk-table tbody > tr > .pk-td--end {
+    flex: 0 0 auto;
+    order: 0;
+    min-width: min-content;
+    max-width: 50%;
+    margin-block-start: 0;
+    margin-inline-start: 0.75rem;
+    font-weight: 590;
+    overflow-wrap: break-word;
+  }
+
+  .pk-table .pk-td--end[data-label]::before {
+    content: none;
+  }
+
+  .pk-table tr:has(> .pk-td--end:not(.pk-td--empty)) > th {
+    flex-basis: 40%;
+  }
+
+  .pk-card .pk-table tbody {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .pk-card .pk-table tbody tr {
+    padding-inline-start: 0;
+  }
+
+  .pk-card .pk-table tbody tr:not(:has(> .pk-th a)) {
+    padding-inline-end: 0;
+  }
+
+  .pk-table tbody > tr > :is(.pk-td--hide, .pk-td--empty) {
+    display: none;
+  }
+
+  /*
+   * A row whose name is a link is opened by a tap anywhere on it, and says so with a chevron; what else the row
+   * holds to be pressed stands over that surface.
+   */
+  .pk-table tbody tr:has(> .pk-th a) {
+    padding-inline-end: 2.25rem;
+  }
+
+  .pk-table tbody tr:has(> .pk-th a)::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 1.25rem;
+    inset-inline-end: 1.125rem;
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-block-start: 0.125rem solid var(--ink-3);
+    border-inline-end: 0.125rem solid var(--ink-3);
+    transform: rotate(45deg);
+  }
+
+  .pk-table .pk-th a::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .pk-table tbody td :is(a, button, summary, input, select, textarea, label) {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+/*
+ * Text at twice its size on a phone: the name has the row's first line to itself, what stood at its end goes under
+ * it, and each of the short facts takes a line, without the point that stood between two and then ended a line.
+ */
+@media (max-width: 18rem) {
+  .pk-table tbody > tr > th,
+  .pk-table tr:has(> .pk-td--end:not(.pk-td--empty)) > th {
+    flex-basis: 100%;
+  }
+
+  .pk-table tbody > tr > .pk-td--end {
+    max-width: 100%;
+    margin-block-start: 0.375rem;
+    margin-inline-start: 0;
+  }
+
+  .pk-table .pk-td--end .pk-td-value {
+    text-align: start;
+  }
+
+  .pk-table tbody > tr > .pk-td--sub {
+    flex-basis: 100%;
+    text-align: start;
+  }
+
+  /* The name of a value stands over it: side by side the two broke inside their words. */
+  .pk-table tbody > tr > .pk-cell:not(.pk-td--sub, .pk-td--hide, .pk-td--empty) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .pk-table .pk-cell[data-label]::before {
+    max-width: 100%;
+  }
+
+  .pk-table .pk-cell .pk-td-value {
+    max-width: 100%;
+    text-align: start;
+    overflow-wrap: break-word;
+  }
+
+  .pk-table
+    .pk-td--sub:not(.pk-td--empty):has(~ .pk-td--sub:not(.pk-td--empty))
+    .pk-td-value::after {
+    content: none;
   }
 }
 
@@ -1340,6 +2034,38 @@ a.pk-row:active {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
   gap: 0.75rem;
+}
+
+/*
+ * A phone: two counts side by side, one left alone as wide as the row, and an amount, which would break there, on
+ * a row of its own.
+ */
+@media (max-width: 47.999rem) {
+  .pk-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .pk-stats > * {
+    flex: 1 1 100%;
+  }
+
+  .pk-stats > .pk-stat--count {
+    flex: 1 1 40%;
+  }
+
+  /* Text at twice its size leaves half a row too narrow for a word. */
+  @media (max-width: 18rem) {
+    .pk-stats > .pk-stat--count {
+      flex-basis: 100%;
+    }
+  }
+
+  /* One drawing for every tile: the name, then the number. Only the width depends on what it holds. */
+  .pk-stats .pk-stat-icon {
+    display: none;
+  }
 }
 
 .pk-stat {
@@ -1380,7 +2106,7 @@ a.pk-row:active {
   flex: 1;
   min-width: 0;
   font-weight: var(--mp-weight-heading);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .pk-stat-chevron {
@@ -1389,11 +2115,49 @@ a.pk-row:active {
 }
 
 .pk-stat-value {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
   font-size: var(--mp-text-heading);
   font-variant-numeric: tabular-nums;
   font-weight: var(--mp-weight-display);
   letter-spacing: var(--mp-tracking-heading);
   line-height: 1;
+  white-space: nowrap;
+}
+
+/* An amount is longer than a count: at the count's size six figures of lei pass the edge of the tile. */
+.pk-stat:not(.pk-stat--count) .pk-stat-value {
+  font-size: 1.5rem;
+}
+
+/* Amounts in three currencies are a list, not three headlines. */
+.pk-stat .pk-stat-value > :nth-last-child(n + 2),
+.pk-stat .pk-stat-value > :nth-last-child(n + 2) ~ * {
+  font-size: var(--mp-text-body);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+@media (max-width: 47.999rem) {
+  .pk-stats .pk-stat .pk-stat-value {
+    font-size: 1.75rem;
+  }
+
+  .pk-stats .pk-stat-label {
+    font-size: var(--mp-text-small);
+  }
+}
+
+/* Text at twice its size on a phone: an amount, which does not break, stops growing at the tile's edge. */
+@media (max-width: 18rem) {
+  .pk-stat {
+    padding-inline: 0.75rem;
+  }
+
+  .pk-stats .pk-stat:not(.pk-stat--count) .pk-stat-value {
+    font-size: min(1.75rem, 7.5vw);
+  }
 }
 
 .pk-stat-detail {
@@ -1453,14 +2217,25 @@ a.pk-row:active {
   box-sizing: border-box;
   padding: 0.0625rem 0.625rem;
   border: 0.0625rem solid var(--hair);
-  border-radius: 9999rem;
+  /* The half of one line's height: words that take a second line still stand in one badge. */
+  border-radius: 0.9rem;
   background: var(--panel);
   color: var(--ink);
   font-size: var(--mp-text-small);
   font-weight: 590;
   line-height: 1.5;
+  text-align: start;
   vertical-align: middle;
-  white-space: nowrap;
+  white-space: normal;
+  /* Between its words; inside one only where the badge has a whole line and the word is longer. */
+  overflow-wrap: break-word;
+}
+
+/* In the columns of a wide table a badge keeps its line, and the column its width. */
+@media (min-width: 48rem) {
+  .pk-table .pk-badge {
+    white-space: nowrap;
+  }
 }
 
 .pk-badge::before {
@@ -1616,6 +2391,17 @@ a.pk-row:active {
   margin: 0;
 }
 
+/* A link inside a sentence: the ink with a hairline under it, not the browser's blue. It weighs one class, so that
+   a page's own link keeps its look. */
+:where(.pn-page) a:not([class]) {
+  color: var(--ink);
+  font-weight: 590;
+  text-decoration-line: underline;
+  text-decoration-color: var(--mp-control-line);
+  text-decoration-thickness: 0.0625rem;
+  text-underline-offset: 0.25rem;
+}
+
 /* ---- Grouped forms ------------------------------------------------------------------------------------- */
 
 .pk-fgroup {
@@ -1636,7 +2422,7 @@ a.pk-row:active {
 }
 
 .pk-fgroup-text {
-  max-width: var(--mp-measure);
+  max-width: var(--pn-measure);
   margin: 0;
   padding-inline: 1rem;
   color: var(--ink-2);
@@ -1674,9 +2460,81 @@ a.pk-row:active {
 }
 
 .pk-frow-label {
+  min-width: 0;
   font-size: var(--mp-text-small);
   font-weight: var(--mp-weight-heading);
   overflow-wrap: break-word;
+}
+
+/* ---- Help: the "i" at the end of a label, a title or a legend, and the text it opens (Help.astro) ------- */
+
+.pk-help-head,
+.pk-frow-head {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-width: 0;
+  /* One height with and without help, so that the fields of a row stand on one line. */
+  min-height: 1.5rem;
+}
+
+.pk-help {
+  position: relative;
+  flex: none;
+}
+
+/* A target of 44 points in a line of 24: it reaches into the gaps above and under the line. */
+.pk-help-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--mp-target);
+  height: var(--mp-target);
+  margin-block: -0.625rem;
+  margin-inline-start: -0.375rem;
+  border-radius: 9999rem;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: color var(--rw-dur-1) var(--rw-ease);
+}
+
+.pk-help[open] .pk-help-button {
+  color: var(--ground);
+}
+
+/* Open, the "i" stands on a disc of ink, so that it is seen which text it opened. */
+.pk-help-button .rw-icon {
+  position: relative;
+  border-radius: 9999rem;
+}
+
+.pk-help[open] .pk-help-button .rw-icon {
+  background: var(--ink);
+  box-shadow: 0 0 0 0.125rem var(--ink);
+}
+
+@media (hover: hover) {
+  .pk-help:not([open]) .pk-help-button:hover {
+    background: var(--pn-press);
+    color: var(--ink);
+  }
+}
+
+/* The help closed: read by a screen reader and by the control that names it, not drawn. */
+.pk-helped:not(:has(.pk-help[open])) .pk-help-text {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pn :is(.pk-help-text, .se-hint.pk-help-text) {
+  max-width: var(--pn-measure);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
 }
 
 .pk-frow-control {
@@ -1699,14 +2557,14 @@ a.pk-row:active {
 }
 
 .pk-frow-hint {
-  max-width: var(--mp-measure);
+  max-width: var(--pn-measure);
   margin: 0;
   color: var(--ink-2);
   font-size: var(--mp-text-small);
 }
 
 .pk-frow-fault {
-  max-width: var(--mp-measure);
+  max-width: var(--pn-measure);
   margin: 0;
   color: var(--rw-danger);
   font-size: var(--mp-text-small);
@@ -1724,8 +2582,253 @@ a.pk-row:active {
     gap: 1rem;
   }
 
-  .pk-frow-label {
-    padding-block-start: 0.625rem;
+  /* The label stands on the line of its control, with or without help at its end. */
+  .pk-frow-head {
+    min-height: var(--mp-target);
+  }
+}
+
+/* ---- Every menu of a form ------------------------------------------------------------------------------ */
+
+/*
+ * One drawing of a `select` for the panel and the portal: the platform's own button has a height of its own,
+ * under the 44-point target, and the private rules that replaced it left some menus with no arrow. The arrow
+ * is the chevron the kit's other menus carry, drawn by two strokes of ink at the field's end. On a card a field
+ * takes the ground, as the text fields do.
+ */
+.pk-frow-control,
+.se-page {
+  --pn-field: var(--ground);
+}
+
+.pn .pn-page select:not([multiple], [size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  min-height: var(--mp-target);
+  padding: 0.5rem 2.5rem 0.5rem 0.75rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background-color: var(--pn-field, var(--panel));
+  background-image:
+    linear-gradient(45deg, transparent 39%, var(--ink) 41% 59%, transparent 61%),
+    linear-gradient(135deg, transparent 39%, var(--ink) 41% 59%, transparent 61%);
+  background-position:
+    calc(100% - 1.25rem) 50%,
+    calc(100% - 0.9375rem) 50%;
+  background-repeat: no-repeat;
+  background-size: 0.375rem 0.375rem;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-body);
+  text-overflow: ellipsis;
+}
+
+.pn .pn-page select:not([multiple], [size]):is([aria-invalid='true'], .pk-frow--fault *) {
+  border-width: 0.125rem;
+  border-color: var(--rw-danger);
+}
+
+@media (forced-colors: active) {
+  .pn .pn-page select:not([multiple], [size]) {
+    appearance: auto;
+    -webkit-appearance: auto;
+    background-image: none;
+  }
+}
+
+/* ---- The bar that saves a long form (SaveBar.astro) ----------------------------------------------------- */
+
+.pk-savebar {
+  position: sticky;
+  z-index: 15;
+  bottom: calc(var(--pn-tabbar) + env(safe-area-inset-bottom) + 1rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem;
+  border: 0.0625rem solid var(--hair-soft);
+  border-radius: var(--rw-r-card);
+  background: var(--panel);
+  box-shadow: var(--pn-shadow);
+}
+
+.pk-savebar-note {
+  flex: 1 1 8rem;
+  margin: 0;
+  padding-inline-start: 0.5rem;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+}
+
+.pk-savebar-actions {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+@media (max-width: 47.999rem) {
+  /* The main button takes the width a thumb reaches. */
+  .pk-savebar-actions .rw-btn--primary {
+    flex: 1 1 auto;
+  }
+}
+
+@media (min-width: 48rem) {
+  .pk-savebar {
+    bottom: 1rem;
+  }
+}
+
+/*
+ * A phone held sideways has no height to give to a bar over the content, and with the text at twice its size the bar
+ * would leave nothing of the form to read: it stands at the form's end then, its buttons' words wrapping.
+ */
+@media (max-height: 26rem) {
+  .pk-savebar {
+    position: static;
+  }
+}
+
+@media (max-width: 18rem) {
+  .pk-savebar {
+    position: static;
+  }
+
+  .pk-savebar-actions {
+    min-width: 0;
+  }
+}
+
+/* ---- The season a page shows (SeasonPick.astro) --------------------------------------------------------- */
+
+.pk-pick {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+}
+
+.pk-pick--one,
+.pk-pick-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--mp-target);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  text-align: start;
+}
+
+.pk-pick-button {
+  padding: 0 0.875rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: 9999rem;
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.pk-pick .rw-icon {
+  flex: none;
+}
+
+.pk-pick-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pk-pick-chevron {
+  color: var(--ink-3);
+  transition: transform var(--rw-dur-1) var(--rw-ease);
+}
+
+.pk-pick:has(:popover-open) .pk-pick-chevron {
+  transform: rotate(180deg);
+}
+
+/*
+ * The list a button opens, of a season's pick and of a long set of tabs: a popover, which the browser closes at
+ * Escape and at a tap outside, as it does the filters' sheet. On a phone it is that sheet, from the bottom of the
+ * window; on a wide screen a menu under its button, or in the middle of the window where the browser cannot tie
+ * the two. It opens over the page's own words, which would be read through the glass of a menu.
+ */
+.pn-menu.pk-options {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.pk-options ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pk-options .pn-menu-row {
+  justify-content: space-between;
+}
+
+.pk-options [aria-current] {
+  font-weight: var(--mp-weight-heading);
+}
+
+@supports selector(:popover-open) {
+  /* `.pn-menu` sets a display, which would draw the list while it is closed. */
+  .pk-options:not(:popover-open) {
+    display: none;
+  }
+
+  .pk-options {
+    box-sizing: border-box;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  @media (max-width: 47.999rem) {
+    .pk-options {
+      position: fixed;
+      inset: auto 0 0;
+      width: 100%;
+      max-width: none;
+      max-height: 80dvh;
+      margin: 0;
+      padding: 0.75rem max(1rem, env(safe-area-inset-right))
+        calc(env(safe-area-inset-bottom) + 1.25rem) max(1rem, env(safe-area-inset-left));
+      border: 0;
+      border-start-start-radius: var(--mp-radius-media);
+      border-start-end-radius: var(--mp-radius-media);
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+
+    .pk-options::backdrop {
+      background: color-mix(in srgb, var(--ink) 22%, transparent);
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .pk-options {
+      min-width: 16rem;
+      max-width: 22rem;
+      max-height: 60dvh;
+    }
+
+    @supports (position-area: block-end span-inline-end) {
+      .pk-options {
+        inset: auto;
+        margin: 0.375rem 0;
+        position-area: block-end span-inline-end;
+        position-try-fallbacks: flip-block;
+      }
+    }
   }
 }
 
@@ -1839,7 +2942,10 @@ a.pk-row:active {
 
 /* The column of a form-heavy screen keeps its width: a form wider than this reads worse, not better. */
 .pn .se-page {
+  display: flex;
+  flex-direction: column;
   max-width: 56rem;
+  min-width: 0;
   gap: var(--pn-gap);
 }
 
@@ -1852,6 +2958,10 @@ a.pk-row:active {
 
 .pn .se-card {
   border-color: var(--hair-soft);
+}
+
+.pn .se-page :is(.se-hint, .se-fault) {
+  max-width: var(--pn-measure);
 }
 
 /* A season's name in a list breaks between its words only, never inside one (P1-01, ruling 48). */
@@ -1868,7 +2978,53 @@ a.pk-row:active {
 @media (forced-colors: active) {
   .pn-item[aria-current='page'],
   .pn-tab[aria-current='page'],
-  .pk-tab[aria-current='page'] {
+  .pk-tab[aria-current] {
     outline: 0.125rem solid CanvasText;
+  }
+}
+
+/* ---- Text at twice its size on a phone: what the kit gives up for the words ------------------------------ */
+
+@media (max-width: 18rem) {
+  /* A button's words take a second line before the button is wider than its card. */
+  .pk-button,
+  .pn .se-button {
+    white-space: normal;
+  }
+
+  /* The picture at a row's start says nothing its name does not. */
+  .pk-row > .pk-row-icon {
+    display: none;
+  }
+
+  /* The "i" is 64 pixels wide here, which a finger meets, and gives back the empty room round it. */
+  .pk-help-button,
+  .pn-titled .pk-help-button {
+    width: 2rem;
+    margin-inline: -0.375rem;
+  }
+
+  .pk-table tbody tr,
+  .pk-table tbody tr:has(> .pk-th a) {
+    padding-inline: 0.75rem 1.5rem;
+  }
+
+  .pk-table tbody tr:has(> .pk-th a)::after {
+    inset-inline-end: 0.625rem;
+  }
+
+  /* A long word that still has no line to itself is parted where its language parts it; a short one never. */
+  .pn-title,
+  .pk-card-title,
+  .pk-table .pk-th,
+  .pk-badge,
+  .pk-row-label,
+  .pk-pick-label,
+  .pk-tabs-current {
+    overflow-wrap: break-word;
+    hyphens: auto;
+    -webkit-hyphenate-limit-before: 5;
+    -webkit-hyphenate-limit-after: 5;
+    hyphenate-limit-chars: 10 5 5;
   }
 }

@@ -159,6 +159,8 @@ const stateText = (item: GalleryItem): string =>
               for="gallery-file"
               hint={t('showcase.hint.pictures')}
               hintId="gallery-file-hint"
+              note={t('showcase.note.pictures')}
+              noteId="gallery-file-note"
             >
               <input
                 id="gallery-file"
@@ -167,7 +169,7 @@ const stateText = (item: GalleryItem): string =>
                 accept="image/jpeg,image/png,image/webp,image/avif"
                 multiple
                 required
-                aria-describedby="gallery-file-hint"
+                aria-describedby="gallery-file-note gallery-file-hint"
               />
             </FormRow>
             <Fragment slot="actions">

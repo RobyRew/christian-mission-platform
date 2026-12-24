@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import type { Locator, Page, TestInfo } from '@playwright/test';
+import sharp from 'sharp';
 
 import type { Block, PageKey } from '@platform/content/blocks';
 import {
@@ -27,9 +28,12 @@ import {
   HOME_TAG,
 } from '../support/servers.ts';
 import {
+  enterDate,
   expectNoScript,
   follow,
   keyTo,
+  openRow,
+  openTranslations,
   screenRules,
   signIn,
   submit,
@@ -100,7 +104,7 @@ const SHOTS_DIR = fileURLToPath(new URL('../test-results/page-editor-shots/', im
  * The test clients of the sign-in's limit (docs/slices/P0-02c.md, decision 26), one per test and attempt,
  * so that a retried test spends no tokens of the first attempt (support/servers.ts, `clientHeaders`).
  */
-const CLIENT = { flow: 151, screens: 153, sheet: 155 } as const;
+const CLIENT = { flow: 151, screens: 153, sheet: 155, fields: 157 } as const;
 
 function clientOf(testInfo: TestInfo, base: number): Record<string, string> {
   return clientHeaders(base + testInfo.retry);
@@ -115,7 +119,7 @@ const ADDED = {
 
 /**
  * The draft the second test draws: one block of most types, some texts in English only so that the
- * markers show, some lists shorter than a publication needs, and no picture. Every text is invented.
+ * markers show, and some lists shorter than a publication needs. Every text is invented.
  */
 const SHOTS_BLOCKS: Block[] = [
   {
@@ -132,6 +136,24 @@ const SHOTS_BLOCKS: Block[] = [
       { label: { en: 'Age', ro: 'Vârsta' }, value: { en: 'Over 16', ro: 'Peste 16 ani' } },
       { label: { en: 'Length' }, value: { en: 'Ten days' } },
     ],
+  },
+  {
+    key: 'bshotsstep1',
+    type: 'steps',
+    heading: { en: 'How it works' },
+    items: [
+      { label: { en: 'Apply' }, date: { en: 'Before the summer', ro: 'Înainte de vară' } },
+      {
+        label: { en: 'Meet your team' },
+        date: { en: '19 June 2027', ro: '19 iunie 2027', es: '19 de junio de 2027' },
+      },
+      { label: { en: 'Go' } },
+    ],
+  },
+  {
+    key: 'bshotsdona1',
+    type: 'donate',
+    sentence: { en: 'Every camp is paid for by people who give.' },
   },
   {
     key: 'bshotsques1',
@@ -366,6 +388,8 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
 
     // A block of questions, added after the last block.
     const lastCard = card(page, last.type, count);
+    await openRow(page, lastCard.locator('> details'));
+    await openRow(page, lastCard.locator('details.mk-fold').last());
     await choose(
       page,
       lastCard.getByLabel(en['content.add.after']),
@@ -390,6 +414,7 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
       exact: true,
     });
     await typeInto(page, english(translated(added, en['content.field.heading'])), ADDED.heading);
+    await openRow(page, firstItem.locator('> details'));
     await typeInto(
       page,
       english(translated(firstItem, en['content.field.question'])),
@@ -409,22 +434,30 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
     const spanish = say('content.marker.missing', { language: en['content.language.es'] });
     await expect(saved.getByText(romanian, { exact: true })).toHaveCount(3);
     await expect(saved.getByText(spanish, { exact: true })).toHaveCount(3);
+    await openRow(page, saved.locator('> details'));
     const storedItem = saved.getByRole('group', {
       name: say('content.item.question', { number: 1 }),
       exact: true,
     });
+    await openRow(page, storedItem.locator('> details'));
     const question = translated(storedItem, en['content.field.question']);
     await expect(english(question)).toHaveValue(ADDED.question);
+    await openTranslations(page, question);
     await expect(
       question.getByLabel(new RegExp(`^${en['content.language.ro']}`, 'u')),
     ).toHaveAccessibleName(new RegExp(romanian, 'u'));
 
+    // While a block is open its own Save stands in the place of the page's bar: the row is closed again, and
+    // the bar with the preview is back.
+    const row = saved.locator('> details');
+    await keyTo(page, row.locator('> summary'));
+    await page.keyboard.press('Enter');
+    await expect(row).not.toHaveAttribute('open');
+
     // The preview of the draft in English shows the block; in Romanian it shows the English in its place.
     await follow(
       page,
-      page.getByRole('main').getByRole('link', {
-        name: say('content.editor.preview', { language: en['content.language.en'] }),
-      }),
+      page.locator('.pk-savebar').getByRole('link', { name: en['content.editor.preview'] }),
       `${editorPath}/preview`,
     );
     await expectNoScript(page);
@@ -454,7 +487,7 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
       editorPath,
     );
     const publish = page.getByRole('button', { name: en['content.button.publish'] });
-    await expect(page.locator('main .rw-btn--primary')).toHaveCount(1);
+    await expect(page.locator('main .rw-btn--primary').filter({ visible: true })).toHaveCount(1);
     await expect(publish).toHaveClass(/rw-btn--primary/u);
     expect((await submit(page, publish)).status()).toBe(303);
     await expect(page).toHaveURL((url) => url.searchParams.get('done') === 'publish');
@@ -480,16 +513,16 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
     await expect(rows.first().getByRole('rowheader')).toHaveText(
       say('content.history.currentNumber', { number: earlier + 1 }),
     );
-    const row = rows.filter({
+    const revision = rows.filter({
       has: page.getByRole('rowheader', {
         name: say('content.history.number', { number: earlier }),
         exact: true,
       }),
     });
-    await expect(row).toHaveCount(1);
+    await expect(revision).toHaveCount(1);
     expect(
       (
-        await submit(page, row.getByRole('button', { name: en['content.button.restore'] }))
+        await submit(page, revision.getByRole('button', { name: en['content.button.restore'] }))
       ).status(),
     ).toBe(303);
     await expect(page).toHaveURL(
@@ -520,7 +553,16 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
   }, testInfo) => {
     const shots = process.env['PAGE_EDITOR_SHOTS'] !== undefined;
     if (shots) await mkdir(SHOTS_DIR, { recursive: true });
-    await writeDraft(SHOTS_PAGE, SHOTS_BLOCKS);
+    // The donate block holds a picture, whose fields are the check boxes of the editor.
+    const { hero: shapes } = await homeRecord();
+    await writeDraft(
+      SHOTS_PAGE,
+      SHOTS_BLOCKS.map((block) =>
+        block.type === 'donate'
+          ? { ...block, picture: { asset: shapes.id, alt: { en: 'Example shapes' } } }
+          : block,
+      ),
+    );
     const found = await current(SHOTS_PAGE);
     if (found === null) throw new Error('The page has no current revision to preview');
     const editorPath = `${PAGES_PATH}/${SHOTS_PAGE}`;
@@ -595,6 +637,17 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
      */
     async function review(screen: string, width: number, primaries: number): Promise<void> {
       await expectNoScript(page);
+      // The primaries are those of the screen as it opens, its rows closed: an open block has its own Save as
+      // the primary one, and the page's Publish leaves meanwhile. A preview draws the page as the site does,
+      // with the page's own primary action (its call to action): only the editor's frame and band are counted.
+      await expect(
+        page.locator('main .rw-btn--primary:not(.pv-page *)').filter({ visible: true }),
+        `the primaries of ${screen} at ${String(width)}`,
+      ).toHaveCount(primaries);
+      // A block and an item are rows, closed: every one is opened, so that what it holds is measured too.
+      await page.locator('main section.pe-block details').evaluateAll((rows) => {
+        for (const row of rows) if (row instanceof HTMLDetailsElement) row.open = true;
+      });
       await expectScreenRules(screen, width);
       const selects = await page
         .locator('main select')
@@ -604,12 +657,6 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
       for (const height of selects) {
         expect(height, `a select of ${screen} at ${String(width)}`).toBeGreaterThanOrEqual(44);
       }
-      // A preview draws the page as the site does, with the page's own primary action (its call to
-      // action): only the editor's frame and band are counted.
-      await expect(
-        page.locator('main .rw-btn--primary:not(.pv-page *)'),
-        `the primaries of ${screen} at ${String(width)}`,
-      ).toHaveCount(primaries);
       // A table becomes cards, and a field its column, rather than widening the page.
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -637,6 +684,7 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
       await page.goto(`${APP_ORIGIN}${editorPath}`);
       const hero = card(page, 'hero', 1);
       const headline = english(translated(hero, en['content.field.headline']));
+      await openRow(page, hero.locator('> details'));
       await typeInto(page, headline, '<b>Example</b>');
       const refused = await submit(
         page,
@@ -650,6 +698,113 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
       await expect(page.getByRole('alert')).toContainText(en['content.refused.invalid']);
       await review('refused', width, 1);
     }
+    expect(blockedRequests).toEqual([]);
+  });
+
+  /**
+   * The fields a block has beside its texts, reached and set with the keyboard: a step's day is picked, a
+   * person's button is given a subject of the contact form, and a donate block takes a picture. What was not
+   * changed is stored as it was.
+   */
+  test('an Editor picks the day of a step, the subject of a person’s button and the picture of a donate block', async ({
+    page,
+    blockedRequests,
+  }, testInfo) => {
+    const person = { name: 'Example Person', role: { en: 'Team leader' } };
+    const words = { en: 'Before the summer', ro: 'Înainte de vară' };
+    const steps = (date: { en: string; ro?: string; es?: string } | undefined): Block => ({
+      key: 'bfieldstep1',
+      type: 'steps',
+      items: [
+        { label: { en: 'Apply' }, date: words },
+        { label: { en: 'Meet your team' }, ...(date === undefined ? {} : { date }) },
+        { label: { en: 'Go' } },
+      ],
+    });
+    const donate = {
+      key: 'bfielddona1',
+      type: 'donate',
+      sentence: { en: 'Every camp is paid for by people who give.' },
+    } as const satisfies Block;
+    await writeDraft(SHOTS_PAGE, [
+      steps(undefined),
+      { key: 'bfieldpeop1', type: 'people', people: [person] },
+      donate,
+    ]);
+    const editorPath = `${PAGES_PATH}/${SHOTS_PAGE}`;
+    const drafted = async (): Promise<Block[]> =>
+      (await withHomeAdmin((client) => getDraft(client, SHOTS_PAGE)))?.blocks ?? [];
+
+    await page.context().setExtraHTTPHeaders(clientOf(testInfo, CLIENT.fields));
+    await enrolSam(page);
+    await signIn(page, SAM, editorPath);
+    await expectNoScript(page);
+
+    // The day of the second step: "No day" until another is chosen, whose field is then drawn.
+    const stepsCard = card(page, 'steps', 1);
+    await openRow(page, stepsCard.locator('> details'));
+    const second = stepsCard.getByRole('group', {
+      name: say('content.item.step', { number: 2 }),
+      exact: true,
+    });
+    await openRow(page, second.locator('> details'));
+    const when = second.getByRole('group', { name: en['content.field.date'], exact: true });
+    const day = second.getByLabel(en['content.field.day'], { exact: true });
+    const none = when.getByRole('radio', { name: en['content.when.none'], exact: true });
+    await expect(none).toBeChecked();
+    await expect(day).toBeHidden();
+    await keyTo(page, none);
+    for (let press = 0; press < 4; press += 1) await page.keyboard.press('ArrowRight');
+    await expect(
+      when.getByRole('radio', { name: en['content.when.day'], exact: true }),
+    ).toBeChecked();
+    await expect(day).toBeVisible();
+    await enterDate(page, day, '2027-06-19');
+    const save = (scope: Locator) => scope.getByRole('button', { name: en['content.button.save'] });
+    expect((await submit(page, save(stepsCard))).status()).toBe(303);
+    expect((await drafted())[0]).toEqual(
+      steps({ en: '19 June 2027', ro: '19 iunie 2027', es: '19 de junio de 2027' }),
+    );
+
+    // The person's button: the subjects the contact form offers, by the words it shows.
+    const peopleCard = card(page, 'people', 2);
+    await openRow(page, peopleCard.locator('> details'));
+    const member = peopleCard.getByRole('group', {
+      name: say('content.item.person', { number: 1 }),
+      exact: true,
+    });
+    await openRow(page, member.locator('> details'));
+    const contact = member.getByLabel(en['content.field.contact'], { exact: true });
+    await expect(contact).toHaveValue('');
+    await choose(page, contact, 'Write to the director', 'director');
+    expect((await submit(page, save(peopleCard))).status()).toBe(303);
+    expect((await drafted())[1]).toMatchObject({ people: [{ ...person, contact: 'director' }] });
+
+    // The picture of the donate block, by the upload every picture of a block has.
+    const donateCard = card(page, 'donate', 3);
+    await openRow(page, donateCard.locator('> details'));
+    const image = await sharp({
+      create: { width: 640, height: 480, channels: 3, background: { r: 250, g: 150, b: 50 } },
+    })
+      .png()
+      .toBuffer();
+    await donateCard
+      .getByLabel(en['content.picture.file'], { exact: true })
+      .setInputFiles({ name: 'example.png', mimeType: 'image/png', buffer: image });
+    expect(
+      (
+        await submit(page, donateCard.getByRole('button', { name: en['content.button.upload'] }))
+      ).status(),
+    ).toBe(303);
+    await expect(page).toHaveURL((url) => url.searchParams.get('done') === 'upload');
+    const pictured = (await drafted())[2];
+    expect(pictured).toMatchObject({ ...donate, picture: { alt: { en: '' } } });
+
+    // A save of the block with nothing changed keeps its picture.
+    const again = card(page, 'donate', 3);
+    await openRow(page, again.locator('> details'));
+    expect((await submit(page, save(again))).status()).toBe(303);
+    expect((await drafted())[2]).toEqual(pictured);
     expect(blockedRequests).toEqual([]);
   });
 
@@ -749,7 +904,7 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
       expect(height, 'the height of a call to action').toBeGreaterThanOrEqual(44);
     }
 
-    // The history below 600 pixels: each revision a card, the row of column names hidden.
+    // The history below 600 pixels: each revision a row of lines, a name and its value, the column names hidden.
     const history = await page.goto(`${APP_ORIGIN}${editorPath}/history`);
     expect(history?.status()).toBe(200);
     const table = page.getByRole('main').locator('table');
@@ -758,7 +913,7 @@ test.describe(`the page editor (page-editor) ${HOME_TAG}`, () => {
       .locator('tbody td')
       .evaluateAll((elements) => elements.map((element) => getComputedStyle(element).display));
     expect(cells.length, 'the cells of the history').toBeGreaterThan(0);
-    for (const display of cells) expect(display, 'a cell of a card').toBe('block');
+    for (const display of cells) expect(display, 'a cell of a card').toBe('flex');
 
     // The control: at 1280 pixels the history is a table with its row of column names.
     await page.setViewportSize({ width: 1280, height: 800 });

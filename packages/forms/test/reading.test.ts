@@ -8,6 +8,7 @@ import { clientPayload, messageFor, payloadJson } from '../src/messages.ts';
 import { splitByClass } from '../src/split.ts';
 import { validateAnswers, type AnswerErrorCode } from '../src/validate.ts';
 import { LOCALES, translator } from '@platform/i18n';
+import { siteDateLocale } from '@platform/i18n/dates';
 import {
   at,
   dateQuestion,
@@ -363,9 +364,10 @@ describe('messageFor and clientPayload (21)', () => {
     "a date question's out_of_range message holds both bounds as %s writes dates",
     (locale) => {
       const written = (year: number, month: number, day: number) =>
-        new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(
-          new Date(Date.UTC(year, month - 1, day)),
-        );
+        new Intl.DateTimeFormat(siteDateLocale(locale), {
+          dateStyle: 'long',
+          timeZone: 'UTC',
+        }).format(new Date(Date.UTC(year, month - 1, day)));
       const message = (extra: { min?: string; max?: string }) =>
         messageFor(dateQuestion(6, extra), { key: questionKey(6), code: 'out_of_range' }, locale);
       const between = message({ min: '2027-01-05', max: '2027-11-23' });

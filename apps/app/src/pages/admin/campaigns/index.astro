@@ -82,6 +82,9 @@ const regions = (page?.regions ?? []).filter(
 );
 const seasonNames = new Map((page?.seasons ?? []).map((season) => [season.id, season.name]));
 
+/** The form of a new campaign: asked for by the button at the title, or refused a moment ago. */
+const adding = refusal !== undefined || Astro.url.searchParams.get('add') === 'campaign';
+
 function counts(campaign: Campaign): string {
   return t('campaign.list.counts', {
     queued: String(campaign.counts.queued),
@@ -97,23 +100,120 @@ function when(campaign: Campaign): string {
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={page === undefined ? t('error.server.title') : t('campaign.list.title')}
+    help={page === undefined ? undefined : t('campaign.list.intro')}
     locale={locale}
   >
     {page !== undefined && (
       <Fragment slot="actions">
-        <Action kind="quiet" icon="plus" href="#campaign-new">
-          {t('campaign.list.new')}
-        </Action>
+        {!adding && (
+          <Action
+            kind="primary"
+            icon="plus"
+            href={`${withQuery(CAMPAIGNS_PATH, Astro.url, { add: 'campaign' })}#campaign-new`}
+          >
+            {t('campaign.list.new')}
+          </Action>
+        )}
       </Fragment>
     )}
     {page === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <p class="pk-section-text">{t('campaign.list.intro')}</p>
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        {adding && (
+          <Card title={t('campaign.list.new')} id="campaign-new">
+            <form method="post" action={self} class="cm-form">
+              <FormGroup>
+                <FormRow
+                  label={t('campaign.field.name')}
+                  for="new-name"
+                  hint={t('campaign.field.nameHint')}
+                  hintId="new-name-hint"
+                >
+                  <input
+                    id="new-name"
+                    name="name"
+                    required
+                    maxlength="120"
+                    value={posted['name'] ?? ''}
+                    aria-describedby="new-name-hint"
+                  />
+                </FormRow>
+                <FormRow
+                  label={t('campaign.field.starter')}
+                  for="new-starter"
+                  hint={t('campaign.field.starterHint')}
+                  hintId="new-starter-hint"
+                >
+                  <select id="new-starter" name="starter" aria-describedby="new-starter-hint">
+                    <option value="" selected={(posted['starter'] ?? '') === ''}>
+                      {t('campaign.starter.blank')}
+                    </option>
+                    <option value="welcome" selected={posted['starter'] === 'welcome'}>
+                      {t('campaign.starter.welcome')}
+                    </option>
+                    <option value="logistics" selected={posted['starter'] === 'logistics'}>
+                      {t('campaign.starter.logistics')}
+                    </option>
+                  </select>
+                </FormRow>
+                <FormRow
+                  label={t('campaign.field.season')}
+                  for="new-season"
+                  hint={t('campaign.field.seasonHint')}
+                  hintId="new-season-hint"
+                >
+                  <select id="new-season" name="season" aria-describedby="new-season-hint">
+                    {reach.organisation || reach.regions.length > 0 ? (
+                      <option value="">{t('campaign.field.noSeason')}</option>
+                    ) : null}
+                    {seasons.map((season) => (
+                      <option value={season.id} selected={posted['season'] === season.id}>
+                        {seasonText(season.name, locale)}
+                      </option>
+                    ))}
+                  </select>
+                </FormRow>
+                {regions.length > 0 && (
+                  <FormRow
+                    label={t('campaign.field.region')}
+                    for="new-region"
+                    hint={t('campaign.field.regionHint')}
+                    hintId="new-region-hint"
+                  >
+                    <select id="new-region" name="region" aria-describedby="new-region-hint">
+                      {reach.organisation && (
+                        <option value="">{t('campaign.field.noRegion')}</option>
+                      )}
+                      {regions.map((region) => (
+                        <option value={region.id} selected={posted['region'] === region.id}>
+                          {seasonText(region.name, locale)}
+                        </option>
+                      ))}
+                    </select>
+                  </FormRow>
+                )}
+                <Fragment slot="actions">
+                  <Action kind="quiet" href={self}>
+                    {t('campaign.send.no')}
+                  </Action>
+                  <Action kind="primary" name="action" value="create">
+                    {t('campaign.button.create')}
+                  </Action>
+                </Fragment>
+              </FormGroup>
+            </form>
+          </Card>
+        )}
         {page.campaigns.length === 0 ? (
-          <Empty title={t('campaign.list.empty')} text={t('campaign.list.emptyText')} icon="zap" />
+          !adding && (
+            <Empty
+              title={t('campaign.list.empty')}
+              text={t('campaign.list.emptyText')}
+              icon="zap"
+            />
+          )
         ) : (
           <Table
             caption={t('campaign.list.title')}
@@ -140,107 +240,28 @@ function when(campaign: Campaign): string {
                       </a>
                     )}
                   </Cell>
-                  <Cell label={t('campaign.field.season')}>
+                  <Cell label={t('campaign.field.season')} phone="hide">
                     {season === undefined
                       ? t('campaign.field.noSeason')
                       : seasonText(season, locale)}
                   </Cell>
-                  <Cell label={t('campaign.list.state')}>
+                  <Cell label={t('campaign.list.state')} phone="end">
                     <Badge tone={stateTone(campaign.state)}>{stateText(t, campaign.state)}</Badge>
                     {campaign.kind === 'newsletter' && (
                       <Badge>{t('campaign.kind.newsletter')}</Badge>
                     )}
                   </Cell>
-                  <Cell label={t('campaign.list.when')}>{when(campaign)}</Cell>
-                  <Cell label={t('campaign.list.sent')}>{counts(campaign)}</Cell>
+                  <Cell label={t('campaign.list.when')} phone="sub">
+                    {when(campaign)}
+                  </Cell>
+                  <Cell label={t('campaign.list.sent')} phone="sub">
+                    {campaign.state === 'draft' ? '' : counts(campaign)}
+                  </Cell>
                 </Row>
               );
             })}
           </Table>
         )}
-
-        <Card
-          title={t('campaign.list.new')}
-          id="campaign-new"
-          description={t('campaign.list.newHint')}
-        >
-          <form method="post" action={self} class="cm-form">
-            <FormGroup>
-              <FormRow
-                label={t('campaign.field.name')}
-                for="new-name"
-                hint={t('campaign.field.nameHint')}
-                hintId="new-name-hint"
-              >
-                <input
-                  id="new-name"
-                  name="name"
-                  required
-                  maxlength="120"
-                  value={posted['name'] ?? ''}
-                  aria-describedby="new-name-hint"
-                />
-              </FormRow>
-              <FormRow
-                label={t('campaign.field.starter')}
-                for="new-starter"
-                hint={t('campaign.field.starterHint')}
-                hintId="new-starter-hint"
-              >
-                <select id="new-starter" name="starter" aria-describedby="new-starter-hint">
-                  <option value="" selected={(posted['starter'] ?? '') === ''}>
-                    {t('campaign.starter.blank')}
-                  </option>
-                  <option value="welcome" selected={posted['starter'] === 'welcome'}>
-                    {t('campaign.starter.welcome')}
-                  </option>
-                  <option value="logistics" selected={posted['starter'] === 'logistics'}>
-                    {t('campaign.starter.logistics')}
-                  </option>
-                </select>
-              </FormRow>
-              <FormRow
-                label={t('campaign.field.season')}
-                for="new-season"
-                hint={t('campaign.field.seasonHint')}
-                hintId="new-season-hint"
-              >
-                <select id="new-season" name="season" aria-describedby="new-season-hint">
-                  {reach.organisation || reach.regions.length > 0 ? (
-                    <option value="">{t('campaign.field.noSeason')}</option>
-                  ) : null}
-                  {seasons.map((season) => (
-                    <option value={season.id} selected={posted['season'] === season.id}>
-                      {seasonText(season.name, locale)}
-                    </option>
-                  ))}
-                </select>
-              </FormRow>
-              {regions.length > 0 && (
-                <FormRow
-                  label={t('campaign.field.region')}
-                  for="new-region"
-                  hint={t('campaign.field.regionHint')}
-                  hintId="new-region-hint"
-                >
-                  <select id="new-region" name="region" aria-describedby="new-region-hint">
-                    {reach.organisation && <option value="">{t('campaign.field.noRegion')}</option>}
-                    {regions.map((region) => (
-                      <option value={region.id} selected={posted['region'] === region.id}>
-                        {seasonText(region.name, locale)}
-                      </option>
-                    ))}
-                  </select>
-                </FormRow>
-              )}
-              <Fragment slot="actions">
-                <Action kind="primary" name="action" value="create" icon="plus">
-                  {t('campaign.button.create')}
-                </Action>
-              </Fragment>
-            </FormGroup>
-          </form>
-        </Card>
       </>
     )}
   </Panel>

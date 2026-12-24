@@ -2,33 +2,40 @@
 /**
  * `/portal/resources` (docs/slices/P2-05.md; POR-02, POR-03), behind `portal.read` in any place: for the
  * season the address names (`?season=<slug>`), or the reader's first that is not archived, its set list and
- * its resources by kind, at the levels the reader reads. A row leads to the resource's page; one kept for
- * offline reading says so, and one below the public level names its level. With more than one season, a
- * row of tabs chooses among them. The way to what the device keeps is the last list.
+ * its resources by kind, at the levels the reader reads. A search (`?q=`) and a type (`?kind=`) leave the rows
+ * they name; the page draws every row of the type and hides those the search does not find, so that its script can
+ * search as one types. A song of the set list is not listed a second time unless the songs are asked for. A row
+ * leads to the resource's page; one kept for offline reading carries its mark, and one for leaders says so. The
+ * way to what the device keeps is the last list.
  *
  * Read under the reader's contexts (components/portal-resources/load.ts). A failure is logged by its name
- * and code and answered 500 with the sentence of a failed read. No script.
+ * and code and answered 500 with the sentence of a failed read. Without the script the search is a form.
  */
 import { fallbackLang } from '@platform/content/values';
+import { LANGUAGE_PARAMETER } from '@platform/i18n';
 import type { ResourceKind } from '@platform/resources/input';
 import type { PortalResource } from '@platform/resources/portal';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import { applicantRequest } from '../../../applicant.ts';
 import Empty from '../../../components/panel/Empty.astro';
 import List from '../../../components/panel/List.astro';
 import ListRow from '../../../components/panel/ListRow.astro';
-import Tabs from '../../../components/panel/Tabs.astro';
+import SeasonPick from '../../../components/panel/SeasonPick.astro';
+import { found, kindOf, searchOf } from '../../../components/portal-resources/filter.ts';
 import { loadResources, type ResourcesPage } from '../../../components/portal-resources/load.ts';
 import {
   OFFLINE_INDEX_PATH,
   PORTAL_RESOURCES_PATH,
   portalResourcePath,
 } from '../../../components/portal-resources/paths.ts';
-import { LEVEL_WORDS } from '../../../components/portal-resources/words.ts';
+import ResourceRow from '../../../components/portal-resources/ResourceRow.astro';
 import { failure } from '../../../components/staff/refusal.ts';
-import { withQuery } from '../../../components/staff/paths.ts';
+import { languageOf, withQuery } from '../../../components/staff/paths.ts';
 import { textIn } from '../../../components/staff/words.ts';
 import Portal from '../../../layouts/Portal.astro';
+import '../../../components/portal-resources/reading.css';
 
 export const prerender = false;
 
@@ -52,15 +59,37 @@ try {
   Astro.response.status = 500;
 }
 
+const kind = kindOf(Astro.url.searchParams.get('kind'));
+const search = searchOf(Astro.url.searchParams.get('q'));
+const kinds = [...new Set((page?.resources ?? []).map((resource) => resource.kind))];
+const inSet = new Set((page?.setlist ?? []).map((entry) => entry.resource));
+const setlist = kind === undefined ? (page?.setlist ?? []) : [];
+
 /** The resources of each kind that has some, in the order of the kinds. */
 const byKind: { kind: ResourceKind; resources: PortalResource[] }[] = [];
 for (const resource of page?.resources ?? []) {
+  if (kind === undefined ? inSet.has(resource.id) : resource.kind !== kind) continue;
   const last = byKind.at(-1);
   if (last?.kind === resource.kind) last.resources.push(resource);
   else byKind.push({ kind: resource.kind, resources: [resource] });
 }
-const offline = (page?.resources ?? []).some((resource) => resource.offline);
-const seasonQuery = (slug: string): Record<string, string> => ({ season: slug });
+const offline = new Set(
+  (page?.resources ?? []).filter((resource) => resource.offline).map((resource) => resource.id),
+);
+const missed = (title: Parameters<typeof textIn>[0]): boolean =>
+  !found(textIn(title, locale), search);
+const none =
+  setlist.every((entry) => missed(entry.title)) &&
+  byKind.every((group) => group.resources.every((resource) => missed(resource.title)));
+const season = page?.season?.slug;
+/** The page with another type, or with none; the season and the search stay. */
+const address = (chosen?: ResourceKind): string =>
+  withQuery(PORTAL_RESOURCES_PATH, Astro.url, {
+    ...(Astro.url.searchParams.has('season') && season !== undefined ? { season } : {}),
+    ...(search === '' ? {} : { q: search }),
+    ...(chosen === undefined ? {} : { kind: chosen }),
+  });
+const language = languageOf(Astro.url);
 ---
 
 <Portal title={t('portal.page.resources')} locale={locale} actor={actor}>
@@ -71,59 +100,129 @@ const seasonQuery = (slug: string): Record<string, string> => ({ season: slug })
   ) : (
     <>
       {page.seasons.length > 1 && (
-        <Tabs
-          label={t('resources.portal.seasons')}
-          tabs={page.seasons.map((season) => ({
-            href: withQuery(PORTAL_RESOURCES_PATH, Astro.url, seasonQuery(season.slug)),
-            label: textIn(season.name, locale),
-            current: season.id === page.season?.id,
-          }))}
+        <SeasonPick
+          seasons={page.seasons.map((each) => ({ id: each.slug, name: each.name }))}
+          season={page.season.slug}
+          url={Astro.url}
         />
       )}
-      {page.setlist.length > 0 && (
-        <List label={t('resources.portal.setlist')} id="setlist" level={2}>
-          {page.setlist.map((entry) => (
-            <ListRow
-              label={textIn(entry.title, locale)}
-              description={t('resources.portal.place', { place: String(entry.position) })}
-              lang={fallbackLang(entry.title, locale)}
-              href={withQuery(portalResourcePath(entry.resource), Astro.url)}
-              icon="music"
-            />
-          ))}
-        </List>
-      )}
-      {byKind.length === 0 ? (
+      {page.resources.length === 0 ? (
         <Empty
           title={t('resources.portal.empty')}
           text={t('resources.portal.emptyText')}
           icon="book"
         />
       ) : (
-        byKind.map((group) => (
-          <List
-            label={t(`resources.public.kind.${group.kind}`)}
-            id={`kind-${group.kind}`}
-            level={2}
-          >
-            {group.resources.map((resource) => (
-              <ListRow
-                label={textIn(resource.title, locale)}
-                lang={fallbackLang(resource.title, locale)}
-                href={withQuery(portalResourcePath(resource.id), Astro.url)}
-                description={resource.offline ? t('resources.portal.kept') : undefined}
-                detail={resource.access === 'public' ? undefined : t(LEVEL_WORDS[resource.access])}
-                icon={resource.kind === 'song' ? 'music' : 'fileText'}
+        <>
+          <div class="rd-find">
+            <form method="get" action={PORTAL_RESOURCES_PATH} class="rd-search" role="search">
+              {language !== undefined && (
+                <input type="hidden" name={LANGUAGE_PARAMETER} value={language} />
+              )}
+              {Astro.url.searchParams.has('season') && (
+                <input type="hidden" name="season" value={page.season.slug} />
+              )}
+              {kind !== undefined && <input type="hidden" name="kind" value={kind} />}
+              <label class="pn-hidden" for="resources-search">
+                {t('resources.portal.search')}
+              </label>
+              <input
+                id="resources-search"
+                name="q"
+                type="search"
+                value={search}
+                placeholder={t('resources.portal.search')}
+                autocomplete="off"
+                enterkeyhint="search"
               />
+              <button type="submit" aria-label={t('resources.portal.search')}>
+                <Icon name="search" size={20} />
+              </button>
+            </form>
+            {kinds.length > 1 && (
+              <ChoiceChips
+                name="kind"
+                legend={t('resources.public.kinds')}
+                options={[
+                  {
+                    value: '',
+                    label: t('resources.portal.all'),
+                    href: address(),
+                    checked: kind === undefined,
+                  },
+                  ...kinds.map((each) => ({
+                    value: each,
+                    label: t(`resources.public.kind.${each}`),
+                    href: address(each),
+                    checked: kind === each,
+                  })),
+                ]}
+              />
+            )}
+          </div>
+          <div class="rd-lists" data-resources>
+            {setlist.length > 0 && (
+              <div
+                class="pk-list-group"
+                data-group
+                hidden={setlist.every((entry) => missed(entry.title))}
+              >
+                <h2 class="pk-list-label" id="setlist">
+                  {t('resources.portal.setlist')}
+                </h2>
+                <ol class="pk-list" aria-labelledby="setlist">
+                  {setlist.map((entry) => (
+                    <ResourceRow
+                      title={textIn(entry.title, locale)}
+                      lang={fallbackLang(entry.title, locale)}
+                      href={withQuery(portalResourcePath(entry.resource), Astro.url)}
+                      kind="song"
+                      locale={locale}
+                      number={entry.position}
+                      offline={offline.has(entry.resource)}
+                      hidden={missed(entry.title)}
+                    />
+                  ))}
+                </ol>
+              </div>
+            )}
+            {byKind.map((group) => (
+              <div
+                class="pk-list-group"
+                data-group
+                hidden={group.resources.every((resource) => missed(resource.title))}
+              >
+                <h2 class="pk-list-label" id={`kind-${group.kind}`}>
+                  {t(`resources.public.kind.${group.kind}`)}
+                </h2>
+                <ul class="pk-list" aria-labelledby={`kind-${group.kind}`}>
+                  {group.resources.map((resource) => (
+                    <ResourceRow
+                      title={textIn(resource.title, locale)}
+                      lang={fallbackLang(resource.title, locale)}
+                      href={withQuery(portalResourcePath(resource.id), Astro.url)}
+                      kind={resource.kind}
+                      locale={locale}
+                      offline={resource.offline}
+                      leaders={resource.access === 'leaders'}
+                      hidden={missed(resource.title)}
+                    />
+                  ))}
+                </ul>
+              </div>
             ))}
-          </List>
-        ))
+            <div role="status">
+              <div data-none hidden={!none}>
+                <Empty title={t('resources.portal.notFound')} icon="search" />
+              </div>
+            </div>
+          </div>
+        </>
       )}
-      {offline && (
+      {offline.size > 0 && (
         <List>
           <ListRow
             label={t('resources.offline.title')}
-            description={t('resources.portal.offlineHint')}
             href={withQuery(OFFLINE_INDEX_PATH, Astro.url)}
             icon="download"
           />
@@ -132,3 +231,38 @@ const seasonQuery = (slug: string): Record<string, string> => ({ season: slug })
     </>
   )}
 </Portal>
+
+<script>
+  // Leaves the rows whose name holds every word typed, without a page to load; the form still sends the search, and
+  // the links of the types carry it: a tap on one emptied the field.
+  const field = document.querySelector<HTMLInputElement>('#resources-search');
+  const lists = document.querySelector<HTMLElement>('[data-resources]');
+  const nothing = lists?.querySelector<HTMLElement>('[data-none]');
+  const types = document.querySelectorAll<HTMLAnchorElement>('.rd-find a[href]');
+  field?.addEventListener('input', () => {
+    for (const type of types) {
+      const address = new URL(type.href);
+      if (field.value.trim() === '') address.searchParams.delete('q');
+      else address.searchParams.set('q', field.value.trim());
+      type.href = address.href;
+    }
+    if (lists === null) return;
+    const words = field.value
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      .split(/\s+/);
+    let left = 0;
+    for (const group of lists.querySelectorAll<HTMLElement>('[data-group]')) {
+      let shown = 0;
+      for (const row of group.querySelectorAll<HTMLElement>('[data-name]')) {
+        const name = row.dataset['name'] ?? '';
+        row.hidden = !words.every((word) => name.includes(word));
+        if (!row.hidden) shown += 1;
+      }
+      group.hidden = shown === 0;
+      left += shown;
+    }
+    if (nothing) nothing.hidden = left > 0;
+  });
+</script>

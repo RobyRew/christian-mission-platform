@@ -1,0 +1,55 @@
+---
+/**
+ * A song's recording under its title (docs/slices/P2-05.md, choice 5; POR-03): the browser's own player, with the
+ * video beside it. While it plays it stays at the top of the page as the lyrics scroll: the page's script says
+ * that it plays; without it the player keeps its place.
+ */
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+
+interface Props {
+  /** The address of the recording, when there is one. */
+  audio?: string | undefined;
+  video?: string | null | undefined;
+  locale: Locale;
+  /** The page is one a device keeps: the video says that it needs a connection. */
+  offline?: boolean;
+}
+
+const { audio, video, locale, offline = false } = Astro.props;
+const t = translator(locale);
+---
+
+{(audio !== undefined || (video ?? null) !== null) && (
+  <div class="rd-player" data-player>
+    {audio !== undefined && (
+      <audio
+        class="rd-audio"
+        controls
+        preload="metadata"
+        src={audio}
+        aria-label={t('resources.song.recording')}
+      >
+        <a href={audio}>{t('resources.song.listen')}</a>
+      </audio>
+    )}
+    {video !== undefined && video !== null && (
+      <Action href={video} icon="video">
+        {offline
+          ? `${t('resources.song.video')} (${t('portal.offline.needsConnection')})`
+          : t('resources.song.video')}
+      </Action>
+    )}
+  </div>
+)}
+
+<script>
+  for (const player of document.querySelectorAll<HTMLElement>('[data-player]')) {
+    const audio = player.querySelector('audio');
+    audio?.addEventListener('play', () => player.classList.add('rd-player--on'));
+    for (const end of ['pause', 'ended']) {
+      audio?.addEventListener(end, () => player.classList.remove('rd-player--on'));
+    }
+  }
+</script>

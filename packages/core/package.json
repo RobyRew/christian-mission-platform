@@ -36,6 +36,7 @@
     "typecheck": "node ../../node_modules/typescript-7/bin/tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@platform/i18n": "*",
     "zod": "^4.6.7"
   }
 }

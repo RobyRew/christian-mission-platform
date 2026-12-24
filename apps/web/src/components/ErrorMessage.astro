@@ -1,24 +1,99 @@
 ---
 /**
- * What an error page says (docs/plan/05-design.md §7): a plain sentence and the way home.
+ * What an error page says (docs/plan/05-design.md §7): a plain sentence, and where to go from there.
+ *
+ * - `notFound`: the words in the frame of a hero, under the featured season's photograph when it has one, then
+ *   the mission, the calendar and the contact form as rows, those with something to show, and the way home, so
+ *   that a wrong address is not a dead end. A reading that fails leaves its part out and the words stand.
+ * - `server`: the sentence and the home page alone. It reads nothing, since a reading may be what failed.
  */
+import Hero from '@platform/content/components/Hero.astro';
+import LinkCards from '@platform/content/components/LinkCards.astro';
+import type { PublicImage } from '@platform/content/public';
+import { SECTION_CLASS } from '@platform/content/section';
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
+
+import { featuredFor, seasonImages } from '../home.ts';
+import { shownPages } from '../shown-pages.ts';
+import PageHeader from './PageHeader.astro';
 
 interface Props {
   kind: 'notFound' | 'server';
 }
 
 const { kind } = Astro.props;
-const t = translator(Astro.locals.locale);
+const { locale, settings } = Astro.locals;
+const t = translator(locale);
+const title = t(`error.${kind}.title`);
+const text = t(`error.${kind}.text`);
+/** A text of the site as a block holds one, in the page's language under both of its keys. */
+const inPage = (words: string) => ({ en: words, [locale]: words });
+
+/** The photograph over the words, drawn as decoration: the season's own, or none. */
+async function photograph(): Promise<PublicImage | undefined> {
+  try {
+    const season = await featuredFor(Astro.locals);
+    const hero = season?.hero ?? null;
+    if (hero === null) return undefined;
+    const image = (await seasonImages(season)).get(hero.asset);
+    return image !== undefined && image.variants.length > 0 ? image : undefined;
+  } catch {
+    // Each reader has logged its failure by its name and code.
+    return undefined;
+  }
+}
+const [picture, links]: [PublicImage | undefined, ReadonlySet<string>] =
+  kind === 'notFound'
+    ? await Promise.all([photograph(), shownPages(settings)])
+    : [undefined, new Set()];
+
+const WAYS = [
+  { path: '/mission', icon: 'flag', name: 'nav.mission' },
+  { path: '/calendar', icon: 'calendar', name: 'nav.calendar' },
+  { path: '/contact', icon: 'message', name: 'nav.contact' },
+] as const;
+const ways = WAYS.filter(({ path }) => links.has(path)).map(({ path, icon, name }) => ({
+  href: path,
+  icon,
+  name: t(name),
+}));
 ---
 
-<section class="frame pt-section">
-  <h1 class="text-title">{t(`error.${kind}.title`)}</h1>
-  <p class="mt-4 max-w-measure text-ink-2">{t(`error.${kind}.text`)}</p>
-  <p class="mt-8">
+{picture !== undefined ? (
+  <Hero
+    block={{
+      key: 'not-found',
+      type: 'hero',
+      headline: inPage(title),
+      sentence: inPage(text),
+      picture: { asset: picture.id, alt: { en: '' }, decorative: true },
+    }}
+    locale={locale}
+    images={new Map([[picture.id, picture]])}
+    src={(name: string) => `/files/${name}`}
+    first
+    class={SECTION_CLASS}
+  />
+) : (
+  <PageHeader title={title} text={text} />
+)}
+<div class="frame flex flex-col items-start gap-4 pt-8">
+  {kind === 'notFound' && (
+    <div class="w-full max-w-measure">
+      <LinkCards items={ways} look="rows" />
+    </div>
+  )}
+  {kind === 'notFound' ? (
+    <a
+      href="/"
+      class="inline-flex min-h-target items-center text-body font-semibold text-ink underline underline-offset-4"
+    >
+      {t('error.home')}
+    </a>
+  ) : (
     <Button variant="secondary" href="/">
       {t('error.home')}
     </Button>
-  </p>
-</section>
+  )}
+</div>

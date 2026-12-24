@@ -1,0 +1,266 @@
+// The line the service worker writes at the top of a page (src/portal/worker.ts): offline, how much waits; online,
+// that a write was held; nothing otherwise, and never into what is kept. And the kept tasks drawn with what
+// waits. The script runs in a context of its own with stand-ins of what a browser gives a worker.
+import { runInNewContext } from 'node:vm';
+
+import { describe, expect, test } from 'vitest';
+
+import { serviceWorkerScript, WRITING_CACHE } from '../src/portal/worker.ts';
+
+const ORIGIN = 'https://portal.example.org';
+const ME = '11111111-1111-4111-8111-111111111111';
+const OTHER = '22222222-2222-4222-8222-222222222222';
+const TASK = '55555555-5555-4555-8555-555555555555';
+const ITEM = '66666666-6666-4666-8666-666666666666';
+
+const page = (body: string, lang = 'en'): string =>
+  `<html lang="${lang}"><body><div class="pn-page">${body}</div></body></html>`;
+
+interface Write {
+  id: string;
+  owner: string;
+  state: 'waiting' | 'held';
+  at: number;
+  label: string;
+  path: string;
+  fields: [string, string][];
+}
+
+function write(id: string, more: Partial<Write> = {}): Write {
+  return {
+    id,
+    owner: ME,
+    state: 'waiting',
+    at: 1,
+    label: id,
+    path: '/portal/tasks',
+    fields: [],
+    ...more,
+  };
+}
+
+/** Opens `path` with the worker running, over the kept pages and the queue given. */
+async function open(
+  path: string,
+  options: { kept?: Record<string, string>; writes?: Write[]; network?: Response },
+): Promise<{ text: string; kept: string | undefined }> {
+  const cache = new Map<string, Response>([[`${ORIGIN}/portal/sync/owner`, new Response(ME)]]);
+  // A stamp of now, so that the worker reads no list again.
+  cache.set(`${ORIGIN}/portal/sync/read-at`, new Response(String(Date.now())));
+  cache.set(`${ORIGIN}/portal/resources/offline/read-at`, new Response(String(Date.now())));
+  for (const [address, body] of Object.entries(options.kept ?? {})) {
+    cache.set(`${ORIGIN}${address}`, new Response(body));
+  }
+  const store = {
+    match: (asked: string | Request) => {
+      const key = new URL(typeof asked === 'string' ? asked : asked.url, ORIGIN);
+      const found = cache.get(key.href) ?? cache.get(`${ORIGIN}${key.pathname}`);
+      return Promise.resolve(found?.clone());
+    },
+    keys: () => Promise.resolve([]),
+  };
+  const rows = { getAll: () => ({ result: options.writes ?? [] }) };
+  const db = {
+    transaction: () => {
+      const tx: { objectStore: () => typeof rows; oncomplete?: () => void } = {
+        objectStore: () => rows,
+      };
+      setTimeout(() => tx.oncomplete?.(), 0);
+      return tx;
+    },
+    close: () => undefined,
+  };
+  let handler: ((event: unknown) => void) | undefined;
+  runInNewContext(serviceWorkerScript(), {
+    self: {
+      location: { origin: ORIGIN, host: new URL(ORIGIN).host },
+      addEventListener: (type: string, given: (event: unknown) => void) => {
+        if (type === 'fetch') handler = given;
+      },
+      registration: {},
+    },
+    caches: { open: () => Promise.resolve(store), match: store.match },
+    indexedDB: {
+      open: () => {
+        const opening: { result: unknown; onsuccess?: () => void } = { result: db };
+        setTimeout(() => opening.onsuccess?.(), 0);
+        return opening;
+      },
+    },
+    fetch: () =>
+      options.network === undefined
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : Promise.resolve(options.network.clone()),
+    Response,
+    Request,
+    Headers,
+    URL,
+    URLSearchParams,
+    FormData,
+    Intl,
+    setTimeout,
+  });
+  const request = new Request(new URL(path, ORIGIN));
+  Object.defineProperty(request, 'mode', { value: 'navigate' });
+  let answered: Promise<Response> | undefined;
+  handler?.({
+    request,
+    waitUntil: () => undefined,
+    respondWith: (answer: Promise<Response>) => {
+      answered = answer;
+    },
+  });
+  const answer = await answered;
+  return {
+    text: (await answer?.text()) ?? '',
+    kept: await cache.get(`${ORIGIN}/portal/tasks/offline`)?.text(),
+  };
+}
+
+const html = (body: string): Response =>
+  new Response(body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+
+describe('the line at the top of a page', () => {
+  const kept = { '/portal/tasks/offline': page('<p>tasks</p>') };
+
+  test('offline, a kept page says so, and how many writes wait, in the language of the page', async () => {
+    // Nothing else is kept: the line is a word, and leads nowhere.
+    const alone = (await open('/portal/tasks', { kept })).text;
+    expect(alone).toContain('<span>Offline.</span>');
+    expect(alone).not.toContain('href="/portal/sync');
+    const one = await open('/portal/tasks', { kept, writes: [write('a')] });
+    expect(one.text).toContain('Offline. 1 thing will be sent when you are back.');
+    expect(one.text).toContain('href="/portal/sync#sync-device"');
+    const romanian = { '/portal/tasks/offline': page('<p>sarcini</p>', 'ro') };
+    const many = Array.from({ length: 3 }, (_, index) => write(String(index)));
+    expect((await open('/portal/tasks', { kept: romanian, writes: many })).text).toContain(
+      'Fără conexiune. 3 lucruri se trimit când revine conexiunea.',
+    );
+  });
+
+  test('it stands before all the page holds and is not written into the kept copy', async () => {
+    const opened = await open('/portal/tasks', { kept, writes: [write('a')] });
+    expect(opened.text.indexOf('Offline.')).toBeLessThan(opened.text.indexOf('<p>tasks</p>'));
+    expect(opened.kept).toBe(kept['/portal/tasks/offline']);
+  });
+
+  test('the writes of another person are not counted', async () => {
+    const opened = await open('/portal/tasks', { kept, writes: [write('a', { owner: OTHER })] });
+    expect(opened.text).toContain('<span>Offline.</span>');
+  });
+
+  test('with nothing waiting it leads to the pages the device holds', async () => {
+    const both = {
+      ...kept,
+      '/portal/sync': page(
+        '<template data-kept-row="/portal/tasks/offline"><li>My tasks</li></template>',
+      ),
+    };
+    const opened = await open('/portal/tasks', { kept: both });
+    expect(opened.text).toContain(
+      '<span>Offline. <a href="/portal/sync#sync-kept">What works now</a></span>',
+    );
+  });
+
+  test('online, a page says nothing of what waits, and names what was held', async () => {
+    const network = html(page('<p>home</p>'));
+    expect((await open('/home', { network })).text).toBe(page('<p>home</p>'));
+    expect((await open('/home', { network, writes: [write('a')] })).text).toBe(page('<p>home</p>'));
+    const held = await open('/home', { network, writes: [write('a', { state: 'held' })] });
+    expect(held.text).toContain('1 thing was not sent. See why.');
+  });
+
+  test('an answer that is no page is left as it is', async () => {
+    const network = new Response(page('x'), { headers: { 'content-type': 'text/calendar' } });
+    const answer = await open('/calendar', { network, writes: [write('a', { state: 'held' })] });
+    expect(answer.text).toBe(page('x'));
+  });
+});
+
+test('a kept task is drawn with what waits, and takes no second move', async () => {
+  const kept = {
+    '/portal/tasks/offline': page(
+      `<form data-write="task:${TASK}"></form><form data-write="item:${ITEM}"></form>` +
+        `<form data-back="item:${ITEM}"><input name="entry" value="entry:item:${ITEM}"></form>`,
+    ),
+  };
+  const fields = (action: string, more: [string, string][]): [string, string][] => [
+    ['action', action],
+    ...more,
+  ];
+  const opened = await open('/portal/tasks', {
+    kept,
+    writes: [
+      write('a', {
+        fields: fields('task.state', [
+          ['task', TASK],
+          ['state', 'done'],
+        ]),
+      }),
+      write('b', {
+        fields: fields('task.item', [
+          ['item', ITEM],
+          ['done', 'yes'],
+        ]),
+      }),
+      // A write whose values are none of the page's own is not written into it.
+      write('c', {
+        fields: fields('task.state', [
+          ['task', TASK],
+          ['state', '"><script>'],
+        ]),
+        at: 0,
+      }),
+    ],
+  });
+  expect(opened.text).toContain(`data-write="task:${TASK}" data-waits="done" inert`);
+  expect(opened.text).toContain(`data-write="item:${ITEM}" data-waits="yes">`);
+  expect(opened.text).not.toContain('<script>');
+  // The form that takes the tick back is given the key of its write.
+  expect(opened.text).toContain(
+    `<form data-back="item:${ITEM}" data-waits="yes"><input name="entry" value="b"></form>`,
+  );
+});
+
+describe('without a connection the pages the device holds are found', () => {
+  const LIST = '77777777-7777-4777-8777-777777777777';
+  const row = (path: string, name: string): string =>
+    `<template data-kept-row="${path}"><li>${name}</li></template>`;
+  const sync = page(
+    '<template data-kept-list><ul>@@rows@@</ul></template>' +
+      `<span data-keep="/checklists/${LIST}"></span>` +
+      row('/portal/tasks/offline', 'Sarcinile mele') +
+      row(`/checklists/${LIST}`, 'Listă de verificare') +
+      row('/portal/money/x/offline', 'Cheltuială nouă'),
+    'ro',
+  );
+  const kept = {
+    '/portal/sync': sync,
+    '/portal/tasks/offline': page('<p>sarcini</p>', 'ro'),
+    [`/checklists/${LIST}`]: page('<p>puncte</p>', 'ro'),
+    '/offline?lang=ro':
+      '<html lang="ro"><template data-kept-list><ul>@@rows@@</ul></template></html>',
+    '/offline': '<html lang="en">You are offline</html>',
+  };
+
+  test('/checklists is answered with the kept checklist', async () => {
+    expect((await open('/checklists', { kept })).text).toContain('<p>puncte</p>');
+  });
+
+  test('any other page with the offline page of the person’s language and the rows of what is kept', async () => {
+    const { text } = await open('/more', { kept });
+    expect(text).toContain('<html lang="ro">');
+    expect(text).toContain('<ul><li>Sarcinile mele</li><li>Listă de verificare</li></ul>');
+    // A page named but not kept has no row.
+    expect(text).not.toContain('Cheltuială nouă');
+  });
+
+  test('/portal/sync lists them once', async () => {
+    const { text } = await open('/portal/sync', { kept });
+    expect(text).toContain('<ul><li>Sarcinile mele</li><li>Listă de verificare</li></ul>');
+  });
+});
+
+test('the caches keep their names: a new version would let go of what a device holds', () => {
+  expect(WRITING_CACHE).toBe('portal-writing-1');
+});

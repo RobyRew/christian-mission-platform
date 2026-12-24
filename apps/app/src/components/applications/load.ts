@@ -12,9 +12,13 @@ import type { KeyRing } from '@platform/db/c3/core';
 import { type Detail, readApplication } from '@platform/apply/staff/detail';
 import { countExport, type ExportColumn, exportColumns } from '@platform/apply/staff/export';
 import {
+  APPLICATIONS,
+  Bindings,
+  conditionsOf,
   type FilterChoices,
   filterChoices,
   listApplications,
+  orderOf,
   type Row,
   searchApplications,
 } from '@platform/apply/staff/list';
@@ -556,6 +560,48 @@ export async function readDetailScreen(
   });
   const trip = await readTripParts(pool, actor, page.detail, a.where);
   return { page, rights, groups, trip };
+}
+
+/** Where an application stands in the list it was opened from. */
+export interface Neighbours {
+  previous: string | null;
+  next: string | null;
+  /** From 1. */
+  place: number;
+  total: number;
+}
+
+/**
+ * The applications before and after `id` in the list of `view`, in its order, so that a list is read one
+ * after another; nothing when the list does not hold it, as after a status that left the filter. By the
+ * conditions of the list itself, in the reader's own reach; ids and places alone, so no read is recorded.
+ */
+export async function readNeighbours(
+  pool: pg.Pool,
+  actor: Actor,
+  a: { id: string; view: View; locale: Locale; where: { requestId: string; page: string } },
+): Promise<Neighbours | undefined> {
+  const bound = new Bindings();
+  const where = conditionsOf(a.view, 'applications.read', bound);
+  const order = orderOf(a.view, a.locale, bound);
+  try {
+    const { rows } = await asStaff(pool, actor, 'applications.read', (client) =>
+      client.query<Neighbours>(
+        `select listed.previous, listed.next, listed.place, listed.total
+           from (select a.id, lag(a.id::text) over list as previous, lead(a.id::text) over list as next,
+                        (row_number() over list)::integer as place, (count(*) over ())::integer as total
+                   from ${APPLICATIONS}
+                  where ${where}
+                 window list as (order by ${order})) listed
+          where listed.id::text = ${bound.bind(a.id.toLowerCase())}`,
+        bound.values,
+      ),
+    );
+    return rows[0];
+  } catch (error) {
+    log.warn('applications neighbours not read', { ...failureFields(error), ...a.where });
+    return undefined;
+  }
 }
 
 /** The status of the detail's answer: 500 when the read failed, 404 when the application is out of reach. */

@@ -1,0 +1,272 @@
+---
+/**
+ * The travel form of a season (docs/slices/P2-04.md; APL-18), answered by tapping where it can be: a day is a
+ * chip, the way of travelling a tile with its picture, the way to the meeting point a row, and one leaves from
+ * where one arrived unless the box says otherwise. What a flight or a driver is asked for shows for the way chosen
+ * alone, and a note is folded until somebody has one. The button that saves stays in sight.
+ *
+ * What one choice opens is opened by the style sheet (`:has()`); a browser without it draws every field, and the
+ * same post works. The names of the fields are those of `TRAVEL_FIELDS`. The one script keeps what was written of a
+ * journey with the way it was written for: the name of a driver stayed under "Flight number" when the way changed,
+ * and was sent as one.
+ */
+import { MEETINGS, TRANSPORTS, TRAVEL_LIMITS, type TravelField } from '@platform/apply/trip/travel';
+import type { Locale } from '@platform/i18n';
+import { translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Action from '../panel/Action.astro';
+import FormGroup from '../panel/FormGroup.astro';
+import SaveBar from '../panel/SaveBar.astro';
+import type { Values } from '../staff/form.ts';
+
+import { SAME_PLACE } from './actions.ts';
+import DayPick from './DayPick.astro';
+import WayIcon from './WayIcon.astro';
+import { dayBeside, DETAILS_WORDS, meetingText, plainDay, transportText } from './words.ts';
+
+interface Props {
+  /** Where the form posts. */
+  action: string;
+  /** The version read, for details given before. */
+  version: number | undefined;
+  /** What each field holds. */
+  values: Values;
+  /** The season's days, or none. */
+  startsOn: string | null;
+  endsOn: string | null;
+  /** The fields a post was refused for. */
+  faults: ReadonlySet<string>;
+  locale: Locale;
+}
+
+const { action, version, values, startsOn, endsOn, faults, locale } = Astro.props;
+const t = translator(locale);
+const value = (field: TravelField): string => values[field] ?? '';
+const fault = (field: TravelField): string | undefined =>
+  faults.has(field) ? t(`trip.fault.${field}`) : undefined;
+const described = (field: TravelField): string | undefined =>
+  faults.has(field) ? `travel-${field}-fault` : undefined;
+const invalid = (field: TravelField): 'true' | undefined =>
+  faults.has(field) ? 'true' : undefined;
+const same = values[SAME_PLACE] === 'yes';
+const legs = [
+  {
+    id: 'travel-arrival',
+    title: t('trip.form.arrival'),
+    legend: t('trip.field.arrivalOn'),
+    mission:
+      startsOn === null ? undefined : t('trip.form.starts', { day: plainDay(startsOn, locale) }),
+    days: startsOn === null ? [] : [dayBeside(startsOn, -1), startsOn],
+    on: 'arrivalOn',
+    time: 'arrivalTime',
+    place: 'arrivalPlace',
+  },
+  {
+    id: 'travel-departure',
+    title: t('trip.form.departure'),
+    legend: t('trip.field.departureOn'),
+    mission: endsOn === null ? undefined : t('trip.form.ends', { day: plainDay(endsOn, locale) }),
+    days: endsOn === null ? [] : [endsOn, dayBeside(endsOn, 1)],
+    on: 'departureOn',
+    time: 'departureTime',
+    place: 'departurePlace',
+  },
+] as const;
+const noteOpen = value('special') !== '' || faults.has('special');
+---
+
+<form method="post" action={action} class="tr-travel">
+  <input type="hidden" name="action" value="travel.save" />
+  {version !== undefined && <input type="hidden" name="expected" value={String(version)} />}
+  {legs.map((leg) => (
+    <FormGroup title={leg.title} id={leg.id}>
+      <div class="tr-leg">
+        <DayPick
+          name={leg.on}
+          legend={leg.legend}
+          days={leg.days}
+          value={value(leg.on)}
+          locale={locale}
+          fault={fault(leg.on)}
+        />
+        {leg.mission !== undefined && <p class="tr-mission">{leg.mission}</p>}
+        {leg.on === 'departureOn' && (
+          <label class="tr-tick">
+            <input type="checkbox" name={SAME_PLACE} value="yes" checked={same} />
+            <span>{t('trip.form.samePlace')}</span>
+          </label>
+        )}
+        <div class="tr-when">
+          <div class="tr-input tr-input--time">
+            <label for={`travel-${leg.time}`}>
+              {t('trip.form.time')} <span class="tr-optional">{t('forms.optional')}</span>
+            </label>
+            <input
+              id={`travel-${leg.time}`}
+              name={leg.time}
+              type="time"
+              value={value(leg.time)}
+              aria-describedby={described(leg.time)}
+              aria-invalid={invalid(leg.time)}
+            />
+          </div>
+          <div class:list={['tr-input tr-input--place', leg.on === 'departureOn' && 'tr-leaving']}>
+            <label for={`travel-${leg.place}`}>
+              {t('trip.form.place')} <span class="tr-optional">{t('forms.optional')}</span>
+            </label>
+            <input
+              id={`travel-${leg.place}`}
+              name={leg.place}
+              maxlength={String(TRAVEL_LIMITS.place)}
+              placeholder={t('trip.form.placeExample')}
+              autocomplete="off"
+              value={value(leg.place)}
+              aria-describedby={described(leg.place)}
+              aria-invalid={invalid(leg.place)}
+            />
+          </div>
+        </div>
+        {[leg.time, leg.place].map(
+          (field) =>
+            faults.has(field) && (
+              <p class="pk-frow-fault" id={`travel-${field}-fault`}>
+                {fault(field)}
+              </p>
+            ),
+        )}
+      </div>
+    </FormGroup>
+  ))}
+
+  <FormGroup title={t('trip.form.way')} id="travel-way">
+    <div class="tr-leg">
+      <fieldset class="tr-choice" aria-describedby={described('transport')}>
+        <legend class="pn-hidden">{t('trip.field.transport')}</legend>
+        <div class="tr-ways">
+          {TRANSPORTS.map((way) => (
+            <label class="tr-way">
+              <input
+                type="radio"
+                name="transport"
+                value={way}
+                checked={value('transport') === way}
+                required
+                aria-invalid={invalid('transport')}
+              />
+              <WayIcon way={way} />
+              <span class="tr-way-name">{transportText(t, way)}</span>
+              <span class="tr-way-tick">
+                <Icon name="check" size={14} />
+              </span>
+            </label>
+          ))}
+        </div>
+        {faults.has('transport') && (
+          <p class="pk-frow-fault" id="travel-transport-fault">
+            {fault('transport')}
+          </p>
+        )}
+      </fieldset>
+      <div class="tr-input tr-details">
+        <label for="travel-details">
+          {TRANSPORTS.map((way) => (
+            <span class="tr-details-of" data-way={way}>
+              {t(DETAILS_WORDS[way])}
+            </span>
+          ))}
+          <span class="tr-details-any">{t('trip.field.details')}</span>{' '}
+          <span class="tr-optional">{t('forms.optional')}</span>
+        </label>
+        <textarea
+          id="travel-details"
+          name="details"
+          rows="1"
+          maxlength={String(TRAVEL_LIMITS.details)}
+          aria-describedby={described('details')}
+          aria-invalid={invalid('details')}
+        >{`\n${value('details')}`}</textarea>
+        {faults.has('details') && (
+          <p class="pk-frow-fault" id="travel-details-fault">
+            {fault('details')}
+          </p>
+        )}
+      </div>
+    </div>
+    <div class="tr-leg">
+      <fieldset class="tr-choice" aria-describedby={described('meeting')}>
+        <legend class="tr-legend">{t('trip.form.meeting')}</legend>
+        <div class="tr-options">
+          {MEETINGS.map((each) => (
+            <label class="tr-option">
+              <input
+                type="radio"
+                name="meeting"
+                value={each}
+                checked={value('meeting') === each}
+                required
+                aria-invalid={invalid('meeting')}
+              />
+              <span class="tr-option-name">{meetingText(t, each)}</span>
+            </label>
+          ))}
+        </div>
+        {faults.has('meeting') && (
+          <p class="pk-frow-fault" id="travel-meeting-fault">
+            {fault('meeting')}
+          </p>
+        )}
+      </fieldset>
+    </div>
+    <details class="tr-note-fold" open={noteOpen}>
+      <summary>
+        <Icon name="plus" size={18} />
+        <span>{t('trip.form.note')}</span>
+      </summary>
+      <div class="tr-input">
+        <label for="travel-special" class="pn-hidden">
+          {t('trip.field.special')}
+        </label>
+        <p class="tr-hint" id="travel-special-hint">
+          {t('trip.form.specialHint')}
+        </p>
+        <textarea
+          id="travel-special"
+          name="special"
+          rows="3"
+          maxlength={String(TRAVEL_LIMITS.special)}
+          aria-describedby={['travel-special-hint', described('special') ?? ''].join(' ').trim()}
+          aria-invalid={invalid('special')}
+        >{`\n${value('special')}`}</textarea>
+        {faults.has('special') && (
+          <p class="pk-frow-fault" id="travel-special-fault">
+            {fault('special')}
+          </p>
+        )}
+      </div>
+    </details>
+  </FormGroup>
+  <SaveBar>
+    <Action kind="primary" icon="check">
+      {t('trip.form.save')}
+    </Action>
+  </SaveBar>
+</form>
+
+<script>
+  const details = document.querySelector<HTMLTextAreaElement>('#travel-details');
+  const ways = document.querySelectorAll<HTMLInputElement>('.tr-way input');
+  /** What was written for each way of travelling. */
+  const written = new Map<string, string>();
+  let chosen = [...ways].find((way) => way.checked)?.value;
+  for (const way of ways) {
+    way.addEventListener('change', () => {
+      if (details === null || !way.checked || way.value === chosen) return;
+      if (chosen !== undefined) {
+        written.set(chosen, details.value);
+        details.value = written.get(way.value) ?? '';
+      }
+      chosen = way.value;
+    });
+  }
+</script>

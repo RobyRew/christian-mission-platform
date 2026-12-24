@@ -104,7 +104,7 @@ const { team, travel, contribution } = trip;
     )}
     <ListRow
       label={t('applications.trip.allContributions')}
-      href={withQuery(CONTRIBUTIONS_PATH, url, { season })}
+      href={withQuery(CONTRIBUTIONS_PATH, url, { season, state: 'all' })}
       icon="activity"
     />
   </List>

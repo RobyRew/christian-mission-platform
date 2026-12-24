@@ -6,8 +6,9 @@
  * that they need a connection. A resource a context of the reader does not open is 404. `?v=` names the
  * version the copy was made of, for the service worker, and is not read.
  *
- * Drawn in the frame of App.astro without the account's handle and without the language switch, so that the
- * copy names no one (choice 8). No script.
+ * Drawn in the portal's own frame without what is the person's (`offline` of Portal.astro): no handle, no count, no
+ * language switch, so that the copy names no one (choice 8). The one script is the player's, which only keeps it
+ * in sight while it plays.
  */
 import { fallbackLang } from '@platform/content/values';
 import { normalId } from '@platform/core/access/scopes';
@@ -15,18 +16,18 @@ import type { PortalResource } from '@platform/resources/portal';
 import type { Song } from '@platform/resources/song';
 
 import { applicantRequest } from '../../../../applicant.ts';
-import Message from '../../../../components/application/Message.astro';
+import Card from '../../../../components/panel/Card.astro';
+import Empty from '../../../../components/panel/Empty.astro';
+import List from '../../../../components/panel/List.astro';
+import ListRow from '../../../../components/panel/ListRow.astro';
 import { loadResource } from '../../../../components/portal-resources/load.ts';
-import {
-  OFFLINE_INDEX_PATH,
-  portalAudioPath,
-  portalFilePath,
-} from '../../../../components/portal-resources/paths.ts';
+import { portalAudioPath, portalFilePath } from '../../../../components/portal-resources/paths.ts';
+import Player from '../../../../components/portal-resources/Player.astro';
 import SongText from '../../../../components/portal-resources/SongText.astro';
 import { itemText, paragraphsOf } from '../../../../components/portal-resources/words.ts';
 import { failure } from '../../../../components/staff/refusal.ts';
 import { textIn } from '../../../../components/staff/words.ts';
-import App from '../../../../layouts/App.astro';
+import Portal from '../../../../layouts/Portal.astro';
 import '../../../../components/portal-resources/reading.css';
 
 export const prerender = false;
@@ -61,18 +62,30 @@ const title =
       : textIn(resource.title, locale);
 ---
 
-<App title={title} locale={locale} languages={false}>
+<Portal
+  title={title}
+  locale={locale}
+  actor={actor}
+  titleLang={resource === undefined ? undefined : fallbackLang(resource.title, locale)}
+  offline
+>
   {resource === undefined ? (
-    <Message
-      title={title}
-      lines={[t(found === undefined ? 'error.server.text' : 'resources.portal.missingText')]}
+    <Empty
+      title={t(found === undefined ? 'error.server.text' : 'resources.portal.missingText')}
+      icon={found === undefined ? 'alert' : 'book'}
     />
   ) : (
-    <article class="rd-doc">
-      <p class="rd-note">
-        <a href={OFFLINE_INDEX_PATH}>{t('resources.offline.title')}</a>
-      </p>
-      <h1 lang={fallbackLang(resource.title, locale)}>{title}</h1>
+    <>
+      <Player
+        audio={
+          audio !== null && audio.state === 'ready'
+            ? portalAudioPath(resource.id, audio.asset)
+            : undefined
+        }
+        video={song?.video}
+        locale={locale}
+        offline
+      />
       {resource.description !== null && (
         <div class="rd-text" lang={fallbackLang(resource.description, locale)}>
           {paragraphsOf(textIn(resource.description, locale)).map((paragraph) => (
@@ -80,51 +93,27 @@ const title =
           ))}
         </div>
       )}
-      {audio !== null && audio.state === 'ready' && (
-        <section class="rd-card" aria-labelledby="recording">
-          <h2 id="recording">{t('resources.song.recording')}</h2>
-          <audio
-            class="rd-audio"
-            controls
-            preload="metadata"
-            src={portalAudioPath(resource.id, audio.asset)}
-          >
-            <a href={portalAudioPath(resource.id, audio.asset)}>{t('resources.song.listen')}</a>
-          </audio>
-        </section>
-      )}
       {song !== null && song.lyrics.length > 0 && (
-        <SongText lyrics={song.lyrics} locale={locale} id="lyrics" />
+        <Card>
+          <SongText lyrics={song.lyrics} locale={locale} id="lyrics" />
+        </Card>
       )}
-      {(resource.items.length > 0 || (song !== null && song.video !== null)) && (
-        <section aria-labelledby="files">
-          <h2 id="files">{t('resources.portal.files')}</h2>
-          <ul class="rd-list">
-            {resource.items.map((item) => (
-              <li>
-                {item.type === 'pdf' ? (
-                  <a href={portalFilePath(resource.id, item.locale, item.asset)}>
-                    {itemText(t, item, locale)}
-                  </a>
-                ) : (
-                  <a href={item.href}>
-                    {itemText(t, item, locale)}
-                    <span class="rd-list-note">{t('resources.offline.online')}</span>
-                  </a>
-                )}
-              </li>
-            ))}
-            {song !== null && song.video !== null && (
-              <li>
-                <a href={song.video}>
-                  {t('resources.song.video')}
-                  <span class="rd-list-note">{t('resources.offline.online')}</span>
-                </a>
-              </li>
-            )}
-          </ul>
-        </section>
+      {resource.items.length > 0 && (
+        <List label={t('resources.portal.files')} id="files" level={2}>
+          {resource.items.map((item) => (
+            <ListRow
+              label={itemText(t, item, locale)}
+              href={
+                item.type === 'pdf'
+                  ? portalFilePath(resource.id, item.locale, item.asset)
+                  : item.href
+              }
+              description={item.type === 'pdf' ? undefined : t('resources.offline.online')}
+              icon={item.type === 'pdf' ? 'download' : 'external'}
+            />
+          ))}
+        </List>
       )}
-    </article>
+    </>
   )}
-</App>
+</Portal>

@@ -6,7 +6,7 @@
  * A field's id is `<form>-<field>`, its hint `<id>-hint` and its message `<id>-error`; the summary links to
  * the id.
  */
-import { type FieldError, LIMITS } from '@platform/contact/fields';
+import { type FieldError, LIMITS, OTHER_COUNTRY } from '@platform/contact/fields';
 import type { PublicRoute } from '@platform/contact/submit';
 import type { Locale, Translate } from '@platform/i18n';
 
@@ -155,15 +155,42 @@ export function typed(values: Readonly<Record<string, string>>, field: string): 
   return Object.hasOwn(values, field) ? (values[field] ?? '') : '';
 }
 
+/** The country a form drawn again shows: the chip chosen, and the country chosen in the list under it. */
+export interface CountryChoice {
+  /** One of the countries near, `OTHER_COUNTRY`, or empty while nothing is chosen. */
+  chip: string;
+  listed: string;
+}
+
+/** The choice `values` hold, `near` being the countries that have a chip. */
+export function countryChoice(
+  values: Readonly<Record<string, string>>,
+  near: readonly string[],
+): CountryChoice {
+  const posted = typed(values, 'country');
+  if (posted === '') return { chip: '', listed: '' };
+  if (posted === OTHER_COUNTRY) return { chip: posted, listed: typed(values, 'countryOther') };
+  return near.includes(posted)
+    ? { chip: posted, listed: '' }
+    : { chip: OTHER_COUNTRY, listed: posted };
+}
+
 /**
- * The send button: the theme's large pill filled in ink, not in the orange, which stays on the frame's
- * apply action (decision 19; 05 §9 item 6).
+ * The send button: the theme's primary button, the one main action of a page that is a form. The form marks
+ * it with `data-apply-anchor`, as a page marks an apply action of its own, so that the bar's orange pill steps
+ * aside while it is on screen and one action is orange at a time (docs/plan/05-design.md §9, item 6).
  */
 export const SEND_BUTTON =
-  'rw-btn rw-btn--lg cursor-pointer self-start rounded-full bg-ink px-7 text-body text-ground shadow-none hover:bg-ink-2';
+  'rw-btn rw-btn--primary rw-btn--lg cursor-pointer self-start rounded-full px-7 text-body whitespace-normal shadow-none max-sm:w-full';
 
-/** The class of a text field, a list and a text area. */
+/** The class of a text field and of a list. */
 export const FIELD = 'rw-field min-h-target w-full';
+
+/** The class of a text area: four lines or so, and more as it is written in. */
+export const TEXTAREA = 'rw-field rw-field--grow min-h-32 w-full';
+
+/** A form as a white card on the page's ground, its parts apart by the one distance. */
+export const FORM_CARD = 'flex min-w-0 flex-col gap-6 rounded-card bg-panel p-5 sm:p-8';
 
 /** A route as the contact form offers it: its key and its label in the page's language. */
 export interface RouteChoice {
@@ -193,3 +220,6 @@ export function routeChoices(
   }
   return choices;
 }
+
+/** The most routes drawn as chips; a longer list is a `select`. */
+export const CHIP_ROUTES = 5;

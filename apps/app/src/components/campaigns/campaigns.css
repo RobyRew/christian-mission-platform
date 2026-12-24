@@ -31,72 +31,7 @@
   font: inherit;
 }
 
-.cm-inline.cm-form select {
-  width: auto;
-  min-width: 10rem;
-}
-
-/* The languages a form may leave empty, folded until opened. */
-.cm-more {
-  margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 0.0625rem solid var(--hair-soft);
-}
-
-.cm-more > summary {
-  display: flex;
-  align-items: center;
-  min-height: var(--mp-target);
-  font-weight: var(--mp-weight-heading);
-  cursor: pointer;
-}
-
-/* The cards of one form, one under the other with the page's gap between them. */
-.cm-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  min-width: 0;
-  margin: 1rem 0 0;
-  padding: 0;
-  border: 0;
-}
-
-/* A group of boxes: one per line on a phone, as many columns as fit from 768 pixels. */
-.cm-checks {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-.cm-checks + .cm-checks {
-  margin-top: 1rem;
-}
-
-.cm-checks legend {
-  padding: 0;
-  margin-bottom: 0.25rem;
-  font-size: var(--mp-text-small);
-  font-weight: var(--mp-weight-heading);
-  color: var(--ink-2);
-}
-
-.cm-check-list {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0 1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-@media (width >= 48rem) {
-  .cm-check-list {
-    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  }
-}
-
+/* A box to tick, as high as a target. */
 .cm-check {
   display: flex;
   align-items: center;
@@ -117,25 +52,25 @@
   font-size: var(--mp-text-small);
 }
 
-/* The words of one language: a subject, then its text. */
-.cm-language + .cm-language {
-  margin-top: 1.5rem;
-  padding-top: 1.5rem;
-  border-top: 0.0625rem solid var(--hair-soft);
-}
-
-.cm-language textarea {
-  min-height: 16rem;
-}
-
-/* The variables a text may name, as small codes that wrap. */
+/* The markers a text may name: what each becomes, and its code to write. */
 .cm-variables {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 0.375rem 1.5rem;
+  margin: 0;
+  font-size: var(--mp-text-small);
+}
+
+.cm-variables > div {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+
+.cm-variables dd {
   margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .cm-variables code {
@@ -145,7 +80,54 @@
   border-radius: var(--rw-r-ctl);
   background: var(--ground-2);
   color: var(--ink-2);
-  font-size: var(--mp-text-small);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.cm-statuses {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* A row of chips under its name. */
+.cm-named {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+/* The two ways to send, their controls on one line where both fit; the hint stands under both. */
+.cm-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem 2rem;
+}
+
+.cm-later {
+  display: flex;
+  flex: 1 1 22rem;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.cm-later input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+/* The question before a send that cannot be taken back. */
+.cm-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border: 0.0625rem solid var(--rw-warn);
+  border-radius: var(--rw-r-ctl);
 }
 
 /* A message as its reader sees it: one column on the ground, its subject large. */
@@ -206,18 +188,7 @@
   overflow-wrap: anywhere;
 }
 
-.cm-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 0;
-}
-
-/* The announcements of a season on the portal's dashboard: a heading, then one card each. */
-.cm-announcements {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin-top: 1rem;
+/* The words of a fault follow the field's name in the refusal's line; under the field they start a line. */
+.cm-later .se-fault::first-letter {
+  text-transform: uppercase;
 }

@@ -4,10 +4,11 @@
  * page read: the form, empty or with the address the footer handed over and the fault of its field; the one
  * thanks view, whatever the address; or the sentence that the form is not available.
  *
- * As the contact form: no `required` and `novalidate` (the server's messages replace the browser's), a fault
- * under its field and in the summary, the form token made for this drawing, the honeypot out of view, the bot
- * check's widget, and the consent sentence beside the button, whose words are the version stored with the
- * request. The button is the theme's primary button in ink: the brand fill stays on the frame's action.
+ * The address and its button on one line, and the consent sentence under them, always drawn: its words are
+ * the version stored with the request (`NEWSLETTER_CONSENT_VERSION`). As the contact form: no `required` and
+ * `novalidate` (the server's messages replace the browser's), a fault under its field, the form token made for
+ * this drawing, the honeypot out of view and the bot check's widget. With one field, its message is the whole
+ * summary, so no list of faults stands above it.
  */
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
@@ -15,11 +16,10 @@ import Button from '@platform/ui/components/Button.astro';
 import { HONEYPOT_FIELD, type FormState, TOKEN_FIELD } from '../../forms/post.ts';
 import { NEWSLETTER_ACTION } from '../../forms/newsletter.ts';
 import BotCheck from '../contact/BotCheck.astro';
-import ErrorSummary from '../contact/ErrorSummary.astro';
 import FieldError from '../contact/FieldError.astro';
 import {
   EMAIL_MAX,
-  FIELD,
+  FORM_CARD,
   faultsOf,
   fieldAttributes,
   fieldIds,
@@ -40,11 +40,10 @@ const forms = settings.forms;
 const FORM = 'newsletter';
 const faults = faultsOf(state.errors);
 const notice = noticeText(state.notice, t);
-const labels = { email: t('contact.label.email') };
-const attributes = fieldIds(FORM, 'email');
+const ids = fieldIds(FORM, 'email');
 ---
 
-<div class="flex max-w-measure flex-col gap-8">
+<div class="flex w-full max-w-[44rem] flex-col gap-8">
   {state.view === 'thanks' ? (
     <section class="flex flex-col items-start gap-4" data-newsletter-thanks>
       <h2 tabindex="-1" autofocus class="text-title text-ink outline-none">
@@ -62,7 +61,7 @@ const attributes = fieldIds(FORM, 'email');
       {t('contact.unavailable')}
     </p>
   ) : (
-    <form method="post" novalidate class="flex flex-col gap-6" data-contact-form="newsletter">
+    <form method="post" novalidate class={FORM_CARD} data-contact-form="newsletter">
       {notice !== undefined && (
         <p
           role="alert"
@@ -73,7 +72,6 @@ const attributes = fieldIds(FORM, 'email');
           {notice}
         </p>
       )}
-      <ErrorSummary form={FORM} errors={state.errors} labels={labels} level={2} />
       <input type="hidden" name={TOKEN_FIELD} value={state.token} />
       <div aria-hidden="true" class="sr-only">
         <label for={`${FORM}-${HONEYPOT_FIELD}`}>{t('contact.honeypot')}</label>
@@ -87,28 +85,35 @@ const attributes = fieldIds(FORM, 'email');
         />
       </div>
 
-      <div class="flex flex-col gap-2">
-        <label for={attributes.id} class="text-body font-semibold text-ink">
-          {labels.email}
+      <div class="flex min-w-0 flex-col gap-2">
+        <label for={ids.id} class="text-body font-semibold text-ink">
+          {t('contact.label.email')}
         </label>
-        <p id={attributes.hint} class="text-small text-ink-2">
+        <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start">
+          <div class="flex min-w-0 flex-1 flex-col gap-2">
+            <input
+              type="email"
+              {...fieldAttributes(FORM, 'email', faults, true)}
+              value={typed(state.values, 'email')}
+              maxlength={EMAIL_MAX}
+              autocomplete="email"
+              autocapitalize="off"
+              spellcheck="false"
+              aria-required="true"
+              class="rw-field min-h-13 w-full"
+            />
+            <FieldError form={FORM} field="email" error={faults.byField.get('email')} />
+          </div>
+          <button type="submit" class={SEND_BUTTON} data-apply-anchor>
+            {t('newsletter.box.subscribe')}
+          </button>
+        </div>
+        <p id={ids.hint} class="mt-1 max-w-measure text-small text-ink-2">
           {t('newsletter.consent')}{' '}
           <a href="/privacy" class="text-ink underline">
             {t('contact.privacy.link')}
           </a>
         </p>
-        <input
-          type="email"
-          {...fieldAttributes(FORM, 'email', faults, true)}
-          value={typed(state.values, 'email')}
-          maxlength={EMAIL_MAX}
-          autocomplete="email"
-          autocapitalize="off"
-          spellcheck="false"
-          aria-required="true"
-          class={FIELD}
-        />
-        <FieldError form={FORM} field="email" error={faults.byField.get('email')} />
       </div>
 
       <BotCheck
@@ -117,22 +122,16 @@ const attributes = fieldIds(FORM, 'email');
         action={NEWSLETTER_ACTION}
         callback="newsletterBotCheckReady"
       />
-
-      <button type="submit" class={SEND_BUTTON}>
-        {t('newsletter.box.subscribe')}
-      </button>
     </form>
   )}
 </div>
 
 <script>
-  import { landOnSummary } from '../contact/land.ts';
   import { holdSend } from '../contact/send.ts';
 
   for (const form of document.querySelectorAll<HTMLFormElement>(
     'form[data-contact-form="newsletter"]',
   )) {
     holdSend(form);
-    landOnSummary(form);
   }
 </script>

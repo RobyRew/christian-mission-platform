@@ -696,7 +696,7 @@ Not built in this part, as its builder listed it:
 - thanksRefusalOf maps 23514 season_thanks_archived to archived, other 23514 to invalid, 23503 and 42501 to not_found, and 22xxx to invalid — packages/season/src/thanks/errors.ts
 - performThanksAction: save/remove, remove without a version is stale, unknown action is 400 — apps/app/src/components/thanks/actions.ts
 - Route guards: /portal/seasons portal.read anywhere; /portal/seasons/[season] portal.read for the season (not-an-id answers 404); /admin/seasons/[season]/thanks seasons.manage for the season on GET and POST — apps/app/src/routes.ts
-- Dashboard shows the thank-you only for a season in thanks the person took part in, and lists archived ones — apps/app/src/pages/home.astro with packages/season/src/thanks/past.ts
+- Home shows the thank-you only for a season in thanks the person took part in; the past seasons are under More, and Home lists the archived ones only for a person with no current season — apps/app/src/pages/home.astro with packages/season/src/thanks/past.ts
 
 Not built in this part, as its builder listed it:
 

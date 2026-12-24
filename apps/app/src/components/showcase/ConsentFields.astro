@@ -29,8 +29,8 @@ const fault = (field: string): string | undefined =>
 <FormRow
   label={t('showcase.field.givenBy')}
   for={`${id}-given`}
-  hint={guardian ? t('showcase.hint.guardian') : t('showcase.hint.noGuardian')}
-  hintId={`${id}-given-hint`}
+  note={guardian ? t('showcase.hint.guardian') : t('showcase.hint.noGuardian')}
+  noteId={`${id}-given-hint`}
   fault={fault('givenBy')}
   faultId={`${id}-given-fault`}
 >

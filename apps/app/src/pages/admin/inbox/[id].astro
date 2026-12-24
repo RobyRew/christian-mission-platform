@@ -16,7 +16,9 @@
  * Drawn in the control panel (docs/slices/P1-18.md). The panel's layout writes one title as both the
  * document's title and the page's `h1`, and the document's title names the kind alone (ruling 39), so the
  * `h1` is the kind and the line under it names the visitor; the state and the assignee are badges beside
- * it, each part a card of the kit.
+ * it, with the address and the phone as text (ruling 26) and the time. Then what was sent, the replies when
+ * there are any, and the reply; how the message is handled stands beside them on a wide screen, and on a phone
+ * in a bar over the tab bar.
  */
 import { normalId } from '@platform/core/access/scopes';
 
@@ -27,6 +29,7 @@ import {
 } from '../../../components/inbox/actions.ts';
 import { ASSIGNEE_ID, REPLY_ID } from '../../../components/inbox/fields.ts';
 import Handling from '../../../components/inbox/Handling.astro';
+import HandlingBar from '../../../components/inbox/HandlingBar.astro';
 import { asInbox, loadMessage, type MessagePage } from '../../../components/inbox/load.ts';
 import { INBOX_PATH, messagePath } from '../../../components/inbox/paths.ts';
 import { faultsOfRefusal, type Refusal, refusalOf } from '../../../components/inbox/refusal.ts';
@@ -42,6 +45,7 @@ import Empty from '../../../components/panel/Empty.astro';
 import { versionOf } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import StatusLine from '../../../components/staff/StatusLine.astro';
+import When from '../../../components/staff/When.astro';
 import Panel from '../../../layouts/Panel.astro';
 import { readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/staff/editor.css';
@@ -147,7 +151,7 @@ const NO_SOURCES: ReadonlySet<string> = new Set();
         </Empty>
       )
     ) : (
-      <div class="se-page">
+      <div class="in-page">
         <div class="in-state">
           <p class="in-title">{heading}</p>
           <p class="in-tags">
@@ -157,6 +161,13 @@ const NO_SOURCES: ReadonlySet<string> = new Set();
             {message.spam && <Badge tone="warn">{t('inbox.status.spam')}</Badge>}
           </p>
           <p class="in-break">{assignedText(t, page.names, message.assignee)}</p>
+          <p class="in-from">
+            <span>{message.email}</span>
+            {message.proposal !== null && message.proposal.phone !== null && (
+              <span>{message.proposal.phone}</span>
+            )}
+            <When at={message.createdAt} locale={locale} />
+          </p>
         </div>
         <StatusLine url={Astro.url} locale={locale} prefix="inbox" sources={NO_SOURCES} />
         <RefusalLine
@@ -168,22 +179,32 @@ const NO_SOURCES: ReadonlySet<string> = new Set();
             name === 'body' ? t('inbox.reply.body') : t('inbox.handle.assignee')
           }
         />
-        <Sent page={page} locale={locale} />
-        <Thread
-          replies={message.replies}
-          names={page.names}
-          language={message.locale}
-          locale={locale}
-        />
-        <ReplyForm
+        <div class="in-message">
+          <div class="se-page">
+            <Sent page={page} locale={locale} />
+            <Thread
+              replies={message.replies}
+              names={page.names}
+              language={message.locale}
+              locale={locale}
+            />
+            <ReplyForm
+              message={message}
+              action={self}
+              typed={typed}
+              posted={posted}
+              faults={faults}
+              locale={locale}
+            />
+          </div>
+          <Handling page={page} action={self} faults={faults} posted={assignee} locale={locale} />
+        </div>
+        <HandlingBar
           message={message}
           action={self}
-          typed={typed}
-          posted={posted}
-          faults={faults}
+          sheet={!faults.has('assignee')}
           locale={locale}
         />
-        <Handling page={page} action={self} faults={faults} posted={assignee} locale={locale} />
       </div>
     )}
   </Panel>

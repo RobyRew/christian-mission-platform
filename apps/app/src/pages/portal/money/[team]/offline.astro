@@ -12,9 +12,8 @@ import type { MessageKey } from '@platform/i18n';
 
 import Action from '../../../../components/panel/Action.astro';
 import Empty from '../../../../components/panel/Empty.astro';
-import FormGroup from '../../../../components/panel/FormGroup.astro';
-import FormRow from '../../../../components/panel/FormRow.astro';
 import Notice from '../../../../components/panel/Notice.astro';
+import SaveBar from '../../../../components/panel/SaveBar.astro';
 import ExpenseFields from '../../../../components/finance/ExpenseFields.astro';
 import Lines from '../../../../components/finance/Lines.astro';
 import {
@@ -23,6 +22,7 @@ import {
   type TeamNewExpensePage,
 } from '../../../../components/finance/load.ts';
 import { teamExpensePath } from '../../../../components/finance/paths.ts';
+import PhotoPick from '../../../../components/finance/PhotoPick.astro';
 import { faultsOf, type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
@@ -99,6 +99,7 @@ else if (photo !== undefined) Astro.response.status = PHOTO_STATUS[photo];
     documentTitle={
       page === undefined ? undefined : `${t('sync.expense.title')} · ${page.team.name}`
     }
+    names={page === undefined ? undefined : { '/portal/money/[team]': page.team.name }}
   >
     {missing ? (
       <Empty title={t('finance.refused.not_found')} icon="users" />
@@ -110,7 +111,7 @@ else if (photo !== undefined) Astro.response.status = PHOTO_STATUS[photo];
       </Notice>
     ) : (
       <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <Lines url={Astro.url} locale={locale} refusal={refusal} form="kept" />
         {photo !== undefined && (
           <Notice tone="refused" role="alert">
             <p>{t(PHOTO_WORDS[photo])}</p>
@@ -124,39 +125,28 @@ else if (photo !== undefined) Astro.response.status = PHOTO_STATUS[photo];
           class="fi-form"
         >
           <SyncFields owner={actor.person} label={expenseLabel(t, page.team.name)} />
-          <FormGroup title={t('finance.receipt.photos')} id="kept-receipt">
-            <FormRow
-              label={t('finance.field.photo')}
-              for="kept-photo"
-              hint={
-                posted === undefined ? t('finance.receipt.photoHint') : t('sync.expense.photoAgain')
-              }
-              hintId="kept-photo-hint"
-            >
-              <input
-                id="kept-photo"
-                name="photo"
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif,application/pdf"
-                aria-describedby="kept-photo-hint"
-              />
-            </FormRow>
-          </FormGroup>
+          <PhotoPick
+            locale={locale}
+            id="kept-photo"
+            words={t('finance.shot.title')}
+            note={posted === undefined ? undefined : t('sync.expense.photoAgain')}
+          />
           <ExpenseFields
             prefix="kept"
             locale={locale}
             categories={page.categories}
             values={posted ?? {}}
             faults={faultsOf(refusal)}
+            plainDay
           />
-          <div class="fi-buttons">
+          <SaveBar>
             <Action kind="primary" name="action" value="expense.submit" icon="send">
               {t('finance.expense.submitNew')}
             </Action>
-            <Action name="action" value="expense.draft" icon="check">
+            <Action kind="quiet" name="action" value="expense.draft">
               {t('finance.expense.saveDraft')}
             </Action>
-          </div>
+          </SaveBar>
         </form>
       </>
     )}

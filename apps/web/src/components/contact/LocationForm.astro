@@ -4,19 +4,24 @@
  * state the page read: the form, empty or with what the visitor typed and the faults of its fields; the
  * thanks view; or the sentence that the form is not available when the deployment has no form settings.
  *
- * - Four groups: who proposes (name, email, an optional phone), where the place is (country, an optional
- *   region, town or village), the site (its kind, and a description, required for `other`), and why (the
- *   aim and the reason). The countries are named in the page's language and sorted by its collation.
+ * - Five short steps on one page, three of them answered by a tap: the kind of place as tiles, the
+ *   description only for "Other"; the country as chips of the organisation's own regions, with a list for any
+ *   other; the town; one text on who is there and why; then the name and the address, and a phone number for
+ *   whoever adds one.
+ * - What a choice opens is opened by the style sheet from the choice itself (`:has`), and shown always by a
+ *   browser that cannot: no script decides what can be answered.
  * - No input carries `required`, and the form is `novalidate`: the server's messages replace the browser's
- *   (P-93). A required field carries `aria-required` instead; an optional one says so beside its label.
+ *   (P-93). A required field carries `aria-required` instead; nothing optional is on the page unasked.
  * - A field at fault has its message under it, `aria-invalid` and `aria-describedby`; the first takes focus.
  *   Every fault is also in the summary at the top. A refusal that is not of a field says so in one sentence
  *   above the form, which takes focus.
  * - The form token, the honeypot and the bot check are those of the contact form.
  * - Everything the visitor typed is drawn as an expression, which Astro escapes.
  */
-import { LIMITS, SITE_KINDS } from '@platform/contact/fields';
+import { LIMITS, OTHER_COUNTRY, SITE_KINDS } from '@platform/contact/fields';
 import { countryNames, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
 
 import type { FormState } from '../../forms/post.ts';
 import { CHALLENGE_ACTIONS, HONEYPOT_FIELD, TOKEN_FIELD } from '../../forms/post.ts';
@@ -24,41 +29,54 @@ import BotCheck from './BotCheck.astro';
 import ErrorSummary from './ErrorSummary.astro';
 import FieldError from './FieldError.astro';
 import {
+  countryChoice,
   EMAIL_MAX,
   FIELD,
+  FORM_CARD,
   faultsOf,
   fieldAttributes,
   fieldIds,
   noticeText,
   SEND_BUTTON,
+  TEXTAREA,
   typed,
 } from './form-view.ts';
+import PrivacyLine from './PrivacyLine.astro';
+import SiteKindIcon from './SiteKindIcon.astro';
 import Thanks from './Thanks.astro';
 
 interface Props {
   state: FormState;
+  /** The countries of the organisation's regions, offered as chips; none when they could not be read. */
+  near: readonly string[];
 }
 
-const { state } = Astro.props;
+const { state, near } = Astro.props;
 const { locale, settings } = Astro.locals;
 const t = translator(locale);
 const forms = settings.forms;
 
 const FORM = 'location';
-const faults = faultsOf(state.errors);
-const notice = noticeText(state.notice, t);
 const values = state.values;
+// A form drawn before the two texts became one may still post a reason: it is drawn after the first text,
+// and its fault is the fault of the one field there is.
+const errors = state.errors.map((error) =>
+  error.field === 'reason' ? { ...error, field: 'aim' } : error,
+);
+const about = [typed(values, 'aim'), typed(values, 'reason')]
+  .filter((text) => text.trim() !== '')
+  .join('\n\n');
+const faults = faultsOf(errors);
+const notice = noticeText(state.notice, t);
 const labels = {
   name: t('contact.label.name'),
   email: t('contact.label.email'),
   phone: t('proposal.label.phone'),
   country: t('proposal.label.country'),
-  region: t('proposal.label.region'),
   place: t('proposal.label.place'),
-  site: t('proposal.label.site'),
+  site: t('proposal.group.site'),
   siteDetail: t('proposal.label.siteDetail'),
-  aim: t('proposal.label.aim'),
-  reason: t('proposal.label.reason'),
+  aim: t('proposal.label.about'),
 };
 const siteNames = {
   school: t('proposal.site.school'),
@@ -66,61 +84,205 @@ const siteNames = {
   yard: t('proposal.site.yard'),
   other: t('proposal.site.other'),
 };
-const optional = t('forms.optional');
-const attributes = (field: string, hinted = false) => fieldAttributes(FORM, field, faults, hinted);
+const attributes = (field: string) => fieldAttributes(FORM, field, faults, false);
 const countries = countryNames(locale);
-const chosenCountry = typed(values, 'country');
+const country = countryChoice(values, near);
+const chips = near.flatMap((code) => {
+  const found = countries.find((one) => one.code === code);
+  return found === undefined
+    ? []
+    : [{ value: code, label: found.name, checked: country.chip === code }];
+});
 const chosenSite = typed(values, 'site');
 const siteIds = fieldIds(FORM, 'site');
 const siteFault = faults.byField.get('site');
-const [minAim, maxAim] = LIMITS.aim;
-const [minReason, maxReason] = LIMITS.reason;
+const countryIds = fieldIds(FORM, 'country');
+const countryFault = faults.byField.get('country');
+/** The list of every country: under the chip "Another country", or the field itself without chips. */
+const listId = chips.length > 0 ? `${FORM}-countryOther` : countryIds.id;
+const phoneOpen = typed(values, 'phone') !== '' || faults.byField.has('phone');
+const [, maxAim] = LIMITS.aim;
 const [, maxPhone] = LIMITS.phone;
 
-const groupClass = 'flex min-w-0 flex-col gap-6';
-const legendClass = 'mb-2 text-heading text-ink';
-const fieldClass = 'flex flex-col gap-2';
+const fieldClass = 'flex min-w-0 flex-col gap-2';
 const labelClass = 'text-body font-semibold text-ink';
-const optionalClass = 'text-small font-normal text-ink-2';
-const hintClass = 'text-small text-ink-2';
+const legendClass = 'mb-4 text-heading text-ink';
 ---
 
-<div class="flex max-w-measure flex-col gap-8">
-  {state.view === 'thanks' ? (
-    <Thanks kind="location" level={2} />
-  ) : state.view === 'unavailable' || forms === undefined || state.token === undefined ? (
-    <p class="text-body text-ink-2" role={state.status >= 500 ? 'alert' : undefined}>
-      {t('contact.unavailable')}
-    </p>
-  ) : (
-    <form method="post" novalidate class="flex flex-col gap-10" data-contact-form="location">
-      {notice !== undefined && (
-        <p
-          role="alert"
-          tabindex="-1"
-          autofocus={faults.first === undefined ? true : undefined}
-          class="rounded-card bg-ground-2 p-4 text-body text-ink outline-none"
-        >
-          {notice}
-        </p>
-      )}
-      <ErrorSummary form={FORM} errors={state.errors} labels={labels} level={2} />
-      <p class="text-small text-ink-2">{t('proposal.required')}</p>
-      <input type="hidden" name={TOKEN_FIELD} value={state.token} />
-      <div aria-hidden="true" class="sr-only">
-        <label for={`${FORM}-${HONEYPOT_FIELD}`}>{t('contact.honeypot')}</label>
+{state.view === 'thanks' ? (
+  <Thanks kind="location" />
+) : state.view === 'unavailable' || forms === undefined || state.token === undefined ? (
+  <p class="max-w-measure text-body text-ink-2" role={state.status >= 500 ? 'alert' : undefined}>
+    {t('contact.unavailable')}
+  </p>
+) : (
+  <form
+    method="post"
+    novalidate
+    class="flex w-full max-w-[44rem] flex-col gap-4 sm:gap-5"
+    data-contact-form="location"
+  >
+    {notice !== undefined && (
+      <p
+        role="alert"
+        tabindex="-1"
+        autofocus={faults.first === undefined ? true : undefined}
+        class="rounded-card bg-ground-2 p-4 text-body text-ink outline-none"
+      >
+        {notice}
+      </p>
+    )}
+    <ErrorSummary form={FORM} errors={errors} labels={labels} level={2} />
+    <input type="hidden" name={TOKEN_FIELD} value={state.token} />
+    <div aria-hidden="true" class="sr-only">
+      <label for={`${FORM}-${HONEYPOT_FIELD}`}>{t('contact.honeypot')}</label>
+      <input
+        type="text"
+        id={`${FORM}-${HONEYPOT_FIELD}`}
+        name={HONEYPOT_FIELD}
+        value=""
+        tabindex="-1"
+        autocomplete="off"
+      />
+    </div>
+
+    <div class={FORM_CARD}>
+      <fieldset
+        class="min-w-0"
+        aria-describedby={siteFault === undefined ? undefined : siteIds.error}
+      >
+        <legend class={legendClass}>{t('proposal.group.site')}</legend>
+        <div class="@container">
+          <div class="grid gap-3 @min-[13.75rem]:grid-cols-2 @min-[30rem]:grid-cols-4">
+            {SITE_KINDS.map((kind, index) => (
+              <label class="site-tile">
+                <input
+                  type="radio"
+                  id={index === 0 ? siteIds.id : `${siteIds.id}-${kind}`}
+                  name="site"
+                  value={kind}
+                  checked={kind === chosenSite}
+                  aria-invalid={siteFault === undefined ? undefined : 'true'}
+                  autofocus={index === 0 && faults.first === 'site' ? true : undefined}
+                />
+                <span class="site-tick">
+                  <Icon name="check" size={18} />
+                </span>
+                <SiteKindIcon kind={kind} class="size-9" />
+                <span class="max-w-full wrap-break-word">{siteNames[kind]}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div class="mt-3 empty:hidden">
+          <FieldError form={FORM} field="site" error={siteFault} />
+        </div>
+      </fieldset>
+      <div class={`${fieldClass} site-detail`}>
+        <label for={fieldIds(FORM, 'siteDetail').id} class={labelClass}>
+          {labels.siteDetail}
+        </label>
         <input
           type="text"
-          id={`${FORM}-${HONEYPOT_FIELD}`}
-          name={HONEYPOT_FIELD}
-          value=""
-          tabindex="-1"
+          {...attributes('siteDetail')}
+          value={typed(values, 'siteDetail')}
+          maxlength={LIMITS.siteDetail}
           autocomplete="off"
+          aria-required="true"
+          class={FIELD}
         />
+        <FieldError form={FORM} field="siteDetail" error={faults.byField.get('siteDetail')} />
       </div>
+    </div>
 
-      <fieldset class={groupClass}>
-        <legend class={legendClass}>{t('proposal.group.you')}</legend>
+    <div class={FORM_CARD}>
+      <h2 class="text-heading text-ink">{t('proposal.group.place')}</h2>
+      {chips.length > 0 && (
+        <div
+          id={countryIds.id}
+          class={`${fieldClass} outline-none`}
+          tabindex="-1"
+          autofocus={faults.first === 'country' ? true : undefined}
+        >
+          <ChoiceChips
+            name="country"
+            legend={labels.country}
+            type="radio"
+            options={[
+              ...chips,
+              {
+                value: OTHER_COUNTRY,
+                label: t('proposal.country.other'),
+                icon: 'globe',
+                checked: country.chip === OTHER_COUNTRY,
+              },
+            ]}
+            invalid={countryFault !== undefined}
+            describedby={countryFault === undefined ? undefined : countryIds.error}
+          />
+        </div>
+      )}
+      <div class={`${fieldClass} ${chips.length > 0 ? 'country-list' : ''}`}>
+        <label for={listId} class={chips.length > 0 ? 'sr-only' : labelClass}>
+          {chips.length > 0 ? t('proposal.country.other') : labels.country}
+        </label>
+        <select
+          id={listId}
+          name={chips.length > 0 ? 'countryOther' : 'country'}
+          autofocus={chips.length === 0 && faults.first === 'country' ? true : undefined}
+          autocomplete="country"
+          aria-required="true"
+          aria-invalid={countryFault === undefined ? undefined : 'true'}
+          aria-describedby={countryFault === undefined ? undefined : countryIds.error}
+          class={FIELD}
+        >
+          <option value="" selected={country.listed === ''}>
+            {t('proposal.choose.country')}
+          </option>
+          {countries.map((one) => (
+            <option value={one.code} selected={one.code === country.listed}>
+              {one.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <FieldError form={FORM} field="country" error={countryFault} />
+      <div class={fieldClass}>
+        <label for={fieldIds(FORM, 'place').id} class={labelClass}>
+          {labels.place}
+        </label>
+        <input
+          type="text"
+          {...attributes('place')}
+          value={typed(values, 'place')}
+          maxlength={LIMITS.place}
+          autocomplete="address-level2"
+          aria-required="true"
+          class={FIELD}
+        />
+        <FieldError form={FORM} field="place" error={faults.byField.get('place')} />
+      </div>
+    </div>
+
+    <div class={FORM_CARD}>
+      <div class={fieldClass}>
+        <label for={fieldIds(FORM, 'aim').id} class="mb-2 text-heading text-ink">
+          {labels.aim}
+        </label>
+        <textarea
+          {...attributes('aim')}
+          rows="4"
+          maxlength={maxAim}
+          aria-required="true"
+          class={TEXTAREA}
+        >{`\n${about}`}</textarea>
+        <FieldError form={FORM} field="aim" error={faults.byField.get('aim')} />
+      </div>
+    </div>
+
+    <div class={FORM_CARD}>
+      <h2 class="text-heading text-ink">{t('proposal.group.you')}</h2>
+      <div class="grid min-w-0 gap-6 sm:grid-cols-2">
         <div class={fieldClass}>
           <label for={fieldIds(FORM, 'name').id} class={labelClass}>
             {labels.name}
@@ -140,12 +302,9 @@ const hintClass = 'text-small text-ink-2';
           <label for={fieldIds(FORM, 'email').id} class={labelClass}>
             {labels.email}
           </label>
-          <p id={fieldIds(FORM, 'email').hint} class={hintClass}>
-            {t('contact.hint.email')}
-          </p>
           <input
             type="email"
-            {...attributes('email', true)}
+            {...attributes('email')}
             value={typed(values, 'email')}
             maxlength={EMAIL_MAX}
             autocomplete="email"
@@ -156,16 +315,19 @@ const hintClass = 'text-small text-ink-2';
           />
           <FieldError form={FORM} field="email" error={faults.byField.get('email')} />
         </div>
+      </div>
+      <details open={phoneOpen} class="group/phone min-w-0">
+        <summary class="inline-flex min-h-target cursor-pointer list-none items-center gap-2 rounded-full border border-control-line px-4 text-small font-semibold text-ink group-open/phone:hidden hover:bg-fill [&::-webkit-details-marker]:hidden">
+          <Icon name="plus" size={16} />
+          {t('proposal.phone.add')}
+        </summary>
         <div class={fieldClass}>
           <label for={fieldIds(FORM, 'phone').id} class={labelClass}>
-            {labels.phone} <span class={optionalClass}>{optional}</span>
+            {labels.phone}
           </label>
-          <p id={fieldIds(FORM, 'phone').hint} class={hintClass}>
-            {t('proposal.hint.phone')}
-          </p>
           <input
             type="tel"
-            {...attributes('phone', true)}
+            {...attributes('phone')}
             value={typed(values, 'phone')}
             maxlength={maxPhone}
             autocomplete="tel"
@@ -173,160 +335,111 @@ const hintClass = 'text-small text-ink-2';
           />
           <FieldError form={FORM} field="phone" error={faults.byField.get('phone')} />
         </div>
-      </fieldset>
+      </details>
+    </div>
 
-      <fieldset class={groupClass}>
-        <legend class={legendClass}>{t('proposal.group.place')}</legend>
-        <div class={fieldClass}>
-          <label for={fieldIds(FORM, 'country').id} class={labelClass}>
-            {labels.country}
-          </label>
-          <select
-            {...attributes('country')}
-            autocomplete="country"
-            aria-required="true"
-            class={FIELD}
-          >
-            <option value="" selected={chosenCountry === ''}>
-              {t('proposal.choose.country')}
-            </option>
-            {countries.map((country) => (
-              <option value={country.code} selected={country.code === chosenCountry}>
-                {country.name}
-              </option>
-            ))}
-          </select>
-          <FieldError form={FORM} field="country" error={faults.byField.get('country')} />
-        </div>
-        <div class={fieldClass}>
-          <label for={fieldIds(FORM, 'region').id} class={labelClass}>
-            {labels.region} <span class={optionalClass}>{optional}</span>
-          </label>
-          <input
-            type="text"
-            {...attributes('region')}
-            value={typed(values, 'region')}
-            maxlength={LIMITS.region}
-            autocomplete="address-level1"
-            class={FIELD}
-          />
-          <FieldError form={FORM} field="region" error={faults.byField.get('region')} />
-        </div>
-        <div class={fieldClass}>
-          <label for={fieldIds(FORM, 'place').id} class={labelClass}>
-            {labels.place}
-          </label>
-          <input
-            type="text"
-            {...attributes('place')}
-            value={typed(values, 'place')}
-            maxlength={LIMITS.place}
-            autocomplete="address-level2"
-            aria-required="true"
-            class={FIELD}
-          />
-          <FieldError form={FORM} field="place" error={faults.byField.get('place')} />
-        </div>
-      </fieldset>
+    <BotCheck
+      siteKey={forms.siteKey}
+      origin={forms.botCheckOrigin}
+      action={CHALLENGE_ACTIONS.location}
+      callback="locationBotCheckReady"
+    />
 
-      <fieldset class={groupClass}>
-        <legend class={legendClass}>{t('proposal.group.site')}</legend>
-        <fieldset
-          class="flex min-w-0 flex-col gap-1"
-          aria-describedby={siteFault === undefined ? undefined : siteIds.error}
-        >
-          <legend class={`mb-2 ${labelClass}`}>{labels.site}</legend>
-          {SITE_KINDS.map((kind, index) => (
-            <label class="flex min-h-target cursor-pointer items-center gap-3 text-body text-ink">
-              <input
-                type="radio"
-                id={index === 0 ? siteIds.id : `${siteIds.id}-${kind}`}
-                name="site"
-                value={kind}
-                checked={kind === chosenSite}
-                aria-invalid={siteFault === undefined ? undefined : 'true'}
-                autofocus={index === 0 && faults.first === 'site' ? true : undefined}
-              />
-              <span>{siteNames[kind]}</span>
-            </label>
-          ))}
-          <FieldError form={FORM} field="site" error={siteFault} />
-        </fieldset>
-        <div class={fieldClass}>
-          <label for={fieldIds(FORM, 'siteDetail').id} class={labelClass}>
-            {labels.siteDetail} <span class={optionalClass}>{optional}</span>
-          </label>
-          <p id={fieldIds(FORM, 'siteDetail').hint} class={hintClass}>
-            {t('proposal.hint.siteDetail')}
-          </p>
-          <input
-            type="text"
-            {...attributes('siteDetail', true)}
-            value={typed(values, 'siteDetail')}
-            maxlength={LIMITS.siteDetail}
-            autocomplete="off"
-            class={FIELD}
-          />
-          <FieldError form={FORM} field="siteDetail" error={faults.byField.get('siteDetail')} />
-        </div>
-      </fieldset>
-
-      <fieldset class={groupClass}>
-        <legend class={legendClass}>{t('proposal.group.why')}</legend>
-        <div class={fieldClass}>
-          <label for={fieldIds(FORM, 'aim').id} class={labelClass}>
-            {labels.aim}
-          </label>
-          <p id={fieldIds(FORM, 'aim').hint} class={hintClass}>
-            {t('contact.hint.length', { min: String(minAim) })}
-          </p>
-          <textarea
-            {...attributes('aim', true)}
-            rows="6"
-            maxlength={maxAim}
-            aria-required="true"
-            class={FIELD}
-          >{`\n${typed(values, 'aim')}`}</textarea>
-          <FieldError form={FORM} field="aim" error={faults.byField.get('aim')} />
-        </div>
-        <div class={fieldClass}>
-          <label for={fieldIds(FORM, 'reason').id} class={labelClass}>
-            {labels.reason}
-          </label>
-          <p id={fieldIds(FORM, 'reason').hint} class={hintClass}>
-            {t('contact.hint.length', { min: String(minReason) })}
-          </p>
-          <textarea
-            {...attributes('reason', true)}
-            rows="6"
-            maxlength={maxReason}
-            aria-required="true"
-            class={FIELD}
-          >{`\n${typed(values, 'reason')}`}</textarea>
-          <FieldError form={FORM} field="reason" error={faults.byField.get('reason')} />
-        </div>
-      </fieldset>
-
-      <p class="text-small text-ink-2">
-        {t('contact.privacy')}{' '}
-        <a href="/privacy" class="text-ink underline">
-          {t('contact.privacy.link')}
-        </a>
-      </p>
-
-      <BotCheck
-        siteKey={forms.siteKey}
-        origin={forms.botCheckOrigin}
-        action={CHALLENGE_ACTIONS.location}
-        callback="locationBotCheckReady"
-      />
-
-      <button type="submit" class={SEND_BUTTON}>
+    <div class="flex flex-col gap-3 pt-2">
+      <button type="submit" class={SEND_BUTTON} data-apply-anchor>
         {t('proposal.send')}
       </button>
-    </form>
-  )}
-</div>
+      <PrivacyLine text={t('proposal.privacy')} />
+    </div>
+  </form>
+)}
+
+<style>
+  /* A kind of place as a tile: the input lies over the whole of it and takes the finger, the key and focus. */
+  .site-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 7rem;
+    padding: 0.75rem 0.5rem;
+    border: 0.0625rem solid var(--mp-control-line);
+    border-radius: var(--rw-r-ctl);
+    color: var(--ink);
+    font-size: var(--mp-text-small);
+    font-weight: 590;
+    line-height: 1.25;
+    text-align: center;
+    cursor: pointer;
+    transition:
+      background-color var(--rw-dur-1) var(--rw-ease),
+      color var(--rw-dur-1) var(--rw-ease);
+  }
+
+  .site-tile input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .site-tick {
+    position: absolute;
+    inset-block-start: 0.5rem;
+    inset-inline-end: 0.5rem;
+    display: none;
+  }
+
+  .site-tile:has(input:checked) {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--ground);
+  }
+
+  .site-tile:has(input:checked) .site-tick {
+    display: block;
+  }
+
+  .site-tile:has(input[aria-invalid='true']):not(:has(input:checked)) {
+    border-color: var(--rw-danger);
+  }
+
+  .site-tile:has(input:focus-visible) {
+    outline: 0.125rem solid var(--rw-focus);
+    outline-offset: 0.125rem;
+  }
+
+  @media (hover: hover) {
+    .site-tile:not(:has(input:checked)):hover {
+      background: var(--ground-2);
+    }
+  }
+
+  /* Asked only of whoever chose "Other"; a browser without `:has` shows both always. */
+  @supports selector(:has(*)) {
+    form:not(:has(input[name='site'][value='other']:checked)) .site-detail,
+    form:not(:has(input[name='country'][value='other']:checked)) .country-list {
+      display: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .site-tile:has(input:checked) {
+      border-width: 0.1875rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site-tile {
+      transition: none;
+    }
+  }
+</style>
 
 <script>
   import { landOnSummary } from './land.ts';
@@ -337,5 +450,25 @@ const hintClass = 'text-small text-ink-2';
   )) {
     holdSend(form);
     landOnSummary(form);
+
+    // The added field takes the focus of the button that added it.
+    const phone = form.querySelector<HTMLInputElement>('input[name="phone"]');
+    phone
+      ?.closest('details')
+      ?.querySelector('summary')
+      ?.addEventListener('click', () => {
+        requestAnimationFrame(() => {
+          phone.focus();
+        });
+      });
+
+    // A description written for "Other" is not sent for the kind chosen after it.
+    const detail = form.querySelector<HTMLInputElement>('input[name="siteDetail"]');
+    const other = form.querySelector<HTMLInputElement>('input[name="site"][value="other"]');
+    const settle = (): void => {
+      if (detail && other) detail.disabled = !other.checked;
+    };
+    form.addEventListener('change', settle);
+    settle();
   }
 </script>

@@ -1,0 +1,30 @@
+---
+/**
+ * A part of a person's page few readers need, closed: its name on one row, and what it holds once the row is
+ * opened. It takes what a Card takes, so that a card of the page becomes one by its name alone. A `details`
+ * element, so no script.
+ */
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  title: string;
+  /** The id of the title, which names the part. */
+  id: string;
+  /** A sentence over what the part holds, drawn once it is open. */
+  description?: string | undefined;
+  open?: boolean;
+}
+
+const { title, id, description, open = false } = Astro.props;
+---
+
+<details class="pp-fold" open={open} aria-labelledby={id}>
+  <summary>
+    <h2 id={id}>{title}</h2>
+    <Icon name="chevronDown" size={18} />
+  </summary>
+  <div class="pp-fold-body">
+    {description !== undefined && <p>{description}</p>}
+    <slot />
+  </div>
+</details>

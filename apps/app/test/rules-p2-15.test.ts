@@ -146,6 +146,8 @@ describe('tasksDue', () => {
     const over = tasksDue(six);
     expect(over.tasks.map((each) => each.id)).toEqual(['01', '02', '03', '04', '05']);
     expect(over.more).toBe(true);
+    // What "More" says that waits is every task due, not the ones the dashboard draws.
+    expect(over.all).toBe(6);
     const exact = tasksDue(six.slice(0, 5));
     expect(exact.tasks).toHaveLength(5);
     expect(exact.more).toBe(false);

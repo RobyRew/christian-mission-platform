@@ -55,10 +55,18 @@ export const MOTION_REDUCED: Motion = {
 /** The media query that says a visitor asked for less motion. */
 export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
-/** A story scene: pinned for one viewport of scroll, fading into the next over the middle 40% of it. */
+/**
+ * A story scene: pinned for half a viewport of scroll, giving way to the next over the middle 40% of it: the
+ * photographs fade into one another, the words one after the other, half of that each.
+ */
 export const SCENE = {
-  /** Viewport heights of scroll one scene stays pinned for. */
-  pin: 1,
+  /**
+   * Viewport heights of scroll one scene stays pinned for. A whole one made three or four screens pass for a
+   * few words each, and a reader who looks for the dates felt stuck.
+   */
+  pin: 0.5,
+  /** The most scenes one story pins; a later one stands below them, stacked. */
+  most: 3,
   /** Where in that scroll, from 0 to 1, the fade into the next scene starts and ends. */
   crossFade: [0.3, 0.7],
 } as const;

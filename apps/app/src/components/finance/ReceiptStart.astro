@@ -1,0 +1,121 @@
+---
+/**
+ * The first step of a new expense (docs/slices/P3-02.md, FIN-07), in the control panel and in the portal
+ * alike: one tile that takes the photograph of the receipt and sends itself, posted as multipart to `action`,
+ * and a quiet way to type the expense instead. The link the code of the receipt carries is asked only behind
+ * "Give the code's link", open for a person the next step sent back for it (`linkOpen`). In the panel the team, or the season's
+ * pot, is asked first, as the photograph leaves with it. The answer leads to the page again with
+ * `?capture=<id>`, whose form is filled from it.
+ */
+import { CODE_TEXT_MOST } from '@platform/season/finance/receipt-code';
+import type { MoneyTeam } from '@platform/season/finance/money';
+import { type Locale, translator } from '@platform/i18n';
+
+import Action from '../panel/Action.astro';
+import FormRow from '../panel/FormRow.astro';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { POT_FIELD } from './actions.ts';
+import { LINK_ANCHOR } from './paths.ts';
+import PhotoPick from './PhotoPick.astro';
+
+interface Props {
+  locale: Locale;
+  /** Where a new capture is posted. */
+  action: string;
+  /** The page with the form to type the expense in. */
+  typeHref: string;
+  /** In the panel: the season the capture is for, its teams, and whether the reader enters the pot's. */
+  season?: string | undefined;
+  teams?: readonly MoneyTeam[] | undefined;
+  pot?: boolean | undefined;
+  /** The team chosen already, as the list the reader comes from is narrowed to it. */
+  team?: string | undefined;
+  /** Whether the link of the code is asked in sight. */
+  linkOpen?: boolean;
+}
+
+const {
+  locale,
+  action,
+  typeHref,
+  season,
+  teams,
+  pot = false,
+  team,
+  linkOpen = false,
+} = Astro.props;
+const t = translator(locale);
+const places = [
+  ...(teams ?? []).map((each) => ({ value: each.id, label: each.name })),
+  ...(pot ? [{ value: POT_FIELD, label: t('finance.pot') }] : []),
+];
+const [only] = places;
+const chosen = places.some((place) => place.value === team) ? team : '';
+---
+
+<form method="post" action={action} enctype="multipart/form-data" class="fi-start">
+  {season !== undefined && <input type="hidden" name="season" value={season} />}
+  {teams !== undefined &&
+    (places.length === 1 && only !== undefined ? (
+      <input type="hidden" name="team" value={only.value} />
+    ) : (
+      <div class="pk-card">
+        <FormRow label={t('finance.field.team')} for="receipt-team">
+          <select id="receipt-team" name="team" required>
+            <option value="" selected={chosen === ''}>
+              {t('finance.choose')}
+            </option>
+            {places.map((place) => (
+              <option value={place.value} selected={place.value === chosen}>
+                {place.label}
+              </option>
+            ))}
+          </select>
+        </FormRow>
+      </div>
+    ))}
+  <PhotoPick
+    locale={locale}
+    id="receipt-photo"
+    words={t('finance.shot.title')}
+    codeText={t('finance.shot.text')}
+    send
+  />
+  <div class="fi-start-send">
+    <Action kind="primary" icon="send">
+      {t('finance.receipt.read')}
+    </Action>
+  </div>
+  <a class="se-button pk-button pk-button--secondary fi-start-type" href={typeHref}>
+    <Icon name="pencil" size={18} />
+    <span>{t('finance.shot.type')}</span>
+  </a>
+  <details class="fi-start-code" open={linkOpen}>
+    <summary>
+      <span>{t('finance.shot.noCode')}</span>
+      <Icon name="chevronDown" size={16} />
+    </summary>
+    <div class="fi-start-code-body">
+      <label for={LINK_ANCHOR}>{t('finance.field.code')}</label>
+      <input
+        id={LINK_ANCHOR}
+        class="fi-input"
+        name="code"
+        inputmode="url"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        maxlength={String(CODE_TEXT_MOST)}
+        aria-describedby="receipt-code-hint"
+        data-receipt-code
+      />
+      <p id="receipt-code-hint" class="fi-note">
+        {t('finance.receipt.codeHint')}
+      </p>
+      <div class="fi-buttons">
+        <Action>{t('finance.shot.useCode')}</Action>
+      </div>
+    </div>
+  </details>
+</form>

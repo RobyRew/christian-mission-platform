@@ -83,7 +83,8 @@ describe('the motion constants', () => {
     expect(MOTION.digit).toBe(0.3);
     expect(MOTION.drift).toBeLessThanOrEqual(0.04);
     expect(SHEET_SPRING).toEqual({ stiffness: 300, damping: 30 });
-    expect(SCENE.pin).toBe(1);
+    expect(SCENE.pin).toBe(0.5);
+    expect(SCENE.most).toBe(3);
     expect(SCENE.crossFade[1] - SCENE.crossFade[0]).toBeCloseTo(0.4, 10);
     expect(SCENE.crossFade[0] + SCENE.crossFade[1]).toBeCloseTo(1, 10);
   });

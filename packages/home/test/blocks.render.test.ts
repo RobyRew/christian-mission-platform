@@ -97,7 +97,7 @@ describe('decision 23: every block type of the library is drawn on the home page
 
 // Concept C (D-44): a scene's second line and a fact's note are drawn under their words.
 describe("a story scene's line and a fact's note", () => {
-  it('draws the line under the scene words, with the scene index hidden from screen readers', async () => {
+  it('draws the line under the scene words, with no number over them', async () => {
     const markup = await draw({
       key: 'bstor000001',
       type: 'story',
@@ -107,8 +107,7 @@ describe("a story scene's line and a fact's note", () => {
       ],
     });
     expect(markup.indexOf('Stories that stay.')).toBeGreaterThan(markup.indexOf('Teach'));
-    expect(markup).toMatch(/aria-hidden="true"[^>]*>\s*01\s*</);
-    expect(markup).toMatch(/aria-hidden="true"[^>]*>\s*02\s*</);
+    expect(markup).not.toMatch(/>\s*0[12]\s*</);
   });
 
   it("draws a fact's note under its value", async () => {

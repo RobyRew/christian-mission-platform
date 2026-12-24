@@ -142,9 +142,9 @@ function load(
 
 function expectedValues(featured: PublicSeason, locale: Locale): [string, string][] {
   // The public site writes its days in its own date locale (English day-month, P-284).
-  return [
-    ...seasonValues(factsOf(featured), locale, { dateLocale: siteDateLocale(locale) }).entries(),
-  ].sort(([a], [b]) => a.localeCompare(b));
+  return [...seasonValues(factsOf(featured), locale).entries()].sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
 }
 
 function entriesOf(values: Values): [string, string][] {

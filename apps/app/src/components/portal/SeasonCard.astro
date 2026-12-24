@@ -1,0 +1,120 @@
+---
+/**
+ * One season of the dashboard on one card (docs/slices/P2-02.md, decision 5): its name, where the person's
+ * application stands, the days until it starts on one line, the next date, and the others under "All dates".
+ * The name's link covers the card, so a tap anywhere on it opens the application, as the chevron at the name's
+ * end shows and the link's name says; the dates and the button stand above it.
+ *
+ * What the person has is said once: a badge for a place or an application on its way; the sentence of the
+ * application's own page for a draft, a waiting list or a decision that needs its words.
+ */
+import { seasonText } from '@platform/apply/application';
+import type { DashboardSeason } from '@platform/apply/portal/dashboard';
+import { type Locale, plural, translate, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { seasonPath } from '../application/paths.ts';
+import { STATUS } from '../application/words.ts';
+import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import { withQuery } from '../staff/paths.ts';
+
+import './person.css';
+import {
+  cardDates,
+  DATE_WORDS,
+  instantDay,
+  NEXT_STEP,
+  NEXT_TONE,
+  shortDay,
+  startHour,
+} from './words.ts';
+
+interface Props {
+  season: DashboardSeason;
+  locale: Locale;
+  /** The card holds the page's one primary button when it has a draft to send. */
+  first: boolean;
+}
+
+const { season, locale, first } = Astro.props;
+const t = translator(locale);
+const id = `season-${season.seasonSlug}`;
+const name = seasonText(season.seasonName, locale);
+const lang = locale in season.seasonName ? undefined : 'en';
+const href = withQuery(seasonPath(season.seasonSlug), Astro.url);
+const words = NEXT_STEP[season.next];
+/** The steps whose sentence says the state itself: a badge beside it would say it twice. */
+const inWords = ['closed', 'waitlisted', 'declined', 'withdrawn'].includes(season.next);
+const badge =
+  season.next === 'accepted' ? t(words.title) : inWords ? undefined : t(STATUS[season.status]);
+const over = ['declined', 'withdrawn', 'closed'].includes(season.next);
+const counted = !over && !season.inMission && season.daysLeft !== null && season.startsAt !== null;
+const dates = cardDates(season);
+const next = over ? undefined : dates.find((date) => date.date !== 'start' || !counted);
+---
+
+<section class="pk-card pe-season" aria-labelledby={id}>
+  <header class="pe-season-head">
+    <div class="pe-season-title">
+      <h2 class="pe-season-name">
+        <a class="pe-season-link" href={href}>
+          <span id={id} lang={lang}>
+            {name}
+          </span>
+          <span class="pn-hidden">, {t('portal.home.open')}</span>
+        </a>
+      </h2>
+      {badge !== undefined && <Badge tone={NEXT_TONE[season.next]}>{badge}</Badge>}
+    </div>
+    <Icon name="chevronRight" size={16} class="pk-row-chevron" />
+  </header>
+  {(inWords || season.next === 'send') && <p class="pe-season-state">{t(words.title)}</p>}
+  {season.next !== 'accepted' && <p class="pe-season-text">{t(words.text)}</p>}
+  {season.inMission && !over && <p class="pe-count">{t('home.countdown.now')}</p>}
+  {counted && season.daysLeft !== null && season.startsAt !== null && (
+    <p class="pe-count">
+      <span>
+        <strong class="pe-count-days">{String(season.daysLeft)}</strong>{' '}
+        {translate(locale, plural(locale, 'home.countdown.days', season.daysLeft))}
+      </span>
+      <span class="pe-count-start">
+        {t('portal.home.starts', { date: instantDay(season.startsAt, season.timeZone, locale) })}
+      </span>
+    </p>
+  )}
+  {next !== undefined && (
+    <p class="pe-next">
+      <Icon name="calendar" size={18} />
+      <span>{t(DATE_WORDS[next.date])}</span>
+      <strong>{shortDay(next.day, locale)}</strong>
+    </p>
+  )}
+  {season.next === 'send' && (
+    <div class="pe-season-act">
+      <Action kind={first ? 'primary' : 'secondary'} href={href}>
+        {t('portal.home.continue')}
+      </Action>
+    </div>
+  )}
+  {!over && dates.length > 1 && (
+    <details class="pe-dates">
+      <summary class="pe-dates-button">
+        {t('portal.home.allDates')}
+        <Icon name="chevronDown" size={14} class="pe-fold-chevron" />
+      </summary>
+      <dl class="pe-dates-list">
+        {dates.map((date) => (
+          <div>
+            <dt>{t(DATE_WORDS[date.date])}</dt>
+            <dd>
+              {date.date === 'start' && season.startsAt !== null
+                ? `${shortDay(date.day, locale)}, ${startHour(season.startsAt, season.timeZone, locale)}`
+                : shortDay(date.day, locale)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  )}
+</section>

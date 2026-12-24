@@ -1,0 +1,92 @@
+---
+/**
+ * When a step happens (./when.ts): the choices as chips, and under them the one field the choice asks for, a
+ * day of the calendar or a few words in the three languages. Every field is posted, and the choice says which
+ * is read; ./editor.css draws the field of the choice alone, and a browser without `:has()` draws them all.
+ */
+import { STEP_DATE_MAX } from '@platform/content/blocks';
+import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import Help from '../panel/Help.astro';
+import Field from '../staff/Field.astro';
+import Translated from '../staff/Translated.astro';
+import { faultText } from '../staff/words.ts';
+
+import { pathOf } from './fields.ts';
+import type { Values } from './form.ts';
+import { WHENS } from './when.ts';
+
+interface Props {
+  id: string;
+  path: string;
+  label: string;
+  values: Values;
+  faults: ReadonlyMap<string, string>;
+  locale: Locale;
+}
+
+const { id, path, label, values, faults, locale } = Astro.props;
+const t = translator(locale);
+const kind = pathOf(path, 'kind');
+const day = pathOf(path, 'day');
+const chosen = values[kind] ?? 'none';
+const fault = faults.get(kind);
+---
+
+<div class="pe-when" id={id}>
+  <div class="pk-helped">
+    <div class="pk-help-head">
+      <span class="se-legend" aria-hidden="true">
+        {label}
+      </span>
+      <Help about={label} open={fault !== undefined} />
+    </div>
+    <p id={`${id}-kind-hint`} class="se-hint pk-help-text">
+      {t('content.hint.date')}
+    </p>
+    <ChoiceChips
+      type="radio"
+      name={kind}
+      legend={label}
+      legendHidden
+      invalid={fault !== undefined}
+      describedby={`${id}-kind-hint${fault === undefined ? '' : ` ${id}-kind-fault`}`}
+      options={WHENS.map((when) => ({
+        value: when,
+        label: t(`content.when.${when}`),
+        checked: when === chosen,
+      }))}
+    />
+    {fault !== undefined && (
+      <p id={`${id}-kind-fault`} class="se-fault">
+        {faultText(t, 'content', fault)}
+      </p>
+    )}
+  </div>
+  <div class="pe-when-day">
+    <Field
+      id={`${id}-day`}
+      name={day}
+      type="date"
+      label={t('content.field.day')}
+      value={values[day] ?? ''}
+      locale={locale}
+      prefix="content"
+      fault={faults.get(day)}
+    />
+  </div>
+  <div class="pe-when-words">
+    <Translated
+      id={id}
+      name={path}
+      legend={t('content.field.inWords')}
+      values={values}
+      faults={faults}
+      locale={locale}
+      prefix="content"
+      max={STEP_DATE_MAX}
+      hint={t('content.hint.limit', { max: String(STEP_DATE_MAX) })}
+    />
+  </div>
+</div>

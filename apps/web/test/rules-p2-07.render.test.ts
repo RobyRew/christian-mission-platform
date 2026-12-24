@@ -144,7 +144,7 @@ describe('Subscribe and Download on /calendar', () => {
     vi.mocked(publicEvents).mockResolvedValue([EVENT]);
     const withEvent = await render();
     expect(withEvent).toContain(t('events.public.download'));
-    expect(withEvent).toContain(t('events.feed.subscribe'));
+    expect(withEvent).toContain(t('events.public.subscribe'));
     expect(withEvent).toContain('/events.ics');
     expect(withEvent).toContain('webcal:');
   });

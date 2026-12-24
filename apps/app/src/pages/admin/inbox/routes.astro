@@ -1,8 +1,9 @@
 ---
 /**
  * The routes of the contact form (docs/slices/P1-09.md, decisions 3, 4 and 18, rulings 24 and 28), behind
- * `inbox.manage` held plainly for the organisation: a card for each route in the form's order, and a form
- * that adds one, whose button is the page's one primary. A change moves no message already sent, since each
+ * `inbox.manage` held plainly for the organisation: a closed row for each route in the form's order, which says
+ * who its messages go to and opens its form, and a last row that adds one, whose button is the page's one
+ * primary. A change moves no message already sent, since each
  * message keeps the addressee its route had.
  *
  * Each form posts `action` here (src/components/inbox/route-actions.ts). After a change the browser is sent
@@ -10,12 +11,11 @@
  * fault holding what was posted. `remove` changes nothing at its first post: the page is drawn with the
  * question and a form that posts it again with `confirm=yes`. No script.
  *
- * Drawn in the control panel (docs/slices/P1-18.md): the link to the form that adds a route is the page's
- * action, each route and the new one a card of the kit.
+ * Drawn in the control panel (docs/slices/P1-18.md), as the regions are.
  */
 import type { Route } from '@platform/contact/routes';
 
-import { routeFieldId } from '../../../components/inbox/fields.ts';
+import { routeFieldId, routePrefix } from '../../../components/inbox/fields.ts';
 import { asKeeper, loadRoutes, type RoutesPage } from '../../../components/inbox/load.ts';
 import { ROUTES_PATH } from '../../../components/inbox/paths.ts';
 import { faultsOfRefusal, type Refusal, refusalOf } from '../../../components/inbox/refusal.ts';
@@ -24,8 +24,9 @@ import { addresseeValue, performRouteAction } from '../../../components/inbox/ro
 import RouteCard from '../../../components/inbox/RouteCard.astro';
 import RouteForm from '../../../components/inbox/RouteForm.astro';
 import { routeText } from '../../../components/inbox/words.ts';
+import Part from '../../../components/makers/Part.astro';
+import Parts from '../../../components/makers/Parts.astro';
 import Action from '../../../components/panel/Action.astro';
-import Card from '../../../components/panel/Card.astro';
 import Empty from '../../../components/panel/Empty.astro';
 import { type Faults, postedValues, type Values } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
@@ -139,22 +140,13 @@ function fieldLabel(name: string): string {
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={page === undefined ? t('error.server.title') : t('inbox.routes.title')}
+    help={page === undefined ? undefined : t('inbox.routes.intro')}
     locale={locale}
   >
-    {page !== undefined && (
-      <Fragment slot="actions">
-        {/* The form that adds a route stands after every route's card. */}
-        <Action kind="quiet" icon="plus" href="#add">
-          {t('inbox.routes.add')}
-        </Action>
-      </Fragment>
-    )}
     {page === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <div class="se-page">
-        <p class="pk-section-text">{t('inbox.routes.intro')}</p>
-        <p class="pk-section-text">{t('inbox.routes.later')}</p>
         <StatusLine url={Astro.url} locale={locale} prefix="inbox" sources={NO_SOURCES} />
         <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} fieldLabel={fieldLabel} />
         {confirm !== undefined && (
@@ -178,25 +170,34 @@ function fieldLabel(name: string): string {
             </form>
           </section>
         )}
-        {cards.map(({ route, values, faults }) => (
-          <RouteCard
-            route={route}
-            page={page}
-            action={self}
-            values={values}
-            faults={faults}
-            locale={locale}
-          />
-        ))}
-        <Card title={t('inbox.routes.add')} id="add">
-          <RouteForm
-            page={page}
-            action={self}
-            values={added.values}
-            faults={added.faults}
-            locale={locale}
-          />
-        </Card>
+        <Parts>
+          {cards.map(({ route, values, faults }) => (
+            <RouteCard
+              route={route}
+              page={page}
+              action={self}
+              values={values}
+              faults={faults}
+              locale={locale}
+              open={posted !== undefined && posted.key === route.key}
+            />
+          ))}
+          <Part
+            id={routePrefix(undefined)}
+            title={t('inbox.routes.add')}
+            adds
+            open={posted !== undefined && posted.key === undefined}
+          >
+            <RouteForm
+              page={page}
+              action={self}
+              values={added.values}
+              faults={added.faults}
+              locale={locale}
+            />
+          </Part>
+        </Parts>
+        <p class="pk-list-footer">{t('inbox.routes.later')}</p>
       </div>
     )}
   </Panel>

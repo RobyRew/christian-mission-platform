@@ -3,7 +3,7 @@
  * One sensitive group of an application (docs/slices/P1-13.md, decisions 14 and 15): health, the answers to
  * questions marked sensitive, the guardian, or the pastor. Closed, it is its heading and the link "Show",
  * the page's own address with `open=<group>`: nothing is read, not even whether a value exists, until it is
- * followed, and each opening is recorded. Opened, it shows what was given, or that nothing was, with the link
+ * followed, and each opening is recorded, as the sentence above the groups says. Opened, it shows what was given, or that nothing was, with the link
  * that closes it again. A group the database keeps shut here (health once the season is archived) and one
  * whose keys or read failed say so in its place.
  *
@@ -19,7 +19,8 @@ import type { Answers } from '@platform/forms/validate';
 import { type Locale, type MessageKey, translator } from '@platform/i18n';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
-import { isMessageKey, utcText } from '../staff/words.ts';
+import When from '../staff/When.astro';
+import { isMessageKey } from '../staff/words.ts';
 import type { GroupState } from './load.ts';
 import { applicationPath, viewAddress } from './paths.ts';
 import { groupName } from './words.ts';
@@ -127,7 +128,6 @@ const empty =
       </a>
     )}
   </header>
-  {state.state === 'closed' && <p class="ap-hint">{t('applications.group.closed')}</p>}
   {state.state === 'shut' && (
     <p class="ap-hint">
       {t(group === 'health' ? 'applications.group.archived' : 'applications.group.shut')}
@@ -172,7 +172,7 @@ const empty =
                 </>
               )}
               {' · '}
-              {utcText(locale, each.at)}
+              <When at={each.at} locale={locale} />
             </p>
             {each.note !== null && <p class="ap-note-text">{each.note}</p>}
           </li>

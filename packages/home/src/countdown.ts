@@ -13,14 +13,14 @@ export interface CountdownView {
   hours: string;
   minutes: string;
   seconds: string;
-  /** The width of the day box in digits: three, or the day count's own digits above 999. */
+  /** The width of the day box in digits: the day count's own, since the count only ever loses one. */
   dayDigits: number;
   /** For screen readers: `home.countdown.sentence.<plural>` with the day count. */
   sentence: string;
 }
 
-/** The digits the day box holds before it widens (decision 8). */
-const DAY_BOX_DIGITS = 3;
+/** The days are the only figure while more than these remain; from here down the hours, minutes and seconds join. */
+export const DAYS_ALONE = 7;
 
 function padded(value: number): string {
   return String(value).padStart(2, '0');
@@ -39,7 +39,7 @@ export function countdownView(startsAt: Date, now: Date, locale: Locale): Countd
     hours: padded(left.hours),
     minutes: padded(left.minutes),
     seconds: padded(left.seconds),
-    dayDigits: Math.max(DAY_BOX_DIGITS, days.length),
+    dayDigits: days.length,
     sentence: translate(locale, plural(locale, 'home.countdown.sentence', left.days), {
       count: days,
     }),

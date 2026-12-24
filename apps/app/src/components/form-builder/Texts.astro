@@ -15,20 +15,17 @@ interface Props {
 
 const { text, locale } = Astro.props;
 const t = translator(locale);
-const lines = LANGUAGES.map((language) => ({
-  language,
-  name: languageLabel(t, 'questions', language),
-  text: text[language],
-}));
+const lines = LANGUAGES.flatMap((language) => {
+  const words = text[language];
+  return words === undefined
+    ? []
+    : [{ language, name: languageLabel(t, 'questions', language), text: words }];
+});
 ---
 
 {lines.map((line) => (
   <p class="fb-text">
     <span class="fb-language">{line.name}</span>
-    {line.text === undefined ? (
-      <span class="se-marker">{t('questions.marker.missing', { language: line.name })}</span>
-    ) : (
-      <span lang={line.language} class="fb-words" set:text={line.text} />
-    )}
+    <span lang={line.language} class="fb-words" set:text={line.text} />
   </p>
 ))}

@@ -1,24 +1,24 @@
 ---
 /**
  * One expense of the review queue and its decision (docs/slices/P3-04.md; FIN-09), behind `expenses.review`
- * in any place, also held under `entered_by_treasurer`. The expense, its photographs, its conversion and its
- * history are drawn as its own page draws them (components/finance/ExpenseView.astro, with none of the
- * author's forms); below them, for a reader who decides on it now, the three decisions: accept, ask a
+ * in any place, also held under `entered_by_treasurer`. The expense, its receipt beside its facts and its history
+ * are drawn as its own page draws them (components/finance/ExpenseView.astro, with none of the author's
+ * forms); for a reader who decides on it now, the three decisions stay in sight in one bar: accept, ask a
  * question, reject, the last two with a note. A decision posts here (components/finance/closing/actions.ts)
- * and leads to the next expense waiting for the reader, or back to the queue, with `?done=`; a refused one
+ * and leads to the next expense waiting for the reader, or back to the queue, with `?done=` and the expense it was
+ * about (`?of=`), which the line names, as it stands over another one; a refused one
  * draws the page again with its status and what was typed. One out of reach is 404. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { EXPENSE_LIMITS } from '@platform/season/finance/expenses';
 
 import Action from '../../../../components/panel/Action.astro';
-import Card from '../../../../components/panel/Card.astro';
 import Empty from '../../../../components/panel/Empty.astro';
-import FormGroup from '../../../../components/panel/FormGroup.astro';
-import FormRow from '../../../../components/panel/FormRow.astro';
 import Notice from '../../../../components/panel/Notice.astro';
+import SaveBar from '../../../../components/panel/SaveBar.astro';
 import { performReviewDecision } from '../../../../components/finance/closing/actions.ts';
 import {
+  decidedText,
   loadReviewExpense,
   nextWaiting,
   type ReviewExpensePage,
@@ -27,12 +27,14 @@ import { REVIEW_PATH, reviewPath } from '../../../../components/finance/closing/
 import ExpenseView from '../../../../components/finance/ExpenseView.astro';
 import Lines from '../../../../components/finance/Lines.astro';
 import {
+  DECIDED_PARAMETER,
   expensePath,
   expenseReceiptsPath,
   NEW_EXPENSE_PATH,
   receiptPath,
 } from '../../../../components/finance/paths.ts';
 import { faultsOf, type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import { expenseName } from '../../../../components/finance/words.ts';
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import Panel from '../../../../layouts/Panel.astro';
@@ -64,8 +66,8 @@ if (Astro.request.method === 'POST') {
     const next = await nextWaiting(pool, actor, id);
     Astro.locals.seeOther =
       next === undefined
-        ? withQuery(REVIEW_PATH, Astro.url, { done })
-        : withQuery(reviewPath(next), Astro.url, { done });
+        ? withQuery(REVIEW_PATH, Astro.url, { done, [DECIDED_PARAMETER]: id })
+        : withQuery(reviewPath(next), Astro.url, { done, [DECIDED_PARAMETER]: id });
   } catch (error) {
     refusal = refusalOf(error, where);
     if (form !== undefined) posted = postedValues(form);
@@ -85,7 +87,14 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 }
 if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
-const title = page?.expense.current.merchant ?? t('panel.page.reviewExpense');
+const title =
+  page === undefined
+    ? t('panel.page.reviewExpense')
+    : expenseName(t, locale, page.categories, page.expense.current);
+const decided =
+  page === undefined
+    ? undefined
+    : await decidedText(pool, actor, t, locale, Astro.url.searchParams.get(DECIDED_PARAMETER));
 const faults = faultsOf(refusal);
 const next = page?.others[0];
 ---
@@ -99,8 +108,15 @@ const next = page?.others[0];
   >
     {next !== undefined && (
       <Fragment slot="actions">
-        <Action kind="quiet" icon="chevronRight" href={withQuery(reviewPath(next.id), Astro.url)}>
-          {t('finance.review.next')}
+        <Action
+          kind="quiet"
+          icon="chevronRight"
+          labelled
+          href={withQuery(reviewPath(next.id), Astro.url)}
+        >
+          <span class="fi-next">
+            {t('finance.review.next', { count: String(page?.others.length ?? 0) })}
+          </span>
         </Action>
       </Fragment>
     )}
@@ -110,46 +126,8 @@ const next = page?.others[0];
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        {page.reviews ? (
-          <Card title={t('finance.review.decide')} id="review-decision">
-            <form method="post" action={self} class="fi-form">
-              <input type="hidden" name="expected" value={String(page.expense.version)} />
-              <FormGroup description={t('finance.review.decideText')}>
-                <FormRow
-                  label={t('finance.review.note')}
-                  for="review-note"
-                  hint={t('finance.review.noteHint')}
-                  hintId="review-note-hint"
-                  fault={faults.has('note') ? t('finance.review.noteFault') : undefined}
-                  faultId="review-note-fault"
-                >
-                  <textarea
-                    id="review-note"
-                    name="note"
-                    rows="3"
-                    maxlength={String(EXPENSE_LIMITS.note)}
-                    aria-describedby={
-                      faults.has('note') ? 'review-note-hint review-note-fault' : 'review-note-hint'
-                    }
-                    aria-invalid={faults.has('note') ? 'true' : undefined}
-                  >{posted?.['note'] ?? ''}</textarea>
-                </FormRow>
-                <Fragment slot="actions">
-                  <Action kind="primary" name="decision" value="accepted" icon="check">
-                    {t('finance.review.accept')}
-                  </Action>
-                  <Action kind="secondary" name="decision" value="queried" icon="helpCircle">
-                    {t('finance.review.query')}
-                  </Action>
-                  <Action kind="danger" name="decision" value="rejected" icon="xCircle">
-                    {t('finance.review.reject')}
-                  </Action>
-                </Fragment>
-              </FormGroup>
-            </form>
-          </Card>
-        ) : (
+        <Lines url={Astro.url} locale={locale} refusal={refusal} decided={decided} />
+        {!page.reviews && (
           <Notice tone="info">
             <p>{t('finance.review.notYours')}</p>
             <p>
@@ -159,15 +137,60 @@ const next = page?.others[0];
             </p>
           </Notice>
         )}
-        <ExpenseView
-          page={page}
-          locale={locale}
-          action={withQuery(expensePath(page.expense.id), Astro.url)}
-          correctHref={withQuery(NEW_EXPENSE_PATH, Astro.url, { corrects: page.expense.id })}
-          hrefOf={(expense) => withQuery(expensePath(expense), Astro.url)}
-          receiptHref={(receipt) => withQuery(receiptPath(receipt), Astro.url)}
-          receiptAction={withQuery(expenseReceiptsPath(page.expense.id), Astro.url)}
-        />
+        {/* The form holds the whole expense, so that its bar stays in sight while any of it is read. */}
+        <form method="post" action={self} class="fi-form">
+          <ExpenseView
+            page={page}
+            locale={locale}
+            place="panel"
+            deciding={page.reviews}
+            action={withQuery(expensePath(page.expense.id), Astro.url)}
+            editHref={withQuery(expensePath(page.expense.id), Astro.url)}
+            correctHref={withQuery(NEW_EXPENSE_PATH, Astro.url, { corrects: page.expense.id })}
+            hrefOf={(expense) => withQuery(expensePath(expense), Astro.url)}
+            receiptHref={(receipt) => withQuery(receiptPath(receipt), Astro.url)}
+            receiptAction={withQuery(expenseReceiptsPath(page.expense.id), Astro.url)}
+          />
+          {page.reviews && (
+            <SaveBar class="fi-decide">
+              <input type="hidden" name="expected" value={String(page.expense.version)} />
+              <div class="fi-decide-note">
+                <label for="review-note">
+                  {t('finance.review.note')}
+                  <span class="fi-decide-when" id="review-note-hint">
+                    {t('finance.review.noteWhen')}
+                  </span>
+                </label>
+                <textarea
+                  id="review-note"
+                  name="note"
+                  rows="1"
+                  maxlength={String(EXPENSE_LIMITS.note)}
+                  aria-describedby={
+                    faults.has('note') ? 'review-note-hint review-note-fault' : 'review-note-hint'
+                  }
+                  aria-invalid={faults.has('note') ? 'true' : undefined}
+                >{posted?.['note'] ?? ''}</textarea>
+                {faults.has('note') && (
+                  <p class="pk-frow-fault" id="review-note-fault">
+                    {t('finance.review.noteFault')}
+                  </p>
+                )}
+              </div>
+              <div class="fi-decide-buttons">
+                <Action kind="primary" name="decision" value="accepted" icon="check">
+                  {t('finance.review.accept')}
+                </Action>
+                <Action kind="secondary" name="decision" value="queried" icon="helpCircle">
+                  {t('finance.review.query')}
+                </Action>
+                <Action kind="danger" name="decision" value="rejected" icon="xCircle">
+                  {t('finance.review.reject')}
+                </Action>
+              </div>
+            </SaveBar>
+          )}
+        </form>
       </>
     )}
   </Panel>

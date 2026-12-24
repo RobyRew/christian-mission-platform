@@ -792,12 +792,22 @@ describe('25. the three routes and their guards', () => {
 // 25. The list
 // ---------------------------------------------------------------------------------------------------------
 
+/** The chips of the state over the list, each with where it leads and whether it is the state shown. */
+function chipsOf(drawn: Drawn): (Link & { current: boolean })[] {
+  const nav = /<div class="in-chips"[^>]*>([\s\S]*?)<\/nav>/i.exec(drawn.main)?.[1] ?? '';
+  return [...nav.matchAll(new RegExp(`<a\\b${ATTRIBUTES}>`, 'gi'))].map((match, index) => {
+    const link = linksOf(nav)[index];
+    if (link === undefined) throw new Error('A chip leads nowhere');
+    return { ...link, current: attributesOf(match[1] ?? '').has('aria-current') };
+  });
+}
+
 /**
  * The filters in the panel's toolbar (docs/panel.md): their form, and whether the toolbar draws its link to
  * every message beside them, which says on a phone, without opening the sheet, that a filter is on.
  */
 function filtersOf(drawn: Drawn): { open: boolean; form: Form } {
-  const found = formsOf(drawn.main).filter((form) => controlsNamed(form, 'status').length > 0);
+  const found = formsOf(drawn.main).filter((form) => controlsNamed(form, 'kind').length > 0);
   const actions = /<div class="pk-toolbar-actions">([\s\S]*?)<\/div>/i.exec(drawn.main)?.[1] ?? '';
   const open = linksOf(actions).some(
     ({ url }) =>
@@ -807,9 +817,11 @@ function filtersOf(drawn: Drawn): { open: boolean; form: Form } {
   return { open, form: only(found, 'filter forms') };
 }
 
-/** The list without its filters, whose options would repeat the words of every row. */
+/** The list without its filters and chips, whose words and links would repeat those of every row. */
 function listOf(drawn: Drawn): string {
-  return drawn.main.replace(/<div class="pk-filters"[\s\S]*?<\/form>/gi, ' ');
+  return drawn.main
+    .replace(/<div class="pk-filters"[\s\S]*?<\/form>/gi, ' ')
+    .replace(/<div class="in-chips"[\s\S]*?<\/nav>/gi, ' ');
 }
 
 /** The messages a list links to, in their order, each once. */
@@ -846,7 +858,7 @@ describe('25. the list, as the store gives it', () => {
     expect(drawn.body).not.toMatch(/<script\b/i);
   });
 
-  test('25. a row says who wrote, what, to whom, its assignee, its replies and its time in UTC', async () => {
+  test('25. a row says who wrote, what, to whom, its assignee, its replies and its time in the organisation’s zone', async () => {
     vi.mocked(listMessages).mockResolvedValue({
       rows: [row({ assignee: MARA, replies: 37 })],
       total: 1,
@@ -859,8 +871,9 @@ describe('25. the list, as the store gives it', () => {
     expect(text).toContain(t('roles.role.coordinator'));
     expect(text).toContain('Mara Example');
     expect(text).toMatch(/\b37\b/);
-    expect(text).toContain('Nov 20, 2026');
-    expect(text).toMatch(/\b09:12\b.*\bUTC\b/);
+    // 09:12 in UTC is 11:12 in Bucharest, the zone of the organisation; the year is written in another one.
+    expect(text).toMatch(/20 Nov(?: 2026)?, 11:12/);
+    expect(text).not.toContain('UTC');
   });
 
   test('25. a row addressed to a person names them, and says whatever else differs', async () => {
@@ -933,19 +946,27 @@ describe('25. the list, as the store gives it', () => {
 });
 
 describe('25. the filters are in the address', () => {
-  test('25. a GET form offers each filter: the statuses, the kinds, me, nobody, the people, spam', async () => {
-    const { open, form } = filtersOf(await drawList());
+  test('25. chips lead to each status and to spam, and a GET form offers the kinds, me, nobody and the people', async () => {
+    const drawn = await drawList();
+    const chips = chipsOf(drawn);
+    expect(chips.map(({ url }) => [url.pathname, url.search])).toEqual([
+      [LIST, ''],
+      [LIST, '?status=new'],
+      [LIST, '?status=open'],
+      [LIST, '?status=closed'],
+      [LIST, '?spam=yes'],
+    ]);
+    expect(chips.map((chip) => chip.current)).toEqual([true, false, false, false, false]);
+    const { open, form } = filtersOf(drawn);
     expect(open, 'no link to every message while no filter is on').toBe(false);
     expect((form.attributes.get('method') ?? 'get').toLowerCase()).toBe('get');
     expect(new URL(form.attributes.get('action') ?? '', `${APP_ORIGIN}${LIST}`).pathname).toBe(
       LIST,
     );
-    expect(offered([form], 'status')).toEqual(expect.arrayContaining(['new', 'open', 'closed']));
     expect(offered([form], 'kind')).toEqual(expect.arrayContaining(['message', 'location']));
     expect(offered([form], 'assignee')).toEqual(
       expect.arrayContaining(['me', 'none', DAN, MARA, TESS]),
     );
-    expect(offered([form], 'spam')).toContain('yes');
     // Nothing is chosen: what the form sends as it is drawn filters by nothing.
     const sent = bodyOf(form);
     for (const name of ['status', 'kind', 'assignee', 'spam']) {
@@ -976,9 +997,23 @@ describe('25. the filters are in the address', () => {
       expect(filterAsked(), query).toEqual(asked);
       const { open, form } = filtersOf(drawn);
       expect(open, query).toBe(true);
+      // The form sends the state the chips chose with what it asks itself.
       const sent = bodyOf(form);
       for (const [name, value] of Object.entries(given)) {
         expect(sent.get(name), `${query}: ${name}`).toBe(value);
+      }
+      const chips = chipsOf(drawn);
+      const current = only(
+        chips.filter((chip) => chip.current),
+        'chips of the state shown',
+      );
+      expect(current.url.searchParams.get('status') ?? undefined, query).toBe(given['status']);
+      expect(current.url.searchParams.get('spam') ?? undefined, query).toBe(given['spam']);
+      // Every chip keeps the kind and the assignee, and starts at the first page.
+      for (const { url } of chips) {
+        expect(url.searchParams.get('kind') ?? undefined, url.search).toBe(given['kind']);
+        expect(url.searchParams.get('assignee') ?? undefined, url.search).toBe(given['assignee']);
+        expect(url.searchParams.has('page'), url.search).toBe(false);
       }
     }
   });
@@ -1017,7 +1052,7 @@ describe('25. the filters are in the address', () => {
 
   /** The pages of the list a drawing links to with the filter `status=open` kept. */
   function pagesOf(drawn: Drawn): number[] {
-    const pages = linksOf(drawn.main)
+    const pages = linksOf(listOf(drawn))
       .filter(({ url }) => url.pathname === LIST && url.searchParams.get('status') === 'open')
       .map(({ url }) => Number(url.searchParams.get('page') ?? '1'));
     return [...new Set(pages)].sort((a, b) => a - b);
@@ -1130,6 +1165,27 @@ describe('26. a message', () => {
     }
   });
 
+  test('26. a proposal of one text shows it once, under the words of the public form (0080)', async () => {
+    const proposal = {
+      phone: null,
+      country: 'ES',
+      region: null,
+      place: 'Example Village',
+      site: 'school' as const,
+      siteDetail: null,
+      aim: 'Forty children and an empty yard, for example.',
+      reason: null,
+    };
+    vi.mocked(readMessage).mockResolvedValue(
+      detail({ kind: 'location', route: 'location', body: null, excerpt: 'Example', proposal }),
+    );
+    const text = textOf((await drawMessage()).main);
+    expect(text.indexOf(proposal.aim)).toBeGreaterThan(text.indexOf(t('proposal.label.about')));
+    expect(text).toContain(t('proposal.label.about'));
+    expect(text).not.toContain(t('proposal.label.aim'));
+    expect(text).not.toContain(t('proposal.label.reason'));
+  });
+
   test('26. a proposal shows each of its fields, its place, site, aim and reason under the labels of the public form', async () => {
     const proposal = {
       phone: '+34 600 000 000',
@@ -1232,8 +1288,8 @@ describe('26. a message', () => {
     expectNoTypedElement(drawn.main);
     expect(text).toContain('Dan Example');
     expect(text).toContain('Mara Example');
-    expect(text).toMatch(/Nov 22, 2026.{0,4}02:35.{0,4}PM.{0,4}UTC/);
-    expect(text).toMatch(/Nov 23, 2026.{0,4}07:05.{0,4}AM.{0,4}UTC/);
+    expect(text).toMatch(/22 Nov(?: 2026)?, 16:35/);
+    expect(text).toMatch(/23 Nov(?: 2026)?, 09:05/);
   });
 
   test('26. an author who no longer holds the inbox is drawn as a former member of staff, not by an id', async () => {
@@ -1307,8 +1363,13 @@ describe('26. a message', () => {
     expect(offered([unmarked], 'spam')).toContain('yes');
     expect(valueOf(unmarked, 'expected')).toBe(String(VERSION));
     vi.mocked(readMessage).mockResolvedValue(spam());
-    const marked = only(formsFor(await drawMessage(), 'spam'), 'forms of the spam mark');
-    expect(offered([marked], 'spam')).toContain('no');
+    // The mark is lifted in the card, and on a phone in the bar over the tabs.
+    const marked = formsFor(await drawMessage(), 'spam');
+    expect(marked).toHaveLength(2);
+    for (const form of marked) {
+      expect(offered([form], 'spam')).toEqual(['no']);
+      expect(valueOf(form, 'expected')).toBe(String(VERSION));
+    }
   });
 
   test('26. the reply form names the address and the language; closed or spam, a sentence stands in its place', async () => {

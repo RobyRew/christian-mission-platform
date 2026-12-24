@@ -1,11 +1,11 @@
 ---
 /**
  * The checklists of a season (docs/slices/P2-06.md, choices 2, 5, 6 and 8; POR-04, PUB-05), in the portal,
- * behind `checklists.use` for the season the address names: how many items are ticked, the way to the rules
- * while the person has not read the current ones, and the preparation and packing cards of the current
- * rules with the season's variables resolved, each item a button that ticks or clears it. A post
- * (`action=item`) comes back to the item it ticked (`#item-<key>`); a refusal is drawn again with its status
- * and its sentence. In an archived season the items are read and not changed.
+ * behind `checklists.use` for the season the address names (components/checklists/SeasonLists.astro): how much
+ * is ready, the rules, and the preparation and packing cards of the current rules with the season's variables
+ * resolved, each item a button that ticks or clears it. A post (`action=item`) comes back to the item it ticked
+ * (`#item-<key>`), here or, when its form was drawn there (`from=list`), on /checklists; a refusal is drawn
+ * again with its status and its sentence. In an archived season the items are read and not changed.
  *
  * A season that is not there, or not in reach, is 404. A form the page does not read keeps its status (400,
  * 413, 415); any other failure is logged by its name and code and answered 500. No script.
@@ -19,28 +19,24 @@ import { type ChecklistErrorCode, isChecklistError } from '@platform/season/chec
 import type { OwnChecklist } from '@platform/season/checklists/own';
 
 import { tick } from '../../components/checklists/actions.ts';
-import CheckList from '../../components/checklists/CheckList.astro';
 import { checklistsRequest, loadSeasonChecklist } from '../../components/checklists/load.ts';
 import {
   CHECKLISTS_PATH,
   itemAnchor,
-  RULES_PATH,
   seasonChecklistPath,
 } from '../../components/checklists/paths.ts';
+import SeasonLists from '../../components/checklists/SeasonLists.astro';
 import { REFUSAL_STATUS, REFUSAL_WORDS } from '../../components/checklists/words.ts';
 import Action from '../../components/panel/Action.astro';
 import Empty from '../../components/panel/Empty.astro';
-import List from '../../components/panel/List.astro';
-import ListRow from '../../components/panel/ListRow.astro';
 import Notice from '../../components/panel/Notice.astro';
-import Stat from '../../components/panel/Stat.astro';
 import { withQuery } from '../../components/staff/paths.ts';
 import { failure, formRefusalOf } from '../../components/staff/refusal.ts';
 import { SYNC_PATH } from '../../components/sync/paths.ts';
 import { syncFieldsOf, settle } from '../../components/sync/post.ts';
 import Portal from '../../layouts/Portal.astro';
 import { readForm } from '../../staff.ts';
-import '../../components/checklists/checklists.css';
+import '../../components/portal/person.css';
 
 export const prerender = false;
 
@@ -62,7 +58,9 @@ if (Astro.request.method === 'POST') {
       await tick(Astro.locals.services().pool, actor, season, form, fields),
       Astro.response,
     );
-    Astro.locals.seeOther = ticked === undefined ? SYNC_PATH : `${self}#${itemAnchor(ticked.item)}`;
+    const back =
+      form.get('from') === 'list' ? withQuery(CHECKLISTS_PATH, Astro.url, { season }) : self;
+    Astro.locals.seeOther = ticked === undefined ? SYNC_PATH : `${back}#${itemAnchor(ticked.item)}`;
   } catch (error) {
     if (isChecklistError(error)) {
       code = error.code;
@@ -87,20 +85,20 @@ if (missing) Astro.response.status = 404;
 else if (refused !== undefined) Astro.response.status = refused;
 
 const name = page === undefined ? undefined : seasonText(page.season.name, locale);
-const titleLang = page === undefined || locale in page.season.name ? undefined : 'en';
-const ticked = new Set(page?.ticked ?? []);
-const all = page?.cards.reduce((sum, card) => sum + card.items.length, 0) ?? 0;
-const archived = page?.season.state === 'archived';
-const rulesUnread =
-  page !== undefined && page.own.rules !== null && page.own.acknowledgedAt === null;
+const nameLang = page === undefined || locale in page.season.name ? undefined : 'en';
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Portal
-    title={missing ? t('checklists.season.missing') : (name ?? t('error.server.title'))}
+    title={
+      missing
+        ? t('checklists.season.missing')
+        : name === undefined
+          ? t('error.server.title')
+          : t('checklists.season.title')
+    }
     locale={locale}
     actor={actor}
-    titleLang={titleLang}
   >
     {missing ? (
       <Empty title={t('checklists.season.missing')} icon="checklist">
@@ -110,58 +108,15 @@ const rulesUnread =
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <p class="pk-section-text">
-          {archived ? t('checklists.season.archived') : t('checklists.season.intro')}
+        <p class="pe-text" lang={nameLang}>
+          {name}
         </p>
         {refused !== undefined && (
           <Notice tone="refused" role="alert">
             <p>{t(code === undefined ? 'checklists.error.invalid' : REFUSAL_WORDS[code])}</p>
           </Notice>
         )}
-        {rulesUnread && (
-          <List>
-            <ListRow
-              label={t('checklists.rules.open')}
-              href={withQuery(RULES_PATH, Astro.url)}
-              description={
-                page.own.earlierAt === null
-                  ? t('checklists.rules.state.todo')
-                  : t('checklists.rules.state.changed')
-              }
-              icon="alert"
-            />
-          </List>
-        )}
-        {page.cards.length === 0 ? (
-          <Empty
-            title={
-              page.own.rules === null ? t('checklists.rules.none') : t('checklists.season.empty')
-            }
-            icon="checklist"
-          />
-        ) : (
-          <>
-            <div class="pk-stats">
-              <Stat
-                label={t('checklists.season.ready')}
-                value={t('checklists.count', { done: String(ticked.size), all: String(all) })}
-                icon="checklist"
-              />
-            </div>
-            <div class="ck-cards">
-              {page.cards.map((card) => (
-                <CheckList
-                  card={card}
-                  locale={locale}
-                  ticked={ticked}
-                  action={self}
-                  readOnly={archived}
-                  owner={actor.person}
-                />
-              ))}
-            </div>
-          </>
-        )}
+        <SeasonLists page={page} locale={locale} action={self} owner={actor.person} />
       </>
     )}
   </Portal>

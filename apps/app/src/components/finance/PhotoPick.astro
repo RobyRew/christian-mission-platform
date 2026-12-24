@@ -1,0 +1,171 @@
+---
+/**
+ * The photograph of a receipt, chosen by one large tile (docs/slices/P3-02.md, FIN-07): the label lies over
+ * the browser's own file field, so that the whole tile opens the camera or the files, in the page's words
+ * and not the browser's. On a phone the tile opens the camera, and a second, quiet field takes a picture or a
+ * PDF the device holds already; a computer's one field takes both. Both post as `photo`, of which the server
+ * takes the first that holds a file (components/finance/receipts.ts, `photoOf`).
+ *
+ * Without script the browser's own field is drawn inside the tile, so that the chosen file is seen, and the
+ * form's button sends it. The script hides that field and says the file's name in its place; with `send` it
+ * also sends the form as soon as a file is chosen and every other answer the form needs is given, after it
+ * has looked for the code in the picture where the browser reads codes (`BarcodeDetector`) and the form has a
+ * field for it. What the code would fill in (`codeText`) is said only in such a browser: an iPhone has none, and
+ * the next step would answer the promise with "No code was read".
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+interface Props {
+  locale: Locale;
+  /** The id of the main field; the second takes it with `-file`. */
+  id: string;
+  /** What the tile says. */
+  words: string;
+  /** A short line under the words that says what the receipt's code gives; for a browser that reads codes. */
+  codeText?: string | undefined;
+  /** A sentence under the tile that everybody reads, such as why the photograph is asked again. */
+  note?: string | undefined;
+  /** Whether the form is sent as soon as a file is chosen. */
+  send?: boolean;
+  /** The tile as small as a photograph's thumbnail, beside others. */
+  small?: boolean;
+}
+
+const { locale, id, words, codeText, note, send = false, small = false } = Astro.props;
+const t = translator(locale);
+const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,application/pdf';
+---
+
+<div
+  class:list={['fi-pick', small && 'fi-pick--small']}
+  data-photo-pick
+  data-send={send ? '' : undefined}
+  data-sending={t('finance.shot.sending')}
+>
+  <label class="fi-pick-tile">
+    <span class="fi-pick-icon">
+      {/* A camera at the stroke of the icon set, which has none. */}
+      <svg
+        class="rw-icon"
+        width={small ? 22 : 30}
+        height={small ? 22 : 30}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M4 7.5h3.2L8.8 5h6.4l1.6 2.5H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5z"></path>
+        <circle cx="12" cy="13" r="3.6"></circle>
+      </svg>
+    </span>
+    <span class="fi-pick-words">
+      <strong>{words}</strong>
+      {codeText !== undefined && (
+        <span class="fi-pick-text" hidden data-photo-reads>
+          {codeText}
+        </span>
+      )}
+    </span>
+    <input
+      id={id}
+      name="photo"
+      type="file"
+      accept={ACCEPT}
+      capture="environment"
+      aria-describedby={note === undefined ? `${id}-state` : `${id}-note ${id}-state`}
+    />
+  </label>
+  <label class="fi-pick-file">
+    <Icon name="image" size={18} />
+    <span>{t('finance.shot.file')}</span>
+    <input id={`${id}-file`} name="photo" type="file" accept={ACCEPT} />
+  </label>
+  {note !== undefined && (
+    <p class="fi-note" id={`${id}-note`}>
+      {note}
+    </p>
+  )}
+  <p class="fi-pick-state" id={`${id}-state`} role="status" data-photo-state></p>
+</div>
+
+<script>
+  // The tile of a receipt's photograph (docs/slices/P3-02.md; 07 §2 rule 1): says which file was chosen, what
+  // its code gives where the browser reads codes, and sends the form for a tile that asks it. A browser without a code reader sends the photograph alone; the
+  // person gives the link of the code by hand, or types the expense.
+  interface Detected {
+    rawValue: string;
+  }
+  interface CodeReader {
+    detect(source: ImageBitmap): Promise<Detected[]>;
+  }
+  type CodeReaderClass = new (options: { formats: string[] }) => CodeReader;
+
+  /** The first code of a picture, or nothing: no reader in this browser, no code, or a picture it cannot open. */
+  async function codeOf(file: File): Promise<string> {
+    const { BarcodeDetector: Reader } = window as unknown as { BarcodeDetector?: CodeReaderClass };
+    if (Reader === undefined || !file.type.startsWith('image/')) return '';
+    try {
+      const picture = await createImageBitmap(file);
+      const [found] = await new Reader({ formats: ['qr_code'] }).detect(picture);
+      return found?.rawValue ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  function setUp(pick: HTMLElement): void {
+    const form = pick.closest('form');
+    if (form === null) return;
+    const inputs = [...pick.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+    const state = pick.querySelector<HTMLElement>('[data-photo-state]');
+    const code = form.querySelector<HTMLInputElement>('[data-receipt-code]');
+    const sends = pick.dataset['send'] !== undefined;
+    let busy = false;
+    pick.dataset['live'] = '';
+    const reads = pick.querySelector<HTMLElement>('[data-photo-reads]');
+    if (reads !== null) reads.hidden = !('BarcodeDetector' in window);
+    if (sends) form.dataset['sends'] = '';
+
+    const chosen = (): File | undefined =>
+      inputs.map((input) => input.files?.[0]).find((file) => file !== undefined);
+    const say = (words: string): void => {
+      if (state !== null) state.textContent = words;
+    };
+    const reset = (): void => {
+      busy = false;
+      delete pick.dataset['busy'];
+      say(chosen()?.name ?? '');
+    };
+    async function send(): Promise<void> {
+      const file = chosen();
+      if (busy || form === null || file === undefined || !form.checkValidity()) return;
+      busy = true;
+      pick.dataset['busy'] = '';
+      say(pick.dataset['sending'] ?? '');
+      if (code !== null && code.value.trim() === '') code.value = await codeOf(file);
+      form.requestSubmit();
+    }
+
+    for (const input of inputs) {
+      input.addEventListener('change', () => {
+        // One photograph a post: the other field gives way to the one chosen last.
+        for (const other of inputs) if (other !== input) other.value = '';
+        reset();
+        // What the form still waits for is said at its field.
+        if (sends && chosen() !== undefined) form.reportValidity();
+      });
+    }
+    // Any answer may be the last the form waited for: the photograph, or the team chosen after it.
+    if (sends) form.addEventListener('change', () => void send());
+    // A page the browser kept is shown again as it was left, in the middle of its sending.
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) reset();
+    });
+  }
+
+  for (const pick of document.querySelectorAll<HTMLElement>('[data-photo-pick]')) setUp(pick);
+</script>

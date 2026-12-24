@@ -44,8 +44,10 @@ export interface LocationFields {
   site: SiteKind;
   /** Present whenever `site` is `other`. */
   siteDetail?: string;
+  /** Who is there, and why this place. */
   aim: string;
-  reason: string;
+  /** Only from a form drawn while the two were asked apart (0082_place_reason.sql). */
+  reason?: string;
 }
 
 /**
@@ -80,6 +82,12 @@ export const LIMITS = {
   reason: [10, 2000],
   phone: [6, 24],
 } as const;
+
+/**
+ * What the form's chips post for a country they do not name: the country itself is then the value of the
+ * list that opens, `countryOther`. No country has the code.
+ */
+export const OTHER_COUNTRY = 'other';
 
 /** The route a message takes when the form shows no choice: one listed route or none, the built-in one. */
 const DEFAULT_ROUTE = 'general';
@@ -174,6 +182,12 @@ function severalLines([minimum, maximum]: readonly [number, number]) {
   return { minimum, maximum, multiline: true, required: true };
 }
 
+/** The country a proposal names: a chip's, or the list's when the chip says it is another one. */
+function countryOf(input: Record<string, string>): string {
+  const chosen = valueOf(input, 'country').trim();
+  return chosen === OTHER_COUNTRY ? valueOf(input, 'countryOther') : chosen;
+}
+
 /**
  * The fields of the contact form (decision 6). `routes` are the keys of the listed routes, as `readRoutes`
  * gives them. A route that was not posted, or posted empty, is `general`, the route a form with no choice
@@ -200,21 +214,22 @@ export function checkMessage(
 }
 
 /**
- * The fields of the form that proposes a location (decision 7). The phone, the region and the description
- * of the site are optional; the description is required when the site is `other`. An optional field left
+ * The fields of the form that proposes a location (decision 7), in the order it asks them: the kind of place,
+ * where it is, one text on who is there and why, then who proposes it. The description of the site is
+ * required when the site is `other`; the phone is optional. The region and the reason are no longer asked:
+ * they are still taken from a form drawn before, so that its answers arrive whole. An optional field left
  * empty is absent from the result.
  */
 export function checkLocation(
   input: Record<string, string>,
 ): { fields: LocationFields } | { errors: FieldError[] } {
   const collector = new Collector();
-  const name = collector.take(
-    'name',
-    checkText(valueOf(input, 'name'), singleLine(LIMITS.name, true)),
+  const site = collector.take('site', checkChoice(valueOf(input, 'site'), isSiteKind));
+  const siteDetail = collector.take(
+    'siteDetail',
+    checkText(valueOf(input, 'siteDetail'), singleLine(LIMITS.siteDetail, site === 'other')),
   );
-  const email = collector.take('email', checkAddress(valueOf(input, 'email')));
-  const phone = collector.take('phone', checkPhone(valueOf(input, 'phone')));
-  const country = collector.take('country', checkChoice(valueOf(input, 'country'), isCountry));
+  const country = collector.take('country', checkChoice(countryOf(input), isCountry));
   const region = collector.take(
     'region',
     checkText(valueOf(input, 'region'), singleLine(LIMITS.region, false)),
@@ -223,22 +238,24 @@ export function checkLocation(
     'place',
     checkText(valueOf(input, 'place'), singleLine(LIMITS.place, true)),
   );
-  const site = collector.take('site', checkChoice(valueOf(input, 'site'), isSiteKind));
-  const siteDetail = collector.take(
-    'siteDetail',
-    checkText(valueOf(input, 'siteDetail'), singleLine(LIMITS.siteDetail, site === 'other')),
-  );
   const aim = collector.take('aim', checkText(valueOf(input, 'aim'), severalLines(LIMITS.aim)));
   const reason = collector.take(
     'reason',
-    checkText(valueOf(input, 'reason'), severalLines(LIMITS.reason)),
+    checkText(valueOf(input, 'reason'), { ...severalLines(LIMITS.reason), required: false }),
   );
+  const name = collector.take(
+    'name',
+    checkText(valueOf(input, 'name'), singleLine(LIMITS.name, true)),
+  );
+  const email = collector.take('email', checkAddress(valueOf(input, 'email')));
+  const phone = collector.take('phone', checkPhone(valueOf(input, 'phone')));
   if (collector.errors.length > 0) return { errors: collector.errors };
   // Holds for every `site` that passed `checkChoice`; the test narrows the type.
   if (!isSiteKind(site)) return { errors: [{ field: 'site', code: 'choice' }] };
-  const fields: LocationFields = { name, email, country, place, site, aim, reason };
+  const fields: LocationFields = { name, email, country, place, site, aim };
   if (phone !== '') fields.phone = phone;
   if (region !== '') fields.region = region;
   if (siteDetail !== '') fields.siteDetail = siteDetail;
+  if (reason !== '') fields.reason = reason;
   return { fields };
 }

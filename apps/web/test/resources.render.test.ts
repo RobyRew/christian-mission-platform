@@ -19,6 +19,7 @@ import type { PublicSeason } from '@platform/season/public';
 
 import ResourceCard from '../src/components/resources/ResourceCard.astro';
 import ResourceFilterView from '../src/components/resources/ResourceFilter.astro';
+import ResourceSeason from '../src/components/resources/ResourceSeason.astro';
 import ResourceList from '../src/components/resources/ResourceList.astro';
 import type * as ContentModule from '../src/content.ts';
 import ResourcesPage from '../src/pages/resources.astro';
@@ -247,6 +248,19 @@ async function renderFilter(
   });
 }
 
+async function renderSeasons(
+  resources: readonly PublicResource[],
+  filter: ResourceFilter,
+  locale: Locale = 'en',
+): Promise<string> {
+  const container = await AstroContainer.create();
+  return container.renderToString(ResourceSeason, {
+    props: { resources, filter, locale },
+    locals: testLocals(locale, { path: '/resources' }),
+    partial: true,
+  });
+}
+
 async function renderCard(resource: PublicResource, locale: Locale = 'en'): Promise<string> {
   const container = await AstroContainer.create();
   return container.renderToString(ResourceCard, {
@@ -387,20 +401,30 @@ describe('test 25: a card', () => {
     );
   });
 
-  test('the season names in the visitor language or English, an archived one marked', async () => {
-    const both: PublicResource = { ...PAST_GAME, seasons: [CURRENT, PAST, LONELY] };
-    const english = elements(await renderCard(both), 'li').map((item) => item.text);
-    const mark = t('resources.public.pastSeason');
-    expect(english).toContain(CURRENT.name.en);
-    expect(english).toContain(`${PAST.name.en} · ${mark}`);
-    expect(english).toContain(LONELY.name.en);
+  test('one button in the visitor’s language, the others by their codes, each said whole', async () => {
+    const links = elements(await renderCard(LESSON, 'ro'), 'a');
+    const words = translator('ro');
+    expect(links).toHaveLength(2);
+    expect(links[0]?.attributes.get('hreflang')).toBe('ro');
+    expect(links[0]?.text).toContain(words('resources.public.open'));
+    expect(links[1]?.text).toContain('EN');
+    expect(links[1]?.text).toContain(
+      words('resources.public.openIn', { language: words('resources.public.language.en') }),
+    );
+  });
 
-    const romanian = elements(await renderCard(both, 'ro'), 'li').map((item) => item.text);
-    const marked = translator('ro')('resources.public.pastSeason');
-    expect(romanian).toContain(CURRENT.name.ro);
-    expect(romanian).toContain(`${PAST.name.ro} · ${marked}`);
-    // No Romanian name: the English one.
-    expect(romanian).toContain(LONELY.name.en);
+  test('without the visitor’s language the button names the one it opens', async () => {
+    const markup = await renderCard(UNTAGGED_GAME, 'es');
+    const [link] = elements(markup, 'a');
+    expect(link?.text).toContain(`${translator('es')('resources.public.open')} · EN`);
+    // On a phone the button is its icon, and the code stands under the title.
+    expect(markup).toMatch(/sm:hidden[^>]*>\s*EN\s*</);
+  });
+
+  test('the seasons of a resource are no pill on it: the season is chosen in one place', async () => {
+    expect(await renderCard({ ...PAST_GAME, seasons: [CURRENT, PAST] })).not.toContain(
+      CURRENT.name.en,
+    );
   });
 
   test('a description as typed: a {…} kept, a line break as <br>, a blank line between paragraphs', async () => {
@@ -426,17 +450,17 @@ describe('test 25: a card', () => {
 });
 
 describe('test 25: the filter', () => {
-  test('the seasons, the past seasons and the kinds as links, the view in use aria-current', async () => {
-    const markup = await renderFilter(ALL_RESOURCES, { season: CURRENT.slug, kind: 'song' });
-    const links = elements(markup, 'a').map((link) => ({
+  /** The links of `markup`: where each leads, whether it is the one in use, and its words. */
+  const drawn = (markup: string) =>
+    elements(markup, 'a').map((link) => ({
       href: link.attributes.get('href'),
       current: link.attributes.get('aria-current') ?? null,
       text: link.text,
     }));
-    expect(links).toEqual([
-      { href: '/resources?season=all', current: null, text: t('resources.public.allSeasons') },
-      { href: `/resources?season=${CURRENT.slug}`, current: 'true', text: CURRENT.name.en },
-      { href: `/resources?season=${PAST.slug}`, current: null, text: PAST.name.en },
+
+  test('the kinds as one row of links that keep the season, the one in use aria-current', async () => {
+    const markup = await renderFilter(ALL_RESOURCES, { season: CURRENT.slug, kind: 'song' });
+    expect(drawn(markup)).toEqual([
       {
         href: `/resources?season=${CURRENT.slug}`,
         current: null,
@@ -453,18 +477,45 @@ describe('test 25: the filter', () => {
         text: t('resources.public.kind.song'),
       },
     ]);
-    // Told from the others by more than a colour: a mark beside each link in use.
-    const drawn = elements(markup, 'a');
-    expect(drawn.filter((link) => link.inner.includes('<svg'))).toHaveLength(2);
-    expect(drawn.filter((link) => link.attributes.get('aria-current') === 'true')).toHaveLength(2);
+    // Told from the others by more than a colour: a mark beside the link in use.
+    expect(elements(markup, 'a').map((link) => link.inner.includes('<svg'))).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 
-  test('every season in use: the link to every season and to every kind are current', async () => {
-    const markup = await renderFilter(ALL_RESOURCES, { season: 'all', kind: 'all' });
-    const current = elements(markup, 'a')
-      .filter((link) => link.attributes.get('aria-current') === 'true')
-      .map((link) => link.text);
-    expect(current).toEqual([t('resources.public.allSeasons'), t('resources.public.allKinds')]);
+  test('the seasons as one control that names the one in use and lists the others, past ones apart', async () => {
+    const markup = await renderSeasons(ALL_RESOURCES, { season: CURRENT.slug, kind: 'song' });
+    const [summary] = elements(markup, 'summary');
+    expect(summary?.text).toContain(CURRENT.name.en);
+    expect(drawn(markup)).toEqual([
+      { href: '/resources?season=all', current: null, text: t('resources.public.allSeasons') },
+      { href: `/resources?season=${CURRENT.slug}`, current: 'true', text: CURRENT.name.en },
+      { href: `/resources?season=${PAST.slug}`, current: null, text: PAST.name.en },
+    ]);
+    expect(textOf(markup)).toContain(t('resources.public.pastSeasons'));
+    // No Romanian name: the English one, marked as such.
+    const romanian = await renderSeasons(
+      [{ ...SONG, seasons: [LONELY] }],
+      { season: 'all', kind: 'all' },
+      'ro',
+    );
+    expect(romanian).toMatch(new RegExp(`<span lang="en">\\s*${LONELY.name.en}`));
+  });
+
+  test('every season and every kind in use: each control marks its first link', async () => {
+    const all: ResourceFilter = { season: 'all', kind: 'all' };
+    const current = (markup: string) =>
+      drawn(markup)
+        .filter((link) => link.current === 'true')
+        .map((link) => link.text);
+    expect(current(await renderSeasons(ALL_RESOURCES, all))).toEqual([
+      t('resources.public.allSeasons'),
+    ]);
+    expect(current(await renderFilter(ALL_RESOURCES, all))).toEqual([
+      t('resources.public.allKinds'),
+    ]);
   });
 
   test('without a resource, nothing is drawn', async () => {
@@ -504,7 +555,12 @@ describe('ruling 12: the page works from the resources with an item', () => {
     );
     expect(markup).not.toContain(EMPTY_PLANNING.title.en);
     // The default of decision 13: the featured season, which a resource with an item carries.
-    expect(cardOf(markup, LESSON.title.en).text).toContain(CURRENT.name.en);
+    expect(cardOf(markup, LESSON.title.en).text).not.toBe('');
+    expect(
+      elements(markup, 'summary')
+        .map((summary) => summary.text)
+        .join(),
+    ).toContain(CURRENT.name.en);
     expect(markup).not.toContain(UNTAGGED_GAME.title.en);
   });
 
@@ -514,5 +570,46 @@ describe('ruling 12: the page works from the resources with an item', () => {
     expect(markup).not.toContain(EMPTY_PLANNING.title.en);
     expect(markup).not.toContain('/resources?season=');
     expect(cards(markup)).toEqual([]);
+  });
+});
+
+describe('the search by title above a long list of songs', () => {
+  const songs = (count: number): PublicResource[] =>
+    Array.from({ length: count }, (_, index) => ({
+      ...SONG,
+      id: `00000000-0000-4000-8000-0000000001${String(index).padStart(2, '0')}`,
+      position: index + 1,
+      title: { en: `Invented song ${String(index)}`, ro: `Cântecul inventat ${String(index)}` },
+    }));
+
+  test('is not drawn for twelve songs and is for thirteen', async () => {
+    expect(await renderPage(songs(12), featured(CURRENT))).not.toContain('role="search"');
+    expect(await renderPage(songs(13), featured(CURRENT))).toContain('role="search"');
+  });
+
+  test('stays with its words from one kind to another', async () => {
+    const markup = await renderPage(
+      [...songs(13), LESSON],
+      featured(CURRENT),
+      `?season=${CURRENT.slug}&kind=lesson&q=river`,
+    );
+    expect(markup).toMatch(/<input[^>]*type="search"[^>]*value="river"/);
+    expect(linksTo(markup, `/resources?season=${CURRENT.slug}&kind=song&q=river`)).toHaveLength(1);
+    expect(linksTo(markup, `/resources?season=${CURRENT.slug}&q=river`)).toHaveLength(1);
+  });
+
+  test('without a script the address filters: a title in any language, without its marks', async () => {
+    const shown = async (query: string): Promise<number> => {
+      const markup = await renderPage(songs(13), featured(CURRENT), query);
+      return [...markup.matchAll(/<li([^>]*)data-search-key/g)].filter(
+        (row) => !/\bhidden\b/.test((row[1] ?? '').replace(/class="[^"]*"/, '')),
+      ).length;
+    };
+    expect(await shown('')).toBe(13);
+    expect(await shown('?q=cantec+12')).toBe(1);
+    expect(await shown('?q=nothing-of-the-kind')).toBe(0);
+    expect(await renderPage(songs(13), featured(CURRENT), '?q=nothing')).toContain(
+      t('resources.public.noMatch'),
+    );
   });
 });

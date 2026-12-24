@@ -1,5 +1,8 @@
 /// <reference types="astro/client" />
 
+import type { Actor } from '@platform/core/access/authorize';
+import type { Locale } from '@platform/i18n';
+
 import type { Access } from './guard.ts';
 import type { AppServices, Refused } from './middleware.ts';
 import type { AppSettings } from './settings.ts';
@@ -22,6 +25,16 @@ declare global {
        * answers 303 there in place of the page (src/staff.ts, `seeOther`).
        */
       seeOther?: string;
+      /**
+       * The language of the page, left by its layout (layouts/Panel.astro, Portal.astro) for the components of
+       * the kit drawn inside it (components/panel/locale.ts).
+       */
+      locale?: Locale;
+      /**
+       * The read of the person's actor, kept by the portal's layout so that one request makes it once
+       * (portal/actor.ts).
+       */
+      portalActor?: Promise<Actor | undefined>;
     }
   }
 }

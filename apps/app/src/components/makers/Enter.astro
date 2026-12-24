@@ -1,0 +1,10 @@
+---
+/**
+ * The first submit button of a form that holds others before its own Save (Arrange.astro): the one a browser
+ * presses for the Enter key in a field. It saves and does nothing else, and is neither seen, reached by the
+ * keyboard nor read out, since the form's Save is.
+ */
+import './makers.css';
+---
+
+<button type="submit" class="mk-enter" tabindex="-1" aria-hidden="true"></button>

@@ -76,6 +76,17 @@ export function assignedText(t: Translate, names: Names, assignee: string | null
     : t('inbox.message.assignedFormer');
 }
 
+/** Whether the stored addressee of a route holds the inbox no more: neither one of its people nor of its roles. */
+export function isLapsed(
+  names: Names,
+  roles: readonly string[],
+  addressed: { addressedPerson: string | null; addressedRole: string | null },
+): boolean {
+  return addressed.addressedPerson !== null
+    ? !names.has(addressed.addressedPerson)
+    : !roles.includes(addressed.addressedRole ?? '');
+}
+
 /** That the addressee of a route receives messages no longer, as a sentence. */
 export function lapsedText(
   t: Translate,

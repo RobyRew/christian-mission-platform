@@ -557,7 +557,9 @@ describe("design round 1: the hero's words and its quiet link", () => {
   });
 });
 
-// docs/slices/P1-10.md, part 2, 6: the hero, the give band and the final call take `from` beside the button id.
+// docs/slices/P1-10.md, part 2, 6: the give band posts with `from`; the final call, and the hero
+// of a page without a band, lead to the giving section with it, since a press of theirs would leave the site
+// without a word on what a gift does. The hero of a page with a band leads to the band.
 describe('the donate actions of a season in its mission', () => {
   const BAND: Block = {
     key: 'bdonate0001',
@@ -574,15 +576,42 @@ describe('the donate actions of a season in its mission', () => {
   const actionsIn = (node: Node): (string | undefined)[] =>
     byTag(node, 'form').map((form) => form.attributes.get('action'));
 
+  const linksIn = (node: Node): (string | undefined)[] =>
+    byTag(node, 'a')
+      .map((link) => link.attributes.get('href'))
+      .filter((href) => href?.includes('#give'));
+
   it('carry the site the visitor came from in their address, the hero’s included', async () => {
+    const root = await drawHome({
+      season: seasonIn('in_mission'),
+      blocks: [CALL],
+      donateButtonId: 'HOSTEDBUTTON1',
+      from: 'search.example',
+    });
+    expect(actionsIn(root)).toEqual([]);
+    expect(linksIn(heroOf(root))).toEqual(['/get-involved?from=search.example#give']);
+    expect(linksIn(root)).toEqual(Array(2).fill('/get-involved?from=search.example#give'));
+  });
+
+  it('lead from the hero to the band of the page, whose form carries that site', async () => {
     const root = await drawHome({
       season: seasonIn('in_mission'),
       blocks: [BAND, CALL],
       donateButtonId: 'HOSTEDBUTTON1',
       from: 'search.example',
     });
-    expect(actionsIn(heroOf(root))).toEqual(['/donate?from=search.example']);
-    expect(actionsIn(root)).toEqual(Array(3).fill('/donate?from=search.example'));
+    const hrefs = byTag(heroOf(root), 'a').map((link) => link.attributes.get('href'));
+    expect(hrefs).toEqual(['#bdonate0001']);
+    expect(actionsIn(heroOf(root))).toEqual([]);
+    expect(actionsIn(root)).toEqual(['/donate?from=search.example']);
+    expect(linksIn(root)).toEqual(['/get-involved?from=search.example#give']);
+    // The button is described by the note beside it, which names the provider.
+    const [button] = byTag(root, 'button').filter((element) =>
+      element.attributes.has('aria-describedby'),
+    );
+    const note = button?.attributes.get('aria-describedby');
+    expect(note).toBe('bdonate0001-opens');
+    expect(byTag(root, 'span').some((span) => span.attributes.get('id') === note)).toBe(true);
   });
 
   it('carry none for a visitor of no other site', async () => {
@@ -591,7 +620,8 @@ describe('the donate actions of a season in its mission', () => {
       blocks: [BAND, CALL],
       donateButtonId: 'HOSTEDBUTTON1',
     });
-    expect(actionsIn(root)).toEqual(Array(3).fill('/donate'));
+    expect(actionsIn(root)).toEqual(['/donate']);
+    expect(linksIn(root)).toEqual(['/get-involved#give']);
   });
 });
 

@@ -1,0 +1,83 @@
+---
+/**
+ * The search of the resources by title, drawn while the season has many songs (`SEARCH_ABOVE`), whatever the
+ * kind chosen, so that the field and its words stay from one kind to another. Without a script it is a form that asks the same page for `?q=`; with one the rows are hidden and shown as it is typed, and
+ * nothing is asked of the server. The page draws every row of the filter either way, the ones that do not
+ * match hidden, so that the script starts from whatever the address asked for.
+ */
+import { translator } from '@platform/i18n';
+import type { ResourceFilter } from '@platform/resources/listing';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { RESOURCES_PATH } from '../../resources.ts';
+import { SEARCH_MAX } from './search.ts';
+
+interface Props {
+  filter: ResourceFilter;
+  query: string;
+}
+
+const { filter, query } = Astro.props;
+const t = translator(Astro.locals.locale);
+---
+
+<form method="get" action={RESOURCES_PATH} role="search" class="max-w-measure" data-resource-search>
+  <input type="hidden" name="season" value={filter.season} />
+  {filter.kind !== 'all' && <input type="hidden" name="kind" value={filter.kind} />}
+  <label for="resources-q" class="sr-only">
+    {t('resources.public.search')}
+  </label>
+  <span class="rw-field-wrap">
+    <span class="rw-field-icon">
+      <Icon name="search" size={18} />
+    </span>
+    <input
+      type="search"
+      id="resources-q"
+      name="q"
+      value={query}
+      maxlength={SEARCH_MAX}
+      placeholder={t('resources.public.search')}
+      autocomplete="off"
+      enterkeyhint="search"
+      class="rw-field min-h-target w-full bg-panel ps-10"
+    />
+  </span>
+</form>
+
+<script>
+  import { matches } from './search.ts';
+
+  const form = document.querySelector<HTMLFormElement>('[data-resource-search]');
+  const field = form?.querySelector<HTMLInputElement>('input[name="q"]');
+  const none = document.querySelector<HTMLElement>('[data-search-none]');
+  if (form && field && none) {
+    const settle = (): void => {
+      let found = 0;
+      for (const group of document.querySelectorAll<HTMLElement>('[data-search-group]')) {
+        let shown = 0;
+        for (const row of group.querySelectorAll<HTMLElement>('[data-search-key]')) {
+          row.hidden = !matches(row.dataset['searchKey'] ?? '', field.value);
+          if (!row.hidden) shown += 1;
+        }
+        group.hidden = shown === 0;
+        found += shown;
+      }
+      none.hidden = found > 0;
+      for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-search-kinds] a')) {
+        const to = new URL(link.href);
+        const words = field.value.trim();
+        if (words === '') to.searchParams.delete('q');
+        else to.searchParams.set('q', words);
+        link.href = to.href;
+      }
+    };
+    field.addEventListener('input', settle);
+    // The browser may bring back what was typed when it comes back to the page.
+    window.addEventListener('pageshow', settle);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      settle();
+    });
+  }
+</script>

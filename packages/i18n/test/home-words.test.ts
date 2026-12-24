@@ -32,7 +32,7 @@ describe('acceptance 9: the home words', () => {
       'home.countdown.now',
       'home.countdown.pause',
       'home.countdown.play',
-      'home.facts.otherRegions',
+      'home.facts.chooseRegion',
       'home.story.label',
       'home.finalCall.line',
     ]) {

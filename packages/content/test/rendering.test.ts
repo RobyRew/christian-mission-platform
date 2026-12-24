@@ -1329,6 +1329,7 @@ describe('Numbers', () => {
       key: keyOf('donate'),
       type: 'donate',
       sentence: { en: 'Give with joy' },
+      link: { label: { en: 'Other ways' }, href: '/contact' },
     };
     const reading = read(await draw({ blocks: [numbers([0, 1, 2]), other], locale: 'en' }));
     expect(reading.text).toContain('Give with joy');
@@ -1436,6 +1437,7 @@ describe('CallToAction', () => {
       key: keyOf('donate'),
       type: 'donate',
       sentence: { en: 'Give with joy' },
+      link: { label: { en: 'Other ways' }, href: '/contact' },
     };
     const reading = read(await draw({ blocks: [donate, other], locale: 'en' }));
     expect(reading.text).toContain('Give with joy');
@@ -1551,14 +1553,20 @@ describe('the actions of a page', () => {
     }
   });
 
-  it('draws the donate action of a call as the form of donateForm for the button id', async () => {
+  // "Donate" leads to the giving section, which says what a gift pays for before the visitor leaves; the
+  // band and the section alone hold the form.
+  it('draws the donate action of a call as a link to the giving section', async () => {
     const markup = await draw({
       blocks: [donateCall],
       locale: 'en',
       actions: { donateButtonId: BUTTON },
     });
-    expect(formsOf(markup)).toEqual([expectedForm]);
-    expect(read(markup).text).toContain(translator('en')('shell.donate'));
+    expect(formsOf(markup)).toEqual([]);
+    const reading = read(markup);
+    expect(all(reading, 'a').map((link) => link.attributes.get('href'))).toEqual([
+      '/get-involved#give',
+    ]);
+    expect(reading.text).toContain(translator('en')('shell.donate'));
   });
 
   it('draws no call with the donate action without a button id', async () => {
@@ -1580,24 +1588,87 @@ describe('the actions of a page', () => {
 
   // docs/slices/P1-10.md, part 2, 6: the form carries the host of the other site the visitor came from in its
   // address, never in its fields, which go to the provider.
-  it.each([
-    ['a give band', band],
-    ['a call', donateCall],
-  ])('carries the site the visitor came from in the donate address of %s', async (_, block) => {
+  it('carries the site the visitor came from in the donate address of a give band', async () => {
     const markup = await draw({
-      blocks: [block],
+      blocks: [band],
       locale: 'en',
       actions: { donateButtonId: BUTTON, from: 'search.example' },
     });
     expect(formsOf(markup)).toEqual([{ ...expectedForm, action: '/donate?from=search.example' }]);
   });
 
-  it('draws a give band without a button id with no form, its sentence still shown', async () => {
+  it('carries the site the visitor came from in the address a call leads to', async () => {
+    const markup = await draw({
+      blocks: [donateCall],
+      locale: 'en',
+      actions: { donateButtonId: BUTTON, from: 'search.example' },
+    });
+    expect(all(read(markup), 'a').map((link) => link.attributes.get('href'))).toEqual([
+      '/get-involved?from=search.example#give',
+    ]);
+  });
+
+  it('draws a give band without a button id with its link alone, and none without either', async () => {
+    const linked: Block = {
+      ...band,
+      link: { label: { en: 'Other ways' }, href: '/contact' },
+    };
     for (const actions of [{}, { donateButtonId: '' }, { apply: APPLY }]) {
-      const markup = await draw({ blocks: [band], locale: 'en', actions });
+      const markup = await draw({ blocks: [linked], locale: 'en', actions });
       expect(formsOf(markup)).toEqual([]);
       expect(read(markup).text).toContain('Give with joy');
+      // A box that asks and gives no way to do it is not drawn.
+      const alone = await draw({ blocks: [band], locale: 'en', actions });
+      expect(read(alone).text).not.toContain('Give with joy');
     }
+  });
+
+  it('names the payment provider beside the button that posts to it', async () => {
+    const markup = await draw({
+      blocks: [band],
+      locale: 'en',
+      actions: { donateButtonId: BUTTON },
+    });
+    expect(read(markup).text).toContain(translator('en')('give.opens'));
+  });
+
+  it('leads from a person with a contact route to the form with that route, and from no other', async () => {
+    const people: Block = {
+      key: keyOf('people'),
+      type: 'people',
+      people: [
+        { name: 'Ana Example', role: { en: 'Coordinator' }, contact: 'example_east' },
+        { name: 'Dan Example', role: { en: 'Director' } },
+      ],
+    };
+    const reading = read(await draw({ blocks: [people], locale: 'en' }));
+    expect(all(reading, 'a').map((link) => link.attributes.get('href'))).toEqual([
+      '/contact?to=example_east#contact-form',
+    ]);
+    expect(reading.text).toContain(translator('en')('contact.person.write', { name: 'Ana' }));
+  });
+
+  it('draws the date of a step whose variable has a value, and leaves out one without', async () => {
+    const steps: Block = {
+      key: keyOf('steps'),
+      type: 'steps',
+      items: [
+        { label: { en: 'Apply' }, date: { en: 'Until {season.registration_closes}' } },
+        { label: { en: 'Train' }, date: { en: 'On {season.training_day}' } },
+        { label: { en: 'Go' } },
+      ],
+    };
+    const { text } = read(
+      await draw({
+        blocks: [steps],
+        locale: 'en',
+        values: new Map([['season.registration_closes', '31 May']]),
+      }),
+    );
+    expect(text).toContain('Until 31 May');
+    expect(text).toContain('Train');
+    expect(text).not.toContain('{season');
+    expect(text).not.toContain('On ');
   });
 });
 
@@ -1625,7 +1696,7 @@ describe('Hero, DonateBand, Facts, Steps and Story', () => {
     expect(all(reading, 'li')).toHaveLength(STEPS_COUNT.max);
   });
 
-  it('starts the step numbers on the gutter and sets the labels in a second column (ruling 25)', async () => {
+  it('starts the step numbers on the gutter, the words beside them (ruling 25)', async () => {
     const block: Block = {
       key: keyOf('steps'),
       type: 'steps',
@@ -1645,15 +1716,17 @@ describe('Hero, DonateBand, Facts, Steps and Story', () => {
       [],
     );
     expect(classes(list)).not.toContain('list-decimal');
-    // Each item lays its number and its words on the list's two columns, the number drawn as text.
-    for (const item of all(reading, 'li')) expect(classes(item)).toContain('grid-cols-subgrid');
-    const numbers = [...markup.matchAll(/<li\b[^>]*>\s*<span\b[^>]*>\s*([^<]*?)\s*<\/span>/g)].map(
-      (match) => match[1],
-    );
-    expect(numbers).toEqual(['1.', '2.', '3.']);
+    // Each item lays its number, drawn as text in a box of one width, before its words.
+    for (const item of all(reading, 'li')) {
+      expect(classes(item)).toContain('grid-cols-[auto_minmax(0,1fr)]');
+    }
+    const numbers = [
+      ...markup.matchAll(/<span\b[^>]*tabular-nums[^>]*>\s*([^<]*?)\s*<\/span>/g),
+    ].map((match) => match[1]);
+    expect(numbers).toEqual(['1', '2', '3']);
     const text = reading.text.replaceAll('\u0000', ' ');
-    expect(text.indexOf('1.')).toBeLessThan(text.indexOf('Read the rules'));
-    expect(text.indexOf('Read the rules')).toBeLessThan(text.indexOf('2.'));
+    expect(text.indexOf('1')).toBeLessThan(text.indexOf('Read the rules'));
+    expect(text.indexOf('Read the rules')).toBeLessThan(text.indexOf('2'));
   });
 
   it('draws the scenes of a story one after another, in order', async () => {
@@ -1672,20 +1745,17 @@ describe('Hero, DonateBand, Facts, Steps and Story', () => {
     expect(text.indexOf('Second scene')).toBeLessThan(text.indexOf('Third scene'));
   });
 
-  it('sets the words of every scene one size down when one scene has long words (D-44 hardening)', async () => {
+  it('sets the words of the first scene one size down and the others as captions of a grid', async () => {
     const story = (words: string[]): Block => ({
       key: keyOf('story'),
       type: 'story',
       scenes: words.map((each) => ({ words: { en: each } })),
     });
-    const long = 'Play under the parachute'; // 24 code points, past the step of 19
-    const stepped = await draw({ blocks: [story(['Teach', long, 'Serve'])], locale: 'en' });
-    expect(stepped.split('text-title md:text-display').length - 1).toBe(3);
-    expect(stepped).not.toContain('text-card md:text-verb');
-    // Control: a story of short words keeps every scene at the scene's own size.
-    const plain = await draw({ blocks: [story(['Teach', 'Play', 'Serve'])], locale: 'en' });
-    expect(plain.split('text-card md:text-verb').length - 1).toBe(3);
-    expect(plain).not.toContain('text-title md:text-display');
+    // Three headlines of a page's own had said what each picture shows; the home page's story keeps them.
+    const drawn = await draw({ blocks: [story(['Teach', 'Play', 'Serve'])], locale: 'en' });
+    expect(drawn.split('text-title md:text-display').length - 1).toBe(1);
+    expect(drawn).not.toContain('text-card md:text-verb');
+    expect(all(read(drawn), 'figcaption')).toHaveLength(3);
   });
 
   it('draws a donate band with its sentence and, without actions, the link alone', async () => {

@@ -44,6 +44,7 @@ const weeks = Math.max(0, ...drawn.map((season) => season.curve.length));
 <Panel
   title={seasons === undefined ? t('error.server.title') : t('panel.page.statisticsSeasons')}
   locale={locale}
+  help={seasons === undefined ? undefined : t('statistics.compare.intro')}
 >
   {seasons === undefined ? (
     <Empty title={t('error.server.text')} icon="alert" />
@@ -51,7 +52,6 @@ const weeks = Math.max(0, ...drawn.map((season) => season.curve.length));
     <Empty title={t('statistics.empty')} text={t('statistics.emptyText')} icon="activity" />
   ) : (
     <>
-      <p class="pk-section-text">{t('statistics.compare.intro')}</p>
       {drawn.length > 0 && (
         <Section title={t('statistics.compare.curve')} id="curve">
           <div class="rp-chart">
@@ -88,12 +88,12 @@ const weeks = Math.max(0, ...drawn.map((season) => season.curve.length));
                   {nameIn(season.name, locale)}
                 </a>
               </Cell>
-              <Cell label={t('statistics.col.starts')}>
+              <Cell label={t('statistics.col.starts')} phone="sub">
                 {season.startsOn === null
                   ? t('statistics.noDate')
                   : dateText(locale, season.startsOn)}
               </Cell>
-              <Cell label={t('statistics.stat.sent')} numeric>
+              <Cell label={t('statistics.stat.sent')} numeric phone="end">
                 {count(season.total)}
               </Cell>
               {SENT_STATUSES.map((status) => (

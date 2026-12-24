@@ -71,7 +71,7 @@ describe('the copies in the health email', () => {
   test('older than 36 hours: a warning', () => {
     const at = new Date('2027-02-28T17:59:00Z');
     expect(backupLines({ latest: { at, ok: true }, good: good(at.toISOString()) })).toEqual([
-      'Last good backup: Feb 28, 2027, 17:59 UTC · 312 MB.',
+      'Last good backup: 28 Feb 2027, 17:59 UTC · 312 MB.',
       translate('en', 'email.report.health.backupLate'),
     ]);
   });
@@ -81,5 +81,5 @@ test('nearText counts days in UTC, not in hours', () => {
   const now = new Date('2027-03-02T00:05:00Z');
   expect(nearText('en', new Date('2027-03-01T23:59:00Z'), now)).toBe('Yesterday, 23:59');
   expect(nearText('en', new Date('2027-03-02T00:01:00Z'), now)).toBe('Today, 00:01');
-  expect(nearText('en', new Date('2027-02-28T23:59:00Z'), now)).toBe('Feb 28, 2027, 23:59');
+  expect(nearText('en', new Date('2027-02-28T23:59:00Z'), now)).toBe('28 Feb 2027, 23:59');
 });

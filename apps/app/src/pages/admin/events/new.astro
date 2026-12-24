@@ -11,12 +11,12 @@ import EventForm from '../../../components/events/EventForm.astro';
 import Lines from '../../../components/events/Lines.astro';
 import { performNewEvent } from '../../../components/events/actions.ts';
 import { loadChoices } from '../../../components/events/load.ts';
-import { EVENTS_PATH, eventPath, NEW_EVENT_PATH } from '../../../components/events/paths.ts';
+import { eventPath, NEW_EVENT_PATH } from '../../../components/events/paths.ts';
 import { type Refusal, refusalOf } from '../../../components/events/refusal.ts';
 import { newValues } from '../../../components/events/values.ts';
 import Action from '../../../components/panel/Action.astro';
-import Card from '../../../components/panel/Card.astro';
 import Empty from '../../../components/panel/Empty.astro';
+import SaveBar from '../../../components/panel/SaveBar.astro';
 import { postedValues, type Values } from '../../../components/staff/form.ts';
 import { withQuery } from '../../../components/staff/paths.ts';
 import Panel from '../../../layouts/Panel.astro';
@@ -71,31 +71,17 @@ const faults = refusal?.kind === 'refused' ? refusal.fields : [];
     {choices === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
-      <>
-        <p class="pk-section-text">{t('events.new.intro')}</p>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        <form method="post" action={withQuery(NEW_EVENT_PATH, Astro.url)}>
-          <Card>
-            <div class="ev-form">
-              <EventForm
-                id="new"
-                values={values}
-                choices={choices}
-                locale={locale}
-                faults={faults}
-              />
-            </div>
-            <div class="ev-actions">
-              <Action href={withQuery(EVENTS_PATH, Astro.url)} kind="quiet">
-                {t('events.button.back')}
-              </Action>
-              <Action kind="primary" name="action" value="event.add" icon="plus">
-                {t('events.button.add')}
-              </Action>
-            </div>
-          </Card>
+      <div class="se-page">
+        <Lines url={Astro.url} locale={locale} refusal={refusal} form="new" />
+        <form method="post" action={withQuery(NEW_EVENT_PATH, Astro.url)} class="se-form">
+          <EventForm id="new" values={values} choices={choices} locale={locale} faults={faults} />
+          <SaveBar>
+            <Action kind="primary" name="action" value="event.add">
+              {t('events.button.add')}
+            </Action>
+          </SaveBar>
         </form>
-      </>
+      </div>
     )}
   </Panel>
 )}

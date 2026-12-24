@@ -4,13 +4,19 @@
  * `database.ts` that the readers of the pages and the seasons share; and what a search engine and a link
  * preview read of the season.
  */
+import { giveHref } from '@platform/content/components/give.ts';
 import { type PublicImage, readPublicImages } from '@platform/content/public';
+import { IDENTITY_PATHS, urlAt } from '@platform/core/identity';
+import { homeState, type MainAction, mainAction } from '@platform/home/compose';
 import type { Locale } from '@platform/i18n';
 import { type Logger } from '@platform/core/log';
 import type { PublicSeason } from '@platform/season/public';
 
 import { codeOf, failureFields, type PoolSource, webDatabase } from './database.ts';
+import { NEWSLETTER_PATH } from './forms/newsletter.ts';
 import { featuredSeason } from './season.ts';
+import type { WebSettings } from './settings.ts';
+import { siteActions } from './site-actions.ts';
 
 /** The readings of this module, as a failure names them. */
 export type HomeReading = 'season_images';
@@ -53,6 +59,25 @@ export function featuredFor(
     locals.featured = reading;
   }
   return locals.featured;
+}
+
+/**
+ * The one action of the site for the featured season's state, on every page alike: apply while registration
+ * is open, sign in while the team prepares, the giving section during the mission, "Get notified" in every
+ * other state; null when the state's action has no address in this deployment. `from` is the host of the
+ * other site the visitor came from, for the count of the donate action.
+ */
+export function mainActionOf(
+  season: PublicSeason | null,
+  settings: Pick<WebSettings, 'appOrigin' | 'donate' | 'forms'>,
+  from?: string,
+): MainAction | null {
+  return mainAction(homeState(season), {
+    apply: siteActions(season, settings).apply,
+    signIn: urlAt(settings.appOrigin, IDENTITY_PATHS.signIn),
+    notify: settings.forms === undefined ? undefined : NEWSLETTER_PATH,
+    give: settings.donate === undefined ? undefined : giveHref(from),
+  });
 }
 
 /** Reads the images of the home page that no block names. */

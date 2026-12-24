@@ -1427,7 +1427,7 @@ describe('/account/second-factor: what waits, its language, and a database that 
       t('account.secondFactor.itemFrom', {
         role: t('roles.role.coordinator'),
         scope: t('account.secondFactor.scope.org'),
-        date: 'January 3, 2031',
+        date: '3 January 2031',
       }),
     );
     expect(pageText, 'a role that has begun carries no day').toContain(TREASURER_OF_SEASON_A);

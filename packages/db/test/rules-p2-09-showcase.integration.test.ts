@@ -744,6 +744,74 @@ describe('P2-09 public paging (packages/showcase/src/public.ts)', () => {
     },
     LONG_TIMEOUT,
   );
+
+  test(
+    'the gallery filters by season, and a picture keeps the neighbours and the page of that choice',
+    async () => {
+      const [camps, past] = (
+        await admin<{ id: string; slug: string }>(
+          `select id::text as id, slug from season where state <> 'draft' order by starts_on desc limit 2`,
+        )
+      ).map((row) => row);
+      if (camps === undefined || past === undefined) throw new Error('the seed has two seasons');
+      const add = async (season: string, day: number): Promise<string> =>
+        adminValue<string>(
+          `with asset as (
+             insert into media_asset (kind, content_type, hash, byte_size, width, height, state, variants,
+                                      visibility, processed_at, published_at)
+             values ('image', 'image/png', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 1000,
+                     400, 300, 'ready',
+                     jsonb_build_array(jsonb_build_object('format', 'webp', 'width', 400, 'height', 300,
+                                       'bytes', 1000, 'public_name', md5(gen_random_uuid()::text) || '.webp')),
+                     'public', now(), now())
+             returning id)
+           insert into gallery_item (source, asset_id, alt, season_id, published_at)
+           select 'upload', asset.id, '{"en":"A field in summer"}'::jsonb, $1,
+                  '2092-01-01T00:00:00Z'::timestamptz + make_interval(days => $2::int)
+             from asset
+           returning id::text as value`,
+          [season, day],
+        );
+      // Newest last: a picture of the other season stands between each two of this one.
+      const mine: string[] = [];
+      const theirs: string[] = [];
+      for (let index = 0; index < 27; index += 1) {
+        mine.push(await add(camps.id, index * 2));
+        if (index < 3) theirs.push(await add(past.id, index * 2 + 1));
+      }
+      const web = <T>(work: Parameters<typeof withClient<T>>[1]): Promise<T> =>
+        withClient(database.urls.web, work);
+
+      const first = await web((client) =>
+        readPublicGallery(client, { filter: 'all', season: camps.slug, page: 1 }),
+      );
+      expect(first.season).toBe(camps.slug);
+      expect(first.items.every((item) => item.season?.slug === camps.slug)).toBe(true);
+      expect(first.pages).toBeGreaterThanOrEqual(2);
+      expect(first.seasons.map((season) => season.slug)).toEqual(
+        expect.arrayContaining([camps.slug, past.slug]),
+      );
+      // A season no picture carries is read as every season.
+      const unknown = await web((client) =>
+        readPublicGallery(client, { filter: 'all', season: 'no-such-season', page: 1 }),
+      );
+      expect(unknown.season).toBeNull();
+      expect(unknown.total).toBe(
+        Object.values(unknown.counts).reduce((sum, count) => sum + count, 0),
+      );
+
+      const oldest = mine[0] ?? '';
+      const choice = { filter: 'all', season: camps.slug } as const;
+      const among = await web((client) => readPublicGalleryItem(client, oldest, choice));
+      expect(among).toMatchObject({ previous: mine[1], page: 2, chosen: true });
+      const every = await web((client) => readPublicGalleryItem(client, oldest));
+      expect(every?.previous).toBe(theirs[0]);
+      // A picture of another season than the address names stands among all of them.
+      const other = await web((client) => readPublicGalleryItem(client, theirs[0] ?? '', choice));
+      expect(other).toMatchObject({ previous: mine[1], next: oldest, chosen: false });
+    },
+    LONG_TIMEOUT,
+  );
 });
 
 describe('P2-09 panel reads (testimonials.ts, gallery.ts)', () => {

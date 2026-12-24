@@ -4,47 +4,56 @@
  *
  * On a wide screen: the wordmark, at most four links, donate and the sign-in as quiet links (the sign-in a
  * person with its words from 80 rem, the person alone below), the language control and, last, the apply
- * pill. On a phone: the wordmark, the apply pill and a menu button that opens a
- * sheet with the pages of the site, donate, the sign-in and the language control. The sign-in leads to the
- * portal in app (the owner, 2026-12-14: the control panel had no way in from the public site). The bar is clear at the top of a page and takes the glass
+ * pill. On a phone: the wordmark, the apply pill and a menu button that opens a sheet.
+ *
+ * The sheet stands on the solid canvas, not on glass: with a page's text behind it, its own could not be read
+ * at ease. The four pages most visitors look for are large rows, the others small links in two columns, and a
+ * foot that never scrolls away holds the site's action (apply, else "Get notified") and, on one line, donate,
+ * the sign-in and the language. On a screen lower than 34 rem, as with enlarged text, the foot scrolls with the
+ * list, of which it would leave one row in sight. The other pages stand two to a line, one where enlarged text
+ * would set two names against each other. The sign-in leads to the portal in app (the owner, 2026-12-14: the control panel had no way in from the public site). The bar is clear at the top of a page and takes the glass
  * material once the page has scrolled: the dense glass, because photographs pass under it.
  *
  * The apply pill is hidden while the page shows an apply action of its own (the `pill-hidden` variant of
  * src/styles/site.css, and the rules beside it for the time before this script has looked). It keeps its
  * width in the bar meanwhile, so the wordmark and the links beside it never reflow; on a wide screen it
  * stands before the links then, and they end on the edge of the bar. A wordmark too long for its line runs
- * onto a second.
+ * onto a second. In a bar narrower than 18 rem, a phone with its text enlarged, the pill is not drawn: it lay
+ * over the wordmark there, and the menu's foot and the page itself hold the same action.
  */
 import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 import GlassSheet from '@robyrew/ui/components/GlassSheet.astro';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
-import type { Navigation } from '../navigation.ts';
+import { menuOf, type Navigation } from '../navigation.ts';
 import Donate from './Donate.astro';
 import LanguageSwitch from './LanguageSwitch.astro';
-import { BAR_LINK, MENU_ROW } from './looks.ts';
+import { BAR_LINK, MENU_LINK, MENU_ROW } from './looks.ts';
 
 interface Props {
   navigation: Navigation;
   organisation: string;
   /** Where the apply action leads, while registration is open. */
   apply?: string | undefined;
-  /** The id of the organisation's hosted donate button, when the site has a donate action. */
-  donateButtonId?: string | undefined;
+  /** The newsletter box, where the site has one: the menu's action while there is nothing to apply to. */
+  notify?: string | undefined;
+  /** Whether the site has a donate action. */
+  donates: boolean;
   /** The host of the other site the visitor came from, counted with a click of the donate action. */
   from?: string | undefined;
   /** The address of the sign-in: the portal's home in app. */
   signIn: string;
 }
 
-const { navigation, organisation, apply, donateButtonId, from, signIn } = Astro.props;
+const { navigation, organisation, apply, notify, donates, from, signIn } = Astro.props;
 const t = translator(Astro.locals.locale);
 const here = Astro.locals.path;
 const MENU = 'site-menu';
+const menu = menuOf(navigation.site);
 ---
 
-<header class="group sticky top-0 z-40 pt-[env(safe-area-inset-top)]" data-site-bar>
+<header class="group @container sticky top-0 z-40 pt-[env(safe-area-inset-top)]" data-site-bar>
   <div
     class="rw-glass rw-glass--dense pointer-events-none absolute inset-0 border-b border-hair opacity-0 shadow-e1 transition-opacity duration-interface ease-interface [--r:0] group-data-scrolled:opacity-100 after:hidden"
     aria-hidden="true"
@@ -90,7 +99,7 @@ const MENU = 'site-menu';
         ]}
         data-bar-links
       >
-        {donateButtonId && <Donate buttonId={donateButtonId} look="quiet" from={from} />}
+        {donates && <Donate look="bar" from={from} />}
         {/*
           A person and the words from 80 rem; the person alone from 64 rem, the words then read by a screen
           reader only: with donate, the words and the apply pill, Romanian and Spanish pressed the wordmark
@@ -110,7 +119,7 @@ const MENU = 'site-menu';
         <Button
           href={apply}
           size="small"
-          class="transition-[opacity,visibility] duration-interface ease-interface pill-hidden:invisible pill-hidden:-order-1 pill-hidden:opacity-0 pill-hidden:transition-none lg:delay-(--rw-dur-1)"
+          class="transition-[opacity,visibility] duration-interface ease-interface pill-hidden:invisible pill-hidden:-order-1 pill-hidden:opacity-0 pill-hidden:transition-none lg:delay-(--rw-dur-1) @max-[18rem]:hidden"
           data-bar-apply
         >
           {t('shell.apply')}
@@ -139,21 +148,70 @@ const MENU = 'site-menu';
   id={MENU}
   title={t('shell.menu')}
   labels={{ close: t('shell.close') }}
-  class="rw-glass--dense"
+  material="surface"
+  class="bg-ground"
 >
-  <nav aria-label={t('shell.main')} class="grid">
-    {navigation.site.map((page) => (
-      <a href={page.path} aria-current={page.path === here ? 'page' : undefined} class={MENU_ROW}>
-        {t(page.name)}
-      </a>
-    ))}
-    {donateButtonId && <Donate buttonId={donateButtonId} look="row" from={from} />}
+  <nav aria-label={t('shell.main')} class="flex flex-col gap-3">
+    {menu.main.length > 0 && (
+      <ul role="list" class="grid list-none ps-0">
+        {menu.main.map((page) => (
+          <li>
+            <a
+              href={page.path}
+              aria-current={page.path === here ? 'page' : undefined}
+              class:list={[
+                MENU_ROW,
+                'aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-6',
+              ]}
+            >
+              {t(page.name)}
+              <Icon name="chevronRight" size={18} class="flex-none text-ink-3" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+    {menu.rest.length > 0 && (
+      <ul
+        role="list"
+        class="grid list-none grid-cols-[repeat(auto-fit,minmax(max(8rem,40%),1fr))] gap-x-4 ps-0"
+      >
+        {menu.rest.map((page) => (
+          <li class="min-w-0">
+            <a
+              href={page.path}
+              aria-current={page.path === here ? 'page' : undefined}
+              class={MENU_LINK}
+            >
+              {t(page.name)}
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
   </nav>
-  {/* The sign-in is not a page of the site: a row of its own after their list. */}
-  <a href={signIn} class={MENU_ROW} data-sign-in>
-    {t('shell.signIn')}
-  </a>
-  <LanguageSwitch at="sheet" />
+  {/*
+    The foot of the sheet stays in sight while the pages above it scroll on a small screen. The distance from
+    the bottom is 0 from 34 rem of screen up; below that it is so far under the edge that the foot never sticks.
+    A length and not a media query, which reads the browser's own text size and not the page's.
+  */}
+  <div
+    class="sticky bottom-[min(0rem,calc((100dvh-34rem)*1000))] mt-3 flex flex-col gap-1 border-t border-hair bg-ground pt-3"
+    data-menu-foot
+  >
+    {(apply ?? notify) !== undefined && (
+      <Button href={apply ?? notify ?? ''} class="w-full">
+        {t(apply === undefined ? 'home.action.notify' : 'shell.apply')}
+      </Button>
+    )}
+    <div class="flex flex-wrap items-center justify-between [&>a:first-child]:ps-0">
+      {donates && <Donate look="bar" from={from} />}
+      <a href={signIn} class={BAR_LINK} data-sign-in>
+        {t('shell.signIn')}
+      </a>
+      <LanguageSwitch at="sheet" />
+    </div>
+  </div>
 </GlassSheet>
 
 <script>

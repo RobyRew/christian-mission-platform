@@ -2,7 +2,7 @@
  * Where a post refused for its fields leaves the visitor (docs/slices/P1-09.md, decision 8 step 6), run in
  * the browser by the script of each form (ContactForm.astro, LocationForm.astro).
  *
- * The markup holds focus on the first field at fault, which carries `autofocus`, and the summary of faults
+ * The markup holds focus on the first field at fault (or on the group of its chips), which carries `autofocus`, and the summary of faults
  * first in the form: that is the reading without script. The browser scrolls a focused field to the middle
  * of the screen, which on a phone can leave the summary under the fixed bar or above the screen. This
  * moves focus without a scroll before the browser's own autofocus runs, which keeps that autofocus from
@@ -19,7 +19,7 @@
  */
 export function landOnSummary(form: HTMLFormElement): void {
   const summary = form.querySelector<HTMLElement>('[data-error-summary]');
-  const field = form.querySelector<HTMLElement>('[autofocus]:is(input, select, textarea)');
+  const field = form.querySelector<HTMLElement>('[autofocus]:not([role="alert"])');
   if (!summary || !field) return;
 
   const padding = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);

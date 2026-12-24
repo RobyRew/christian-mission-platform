@@ -1,23 +1,24 @@
 ---
 /**
- * The footer (docs/plan/05-design.md §5, row 11): the pages of the site with the donate action at their
- * end, the legal pages, the organisation's pages on the networks, the language control and the
- * organisation's name. A group without an entry is not shown.
+ * The footer (docs/plan/05-design.md §5, row 11): "Get notified" and the organisation's pages on the networks,
+ * the pages of the site with donate and the sign-in at their end, and one last line with the legal pages, the
+ * language control and the organisation's name.
  *
- * The networks' links come from the settings `SOCIAL_INSTAGRAM_URL` and `SOCIAL_FACEBOOK_URL`
- * (docs/slices/P1-15.md, decision 16): a text link named after the network, opened in the same window, with
- * no image, script or embed of the network, so a page makes no request to its host (PUB-08).
+ * On a phone the links stand in two columns; from 64 rem the name and the actions stand at the left and the
+ * links beside them, so that a laptop's footer is one band and not a list down its left edge. It repeats the
+ * menu and nothing else, and has no headings: its groups are told by their place.
  *
- * Above them, the newsletter box (docs/slices/P1-S3.md, decision 3): a line of what is sent, the address with
- * its label, and a button. It holds no form token, no honeypot and no widget, so the page stays cacheable and
- * loads nothing of the bot check's vendor; it hands the address over to `/newsletter` (`step=hand-over`),
- * where the visitor sends it beside the consent sentence. Not drawn on `/newsletter` itself, nor where the
- * deployment has no form settings.
+ * - The networks' links come from the settings `SOCIAL_INSTAGRAM_URL` and `SOCIAL_FACEBOOK_URL`
+ *   (docs/slices/P1-15.md, decision 16): the network's sign as an icon button named after it, opened in the
+ *   same window, drawn here with no script or embed of the network, so a page makes no request to its host
+ *   (PUB-08).
+ * - "Get notified" leads to the newsletter box (docs/slices/P1-S3.md), where the address is typed once, beside
+ *   the consent sentence. Not drawn on that page itself, nor where the deployment has no form settings.
  */
-import { LANGUAGE_PARAMETER, translator } from '@platform/i18n';
+import { translator } from '@platform/i18n';
 import Button from '@platform/ui/components/Button.astro';
 
-import { HAND_OVER, NEWSLETTER_PATH, STEP_FIELD } from '../forms/newsletter.ts';
+import { NEWSLETTER_PATH } from '../forms/newsletter.ts';
 import type { Navigation } from '../navigation.ts';
 import Donate from './Donate.astro';
 import LanguageSwitch from './LanguageSwitch.astro';
@@ -26,108 +27,121 @@ import { FOOTER_LINK } from './looks.ts';
 interface Props {
   navigation: Navigation;
   organisation: string;
-  /** The id of the organisation's hosted donate button, when the site has a donate action. */
-  donateButtonId?: string | undefined;
+  /** Whether the site has a donate action. */
+  donates: boolean;
   /** The host of the other site the visitor came from, counted with a click of the donate action. */
   from?: string | undefined;
   /** The address of the sign-in: the portal's home in app. */
   signIn: string;
 }
 
-const { navigation, organisation, donateButtonId, from, signIn } = Astro.props;
+const { navigation, organisation, donates, from, signIn } = Astro.props;
 const { social, forms } = Astro.locals.settings;
 const t = translator(Astro.locals.locale);
 const year = new Date().getFullYear();
 
-const links = (pages: Navigation['site']) =>
-  pages.map((page) => ({ label: t(page.name), href: page.path }));
+/**
+ * Each network's sign as strokes of the icon set's 24-unit box: the set holds no mark of a network, and an
+ * image of theirs would be a request to their host.
+ */
+const SIGNS = {
+  instagram: [
+    'M8 3.5h8A4.5 4.5 0 0 1 20.5 8v8a4.5 4.5 0 0 1-4.5 4.5H8A4.5 4.5 0 0 1 3.5 16V8A4.5 4.5 0 0 1 8 3.5z',
+    'M12 8.25a3.75 3.75 0 1 0 0 7.5 3.75 3.75 0 0 0 0-7.5z',
+    'M16.9 7.1h.01',
+  ],
+  facebook: ['M16.5 3.5h-2.25A3.75 3.75 0 0 0 10.5 7.25V20.5', 'M7.5 11.5h8'],
+} as const;
 // Each network whose address is set, in a fixed order.
 const networks = [
-  { label: t('footer.instagram'), href: social?.instagram },
-  { label: t('footer.facebook'), href: social?.facebook },
-].flatMap(({ label, href }) => (href === undefined ? [] : [{ label, href }]));
-// The donate action ends the site's group.
-const groups = [
-  { title: t('footer.site'), links: links(navigation.site), donate: donateButtonId },
-  { title: t('footer.legal'), links: links(navigation.legal), donate: undefined },
-  { title: t('footer.social'), links: networks, donate: undefined },
-].filter((group) => group.links.length > 0 || group.donate !== undefined);
-// The box posts to the page of the box, in the language this page was opened in.
-const box = forms !== undefined && Astro.url.pathname !== NEWSLETTER_PATH;
-const language = Astro.url.searchParams.get(LANGUAGE_PARAMETER);
-const boxAction =
-  language === null
-    ? NEWSLETTER_PATH
-    : `${NEWSLETTER_PATH}?${new URLSearchParams({ [LANGUAGE_PARAMETER]: language }).toString()}`;
+  { label: t('footer.instagram'), href: social?.instagram, sign: SIGNS.instagram },
+  { label: t('footer.facebook'), href: social?.facebook, sign: SIGNS.facebook },
+].flatMap(({ label, href, sign }) => (href === undefined ? [] : [{ label, href, sign }]));
+const notifies = forms !== undefined && Astro.url.pathname !== NEWSLETTER_PATH;
+/** Whether the first column holds more than the name, which a phone's last line says already. */
+const hasActions = notifies || networks.length > 0;
 ---
 
 <footer class="mt-section bg-ground-2 pb-[env(safe-area-inset-bottom)]">
-  <div class="frame grid gap-8 py-12">
-    {box && (
-      <form
-        method="post"
-        action={boxAction}
-        novalidate
-        class="grid max-w-measure gap-3"
-        aria-labelledby="footer-newsletter"
-      >
-        <h2 id="footer-newsletter" class="text-small font-semibold text-ink-3">
-          {t('newsletter.box.footer')}
-        </h2>
-        <p class="text-body text-ink-2">{t('newsletter.box.line')}</p>
-        <label for="footer-newsletter-email" class="text-small font-semibold text-ink">
-          {t('contact.label.email')}
-        </label>
-        <input type="hidden" name={STEP_FIELD} value={HAND_OVER} />
-        <div class="flex flex-wrap items-center gap-3">
-          <input
-            type="email"
-            id="footer-newsletter-email"
-            name="email"
-            maxlength={254}
-            autocomplete="email"
-            autocapitalize="off"
-            spellcheck="false"
-            class="rw-field min-h-target min-w-0 flex-1 basis-56"
-          />
-          <Button type="submit" variant="secondary">
-            {t('newsletter.box.subscribe')}
-          </Button>
+  <div class="frame grid gap-5 pt-8 pb-5 lg:grid-cols-12 lg:gap-x-10">
+    <div
+      class:list={['min-w-0 flex-col gap-4 lg:col-span-4 lg:flex', hasActions ? 'flex' : 'hidden']}
+    >
+      <p class="hidden text-body font-bold tracking-tight text-balance text-ink wrap-break-word lg:block">
+        {organisation}
+      </p>
+      {hasActions && (
+        <div class="flex flex-wrap items-center gap-2">
+          {notifies && (
+            <Button variant="secondary" href={NEWSLETTER_PATH} class="me-2">
+              {t('home.action.notify')}
+            </Button>
+          )}
+          {networks.map(({ label, href, sign }) => (
+            <a
+              href={href}
+              aria-label={label}
+              class="inline-flex size-target items-center justify-center rounded-full text-ink-2 hover:bg-fill hover:text-ink"
+            >
+              <svg
+                class="block size-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                focusable="false"
+                aria-hidden="true"
+              >
+                {sign.map((path) => (
+                  <path d={path} />
+                ))}
+              </svg>
+            </a>
+          ))}
         </div>
-      </form>
-    )}
-    {groups.length > 0 && (
-      <nav aria-label={t('footer.label')} class="grid gap-8 sm:grid-cols-3">
-        {groups.map((group) => (
-          <div>
-            <h2 class="text-small font-semibold text-ink-3">{group.title}</h2>
-            <ul class="mt-2 grid">
-              {group.links.map(({ label, href }) => (
-                <li>
-                  <a href={href} class={FOOTER_LINK}>
-                    {label}
-                  </a>
-                </li>
-              ))}
-              {group.donate && (
-                <li>
-                  <Donate buttonId={group.donate} look="footer" from={from} />
-                </li>
-              )}
-            </ul>
-          </div>
-        ))}
-      </nav>
-    )}
-    {/* The sign-in is not a page of the site: beside the language control, after the groups of links. */}
-    <div class="flex flex-wrap items-center gap-x-6">
-      <LanguageSwitch at="footer" class="-ms-3" />
-      <a href={signIn} class={FOOTER_LINK} data-sign-in>
-        {t('shell.signIn')}
-      </a>
+      )}
     </div>
-    <p class="text-small text-ink-3">
-      © {year} {organisation}
-    </p>
+    {/* Two names to a line, one where enlarged text would set the longest of them past the edge of the screen. */}
+    <nav aria-label={t('footer.label')} class="@container lg:col-span-8">
+      <ul
+        role="list"
+        class="grid list-none grid-cols-2 gap-x-4 ps-0 @max-[11rem]:grid-cols-1 lg:grid-cols-4 lg:gap-x-6"
+      >
+        {navigation.site.map((page) => (
+          <li class="min-w-0">
+            <a href={page.path} class={FOOTER_LINK}>
+              {t(page.name)}
+            </a>
+          </li>
+        ))}
+        {donates && (
+          <li class="min-w-0">
+            <Donate look="footer" from={from} />
+          </li>
+        )}
+        {/* The sign-in is not a page of the site: it closes the list. */}
+        <li class="min-w-0">
+          <a href={signIn} class={FOOTER_LINK} data-sign-in>
+            {t('shell.signIn')}
+          </a>
+        </li>
+      </ul>
+    </nav>
+    <div class="@container border-t border-hair pt-2 lg:col-span-12">
+      <div class="flex flex-wrap items-center gap-x-5">
+        {navigation.legal.map((page) => (
+          <a href={page.path} class={FOOTER_LINK}>
+            {t(page.name)}
+          </a>
+        ))}
+        {/* A line of its own where enlarged text would open its list past the edge of the screen. */}
+        <LanguageSwitch at="footer" class="-mx-3 @max-[12rem]:basis-full" />
+        <p class="text-small text-ink-3 lg:ms-auto">
+          © {year} {organisation}
+        </p>
+      </div>
+    </div>
   </div>
 </footer>

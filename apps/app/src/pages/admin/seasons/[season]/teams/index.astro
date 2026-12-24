@@ -3,12 +3,13 @@
  * The teams of a season (docs/slices/P2-03.md; TEA-01, TEA-03, TEA-04), a tab of the season, behind
  * `teams.read` for the season the address names: the publication of its assignments, its figures, and four
  * views (`?view=`): the teams, the people assigned, those not yet assigned, and the list of each region. For
- * whoever holds `teams.manage` there, a form adds a team and a button publishes the assignments or announces
- * the changes since; each posts `action` here under `teams.manage` (components/teams/actions.ts). After a post
+ * whoever holds `teams.manage` there, a button at the title opens the form that adds a team (`?add=team`), and
+ * a button publishes the assignments or announces the changes since; each posts `action` here under `teams.manage` (components/teams/actions.ts). After a post
  * the browser comes back with `?done=`; a refused one draws the page again with its status. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
 import type { Candidate } from '@platform/season/teams/board';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
 import Action from '../../../../../components/panel/Action.astro';
 import Badge from '../../../../../components/panel/Badge.astro';
@@ -16,13 +17,11 @@ import Card from '../../../../../components/panel/Card.astro';
 import Cell from '../../../../../components/panel/Cell.astro';
 import Empty from '../../../../../components/panel/Empty.astro';
 import FormGroup from '../../../../../components/panel/FormGroup.astro';
-import FormRow from '../../../../../components/panel/FormRow.astro';
 import List from '../../../../../components/panel/List.astro';
 import ListRow from '../../../../../components/panel/ListRow.astro';
 import Row from '../../../../../components/panel/Row.astro';
 import Stat from '../../../../../components/panel/Stat.astro';
 import Table from '../../../../../components/panel/Table.astro';
-import Tabs from '../../../../../components/panel/Tabs.astro';
 import { postedValues, type Values } from '../../../../../components/staff/form.ts';
 import { withQuery } from '../../../../../components/staff/paths.ts';
 import { utcText } from '../../../../../components/staff/words.ts';
@@ -37,6 +36,7 @@ import {
   teamsPath,
 } from '../../../../../components/teams/paths.ts';
 import { type Refusal, refusalOf } from '../../../../../components/teams/refusal.ts';
+import TeamFields from '../../../../../components/teams/TeamFields.astro';
 import { functionText, languageText, nameIn } from '../../../../../components/teams/words.ts';
 import Panel from '../../../../../layouts/Panel.astro';
 import { templateSettings } from '../../../../../mail.ts';
@@ -104,7 +104,7 @@ const title = missing
   ? t('teams.page.missing')
   : seasonName === undefined
     ? t('error.server.title')
-    : t('teams.page.title', { season: seasonName });
+    : seasonName;
 
 const people =
   board === undefined ? [] : [...board.teams.flatMap((team) => team.members), ...board.unassigned];
@@ -134,20 +134,41 @@ const byRegion = (board?.regions ?? [])
     },
   ])
   .filter((group) => group.people.length > 0);
+const archived = board?.season.state === 'archived';
 const openLocations = (page?.locations ?? []).filter((location) => !location.archived);
 const usedLocations = new Set((board?.teams ?? []).map((team) => team.location));
 const freeLocations = openLocations.filter((location) => !usedLocations.has(location.id));
-const archived = board?.season.state === 'archived';
-const fault = (field: string): string | undefined =>
-  refusal?.kind === 'refused' && refusal.fields.includes(field)
-    ? t(refusal.code === 'taken' ? 'teams.fault.taken' : 'teams.fault.invalid')
-    : undefined;
-const value = (field: string): string => posted?.[field] ?? '';
-const tabs = VIEWS.map((each) => ({
+const faults = new Map(
+  refusal?.kind === 'refused'
+    ? refusal.fields.map((field) => [
+        field,
+        t(
+          refusal?.kind === 'refused' && refusal.code === 'taken'
+            ? 'teams.fault.taken'
+            : 'teams.fault.invalid',
+        ),
+      ])
+    : [],
+);
+const views = VIEWS.map((each) => ({
+  value: each,
   href: withQuery(self, Astro.url, each === 'teams' ? {} : { view: each }),
   label: t(`teams.view.${each}`),
-  current: each === view,
+  checked: each === view,
 }));
+const manage = page?.manage === true && !archived;
+/** An archived season that had no team: its people were never placed and no longer can be. */
+const closed = archived && board !== undefined && board.teams.length === 0;
+const unplaced = board?.unassigned.length ?? 0;
+/** The form that adds a team: asked for by the button at the title, or refused a moment ago. */
+const adding =
+  manage && (Astro.url.searchParams.get('add') === 'team' || posted?.['action'] === 'team.add');
+const leadersOf = (members: readonly Candidate[]): string =>
+  members
+    .filter((person) => person.member?.function === 'leader')
+    .map((person) => `${person.givenName} ${person.familyName}`)
+    .join(', ');
+const published = board?.season.published ?? null;
 const sorted = (list: Candidate[]): Candidate[] =>
   [...list].sort(
     (one, other) =>
@@ -159,13 +180,34 @@ const sorted = (list: Candidate[]): Candidate[] =>
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={title}
+    documentTitle={
+      seasonName === undefined
+        ? undefined
+        : t('season.tab.title', { tab: t('panel.page.teams'), name: seasonName })
+    }
+    help={page === undefined ? undefined : t('teams.page.intro')}
     locale={locale}
     names={seasonName === undefined ? {} : { '/admin/seasons/[season]': seasonName }}
   >
-    {page?.manage === true && (
+    {page?.manage === true && !closed && (
       <Fragment slot="actions">
-        <Action href={withQuery(boardPath(season), Astro.url)} icon="users">
-          {t('teams.page.board')}
+        {manage && !adding && (
+          <Action
+            kind="quiet"
+            icon="plus"
+            href={`${withQuery(self, Astro.url, { add: 'team' })}#team-new`}
+          >
+            {t('teams.add.title')}
+          </Action>
+        )}
+        <Action
+          kind={manage && unplaced > 0 && !adding ? 'primary' : 'secondary'}
+          href={withQuery(boardPath(season), Astro.url)}
+          icon="users"
+        >
+          {manage && unplaced > 0
+            ? t('teams.page.place', { count: String(unplaced) })
+            : t('teams.page.board')}
         </Action>
       </Fragment>
     )}
@@ -177,72 +219,79 @@ const sorted = (list: Candidate[]): Candidate[] =>
       </Empty>
     ) : page === undefined || board === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
+    ) : closed ? (
+      <Empty title={t('teams.empty.archived')} icon="flag" />
     ) : (
       <>
-        <p class="pk-section-text">{t('teams.page.intro')}</p>
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
+
+        {adding && (
+          <Card title={t('teams.add.title')} id="team-new">
+            {freeLocations.length === 0 ? (
+              <Empty title={t('teams.add.noLocation')} icon="flag">
+                <Action href={withQuery(LOCATIONS_PATH, Astro.url)}>
+                  {t('teams.add.locations')}
+                </Action>
+              </Empty>
+            ) : (
+              <form method="post" action={withQuery(self, Astro.url)}>
+                <FormGroup>
+                  <TeamFields
+                    locations={freeLocations}
+                    values={posted ?? {}}
+                    faults={faults}
+                    locale={locale}
+                  />
+                  <Fragment slot="actions">
+                    <Action kind="quiet" href={withQuery(self, Astro.url)}>
+                      {t('teams.button.cancel')}
+                    </Action>
+                    <Action kind="primary" name="action" value="team.add" icon="plus">
+                      {t('teams.add.button')}
+                    </Action>
+                  </Fragment>
+                </FormGroup>
+              </form>
+            )}
+          </Card>
+        )}
 
         <div class="pk-stats">
           <Stat label={t('teams.stat.teams')} value={String(board.teams.length)} icon="flag" />
           <Stat label={t('teams.stat.accepted')} value={String(people.length)} icon="users" />
           <Stat label={t('teams.stat.placed')} value={String(assigned.length)} icon="checkCircle" />
-          <Stat
-            label={t('teams.stat.unplaced')}
-            value={String(board.unassigned.length)}
-            icon="minusCircle"
-          />
+          <Stat label={t('teams.stat.unplaced')} value={String(unplaced)} icon="minusCircle" />
         </div>
 
-        <Card
-          title={t('teams.publish.title')}
-          id="publication"
-          description={
-            board.season.published === null
-              ? t('teams.publish.private')
-              : t('teams.publish.published', {
-                  at: utcText(locale, board.season.published.at),
-                  announced: utcText(locale, board.season.published.announcedAt),
-                })
-          }
-        >
-          <div class="tm-badges">
-            {board.season.published === null ? (
-              <Badge tone="warn">{t('teams.publish.stateDraft')}</Badge>
-            ) : (
-              <Badge tone="ok">{t('teams.publish.statePublished')}</Badge>
-            )}
-            {board.untold > 0 && (
-              <Badge tone="info">
-                {t('teams.publish.untold', { count: String(board.untold) })}
-              </Badge>
-            )}
-          </div>
-          {archived ? (
-            <p class="tm-note">{t('teams.publish.archived')}</p>
-          ) : (
-            page.manage && (
-              <>
-                <p class="tm-note">{t('teams.publish.hint')}</p>
-                {(board.season.published === null || board.untold > 0) && (
-                  <form method="post" action={withQuery(self, Astro.url)} class="tm-inline">
-                    <Action
-                      kind="primary"
-                      name="action"
-                      value="publish"
-                      icon={board.season.published === null ? 'send' : 'bell'}
-                    >
-                      {board.season.published === null
-                        ? t('teams.publish.button')
-                        : t('teams.publish.announce')}
-                    </Action>
-                  </form>
-                )}
-              </>
-            )
+        <section class="tm-publish" aria-label={t('teams.publish.title')}>
+          <Badge tone={published === null ? 'warn' : 'ok'}>
+            {published === null ? t('teams.publish.stateDraft') : t('teams.publish.statePublished')}
+          </Badge>
+          <p class="tm-note">
+            {archived
+              ? t('teams.publish.archived')
+              : published === null
+                ? t('teams.publish.private')
+                : board.untold > 0
+                  ? t('teams.publish.untold', { count: String(board.untold) })
+                  : t('teams.publish.told', { at: utcText(locale, published.announcedAt) })}
+          </p>
+          {manage && (published === null || board.untold > 0) && (
+            <form method="post" action={withQuery(self, Astro.url)}>
+              <p class="tm-note">{t('teams.publish.hint')}</p>
+              <Action
+                kind={unplaced === 0 && !adding ? 'primary' : 'secondary'}
+                name="action"
+                value="publish"
+                icon={published === null ? 'send' : 'bell'}
+              >
+                {published === null ? t('teams.publish.button') : t('teams.publish.announce')}
+              </Action>
+            </form>
           )}
-        </Card>
+        </section>
 
-        <Tabs label={t('teams.view.label')} tabs={tabs} />
+        <ChoiceChips name="view" legend={t('teams.view.label')} options={views} />
 
         {view === 'teams' &&
           (board.teams.length === 0 ? (
@@ -254,8 +303,8 @@ const sorted = (list: Candidate[]): Candidate[] =>
               columns={[
                 { label: t('teams.col.team') },
                 { label: t('teams.col.location') },
+                { label: t('teams.function.leader') },
                 { label: t('teams.col.members'), numeric: true },
-                { label: t('teams.col.leaders'), numeric: true },
                 { label: t('teams.col.children'), numeric: true },
               ]}
             >
@@ -264,16 +313,20 @@ const sorted = (list: Candidate[]): Candidate[] =>
                   <Cell label={t('teams.col.team')} head>
                     <a href={withQuery(teamPath(season, team.id), Astro.url)}>{team.name}</a>
                   </Cell>
-                  <Cell label={t('teams.col.location')}>
+                  <Cell label={t('teams.col.location')} phone="sub">
                     {team.locationPlace === null
                       ? team.locationName
                       : `${team.locationName}, ${team.locationPlace}`}
                   </Cell>
+                  <Cell label={t('teams.function.leader')} phone="end">
+                    {team.counts.leader === 0 ? (
+                      <Badge tone="danger">{t('teams.board.noLeader')}</Badge>
+                    ) : (
+                      leadersOf(team.members)
+                    )}
+                  </Cell>
                   <Cell label={t('teams.col.members')} numeric>
                     {String(team.stats.members)}
-                  </Cell>
-                  <Cell label={t('teams.col.leaders')} numeric>
-                    {String(team.counts.leader)}
                   </Cell>
                   <Cell label={t('teams.col.children')} numeric>
                     {team.expectedChildren === null ? '–' : String(team.expectedChildren)}
@@ -303,16 +356,18 @@ const sorted = (list: Candidate[]): Candidate[] =>
                   <Cell label={t('teams.col.name')} head>
                     {`${person.givenName} ${person.familyName}`}
                   </Cell>
-                  <Cell label={t('teams.col.team')}>
+                  <Cell label={t('teams.col.team')} phone="sub">
                     {person.member === null ? '' : (teamName.get(person.member.team) ?? '')}
                   </Cell>
-                  <Cell label={t('teams.col.function')}>
+                  <Cell label={t('teams.col.function')} phone="end">
                     {person.member === null ? '' : functionText(t, person.member.function)}
                   </Cell>
-                  <Cell label={t('teams.col.age')} numeric>
+                  <Cell label={t('teams.col.age')} numeric phone="sub">
                     {person.age === null ? '–' : String(person.age)}
                   </Cell>
-                  <Cell label={t('teams.col.region')}>{regionOf(person)}</Cell>
+                  <Cell label={t('teams.col.region')} phone="sub">
+                    {regionOf(person)}
+                  </Cell>
                 </Row>
               ))}
             </Table>
@@ -341,12 +396,18 @@ const sorted = (list: Candidate[]): Candidate[] =>
                   <Cell label={t('teams.col.name')} head>
                     {`${person.givenName} ${person.familyName}`}
                   </Cell>
-                  <Cell label={t('teams.col.age')} numeric>
+                  <Cell label={t('teams.col.age')} numeric phone="sub">
                     {person.age === null ? '–' : String(person.age)}
                   </Cell>
-                  <Cell label={t('teams.col.languages')}>{languagesOf(person)}</Cell>
-                  <Cell label={t('teams.col.region')}>{regionOf(person)}</Cell>
-                  <Cell label={t('teams.col.wish')}>{person.serveWith ?? ''}</Cell>
+                  <Cell label={t('teams.col.languages')} phone="sub">
+                    {languagesOf(person)}
+                  </Cell>
+                  <Cell label={t('teams.col.region')} phone="sub">
+                    {regionOf(person)}
+                  </Cell>
+                  <Cell label={t('teams.col.wish')} phone="sub">
+                    {person.serveWith ?? ''}
+                  </Cell>
                 </Row>
               ))}
             </Table>
@@ -371,116 +432,6 @@ const sorted = (list: Candidate[]): Candidate[] =>
               </List>
             ))
           ))}
-
-        {page.manage && view === 'teams' && !archived && (
-          <Card title={t('teams.add.title')} id="team-new">
-            {freeLocations.length === 0 ? (
-              <Empty title={t('teams.add.noLocation')} icon="flag">
-                <Action href={withQuery(LOCATIONS_PATH, Astro.url)}>
-                  {t('teams.add.locations')}
-                </Action>
-              </Empty>
-            ) : (
-              <form method="post" action={withQuery(self, Astro.url)}>
-                <FormGroup>
-                  <FormRow
-                    label={t('teams.field.location')}
-                    for="team-location"
-                    hint={t('teams.add.locationHint')}
-                    hintId="team-location-hint"
-                    fault={fault('location')}
-                    faultId="team-location-fault"
-                  >
-                    <select
-                      id="team-location"
-                      name="location"
-                      required
-                      aria-describedby="team-location-hint team-location-fault"
-                    >
-                      {freeLocations.map((location) => (
-                        <option value={location.id} selected={value('location') === location.id}>
-                          {location.place === null
-                            ? location.name
-                            : `${location.name}, ${location.place}`}
-                        </option>
-                      ))}
-                    </select>
-                  </FormRow>
-                  <FormRow
-                    label={t('teams.field.name')}
-                    for="team-name"
-                    hint={t('teams.add.nameHint')}
-                    hintId="team-name-hint"
-                    fault={fault('name')}
-                    faultId="team-name-fault"
-                  >
-                    <input
-                      id="team-name"
-                      name="name"
-                      maxlength="120"
-                      value={value('name')}
-                      aria-describedby="team-name-hint team-name-fault"
-                    />
-                  </FormRow>
-                  <FormRow
-                    label={t('teams.field.expectedChildren')}
-                    for="team-children"
-                    fault={fault('expectedChildren')}
-                    faultId="team-children-fault"
-                  >
-                    <input
-                      id="team-children"
-                      name="expectedChildren"
-                      inputmode="numeric"
-                      maxlength="4"
-                      value={value('expectedChildren')}
-                      aria-describedby="team-children-fault"
-                    />
-                  </FormRow>
-                  <FormRow
-                    label={t('teams.field.ageGroups')}
-                    for="team-ages"
-                    hint={t('teams.add.ageGroupsHint')}
-                    hintId="team-ages-hint"
-                    fault={fault('ageGroups')}
-                    faultId="team-ages-fault"
-                  >
-                    <input
-                      id="team-ages"
-                      name="ageGroups"
-                      maxlength="100"
-                      value={value('ageGroups')}
-                      aria-describedby="team-ages-hint team-ages-fault"
-                    />
-                  </FormRow>
-                  <FormRow
-                    label={t('teams.field.albumUrl')}
-                    for="team-album"
-                    hint={t('teams.add.albumHint')}
-                    hintId="team-album-hint"
-                    fault={fault('albumUrl')}
-                    faultId="team-album-fault"
-                  >
-                    <input
-                      id="team-album"
-                      name="albumUrl"
-                      type="url"
-                      inputmode="url"
-                      maxlength="500"
-                      value={value('albumUrl')}
-                      aria-describedby="team-album-hint team-album-fault"
-                    />
-                  </FormRow>
-                  <Fragment slot="actions">
-                    <Action name="action" value="team.add" icon="plus">
-                      {t('teams.add.button')}
-                    </Action>
-                  </Fragment>
-                </FormGroup>
-              </form>
-            )}
-          </Card>
-        )}
       </>
     )}
   </Panel>

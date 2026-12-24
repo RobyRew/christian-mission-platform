@@ -4,23 +4,20 @@
  * `money.view` for the team the address names; an expense of another team is 404. Its values, state,
  * history and the forms its reader may use (answer a query, submit a draft, write a new revision, enter a
  * correcting entry) are components/finance/ExpenseView.astro; each form posts here under `expenses.enter`
- * for the team and comes back with `?done=`; a refused one draws the page again with what was typed. No
- * script.
+ * for the team and comes back with `?done=`; a refused one draws the page again with what was typed. The form
+ * of a revision opens in place of the expense at `?edit=yes`.
  */
 import { normalId } from '@platform/core/access/scopes';
 import { conversionAskOf, dayOf, type ExpenseConversion } from '@platform/season/finance/rates';
 
+import Action from '../../../../components/panel/Action.astro';
 import Empty from '../../../../components/panel/Empty.astro';
-import { performExpenseAction } from '../../../../components/finance/actions.ts';
+import { performExpenseAction, revisionOpen } from '../../../../components/finance/actions.ts';
 import ExpenseView from '../../../../components/finance/ExpenseView.astro';
 import Lines from '../../../../components/finance/Lines.astro';
 import Conversion from '../../../../components/finance/rates/Conversion.astro';
 import { loadExpenseConversion } from '../../../../components/finance/rates/load.ts';
-import {
-  type ExpensePage,
-  leaderRequest,
-  loadTeamExpense,
-} from '../../../../components/finance/load.ts';
+import { leaderRequest, loadTeamExpense } from '../../../../components/finance/load.ts';
 import {
   teamExpensePath,
   teamExpenseReceiptsPath,
@@ -28,6 +25,7 @@ import {
   teamReceiptPath,
 } from '../../../../components/finance/paths.ts';
 import { type Refusal, refusalOf } from '../../../../components/finance/refusal.ts';
+import { expenseName } from '../../../../components/finance/words.ts';
 import { postedValues, type Values } from '../../../../components/staff/form.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import Portal from '../../../../layouts/Portal.astro';
@@ -36,7 +34,7 @@ import '../../../../components/finance/finance.css';
 
 export const prerender = false;
 
-const { actor, locale, t } = await leaderRequest(Astro);
+const { actor, person, locale, t } = await leaderRequest(Astro);
 const team = normalId(Astro.params['team'] ?? '');
 // The guard's target reads the same parameter through `normalId`: a text that is no id never reaches here.
 if (team === undefined) throw new Error('A team page of money was reached without a team id');
@@ -64,7 +62,7 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-let page: ExpensePage | undefined;
+let page: Awaited<ReturnType<typeof loadTeamExpense>> | undefined;
 let missing = false;
 if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
   try {
@@ -77,6 +75,14 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 }
 if (missing) Astro.response.status = 404;
 else if (refusal !== undefined) Astro.response.status = refusal.status;
+/** The form of a revision is open in place of the expense; its way out stands at the title. */
+const editing = revisionOpen(
+  page?.choices.revise === true,
+  Astro.url.searchParams.get('edit') === 'yes',
+  posted,
+);
+/** The form of the page a refusal's fields are asked in: the answer to a question, or the revision. */
+const refusedForm = posted?.['action'] === 'expense.answer' ? 'expense' : 'revise';
 // docs/slices/P3-03.md: the expense's conversion, at the rates of the day `?at=` asks or of the rate used.
 let conversion: ExpenseConversion | undefined;
 if (page !== undefined) {
@@ -96,22 +102,38 @@ if (page !== undefined) {
 
 {Astro.locals.seeOther === undefined && (
   <Portal
-    title={page?.expense.current.merchant ?? t('portal.page.expense')}
+    title={
+      page === undefined
+        ? t('portal.page.expense')
+        : expenseName(t, locale, page.categories, page.expense.current)
+    }
     locale={locale}
     actor={actor}
     documentTitle={t('portal.page.expense')}
+    names={page === undefined ? undefined : { '/portal/money/[team]': page.team.name }}
   >
+    {editing && (
+      <Fragment slot="actions">
+        <Action kind="quiet" labelled href={self}>
+          {t('finance.expense.cancel')}
+        </Action>
+      </Fragment>
+    )}
     {missing ? (
       <Empty title={t('finance.refused.not_found')} icon="list" />
     ) : page === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
+        <Lines url={Astro.url} locale={locale} refusal={refusal} form={refusedForm} />
         <ExpenseView
           page={page}
           locale={locale}
+          place="portal"
+          reader={person}
           action={self}
+          editHref={withQuery(teamExpensePath(team, id), Astro.url, { edit: 'yes' })}
+          editing={editing}
           correctHref={withQuery(teamNewExpensePath(team), Astro.url, {
             corrects: page.expense.id,
           })}
@@ -121,7 +143,7 @@ if (page !== undefined) {
           refusal={refusal}
           posted={posted}
         />
-        {conversion !== undefined && (
+        {conversion !== undefined && !editing && (
           <Conversion
             conversion={conversion}
             expense={page.expense}

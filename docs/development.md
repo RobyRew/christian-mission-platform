@@ -662,10 +662,12 @@ library, the tables and what `web` reads; the editor in `app` is part 2 and wait
   page. One list is kept, in one page. Beneath it stands the featured season's support letter
   (`SupportLetter.astro`, see [Resources](#resources)).
 - **The key dates** (`/calendar`, page key `calendar`, [slices/P1-S2.md](slices/P1-S2.md)) are read by
-  `loadCalendarPage` of `apps/web/src/calendar.ts` on the loader of the content pages: the page's blocks, then
-  `KeyDates.astro` with the days of every public season, the featured one first, in day order, the start
-  hour in the season's zone with the zone named, and a word beside each day earlier than today in that zone
-  (`dayIn`). A public season counts as content, as it does on the Mission page.
+  `loadCalendarPage` of `apps/web/src/calendar.ts` on the loader of the content pages, and drawn with the
+  public events in one agenda by month (`agendaItems`, `Agenda.astro`) under the page's name, the page's
+  blocks after it: each row opens on its place, its zone and its calendar file (`/calendar/<id>.ics`, a key
+  date with its season in the title), every row names its zone while the page lists hours of more than one,
+  the month's grid tints the days of a mission (`missionDays`), and what is earlier than today in its zone (`dayIn`) is folded under "Earlier". A public season counts as
+  content, as it does on the Mission page.
 - **The variables** of every content page are `seasonValues(factsOf(featured), locale)`, with no region: a
   text resolves `{cost.<region>}` and not `{cost}`, and no contact's name. Without a featured season the
   map is empty and a text holding a variable is left out. The ones an author is expected to use: Rules,
@@ -780,15 +782,16 @@ Part 1 is the tables, the store, publishing, the public read and the page; part 
   `apps/web/src/resources.ts` on the pool the page and season readers share. A failure is logged by its
   name and code and thrown as a `ResourceReadError`, which the page answers with the error page.
 - **The page** (`pages/resources.astro`) draws the blocks of the page key `resources` with the featured
-  season's values, then the filter and the list (`components/resources/`). The filter is two rows of
-  links, so it needs no script and every view is an address: `?season=<slug>` or `?season=all`, and
-  `?kind=<kind>` or none (`readFilter`). Without `season` it shows the featured season when a resource
+  season's values, then the filter and the list (`components/resources/`). The filter is a row of kinds and
+  a control of the season, both links, so it needs no script and every view is an address: `?season=<slug>` or `?season=all`, and
+  `?kind=<kind>` or none (`readFilter`), and `?q=<words>` while the season has more than twelve songs, which the
+  links of the kinds keep. Without `season` it shows the featured season when a resource
   carries it, else all; an unknown or malformed value counts as absent, and the page never answers 404 for
   a filter. Only resources with something to open count: a published resource with no visible item draws
   no card, offers no season and no kind, and is never the default. Under a season, the resources tagged
-  with it; under `all`, every one, those without a tag included. Each resource is a card in its kind's
+  with it; under `all`, every one, those without a tag included. Each resource is a row in its kind's
   section: title and description in the visitor's language or English, the description as plain text,
-  its seasons with an archived one marked, its items with the visitor's language first; a PDF links to
+  its items with the visitor's language first, the first as the row's button; a PDF links to
   `/files/<name>` with a `download` name made from the title and the language (`downloadName`) and its size
   in decimal kilobytes or megabytes (`sizeLabel`). The canonical address is `/resources` whatever the
   query.
@@ -873,7 +876,9 @@ functions; part 2 is the inbox's screens in `app`.
   takes. `listRoutes`, `saveRoute` and `removeRoute` keep the list; the table has no row security, so
   `saveRoute` and `removeRoute` check in code that the context holds `inbox.manage` plainly. A route's
   person is one `contact_inbox_people()` names, and its role one that holds `inbox.manage` in
-  `role_permission` (`addressee` otherwise). The seed adds a third route, `director`.
+  `role_permission` (`addressee` otherwise). The seed adds a third route, `director`. A person of the
+  contact page's people block whose `contact` holds the key of a listed route, chosen in the page editor, has a
+  button that opens the form with it chosen; a person without one has none.
 - **Who reads what.** `contact_message`, `location_proposal` and `contact_reply` are C2 with row security
   forced. A context holding `inbox.manage` plainly reads every message; one holding it under
   `addressed_to_actor` reads the messages addressed to its person, or to a role its person holds by a live
@@ -1721,7 +1726,8 @@ key missing from `ro` or `es`.
   source under `apps/*/src` and `packages/*/src`, tests left out, and refuses `toLocaleString`,
   `toLocaleDateString` or `toLocaleTimeString` without a locale, an `Intl` formatter without its first
   argument, and an `Intl.DateTimeFormat` whose options name no `timeZone` (a spread of options counts when a
-  comment beside it says it carries the time zone). Money is written by `Intl.NumberFormat` with
+  comment beside it says it carries the time zone), or that writes a day or an hour in the bare language:
+  English is written day first, through `siteDateLocale` of `@platform/i18n/dates`. Money is written by `Intl.NumberFormat` with
   `style: 'currency'`, never with a sign written by hand. Its planted lines are
   `packages/i18n/test/fixtures/locale-forms.txt`.
 - **No word outside the messages.** `apps/web/test/marked.render.integration.test.ts` draws each public
@@ -1974,9 +1980,9 @@ organisation's pages on the two networks, each optional. A value is an `https:` 
 host (`instagram.com` or `www.instagram.com`, `facebook.com` or `www.facebook.com`), on the default port,
 with no user name or password, no query and no fragment, and no space, control character or backslash, for
 example `https://www.instagram.com/example/`; it is kept in the form the URL parser writes it. Anything else
-stops the service with the setting's name and never its value. Set, the footer shows a group named
-`footer.social` with a text link named after the network (`footer.instagram`, `footer.facebook`), opened in
-the same window, with no image, script or embed of the network; absent or empty, nothing of it.
+stops the service with the setting's name and never its value. Set, the footer shows a link
+for it, a drawn sign named after the network (`footer.instagram`, `footer.facebook`), opened in the same
+window, with no image, script or embed of the network; absent or empty, nothing of it.
 
 The proxies whose `X-Forwarded-For` names the visitor are `WEB_TRUSTED_PROXIES` for `web` and
 `APP_TRUSTED_PROXIES` for `app` (its sign-in limit and the limit of the guardian's page): exact addresses

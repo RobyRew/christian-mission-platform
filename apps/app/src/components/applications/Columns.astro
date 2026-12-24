@@ -2,8 +2,8 @@
 /**
  * The columns of the table (docs/slices/P1-13.md, decision 6): a form sent by `GET` that writes `cols` and
  * keeps the rest of the view in hidden fields. The name is always shown and is not a choice. It opens from a
- * button, as a `<details>`; no script. It is drawn twice, beside the search for a wide screen and beside the
- * filters' button for a phone, each hidden at the other's widths.
+ * button, as a `<details>`; no script. It is drawn twice, over the table for a wide screen and as an icon
+ * beside the filters' for a phone, each hidden at the other's widths.
  */
 import { COLUMNS } from '@platform/apply/staff/columns';
 import { type View, viewQuery } from '@platform/apply/staff/view';
@@ -18,7 +18,7 @@ interface Props {
   view: View;
   url: URL;
   locale: Locale;
-  /** Where it stands: beside the search on a wide screen, beside the filters' button on a phone. */
+  /** Where it stands: over the table on a wide screen, beside the filters' button on a phone. */
   place: 'wide' | 'phone';
 }
 
@@ -29,7 +29,9 @@ const language = languageOf(url);
 ---
 
 <details class:list={['ap-menu', `ap-menu--${place}`]}>
-  <summary class="se-button pk-button pk-button--secondary">
+  <summary
+    class:list={['se-button', 'pk-button', place === 'phone' ? 'ap-round' : 'pk-button--quiet']}
+  >
     <Icon name="sliders" size={18} />
     <span>{t('applications.columns.title')}</span>
   </summary>

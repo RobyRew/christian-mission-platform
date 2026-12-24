@@ -5,20 +5,109 @@
  * inside its card or its cell. No rule here needs a script.
  */
 
-/* The filters, in the toolbar's row on a wide screen and its sheet on a phone: the form takes the row. */
-.in-filters {
-  flex: 1 1 auto;
+/* A list takes the width of the page; what is written to a person keeps the width of a form. */
+.in-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-gap);
   min-width: 0;
 }
 
-/*
- * The toolbar's button that opens the filters' sheet is for a phone: from 768 pixels the filters are a row of
- * the page. The panel's sheet hides it there by its own class, which its rule for every staff button
- * (`.pn .se-button`) outweighs, so the list hides it here by a heavier one.
- */
+/* The chips of the state, and beside them the filters: a row on a wide screen, a round button on a phone. */
+.in-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.in-chips {
+  min-width: 0;
+}
+
+.in-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
 @media (width >= 48rem) {
+  .in-tools {
+    flex-wrap: wrap;
+  }
+
+  /*
+   * The toolbar's button that opens the filters' sheet is for a phone: from 768 pixels the filters are a row of
+   * the page. The panel's sheet hides it there by its own class, which its rule for every staff button
+   * (`.pn .se-button`) outweighs, so the list hides it here by a heavier one.
+   */
   .pn .pk-toolbar .pk-toolbar-open {
     display: none;
+  }
+
+  .in-filters {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+
+  /* One line for a label and its menu. */
+  .in-filters .se-field {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .in-filters .se-field select {
+    width: auto;
+  }
+}
+
+@media (width < 48rem) {
+  .in-chips {
+    flex: 1 1 0;
+  }
+
+  /*
+   * The chosen chip comes first, where the row opens. The row ends at the filters' button and fades there, since
+   * more chips lie beyond it.
+   */
+  .in-chips li:has(> [aria-current]) {
+    order: -1;
+  }
+
+  .in-tools .in-chips nav.mp-chips--link ul {
+    margin-inline-end: 0;
+    padding-inline-end: 1.5rem;
+    mask-image: linear-gradient(to right, var(--ink) calc(100% - 1.5rem), transparent);
+  }
+
+  .in-tools .pk-toolbar {
+    flex-wrap: nowrap;
+  }
+
+  .in-tools .pk-toolbar :is(.pk-toolbar-open, .pk-toolbar-actions .se-button) {
+    justify-content: center;
+    width: var(--mp-target);
+    min-width: var(--mp-target);
+    padding: 0;
+    border-radius: 9999rem;
+  }
+
+  .in-tools .pk-toolbar :is(.pk-toolbar-open, .pk-toolbar-actions .se-button) > span {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .in-tools--filtered .pk-toolbar .pk-toolbar-open {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--ground);
   }
 }
 
@@ -30,59 +119,136 @@
   gap: 0.5rem;
 }
 
-.in-list :is(tbody th, .in-excerpt) {
+.in-list tbody th {
   overflow-wrap: anywhere;
 }
 
-.in-kind {
+/* A new message is bold behind a dot; its status says the same in a word. */
+.in-list .pk-table tbody th a {
+  font-weight: 500;
+}
+
+.in-list .pk-table .in-new th a {
+  font-weight: 700;
+}
+
+.in-list .in-new th::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline-end: 0.5rem;
+  border-radius: 9999rem;
+  background: var(--mp-brand);
+  vertical-align: 0.125rem;
+}
+
+/* A finger's height for the name that opens the message, taken from the row's own padding so that no row grows. */
+@media (width >= 48rem) {
+  .in-list .pk-table tbody th a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--mp-target);
+    margin-block: -0.625rem;
+  }
+}
+
+/* The text is one line, cut at the end of its column: the whole of it is a tap away. */
+.in-list .in-excerpt .pk-td-value {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.in-list .pk-table .in-excerpt .pk-td-value > * {
+  flex: none;
+  margin: 0;
+}
+
+.in-list .pk-table .in-excerpt .in-line {
   display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.in-replies,
+.in-nobody {
   color: var(--ink-2);
 }
 
-.in-replies {
-  display: block;
-  margin-block-start: 0.25rem;
-  color: var(--ink-2);
-}
+@media (width < 48rem) {
+  .in-list .pk-table tbody > tr > .in-excerpt.pk-td--sub {
+    flex: 1 1 100%;
+  }
 
-/* A time that takes two lines breaks between its day and its hour, not before its zone. */
-.in-received {
-  text-wrap: balance;
+  .in-list .pk-table .in-excerpt.pk-td--sub .pk-td-value {
+    display: flex;
+  }
+
+  .in-list
+    .pk-table
+    .in-excerpt.pk-td--sub:not(.pk-td--empty):has(~ .pk-td--sub:not(.pk-td--empty))
+    .pk-td-value::after {
+    content: none;
+  }
+
+  .in-list .pk-table tbody > tr > .in-status-cell {
+    margin-block-start: 0.375rem;
+  }
+
+  .in-list .pk-table .in-status-cell .in-tags {
+    display: inline-flex;
+    vertical-align: middle;
+  }
 }
 
 /*
- * What a visitor typed breaks anywhere, so it asks no width of its own: the two columns that hold it have a
- * least width here, and the others keep their words whole. The time takes two lines, its day and its hour,
- * and the number of replies one. Six columns need the width the panel has beside its full side bar, from
- * 1024 pixels; beside the rail of 768 to 1023 pixels they would be wider than the page.
+ * The text takes what the other columns leave; those keep their words whole. A table needs the width the panel has
+ * beside its full side bar, from 1024 pixels, and until 1280 it has no column of whom a message is addressed to, which
+ * the message says; beside the rail of 768 to 1023 pixels a message is a row as on a phone.
  */
 @media (width >= 64rem) {
-  .in-list tbody th {
-    min-width: 6rem;
-  }
-
   .in-list .in-excerpt {
+    width: 60%;
     min-width: 10rem;
+    max-width: 0;
   }
 
-  .in-list .in-received {
-    min-width: 6.25rem;
+  .in-list .in-excerpt .pk-td-value {
+    overflow: hidden;
   }
 
-  .in-replies {
+  .in-list tbody th {
+    min-width: 9rem;
+  }
+
+  .in-list .pk-table td:not(.in-excerpt) {
     white-space: nowrap;
   }
 }
 
+@media (64rem <= width < 80rem) {
+  .in-list .pk-table :is(th, td):nth-child(3) {
+    display: none;
+  }
+
+  .in-list .pk-table :is(th, td) {
+    padding-inline: 0.625rem;
+  }
+}
+
 /*
- * A message's card below 1024 pixels: the sender and the excerpt across it, the short facts two to a line,
- * each under the name of its column, as the panel's table draws its rows below 768 pixels (layouts/panel.css).
+ * From 768 to 1024 pixels, beside the rail, a message is the row a phone draws (layouts/panel.css draws it below 768):
+ * the name and the time, the line of text, then the status and who has it.
  */
-@media (width < 64rem) {
+@media (48rem <= width < 64rem) {
   .in-list .pk-table,
   .in-list .pk-table caption,
   .in-list .pk-table tbody,
-  .in-list .pk-table tr,
   .in-list .pk-table th,
   .in-list .pk-table td {
     display: block;
@@ -92,24 +258,29 @@
     border: 0;
   }
 
-  .in-list .pk-table thead {
+  .in-list .pk-table thead,
+  .in-list .pk-table tbody > tr > :is(.pk-td--hide, .pk-td--empty) {
     display: none;
   }
 
   .in-list .pk-table tbody {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .in-list .pk-table tbody tr {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem 1rem;
-    padding: 1rem;
+    overflow: clip;
     border: 0.0625rem solid var(--hair-soft);
     border-radius: var(--rw-r-card);
     background: var(--panel);
+  }
+
+  .in-list .pk-table tbody tr {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    padding: 0.875rem 1.25rem;
+  }
+
+  .in-list .pk-table tbody tr + tr {
+    border-block-start: 0.0625rem solid var(--hair-soft);
   }
 
   .in-list .pk-table :is(th, td),
@@ -121,23 +292,33 @@
     text-align: start;
   }
 
-  .in-list .pk-table tbody :is(th, .in-excerpt) {
-    grid-column: 1 / -1;
+  .in-list .pk-table tbody > tr > th {
+    flex: 1 1 40%;
   }
 
-  .in-list .pk-table td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    margin-block-end: 0.125rem;
-    color: var(--ink-3);
-    font-size: var(--mp-text-small);
-    font-weight: var(--mp-weight-heading);
+  .in-list .pk-table tbody > tr > .in-excerpt {
+    flex: 1 1 100%;
+    order: 1;
+    min-width: 0;
+  }
+
+  .in-list .pk-table tbody > tr > .pk-td--sub:not(.in-excerpt) {
+    order: 2;
+    color: var(--ink-2);
+  }
+
+  /* The whole row opens the message. */
+  .in-list .pk-table .pk-th a::before {
+    content: '';
+    position: absolute;
+    inset: 0;
   }
 }
 
 .in-tags {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
 }
 
@@ -158,6 +339,139 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 0.75rem;
+}
+
+/* How to reach the visitor and when they wrote, as text. */
+.in-from {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.in-state p {
+  margin: 0;
+}
+
+/* What was written and the reply, with how the message is handled beside them where there is room. */
+.in-message {
+  display: grid;
+  gap: var(--pn-gap);
+  align-items: start;
+}
+
+@media (width >= 64rem) {
+  .in-message {
+    grid-template-columns: minmax(0, 56rem) 20rem;
+  }
+
+  .in-message > .in-handling {
+    position: sticky;
+    top: 1.5rem;
+  }
+}
+
+/* From 768 pixels how a message is handled is a card of the page; below, a sheet the bar opens. */
+@media (width >= 48rem) {
+  .pk-savebar.in-bar {
+    display: none;
+  }
+}
+
+@media (width < 48rem) {
+  .in-handling.pk-filters {
+    background: var(--ground);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .in-handling.pk-filters .in-handle > .pk-card-head {
+    display: none;
+  }
+
+  .in-bar .in-bar-main {
+    display: flex;
+    flex: 1 1 auto;
+    margin: 0;
+  }
+
+  .in-bar .in-bar-main > .pk-button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Text at twice its size on a phone: the bar stands at the end of the message, which it would cover. */
+@media (width <= 18rem) {
+  .pk-savebar.in-bar {
+    position: static;
+  }
+}
+
+.in-moves,
+.in-assign-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.in-assign {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-block: 1rem;
+  padding-block: 1rem;
+  border-block: 0.0625rem solid var(--hair-soft);
+}
+
+.in-assign .pk-helped > :is(.se-label, .pk-help) {
+  display: inline-block;
+}
+
+.in-assign-row select {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.in-spam {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.in-spam p {
+  margin: 0;
+}
+
+/* What is seldom asked of a message: one line that opens it. */
+.in-more {
+  margin-block-start: 1rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.in-more > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: var(--mp-target);
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
+  font-weight: var(--mp-weight-heading);
+  list-style: none;
+  cursor: pointer;
+}
+
+.in-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.in-more[open] > summary > .rw-icon {
+  transform: rotate(180deg);
 }
 
 /* The facts of a message, each a name and its value, side by side where the column is wide enough. */
@@ -205,8 +519,10 @@
   list-style: none;
 }
 
+/* Four lines, which grow with what is typed where the browser can. */
 .in-reply textarea {
-  min-height: 14rem;
+  min-height: 7.5rem;
+  field-sizing: content;
 }
 
 /*

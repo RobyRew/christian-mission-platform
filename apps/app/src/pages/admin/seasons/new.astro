@@ -9,7 +9,9 @@
  */
 import { createSeason } from '@platform/season/store';
 
+import Action from '../../../components/panel/Action.astro';
 import Empty from '../../../components/panel/Empty.astro';
+import SaveBar from '../../../components/panel/SaveBar.astro';
 import { NO_FAULTS, seasonFaults, seasonInputOf } from '../../../components/season-editor/form.ts';
 import { FieldFaults } from '../../../components/staff/form.ts';
 import { seasonPath } from '../../../components/season-editor/paths.ts';
@@ -57,13 +59,13 @@ const fieldId = (name: string): string =>
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={refusal?.kind === 'failed' ? t('error.server.title') : t('season.new.title')}
+    help={t('season.new.intro')}
     locale={locale}
   >
     {refusal?.kind === 'failed' ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <div class="se-page">
-        <p class="se-lead">{t('season.new.intro')}</p>
         <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
         <form
           method="post"
@@ -71,11 +73,9 @@ const fieldId = (name: string): string =>
           class="se-form se-card"
         >
           <SeasonFields values={values} faults={faults} locale={locale} slugFixed={false} />
-          <div class="se-actions">
-            <button type="submit" class="se-button rw-btn--primary">
-              {t('season.button.create')}
-            </button>
-          </div>
+          <SaveBar>
+            <Action kind="primary">{t('season.button.create')}</Action>
+          </SaveBar>
         </form>
       </div>
     )}

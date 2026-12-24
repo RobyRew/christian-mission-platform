@@ -1,10 +1,14 @@
 ---
 /**
- * A month of the public calendar as a grid (docs/slices/P2-07.md, choice 9; PUB-06): the month's name between
- * links to the months around it, then a table of weeks from Monday, each day with its number and what falls
- * on it, the public events and the seasons' key dates. On a wide screen an entry shows its title; on a phone
- * a dot, and the list under the grid says what each is. Today is marked by a ring and in words. No script:
- * the links carry the month in the address; theme tokens only.
+ * A month of the public calendar as a grid (docs/slices/P2-07.md, choice 9; PUB-06): the month's name, the
+ * way to the months around it and back to today's, then a table of weeks from Monday. A day that holds
+ * something is a link over its whole cell to its row in the list under the grid; it is tinted, and on a wide
+ * screen it holds the titles. The days of a mission between its first and its last are tinted too, and lead
+ * to its beginning. Today is marked by a ring and in words. No script: the links carry the month in the
+ * address; theme tokens only.
+ *
+ * What fits is asked of the grid's own width in `rem`, so that enlarged text counts as a narrow screen: the
+ * weekdays are then their one letter and the days stand without the space between them.
  */
 import { translator } from '@platform/i18n';
 import {
@@ -15,109 +19,130 @@ import {
 } from '@platform/season/events/calendar';
 import Icon from '@robyrew/ui/components/Icon.astro';
 
-import type { MonthEntry } from '../calendar.ts';
+import type { AgendaItem, MissionDay } from '../calendar.ts';
 
 interface Props {
   month: Month;
-  weeks: GridDay<MonthEntry>[][];
+  weeks: GridDay<AgendaItem>[][];
+  /** The days of a mission that have no row of their own. */
+  mission: ReadonlyMap<string, MissionDay>;
   previous: string;
   next: string;
+  /** The address of the present month; nothing while it is the one drawn. */
+  today: string | undefined;
 }
 
-const { month, weeks, previous, next } = Astro.props;
+const { month, weeks, mission, previous, next, today } = Astro.props;
 const { locale } = Astro.locals;
 const t = translator(locale);
 const names = weekdayNames(locale);
 const step =
-  'inline-flex size-target shrink-0 items-center justify-center rounded-full border border-ink text-ink';
+  'inline-flex min-h-target min-w-target shrink-0 items-center justify-center rounded-full border border-control-line text-small font-semibold text-ink no-underline hover:bg-fill';
 ---
 
 <div class="flex flex-col gap-4">
-  <div class="flex items-center justify-between gap-2">
-    <a class={step} href={previous} aria-label={t('events.month.previous')}>
-      <Icon name="chevronLeft" size={18} />
-    </a>
-    <h2 id="month-title" class="text-center text-heading text-ink first-letter:uppercase">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 id="month-title" class="text-heading text-ink first-letter:uppercase">
       {monthTitle(month, locale)}
     </h2>
-    <a class={step} href={next} aria-label={t('events.month.next')}>
-      <Icon name="chevronRight" size={18} />
-    </a>
+    <div class="flex max-w-full flex-wrap gap-2">
+      <a class={step} href={previous} aria-label={t('events.month.previous')}>
+        <Icon name="chevronLeft" size={18} />
+      </a>
+      {today !== undefined && (
+        <a class={`${step} px-4`} href={today}>
+          {t('events.today')}
+        </a>
+      )}
+      <a class={step} href={next} aria-label={t('events.month.next')}>
+        <Icon name="chevronRight" size={18} />
+      </a>
+    </div>
   </div>
-  <table class="w-full table-fixed border-collapse" aria-labelledby="month-title">
-    <thead>
-      <tr>
-        {names.map((name) => (
-          <th
-            scope="col"
-            abbr={name.long}
-            class="py-2 text-center text-small font-semibold text-ink-2"
-          >
-            {name.short}
-          </th>
-        ))}
-      </tr>
-    </thead>
-    <tbody>
-      {weeks.map((week) => (
+  <div class="@container overflow-hidden rounded-card bg-panel p-1 sm:p-2">
+    <table
+      class="w-full table-fixed border-separate border-spacing-1 @max-[16rem]:border-spacing-0"
+      aria-labelledby="month-title"
+    >
+      <thead>
         <tr>
-          {week.map((day) => (
-            <td
-              class:list={[
-                'h-14 border border-hair-soft p-1 align-top md:h-28 md:p-2',
-                !day.inMonth && 'bg-ground-2',
-              ]}
+          {names.map((name) => (
+            <th
+              scope="col"
+              abbr={name.long}
+              class="py-2 text-center text-small font-semibold text-ink-2 md:px-3 md:text-start"
             >
-              <div class="flex min-w-0 flex-col items-center gap-1 md:items-start">
-                <time
-                  datetime={day.day}
-                  class:list={[
-                    'inline-flex size-7 items-center justify-center rounded-full text-small tabular-nums',
-                    day.inMonth ? 'text-ink' : 'text-ink-3',
-                    day.today && 'font-semibold outline-2 outline-brand',
-                  ]}
-                >
-                  {String(Number(day.day.slice(8, 10)))}
-                  {day.today && <span class="sr-only">{t('events.today')}</span>}
-                </time>
-                {day.items.length > 0 && (
-                  <ul class="flex w-full min-w-0 flex-wrap justify-center gap-1 md:flex-col md:flex-nowrap">
-                    {day.items.map((item) => (
-                      <li class="min-w-0 max-w-full">
+              <span class="@max-[16rem]:hidden">{name.short}</span>
+              <span class="hidden @max-[16rem]:inline">{name.narrow}</span>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {weeks.map((week) => (
+          <tr>
+            {week.map((day) => {
+              const first = day.items[0];
+              const between = first === undefined ? mission.get(day.day) : undefined;
+              const target = day.inMonth ? (first?.id ?? between?.id) : undefined;
+              const held = target !== undefined;
+              const inner = [
+                'flex min-h-target w-full min-w-0 flex-col items-center gap-1 rounded-ctl p-1 @max-[16rem]:px-0 md:min-h-24 md:items-start md:p-2',
+                held && 'bg-ground-2 text-ink no-underline hover:bg-hair',
+              ];
+              return (
+                <td class="p-0 align-top">
+                  {held ? (
+                    <a href={`#${target}`} class:list={inner}>
+                      <time
+                        datetime={day.day}
+                        class:list={[
+                          'inline-flex size-7 items-center justify-center rounded-full text-small font-semibold tabular-nums @max-[16rem]:w-full @max-[16rem]:text-[0.75rem]',
+                          day.today && 'outline-2 outline-ink',
+                        ]}
+                      >
+                        {String(Number(day.day.slice(8, 10)))}
+                        {day.today && <span class="sr-only">{t('events.today')}</span>}
+                      </time>
+                      {day.items.map((item) => (
                         <span
-                          aria-hidden="true"
+                          lang={item.titleLang}
                           class:list={[
-                            'block size-2 rounded-full md:hidden',
-                            item.date
-                              ? 'bg-ink-2'
-                              : item.cancelled
-                                ? 'border border-ink-3'
-                                : 'bg-brand',
-                          ]}
-                        />
-                        <span
-                          lang={item.lang}
-                          class:list={[
-                            'hidden truncate rounded border-s-4 bg-ground-2 px-1.5 py-0.5 text-small leading-snug md:block',
-                            item.date ? 'border-ink-2' : 'border-brand',
-                            item.cancelled ? 'text-ink-2 line-through' : 'text-ink',
+                            'sr-only text-small leading-snug wrap-break-word md:not-sr-only md:w-full',
+                            item.cancelled && 'text-ink-2 line-through',
                           ]}
                         >
                           {item.title}
                           {item.cancelled && <span class="sr-only">{t('events.cancelled')}</span>}
                         </span>
-                        <span class="sr-only md:hidden" lang={item.lang}>
-                          {item.title}
+                      ))}
+                      {between !== undefined && (
+                        <span lang={between.nameLang} class="sr-only">
+                          {between.name}
                         </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </td>
-          ))}
-        </tr>
-      ))}
-    </tbody>
-  </table>
+                      )}
+                    </a>
+                  ) : (
+                    <div class:list={inner}>
+                      <time
+                        datetime={day.day}
+                        class:list={[
+                          'inline-flex size-7 items-center justify-center rounded-full text-small tabular-nums @max-[16rem]:w-full @max-[16rem]:text-[0.75rem]',
+                          day.inMonth ? 'text-ink' : 'text-ink-3',
+                          day.today && 'font-semibold outline-2 outline-ink',
+                        ]}
+                      >
+                        {String(Number(day.day.slice(8, 10)))}
+                        {day.today && <span class="sr-only">{t('events.today')}</span>}
+                      </time>
+                    </div>
+                  )}
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
 </div>

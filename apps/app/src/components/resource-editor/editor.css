@@ -7,28 +7,58 @@
  */
 
 /*
- * The filters: the season has the first row to itself from 600 pixels up and the widest of three columns from
- * 1024, since a season's name in Spanish does not fit a third of the column. The grid of a form (.se-grid)
- * left the third filter alone in a second row at 768. A name longer than its select, such as a draft season's
- * with its mark, is cut with an ellipsis.
+ * The kinds and the filters on one line: on a phone the chips scroll beside the button of the filters, which is
+ * its icon alone there, its words left to who hears the page; from 768 pixels
+ * the chips have the line and the two fields stand under them, the season's the wider. A name longer than its
+ * select, such as a draft season's with its mark, is cut with an ellipsis.
  */
-@media (width >= 37.5rem) {
-  .re-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.re-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+@media (width < 48rem) {
+  /* The chips' row ends at the button here, not at the edge of the screen (packages/ui, ChoiceChips). */
+  .pn .re-bar .mp-chips--link ul {
+    margin-inline-end: 0;
+    padding-inline-end: 0;
   }
 
-  .re-filters > :first-child {
-    grid-column: 1 / -1;
+  .re-bar .se-button.pk-toolbar-open {
+    width: var(--mp-target);
+    padding: 0;
+  }
+
+  .re-bar .pk-toolbar-open > span {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
-@media (width >= 64rem) {
-  .re-filters {
-    grid-template-columns: minmax(0, 3fr) repeat(2, minmax(0, 2fr));
+@media (width >= 48rem) {
+  .re-bar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
   }
 
-  .re-filters > :first-child {
-    grid-column: auto;
+  .re-bar form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+  }
+
+  .re-filters {
+    flex: 0 1 34rem;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
 
@@ -49,6 +79,43 @@
   list-style: none;
 }
 
+/* Who may read it: a card for each level, its name over the line that says who that is. */
+.re-levels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.re-level {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 0.0625rem solid var(--mp-control-line);
+  border-radius: var(--rw-r-ctl);
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.re-level > span {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.re-level-name {
+  font-weight: var(--mp-weight-heading);
+}
+
+.re-level:has(input:checked) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 0.0625rem var(--ink);
+}
+
 /* A season's name and its mark, which goes under the name, at its edge, where the two do not fit a line. */
 .re-season {
   display: flex;
@@ -65,8 +132,8 @@
 /*
  * The columns of every kind's table at one width, so that the tables of the list share their edges. The last
  * column takes what is left: the buttons of a move, or the state where a table draws none. Five columns need
- * the width the panel has beside its full side bar, from 1024 pixels; below it each resource is a card, as
- * the panel's table draws its rows below 768 pixels (layouts/panel.css).
+ * the width the panel has beside its full side bar, from 1024 pixels; below it, down to 768 pixels, each
+ * resource is a card; on a phone the panel's table draws its own rows (layouts/panel.css).
  */
 @media (width >= 64rem) {
   .re-table .pk-table {
@@ -101,7 +168,7 @@
   }
 }
 
-@media (width < 64rem) {
+@media (48rem <= width < 64rem) {
   .re-table .pk-table,
   .re-table .pk-table caption,
   .re-table .pk-table tbody,

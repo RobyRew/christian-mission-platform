@@ -24,12 +24,9 @@ describe('the words of the contact forms', () => {
     },
   );
 
-  test('the sentence about how a message is used covers a proposal’s phone and place', () => {
-    const privacy = MESSAGES.en['contact.privacy'];
-    expect(privacy).toContain('name');
-    expect(privacy).toContain('email address');
-    expect(privacy).toContain('phone number');
-    expect(privacy).toContain('place');
+  test('the sentence under each form says the one use of what is sent, a proposal’s place with it', () => {
+    expect(MESSAGES.en['contact.privacy']).toMatch(/\bonly\b.*\banswer you\b/);
+    expect(MESSAGES.en['proposal.privacy']).toMatch(/\bonly\b.*\bplace\b.*\banswer you\b/);
   });
 
   test.each([...LOCALES])('in %s, no key asks to choose a kind of site from a list', (locale) => {

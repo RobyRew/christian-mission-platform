@@ -16,8 +16,14 @@ import {
 import type { Environment } from '@platform/core/settings';
 import type { Queryable } from '@platform/db/context';
 import type pg from 'pg';
+import { createHash } from 'node:crypto';
 
 import { asOwn } from '../../applicant.ts';
+
+import { ownSurveyPath } from '../surveys/paths.ts';
+import { portalTaskPath } from '../tasks/paths.ts';
+
+import { type Subject, subjectsOf } from './subjects.ts';
 
 /** The list's address. */
 export const NOTIFICATIONS_LIST_PATH = '/notifications';
@@ -30,7 +36,8 @@ export function openPath(id: string): string {
 }
 
 /**
- * Where a notification leads (choice 5): the dashboard for an announcement (it shows them), the person's
+ * The page a notification leads to (choice 5) when what it is about is not there any more; else its own place on
+ * it (`placeOf`): the dashboard for an announcement (it shows them), the person's
  * applications for a decision, their team for its publication, the calendar for a reminder, their tasks
  * across teams for a task given or due (docs/slices/P3-05.md), the person's surveys for one opened or
  * reminded (docs/slices/P4-07.md). Chat leads to the dashboard until its slice gives it a page.
@@ -47,9 +54,36 @@ export const TARGETS: Readonly<Record<NotifyKind, string>> = {
   survey_reminder: '/surveys',
 };
 
-/** The list of the page. */
-export function loadList(client: Queryable): Promise<NotificationRow[]> {
-  return listNotifications(client);
+/**
+ * The place of one thing on the page its notification leads to: the task, the survey, the event's day in the
+ * calendar, the announcement on the dashboard.
+ */
+export function placeOf(kind: NotifyKind, subject: string): string {
+  switch (kind) {
+    case 'announcement':
+      return `/home#announcement-${subject}`;
+    case 'task_assigned':
+    case 'task_due':
+      return portalTaskPath(subject);
+    case 'event_reminder':
+      return `/calendar#event-${subject}`;
+    case 'survey_open':
+    case 'survey_reminder':
+      return ownSurveyPath(subject);
+    default:
+      return TARGETS[kind];
+  }
+}
+
+/** The list of the page, and what each of its rows is about by the id it names (./subjects.ts). */
+export interface ListPage {
+  rows: NotificationRow[];
+  subjects: Map<string, Subject>;
+}
+
+export async function loadList(client: Queryable): Promise<ListPage> {
+  const rows = await listNotifications(client);
+  return { rows, subjects: await subjectsOf(client, rows) };
 }
 
 /**
@@ -74,15 +108,32 @@ export function pushKey(env: Environment = process.env): string | undefined {
   return pushPublicKeyOf(env);
 }
 
-/** What the settings draw. */
+/**
+ * What the settings draw. `mark` is a digest of the device's address at its push service, by which the page's
+ * script finds the device it runs on among them; the address itself is not written in the page.
+ */
 export interface SettingsPage {
   /** Each kind something writes, and whether the person muted it. */
   kinds: { kind: NotifyKind; muted: boolean }[];
-  devices: Device[];
+  devices: (Device & { mark: string })[];
+}
+
+/** The digest of each of the person's devices, by its id. */
+async function marksOf(client: Queryable): Promise<Map<string, string>> {
+  const { rows } = (await client.query(
+    `select id::text as id, endpoint from push_subscription where person_id = ctx_person()`,
+  )) as { rows: { id: string; endpoint: string }[] };
+  return new Map(
+    rows.map((row) => [row.id, createHash('sha256').update(row.endpoint, 'utf8').digest('hex')]),
+  );
 }
 
 export async function loadSettings(client: Queryable, person: string): Promise<SettingsPage> {
   const muted = await mutedKinds(client, person);
   const devices = await listDevices(client);
-  return { kinds: WRITTEN_KINDS.map((kind) => ({ kind, muted: muted.has(kind) })), devices };
+  const marks = devices.length === 0 ? new Map<string, string>() : await marksOf(client);
+  return {
+    kinds: WRITTEN_KINDS.map((kind) => ({ kind, muted: muted.has(kind) })),
+    devices: devices.map((device) => ({ ...device, mark: marks.get(device.id) ?? '' })),
+  };
 }

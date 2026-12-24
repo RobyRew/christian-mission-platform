@@ -4,6 +4,7 @@
  * whose day is missing is left out, never shown as a dash or as "to be announced".
  */
 import { siteDateLocale } from '@platform/content/dates';
+import { fallbackLang } from '@platform/content/values';
 import { seasonValues } from '@platform/core/season/variables';
 import { translate, type Locale, type MessageKey } from '@platform/i18n';
 import { factsOf, type PublicSeason } from '@platform/season/public';
@@ -23,6 +24,10 @@ export interface RegionContribution {
   value: string;
   /** The cost's note when it has an amount as well ("Travel to Chișinău not included"). */
   note?: string;
+  /** `en` where an English text stands in for the page's language (the element's `lang`). */
+  nameLang?: 'en' | undefined;
+  valueLang?: 'en' | undefined;
+  noteLang?: 'en' | undefined;
 }
 
 /** The states whose hero draws the season's facts (decision 4). */
@@ -31,6 +36,13 @@ const FACT_STATES: ReadonlySet<HomeState> = new Set([
   'registration_open',
   'preparation',
   'in_mission',
+]);
+
+/** The states whose facts carry the contribution (decision 4: dates only in `in_mission`). */
+export const CONTRIBUTION_STATES: ReadonlySet<HomeState> = new Set([
+  'announced',
+  'registration_open',
+  'preparation',
 ]);
 
 const LABELS: Record<SeasonFact['key'], MessageKey> = {
@@ -133,10 +145,21 @@ export function contributionOf(
     const name = cost.regionName[locale] ?? cost.regionName.en;
     // A note beside an amount is drawn under it; a note standing for the amount is the value itself.
     const note = values.get(`cost.${cost.region}.note`);
+    const nameLang = fallbackLang(cost.regionName, locale);
+    const noteLang = fallbackLang(cost.note ?? undefined, locale);
     return [
-      note === undefined || note === value
-        ? { region: cost.region, name, value }
-        : { region: cost.region, name, value, note },
+      {
+        region: cost.region,
+        name,
+        value,
+        ...(nameLang === undefined ? {} : { nameLang }),
+        ...(note === undefined || note === value
+          ? // A cost without an amount shows its note as its value, in the note's language.
+            cost.amountMinor === null && noteLang !== undefined
+            ? { valueLang: noteLang }
+            : {}
+          : { note, ...(noteLang === undefined ? {} : { noteLang }) }),
+      },
     ];
   });
   const detected = region === null ? undefined : all.find((entry) => entry.region === region);

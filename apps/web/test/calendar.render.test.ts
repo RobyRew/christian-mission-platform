@@ -1,8 +1,8 @@
 /**
  * The key dates as they are drawn (docs/slices/P1-S2.md, acceptance test 10 and decisions 9 and 16), through
- * Astro's container API: `KeyDates.astro` with the seasons `calendarSeasons` gives, and the page `/calendar`
- * with its readers replaced: the list under the page's words, the sentence without a season, the empty
- * state and the error page. Words are read from `@platform/i18n` by key, never copied here.
+ * Astro's container API: `Agenda.astro` with the rows `agendaItems` gives of seasons and public events, and
+ * the page `/calendar` with its readers replaced: the dates right under the page's name, the ones gone by
+ * folded, a month's grid, the sentence without a season, the empty state and the error page. Words are read from `@platform/i18n` by key, never copied here.
  */
 import { readFile } from 'node:fs/promises';
 
@@ -11,13 +11,15 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { PublishedPage } from '@platform/content/public';
 import { type Locale, LOCALES, translator } from '@platform/i18n';
+import type { PublicEvent } from '@platform/season/events/public';
 import type { PublicSeason } from '@platform/season/public';
 
-import { calendarSeasons } from '../src/calendar.ts';
-import KeyDates from '../src/components/KeyDates.astro';
+import { agendaItems, byMonth, calendarSeasons } from '../src/calendar.ts';
+import Agenda from '../src/components/Agenda.astro';
 import type * as ContentModule from '../src/content.ts';
 import { ContentReadError, pageContent } from '../src/content.ts';
 import type * as EventsModule from '../src/events.ts';
+import { publicEvents } from '../src/events.ts';
 import CalendarPage from '../src/pages/calendar.astro';
 import type * as SeasonModule from '../src/season.ts';
 import { publicSeasons, SeasonReadError } from '../src/season.ts';
@@ -145,24 +147,30 @@ function elements(markup: string, tag: string): Element[] {
   }));
 }
 
-/** The items of each season's list, in order. */
-function itemsOf(section: Element | undefined): Element[] {
-  const [list] = elements(section?.inner ?? '', 'ol');
-  return elements(list?.inner ?? '', 'li');
+/** The rows drawn: one `details` for each date. */
+function rowsOf(markup: string): Element[] {
+  return elements(markup, 'details').filter((row) => row.attributes.has('data-agenda-row'));
 }
 
 // ---------------------------------------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------------------------------------
 
-async function renderList(
+async function renderAgenda(
   seasons: readonly PublicSeason[],
+  events: readonly PublicEvent[] = [],
   locale: Locale = 'en',
   now = NOW,
+  zoned = false,
 ): Promise<string> {
+  const items = agendaItems(calendarSeasons(seasons, locale, now), events, {
+    locale,
+    now,
+    t: translator(locale),
+  });
   const container = await AstroContainer.create();
-  return container.renderToString(KeyDates, {
-    props: { seasons: calendarSeasons(seasons, locale, now) },
+  return container.renderToString(Agenda, {
+    props: { months: byMonth(items, locale), next: items.find((item) => !item.past)?.id, zoned },
     locals: testLocals(locale, { path: '/calendar' }),
     partial: true,
   });
@@ -170,7 +178,7 @@ async function renderList(
 
 /** The page at `/calendar`, whose frame reads the featured season `featured` gives. */
 async function renderPage(
-  options: { locale?: Locale; featured?: Promise<PublicSeason | null> } = {},
+  options: { locale?: Locale; featured?: Promise<PublicSeason | null>; query?: string } = {},
 ): Promise<{ status: number; markup: string }> {
   const container = await AstroContainer.create();
   const settings = testSettings({ WEB_ROBOTS: 'index' });
@@ -179,7 +187,7 @@ async function renderPage(
       ...testLocals(options.locale ?? 'en', { path: '/calendar', settings }),
       featured: options.featured ?? Promise.resolve(null),
     },
-    request: new Request('https://www.example.org/calendar'),
+    request: new Request(`https://www.example.org/calendar${options.query ?? ''}`),
   });
   return { status: response.status, markup: await response.text() };
 }
@@ -199,6 +207,7 @@ const NOINDEX = /<meta name="robots" content="noindex, nofollow"\s*\/?>/;
 
 beforeEach(() => {
   vi.mocked(publicSeasons).mockReset().mockResolvedValue([]);
+  vi.mocked(publicEvents).mockReset().mockResolvedValue([]);
   vi.mocked(pageContent).mockReset().mockResolvedValue(null);
 });
 
@@ -206,188 +215,257 @@ beforeEach(() => {
 // Test 10
 // ---------------------------------------------------------------------------------------------------------
 
-describe('test 10: KeyDates', () => {
-  test('one section per season, in the order given, labelled by its own h2', async () => {
-    const sections = elements(await renderList([SUMMER, AUTUMN]), 'section');
-    expect(sections.map((section) => section.attributes.get('id'))).toEqual([
-      'season-larkspur-summer-2027',
-      'season-willow-autumn-2027',
+/** An invented public event of two hours, cancelled or not. */
+const MEETING: PublicEvent = {
+  id: '5eed0007-0000-4000-8000-000000000001',
+  kind: 'meeting',
+  title: { en: 'Example <i>open</i> meeting', ro: 'Întâlnire deschisă exemplu' },
+  description: { en: 'An invented evening.' },
+  place: 'Example Hall, Exampletown',
+  startsAt: new Date('2027-07-10T15:00:00Z'),
+  endsAt: new Date('2027-07-10T17:00:00Z'),
+  allDay: false,
+  timeZone: 'Europe/Bucharest',
+  cancelled: false,
+  seasonName: null,
+  regionName: null,
+  updatedAt: new Date('2027-01-01T00:00:00Z'),
+};
+const CANCELLED: PublicEvent = {
+  ...MEETING,
+  id: '5eed0007-0000-4000-8000-000000000002',
+  title: { en: 'Example picnic' },
+  startsAt: new Date('2027-06-05T15:00:00Z'),
+  endsAt: new Date('2027-06-05T17:00:00Z'),
+  cancelled: true,
+};
+
+describe('test 10: the rows of the agenda', () => {
+  test('one section per month, labelled by its own h2, its rows in the order of the days', async () => {
+    const markup = await renderAgenda([SUMMER, AUTUMN], [CANCELLED, MEETING]);
+    const headings = elements(markup, 'h2');
+    expect(headings.map((heading) => heading.text)).toEqual([
+      'January 2027',
+      'May 2027',
+      'June 2027',
+      'July 2027',
+      'August 2027',
+      'September 2027',
+      'October 2027',
     ]);
-    const headings = sections.map((section) => elements(section.inner, 'h2'));
-    expect(headings.map((found) => found.map((heading) => heading.text))).toEqual([
-      [SUMMER.name.en],
-      // Written as a text: its markup is not read as markup.
-      [AUTUMN.name.en],
-    ]);
-    const ids = headings.map((found) => found[0]?.attributes.get('id') ?? '');
-    expect(new Set(ids).size).toBe(2);
-    expect(ids).not.toContain('');
-    expect(sections.map((section) => section.attributes.get('aria-labelledby'))).toEqual(ids);
+    expect(
+      elements(markup, 'section').map((section) => section.attributes.get('aria-labelledby')),
+    ).toEqual(headings.map((heading) => heading.attributes.get('id')));
+    const days = rowsOf(markup).map((row) =>
+      elements(row.inner, 'time')[0]?.attributes.get('datetime'),
+    );
+    expect(days).toEqual([...days].sort());
+    // A key date and an event stand in one list, written the same way.
+    expect(rowsOf(markup)).toHaveLength(6 + 3 + 2);
   });
 
   test.each(LOCALES)(
-    'each item holds the label, the weekday and the date of its day in %s',
+    'each key date holds its label, its short weekday and its number in %s',
     async (locale) => {
       const t = translator(locale);
-      const sections = elements(await renderList([SUMMER, AUTUMN], locale), 'section');
-      const drawn = calendarSeasons([SUMMER, AUTUMN], locale, NOW);
-      expect(sections).toHaveLength(drawn.length);
-      drawn.forEach((season, index) => {
-        const items = itemsOf(sections[index]);
-        expect(items).toHaveLength(season.dates.length);
-        season.dates.forEach((date, place) => {
-          const item = items[place];
-          expect(item?.text).toContain(t(date.label));
-          expect(item?.text).toContain(date.weekday);
-          const [time] = elements(item?.inner ?? '', 'time');
-          expect(time?.attributes.get('datetime')).toBe(date.day);
-          expect(time?.text).toContain(folded(date.date));
-        });
+      const rows = rowsOf(await renderAgenda([SUMMER], [], locale));
+      const [season] = calendarSeasons([SUMMER], locale, NOW);
+      expect(rows).toHaveLength(season?.dates.length ?? -1);
+      season?.dates.forEach((date, place) => {
+        const row = rows[place];
+        expect(row?.text).toContain(t(date.label));
+        const [time] = elements(row?.inner ?? '', 'time');
+        expect(time?.attributes.get('datetime')).toBe(date.day);
+        expect(time?.text).toContain(String(Number(date.day.slice(8))));
+        // The short weekday begins as the long one does.
+        expect(date.weekday.toLowerCase()).toContain((time?.text ?? '').slice(0, 2).toLowerCase());
       });
     },
   );
 
-  test('the items stand in the order of the days, as the season gives them', async () => {
-    const [summer, autumn] = elements(await renderList([SUMMER, AUTUMN]), 'section');
-    const days = (section: Element | undefined): (string | undefined)[] =>
-      itemsOf(section).map((item) => elements(item.inner, 'time')[0]?.attributes.get('datetime'));
-    expect(days(summer)).toEqual([
-      '2027-01-15',
-      '2027-05-31',
-      '2027-07-15',
-      '2027-07-15',
-      '2027-07-25',
-      '2027-09-05',
-    ]);
-    expect(days(autumn)).toEqual(['2027-08-01', '2027-10-10', '2027-10-17']);
+  test('the start says its hour, and its zone once the row is open', async () => {
+    const [start] = rowsOf(await renderAgenda([SUMMER])).filter((row) =>
+      row.text.includes(translator('en')('mission.date.start')),
+    );
+    const instants = elements(start?.inner ?? '', 'time').map((time) =>
+      time.attributes.get('datetime'),
+    );
+    expect(instants).toEqual(['2027-07-15', '2027-07-15T07:00:00.000Z']);
+    const [summary] = elements(start?.inner ?? '', 'summary');
+    expect(summary?.text).toContain('10:00');
+    expect(summary?.text).not.toContain('GMT');
+    expect(start?.text).toContain('10:00 (GMT+3)');
   });
 
-  test.each(LOCALES)(
-    'the start item alone holds a second time, with the instant, the hour and the zone, in %s',
-    async (locale) => {
-      const t = translator(locale);
-      const [section] = elements(await renderList([SUMMER], locale), 'section');
-      const items = itemsOf(section);
-      const second = items.filter((item) => elements(item.inner, 'time').length > 1);
-      expect(second).toHaveLength(1);
-      const [start] = second;
-      expect(start?.text).toContain(t('mission.date.start'));
-      const times = elements(start?.inner ?? '', 'time');
-      expect(times.map((time) => time.attributes.get('datetime'))).toEqual([
-        '2027-07-15',
-        '2027-07-15T07:00:00.000Z',
-      ]);
-      expect(times[1]?.text).toContain('GMT+3');
-      expect(times[1]?.text).toContain('10:00');
-      const given = calendarSeasons([SUMMER], locale, NOW)[0]?.dates.find(
-        (date) => date.start !== undefined,
-      )?.start;
-      if (given === undefined) throw new Error('the season has no start');
-      expect(start?.text).toContain(
-        folded(t('calendar.startTime', { time: given.time, zone: given.zone })),
-      );
-    },
-  );
-
-  test.each(LOCALES)(
-    'a past item holds the word for it, and no other does, in %s',
-    async (locale) => {
-      const t = translator(locale);
-      const word = t('calendar.past');
-      const [section] = elements(await renderList([SUMMER], locale), 'section');
-      const items = itemsOf(section);
-      expect(items.map((item) => item.text.includes(word))).toEqual([
-        true,
-        true,
-        false,
-        false,
-        false,
-        false,
-      ]);
-      // Visible to everyone: the element that holds the word is neither hidden nor for a screen reader alone.
-      const holder = new RegExp(`<[a-z]+\\b([^>]*)>\\s*${word}\\s*<`).exec(items[0]?.inner ?? '');
-      expect(holder).not.toBeNull();
-      const attributes = attributesOf(holder?.[1] ?? '');
-      expect(attributes.get('class') ?? '').not.toMatch(/\b(sr-only|hidden|invisible)\b/);
-      expect(attributes.has('aria-hidden')).toBe(false);
-      expect(attributes.has('hidden')).toBe(false);
-    },
-  );
-
-  test('no word of the past before the first day, and one on every item after the last', async () => {
-    const word = translator('en')('calendar.past');
-    const marks = async (now: string): Promise<boolean[]> => {
-      const markup = await renderList([SUMMER], 'en', new Date(now));
-      return itemsOf(elements(markup, 'section')[0]).map((item) => item.text.includes(word));
-    };
-    expect(await marks('2026-12-01T12:00:00Z')).toEqual(Array(6).fill(false));
-    expect(await marks('2027-12-01T12:00:00Z')).toEqual(Array(6).fill(true));
-  });
-
-  test('a season name in the locale, and the English one where the locale lacks it', async () => {
-    const markup = await renderList([SUMMER, AUTUMN], 'ro');
-    expect(elements(markup, 'h2').map((heading) => heading.text)).toEqual([
-      SUMMER.name.ro,
-      AUTUMN.name.en,
+  test('hours of two zones each name their own in the closed row, the training’s too', async () => {
+    const abroad = { ...MEETING, timeZone: 'Europe/Madrid' };
+    const markup = await renderAgenda([SUMMER], [abroad], 'en', NOW, true);
+    const summaries = rowsOf(markup).map((row) => elements(row.inner, 'summary')[0]?.text ?? '');
+    expect(summaries.filter((text) => text.includes('GMT'))).toEqual([
+      expect.stringContaining('17:00 – 19:00 (GMT+2) · Example Hall'),
+      expect.stringContaining('11:00 (GMT+3) · Hall of the Example Church'),
+      expect.stringContaining('10:00 (GMT+3)'),
     ]);
   });
 
-  test('a name shown in English on a page in another language says so, and no other does', async () => {
-    const langs = async (locale: Locale): Promise<(string | undefined)[]> =>
-      elements(await renderList([SUMMER, AUTUMN], locale), 'h2').map((heading) =>
-        heading.attributes.get('lang'),
-      );
-    expect(await langs('ro')).toEqual([undefined, 'en']);
-    expect(await langs('es')).toEqual(['en', 'en']);
-    expect(await langs('en')).toEqual([undefined, undefined]);
+  test('the training says its hour and its place, which leads to a map', async () => {
+    const [training] = rowsOf(await renderAgenda([SUMMER])).filter((row) =>
+      row.text.includes(translator('en')('mission.date.trainingDay')),
+    );
+    expect(training?.text).toContain('11:00 · Hall of the Example Church · 12 Meadow Lane');
+    const maps = elements(training?.inner ?? '', 'a').filter((link) =>
+      (link.attributes.get('href') ?? '').startsWith('https://www.google.com/maps/'),
+    );
+    expect(maps).toHaveLength(1);
   });
 
-  test('the parts of an item are apart without the layout, as a copied text holds them', async () => {
+  test('the next date is said in words, and no other is', async () => {
     const t = translator('en');
-    // The start day, gone by: the one item with all its parts.
-    const now = new Date('2027-07-20T12:00:00Z');
-    const start = calendarSeasons([SUMMER], 'en', now)[0]?.dates.find(
-      (date) => date.start !== undefined,
-    );
-    if (start?.start === undefined) throw new Error('the season has no start');
-    const [section] = elements(await renderList([SUMMER], 'en', now), 'section');
-    // The tags taken out and nothing put in their place.
-    const texts = itemsOf(section).map((item) =>
-      folded(unescapeEntities(item.inner.replace(/<[^>]*>/g, ''))),
-    );
-    const { time, zone } = start.start;
-    expect(texts).toContain(
-      folded(
-        [
-          t(start.label),
-          `${start.weekday}, ${start.date}`,
-          t('calendar.startTime', { time, zone }),
-          t('calendar.past'),
-        ].join(' '),
-      ),
-    );
+    const rows = rowsOf(await renderAgenda([SUMMER], [MEETING]));
+    const marked = rows.filter((row) => row.text.includes(` ${t('mission.date.next')} `));
+    expect(marked.map((row) => row.attributes.get('id'))).toEqual([`event-${MEETING.id}`]);
   });
 
-  test('nothing is drawn without a season', async () => {
-    expect((await renderList([])).trim()).toBe('');
+  test('a cancelled event says so, is offered no file, and is never the next one', async () => {
+    const t = translator('en');
+    const [row] = rowsOf(await renderAgenda([], [CANCELLED]));
+    expect(row?.text).toContain(t('events.cancelled'));
+    expect(row?.inner).toContain('line-through');
+    expect(row?.inner).not.toContain('.ics');
   });
 
-  test('no style attribute, no script and no style element', async () => {
-    const markup = await renderList([SUMMER, AUTUMN]);
+  test('an event leads to its own calendar file, and an online one to no map', async () => {
+    const online = { ...MEETING, place: 'Online' };
+    const [row] = rowsOf(await renderAgenda([], [online]));
+    expect(elements(row?.inner ?? '', 'a').map((link) => link.attributes.get('href'))).toEqual([
+      `/calendar/event-${MEETING.id}.ics`,
+    ]);
+  });
+
+  test('a season is named only beside the dates of another', async () => {
+    const alone = await renderAgenda([SUMMER]);
+    expect(textOf(alone)).not.toContain(SUMMER.name.en);
+    const both = await renderAgenda([SUMMER, AUTUMN]);
+    expect(textOf(both)).toContain(SUMMER.name.en);
+    // Written as a text: its markup is not read as markup.
+    expect(textOf(both)).toContain(AUTUMN.name.en);
+    expect(both).not.toContain('<b>Autumn</b>');
+  });
+
+  test('a title shown in English on a page in another language says so', async () => {
+    const titles = async (locale: Locale) =>
+      elements(await renderAgenda([], [CANCELLED, MEETING], locale), 'h3').map((title) => [
+        title.text,
+        title.attributes.get('lang'),
+      ]);
+    expect(await titles('ro')).toEqual([
+      ['Example picnic', 'en'],
+      ['Întâlnire deschisă exemplu', undefined],
+    ]);
+    expect(await titles('en')).toEqual([
+      ['Example picnic', undefined],
+      ['Example <i>open</i> meeting', undefined],
+    ]);
+  });
+
+  test('a cancelled event stays in its place under its own class of type', async () => {
+    const markup = await renderAgenda([SUMMER], [CANCELLED]);
+    const [title] = elements(markup, 'h3').filter((heading) => heading.text === 'Example picnic');
+    expect(title?.attributes.get('class')).toContain('text-small');
+    expect(title?.attributes.get('class')).not.toContain('text-heading');
+  });
+
+  test('no style attribute and no style element', async () => {
+    const markup = await renderAgenda([SUMMER, AUTUMN], [MEETING]);
     expect(markup).toContain('<section');
     expect(markup).not.toMatch(/\sstyle\s*=/);
-    expect(markup).not.toMatch(/<(script|style)\b/);
+    expect(markup).not.toMatch(/<style\b/);
   });
 
-  test.each(['components/KeyDates.astro', 'pages/calendar.astro'])(
-    'the source of %s writes no markup of its own making and carries no script',
+  test.each(['components/Agenda.astro', 'components/MonthCalendar.astro', 'pages/calendar.astro'])(
+    'the source of %s writes no markup of its own making',
     async (file) => {
       const source = await readFile(new URL(`../src/${file}`, import.meta.url), 'utf8');
       expect(source.trimStart().startsWith('---')).toBe(true);
       const template = source.replace(/^\s*---[\s\S]*?\n---/, '');
-      expect(template).not.toMatch(/set:html|define:vars|\sstyle\s*=|<(script|style)\b/);
+      expect(template).not.toMatch(/set:html|define:vars|\sstyle\s*=|<style\b/);
     },
   );
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// The page's two views, at the clock of the process: the dates are far ahead or a little behind it
+// ---------------------------------------------------------------------------------------------------------
+
+describe('the views of /calendar', () => {
+  const t = translator('en');
+  const AHEAD: PublicEvent = {
+    ...MEETING,
+    startsAt: new Date('2099-07-10T15:00:00Z'),
+    endsAt: new Date('2099-07-10T17:00:00Z'),
+  };
+
+  test('the list folds what has gone by under "Earlier", after what is to come', async () => {
+    const gone = {
+      ...CANCELLED,
+      startsAt: new Date(Date.now() - 3 * 86_400_000),
+      endsAt: new Date(Date.now() - 2 * 86_400_000),
+    };
+    vi.mocked(publicEvents).mockResolvedValue([gone, AHEAD]);
+    const { markup } = await renderPage();
+    const places = [`id="event-${AHEAD.id}"`, t('events.public.earlier'), `id="event-${gone.id}"`];
+    expect(places.map((piece) => markup.indexOf(piece))).not.toContain(-1);
+    expect(places.map((piece) => markup.indexOf(piece))).toEqual(
+      places.map((piece) => markup.indexOf(piece)).sort((a, b) => a - b),
+    );
+  });
+
+  test('the month opens on the first that holds something, its day a link to its row', async () => {
+    vi.mocked(publicEvents).mockResolvedValue([AHEAD]);
+    const { markup } = await renderPage({ query: '?view=month' });
+    expect(textOf(markup)).toContain('July 2099');
+    const [table] = elements(markup, 'table');
+    expect(
+      elements(table?.inner ?? '', 'a').map((link) => [link.attributes.get('href'), link.text]),
+    ).toEqual([[`#event-${AHEAD.id}`, '10 Example <i>open</i> meeting']]);
+    expect(markup).toContain(`id="event-${AHEAD.id}"`);
+  });
+
+  test('the days of a mission between its first and its last lead to its beginning', async () => {
+    vi.mocked(publicSeasons).mockResolvedValue([
+      { ...SUMMER, startsOn: '2099-07-29', endsOn: '2099-08-03', trainingDay: null },
+    ]);
+    const linksOf = async (query: string) => {
+      const [table] = elements((await renderPage({ query })).markup, 'table');
+      return elements(table?.inner ?? '', 'a').map((link) => [
+        link.attributes.get('href'),
+        elements(link.inner, 'time')[0]?.attributes.get('datetime'),
+      ]);
+    };
+    expect(await linksOf('?month=2099-07')).toEqual([
+      ['#date-larkspur-summer-2027-start', '2099-07-29'],
+      ['#date-larkspur-summer-2027-start', '2099-07-30'],
+      ['#date-larkspur-summer-2027-start', '2099-07-31'],
+    ]);
+    // A month without the beginning leads to the end, whose row it has.
+    expect(await linksOf('?month=2099-08')).toEqual([
+      ['#date-larkspur-summer-2027-end', '2099-08-01'],
+      ['#date-larkspur-summer-2027-end', '2099-08-02'],
+      ['#date-larkspur-summer-2027-end', '2099-08-03'],
+    ]);
+  });
+
+  test('an empty month says so and leads to the next date', async () => {
+    vi.mocked(publicEvents).mockResolvedValue([AHEAD]);
+    const { markup } = await renderPage({ query: '?month=2099-03' });
+    expect(textOf(markup)).toContain(t('events.month.none'));
+    const next = elements(markup, 'a').filter(
+      (link) => link.attributes.get('href') === `/calendar?month=2099-07#event-${AHEAD.id}`,
+    );
+    expect(next.map((link) => link.text)).toEqual([
+      t('events.month.toNext', { date: '10 Jul', title: AHEAD.title.en }),
+    ]);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------
@@ -402,23 +480,25 @@ describe('decision 9: what /calendar answers', () => {
     const { status, markup } = await renderPage({ featured: Promise.resolve(SUMMER) });
     expect(status).toBe(200);
     expect(elements(markup, 'h1').map((heading) => heading.text)).toEqual([t('nav.calendar')]);
-    expect(markup).toContain('id="season-larkspur-summer-2027"');
-    expect(markup).toContain('id="season-willow-autumn-2027"');
+    expect(markup).toContain('id="date-larkspur-summer-2027-start"');
+    expect(markup).toContain('id="date-willow-autumn-2027-start"');
     expect(textOf(markup)).not.toContain(t('calendar.none'));
     expect(markup).not.toMatch(NOINDEX);
-    // Nothing of the full calendar is promised (decisions 3 and 14).
-    const [main] = elements(markup, 'main');
-    expect(main?.text).not.toMatch(/event|subscri|feed|download|\.ics/i);
+    // Without a public event there is no feed and no file of them to offer.
+    expect(markup).not.toContain('/events.ics');
+    expect(textOf(markup)).not.toContain(t('events.public.subscribe'));
     expect(markup).not.toMatch(/"@type":\s*"Event"/);
   });
 
-  test('the page’s words stand between its name and the list', async () => {
+  test('the dates stand right under the page’s name, and its words after them', async () => {
     vi.mocked(publicSeasons).mockResolvedValue([SUMMER]);
     vi.mocked(pageContent).mockResolvedValue(WORDS);
     const { markup } = await renderPage({ featured: Promise.resolve(SUMMER) });
-    const places = ['<h1', 'An invented word on the year.', 'id="season-larkspur-summer-2027"'].map(
-      (piece) => markup.indexOf(piece),
-    );
+    const places = [
+      '<h1',
+      'id="date-larkspur-summer-2027-start"',
+      'An invented word on the year.',
+    ].map((piece) => markup.indexOf(piece));
     expect(places).not.toContain(-1);
     expect([...places].sort((a, b) => a - b)).toEqual(places);
   });
@@ -431,7 +511,7 @@ describe('decision 9: what /calendar answers', () => {
       expect(status).toBe(200);
       expect(textOf(markup)).toContain('An invented word on the year.');
       expect(textOf(markup).split(translator(locale)('calendar.none'))).toHaveLength(2);
-      expect(markup).not.toContain('id="season-');
+      expect(markup).not.toContain('id="date-');
       expect(markup).not.toMatch(NOINDEX);
     },
   );
@@ -465,7 +545,7 @@ describe('decision 9: what /calendar answers', () => {
       const { status, markup } = await renderPage({ featured });
       expect(status).toBe(500);
       expect(textOf(markup)).toContain(t('error.server.title'));
-      expect(markup).not.toContain('id="season-');
+      expect(markup).not.toContain('id="date-');
       expect(textOf(markup)).not.toContain('An invented word on the year.');
       expect(markup).toMatch(NOINDEX);
       expect(markup).not.toContain('rel="canonical"');

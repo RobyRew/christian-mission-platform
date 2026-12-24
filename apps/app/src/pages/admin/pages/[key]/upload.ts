@@ -209,5 +209,10 @@ export const POST = (async (context) => {
     }
     return redirect(context, withQuery(pagePath(key), context.url, { error: `upload.${code}` }));
   }
-  return redirect(context, withQuery(pagePath(key), context.url, { done: 'upload' }));
+  // The block comes back open: its alternative text is written next.
+  const block = textOf(form.get('block'));
+  return redirect(
+    context,
+    `${withQuery(pagePath(key), context.url, { done: 'upload', block })}#${block}`,
+  );
 }) satisfies APIRoute;

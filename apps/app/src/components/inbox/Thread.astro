@@ -1,14 +1,15 @@
 ---
 /**
  * The replies sent from the panel, the oldest first, each with its author and its time (docs/slices/
- * P1-09.md, ruling 26). An author who no longer holds the inbox is drawn as a former member of staff.
+ * P1-09.md, ruling 26); nothing while there is none, since the form under it says what to do. An author who no
+ * longer holds the inbox is drawn as a former member of staff.
  */
 import type { Reply } from '@platform/contact/inbox';
 import { type Locale, translator } from '@platform/i18n';
 
 import { type Names, personText } from './words.ts';
 import Card from '../panel/Card.astro';
-import { utcText } from '../staff/words.ts';
+import When from '../staff/When.astro';
 
 interface Props {
   replies: readonly Reply[];
@@ -22,18 +23,18 @@ const { replies, names, language, locale } = Astro.props;
 const t = translator(locale);
 ---
 
-<Card title={t('inbox.thread.title')} id="thread">
-  {replies.length === 0 ? (
-    <p>{t('inbox.thread.empty')}</p>
-  ) : (
+{replies.length > 0 && (
+  <Card title={t('inbox.thread.title')} id="thread">
     <ol class="in-thread">
       {replies.map((reply) => (
         <li class="se-part">
           <h3>{personText(t, names, reply.author)}</h3>
-          <p class="se-hint">{utcText(locale, reply.createdAt)}</p>
+          <p class="se-hint">
+            <When at={reply.createdAt} locale={locale} />
+          </p>
           <p class="in-text" lang={language} set:text={reply.body} />
         </li>
       ))}
     </ol>
-  )}
-</Card>
+  </Card>
+)}

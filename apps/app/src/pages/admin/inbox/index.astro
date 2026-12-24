@@ -15,6 +15,7 @@ import { isNarrowed } from '../../../components/inbox/filter.ts';
 import Filters from '../../../components/inbox/Filters.astro';
 import { asInbox, type InboxList, keepsRoutes, loadInbox } from '../../../components/inbox/load.ts';
 import MessageTable from '../../../components/inbox/MessageTable.astro';
+import StatusChips from '../../../components/inbox/StatusChips.astro';
 import { INBOX_PATH, ROUTES_PATH } from '../../../components/inbox/paths.ts';
 import { refusalOf } from '../../../components/inbox/refusal.ts';
 import Action from '../../../components/panel/Action.astro';
@@ -40,6 +41,9 @@ try {
 }
 // A page beyond the first that is empty lies beyond the last one.
 const unmatched = list !== undefined && (isNarrowed(list.filter) || list.page > 1);
+/** Whether the filters' own form narrows the list, which their button says on a phone. */
+const narrowed =
+  list !== undefined && (list.filter.kind !== undefined || list.filter.assignee !== undefined);
 /**
  * Whether the toolbar offers the link to every message: while a filter is on, and on an empty page beyond
  * the last, where it is the way back to the messages.
@@ -48,7 +52,11 @@ const offersAll =
   list !== undefined && (isNarrowed(list.filter) || (unmatched && list.rows.length === 0));
 ---
 
-<Panel title={list === undefined ? t('error.server.title') : t('inbox.title')} locale={locale}>
+<Panel
+  title={list === undefined ? t('error.server.title') : t('inbox.title')}
+  locale={locale}
+  help={list === undefined ? undefined : t('inbox.intro')}
+>
   {list !== undefined && keepsRoutes(actor) && (
     <Fragment slot="actions">
       <Action kind="quiet" icon="send" href={withQuery(ROUTES_PATH, Astro.url)}>
@@ -59,18 +67,20 @@ const offersAll =
   {list === undefined ? (
     <Empty title={t('error.server.text')} icon="alert" />
   ) : (
-    <div class="se-page in-page">
-      <p class="pk-section-text">{t('inbox.intro')}</p>
-      <Toolbar locale={locale} filtersLabel={t('inbox.filter.title')}>
-        <Filters slot="filters" list={list} url={Astro.url} locale={locale} />
-        {offersAll && (
-          <Fragment slot="actions">
-            <Action kind="quiet" icon="x" href={withQuery(INBOX_PATH, Astro.url)}>
-              {t('inbox.filter.clear')}
-            </Action>
-          </Fragment>
-        )}
-      </Toolbar>
+    <div class="in-page">
+      <div class:list={['in-tools', narrowed && 'in-tools--filtered']}>
+        <StatusChips filter={list.filter} url={Astro.url} locale={locale} />
+        <Toolbar locale={locale} filtersLabel={t('inbox.filter.title')}>
+          <Filters slot="filters" list={list} url={Astro.url} locale={locale} />
+          {offersAll && (
+            <Fragment slot="actions">
+              <Action kind="quiet" icon="x" href={withQuery(INBOX_PATH, Astro.url)}>
+                {t('inbox.filter.clear')}
+              </Action>
+            </Fragment>
+          )}
+        </Toolbar>
+      </div>
       {list.rows.length > 0 ? (
         <MessageTable list={list} url={Astro.url} locale={locale} />
       ) : (

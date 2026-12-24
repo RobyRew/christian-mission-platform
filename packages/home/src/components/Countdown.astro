@@ -5,9 +5,12 @@
  *
  * In `announced`, `registration_open` and `preparation`, with a start instant, the server draws the time
  * left from `countdownView`: the days as the very large figure (`text-countdown`) with "days until the
- * mission" beside it on its baseline, then one row of the hours, the minutes and the seconds, each number
- * beside its short name. Each unit sits in a box as wide as the most digits it holds (`tabular-nums`, a
- * width in `ch`), so the script's first tick changes digits and never widths. From 64 rem, where the
+ * mission" beside it on its baseline; and, in the last week alone (`DAYS_ALONE`), one row of the hours, the
+ * minutes and the seconds, each number beside its short name. Before that week nothing moves and there is
+ * nothing to pause: seconds that ticked towards a day months away, with the round button WCAG asks for
+ * beside them, had been the second strongest thing of a phone's first screen. Each unit sits in a box as wide as the most digits it holds from now on
+ * (`tabular-nums`, a width in `ch`; a day box for three digits had left a hole beside "4"), so the script's
+ * first tick changes digits and never widths. From 64 rem, where the
  * countdown stands at the right of the hero's words, every line is set against the right edge. The drawn
  * figures are hidden from screen readers, which read one sentence instead ("100 days until the mission")
  * in an element without `aria-live`: nothing is announced on a tick. Beneath, the start in the season's
@@ -41,7 +44,7 @@ import { plural, translator, type Locale } from '@platform/i18n';
 import type { PublicSeason } from '@platform/season/public';
 
 import type { HomeState } from '../compose.ts';
-import { countdownView, startLine } from '../countdown.ts';
+import { countdownView, DAYS_ALONE, startLine } from '../countdown.ts';
 import { stepFor } from '../type-steps.ts';
 
 interface Props {
@@ -83,6 +86,8 @@ const dayLabel = view === null ? '' : t(plural(locale, 'home.countdown.until', N
 
 /** A unit's box: as wide as its most digits, in `ch`. Written out, so the style sheet finds each class. */
 const DAY_BOX: Readonly<Record<number, string>> = {
+  1: 'min-w-[1ch]',
+  2: 'min-w-[2ch]',
   3: 'min-w-[3ch]',
   4: 'min-w-[4ch]',
   5: 'min-w-[5ch]',
@@ -96,7 +101,7 @@ const dayFigure =
 
 /** The hours, the minutes and the seconds, each as [its name, its digits, its short name]. */
 const smallUnits =
-  view === null
+  view === null || Number(view.days) > DAYS_ALONE
     ? []
     : ([
         ['hours', view.hours, t('home.countdown.hours')],
@@ -144,63 +149,65 @@ const smallUnits =
           {dayLabel}
         </span>
       </span>
-      <span class="flex flex-wrap items-center gap-x-5 gap-y-2 lg:justify-end">
-        {smallUnits.map(([unit, value, label], index) => (
-          <span class="flex items-center gap-x-5">
-            <span class="inline-flex items-baseline gap-1.5" aria-hidden="true">
-              <span class="flex min-w-[2ch] text-unit" data-unit={unit}>
-                {Array.from(value).map((digit) => (
-                  <span class="relative block overflow-clip">
-                    <span class="block" data-digit>
-                      {digit}
+      {smallUnits.length > 0 && (
+        <span class="flex flex-wrap items-center gap-x-5 gap-y-2 lg:justify-end">
+          {smallUnits.map(([unit, value, label], index) => (
+            <span class="flex items-center gap-x-5">
+              <span class="inline-flex items-baseline gap-1.5" aria-hidden="true">
+                <span class="flex min-w-[2ch] text-unit" data-unit={unit}>
+                  {Array.from(value).map((digit) => (
+                    <span class="relative block overflow-clip">
+                      <span class="block" data-digit>
+                        {digit}
+                      </span>
                     </span>
-                  </span>
-                ))}
+                  ))}
+                </span>
+                <span class="text-small font-semibold text-ink-3">{label}</span>
               </span>
-              <span class="text-small font-semibold text-ink-3">{label}</span>
+              {index === smallUnits.length - 1 && (
+                <button
+                  type="button"
+                  class="invisible -my-2 inline-flex size-target flex-none cursor-pointer items-center justify-center rounded-full border border-hair text-ink hover:bg-fill"
+                  aria-label={t('home.countdown.pause')}
+                  data-countdown-pause
+                >
+                  <span data-icon="pause">
+                    <svg
+                      class="block size-4.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      focusable="false"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 6v12M15 6v12"></path>
+                    </svg>
+                  </span>
+                  <span hidden data-icon="play">
+                    <svg
+                      class="block size-4.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      focusable="false"
+                      aria-hidden="true"
+                    >
+                      <path d="M8 5.5v13l10.5-6.5z"></path>
+                    </svg>
+                  </span>
+                </button>
+              )}
             </span>
-            {index === smallUnits.length - 1 && (
-              <button
-                type="button"
-                class="invisible -my-2 inline-flex size-target flex-none cursor-pointer items-center justify-center rounded-full border border-hair text-ink hover:bg-fill"
-                aria-label={t('home.countdown.pause')}
-                data-countdown-pause
-              >
-                <span data-icon="pause">
-                  <svg
-                    class="block size-4.5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    focusable="false"
-                    aria-hidden="true"
-                  >
-                    <path d="M9 6v12M15 6v12"></path>
-                  </svg>
-                </span>
-                <span hidden data-icon="play">
-                  <svg
-                    class="block size-4.5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    focusable="false"
-                    aria-hidden="true"
-                  >
-                    <path d="M8 5.5v13l10.5-6.5z"></path>
-                  </svg>
-                </span>
-              </button>
-            )}
-          </span>
-        ))}
-      </span>
+          ))}
+        </span>
+      )}
     </div>
     <p class="min-h-[2lh] text-small text-ink-3 lg:min-h-0 lg:text-end" data-start-line>
       {startLine(startsAt, season.timeZone, locale)}

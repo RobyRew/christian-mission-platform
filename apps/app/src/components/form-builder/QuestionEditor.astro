@@ -9,9 +9,15 @@ import type { Question } from '@platform/forms/definition';
 import { HINT_MAX, LABEL_MAX } from '@platform/forms/limits';
 import { type Locale, translator } from '@platform/i18n';
 
+import Enter from '../makers/Enter.astro';
+import Fold from '../makers/Fold.astro';
+import Part from '../makers/Part.astro';
 import Action from '../panel/Action.astro';
+import Badge from '../panel/Badge.astro';
+import SaveBar from '../panel/SaveBar.astro';
 import type { Faults, Values } from '../staff/form.ts';
 import Translated from '../staff/Translated.astro';
+import { languageLabel, textIn } from '../staff/words.ts';
 
 import Check from './Check.astro';
 import { controlId, rowsOf, SENSITIVE, TICKED } from './form.ts';
@@ -31,12 +37,17 @@ interface Props {
   locale: Locale;
   /** Where the builder's forms post. */
   self: string;
+  /** The languages it lacks a text in. */
+  lacking: readonly ('ro' | 'es')[];
+  /** Drawn open: asked for, added a moment ago, or refused. */
+  open: boolean;
 }
 
-const { question, place, last, draft, expected, values, faults, locale, self } = Astro.props;
+const { question, place, last, draft, expected, values, faults, locale, self, lacking, open } =
+  Astro.props;
 const t = translator(locale);
 const { key, type } = question;
-const heading = `${key}-heading`;
+const heading = `${key}-title`;
 const stored =
   question.type === 'single_choice' || question.type === 'multiple_choice'
     ? question.options.length
@@ -47,15 +58,28 @@ const moves = [
 ].filter((move) => move.drawn);
 ---
 
-<section class="pk-card fb-question" id={key} aria-labelledby={heading}>
-  <h3 class="pk-card-title" id={heading}>
-    {questionHeading(t, type, place)}
-  </h3>
+<Part
+  id={key}
+  title={questionHeading(t, type, place)}
+  value={textIn(question.label, locale)}
+  open={open}
+  class="fb-question mk-part--saves"
+>
+  <Fragment slot="state">
+    {lacking.length > 0 && (
+      <Badge tone="warn">
+        {t('panel.translations.missing', {
+          languages: lacking.map((language) => languageLabel(t, 'questions', language)).join(', '),
+        })}
+      </Badge>
+    )}
+  </Fragment>
   <form method="post" action={self} class="se-form" aria-labelledby={heading}>
     <input type="hidden" name="action" value="update" />
     <input type="hidden" name="draft" value={draft} />
     <input type="hidden" name="expected" value={expected} />
     <input type="hidden" name="key" value={key} />
+    <Enter />
     <Translated
       prefix="questions"
       id={`${key}-label`}
@@ -112,33 +136,39 @@ const moves = [
         fault={faults.get('class')}
       />
     </div>
-    <div class="se-actions">
-      <button type="submit" class="se-button" aria-describedby={heading}>
+    <SaveBar>
+      <Action kind="primary" describedby={heading}>
         {t('questions.button.save')}
-      </button>
-    </div>
+      </Action>
+    </SaveBar>
   </form>
-  <div class="se-actions fb-tools">
-    {moves.map((move) => (
+  <Fold title={t('questions.card.more')}>
+    <div class="mk-actions">
+      {moves.map((move) => (
+        <form method="post" action={self} class="se-inline">
+          <input type="hidden" name="action" value="move" />
+          <input type="hidden" name="draft" value={draft} />
+          <input type="hidden" name="expected" value={expected} />
+          <input type="hidden" name="key" value={key} />
+          <input type="hidden" name="direction" value={move.direction} />
+          <Action
+            kind="quiet"
+            icon={move.direction === 'up' ? 'chevronUp' : 'chevronDown'}
+            describedby={heading}
+          >
+            {move.label}
+          </Action>
+        </form>
+      ))}
       <form method="post" action={self} class="se-inline">
-        <input type="hidden" name="action" value="move" />
+        <input type="hidden" name="action" value="remove" />
         <input type="hidden" name="draft" value={draft} />
         <input type="hidden" name="expected" value={expected} />
         <input type="hidden" name="key" value={key} />
-        <input type="hidden" name="direction" value={move.direction} />
-        <button type="submit" class="se-button" aria-describedby={heading}>
-          {move.label}
-        </button>
+        <Action kind="danger" icon="trash" describedby={heading}>
+          {t('questions.button.remove')}
+        </Action>
       </form>
-    ))}
-    <form method="post" action={self} class="se-inline">
-      <input type="hidden" name="action" value="remove" />
-      <input type="hidden" name="draft" value={draft} />
-      <input type="hidden" name="expected" value={expected} />
-      <input type="hidden" name="key" value={key} />
-      <Action kind="danger" icon="trash" describedby={heading}>
-        {t('questions.button.remove')}
-      </Action>
-    </form>
-  </div>
-</section>
+    </div>
+  </Fold>
+</Part>

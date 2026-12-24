@@ -749,8 +749,10 @@ export const locationProposal = pgTable('location_proposal', {
   place: text('place').notNull(),
   site: text('site').notNull(),
   siteDetail: text('site_detail'),
+  /** What the place is offered for: who is there and why this place, one text since 0080. */
   aim: text('aim').notNull(),
-  reason: text('reason').notNull(),
+  /** Why this place, for a proposal sent while the form asked it apart. */
+  reason: text('reason'),
 });
 
 /** A reply sent to a visitor, kept as it was sent (decision 17). */

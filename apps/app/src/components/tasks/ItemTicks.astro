@@ -1,0 +1,91 @@
+---
+/**
+ * The checklist of a task (docs/slices/P3-05.md; TSK-01), drawn as the lists of a season are
+ * (components/checklists/CheckList.astro): each item a row that is a button, its round box at the start, one tap
+ * to tick or clear it. For a reader who may not tick, the rows are read, the state said in words. On a page a device
+ * keeps, a tick made without a connection says that it waits, and a second tap on its row takes it back. No script.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import BackFields from '../sync/BackFields.astro';
+import { SYNC_PATH } from '../sync/paths.ts';
+import SyncFields from '../sync/SyncFields.astro';
+import { taskItemLabel } from '../sync/words.ts';
+import '../checklists/checklists.css';
+
+interface Props {
+  task: { id: string; title: string };
+  items: readonly { id: string; label: string; done: boolean }[];
+  locale: Locale;
+  /** Where a tick posts; without it the items are read. */
+  action?: string | undefined;
+  owner?: string | undefined;
+  /** The page is one a device keeps: a tick made without a connection says that it waits. */
+  kept?: boolean;
+}
+
+const { task, items, locale, action, owner, kept = false } = Astro.props;
+const t = translator(locale);
+---
+
+{items.map((item) => (
+  <li class:list={['pk-li', item.done && 'ck-done']}>
+    {action === undefined ? (
+      <div class="pk-row pk-row--static">
+        <span class="ck-box" data-done={item.done ? 'true' : 'false'} aria-hidden="true">
+          {item.done && <Icon name="check" size={14} />}
+        </span>
+        <span class="pk-row-text">
+          <span class="pk-row-label">{item.label}</span>
+        </span>
+        <span class="pn-hidden">{item.done ? t('tasks.item.done') : t('tasks.item.open')}</span>
+      </div>
+    ) : (
+      <form
+        method="post"
+        action={action}
+        class="pk-row-form tk-item-form"
+        data-write={kept ? `item:${item.id}` : undefined}
+      >
+        <input type="hidden" name="action" value="task.item" />
+        <input type="hidden" name="task" value={task.id} />
+        <input type="hidden" name="item" value={item.id} />
+        <input type="hidden" name="done" value={item.done ? 'no' : 'yes'} />
+        <SyncFields owner={owner} label={taskItemLabel(t, task.title, item.label)} />
+        <button
+          type="submit"
+          class="pk-row pk-row--button"
+          aria-pressed={item.done ? 'true' : 'false'}
+        >
+          <span class="ck-box" data-done={item.done ? 'true' : 'false'} aria-hidden="true">
+            <Icon name="check" size={14} />
+          </span>
+          <span class="pk-row-text">
+            <span class="pk-row-label">{item.label}</span>
+          </span>
+        </button>
+      </form>
+    )}
+    {action !== undefined && kept && (
+      <form
+        method="post"
+        action={SYNC_PATH}
+        class="pk-row-form tk-item-form"
+        data-back={`item:${item.id}`}
+      >
+        <BackFields of={`item:${item.id}`} task={task.id} />
+        <button type="submit" class="pk-row pk-row--button">
+          <span class="ck-box" aria-hidden="true">
+            <Icon name="check" size={14} />
+          </span>
+          <span class="pk-row-text">
+            <span class="pk-row-label">{item.label}</span>
+            <span class="pk-row-description">{t('tasks.board.waits')}</span>
+          </span>
+          <span class="tk-back">{t('sync.takeBack')}</span>
+        </button>
+      </form>
+    )}
+  </li>
+))}

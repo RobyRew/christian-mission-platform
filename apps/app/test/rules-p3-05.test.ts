@@ -184,16 +184,26 @@ describe('the due line of a card follows the card marks', () => {
     dueToday,
   });
 
+  const now = new Date('2026-06-20T08:00:00Z');
+  const later = new Date('2027-01-10T08:00:00Z');
+
   test('none without a date, danger when overdue, warn when due today, neutral otherwise', () => {
-    expect(dueOf(en, card(false, false, null), 'en')).toBeUndefined();
-    expect(dueOf(en, card(true, false), 'en')).toEqual({
-      text: 'Overdue since Jun 15, 2026',
+    expect(dueOf(en, card(false, false, null), 'en', now)).toBeUndefined();
+    expect(dueOf(en, card(true, false), 'en', now)).toEqual({
+      text: 'Overdue since 15 Jun',
       tone: 'danger',
     });
-    expect(dueOf(en, card(false, true), 'en')).toEqual({ text: 'Due today', tone: 'warn' });
-    expect(dueOf(en, card(false, false), 'en')).toEqual({
-      text: 'Due Jun 15, 2026',
+    expect(dueOf(en, card(false, true), 'en', now)).toEqual({ text: 'Due today', tone: 'warn' });
+    expect(dueOf(en, card(false, false), 'en', now)).toEqual({
+      text: 'Due 15 Jun',
       tone: 'neutral',
+    });
+  });
+
+  test('a date of another year keeps its year', () => {
+    expect(dueOf(en, card(true, false), 'en', later)).toEqual({
+      text: 'Overdue since 15 Jun 2026',
+      tone: 'danger',
     });
   });
 });

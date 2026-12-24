@@ -106,8 +106,9 @@ in everything organisational. Roles, scopes, who can grant what, and the permiss
   newsletter and (after email verification) application forms.
 - **PUB-14** Social preview images, a sitemap and structured data for the organisation and its events.
 - **PUB-15** Old WordPress addresses that still receive visits redirect to their new equivalents.
-- **PUB-16** Get involved carries the packing list and the missionary support letter: a template per season and
-  language that a participant downloads to ask for sponsorship. Both are also in the portal.
+- **PUB-16** Get involved leads to the packing list, which Rules & preparation holds, and to the missionary support
+  letter: a template per season and language that a participant downloads to ask for sponsorship. Both are also in
+  the portal.
 - **PUB-17** Propose a location: a form, reached from the contact page, with which anyone can suggest a place
   for a mission: who proposes it and how to reach them, the place (country, region, town or village), the site
   there (a school, a church, a yard), what a mission would aim at there, and why. It is protected like the

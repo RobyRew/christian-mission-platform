@@ -4,7 +4,8 @@
  */
 import type { PersonSource, PersonState } from '@platform/apply/people/directory';
 import { PEOPLE_ERROR_REASONS, type PeopleErrorReason } from '@platform/apply/people/errors';
-import type { Locale, MessageKey, Translate } from '@platform/i18n';
+import { siteDateLocale } from '@platform/content/dates';
+import { type Locale, type MessageKey, plural, type Translate } from '@platform/i18n';
 
 /** The actions a page names in `?done=`. */
 const DONE = {
@@ -50,6 +51,13 @@ export function stateName(t: Translate, state: PersonState): string {
   return t(`people.state.${state}`);
 }
 
+/** In how many seasons a person took part, in words: "1 season", "3 seasons". */
+export function seasonsText(t: Translate, locale: Locale, count: number): string {
+  return t(plural(locale, 'people.seasons.count', count), {
+    count: new Intl.NumberFormat(locale).format(count),
+  });
+}
+
 /** A name kept per language (a season's, a region's) in the page's language, else in English. */
 export function nameIn(name: Record<string, string>, locale: Locale): string {
   return name[locale] ?? name['en'] ?? '';
@@ -91,7 +99,8 @@ export function fullName(person: { givenName: string; familyName: string }): str
 export function dayText(locale: Locale, day: string): string {
   const [year, month, date] = day.split('-').map(Number);
   if (year === undefined || month === undefined || date === undefined) return day;
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(year, month - 1, date)),
-  );
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, date)));
 }

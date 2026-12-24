@@ -30,6 +30,7 @@ import { withQuery } from '../../../components/staff/paths.ts';
 import Panel from '../../../layouts/Panel.astro';
 import { asStaff, readForm, staffRequest } from '../../../staff.ts';
 import '../../../components/staff/editor.css';
+import '../../../components/makers/makers.css';
 import '../../../components/resource-editor/editor.css';
 
 export const prerender = false;
@@ -61,21 +62,19 @@ if (Astro.request.method === 'POST') {
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={refusal?.kind === 'failed' ? t('error.server.title') : t('resources.admin.new.title')}
+    help={t('resources.admin.new.intro')}
     locale={locale}
   >
     {refusal?.kind === 'failed' ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <div class="se-page">
-        <p class="pk-section-text">{t('resources.admin.new.intro')}</p>
         <RefusalLine refusal={refusal} locale={locale} fieldId={textFieldId} />
         <Card>
           <form method="post" action={withQuery(Astro.url.pathname, Astro.url)} class="se-form">
             <TextFields values={values} faults={faultsOfRefusal(refusal)} locale={locale} />
-            <div class="se-actions">
-              <Action kind="primary" icon="plus">
-                {t('resources.admin.button.create')}
-              </Action>
+            <div class="mk-actions">
+              <Action kind="primary">{t('resources.admin.button.create')}</Action>
             </div>
           </form>
         </Card>

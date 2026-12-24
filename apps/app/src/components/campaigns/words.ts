@@ -89,6 +89,14 @@ const FIELDS: Readonly<Record<string, MessageKey>> = {
   expected: 'campaign.field.expected',
 };
 
+/** A field of a refusal in words with what is wrong with it, or its name alone. */
+export function fieldText(t: Translate, field: string): string {
+  const name = field.split('.')[0] ?? field;
+  const key = FIELDS[name];
+  const label = key === undefined ? field : t(key);
+  return name === 'at' ? `${label}: ${t('campaign.fault.at')}` : label;
+}
+
 /** The fields of a refusal in words, each once, the unknown ones left out. */
 export function fieldsText(t: Translate, fields: readonly string[]): string {
   const keys = fields

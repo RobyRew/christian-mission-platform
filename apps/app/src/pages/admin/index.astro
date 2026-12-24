@@ -1,110 +1,390 @@
 ---
 /**
  * The overview of the control panel (docs/slices/P1-18.md, decision 10), opened by anyone who holds a staff
- * role (guard `staff`): a tile for each part of the panel the person's roles open, grouped as the side bar
- * groups them, each a link into the panel, with a number where the database already has one
- * (src/panel/overview.ts). The tiles come from the manifest (src/panel/nav.ts); a number the person may not
- * read is not asked. No script.
+ * role (guard `staff`): what waits for the person, one row for each kind with its number, above zero alone,
+ * leading to the list already narrowed to it, and the season in progress. The numbers are read by
+ * src/panel/overview.ts, each under the permission of the page its row opens; one that could not be read says
+ * so. The parts of the panel themselves are in the side bar and in "More". No script.
  */
-import { stateName } from '../../components/season-editor/words.ts';
+import { type View, viewOf, viewQuery } from '@platform/apply/staff/view';
+import type { IconName } from '@robyrew/ui/icons';
+
+import { APPLICATIONS_PATH, viewAddress } from '../../components/applications/paths.ts';
+import { countText, nameIn } from '../../components/applications/words.ts';
+import Action from '../../components/panel/Action.astro';
+import Badge from '../../components/panel/Badge.astro';
+import Card from '../../components/panel/Card.astro';
 import Empty from '../../components/panel/Empty.astro';
-import Section from '../../components/panel/Section.astro';
-import Stat from '../../components/panel/Stat.astro';
+import List from '../../components/panel/List.astro';
+import ListRow from '../../components/panel/ListRow.astro';
+import { dayText, fieldName, stateName, stateTone } from '../../components/season-editor/words.ts';
+import { withQuery } from '../../components/staff/paths.ts';
 import Panel from '../../layouts/Panel.astro';
-import { directory, placeOf, sees } from '../../panel/nav.ts';
-import { type OverviewNumbers, readOverview, type Reading } from '../../panel/overview.ts';
+import { directory, panelPageOf, placeOf, sees } from '../../panel/nav.ts';
+import {
+  CONSENT_MISSING,
+  type OverviewNumbers,
+  readOverview,
+  type Reading,
+  type SeasonCount,
+  SEASON_TASKS,
+  TO_DECIDE,
+} from '../../panel/overview.ts';
 import { staffRequest } from '../../staff.ts';
 
 export const prerender = false;
 
 const { actor, locale, t } = staffRequest(Astro);
-const context = {
-  actor,
-  place: placeOf(Astro.routePattern, Astro.url.pathname, Astro.params),
-  t,
-  url: Astro.url,
-};
-const groups = directory(context);
 const { pool } = Astro.locals.services();
 const numbers: OverviewNumbers = await readOverview(
   pool,
   actor,
-  (pattern) => sees(actor, pattern, {}),
+  (pattern, params = {}) => sees(actor, pattern, params),
   Astro.locals.requestId,
 );
-const format = new Intl.NumberFormat(locale);
+/** Whether the person's roles open any part of the panel, for whom nothing waits because nothing opens. */
+const opensNothing =
+  directory({
+    actor,
+    place: placeOf(Astro.routePattern, Astro.url.pathname, Astro.params),
+    t,
+    url: Astro.url,
+  }).length === 0;
 
-/** What a tile shows of a number: the value, a line under it, and the parts it is made of. */
-interface Shown {
-  value?: string;
-  detail: string[];
-  parts?: { label: string; value: string }[];
+/** A kind of thing that waits: a row of the list. */
+interface Waiting {
+  label: string;
+  icon: IconName | undefined;
+  href: string;
+  /** The number, or nothing when it could not be read. */
+  count: number | undefined;
+  description?: string | undefined;
 }
 
-/** A count as a tile shows it, or the sentence of a number that could not be read. */
-function countOf(reading: Reading<number>, label: string): Shown | undefined {
-  if (reading === undefined) return undefined;
-  if (reading === 'failed') return { detail: [t('panel.overview.unavailable')] };
-  return { value: format.format(reading), detail: [label] };
-}
-
-/** The number of each tile that has one, by the pattern of its page. */
-function numberOf(pattern: string): Shown | undefined {
-  switch (pattern) {
-    case '/admin/seasons': {
-      const seasons = numbers.seasons;
-      if (seasons === undefined) return undefined;
-      if (seasons === 'failed') return { detail: [t('panel.overview.unavailable')] };
-      const total = seasons.reduce((sum, row) => sum + row.count, 0);
-      return {
-        value: format.format(total),
-        detail: seasons.length === 0 ? [t('panel.overview.noSeason')] : [],
-        parts: seasons.map((row) => ({
-          label: stateName(t, row.state),
-          value: format.format(row.count),
-        })),
-      };
-    }
-    case '/admin/inbox':
-      return countOf(numbers.newMessages, t('panel.overview.unread'));
-    case '/admin/pages':
-      return countOf(numbers.pageDrafts, t('panel.overview.pageDrafts'));
-    case '/admin/resources':
-      return countOf(numbers.unpublishedResources, t('panel.overview.resourceDrafts'));
-    default:
-      return undefined;
+/** The rows of a reading: none when it was not asked or nothing waits, one that says so when it failed. */
+function rowsOf<T>(
+  reading: Reading<T>,
+  label: string,
+  pattern: string,
+  waiting: (value: T) => Omit<Waiting, 'label' | 'icon'>[],
+): Waiting[] {
+  if (reading === undefined) return [];
+  const icon = pattern === SEASON_TASKS ? 'checklist' : panelPageOf(pattern)?.icon;
+  if (reading === 'failed') {
+    return [
+      {
+        label,
+        icon,
+        href: withQuery(pattern.includes('[') ? '/admin/seasons' : pattern, Astro.url),
+        count: undefined,
+        description: t('panel.overview.unavailable'),
+      },
+    ];
   }
+  return waiting(reading).map((row) => ({ ...row, label, icon }));
 }
+
+/** A view of the applications narrowed to one season, with the columns the table shows for one. */
+function ofSeason(view: View, season: string): View {
+  const query = viewQuery(view);
+  query.delete('cols');
+  query.set('season', season);
+  return viewOf(query);
+}
+
+/** One row for each season with something that waits, named when there are more than one. */
+function bySeason(
+  address: (season: string) => string,
+): (rows: SeasonCount[]) => Omit<Waiting, 'label' | 'icon'>[] {
+  return (rows) =>
+    rows.map((row) => ({
+      count: row.count,
+      href: address(row.season),
+      description: rows.length > 1 ? nameIn(row.name, locale) : undefined,
+    }));
+}
+
+/** One row for a number that is not of a season, when it is above zero. */
+function whole(href: string): (count: number) => Omit<Waiting, 'label' | 'icon'>[] {
+  return (count) => (count === 0 ? [] : [{ count, href }]);
+}
+
+const waiting: Waiting[] = [
+  ...rowsOf(
+    numbers.toDecide,
+    t('panel.overview.toDecide'),
+    APPLICATIONS_PATH,
+    bySeason((season) => viewAddress(APPLICATIONS_PATH, ofSeason(TO_DECIDE, season), Astro.url)),
+  ),
+  ...rowsOf(
+    numbers.consentMissing,
+    t('panel.overview.consentMissing'),
+    '/admin/people',
+    bySeason((season) =>
+      viewAddress(APPLICATIONS_PATH, ofSeason(CONSENT_MISSING, season), Astro.url),
+    ),
+  ),
+  ...rowsOf(
+    numbers.newMessages,
+    t('panel.overview.unread'),
+    '/admin/inbox',
+    whole(withQuery('/admin/inbox', Astro.url, { status: 'new' })),
+  ),
+  ...rowsOf(numbers.requests, t('panel.overview.requests'), '/admin/requests', (open) =>
+    open.count === 0
+      ? []
+      : [
+          {
+            count: open.count,
+            href: withQuery('/admin/requests', Astro.url),
+            description:
+              open.dueOn === null
+                ? undefined
+                : t('panel.overview.requestsDue', { date: dayText(locale, open.dueOn) }),
+          },
+        ],
+  ),
+  ...rowsOf(
+    numbers.expenses,
+    t('panel.overview.expenses'),
+    '/admin/money/review',
+    bySeason((season) => withQuery('/admin/money/review', Astro.url, { season })),
+  ),
+  ...rowsOf(
+    numbers.advances,
+    t('panel.overview.advances'),
+    '/admin/money/advances',
+    bySeason((season) => withQuery('/admin/money/advances', Astro.url, { season })),
+  ),
+  ...rowsOf(
+    numbers.tasks,
+    t('panel.overview.tasks'),
+    SEASON_TASKS,
+    bySeason((season) =>
+      withQuery(SEASON_TASKS.replace('[season]', encodeURIComponent(season)), Astro.url),
+    ),
+  ),
+  ...rowsOf(
+    numbers.testimonials,
+    t('panel.overview.testimonials'),
+    '/admin/testimonials',
+    whole(withQuery('/admin/testimonials', Astro.url)),
+  ),
+  ...rowsOf(
+    numbers.pageDrafts,
+    t('panel.overview.pageDrafts'),
+    '/admin/pages',
+    whole(withQuery('/admin/pages', Astro.url)),
+  ),
+  ...rowsOf(
+    numbers.unpublishedResources,
+    t('panel.overview.resourceDrafts'),
+    '/admin/resources',
+    whole(withQuery('/admin/resources', Astro.url)),
+  ),
+  ...rowsOf(
+    numbers.failedJobs,
+    t('panel.overview.failedJobs'),
+    '/admin/system',
+    whole(withQuery('/admin/system', Astro.url)),
+  ),
+];
+
+const season = numbers.current === 'failed' ? undefined : (numbers.current ?? undefined);
+const opensSeason =
+  season !== undefined && sees(actor, '/admin/seasons/[season]', { season: season.id });
+const states = Array.isArray(numbers.seasons) ? numbers.seasons : [];
 ---
 
 <Panel title={t('panel.page.overview')} locale={locale}>
-  <p class="pk-section-text">{t('panel.overview.intro')}</p>
-  {groups.length === 0 ? (
+  {opensNothing ? (
     <Empty
       title={t('panel.overview.empty.title')}
       text={t('panel.overview.empty.text')}
       icon="lock"
     />
   ) : (
-    groups.map((group) => (
-      <Section title={group.label} id={`overview-${group.group}`}>
-        <div class="pk-stats">
-          {group.items.map((item) => {
-            const shown = numberOf(item.pattern);
-            return (
-              <Stat
-                label={item.label}
-                href={item.href}
-                icon={item.icon}
-                value={shown?.value}
-                detail={shown?.detail}
-                parts={shown?.parts}
-                hint={shown === undefined ? item.hint : undefined}
+    <div class:list={['ov', season !== undefined && 'ov--season']}>
+      {waiting.length === 0 ? (
+        <Empty title={t('panel.overview.nothing')} icon="check" />
+      ) : (
+        <List label={t('panel.overview.waiting')} id="overview-waiting" level={2}>
+          {waiting.map((row) => (
+            <ListRow
+              label={row.label}
+              icon={row.icon}
+              href={row.href}
+              description={row.description}
+              badge={row.count === undefined ? undefined : countText(locale, row.count)}
+            />
+          ))}
+        </List>
+      )}
+      {season !== undefined && (
+        <div class="ov-side">
+          <Card title={nameIn(season.name, locale)} id="overview-season">
+            <Badge slot="actions" tone={stateTone(season.state)}>
+              {stateName(t, season.state)}
+            </Badge>
+            <dl class="ov-figures">
+              {season.daysLeft !== null && (
+                <div class="ov-figure">
+                  <dt>{t('panel.overview.daysLeft')}</dt>
+                  <dd>{countText(locale, season.daysLeft)}</dd>
+                </div>
+              )}
+              {season.applications !== null && (
+                <div class="ov-figure">
+                  <dt>{t('teams.stat.accepted')}</dt>
+                  <dd>
+                    <a
+                      href={viewAddress(
+                        APPLICATIONS_PATH,
+                        ofSeason({ ...TO_DECIDE, status: ['accepted'] }, season.id),
+                        Astro.url,
+                      )}
+                    >
+                      {t('panel.overview.accepted', {
+                        accepted: countText(locale, season.applications.accepted),
+                        sent: countText(locale, season.applications.sent),
+                      })}
+                    </a>
+                  </dd>
+                </div>
+              )}
+              {season.next !== null && (
+                <div class="ov-figure ov-figure--wide">
+                  <dt>{t('panel.overview.next')}</dt>
+                  <dd>
+                    <span>{fieldName(t, season.next.date)}</span>
+                    <strong>{dayText(locale, season.next.day)}</strong>
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {opensSeason && (
+              <Action
+                href={withQuery(`/admin/seasons/${encodeURIComponent(season.id)}`, Astro.url)}
+              >
+                {t('panel.overview.openSeason')}
+              </Action>
+            )}
+          </Card>
+          {states.length > 0 && (
+            <List>
+              <ListRow
+                label={t('panel.page.seasons')}
+                icon={panelPageOf('/admin/seasons')?.icon}
+                href={withQuery('/admin/seasons', Astro.url)}
+                description={states
+                  .map((row) => `${stateName(t, row.state)}: ${countText(locale, row.count)}`)
+                  .join(' · ')}
               />
-            );
-          })}
+            </List>
+          )}
         </div>
-      </Section>
-    ))
+      )}
+    </div>
   )}
 </Panel>
+
+<style>
+  .ov {
+    container-type: inline-size;
+    display: grid;
+    gap: 1.5rem;
+    align-items: start;
+    max-width: 44rem;
+  }
+
+  .ov-side {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  @media (min-width: 64rem) {
+    .ov--season {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+      max-width: none;
+    }
+
+    /* The card begins at the first row of the list beside it, not at the list's heading. */
+    .ov--season .ov-side {
+      margin-block-start: 1.5rem;
+    }
+  }
+
+  .ov :global(.pk-row-label) {
+    overflow-wrap: break-word;
+  }
+
+  /*
+   * Text at twice its size on a phone: the words take the row, without the picture beside them. Measured on the list,
+   * since a rem of a media query does not follow the size of the page's own text.
+   */
+  @container (width < 18rem) {
+    .ov :global(.pk-row-icon) {
+      display: none;
+    }
+
+    .ov :global(.pk-row-text) {
+      min-width: 6rem;
+    }
+  }
+
+  .ov-figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: 1rem;
+    margin: 0 0 1.25rem;
+  }
+
+  .ov-figure {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  .ov-figure dt {
+    color: var(--ink-2);
+    font-size: var(--mp-text-small);
+  }
+
+  .ov-figure dd {
+    margin: 0;
+    font-size: var(--mp-text-heading);
+    font-weight: var(--mp-weight-heading);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--mp-tracking-heading);
+    line-height: var(--mp-leading-heading);
+  }
+
+  .ov-figure dd a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .ov-figure dd a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25rem;
+  }
+
+  .ov-figure--wide {
+    grid-column: 1 / -1;
+    padding-block-start: 0.875rem;
+    border-block-start: 0.0625rem solid var(--hair-soft);
+  }
+
+  .ov-figure--wide dd {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    font-size: var(--mp-text-body);
+    font-weight: normal;
+    letter-spacing: normal;
+    line-height: 1.4;
+  }
+</style>

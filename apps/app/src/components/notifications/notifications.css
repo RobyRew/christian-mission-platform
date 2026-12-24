@@ -1,91 +1,36 @@
 /*
- * The page of a person's notices (docs/slices/P1-14.md, decision 25): one row for each kind, its name and
- * what it sends, and a switch at the row's end that is a button posting its form. The switch says its state
- * in a word beside the track, so that the state does not rest on colour or position alone. Imported after
- * ../staff/editor.css. Tokens of packages/ui only; every target is 44 points at least. No rule needs a
+ * The settings of a person's notifications (docs/slices/P2-12.md; docs/slices/P1-14.md, decision 25): a row for
+ * each notice, the whole of it a button, with a switch at its end. The switch says its state by its side and by a
+ * tick, not by its colour alone. Tokens of packages/ui only; the rows are the kit's (`pk-row`). No rule needs a
  * script.
  */
-.nt-list {
-  display: flex;
-  flex-direction: column;
-  max-width: var(--mp-measure);
-  margin: 0;
-  padding: 0;
-  border: 0.0625rem solid var(--hair-soft);
-  border-radius: var(--rw-r-card);
-  background: var(--panel);
-  list-style: none;
-}
-
-.nt-row {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem 1.25rem;
-}
-
-.nt-row + .nt-row {
-  border-block-start: 0.0625rem solid var(--hair-soft);
-}
-
-.nt-text {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-width: 0;
-}
-
-.se-page .nt-name {
-  font-weight: var(--mp-weight-heading);
-}
-
-.nt-seasons {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-block-start: 1.5rem;
-}
-
-.se-page .nt-heading {
-  margin: 0;
-  font-size: var(--mp-text-body);
-  font-weight: var(--mp-weight-heading);
-}
-
 .nt-form {
-  flex: none;
   margin: 0;
 }
 
-.nt-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: var(--mp-target);
-  min-height: var(--mp-target);
-  margin: 0;
-  padding: 0 0.25rem;
-  border: 0;
-  border-radius: var(--rw-r-ctl);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
+/* The row a post comes back to stands clear of the phone's top bar. */
+.nt-row {
+  scroll-margin-block-start: 8rem;
 }
 
-.nt-state {
-  color: var(--ink-2);
-  font-size: var(--mp-text-small);
+.nt-name {
+  flex: 1;
+  min-width: 0;
 }
 
 .nt-track {
   position: relative;
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  box-sizing: border-box;
   inline-size: 3.125rem;
   block-size: 1.9375rem;
+  padding-inline: 0.4375rem;
+  border: 0.0625rem solid var(--mp-control-line);
   border-radius: 1rem;
-  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  background: var(--ground-2);
+  color: transparent;
   transition: background-color var(--rw-dur-3) var(--rw-ease);
 }
 
@@ -94,25 +39,44 @@
   position: absolute;
   inset-block-start: 0.125rem;
   inset-inline-start: 0.125rem;
-  inline-size: 1.6875rem;
-  block-size: 1.6875rem;
+  box-sizing: border-box;
+  inline-size: 1.5625rem;
+  block-size: 1.5625rem;
+  border: 0.0625rem solid var(--mp-control-line);
   border-radius: 1rem;
   background: var(--panel);
-  box-shadow: 0 0.0625rem 0.1875rem color-mix(in srgb, var(--ink) 22%, transparent);
   transition: transform var(--rw-dur-3) var(--rw-ease);
 }
 
 .nt-switch[aria-checked='true'] .nt-track {
-  background: var(--accent);
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
 }
 
 .nt-switch[aria-checked='true'] .nt-track::after {
+  border-color: var(--panel);
   transform: translateX(1.1875rem);
 }
 
-.nt-switch:focus-visible {
-  outline: 0.125rem solid var(--rw-focus, var(--accent));
-  outline-offset: 0.125rem;
+/* This device: drawn once the page's script knows whether the browser can be notified. */
+.nt-device[hidden],
+.nt-device [hidden] {
+  display: none;
+}
+
+.nt-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding-inline: 1rem;
+}
+
+.nt-lines p {
+  max-width: var(--pn-measure);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--mp-text-small);
 }
 
 @media (forced-colors: active) {
@@ -130,4 +94,47 @@
   .nt-track::after {
     transition: none;
   }
+}
+
+.nt-read-all {
+  margin: 0;
+}
+
+/* The name of a group, and beside the first one, on a phone, the button that marks every row as read. */
+.nt-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+}
+
+.nt-read-all--list {
+  margin-block: -0.75rem -0.375rem;
+  margin-inline-start: auto;
+}
+
+.nt-read-all--head {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .nt-read-all--head {
+    display: block;
+  }
+
+  .nt-read-all--list {
+    display: none;
+  }
+}
+
+/* The dot of a row not read stands in the row's own margin, so that read and unread rows start at one line. */
+.nt-group .pk-row--unread {
+  position: relative;
+}
+
+.nt-group .pk-row--unread::before {
+  position: absolute;
+  inset-block-start: calc(50% - 0.25rem);
+  inset-inline-start: 0.25rem;
 }

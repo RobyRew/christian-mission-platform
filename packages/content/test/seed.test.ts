@@ -109,15 +109,10 @@ describe('the pages of the seed', () => {
     expect(bring?.items.length).toBeGreaterThan(0);
   });
 
-  test('get-involved has steps, a donate band linking to its other ways to give, and a call to apply', () => {
+  test('get-involved has a donate band linking to its other ways to give, and a call to apply', () => {
     const parsed = pageBlocks('get-involved');
-    expect(parsed.map((block) => block.type)).toEqual([
-      'steps',
-      'donate',
-      'rich_text',
-      'call_to_action',
-    ]);
-    const [, donate, give, call] = parsed;
+    expect(parsed.map((block) => block.type)).toEqual(['donate', 'rich_text', 'call_to_action']);
+    const [donate, give, call] = parsed;
     expect(donate?.type === 'donate' ? donate.link?.href : undefined).toBe(
       `/get-involved#${give?.key ?? ''}`,
     );

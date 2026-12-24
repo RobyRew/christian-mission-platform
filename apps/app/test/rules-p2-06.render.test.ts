@@ -84,13 +84,14 @@ describe('CheckList.astro posts the opposite of the drawn state and says it', ()
     });
     const forms = markup.split('<form').slice(1);
     expect(forms).toHaveLength(2);
-    const [first, second] = forms;
-    expect(first).toContain('name="item" value="iexamplebr1"');
-    expect(first).toContain('name="done" value="0"');
-    expect(first).toContain('aria-pressed="true"');
-    expect(second).toContain('name="item" value="iexamplebr2"');
-    expect(second).toContain('name="done" value="1"');
-    expect(second).toContain('aria-pressed="false"');
+    // What is not done stands above what is.
+    const [open, ticked] = forms;
+    expect(ticked).toContain('name="item" value="iexamplebr1"');
+    expect(ticked).toContain('name="done" value="0"');
+    expect(ticked).toContain('aria-pressed="true"');
+    expect(open).toContain('name="item" value="iexamplebr2"');
+    expect(open).toContain('name="done" value="1"');
+    expect(open).toContain('aria-pressed="false"');
   });
 
   test('in an archived season it draws no form and says each state in a hidden word', async () => {

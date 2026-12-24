@@ -12,14 +12,54 @@
   border-block-start: 0.0625rem solid var(--hair-soft);
 }
 
-/* On the page of a new season the form is the card, and its first group starts it without a line. */
-form.se-card > .se-section:first-of-type {
+/* The first group of a form starts it without a line. */
+form > .se-section:first-of-type {
   padding-block-start: 0;
   border-block-start: 0;
 }
 
 .se-section-legend {
   font-size: var(--mp-text-body);
+}
+
+/* A region's contact: one choice and one button, the way to take it out beside them. */
+.se-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+}
+
+.se-contact > :first-child {
+  flex: 1 1 18rem;
+}
+
+/* The hero and what it says to someone who cannot see it, side by side where both fit. */
+.se-hero {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: 1rem 1.5rem;
+}
+
+.se-hero-words {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.se-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.se-hero + .se-upload {
+  padding-block-start: 1rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
 }
 
 /* The groups of readiness items (ruling 48): each code's sentence once, the items it names under it. */
@@ -49,35 +89,51 @@ form.se-card > .se-section:first-of-type {
 .se-items {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
   margin: 0;
-  padding-inline-start: 1.25rem;
-  list-style: disc;
+  padding: 0;
+  list-style: none;
 }
 
-.se-item-parts {
+/* What is to be mended and, after it, what is missing there. */
+.se-item {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 1rem;
-  margin: 0;
-  color: var(--ink-2);
+  gap: 0 0.75rem;
+  min-width: 0;
   font-size: var(--mp-text-small);
 }
 
-.se-item-parts div {
-  display: flex;
-  align-items: baseline;
-  gap: 0.25rem;
+.se-item-subject {
+  font-weight: var(--mp-weight-heading);
 }
 
-.se-item-parts dt::after {
-  content: ':';
-}
-
-.se-item-parts dd {
-  margin: 0;
+.se-item-details {
+  flex: 1 1 14rem;
+  min-width: 0;
+  color: var(--ink-2);
   overflow-wrap: anywhere;
+}
+
+/* A step out of the season's state: its name, its button, then what waits before it. */
+.se-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.se-step + .se-step {
+  padding-block-start: 1.25rem;
+  border-block-start: 0.0625rem solid var(--hair-soft);
+}
+
+.se-step-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin: 0;
 }
 
 /* A season's name in the list breaks between its words only, never inside one (ruling 48). */

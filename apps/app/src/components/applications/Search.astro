@@ -1,8 +1,10 @@
 ---
 /**
- * The text search of the table (docs/slices/P1-13.md, decision 8): a post to the table's own address with the
- * view's filters in it, so that the text never enters an address. After a search the field keeps the text;
- * the link that clears it is the view without it.
+ * The search and the filters of the table, one form (docs/slices/P1-13.md, decisions 7 and 8): it is posted, so
+ * that the text never enters an address, and whichever of its buttons is pressed sends the text and the filters
+ * together. Without a text the answer is the address of the view, which a colleague can open. The filters are the
+ * slot, and `filters` says that they were posted. After a search the field keeps the text; the link that clears
+ * it is the view without it. The glass at the field's start is a button of the form, the one Enter presses.
  */
 import type { View } from '@platform/apply/staff/view';
 import { SEARCH_LONGEST } from '@platform/apply/staff/list';
@@ -27,23 +29,25 @@ const action = viewAddress(APPLICATIONS_PATH, { ...view, page: 1 }, url);
 ---
 
 <form class="ap-search" method="post" action={action} role="search">
-  <label class="ap-search-field">
-    <span class="app-sr">{t('applications.search.label')}</span>
-    <Icon name="search" size={18} class="ap-search-icon" />
+  <input type="hidden" name="filters" value="yes" />
+  <div class="ap-search-field">
+    <button type="submit" class="ap-search-go" aria-label={t('applications.search.button')}>
+      <Icon name="search" size={18} />
+    </button>
     <input
       type="search"
       name="text"
       value={text ?? ''}
       maxlength={SEARCH_LONGEST}
-      placeholder={t('applications.search.label')}
+      placeholder={t('applications.search.placeholder')}
+      aria-label={t('applications.search.label')}
       autocomplete="off"
+      enterkeyhint="search"
       aria-invalid={fault === undefined ? undefined : 'true'}
       aria-describedby={fault === undefined ? undefined : 'ap-search-fault'}
     />
-  </label>
-  <button type="submit" class="se-button pk-button pk-button--secondary">
-    {t('applications.search.button')}
-  </button>
+  </div>
+  <slot />
   {fault !== undefined && (
     <p class="ap-fault" id="ap-search-fault">
       {t('applications.search.fault')}

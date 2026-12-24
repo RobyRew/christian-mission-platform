@@ -5,6 +5,9 @@
 // lines or the line above (ruling 25), which says whose zone the spread leaves. The scan is lexical: a
 // locale that is undefined at run time in any other way is the type checker's to find. The fixture of
 // planted lines shows each refused form found, and the allowed forms left alone.
+//
+// A day or an hour written with the bare language (`locale`, `'en'`) is refused too: English is written day
+// first through `siteDateLocale` of `@platform/i18n/dates`. A name alone (a weekday, a month, a zone) may be.
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +20,7 @@ const FORMS = [
   'to-locale-without-locale',
   'intl-without-locale',
   'date-time-format-without-zone',
+  'day-in-the-bare-language',
 ] as const;
 
 type Form = (typeof FORMS)[number];
@@ -52,6 +56,9 @@ const INTL_WITHOUT_LOCALE = new RegExp(
 );
 const DATE_TIME_FORMAT = /\bIntl\s*\.\s*DateTimeFormat\s*\(/g;
 const TIME_ZONE_OPTION = /\btimeZone\b/;
+/** A first argument that is the language itself, and the options that write a day or an hour. */
+const BARE_LANGUAGE = /^\s*(?:locale|lang|language|'en')\s*,/;
+const DAY_OR_HOUR_OPTION = /\b(?:dateStyle|timeStyle|day|hour)\b/;
 /** The marker that names a spread's zone: a comment that starts with `time zone:` (ruling 25). */
 const TIME_ZONE_MARKER = /(?:\/\/|\/\*+|<!--)\s*time zone:/;
 
@@ -168,6 +175,9 @@ function scan(text: string): Hit[] {
     // A call without a locale is already found; one finding a call.
     if (unlocalised.has(match.index)) continue;
     const args = argumentsFrom(code, match.index + match[0].length);
+    if (BARE_LANGUAGE.test(args) && DAY_OR_HOUR_OPTION.test(args)) {
+      hits.push({ line: lineAt(code, match.index) + 1, form: 'day-in-the-bare-language' });
+    }
     if (TIME_ZONE_OPTION.test(args)) continue;
     const first = lineAt(code, match.index);
     const last = lineAt(code, match.index + match[0].length + args.length);
@@ -264,6 +274,8 @@ describe('acceptance 3: dates, numbers and time zones follow the locale', () => 
     let dateTimeFormats = 0;
     for (const file of files) {
       const text = await readFile(join(ROOT, file), 'utf8');
+      // Every refused form names one of the two; a file with neither is not taken apart.
+      if (!text.includes('Intl') && !text.includes('.toLocale')) continue;
       dateTimeFormats += splitComments(text).code.match(DATE_TIME_FORMAT)?.length ?? 0;
       for (const hit of scan(text)) found.push(`${file}:${hit.line} ${hit.form}`);
     }

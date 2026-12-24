@@ -1,13 +1,14 @@
 ---
 /**
  * One campaign (docs/slices/P2-08.md; COM-02, COM-11), behind `campaigns.send` held anywhere, the database
- * giving the row by the reader's reach: while it is a draft, one form of its details (name, season, region,
- * fallback language), its audience (seasons, statuses, roles, regions, teams and people picked by hand, each a
- * group of boxes), and its words in each language with the variables they may name; who it reaches now; the
- * way to its preview, test and schedule (the record's other tab); and the removal of the draft. Once it is
- * scheduled or sent the same facts are drawn without a form. Each post goes through
- * components/campaigns/actions.ts; after it the browser comes back with `?done=`, a refused one draws the page
- * again with what was typed. No script.
+ * giving the row by the reader's reach. While it is a draft, three steps: who it reaches (season, region, the
+ * status of the application in sight, the narrower groups and the people picked by hand folded), what it says
+ * (a row for each language, the markers under them), and the send (components/campaigns/SendStep.astro), which
+ * is asked twice. The first two are one form, saved by one bar that says how many people it reaches as saved;
+ * the preview and the test are the record's other tab. Once it is scheduled or sent, what became of it and
+ * its message are drawn, without a form. Each post goes through components/campaigns/actions.ts; after it the
+ * browser comes back with `?done=`, a refused one draws the page again with what was typed. The buttons of the
+ * last step post the draft's form too, so that what is typed above them is saved before it is sent. No script.
  */
 import { normalId } from '@platform/core/access/scopes';
 import {
@@ -15,22 +16,23 @@ import {
   AUDIENCE_STATUSES,
   type Audience,
 } from '@platform/email/campaigns/campaigns';
-import { CAMPAIGN_LINKS, NAME_VARIABLE } from '@platform/email/campaigns/texts';
 import { seasonText } from '@platform/apply/application';
 import { LOCALES, type Locale } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
+import Fold from '../../../../components/makers/Fold.astro';
+import Part from '../../../../components/makers/Part.astro';
+import Parts from '../../../../components/makers/Parts.astro';
 import Action from '../../../../components/panel/Action.astro';
 import Badge from '../../../../components/panel/Badge.astro';
 import Card from '../../../../components/panel/Card.astro';
 import Empty from '../../../../components/panel/Empty.astro';
-import FormGroup from '../../../../components/panel/FormGroup.astro';
-import FormRow from '../../../../components/panel/FormRow.astro';
+import Help from '../../../../components/panel/Help.astro';
+import SaveBar from '../../../../components/panel/SaveBar.astro';
 import List from '../../../../components/panel/List.astro';
 import ListRow from '../../../../components/panel/ListRow.astro';
-import Notice from '../../../../components/panel/Notice.astro';
-import Stat from '../../../../components/panel/Stat.astro';
 import { STATUS } from '../../../../components/application/words.ts';
-import { performCampaignAction } from '../../../../components/campaigns/actions.ts';
+import { DRAFT_ACTIONS, performCampaignAction } from '../../../../components/campaigns/actions.ts';
 import Lines from '../../../../components/campaigns/Lines.astro';
 import {
   campaignReach,
@@ -43,12 +45,15 @@ import {
   previewPath,
 } from '../../../../components/campaigns/paths.ts';
 import { type Refusal, refusalOf } from '../../../../components/campaigns/refusal.ts';
+import SendStep from '../../../../components/campaigns/SendStep.astro';
+import Variables from '../../../../components/campaigns/Variables.astro';
 import { roleText, stateText, stateTone } from '../../../../components/campaigns/words.ts';
 import { withQuery } from '../../../../components/staff/paths.ts';
 import { languageLabel } from '../../../../components/staff/words.ts';
 import Panel from '../../../../layouts/Panel.astro';
 import { templateSettings } from '../../../../mail.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
+import '../../../../components/staff/editor.css';
 import '../../../../components/campaigns/campaigns.css';
 
 export const prerender = false;
@@ -57,21 +62,28 @@ const { actor, locale, t } = staffRequest(Astro);
 const id = normalId(Astro.params['campaign'] ?? '') ?? '';
 const where = { requestId: Astro.locals.requestId, page: 'campaign' };
 
+const settings = templateSettings(Astro.locals.settings);
+
 let refusal: Refusal | undefined;
+/**
+ * The draft as a refused post carried it. Only a post of the draft's own form fills it: another form of the
+ * page (the removal, the send already asked) has none of its fields, and drawn from it every choice of the
+ * audience would be unticked and lost at the next save.
+ */
 let posted: URLSearchParams | undefined;
+/** The moment of a refused schedule, as typed. */
+let atTyped = '';
 if (Astro.request.method === 'POST') {
   try {
     const form = await readForm(Astro.request);
-    posted = form;
+    if (DRAFT_ACTIONS.has(form.get('action') ?? '')) posted = form;
+    atTyped = form.get('at') ?? '';
     const { pool } = Astro.locals.services();
-    const settings = templateSettings(Astro.locals.settings);
     const result = await asStaff(pool, actor, 'campaigns.send', (client) =>
       performCampaignAction(client, { id, form, settings }),
     );
-    Astro.locals.seeOther = withQuery(result.path, Astro.url, {
-      ...result.query,
-      done: result.done,
-    });
+    const path = withQuery(result.path, Astro.url, { ...result.query, done: result.done });
+    Astro.locals.seeOther = result.fragment === undefined ? path : `${path}#${result.fragment}`;
   } catch (error) {
     refusal = refusalOf(error, where);
   }
@@ -81,7 +93,7 @@ let page: CampaignPage | undefined;
 let missing = false;
 if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
   try {
-    page = await loadCampaign(Astro.locals.services().pool, actor, id);
+    page = await loadCampaign(Astro.locals.services().pool, actor, id, settings);
   } catch (error) {
     const read = refusalOf(error, where);
     if (read.kind === 'refused' && read.code === 'not_found') missing = true;
@@ -122,21 +134,102 @@ const regions = (page?.regions ?? []).filter(
 const seasonNames = new Map((page?.seasons ?? []).map((season) => [season.id, season.name]));
 const members = page?.members ?? [];
 const reachable = members.filter((member) => member.email !== null && !member.optedOut).length;
-const variables = [
-  NAME_VARIABLE,
-  'season.name',
-  'season.start',
-  'season.start.weekday',
-  'season.end',
-  'season.training_day',
-  'season.training_day.weekday',
-  'season.training_hour',
-  'season.training_venue',
-  'season.training_address',
-  'cost',
-  'contact',
-  ...CAMPAIGN_LINKS,
+/** The groups that narrow the audience further, each a row of chips. */
+const groups = [
+  {
+    name: 'seasons' as const,
+    legend: t('campaign.audience.seasons'),
+    options: audienceSeasons.map((season) => ({
+      value: season.id,
+      label: seasonText(season.name, locale),
+      checked: ticked('seasons', season.id),
+    })),
+  },
+  {
+    name: 'teams' as const,
+    legend: t('campaign.audience.teams'),
+    options: (page?.teams ?? []).map((team) => ({
+      value: team.team,
+      label: `${team.name} · ${seasonText(seasonNames.get(team.season) ?? {}, locale)}`,
+      checked: ticked('teams', team.team),
+    })),
+  },
+  {
+    name: 'regions' as const,
+    legend: t('campaign.audience.regions'),
+    options: (page?.regions ?? []).map((region) => ({
+      value: region.id,
+      label: seasonText(region.name, locale),
+      checked: ticked('regions', region.id),
+    })),
+  },
+  {
+    name: 'roles' as const,
+    legend: t('campaign.audience.roles'),
+    options: AUDIENCE_ROLES.map((role) => ({
+      value: role,
+      label: roleText(t, role),
+      checked: ticked('roles', role),
+    })),
+  },
 ];
+const people = (page?.people ?? []).map((person) => ({
+  value: person.person,
+  label: `${person.givenName} ${person.familyName}`,
+  checked: ticked('people', person.person),
+}));
+/** How many of `options` are chosen, when any is. */
+function countText(options: readonly { checked: boolean }[]): string {
+  const count = options.filter((option) => option.checked).length;
+  return count === 0 ? '' : t('campaign.audience.chosen', { count: String(count) });
+}
+/** The step that holds each field a refusal names. */
+const STEP_OF: Readonly<Record<string, 'who' | 'what' | 'send'>> = {
+  season: 'who',
+  region: 'who',
+  seasons: 'who',
+  statuses: 'who',
+  teams: 'who',
+  regions: 'who',
+  roles: 'who',
+  people: 'who',
+  name: 'what',
+  fallback: 'what',
+  subject: 'what',
+  body: 'what',
+  at: 'send',
+};
+const faults = refusal?.kind === 'refused' ? refusal.fields : [];
+const steps = new Set(
+  faults.map((field) => STEP_OF[field.split('.')[0] ?? field]).filter((step) => step !== undefined),
+);
+/** The control of a field at fault, where the refusal's line leads. */
+function fieldId(field: string): string | undefined {
+  if (!draft) return undefined;
+  const [name = field, language] = field.split('.');
+  if (name === 'subject' || name === 'body') {
+    return `${name}-${language ?? text('fallback', campaign?.fallback ?? 'en')}`;
+  }
+  if (['season', 'region', 'name', 'fallback', 'at'].includes(name)) return name;
+  return STEP_OF[name] === 'who' ? 'who' : undefined;
+}
+/** Whether a text of `language` is at fault: its row is then drawn open; a fault of the whole text opens all. */
+function faultsIn(language: Locale): boolean {
+  return faults.some((field) =>
+    ['subject', 'body', `subject.${language}`, `body.${language}`].includes(field),
+  );
+}
+const asking = Astro.url.searchParams.get('ask') === 'send';
+/**
+ * Whether a step is drawn open: after a refused post the one that holds a field at fault, or both when none is
+ * named; else the first that is not done yet, and none while the send is asked.
+ */
+function stepOpen(step: 'who' | 'what', undone: boolean): boolean {
+  if (posted !== undefined) return steps.size === 0 || steps.has(step);
+  if (asking) return false;
+  if (step === 'what' && members.length === 0) return false;
+  return undone;
+}
 const title =
   refusal?.kind === 'failed'
     ? t('error.server.title')
@@ -152,11 +245,9 @@ const title =
     names={campaign === undefined ? {} : { '/admin/campaigns/[campaign]': campaign.name }}
   >
     {campaign !== undefined && (
-      <Fragment slot="actions">
-        <Action kind="quiet" icon="eye" href={withQuery(previewPath(campaign.id), Astro.url)}>
-          {t('campaign.button.preview')}
-        </Action>
-      </Fragment>
+      <span slot="actions" class="mk-head-state">
+        <Badge tone={stateTone(campaign.state)}>{stateText(t, campaign.state)}</Badge>
+      </span>
     )}
     {refusal?.kind === 'failed' ? (
       <Empty title={t('error.server.text')} icon="alert" />
@@ -166,321 +257,326 @@ const title =
       </Empty>
     ) : (
       <div class="se-page">
-        <p class="pk-badges">
-          <Badge tone={stateTone(campaign.state)}>{stateText(t, campaign.state)}</Badge>
-          {campaign.season !== null && (
-            <Badge>{seasonText(seasonNames.get(campaign.season) ?? {}, locale)}</Badge>
-          )}
-        </p>
-        <Lines url={Astro.url} locale={locale} refusal={refusal} />
-        {!draft && (
-          <Notice tone="info">
-            <p>{t('campaign.page.locked')}</p>
-          </Notice>
-        )}
-
-        <div class="pk-stats">
-          <Stat
-            label={t('campaign.page.reaches')}
-            value={String(reachable)}
-            detail={[t('campaign.page.reachesDetail', { all: String(members.length) })]}
-            icon="users"
-          />
-          <Stat
-            label={t('campaign.page.preview')}
-            hint={t('campaign.page.previewHint')}
-            href={withQuery(previewPath(campaign.id), Astro.url)}
-            icon="eye"
-          />
-        </div>
-
-        <form method="post" action={self} class="cm-form">
-          <input type="hidden" name="expected" value={String(campaign.version)} />
-          <fieldset disabled={!draft} class="cm-stack">
-            <Card title={t('campaign.page.details')} id="details">
-              <FormGroup>
-                <FormRow label={t('campaign.field.name')} for="name">
-                  <input
-                    id="name"
-                    name="name"
-                    required
-                    maxlength="120"
-                    value={text('name', campaign.name)}
-                  />
-                </FormRow>
-                <FormRow
-                  label={t('campaign.field.season')}
-                  for="season"
-                  hint={t('campaign.field.seasonHint')}
-                  hintId="season-hint"
+        <Lines url={Astro.url} locale={locale} refusal={refusal} fieldId={fieldId} />
+        {draft ? (
+          <>
+            <form method="post" action={self} class="se-form" id="draft">
+              <input type="hidden" name="expected" value={String(campaign.version)} />
+              <Parts>
+                <Part
+                  id="who"
+                  title={t('campaign.step.who')}
+                  value={t('campaign.step.reaches', {
+                    count: String(reachable),
+                    all: String(members.length),
+                  })}
+                  open={stepOpen('who', members.length === 0)}
                 >
-                  <select id="season" name="season" aria-describedby="season-hint">
-                    {(reach.organisation || reach.regions.length > 0) && (
-                      <option value="">{t('campaign.field.noSeason')}</option>
+                  <div class="mk-fields">
+                    <div class="se-field pk-helped">
+                      <div class="pk-help-head">
+                        <label class="se-label" for="season">
+                          {t('campaign.field.season')}
+                        </label>
+                        <Help about={t('campaign.field.season')} />
+                      </div>
+                      <select id="season" name="season" aria-describedby="season-hint">
+                        {(reach.organisation || reach.regions.length > 0) && (
+                          <option value="">{t('campaign.field.noSeason')}</option>
+                        )}
+                        {seasons.map((season) => (
+                          <option
+                            value={season.id}
+                            selected={text('season', campaign.season ?? '') === season.id}
+                          >
+                            {seasonText(season.name, locale)}
+                          </option>
+                        ))}
+                      </select>
+                      <p id="season-hint" class="se-hint pk-help-text">
+                        {t('campaign.field.seasonHint')}
+                      </p>
+                    </div>
+                    {regions.length > 0 && (
+                      <div class="se-field pk-helped">
+                        <div class="pk-help-head">
+                          <label class="se-label" for="region">
+                            {t('campaign.field.region')}
+                          </label>
+                          <Help about={t('campaign.field.region')} />
+                        </div>
+                        <select id="region" name="region" aria-describedby="region-hint">
+                          {reach.organisation && (
+                            <option value="">{t('campaign.field.noRegion')}</option>
+                          )}
+                          {regions.map((region) => (
+                            <option
+                              value={region.id}
+                              selected={text('region', campaign.region ?? '') === region.id}
+                            >
+                              {seasonText(region.name, locale)}
+                            </option>
+                          ))}
+                        </select>
+                        <p id="region-hint" class="se-hint pk-help-text">
+                          {t('campaign.field.regionHint')}
+                        </p>
+                      </div>
                     )}
-                    {seasons.map((season) => (
-                      <option
-                        value={season.id}
-                        selected={text('season', campaign.season ?? '') === season.id}
-                      >
-                        {seasonText(season.name, locale)}
-                      </option>
-                    ))}
-                  </select>
-                </FormRow>
-                {regions.length > 0 && (
-                  <FormRow
-                    label={t('campaign.field.region')}
-                    for="region"
-                    hint={t('campaign.field.regionHint')}
-                    hintId="region-hint"
+                  </div>
+                  <div class="pk-helped cm-statuses">
+                    <div class="pk-help-head">
+                      <span class="se-label" aria-hidden="true">
+                        {t('campaign.audience.statuses')}
+                      </span>
+                      <Help about={t('campaign.audience.statuses')} />
+                    </div>
+                    <p id="audience-hint" class="se-hint pk-help-text">
+                      {t('campaign.page.audienceHint')}
+                    </p>
+                    <ChoiceChips
+                      type="checkbox"
+                      name="statuses"
+                      legend={t('campaign.audience.statuses')}
+                      legendHidden
+                      describedby="audience-hint"
+                      options={AUDIENCE_STATUSES.map((status) => ({
+                        value: status,
+                        label: t(STATUS[status]),
+                        checked: ticked('statuses', status),
+                      }))}
+                    />
+                  </div>
+                  <Fold
+                    title={t('campaign.audience.more')}
+                    value={countText([...groups.flatMap((group) => group.options)])}
+                    open={groups.some((group) => group.options.some((option) => option.checked))}
                   >
-                    <select id="region" name="region" aria-describedby="region-hint">
-                      {reach.organisation && (
-                        <option value="">{t('campaign.field.noRegion')}</option>
-                      )}
-                      {regions.map((region) => (
-                        <option
-                          value={region.id}
-                          selected={text('region', campaign.region ?? '') === region.id}
-                        >
-                          {seasonText(region.name, locale)}
-                        </option>
+                    {groups
+                      .filter((group) => group.options.length > 0)
+                      .map((group) => (
+                        <ChoiceChips
+                          type="checkbox"
+                          name={group.name}
+                          legend={group.legend}
+                          options={group.options}
+                        />
                       ))}
-                    </select>
-                  </FormRow>
-                )}
-                <FormRow
-                  label={t('campaign.field.fallback')}
-                  for="fallback"
-                  hint={t('campaign.field.fallbackHint')}
-                  hintId="fallback-hint"
-                >
-                  <select id="fallback" name="fallback" aria-describedby="fallback-hint">
-                    {LOCALES.map((language) => (
-                      <option
-                        value={language}
-                        selected={text('fallback', campaign.fallback) === language}
-                      >
-                        {languageLabel(t, 'season', language)}
-                      </option>
-                    ))}
-                  </select>
-                </FormRow>
-              </FormGroup>
-            </Card>
-
-            <Card
-              title={t('campaign.page.audience')}
-              id="audience"
-              description={t('campaign.page.audienceHint')}
-            >
-              <fieldset class="cm-checks">
-                <legend>{t('campaign.audience.seasons')}</legend>
-                <ul class="cm-check-list">
-                  {audienceSeasons.map((season) => (
-                    <li>
-                      <label class="cm-check">
-                        <input
-                          type="checkbox"
-                          name="seasons"
-                          value={season.id}
-                          checked={ticked('seasons', season.id)}
-                        />
-                        <span>{seasonText(season.name, locale)}</span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </fieldset>
-              <fieldset class="cm-checks">
-                <legend>{t('campaign.audience.statuses')}</legend>
-                <ul class="cm-check-list">
-                  {AUDIENCE_STATUSES.map((status) => (
-                    <li>
-                      <label class="cm-check">
-                        <input
-                          type="checkbox"
-                          name="statuses"
-                          value={status}
-                          checked={ticked('statuses', status)}
-                        />
-                        <span>{t(STATUS[status])}</span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </fieldset>
-              <fieldset class="cm-checks">
-                <legend>{t('campaign.audience.roles')}</legend>
-                <ul class="cm-check-list">
-                  {AUDIENCE_ROLES.map((role) => (
-                    <li>
-                      <label class="cm-check">
-                        <input
-                          type="checkbox"
-                          name="roles"
-                          value={role}
-                          checked={ticked('roles', role)}
-                        />
-                        <span>{roleText(t, role)}</span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </fieldset>
-              <fieldset class="cm-checks">
-                <legend>{t('campaign.audience.regions')}</legend>
-                <ul class="cm-check-list">
-                  {page.regions.map((region) => (
-                    <li>
-                      <label class="cm-check">
-                        <input
-                          type="checkbox"
-                          name="regions"
-                          value={region.id}
-                          checked={ticked('regions', region.id)}
-                        />
-                        <span>{seasonText(region.name, locale)}</span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </fieldset>
-              {page.teams.length > 0 && (
-                <fieldset class="cm-checks">
-                  <legend>{t('campaign.audience.teams')}</legend>
-                  <ul class="cm-check-list">
-                    {page.teams.map((team) => (
-                      <li>
-                        <label class="cm-check">
-                          <input
-                            type="checkbox"
-                            name="teams"
-                            value={team.team}
-                            checked={ticked('teams', team.team)}
-                          />
-                          <span>
-                            {team.name}{' '}
-                            <small>{seasonText(seasonNames.get(team.season) ?? {}, locale)}</small>
-                          </span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </fieldset>
-              )}
-              {page.people.length > 0 && (
-                <fieldset class="cm-checks">
-                  <legend>{t('campaign.audience.people')}</legend>
-                  <ul class="cm-check-list">
-                    {page.people.map((person) => (
-                      <li>
-                        <label class="cm-check">
-                          <input
-                            type="checkbox"
-                            name="people"
-                            value={person.person}
-                            checked={ticked('people', person.person)}
-                          />
-                          <span>{`${person.givenName} ${person.familyName}`}</span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </fieldset>
-              )}
-            </Card>
-
-            <Card
-              title={t('campaign.page.words')}
-              id="words"
-              description={t('campaign.page.wordsHint')}
-            >
-              <ul class="cm-variables" aria-label={t('campaign.page.variables')}>
-                {variables.map((name) => (
-                  <li>
-                    <code>{`{${name}}`}</code>
-                  </li>
-                ))}
-              </ul>
-              {LOCALES.map((language) => (
-                <div class="cm-language" lang={language}>
-                  <FormGroup title={languageLabel(t, 'season', language)}>
-                    <FormRow label={t('campaign.field.subject')} for={`subject-${language}`}>
-                      <input
-                        id={`subject-${language}`}
-                        name={`subject.${language}`}
-                        maxlength="200"
-                        value={words('subject', language)}
-                      />
-                    </FormRow>
-                    <FormRow
-                      label={t('campaign.field.body')}
-                      for={`body-${language}`}
-                      hint={t('campaign.field.bodyHint')}
-                      hintId={`body-${language}-hint`}
+                  </Fold>
+                  {people.length > 0 && (
+                    <Fold
+                      title={t('campaign.audience.people')}
+                      value={countText(people)}
+                      open={people.some((person) => person.checked)}
                     >
-                      <textarea
-                        id={`body-${language}`}
-                        name={`body.${language}`}
-                        rows="14"
-                        maxlength="8000"
-                        aria-describedby={`body-${language}-hint`}
-                      >{words('body', language)}</textarea>
-                    </FormRow>
-                  </FormGroup>
-                </div>
-              ))}
-            </Card>
+                      <ChoiceChips
+                        type="checkbox"
+                        name="people"
+                        legend={t('campaign.audience.people')}
+                        legendHidden
+                        options={people}
+                      />
+                    </Fold>
+                  )}
+                  {members.length > 0 && (
+                    <Fold title={t('campaign.page.whoList', { count: String(members.length) })}>
+                      <List>
+                        {members.map((member) => (
+                          <ListRow
+                            label={`${member.givenName} ${member.familyName}`}
+                            detail={
+                              member.email === null
+                                ? t('campaign.skipped.no_address')
+                                : member.optedOut
+                                  ? t('campaign.skipped.opted_out')
+                                  : languageLabel(t, 'season', member.locale)
+                            }
+                          />
+                        ))}
+                      </List>
+                    </Fold>
+                  )}
+                </Part>
 
-            {draft && (
-              <p class="cm-inline">
-                <Action kind="primary" name="action" value="save" icon="check">
+                <Part
+                  id="what"
+                  title={t('campaign.step.what')}
+                  value={
+                    words('subject', campaign.fallback) === ''
+                      ? t('campaign.step.noWords')
+                      : words('subject', campaign.fallback)
+                  }
+                  open={stepOpen('what', words('subject', campaign.fallback) === '')}
+                >
+                  <div class="mk-items">
+                    {LOCALES.map((language) => (
+                      <Part
+                        id={`words-${language}`}
+                        level={3}
+                        title={languageLabel(t, 'season', language)}
+                        value={
+                          words('subject', language) === ''
+                            ? t('campaign.step.noWords')
+                            : words('subject', language)
+                        }
+                        open={faultsIn(language) || language === campaign.fallback}
+                      >
+                        <div class="se-field">
+                          <label class="se-label" for={`subject-${language}`}>
+                            {t('campaign.field.subject')}
+                          </label>
+                          <input
+                            id={`subject-${language}`}
+                            name={`subject.${language}`}
+                            lang={language}
+                            maxlength="200"
+                            value={words('subject', language)}
+                          />
+                        </div>
+                        <div class="se-field pk-helped">
+                          <div class="pk-help-head">
+                            <label class="se-label" for={`body-${language}`}>
+                              {t('campaign.field.body')}
+                            </label>
+                            <Help about={t('campaign.field.body')} />
+                          </div>
+                          <textarea
+                            id={`body-${language}`}
+                            name={`body.${language}`}
+                            lang={language}
+                            rows="9"
+                            maxlength="8000"
+                            aria-describedby={`body-${language}-hint`}
+                            set:text={words('body', language)}
+                          />
+                          <p id={`body-${language}-hint`} class="se-hint pk-help-text">
+                            {t('campaign.field.bodyHint')}
+                          </p>
+                        </div>
+                      </Part>
+                    ))}
+                  </div>
+                  <Variables locale={locale} />
+                  <Fold
+                    title={t('campaign.page.details')}
+                    value={`${text('name', campaign.name)} · ${languageLabel(
+                      t,
+                      'season',
+                      campaign.fallback,
+                    )}`}
+                    open={faults.includes('name') || faults.includes('fallback')}
+                  >
+                    <div class="mk-fields">
+                      <div class="se-field">
+                        <label class="se-label" for="name">
+                          {t('campaign.field.name')}
+                        </label>
+                        <input
+                          id="name"
+                          name="name"
+                          required
+                          maxlength="120"
+                          value={text('name', campaign.name)}
+                        />
+                      </div>
+                      <div class="se-field pk-helped">
+                        <div class="pk-help-head">
+                          <label class="se-label" for="fallback">
+                            {t('campaign.field.fallback')}
+                          </label>
+                          <Help about={t('campaign.field.fallback')} />
+                        </div>
+                        <select id="fallback" name="fallback" aria-describedby="fallback-hint">
+                          {LOCALES.map((language) => (
+                            <option
+                              value={language}
+                              selected={text('fallback', campaign.fallback) === language}
+                            >
+                              {languageLabel(t, 'season', language)}
+                            </option>
+                          ))}
+                        </select>
+                        <p id="fallback-hint" class="se-hint pk-help-text">
+                          {t('campaign.field.fallbackHint')}
+                        </p>
+                      </div>
+                    </div>
+                  </Fold>
+                </Part>
+              </Parts>
+              <SaveBar
+                note={t('campaign.step.reaches', {
+                  count: String(reachable),
+                  all: String(members.length),
+                })}
+              >
+                <Action
+                  kind="quiet"
+                  icon="eye"
+                  href={withQuery(previewPath(campaign.id), Astro.url)}
+                >
+                  {t('campaign.button.preview')}
+                </Action>
+                <Action kind={asking ? 'secondary' : 'primary'} name="action" value="save">
                   {t('campaign.button.save')}
                 </Action>
-              </p>
-            )}
-          </fieldset>
-        </form>
-
-        <Card title={t('campaign.page.who')} id="who">
-          {members.length === 0 ? (
-            <p>{t('campaign.page.nobody')}</p>
-          ) : (
-            <details>
-              <summary>{t('campaign.page.whoList', { count: String(members.length) })}</summary>
-              <List>
-                {members.map((member) => (
-                  <ListRow
-                    label={`${member.givenName} ${member.familyName}`}
-                    detail={
-                      member.email === null
-                        ? t('campaign.skipped.no_address')
-                        : member.optedOut
-                          ? t('campaign.skipped.opted_out')
-                          : languageLabel(t, 'season', member.locale)
-                    }
-                  />
-                ))}
-              </List>
-            </details>
-          )}
-        </Card>
-
-        {draft && (
-          <Card
-            title={t('campaign.page.remove')}
-            id="remove"
-            description={t('campaign.page.removeHint')}
-          >
-            <form method="post" action={self}>
-              <input type="hidden" name="expected" value={String(campaign.version)} />
-              <Action kind="danger" name="action" value="remove" icon="trash">
-                {t('campaign.button.remove')}
-              </Action>
+              </SaveBar>
             </form>
-          </Card>
+
+            <Card title={t('campaign.step.send')} id="send">
+              <SendStep
+                campaign={campaign}
+                path={campaignPath(campaign.id)}
+                reachable={reachable}
+                locale={locale}
+                draft="draft"
+                subject={page.messages.find((each) => each.locale === campaign.fallback)?.subject}
+                at={atTyped}
+                atFault={faults.includes('at')}
+              />
+            </Card>
+
+            <Fold title={t('campaign.page.remove')}>
+              <p>{t('campaign.page.removeHint')}</p>
+              <form method="post" action={self}>
+                <input type="hidden" name="expected" value={String(campaign.version)} />
+                <Action kind="danger" name="action" value="remove" icon="trash">
+                  {t('campaign.button.remove')}
+                </Action>
+              </form>
+            </Fold>
+          </>
+        ) : (
+          <>
+            <Card title={t('campaign.step.send')} id="send">
+              <SendStep
+                campaign={campaign}
+                path={campaignPath(campaign.id)}
+                reachable={reachable}
+                locale={locale}
+                subject={
+                  page.messages.find((message) => message.locale === campaign.fallback)?.subject
+                }
+              />
+            </Card>
+            <Parts>
+              {page.messages.map((message) => (
+                <Part
+                  id={`words-${message.locale}`}
+                  title={languageLabel(t, 'season', message.locale)}
+                  value={message.subject}
+                  open={message.locale === campaign.fallback}
+                >
+                  <article class="cm-message" lang={message.locale}>
+                    <h3 class="cm-message-subject">{message.subject}</h3>
+                    {message.paragraphs.map((paragraph) => (
+                      <p>{paragraph}</p>
+                    ))}
+                  </article>
+                </Part>
+              ))}
+            </Parts>
+          </>
         )}
       </div>
     )}

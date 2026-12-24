@@ -1,7 +1,7 @@
 ---
 /**
  * The regions (docs/slices/P1-01.md, decision 4 and part 2, rulings 24, 40, 41 and 48), behind
- * `seasons.manage` for the organisation: the regions in their order, each with its name, position and
+ * `seasons.manage` for the organisation: the regions in their order, each with its name and
  * countries, and a form for each and for a new one. `POST` takes the action `region.save` with the hidden
  * field `form`, the region's key, its names in the three languages, its position and its countries, and
  * checks them with the store's schema. The add form (`form` is `NEW_REGION`) adds the region through
@@ -9,25 +9,34 @@
  * key. A region's own form (`form` is its key) edits that region through `saveRegion`: a key in its body
  * that differs is 422 on the key, and a `form` that names no region is 404. After the change the browser
  * comes back here with `?done=region.save`; a refused post draws the page again with its status, the
- * faults beside the fields of the form posted (ruling 26). The add form's button is the screen's one
+ * faults beside the fields of the form posted (ruling 26). The buttons that move a region up or down post its form too, so that
+ * what was typed is saved with the move, and the browser comes back to its row open, as it does after a country
+ * was added. The add form's button is the screen's one
  * primary; each region's own save is secondary (ruling 48). Drawn in the control panel
- * (docs/slices/P1-18.md), each region and the new one a card of its kit. No script.
+ * (docs/slices/P1-18.md), each region a closed row that says its countries and opens its form, the new one the
+ * last row. No script.
  */
 import { countryNames } from '@platform/i18n';
 import { SeasonError } from '@platform/season/errors';
 import { addRegion, listRegions, type Region, saveRegion } from '@platform/season/store';
 
-import Card from '../../components/panel/Card.astro';
+import Part from '../../components/makers/Part.astro';
+import Parts from '../../components/makers/Parts.astro';
 import Empty from '../../components/panel/Empty.astro';
-import Field from '../../components/staff/Field.astro';
 import { type Faults, NO_FAULTS } from '../../components/season-editor/form.ts';
 import { REGIONS_PATH } from '../../components/season-editor/paths.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import RefusalLine from '../../components/season-editor/RefusalLine.astro';
-import { NEW_REGION, parseRegion, regionFormOf } from '../../components/season-editor/region.ts';
+import RegionForm from '../../components/season-editor/RegionForm.astro';
+import {
+  movedRegions,
+  moveOf,
+  NEW_REGION,
+  parseRegion,
+  regionFormOf,
+} from '../../components/season-editor/region.ts';
 import { type Refusal, refusalOf } from '../../components/season-editor/refusal.ts';
 import StatusLine from '../../components/staff/StatusLine.astro';
-import Translated from '../../components/staff/Translated.astro';
 import { regionValues, type Values } from '../../components/season-editor/values.ts';
 import { postedValues } from '../../components/staff/form.ts';
 import { ERROR_SOURCES } from '../../components/season-editor/words.ts';
@@ -39,8 +48,6 @@ import { textIn } from '../../components/staff/words.ts';
 
 export const prerender = false;
 
-/** The most characters of a region's name, as `0016_season.sql` checks it. */
-const REGION_NAME_MAX = 60;
 /** The form of a new region, whose fields' ids start with this in place of a key. */
 const NEW = NEW_REGION;
 
@@ -59,6 +66,7 @@ if (Astro.request.method === 'POST') {
     // The add form's fields are checked before a transaction is opened; a region's own form's after its
     // region is found.
     const adding = target === NEW ? parseRegion(body) : undefined;
+    const move = target === NEW ? undefined : moveOf(body);
     const { pool } = Astro.locals.services();
     await asStaff(pool, actor, 'seasons.manage', async (client) => {
       if (adding !== undefined) return addRegion(client, adding);
@@ -67,9 +75,18 @@ if (Astro.request.method === 'POST') {
       // not deleted (0025 grants no delete), so the region read here is there for the save below.
       const regionsNow = await listRegions(client);
       if (!regionsNow.some((region) => region.key === target)) throw new SeasonError('not_found');
-      return saveRegion(client, parseRegion(body, target));
+      const saved = await saveRegion(client, parseRegion(body, target));
+      if (move !== undefined) {
+        for (const each of movedRegions(await listRegions(client), target, move)) {
+          await saveRegion(client, each);
+        }
+      }
+      return saved;
     });
-    Astro.locals.seeOther = withQuery(REGIONS_PATH, Astro.url, { done: 'region.save' });
+    const again = target !== NEW && (move !== undefined || (body.get('country') ?? '') !== '');
+    Astro.locals.seeOther = again
+      ? `${withQuery(REGIONS_PATH, Astro.url, { done: 'region.save', region: target })}#region-${target}`
+      : withQuery(REGIONS_PATH, Astro.url, { done: 'region.save' });
   } catch (error) {
     refusal = refusalOf(error, where);
     if (refusal.kind === 'invalid' && form !== undefined) {
@@ -90,6 +107,14 @@ if (Astro.locals.seeOther === undefined && refusal?.kind !== 'failed') {
 if (refusal !== undefined) Astro.response.status = refusal.status;
 
 const countries = new Map(countryNames(locale).map((country) => [country.code, country.name]));
+/** The name of the region each country is in, which the lists of countries say. */
+const placed = new Map(
+  (regions ?? []).flatMap((region) =>
+    region.countries.map((code): [string, string] => [code, textIn(region.name, locale)]),
+  ),
+);
+/** The region changed a moment ago, whose row stays open for the next change. */
+const again = Astro.url.searchParams.get('region');
 const self = withQuery(Astro.url.pathname, Astro.url);
 
 /** The values and faults of the form of `key`: what was posted, for the form refused as `invalid`. */
@@ -120,148 +145,52 @@ const added = formOf(NEW, { position: String((regions?.length ?? 0) * 10 + 10) }
         ? t('error.server.title')
         : t('region.title')
     }
+    help={regions === undefined ? undefined : t('region.intro')}
     locale={locale}
   >
     {refusal?.kind === 'failed' || regions === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <div class="se-page">
-        <p class="se-lead">{t('region.intro')}</p>
         <StatusLine url={Astro.url} locale={locale} prefix="season" sources={ERROR_SOURCES} />
         <RefusalLine refusal={refusal} locale={locale} fieldId={fieldId} />
-        {regions.length === 0 && <Empty title={t('region.empty')} icon="pin" />}
-
-        {forms.map(({ region, values, faults }) => {
-          const prefix = `region-${region.key}`;
-          return (
-            <Card
+        <Parts>
+          {forms.map(({ region, values, faults }, index) => (
+            <Part
+              id={`region-${region.key}`}
               title={textIn(region.name, locale)}
-              id={prefix}
-              description={
+              value={
                 region.countries.length === 0
                   ? t('region.noCountries')
                   : region.countries.map((code) => countries.get(code) ?? code).join(', ')
               }
+              open={posted?.key === region.key || (posted === undefined && again === region.key)}
             >
-              <form method="post" action={self} class="se-form" aria-labelledby={prefix}>
-                <input type="hidden" name="action" value="region.save" />
-                <input type="hidden" name="form" value={region.key} />
-                <Field
-                  prefix="season"
-                  id={`${prefix}-key`}
-                  name="key"
-                  label={t('region.key')}
-                  value={region.key}
-                  locale={locale}
-                  hint={t('region.keyHint')}
-                  fault={faults.get('key')}
-                  readonly
-                />
-                <Translated
-                  prefix="season"
-                  id={`${prefix}-name`}
-                  name="name"
-                  legend={t('region.name')}
-                  values={values}
-                  faults={faults}
-                  locale={locale}
-                  max={REGION_NAME_MAX}
-                  required
-                />
-                <div class="se-grid">
-                  <Field
-                    prefix="season"
-                    id={`${prefix}-position`}
-                    name="position"
-                    label={t('region.position')}
-                    value={values['position'] ?? ''}
-                    locale={locale}
-                    hint={t('region.positionHint')}
-                    fault={faults.get('position')}
-                    inputmode="numeric"
-                    maxlength={4}
-                    required
-                  />
-                  <Field
-                    prefix="season"
-                    id={`${prefix}-countries`}
-                    name="countries"
-                    label={t('region.countries')}
-                    value={values['countries'] ?? ''}
-                    locale={locale}
-                    hint={t('region.countriesHint')}
-                    fault={faults.get('countries')}
-                  />
-                </div>
-                <div class="se-actions">
-                  <button type="submit" class="se-button">
-                    {t('region.button.save')}
-                  </button>
-                </div>
-              </form>
-            </Card>
-          );
-        })}
-
-        <Card title={t('region.add')} id="region-new">
-          <form method="post" action={self} class="se-form" aria-labelledby="region-new">
-            <input type="hidden" name="action" value="region.save" />
-            <input type="hidden" name="form" value={NEW} />
-            <Field
-              prefix="season"
-              id={`region-${NEW}-key`}
-              name="key"
-              label={t('region.key')}
-              value={added.values['key'] ?? ''}
-              locale={locale}
-              hint={t('region.keyHint')}
-              fault={added.faults.get('key')}
-              maxlength={30}
-              required
-            />
-            <Translated
-              prefix="season"
-              id={`region-${NEW}-name`}
-              name="name"
-              legend={t('region.name')}
+              <RegionForm
+                form={region.key}
+                action={self}
+                labelledby={`region-${region.key}-title`}
+                values={values}
+                faults={faults}
+                locale={locale}
+                placed={placed}
+                first={index === 0}
+                last={index === forms.length - 1}
+              />
+            </Part>
+          ))}
+          <Part id="region-new" title={t('region.add')} adds open={posted?.key === NEW}>
+            <RegionForm
+              form={NEW}
+              action={self}
+              labelledby="region-new-title"
               values={added.values}
               faults={added.faults}
               locale={locale}
-              max={REGION_NAME_MAX}
-              required
+              placed={placed}
             />
-            <div class="se-grid">
-              <Field
-                prefix="season"
-                id={`region-${NEW}-position`}
-                name="position"
-                label={t('region.position')}
-                value={added.values['position'] ?? ''}
-                locale={locale}
-                hint={t('region.positionHint')}
-                fault={added.faults.get('position')}
-                inputmode="numeric"
-                maxlength={4}
-                required
-              />
-              <Field
-                prefix="season"
-                id={`region-${NEW}-countries`}
-                name="countries"
-                label={t('region.countries')}
-                value={added.values['countries'] ?? ''}
-                locale={locale}
-                hint={t('region.countriesHint')}
-                fault={added.faults.get('countries')}
-              />
-            </div>
-            <div class="se-actions">
-              <button type="submit" class="se-button rw-btn--primary">
-                {t('region.button.save')}
-              </button>
-            </div>
-          </form>
-        </Card>
+          </Part>
+        </Parts>
       </div>
     )}
   </Panel>

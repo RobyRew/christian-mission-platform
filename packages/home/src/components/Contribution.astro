@@ -1,0 +1,107 @@
+---
+/**
+ * The contribution of a season by region (docs/slices/P1-06.md, decision 10), on the home page and on the
+ * Mission page alike: the regions as chips and, under them, the one amount and the one note of the region
+ * chosen. The visitor's detected region is chosen as the page is drawn; without one nothing is, and a line over
+ * the chips asks for the choice, since a guess would show a wrong price as the visitor's. The amounts lie in one
+ * place as high as the highest of them, empty until the choice, so a choice moves nothing on the page.
+ *
+ * The chips are radio buttons of no form: the style sheet shows the amount of the one that is checked
+ * (`:has`), so a choice needs no script, sends nothing and is kept nowhere. A browser without `:has`, and a
+ * season of more regions than the rules below count, show every region with its amount. One region has no
+ * choice to make: its amount and its name are drawn.
+ *
+ * The ring of the chip in focus is drawn here for `:focus` too: after an arrow key has moved the choice, WebKit
+ * no longer matches `:focus-visible` on the radio button, and the ring had vanished.
+ */
+import { translator, type Locale } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
+
+import type { RegionContribution } from '../facts.ts';
+
+interface Props {
+  contributions: readonly RegionContribution[];
+  /** The visitor's region, detected from the browser's languages, or null. */
+  region: string | null;
+  locale: Locale;
+}
+
+const { contributions, region, locale } = Astro.props;
+const t = translator(locale);
+
+/** The regions the rules of the style sheet below count. */
+const CHOICES_MAX = 12;
+const detected = contributions.some((entry) => entry.region === region);
+const choices = contributions.length > 1 && contributions.length <= CHOICES_MAX;
+---
+
+<div class:list={['flex flex-col', choices && 'contribution']} data-contribution>
+  {choices && (
+    <div class="mt-3">
+      <ChoiceChips
+        type="radio"
+        name="contribution-region"
+        legend={t('home.facts.chooseRegion')}
+        legendHidden={detected}
+        describedby="contribution-amounts"
+        options={contributions.map((entry) => ({
+          value: entry.region,
+          label: entry.name,
+          checked: entry.region === region,
+        }))}
+      />
+    </div>
+  )}
+  <div id="contribution-amounts" class="mt-3" aria-live={choices ? 'polite' : undefined}>
+    <ul role="list" class="flex list-none flex-col gap-3 ps-0">
+      {contributions.map((entry) => (
+        <li class="flex flex-col gap-1.5">
+          <span class="contribution-name text-small font-semibold text-ink-2" lang={entry.nameLang}>
+            {entry.name}
+          </span>
+          <span class="text-title text-balance text-ink" lang={entry.valueLang}>
+            {entry.value}
+          </span>
+          {entry.note !== undefined && (
+            <span class="max-w-measure text-small text-ink-3" lang={entry.noteLang}>
+              {entry.note}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  </div>
+</div>
+
+<style>
+  /* The chip chosen shows the amount in its own place of the list; its name is on the chip already. */
+  @supports selector(:has(*)) {
+    .contribution .contribution-name {
+      display: none;
+    }
+
+    .contribution ul {
+      display: grid;
+    }
+
+    .contribution li {
+      grid-area: 1 / 1;
+      visibility: hidden;
+    }
+
+    .contribution:has(:global(.mp-chip:nth-child(1) input:checked)) li:nth-child(1),
+    .contribution:has(:global(.mp-chip:nth-child(2) input:checked)) li:nth-child(2),
+    .contribution:has(:global(.mp-chip:nth-child(3) input:checked)) li:nth-child(3),
+    .contribution:has(:global(.mp-chip:nth-child(4) input:checked)) li:nth-child(4),
+    .contribution:has(:global(.mp-chip:nth-child(5) input:checked)) li:nth-child(5),
+    .contribution:has(:global(.mp-chip:nth-child(6) input:checked)) li:nth-child(6),
+    .contribution:has(:global(.mp-chip:nth-child(7) input:checked)) li:nth-child(7),
+    .contribution:has(:global(.mp-chip:nth-child(8) input:checked)) li:nth-child(8),
+    .contribution:has(:global(.mp-chip:nth-child(9) input:checked)) li:nth-child(9),
+    .contribution:has(:global(.mp-chip:nth-child(10) input:checked)) li:nth-child(10),
+    .contribution:has(:global(.mp-chip:nth-child(11) input:checked)) li:nth-child(11),
+    .contribution:has(:global(.mp-chip:nth-child(12) input:checked)) li:nth-child(12) {
+      visibility: visible;
+    }
+  }
+</style>

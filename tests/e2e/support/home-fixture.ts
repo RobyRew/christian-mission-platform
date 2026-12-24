@@ -142,6 +142,16 @@ export const HOME_SEASON = {
   state: 'registration_open',
 } as const;
 
+/** The seeded season's days, in the order `setSeasonStart` writes them. */
+const SEASON_DAYS = [
+  SEASON.registrationOpensOn,
+  SEASON.registrationClosesOn,
+  SEASON.trainingDay,
+  SEASON.startsOn,
+  SEASON.endsOn,
+  SEASON.evaluationDay,
+];
+
 /** The seeded season's name, which `resetHome` writes back. */
 const SEASON_NAME = SEASON.name;
 
@@ -482,6 +492,30 @@ export async function setFeaturedState(state: PublicState): Promise<void> {
       `update season set state = $2, featured = true, version = version + 1, updated_at = now()
         where id = $1`,
       [HOME_SEASON.id, state],
+    );
+    await client.query('alter table season enable always trigger season_guard');
+  });
+}
+
+/**
+ * Moves the seeded season's days so that it starts `days` days from today, or back to the seed's with `null`:
+ * the countdown draws hours, minutes and seconds in its last week alone. The guard of the table is turned off
+ * for the statement, as `setFeaturedState` does, since an open registration would not take such days.
+ */
+export async function setSeasonStart(days: number | null): Promise<void> {
+  const day = (offset: number): string =>
+    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const [opens, closes, training, starts, ends, evaluation] =
+    days === null
+      ? SEASON_DAYS
+      : [day(-60), day(-1), day(0), day(days), day(days + 10), day(days + 20)];
+  await asManager(async (client) => {
+    await client.query('alter table season disable trigger season_guard');
+    await client.query(
+      `update season set registration_opens_on = $2, registration_closes_on = $3, training_day = $4,
+              starts_on = $5, ends_on = $6, evaluation_day = $7, version = version + 1, updated_at = now()
+        where id = $1`,
+      [HOME_SEASON.id, opens, closes, training, starts, ends, evaluation],
     );
     await client.query('alter table season enable always trigger season_guard');
   });

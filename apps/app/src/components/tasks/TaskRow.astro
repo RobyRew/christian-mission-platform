@@ -1,0 +1,140 @@
+---
+/**
+ * A task as one row (docs/slices/P3-05.md; TSK-03): the round box that marks it done, its title, and one line under
+ * it with when it is due, its team, how much of its checklist is done and who has it. Only the word of an overdue
+ * task or of one due today has a colour, and the word says it. With `href` the row leads to the task. A task the
+ * reader may not move has no box, which would look like one that is broken: in its place stands the initial of
+ * the person who has it, or a dot, and a tap there opens the task as one on its title does.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { TaskState } from '@platform/season/tasks/input';
+import type { TaskPerson } from '@platform/season/tasks/tasks';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import TaskTick from './TaskTick.astro';
+import { dueOf, stateText } from './words.ts';
+
+interface Props {
+  task: {
+    id: string;
+    title: string;
+    version: number;
+    state: TaskState;
+    dueOn: string | null;
+    overdue: boolean;
+    dueToday: boolean;
+    teamName: string;
+    checks: { done: number; all: number };
+    assignees?: readonly TaskPerson[] | undefined;
+    attachment?: boolean;
+  };
+  locale: Locale;
+  /** The id of the title, unique on the page. */
+  id: string;
+  href?: string | undefined;
+  /** Where the box posts; without it the reader may not move the task. */
+  action?: string | undefined;
+  owner?: string | undefined;
+  showTeam?: boolean;
+  /** Says "Yours" on a board where not every task is. */
+  yours?: boolean;
+  /** Holds the word a device shows while a move made without a connection waits (docs/slices/P3-06.md). */
+  kept?: boolean;
+  /** Says that the task was started: in a list that does not part the two states. */
+  showState?: boolean;
+}
+
+const {
+  task,
+  locale,
+  id,
+  href,
+  action,
+  owner,
+  showTeam = false,
+  yours = false,
+  kept = false,
+  showState = false,
+} = Astro.props;
+const t = translator(locale);
+const due = task.state === 'done' ? undefined : dueOf(t, task, locale);
+const people =
+  task.assignees === undefined
+    ? undefined
+    : task.assignees.length === 0
+      ? t('tasks.board.nobody')
+      : task.assignees.map((person) => person.givenName).join(', ');
+const [first] = task.assignees ?? [];
+const initial = first === undefined ? undefined : [...first.givenName][0];
+/**
+ * The parts of the line under the title; a short one is not broken over two lines, but for the due date, whose words
+ * are the ones a narrow card must not cut.
+ */
+const facts = [
+  { text: due?.text, look: `tk-due--${due?.tone ?? 'neutral'}`, wraps: true },
+  {
+    text: showState && task.state === 'doing' ? stateText(t, 'doing') : undefined,
+    look: undefined,
+  },
+  { text: yours ? t('tasks.board.mine') : undefined, look: 'tk-yours' },
+  { text: showTeam ? task.teamName : undefined, wraps: true },
+  {
+    text:
+      task.checks.all === 0
+        ? undefined
+        : t('tasks.board.count', {
+            done: String(task.checks.done),
+            all: String(task.checks.all),
+          }),
+  },
+  { text: people, wraps: true },
+  { text: task.attachment === true ? t('tasks.board.file') : undefined },
+].filter((fact) => fact.text !== undefined);
+const Main = href === undefined ? 'div' : 'a';
+---
+
+{action !== undefined && (
+  <TaskTick
+    task={task}
+    locale={locale}
+    action={action}
+    owner={owner}
+    describedby={id}
+    kept={kept}
+  />
+)}
+<Main class="tk-main" href={href}>
+  {action === undefined && (
+    <span class="tk-who" aria-hidden="true">
+      {task.state === 'done' ? (
+        <span class="ck-box" data-done="true">
+          <Icon name="check" size={14} />
+        </span>
+      ) : initial === undefined ? (
+        <span class="tk-dot" />
+      ) : (
+        <span class="tk-initial">{initial}</span>
+      )}
+    </span>
+  )}
+  <span class="tk-text">
+    <span class:list={['tk-title', task.state === 'done' && 'tk-title--done']} id={id}>
+      {task.title}
+    </span>
+    {facts.length > 0 && (
+      <span class="tk-line">
+        {kept && <span class="tk-waits">{`${t('tasks.board.waits')}\u00a0· `}</span>}
+        {facts.map((fact, index) => (
+          <>
+            <span class={fact.wraps === true ? undefined : 'tk-short-fact'}>
+              <span class={fact.look}>{fact.text}</span>
+              {index < facts.length - 1 && '\u00a0·'}
+            </span>{' '}
+          </>
+        ))}
+      </span>
+    )}
+  </span>
+  {href !== undefined && <Icon name="chevronRight" size={16} class="pk-row-chevron" />}
+</Main>
+<slot />

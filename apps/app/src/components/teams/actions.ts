@@ -15,6 +15,7 @@ import {
   readTeam,
   readVersion,
 } from '@platform/season/teams/input';
+import { TeamError } from '@platform/season/teams/errors';
 import { addLocation, listLocations, saveLocation } from '@platform/season/teams/locations';
 import { publishAssignments } from '@platform/season/teams/publish';
 import { addTeam, removeTeam, saveTeam } from '@platform/season/teams/teams';
@@ -89,10 +90,38 @@ export async function performTeamsAction(
   }
 }
 
+/** Writes the level a person's form carries when it differs from the one it was drawn with; whether it did. */
+async function writeLevel(
+  client: Queryable,
+  person: string,
+  form: URLSearchParams,
+): Promise<boolean> {
+  if (!form.has('level')) return false;
+  const level = readLevel(form.get('level'));
+  if (String(level ?? '') === (form.get('levelWas') ?? '')) return false;
+  await setLevel(client, { person, level });
+  return true;
+}
+
+/**
+ * Refuses, on the team, a `save` of the board that names no team for someone who is in none and changes no
+ * level. It would change nothing, and the board told it as saved.
+ */
+export function refuseEmptyPlacing(form: URLSearchParams): void {
+  if (form.get('action') !== 'save') return;
+  if ((form.get('team') ?? '') !== '' || (form.get('member') ?? '') !== '') return;
+  if (
+    form.has('level') &&
+    String(readLevel(form.get('level')) ?? '') !== (form.get('levelWas') ?? '')
+  )
+    return;
+  throw new TeamError('invalid', ['team']);
+}
+
 /**
  * A post of the board, or of a team's roster: `save` one person's team, function and level (a team left
- * empty takes a member out), or `remove` a member. A level is written only when it differs from the one the
- * form was drawn with (`levelWas`).
+ * empty takes a member out), the `level` alone of someone not placed yet, or `remove` a member. A level is
+ * written only when it differs from the one the form was drawn with (`levelWas`).
  */
 export async function performBoardAction(
   client: Queryable,
@@ -100,14 +129,14 @@ export async function performBoardAction(
 ): Promise<string> {
   const { season, form } = options;
   switch (form.get('action')) {
+    case 'level': {
+      const person = readId(form.get('person'), 'person');
+      if (!(await writeLevel(client, person, form))) throw new TeamError('invalid', ['level']);
+      return 'save';
+    }
     case 'save': {
       const person = readId(form.get('person'), 'person');
-      if (form.has('level')) {
-        const level = readLevel(form.get('level'));
-        if (String(level ?? '') !== (form.get('levelWas') ?? '')) {
-          await setLevel(client, { person, level });
-        }
-      }
+      await writeLevel(client, person, form);
       const team = form.get('team') ?? '';
       const member = form.get('member') ?? '';
       if (team === '') {

@@ -105,11 +105,16 @@ describe('the language control', () => {
     }
   });
 
-  test('the sheet trigger shows the current language only', async () => {
+  test('the sheet trigger names the current language only, to the eye and to a reader', async () => {
     const summary = summaryOf(await switchAt('sheet', 'es'));
-    expect(summary).toContain(LOCALE_NAMES.es);
-    expect(summary).not.toContain(LOCALE_NAMES.en);
-    expect(summary).not.toContain(LOCALE_NAMES.ro);
+    // The other names are laid under it for its width, as in the bar.
+    const read = summary.replace(/<span\b[^>]*aria-hidden="true"[^>]*>[^<]*<\/span>/g, (span) => {
+      expect(span).toContain('invisible');
+      return '';
+    });
+    expect(read).toContain(LOCALE_NAMES.es);
+    expect(read).not.toContain(LOCALE_NAMES.en);
+    expect(read).not.toContain(LOCALE_NAMES.ro);
   });
 
   test('the list scrolls past eight rows: max height of eight targets and the padding, overflow-y auto', async () => {

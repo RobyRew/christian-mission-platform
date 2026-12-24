@@ -37,11 +37,25 @@ const title = missing
     ? t('error.server.title')
     : name === undefined
       ? t('templates.editor.list.title')
-      : t('templates.editor.list.seasonTitle', { season: name });
+      : name;
 ---
 
 <Panel
   title={title}
+  documentTitle={
+    name === undefined
+      ? undefined
+      : t('season.tab.title', { tab: t('templates.editor.nav.season'), name })
+  }
+  help={
+    data === undefined
+      ? undefined
+      : t(
+          level.kind === 'organisation'
+            ? 'templates.editor.list.intro'
+            : 'templates.editor.list.seasonIntro',
+        )
+  }
   locale={locale}
   names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
 >

@@ -27,7 +27,7 @@ import { listSubscribers, type Subscribers } from '@platform/email/campaigns/new
 import { type UnsubscribeView, viewUnsubscribe } from '@platform/email/campaigns/unsubscribe';
 import type { TemplateSettings } from '@platform/email/settings';
 import { withContext, type Queryable } from '@platform/db/context';
-import type { Locale } from '@platform/i18n';
+import { type Locale, LOCALES } from '@platform/i18n';
 import type pg from 'pg';
 
 import { asStaff } from '../../staff.ts';
@@ -123,27 +123,67 @@ export interface CampaignPage {
   teams: AudienceTeam[];
   people: Pickable[];
   members: AudienceMember[];
+  /** The message in each language it is written in, its markers filled in as the preview fills them. */
+  messages: { locale: Locale; subject: string; paragraphs: readonly string[] }[];
+}
+
+/**
+ * The messages of a campaign as a reader of its own region gets them, one for each language it is written in,
+ * with the name of whoever reads the page in the place of the reader's, as the preview has it.
+ */
+async function messagesOf(
+  client: Queryable,
+  campaign: Campaign,
+  region: string | null,
+  settings: TemplateSettings,
+): Promise<CampaignPage['messages']> {
+  const messages: CampaignPage['messages'] = [];
+  const name = (await ownAddress(client))?.givenName ?? null;
+  for (const locale of LOCALES) {
+    if ((campaign.subject[locale] ?? '') === '') continue;
+    const { resolved } = await previewCampaign(client, {
+      campaign,
+      locale,
+      region,
+      name,
+      settings,
+    });
+    if (resolved?.locale !== locale) continue;
+    messages.push({ locale, subject: resolved.subject, paragraphs: resolved.paragraphs });
+  }
+  return messages;
 }
 
 /** One campaign with what its form offers and who it reaches now; `not_found` for none within reach. */
-export async function loadCampaign(pool: pg.Pool, actor: Actor, id: string): Promise<CampaignPage> {
+export async function loadCampaign(
+  pool: pg.Pool,
+  actor: Actor,
+  id: string,
+  settings: TemplateSettings,
+): Promise<CampaignPage> {
   return asStaff(pool, actor, 'campaigns.send', async (client) => {
     const campaign = await getCampaign(client, id);
     if (campaign === null) throw new CampaignError('not_found');
     const own = campaign.kind === 'campaign';
+    const regions = await regionsOf(client);
+    const region = regions.find((each) => each.id === campaign.region)?.key ?? null;
     return {
       campaign,
       seasons: await seasonsOf(client),
-      regions: await regionsOf(client),
+      regions,
       teams: own ? await readAudienceTeams(client) : [],
       people: own ? await readPickable(client, campaign.id) : [],
       members: own ? await readAudienceMembers(client, campaign.id) : [],
+      messages: await messagesOf(client, campaign, region, settings),
     };
   });
 }
 
 export interface PreviewPage {
   campaign: Campaign;
+  /** The language and the region of the reader the message is drawn for. */
+  locale: Locale;
+  region: string | null;
   preview: CampaignPreview;
   members: AudienceMember[];
   /** The sender's own verified address, where a test goes; null when they have none. */
@@ -152,31 +192,59 @@ export interface PreviewPage {
   regions: RegionChoice[];
 }
 
+/** The language most of `members` read; the campaign's fallback language when it reaches nobody. */
+function mostRead(members: readonly AudienceMember[], fallback: Locale): Locale {
+  const counts = LOCALES.map((locale) => ({
+    locale,
+    count: members.filter((member) => member.locale === locale).length,
+  }));
+  const most = counts.reduce((best, each) => (each.count > best.count ? each : best), {
+    locale: fallback,
+    count: 0,
+  });
+  return most.locale;
+}
+
 /**
  * One campaign in `locale` for a reader of `region`, named as the sender is; who it reaches now; and where a
- * test would go. `not_found` for a campaign out of reach or a notice of the newsletter.
+ * test would go. Without a language the one most of its people read, without a region the campaign's own; null
+ * is a reader of no region. `not_found` for a campaign out of reach or a notice of the newsletter.
  */
 export async function loadPreview(
   pool: pg.Pool,
   actor: Actor,
-  input: { id: string; locale: Locale; region: string | null; settings: TemplateSettings },
+  input: {
+    id: string;
+    locale: Locale | undefined;
+    region: string | null | undefined;
+    settings: TemplateSettings;
+  },
 ): Promise<PreviewPage> {
   return asStaff(pool, actor, 'campaigns.send', async (client) => {
     const campaign = await getCampaign(client, input.id);
     if (campaign?.kind !== 'campaign') throw new CampaignError('not_found');
     const own = await ownAddress(client);
+    const members = await readAudienceMembers(client, campaign.id);
+    const regions = await regionsOf(client);
+    const locale = input.locale ?? mostRead(members, campaign.fallback);
+    const region =
+      input.region === undefined
+        ? (regions.find((each) => each.id === campaign.region)?.key ?? null)
+        : input.region;
     return {
       campaign,
+      locale,
+      region,
       preview: await previewCampaign(client, {
         campaign,
-        locale: input.locale,
-        region: input.region,
+        locale,
+        region,
         name: own?.givenName ?? null,
         settings: input.settings,
       }),
-      members: await readAudienceMembers(client, campaign.id),
+      members,
       address: own?.email ?? null,
-      regions: await regionsOf(client),
+      regions,
     };
   });
 }

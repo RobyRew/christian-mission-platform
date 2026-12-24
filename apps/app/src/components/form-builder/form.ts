@@ -5,8 +5,8 @@
  * `builderActionSchema` then checks. What a text cannot say by itself is a fault found here: a setting that
  * is no number, a box with another value than its own, a field the question's type does not take.
  *
- * The options of a choice are rows in the order drawn. A stored one carries its key in a hidden field, a
- * place and a box that removes it; a new one has no key. A row without a key whose three texts are blank is
+ * The options of a choice are rows in the order drawn. A stored one carries its key in a hidden field and the
+ * buttons that move it and take it out (`arrange`, ../makers/Arrange.astro); a new one has no key. A row without a key whose three texts are blank is
  * no option. A field posted twice is read by its first value, as `postedValues` of ../staff/form.ts draws it
  * again.
  */
@@ -15,6 +15,7 @@ import { HINT_MAX, LABEL_MAX, OPTION_LABEL_MAX, OPTIONS_MAX } from '@platform/fo
 import type { Locale } from '@platform/i18n';
 
 import { FORM_MAX_BYTES } from '../../staff.ts';
+import { arrangeOf, moved, placeAfter } from '../makers/arrange.ts';
 import type { Values } from '../staff/form.ts';
 import { LANGUAGES } from '../staff/words.ts';
 
@@ -114,7 +115,6 @@ export function questionValues(question: Question, locale: Locale): Values {
   if (question.type === 'single_choice' || question.type === 'multiple_choice') {
     question.options.forEach((option, index) => {
       values[`options.${String(index)}.key`] = option.key;
-      values[`options.${String(index)}.place`] = String(index + 1);
       Object.assign(values, textValues(`options.${String(index)}.label`, option.label));
     });
   }
@@ -133,7 +133,7 @@ export interface PostedQuestion {
   rows: readonly number[];
 }
 
-const OPTION_FIELD = /^options\.(0|[1-9][0-9]?)\.(key|place|remove|label\.(?:en|ro|es))$/;
+const OPTION_FIELD = /^options\.(0|[1-9][0-9]?)\.(key|label\.(?:en|ro|es))$/;
 
 const NUMBER = /^-?[0-9]{1,16}(?:[.,][0-9]{1,12})?$/;
 
@@ -219,26 +219,6 @@ export function readNew(form: URLSearchParams, type: QuestionType): PostedQuesti
 }
 
 /**
- * The rows of a stored choice in the order their places ask for. Two rows may ask for one place, since a
- * person writes only the place that changes: the one moved up to it goes before the one that was there, and
- * the one moved down to it after. A row without a place keeps its own; a new one goes to the end.
- */
-function ordered(
-  rows: readonly { row: number; place: number | null; stored: boolean }[],
-): number[] {
-  return rows
-    .map(({ row, place, stored }) => {
-      const own = row + 1;
-      const asked = place ?? (stored ? own : Number.POSITIVE_INFINITY);
-      return { row, asked, tie: asked < own ? 0 : asked === own ? 1 : 2 };
-    })
-    .sort((a, b) =>
-      a.asked === b.asked ? a.tie - b.tie || a.row - b.row : a.asked < b.asked ? -1 : 1,
-    )
-    .map(({ row }) => row);
-}
-
-/**
  * The patch of an `update` of the stored `question`. An empty setting that may be absent is `null`, which
  * removes it, and so is a hint with no text; the length of a text has to be given. The key of an option is
  * one of the question's own, so that a post can neither rename an option nor choose the key of a new one.
@@ -257,6 +237,7 @@ export function readPatch(form: URLSearchParams, question: Question): PostedQues
       'required',
       'class',
       ...SETTINGS[type],
+      ...(isChoice(type) ? ['arrange'] : []),
     ],
     (name) => isChoice(type) && OPTION_FIELD.test(name),
   );
@@ -299,18 +280,21 @@ export function readPatch(form: URLSearchParams, question: Question): PostedQues
   }
   if (question.type === 'single_choice' || question.type === 'multiple_choice') {
     const keys = new Set(question.options.map((option) => option.key));
-    const kept: { row: number; place: number | null; stored: boolean }[] = [];
+    const asked = arrangeOf(form);
+    const name = (row: number): string => `options.${String(row)}`;
     for (const row of reader.rows()) {
-      const name = `options.${String(row)}`;
-      const key = reader.value(`${name}.key`);
-      if (key === '' && reader.blank(`${name}.label`)) continue;
-      if (reader.box(`${name}.remove`)) continue;
-      if (key !== '' && !keys.has(key)) reader.faults.set(`${name}.key`, 'format');
-      const place = reader.whole(`${name}.place`, 'place');
-      if (place === 0) reader.faults.set(`${name}.place`, 'place');
-      kept.push({ row, place, stored: key !== '' });
+      const key = reader.value(`${name(row)}.key`);
+      if (key === '' && reader.blank(`${name(row)}.label`)) continue;
+      if (asked?.does === 'remove' && asked.path === name(row)) continue;
+      if (key !== '' && !keys.has(key)) reader.faults.set(`${name(row)}.key`, 'format');
+      rows.push(row);
     }
-    rows = ordered(kept);
+    if (asked === null) reader.faults.set('arrange', 'format');
+    else if (asked !== undefined && asked.does !== 'remove') {
+      const at = rows.findIndex((row) => name(row) === asked.path);
+      if (at < 0) reader.faults.set('arrange', 'format');
+      else rows = moved(rows, at, placeAfter(at, rows.length, asked.does));
+    }
     value['options'] = rows.map((row) => {
       const key = reader.value(`options.${String(row)}.key`);
       const label = reader.text(`options.${String(row)}.label`);

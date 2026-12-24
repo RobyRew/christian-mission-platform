@@ -22,6 +22,11 @@ interface Props {
   /** Where and how the button sends its form instead of the form's own (docs/slices/P4-09.md). */
   formaction?: string | undefined;
   formmethod?: 'get' | 'post' | undefined;
+  /**
+   * Keeps the words of an action of the page's head on a phone, where one with an icon is the icon alone unless
+   * it is the main one: for an icon that does not say what it does.
+   */
+  labelled?: boolean;
 }
 
 const {
@@ -35,6 +40,7 @@ const {
   describedby,
   formaction,
   formmethod,
+  labelled = false,
 } = Astro.props;
 // `se-button` and `rw-btn--primary` are the names the staff screens' checks read a button and its rank by
 // (components/staff/editor.css); the panel's sheet draws `pk-button`.
@@ -43,6 +49,7 @@ const classes = [
   'pk-button',
   `pk-button--${kind}`,
   kind === 'primary' && 'rw-btn--primary',
+  labelled && 'pk-button--labelled',
 ];
 ---
 

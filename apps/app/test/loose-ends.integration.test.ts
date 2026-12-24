@@ -51,7 +51,7 @@ describe('the box for backups of the System page', () => {
     expect(answer.status).toBe(200);
     const text = textOf(mainOf(answer.body));
     const from = text.indexOf(t('system.backup.title'));
-    return text.slice(from, text.indexOf(t('system.mail.title'), from));
+    return text.slice(from, text.indexOf(t('system.stat.mail'), from));
   }
 
   /** A copy that ended at the moment `at` names in SQL. */

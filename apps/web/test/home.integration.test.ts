@@ -421,7 +421,11 @@ describe('the home page on the seeded database, read as web_ro', () => {
         expect(text).toContain(value);
       }
       const money = (minor: number, currency: string): string =>
-        new Intl.NumberFormat('en', { style: 'currency', currency }).format(minor / 100);
+        new Intl.NumberFormat('en', {
+          style: 'currency',
+          currency,
+          trailingZeroDisplay: 'stripIfInteger',
+        }).format(minor / 100);
       expect(text).toContain(money(30000, 'USD'));
       expect(text).toContain(money(10000, 'EUR'));
       expect(text).toContain('A voluntary contribution');
@@ -639,29 +643,12 @@ describe('the home page without DATABASE_WEB_URL', () => {
       expect(pills(page.html)).toEqual([]);
       expect(startTags(page.main, 'img')).toEqual([]);
       expect(startTags(page.main, 'picture')).toEqual([]);
-      // After the hero only Prepare, which is layout and not a block: its cards follow the pages that
-      // exist (docs/slices/P1-06.md, decision 17), and P1-07, P1-08 and P1-S2 add /rules, /resources and
-      // /calendar (each names "the home page's Prepare card" as P1-06's). No facts, no story, no final call.
-      const t = translator('en');
-      expect(startTags(page.main, 'a').map((tag) => tag.get('href'))).toEqual([
-        '/resources',
-        '/rules',
-        '/calendar',
-      ]);
-      expect(inners(page.main, 'h2').map(textOf)).toEqual([t('home.prepare.heading')]);
+      // Nothing after the hero: without a database no page has anything to show, so "Already coming?", whose links
+      // are the pages of the navigation, is not drawn either. No facts, no story, no final call.
+      expect(startTags(page.main, 'a')).toEqual([]);
+      expect(inners(page.main, 'h2')).toEqual([]);
       expect(startTags(page.main, 'details')).toEqual([]);
-      expect(textOf(page.main)).toBe(
-        [
-          ORGANISATION,
-          t('home.prepare.heading'),
-          t('nav.resources'),
-          t('home.prepare.resources'),
-          t('nav.rules'),
-          t('home.prepare.rules'),
-          t('nav.calendar'),
-          t('home.prepare.calendar'),
-        ].join(' '),
-      );
+      expect(textOf(page.main)).toBe(ORGANISATION);
       // No season and no picture: neither event data nor a preload.
       expect(events(page.head)).toEqual([]);
       expect(imagePreloads(page.head)).toEqual([]);

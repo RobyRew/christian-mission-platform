@@ -917,6 +917,36 @@ select.one-input {
   }
 }
 
+/*
+ * A small phone: less air above the first question, so that it stands over the bar in every language and in
+ * the wider of the two fonts. In px, as a text of twice the size does not make the phone smaller.
+ */
+@media (max-width: 384px) {
+  .one {
+    gap: 1rem;
+  }
+
+  .one-title {
+    gap: 0.375rem;
+  }
+
+  .one-card {
+    --one-gap: 1.125rem;
+
+    padding: 1rem;
+  }
+
+  .one-mark {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.75rem;
+  }
+
+  .one-strip {
+    padding: 0.625rem 1rem 0;
+  }
+}
+
 /* ---- The bar: over the foot of a phone, at the end of the form elsewhere --------------------------------------------------- */
 
 .one-bar {

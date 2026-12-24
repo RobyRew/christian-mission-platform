@@ -84,10 +84,15 @@ function answerTo(context: APIContext, path: string, parameters: Record<string, 
   return seeOther(target);
 }
 
-/** The photograph of a form, or nothing when no file was chosen. */
+/**
+ * The photograph of a form, or nothing when no file was chosen. A form may ask for it twice under one name, by
+ * the camera and by the files of the device (components/finance/PhotoPick.astro): the first that holds one.
+ */
 export function photoOf(form: FormData): File | undefined {
-  const file = form.get('photo');
-  return file === null || typeof file === 'string' || file.size === 0 ? undefined : file;
+  for (const file of form.getAll('photo')) {
+    if (typeof file !== 'string' && file.size > 0) return file;
+  }
+  return undefined;
 }
 
 /** Stores the photograph as a private file of the person; the error code of the answer when it is refused. */
@@ -154,7 +159,7 @@ function refusalCodeOf(error: unknown): string | undefined {
 
 /**
  * Receives a capture of `actor`: the photograph in `photo`, the code's text in `code`, the place `place`
- * reads from the form. Leads to `next` with `?capture=<id>&done=receipt.capture`, or back to `back` with
+ * reads from the form. Leads to `next` with `?capture=<id>`, or back to `back` with
  * `?error=receipt.<code>`; both keep the parameters `keep` names (the season the panel's page shows).
  */
 export async function receiveCapture(
@@ -214,7 +219,7 @@ export async function receiveCapture(
     log.error('receipt capture failed', { ...where, ...failureFields(error) });
     return back('failed');
   }
-  return answerTo(context, options.next, { ...keep, capture, done: 'receipt.capture' });
+  return answerTo(context, options.next, { ...keep, capture });
 }
 
 /**

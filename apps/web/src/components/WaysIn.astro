@@ -1,0 +1,63 @@
+---
+/**
+ * The three ways to take part on Get involved, right under its hero: join a team, donate, offer a place. Each
+ * is one tap: to the application, to the giving section further down the page, and to the form that proposes a
+ * location.
+ *
+ * - While nobody can apply, "Join a team" says so and leads to the newsletter, which writes when applications
+ *   open; it had led to the mission's page, where there was nothing to join. Without the newsletter it leads to
+ *   the mission while that page has something to show, else the card is left out.
+ * - `donates`: whether the page draws the giving section; without it that way is left out.
+ */
+import { GIVE_ID } from '@platform/content/components/give.ts';
+import LinkCards from '@platform/content/components/LinkCards.astro';
+import { translator } from '@platform/i18n';
+
+interface Props {
+  /** Where the apply action leads, while registration is open. */
+  apply?: string | undefined;
+  /** The newsletter box, where the site has one. */
+  notify?: string | undefined;
+  /** Whether the Mission page has something to show. */
+  mission: boolean;
+  donates: boolean;
+}
+
+const { apply, notify, mission, donates } = Astro.props;
+const t = translator(Astro.locals.locale);
+const join = apply ?? notify ?? (mission ? '/mission' : undefined);
+const closed = apply === undefined && notify !== undefined;
+
+const items = [
+  ...(join === undefined
+    ? []
+    : [
+        {
+          href: join,
+          icon: 'users' as const,
+          name: t('getInvolved.join.name'),
+          text: t(closed ? 'getInvolved.join.closed' : 'getInvolved.join.text'),
+        },
+      ]),
+  ...(donates
+    ? [
+        {
+          href: `#${GIVE_ID}`,
+          icon: 'heart' as const,
+          name: t('shell.donate'),
+          text: t('getInvolved.donate.text'),
+        },
+      ]
+    : []),
+  {
+    href: '/contact/location',
+    icon: 'pin' as const,
+    name: t('getInvolved.place.name'),
+    text: t('getInvolved.place.text'),
+  },
+];
+---
+
+<section class="frame pt-10 md:pt-14" aria-label={t('getInvolved.ways')} data-ways-in>
+  <LinkCards items={items} sentences />
+</section>

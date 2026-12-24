@@ -562,10 +562,17 @@ for (const size of SIZES) {
       ] as const) {
         await page.setViewportSize({ width, height });
         await openForm(page, 'ro');
+        // In the site's own font, wider than the one an Apple device draws with.
+        await page.evaluate(async () => {
+          document.documentElement.style.setProperty('--g-font', "'Inter Variable'");
+          await document.fonts.load("16px 'Inter Variable'");
+          await document.fonts.ready;
+        });
         const bar = await page
           .locator('.one-bar')
           .evaluate((element) => element.getBoundingClientRect().top);
         expect(await first(), String(width)).toBeLessThanOrEqual(bar);
+        await look(page, `21-first-screen-${String(width)}`, { size, locale: 'ro' });
       }
       await page.evaluate(() => {
         document.documentElement.style.fontSize = '32px';

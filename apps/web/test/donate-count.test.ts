@@ -12,7 +12,7 @@ import { parseTrustedProxies } from '@platform/core/http/client-address';
 import { SettingsError } from '@platform/core/settings';
 import { describe, expect, test } from 'vitest';
 
-import { countryOf, donateBucket, UNKNOWN_COUNTRY, visitFrom } from '../src/donate.ts';
+import { cameFrom, countryOf, donateBucket, UNKNOWN_COUNTRY, visitFrom } from '../src/donate.ts';
 import { loadSettings } from '../src/settings.ts';
 
 const ORIGIN = 'https://www.example.org';
@@ -60,6 +60,24 @@ describe('the donate form', () => {
 
   test("is passed on to the provider's address, which names no visit", () => {
     expect(donatePass()).toBe('https://www.paypal.com/cgi-bin/webscr');
+  });
+});
+
+describe('cameFrom', () => {
+  const on = (search: string): URL => new URL(`${ORIGIN}/get-involved${search}`);
+
+  test('the Referer of another site comes first, else the host the link carried', () => {
+    const search = '?from=search.example';
+    expect(cameFrom(visit('https://news.example/a'), on(search), ORIGIN)).toBe('news.example');
+    expect(cameFrom(visit(`${ORIGIN}/`), on(search), ORIGIN)).toBe('search.example');
+    expect(cameFrom(visit(undefined), on(search), ORIGIN)).toBe('search.example');
+    expect(cameFrom(visit(`${ORIGIN}/`), on(''), ORIGIN)).toBeUndefined();
+  });
+
+  test('a host written into the address is held to the form of the counter, and never this site’s', () => {
+    for (const written of ['a%20b', '%3Cscript%3E', new URL(ORIGIN).hostname, '']) {
+      expect(cameFrom(visit(undefined), on(`?from=${written}`), ORIGIN), written).toBeUndefined();
+    }
   });
 });
 

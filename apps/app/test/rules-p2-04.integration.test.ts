@@ -16,6 +16,7 @@ import {
   type MigratedDatabase,
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
+import { loadContributionsPage } from '../src/components/trip/load.ts';
 import { GET as tshirtFile } from '../src/pages/admin/seasons/[season]/tshirts/file.ts';
 import { type Guard, routeOf } from '../src/routes.ts';
 
@@ -162,5 +163,43 @@ describe('the T-shirt file answers by its format and its season (tshirts/file.ts
       .map((line) => line.split(','))
       .find((cells) => cells[0] === 'Total' && cells[4] !== '' && cells.length === 5);
     expect(total?.[4]).toBe(String(accepted));
+  });
+});
+
+describe('what the page of contributions opens on, and what its figures count (components/trip/load.ts)', () => {
+  test('opens on those still to pay when the address says nothing of the state, and says so', async () => {
+    const page = await loadContributionsPage(app, ana, SEASON, {}, true);
+    expect(page.state).toBe('pending');
+    expect(page.rows.length).toBeGreaterThan(0);
+    expect(page.rows.every((row) => row.state === 'pending')).toBe(true);
+    expect(page.rows).toHaveLength(page.figures.counts.pending);
+    expect(page.all.length).toBeGreaterThan(page.rows.length);
+  });
+
+  test('keeps the state asked, and everyone where the address asks for everyone', async () => {
+    const paid = await loadContributionsPage(app, ana, SEASON, { state: 'paid' }, true);
+    expect([paid.state, paid.rows.every((row) => row.state === 'paid')]).toEqual(['paid', true]);
+    const everyone = await loadContributionsPage(app, ana, SEASON, {}, false);
+    expect(everyone.state).toBeUndefined();
+    expect(everyone.rows).toHaveLength(everyone.all.length);
+  });
+
+  test('its counts and its sums are those of the region asked, whatever the state', async () => {
+    const whole = await loadContributionsPage(app, ana, SEASON, {});
+    const counted: number[] = [];
+    for (const region of whole.regions) {
+      const page = await loadContributionsPage(app, ana, SEASON, {
+        region: region.id,
+        state: 'paid',
+      });
+      const everyone = await loadContributionsPage(app, ana, SEASON, { region: region.id });
+      const total = Object.values(page.figures.counts).reduce((sum, count) => sum + count, 0);
+      expect(total).toBe(everyone.rows.length);
+      expect(page.figures).toEqual(everyone.figures);
+      counted.push(total);
+    }
+    // More than one region has people, so that a count of one of them is not the whole season's.
+    expect(counted.filter((count) => count > 0).length).toBeGreaterThan(1);
+    expect(Math.max(...counted)).toBeLessThan(whole.all.length);
   });
 });

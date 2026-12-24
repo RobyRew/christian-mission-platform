@@ -1,8 +1,9 @@
 ---
 /**
  * The newsletter box's page (docs/slices/P1-S3.md, decisions 3, 5 and 14; PUB-11): a heading, a sentence of
- * what is sent (notices of seasons and events, D-19), and the form beside its consent sentence. The footer of
- * every other page hands its address over here; the home page's "Get notified" leads here.
+ * what is sent (notices of seasons and events, D-19), and the form, the one place an address is typed: every
+ * "Get notified" of the site leads here. A post of an older footer, which had a field of its own, is still
+ * answered with its address in the form (forms/newsletter.ts).
  *
  * The page answers `GET` and `POST`. A post runs `handleNewsletterPost` before anything else, and its answer is
  * this page drawn again, never a redirect: the status is the form state's, and a refusal of the limit sends
@@ -12,6 +13,7 @@
 import { translator } from '@platform/i18n';
 
 import NewsletterForm from '../components/newsletter/NewsletterForm.astro';
+import PageHeader from '../components/PageHeader.astro';
 import { freshNewsletter, handleNewsletterPost } from '../forms/newsletter.ts';
 import Site from '../layouts/Site.astro';
 
@@ -30,13 +32,8 @@ if (state.retryAfter !== undefined) {
 ---
 
 <Site title={t('newsletter.box.heading')} description={t('newsletter.box.intro')}>
-  <div class="frame flex flex-col gap-12 pt-section">
-    <div class="flex flex-col gap-4">
-      <h1 class="max-w-measure text-display text-ink wrap-break-word">
-        {t('newsletter.box.heading')}
-      </h1>
-      <p class="max-w-measure text-body text-ink-2">{t('newsletter.box.intro')}</p>
-    </div>
+  <PageHeader title={t('newsletter.box.heading')} text={t('newsletter.box.intro')} />
+  <div class="frame pt-8 md:pt-10">
     <NewsletterForm state={state} />
   </div>
 </Site>

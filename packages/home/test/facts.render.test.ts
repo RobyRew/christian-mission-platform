@@ -1,7 +1,7 @@
 /**
  * Acceptance test 13 of docs/slices/P1-06.md, drawn through Astro's container API by `HomePage` with the
  * props "The pieces" gives it: the facts (decisions 9 and 10): the contribution of the region the browser's languages
- * name, with a `<details>` of the other regions, or every region when none is detected.
+ * name chosen among the chips of every region, or none chosen when none is detected.
  *
  * The markup is read as a small tree, so no assertion depends on the order of attributes or on the classes
  * a component writes. Words are read from `@platform/i18n` by key, never copied here.
@@ -242,7 +242,11 @@ const COSTS: PublicSeasonCost[] = [
 ];
 
 const amount = (major: number, currency: string): string =>
-  new Intl.NumberFormat('en', { style: 'currency', currency }).format(major);
+  new Intl.NumberFormat('en', {
+    style: 'currency',
+    currency,
+    trailingZeroDisplay: 'stripIfInteger',
+  }).format(major);
 
 /** Each region's name and the contribution drawn for it, in the regions' order. */
 const SHOWN: { name: string; value: string }[] = [
@@ -266,63 +270,57 @@ async function drawFacts(
 /** Whether `text` is in the subtree of `node`. */
 const holds = (node: Node, text: string): boolean => textOf(node).includes(text);
 
-/** The text of the page outside every `details` element. */
-const outsideDetails = (root: Node): string => textOf(root, (element) => element.tag === 'details');
+/** The radio buttons of the contribution, in order, and the values of the checked ones. */
+const radios = (root: Node): Node[] =>
+  byTag(root, 'input').filter((input) => input.attributes.get('type') === 'radio');
+const chosen = (root: Node): (string | undefined)[] =>
+  radios(root)
+    .filter((input) => input.attributes.has('checked'))
+    .map((input) => input.attributes.get('value'));
 
 describe('acceptance 13: the facts', () => {
   it('13: the region figures are written as Intl writes them in English', () => {
-    expect(SHOWN[0]?.value).toBe('€250.00');
-    expect(SHOWN[2]?.value).toBe('$300.00');
+    expect(SHOWN[0]?.value).toBe('€250');
+    expect(SHOWN[2]?.value).toBe('$300');
   });
 
-  it("13: detected from en-ES, draws that region's contribution and a details of the others", async () => {
-    const root = await drawFacts('en-ES');
-    const [west, east, far] = SHOWN;
-    if (west === undefined || east === undefined || far === undefined) throw new Error('fixture');
-    const outside = outsideDetails(root);
-    expect(outside).toContain(west.name);
-    expect(outside).toContain(west.value);
-    const details = byTag(root, 'details');
-    expect(details).toHaveLength(1);
-    const [disclosure] = details;
-    if (disclosure === undefined) throw new Error('no details');
-    for (const other of [east, far]) {
-      expect(holds(disclosure, other.name)).toBe(true);
-      expect(holds(disclosure, other.value)).toBe(true);
-      expect(outside).not.toContain(other.name);
+  it('13: the detected region is the one chosen among the regions, in their order', async () => {
+    for (const [header, region] of [
+      ['en-ES', 'west'],
+      ['es-ES,es;q=0.9', 'west'],
+      ['ro-MD', 'east'],
+    ] as const) {
+      const root = await drawFacts(header);
+      expect(radios(root).map((input) => input.attributes.get('value'))).toEqual([
+        'west',
+        'east',
+        'far',
+      ]);
+      expect(chosen(root), header).toEqual([region]);
+      // One radio button of the group can be chosen; it belongs to no form, so nothing is sent.
+      expect(new Set(radios(root).map((input) => input.attributes.get('name'))).size).toBe(1);
+      expect(byTag(root, 'form')).toEqual([]);
     }
-    expect(holds(disclosure, west.value)).toBe(false);
   });
 
-  it('13: the details opens on a summary that names the other regions', async () => {
-    const root = await drawFacts('es-ES,es;q=0.9');
-    const [disclosure] = byTag(root, 'details');
-    if (disclosure === undefined) throw new Error('no details');
-    const summaries = byTag(disclosure, 'summary');
-    expect(summaries).toHaveLength(1);
-    expect(textOf(summaries[0] ?? disclosure)).toContain(
-      translator('en')('home.facts.otherRegions'),
-    );
-    expect(disclosure.attributes.has('open')).toBe(false);
+  it('13: a region without an amount has its note as its value, and one region alone asks nothing', async () => {
+    expect(holds(await drawFacts('ro-MD'), NOTE.en)).toBe(true);
+    const root = await drawFacts(null, {
+      season: seasonIn('registration_open', { costs: COSTS.slice(0, 1) }),
+    });
+    expect(radios(root)).toEqual([]);
+    expect(holds(root, amount(250, 'EUR'))).toBe(true);
   });
 
-  it("13: detected from ro-MD, draws the region's note where it has no amount", async () => {
-    const root = await drawFacts('ro-MD');
-    const outside = outsideDetails(root);
-    expect(outside).toContain('Eastvale region');
-    expect(outside).toContain(NOTE.en);
-    const [disclosure] = byTag(root, 'details');
-    if (disclosure === undefined) throw new Error('no details');
-    expect(holds(disclosure, 'Westmarch region')).toBe(true);
-    expect(holds(disclosure, 'Farshore region')).toBe(true);
-    expect(holds(disclosure, NOTE.en)).toBe(false);
-  });
-
-  it('13: without detection, draws every region with its contribution in the regions order, and no details', async () => {
+  it('13: without detection, chooses no region and asks for the choice, each amount in the regions order', async () => {
     for (const header of [null, 'en', 'es-419', 'en-GB', '']) {
       const root = await drawFacts(header);
       expect(byTag(root, 'details'), String(header)).toEqual([]);
-      const text = textOf(root);
+      expect(chosen(root), String(header)).toEqual([]);
+      expect(holds(root, translator('en')('home.facts.chooseRegion'))).toBe(true);
+      const list = byTag(root, 'ul').find((element) => holds(element, amount(250, 'EUR')));
+      if (list === undefined) throw new Error('no list of amounts');
+      const text = textOf(list);
       let from = 0;
       for (const { name, value } of SHOWN) {
         const at = text.indexOf(name, from);
@@ -333,7 +331,7 @@ describe('acceptance 13: the facts', () => {
     }
   });
 
-  it("13: draws the season's facts and the facts block's items in one description list, in concept C's order", async () => {
+  it("13: draws the season's facts and the facts block's items in one description list, the season's first", async () => {
     const block: Block = {
       key: 'bfacts00001',
       type: 'facts',
@@ -347,14 +345,14 @@ describe('acceptance 13: the facts', () => {
     const text = textOf(list);
     expect(text).toContain('Thornbury valley');
     expect(text).toContain(amount(250, 'EUR'));
-    // When, the block's items, the contribution, the deadline (concept C, D-44).
-    expect(text.indexOf('Thornbury place')).toBeLessThan(text.indexOf(amount(250, 'EUR')));
+    // The season's own facts, then the block's items, as the Mission page orders its three.
+    expect(text.indexOf(amount(250, 'EUR'))).toBeLessThan(text.indexOf('Thornbury place'));
     expect(text.indexOf(translator('en')('home.facts.when'))).toBeLessThan(
-      text.indexOf('Thornbury place'),
+      text.indexOf(amount(250, 'EUR')),
     );
   });
 
-  it('13: draws "When" first and the deadline last in the list, each under its label', async () => {
+  it('13: draws "When", then the deadline, then the contribution, each under its label', async () => {
     const t = translator('en');
     const root = await drawFacts('en-ES');
     const [list] = byTag(root, 'dl');
@@ -367,8 +365,7 @@ describe('acceptance 13: the facts', () => {
     expect(applyBy).toBeGreaterThan(when);
     // English days are written day before month (concept C, D-44).
     expect(text.indexOf('31 May 2027', applyBy)).toBeGreaterThan(applyBy);
-    expect(text.indexOf(amount(250, 'EUR'))).toBeLessThan(applyBy);
-    expect(text.indexOf(amount(250, 'EUR'))).toBeGreaterThan(when);
+    expect(text.indexOf(amount(250, 'EUR'))).toBeGreaterThan(applyBy);
   });
 
   it('13: draws no contribution in in_mission and no facts at all in thanks', async () => {
@@ -378,30 +375,5 @@ describe('acceptance 13: the facts', () => {
       for (const { value } of SHOWN) expect(text, state).not.toContain(value);
       expect(byTag(root, 'details')).toEqual([]);
     }
-  });
-});
-
-describe('design round 1: the region disclosure', () => {
-  const classesOf = (node: Node): string[] =>
-    (node.attributes.get('class') ?? '').split(/\s+/).filter((name) => name !== '');
-
-  it('opens on a summary of 44 pt that carries a turning chevron, hidden from screen readers', async () => {
-    const root = await drawFacts('en-ES');
-    const [summary] = byTag(root, 'summary');
-    if (summary === undefined) throw new Error('no summary');
-    expect(classesOf(summary)).toContain('min-h-target');
-    const [chevron] = byTag(summary, 'svg');
-    if (chevron === undefined) throw new Error('no chevron');
-    expect(chevron.attributes.get('aria-hidden')).toBe('true');
-    expect(classesOf(chevron)).toContain('group-open:rotate-180');
-  });
-
-  it("draws the detected region's name after its contribution, as the value's caption", async () => {
-    const root = await drawFacts('en-ES');
-    const [west] = SHOWN;
-    if (west === undefined) throw new Error('fixture');
-    const outside = outsideDetails(root);
-    expect(outside.indexOf(west.value)).toBeGreaterThanOrEqual(0);
-    expect(outside.indexOf(west.value)).toBeLessThan(outside.indexOf(west.name));
   });
 });

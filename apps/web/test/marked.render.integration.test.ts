@@ -116,6 +116,10 @@ async function rowTexts(webUrl: string): Promise<Set<string>> {
       for (const item of value) collect(item);
     } else if (typeof value === 'object' && value !== null) {
       for (const item of Object.values(value)) collect(item);
+      // A person of a people block whose button names a subject is called there by the given name alone.
+      if ('contact' in value && 'name' in value && typeof value.name === 'string') {
+        texts.add(value.name.split(/\s+/u)[0] ?? '');
+      }
     }
   };
   await withClient(webUrl, async (client) => {
@@ -217,6 +221,11 @@ async function setApart(adminUrl: string, messages: ReadonlySet<string>): Promis
         [id, page.published_by],
       );
     }
+    // The place of an event is one text, not a translation: a meeting held "Online" is.
+    await client.query('update event set place = place || $2 where place = any($1)', [
+      [...messages],
+      APART,
+    ]);
     const words = await client.query<{
       season_id: string;
       state: string;
@@ -283,7 +292,7 @@ function intlNames(): string[] {
 function zoneNames(): string[] {
   const names = new Set<string>();
   for (const timeZone of [...Intl.supportedValuesOf('timeZone'), 'UTC']) {
-    for (const timeZoneName of ['short', 'long'] as const) {
+    for (const timeZoneName of ['short', 'long', 'longGeneric'] as const) {
       for (const locale of LOCALES) {
         const format = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName });
         for (const day of [Date.UTC(2027, 0, 15), Date.UTC(2027, 6, 15)]) {
@@ -412,11 +421,12 @@ const DATA_ATTRIBUTE = /\s(data-[a-z0-9-]+)="([^"]*)"/gi;
  * The `data-*` attributes whose value is a name a script, a style or the bot check reads and never draws:
  * the theme, a countdown's unit and icon, a rule card's tone, the language's code, the bot check's action,
  * look, callback, key and field, a contact form's kind, the apply action's markers, the start as an
- * instant, and the mark Astro sets for a component's scoped styles. Any other `data-*` value that holds a
- * letter is read as a text the page shows.
+ * instant, the titles of a resource as the search compares them, the route a person's button chooses, the id
+ * of a picture, and the mark Astro sets for a component's scoped styles. Any other `data-*` value that holds
+ * a letter is read as a text the page shows.
  */
 const NAME_ATTRIBUTE =
-  /^data-(?:theme|unit|icon|tone|locale|language|action|appearance|callback|sitekey|response-field-name|contact-form|apply-anchor|bar-apply|starts-at|astro-cid-[a-z0-9]+)$/;
+  /^data-(?:theme|unit|icon|tone|locale|language|action|appearance|callback|sitekey|response-field-name|contact-form|apply-anchor|bar-apply|starts-at|search-key|write-to|gallery-open|gallery-slide|astro-cid-[a-z0-9]+)$/;
 
 /** A message's hole as a marked text carries it, which a client script fills before it draws the text. */
 const HOLE = /\{[a-z][A-Za-z0-9]*\}/g;

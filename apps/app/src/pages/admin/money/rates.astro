@@ -8,6 +8,7 @@
  * recalculates an amount through MDL at one day's rates and stores nothing. After a post the browser comes
  * back with `?done=`; a refused one draws the page again with its status and what was typed. No script.
  */
+import { siteDateLocale } from '@platform/content/dates';
 import { CURRENCIES } from '@platform/season/finance/money';
 import { RATE_CURRENCIES, RATE_NOTE_MOST, dayAfter } from '@platform/season/finance/rates';
 import { LANGUAGE_PARAMETER } from '@platform/i18n';
@@ -93,9 +94,11 @@ const typed = (which: string): Values | undefined =>
   posted !== undefined && ((posted['replaces'] ?? '') || 'new') === which ? posted : undefined;
 const newTyped = typed('new');
 const monthName = (month: string): string =>
-  new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
-    new Date(`${month}-01T00:00:00Z`),
-  );
+  new Intl.DateTimeFormat(siteDateLocale(locale), {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${month}-01T00:00:00Z`));
 const describe = (field: string, hint: boolean): string | undefined =>
   [hint ? `rate-new-${field}-hint` : '', faults.has(field) ? `rate-new-${field}-fault` : '']
     .filter((each) => each !== '')
@@ -106,7 +109,7 @@ const answered = answer?.money ?? null;
 ---
 
 {Astro.locals.seeOther === undefined && (
-  <Panel title={t('panel.page.rates')} locale={locale}>
+  <Panel title={t('panel.page.rates')} locale={locale} help={t('finance.rates.intro')}>
     {page !== undefined && page.canEnter && (
       <Fragment slot="actions">
         <Action kind="primary" icon="plus" href="#rate-new">
@@ -118,7 +121,6 @@ const answered = answer?.money ?? null;
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <p class="pk-section-text">{t('finance.rates.intro')}</p>
         {taken ? (
           <Notice tone="refused" role="alert">
             <p>{t('finance.rates.taken')}</p>
@@ -171,12 +173,12 @@ const answered = answer?.money ?? null;
           </Fragment>
         </Toolbar>
 
-        <div id="rates">
+        <div id="rates" class="fi-rates">
           {page.days.length === 0 ? (
             <Empty title={t('finance.rates.empty')} icon="calendar" />
           ) : (
             <Table
-              caption={t('finance.rates.table', { month: monthName(page.month) })}
+              caption={`${t('finance.rates.table', { month: monthName(page.month) })} · ${sourceText(t, 'bnm')}`}
               columns={[
                 { label: t('finance.rates.col.day') },
                 ...RATE_CURRENCIES.map((currency) => ({ label: currency, numeric: true })),
@@ -201,7 +203,9 @@ const answered = answer?.money ?? null;
                             <span id={anchor} class="fi-figure">
                               {rateText(locale, rate.mdlPerUnit)}
                             </span>
-                            <span class="fi-sub">{sourceText(t, rate.source)}</span>
+                            {rate.source !== 'bnm' && (
+                              <span class="fi-sub">{sourceText(t, rate.source)}</span>
+                            )}
                             {earlier.map((each) => (
                               <span class="fi-sub">
                                 {t('finance.rates.was', {
@@ -213,7 +217,7 @@ const answered = answer?.money ?? null;
                               <span class="fi-sub fi-rate-note">{rate.note}</span>
                             )}
                             {page.canEnter && (
-                              <details class="fi-sub" open={again !== undefined}>
+                              <details class="fi-change" open={again !== undefined}>
                                 <summary>{t('finance.rates.correct')}</summary>
                                 <form
                                   method="post"

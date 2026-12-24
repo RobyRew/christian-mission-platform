@@ -12,6 +12,7 @@ import {
   type Revision,
 } from '@platform/content/store';
 import { type PageSchedule, readSchedule } from '@platform/content/schedule';
+import type { Translated } from '@platform/forms/definition';
 import { ASSET_COLUMNS, assetOf, type MediaAsset } from '@platform/media/assets';
 import type pg from 'pg';
 
@@ -43,6 +44,23 @@ export async function loadPageList(client: pg.PoolClient): Promise<ListedPage[]>
   return listed;
 }
 
+/** A subject the contact form offers a visitor: its key and its words, none for the one the site words itself. */
+export interface ContactRoute {
+  key: string;
+  label: Translated | null;
+}
+
+/**
+ * The subjects the contact form offers, in its order: what `contact_route_public` gives the site. Who a
+ * subject is addressed to is not read here, and a page's writer is not told.
+ */
+async function contactRoutes(client: pg.PoolClient): Promise<ContactRoute[]> {
+  const { rows } = await client.query<ContactRoute>(
+    'select key, label from contact_route where listed order by position, key',
+  );
+  return rows.map(({ key, label }) => ({ key, label }));
+}
+
 /** What the editor of one page draws. */
 export interface EditorPage {
   key: PageKey;
@@ -50,6 +68,8 @@ export interface EditorPage {
   current: { number: number; publishedAt: Date } | null;
   /** The pictures the draft uses, by their id in lower case; an id that names no asset is not here. */
   assets: ReadonlyMap<string, MediaAsset>;
+  /** The subjects of the contact form, when the draft has people whose button may choose one. */
+  routes: readonly ContactRoute[];
   /** The page's scheduled publication, or `null` (docs/slices/P2-10.md). */
   schedule: PageSchedule | null;
 }
@@ -73,12 +93,15 @@ async function assetsById(
 }
 
 /**
- * The draft of `key`, its current revision's number and time, the pictures the draft uses, and its schedule.
+ * The draft of `key`, its current revision's number and time, the pictures the draft uses, the subjects of the
+ * contact form a person's button may choose, and the page's schedule.
  */
 export async function loadEditor(client: pg.PoolClient, key: PageKey): Promise<EditorPage> {
   const draft = await getDraft(client, key);
   const current = await currentRevision(client, key);
   const assets = await assetsById(client, draft === null ? [] : assetsOf(draft.blocks));
+  const people = draft?.blocks.some((block) => block.type === 'people') === true;
+  const routes = people ? await contactRoutes(client) : [];
   const publishedAt = current?.publishedAt ?? null;
   const schedule = await readSchedule(client, key);
   return {
@@ -87,6 +110,7 @@ export async function loadEditor(client: pg.PoolClient, key: PageKey): Promise<E
     current:
       current === null || publishedAt === null ? null : { number: current.number, publishedAt },
     assets,
+    routes,
     schedule,
   };
 }

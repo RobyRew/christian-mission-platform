@@ -13,7 +13,9 @@
  * Drawn in the control panel (docs/slices/P1-18.md): the new resource is the page's action, the filters are
  * the toolbar's (a row on a wide screen, a sheet on a phone), and each kind a card with a table of the kit.
  */
+import { RESOURCE_KINDS } from '@platform/resources/input';
 import { moveResource } from '@platform/resources/store';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
 import { parseMove } from '../../../components/resource-editor/actions.ts';
 import { PERMISSION } from '../../../components/resource-editor/change.ts';
@@ -74,6 +76,8 @@ if (refusal !== undefined) Astro.response.status = refusal.status;
 
 const filter = page?.filter ?? {};
 const filtered = Object.keys(filterParameters(filter)).length > 0;
+/** The filters but the type's, which its chips keep. */
+const { kind: chosenKind, ...otherFilters } = filter;
 const movable = showsNeighbours(filter);
 const self = withQuery(RESOURCES_PATH, Astro.url, filterParameters(filter));
 ---
@@ -81,6 +85,7 @@ const self = withQuery(RESOURCES_PATH, Astro.url, filterParameters(filter));
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={refusal?.kind === 'failed' ? t('error.server.title') : t('resources.admin.list.title')}
+    help={page === undefined ? undefined : t('resources.admin.list.intro')}
     locale={locale}
   >
     {refusal?.kind !== 'failed' && page !== undefined && (
@@ -94,7 +99,6 @@ const self = withQuery(RESOURCES_PATH, Astro.url, filterParameters(filter));
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <div class="se-page">
-        <p class="pk-section-text">{t('resources.admin.list.intro')}</p>
         <StatusLine
           url={Astro.url}
           locale={locale}
@@ -107,14 +111,36 @@ const self = withQuery(RESOURCES_PATH, Astro.url, filterParameters(filter));
             {page.groups.length === 0 && !filtered ? (
               <Empty title={t('resources.admin.list.empty')} icon="book" />
             ) : (
-              <Toolbar locale={locale} filtersLabel={t('resources.admin.filter.name')}>
-                <ListFilters
-                  slot="filters"
-                  filter={filter}
-                  seasons={page.seasons}
-                  locale={locale}
+              <div class="re-bar">
+                <ChoiceChips
+                  name="kind"
+                  legend={t('resources.admin.field.kind')}
+                  options={[undefined, ...RESOURCE_KINDS].map((kind) => ({
+                    value: kind ?? '',
+                    href: withQuery(
+                      RESOURCES_PATH,
+                      Astro.url,
+                      filterParameters({
+                        ...otherFilters,
+                        ...(kind === undefined ? {} : { kind }),
+                      }),
+                    ),
+                    label:
+                      kind === undefined
+                        ? t('resources.public.allKinds')
+                        : t(`resources.public.kind.${kind}`),
+                    checked: chosenKind === kind,
+                  }))}
                 />
-              </Toolbar>
+                <Toolbar locale={locale} filtersLabel={t('resources.admin.filter.name')}>
+                  <ListFilters
+                    slot="filters"
+                    filter={filter}
+                    seasons={page.seasons}
+                    locale={locale}
+                  />
+                </Toolbar>
+              </div>
             )}
             {page.groups.length === 0 && filtered && (
               <Empty title={t('resources.admin.list.nothing')} icon="filter" />

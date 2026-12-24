@@ -131,13 +131,13 @@ describe('portalTabBar and portalSideBar (nav.ts)', () => {
     closed.clear();
     const groupsOf = (actor: Actor) =>
       portalSideBar(contextOf(actor, '/home')).map((group) => group.group);
-    expect(groupsOf(NO_ROLE)).toContain('account');
+    expect(groupsOf(NO_ROLE)).toContain('yours');
     for (const [pattern, page] of Object.entries(PORTAL_PAGES)) {
-      if (page.group === 'account') closed.add(pattern);
+      if (page.group === 'yours') closed.add(pattern);
     }
     try {
       const groups = groupsOf(NO_ROLE);
-      expect(groups).not.toContain('account');
+      expect(groups).not.toContain('yours');
       expect(groups).toContain('season');
     } finally {
       closed.clear();
@@ -146,11 +146,12 @@ describe('portalTabBar and portalSideBar (nav.ts)', () => {
 });
 
 describe('portalBackOf (nav.ts)', () => {
-  test('a side-bar page whose parent is /home goes back to /more on a phone', () => {
-    const back = portalBackOf(contextOf(NO_ROLE, '/notifications'));
+  test('a page of the lists of More whose parent is /home goes back to /more on a phone', () => {
+    const back = portalBackOf(contextOf(NO_ROLE, '/account'));
     expect(back?.href).toBe('/more');
     expect(back?.label).toBe(t('panel.page.more'));
-    expect(portalBackOf(contextOf(NO_ROLE, '/account'))?.href).toBe('/more');
+    // The notifications open from the bell of every page, and are in no list: they lead back home.
+    expect(portalBackOf(contextOf(NO_ROLE, '/notifications'))?.href).toBe('/home');
   });
 
   test('a page whose parent is another page goes back to it, and a tab root has no link back', () => {

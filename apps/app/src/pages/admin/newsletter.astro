@@ -62,13 +62,13 @@ const seasonNames = new Map((page?.seasons ?? []).map((season) => [season.id, se
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={page === undefined ? t('error.server.title') : t('newsletter.page.title')}
+    help={page === undefined ? undefined : t('newsletter.page.intro')}
     locale={locale}
   >
     {page === undefined ? (
       <Empty title={t('error.server.text')} icon="alert" />
     ) : (
       <>
-        <p class="pk-section-text">{t('newsletter.page.intro')}</p>
         <Lines url={Astro.url} locale={locale} refusal={refusal} />
         <div class="pk-stats">
           <Stat
@@ -91,8 +91,8 @@ const seasonNames = new Map((page?.seasons ?? []).map((season) => [season.id, se
               caption={t('newsletter.page.notices')}
               captionHidden
               columns={[
-                { label: t('campaign.field.season') },
                 { label: t('newsletter.page.notice') },
+                { label: t('campaign.field.season') },
                 { label: t('campaign.list.state') },
                 { label: t('campaign.list.when') },
                 { label: t('campaign.list.sent') },
@@ -100,17 +100,19 @@ const seasonNames = new Map((page?.seasons ?? []).map((season) => [season.id, se
             >
               {page.notices.map((notice) => (
                 <Row>
-                  <Cell label={t('campaign.field.season')} head>
+                  <Cell label={t('newsletter.page.notice')} head>
+                    {campaignTitle(t, notice)}
+                  </Cell>
+                  <Cell label={t('campaign.field.season')} phone="sub">
                     {seasonText(seasonNames.get(notice.season ?? '') ?? {}, locale)}
                   </Cell>
-                  <Cell label={t('newsletter.page.notice')}>{campaignTitle(t, notice)}</Cell>
-                  <Cell label={t('campaign.list.state')}>
+                  <Cell label={t('campaign.list.state')} phone="end">
                     <Badge tone={stateTone(notice.state)}>{stateText(t, notice.state)}</Badge>
                   </Cell>
-                  <Cell label={t('campaign.list.when')}>
+                  <Cell label={t('campaign.list.when')} phone="sub">
                     {utcText(locale, notice.sentAt ?? notice.scheduledAt ?? notice.updatedAt)}
                   </Cell>
-                  <Cell label={t('campaign.list.sent')}>
+                  <Cell label={t('campaign.list.sent')} phone="sub">
                     {t('campaign.list.counts', {
                       queued: String(notice.counts.queued),
                       recipients: String(notice.recipients),
@@ -150,7 +152,7 @@ const seasonNames = new Map((page?.seasons ?? []).map((season) => [season.id, se
                   >
                     {subscriber.email}
                   </Cell>
-                  <Cell label={t('newsletter.field.source')}>
+                  <Cell label={t('newsletter.field.source')} phone="sub">
                     <Badge>
                       {t(
                         subscriber.source === 'box'
@@ -162,17 +164,17 @@ const seasonNames = new Map((page?.seasons ?? []).map((season) => [season.id, se
                       <Badge tone="warn">{t('newsletter.unconfirmed')}</Badge>
                     )}
                   </Cell>
-                  <Cell label={t('newsletter.field.language')}>
+                  <Cell label={t('newsletter.field.language')} phone="sub">
                     {languageLabel(t, 'season', subscriber.locale)}
                   </Cell>
-                  <Cell label={t('newsletter.field.since')}>
+                  <Cell label={t('newsletter.field.since')} phone="sub">
                     {utcText(locale, subscriber.confirmedAt ?? subscriber.createdAt)}
                   </Cell>
                   <Cell label={t('newsletter.button.remove')} actions>
                     <form method="post" action={self}>
                       <input type="hidden" name="id" value={subscriber.id} />
                       <Action
-                        kind="danger"
+                        kind="quiet"
                         name="action"
                         value="remove"
                         icon="minusCircle"

@@ -448,14 +448,16 @@ function bodyOf(form: Form, changes: Record<string, string | null> = {}): URLSea
   let pressed = false;
   for (const control of form.controls) {
     const name = control.attributes.get('name');
-    if (name === undefined || control.attributes.has('disabled')) continue;
+    if (control.attributes.has('disabled')) continue;
     const type = control.attributes.get('type') ?? (control.tag === 'button' ? 'submit' : 'text');
+    // The first button of the form is the one pressed, named or not.
     if (control.tag === 'button' || type === 'submit') {
       if (pressed || type !== 'submit') continue;
       pressed = true;
-      body.append(name, control.value);
+      if (name !== undefined) body.append(name, control.value);
       continue;
     }
+    if (name === undefined) continue;
     if ((type === 'checkbox' || type === 'radio') && !control.attributes.has('checked')) continue;
     if (type === 'file') continue;
     body.append(name, control.value);
@@ -1235,9 +1237,7 @@ describe('28. the state page', () => {
   test('28. lists the blocking items first and offers no change while one stands', async () => {
     const drawn = await view(ana, statePage(seasonC));
     expect(drawn.status).toBe(200);
-    expect(textOf(drawn.body)).toContain(
-      t('season.statePage.current', { state: t('season.state.draft') }),
-    );
+    expect(textOf(drawn.body)).toContain(t('season.state.draft'));
     const part = partOf(drawn.body, 'announced');
     const blockingAt = part.indexOf(`>${t('season.statePage.blocking')}<`);
     const warningsAt = part.indexOf(`>${t('season.statePage.warnings')}<`);
@@ -1299,9 +1299,7 @@ describe('28. the state page', () => {
     const followed = await view(ana, headerOf(answer, 'location'));
     expect(followed.status).toBe(200);
     expect(roleText(followed.body, 'status')).toContain(t('season.done.state'));
-    expect(textOf(followed.body)).toContain(
-      t('season.statePage.current', { state: t('season.state.announced') }),
-    );
+    expect(textOf(followed.body)).toContain(t('season.state.announced'));
     // The warnings of the change are shown with it.
     const changedAt = followed.body.indexOf(`>${t('season.statePage.changed')}<`);
     expect(changedAt, 'the page shows the warnings of the change').toBeGreaterThan(-1);
@@ -1313,15 +1311,16 @@ describe('28. the state page', () => {
     const table = followed.body.slice(historyAt);
     const rows = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)]
       .map((match) =>
-        [...(match[1] ?? '').matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((cell) =>
+        [...(match[1] ?? '').matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/g)].map((cell) =>
           textOf(cell[1] ?? ''),
         ),
       )
-      .filter((cells) => cells.length > 0);
+      // The row of the columns' names, then the change: the state it led to heads it.
+      .slice(1);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.slice(0, 3)).toEqual([
-      t('season.state.draft'),
       t('season.state.announced'),
+      t('season.state.draft'),
       t('season.statePage.person'),
     ]);
     expect(await historyOf(seasonC)).toEqual([
@@ -1432,6 +1431,47 @@ describe('ruling 24. the regions screen', () => {
     expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
     const row = (await regionRows()).find((each) => each.key === 'example-north');
     expect(row?.name).toEqual({ en: text(60, 'é'), ro: 'Nordul Exemplu', es: 'Norte de Ejemplo' });
+  });
+
+  test('24. a country chosen in the list joins those of the region, and the row is open again for the next', async () => {
+    const form = { key: 'example-north' };
+    const { answer } = await submit(
+      ana,
+      '/admin/regions',
+      'region.save',
+      { country: 'FI' },
+      having('key', form.key),
+    );
+    expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
+    expect(headerOf(answer, 'location')).toBe(
+      '/admin/regions?done=region.save&region=example-north#region-example-north',
+    );
+    expect((await regionRows()).find((each) => each.key === form.key)?.countries).toEqual([
+      'FI',
+      'NO',
+      'SE',
+    ]);
+  });
+
+  test('24. a region moved up trades places with the one before it, its typed name saved with the move', async () => {
+    const order = async (): Promise<string[]> =>
+      [...(await regionRows())].sort((a, b) => a.position - b.position).map((row) => row.key);
+    const before = await order();
+    const last = before.at(-1) ?? '';
+    const { answer } = await submit(
+      ana,
+      '/admin/regions',
+      'region.save',
+      { move: 'up', 'name.en': 'Example moved' },
+      having('key', last),
+    );
+    expect(answer.status, roleText(answer.body, 'alert')).toBe(303);
+    expect(await order()).toEqual([...before.slice(0, -2), last, ...before.slice(-2, -1)]);
+    expect((await regionRows()).find((each) => each.key === last)?.name['en']).toBe(
+      'Example moved',
+    );
+    await submit(ana, '/admin/regions', 'region.save', { move: 'down' }, having('key', last));
+    expect(await order()).toEqual(before);
   });
 
   test('24. a region refused with its field: 422, the field marked beside it, the values kept, nothing written', async () => {

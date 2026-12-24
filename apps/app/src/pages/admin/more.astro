@@ -1,9 +1,9 @@
 ---
 /**
  * "More" (docs/slices/P1-18.md, decision 9), the last tab of a phone: the whole manifest of the panel as
- * inset grouped lists, as the settings of a phone are, each group with the pages the person sees; then the
- * account: the handle, the account's page, the language control and the sign-out. On a wide screen the side
- * bar holds the same. Opened by anyone who holds a staff role (guard `staff`). No script.
+ * inset grouped lists, as the settings of a phone are, each group with the pages the person sees by their
+ * names alone; then the account: the handle, the account's page, the language control and the sign-out. On a
+ * wide screen it is the last item of the side bar, which leaves some pages to it (`aside`). Opened by anyone who holds a staff role (guard `staff`). No script.
  */
 import { IDENTITY_PATHS } from '@platform/core/identity';
 import Icon from '@robyrew/ui/components/Icon.astro';
@@ -39,7 +39,7 @@ const languages = frameOf({
   {groups.map((group) => (
     <List label={group.label} id={`more-${group.group}`} level={2}>
       {group.items.map((item) => (
-        <ListRow label={item.label} href={item.href} icon={item.icon} description={item.hint} />
+        <ListRow label={item.label} href={item.href} icon={item.icon} />
       ))}
     </List>
   ))}

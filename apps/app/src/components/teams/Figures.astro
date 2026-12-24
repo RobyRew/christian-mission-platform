@@ -1,13 +1,12 @@
 ---
 /**
- * What a team holds, for the board's eye (TEA-03): its people by function, their ages, languages and levels,
- * and the "serve with" wishes of its people.
+ * What a team holds, for the board's eye (TEA-03): its people by function, their ages, languages and levels.
+ * That it has no leader stands beside its name, and a wish to serve with someone at the person who made it
+ * (Person.astro).
  */
 import { FUNCTIONS } from '@platform/season/teams/input';
 import type { BoardTeam } from '@platform/season/teams/board';
 import { type Locale, translator } from '@platform/i18n';
-
-import Badge from '../panel/Badge.astro';
 
 import { functionText, languageText } from './words.ts';
 
@@ -25,31 +24,30 @@ const ages =
     : stats.youngest === stats.oldest
       ? t('teams.board.age', { age: String(stats.youngest) })
       : t('teams.board.ages', { from: String(stats.youngest), to: String(stats.oldest) });
+const functions = FUNCTIONS.filter((value) => team.counts[value] > 0)
+  .map((value) => `${functionText(t, value)} ${String(team.counts[value])}`)
+  .join(' · ');
 const languages = stats.languages
   .map((entry) => `${languageText(t, entry.language)} ${String(entry.count)}`)
-  .join(', ');
+  .join(' · ');
 const levels = (['1', '2', '3'] as const)
   .filter((level) => stats.levels[level] > 0)
   .map((level) => `${t('teams.level.value', { level })}: ${String(stats.levels[level])}`)
   .concat(stats.levels.none > 0 ? [`${t('teams.level.none')}: ${String(stats.levels.none)}`] : [])
-  .join(', ');
+  .join(' · ');
 ---
 
-<div class="tm-badges">
-  {FUNCTIONS.filter((value) => team.counts[value] > 0).map((value) => (
-    <Badge tone={value === 'leader' ? 'info' : 'neutral'}>
-      {`${functionText(t, value)} ${String(team.counts[value])}`}
-    </Badge>
-  ))}
-  {team.counts.leader === 0 && <Badge tone="warn">{t('teams.board.noLeader')}</Badge>}
-</div>
 {stats.members > 0 && (
   <dl class="tm-figures">
+    <div>
+      <dt>{t('teams.col.function')}</dt>
+      <dd>{functions}</dd>
+    </div>
     <div>
       <dt>{t('teams.col.age')}</dt>
       <dd>
         {ages}
-        {stats.minors > 0 && `, ${t('teams.board.minors', { count: String(stats.minors) })}`}
+        {stats.minors > 0 && ` · ${t('teams.board.minors', { count: String(stats.minors) })}`}
       </dd>
     </div>
     {languages !== '' && (
@@ -62,11 +60,5 @@ const levels = (['1', '2', '3'] as const)
       <dt>{t('teams.col.level')}</dt>
       <dd>{levels}</dd>
     </div>
-    {stats.wishes.length > 0 && (
-      <div>
-        <dt>{t('teams.col.wish')}</dt>
-        <dd>{stats.wishes.map((wish) => `${wish.name}: ${wish.text}`).join('; ')}</dd>
-      </div>
-    )}
   </dl>
 )}

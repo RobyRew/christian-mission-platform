@@ -2,29 +2,40 @@
 /**
  * The list of the public page (docs/slices/P1-08.md, decision 13): what `listed` keeps under the filter, one
  * section per kind with resources in the order lesson, song, planning, game, support letter
- * (`RESOURCE_KINDS`), each labelled by its heading, its resources as cards in their order.
+ * (`RESOURCE_KINDS`), each labelled by its heading, its resources as the rows of one white list.
+ *
+ * Under a search every row is drawn and the ones that do not match are `hidden` (ResourceSearch.astro).
  *
  * The empty states (docs/plan/05-design.md §7): no resource at all, a sentence; nothing under the filter, a
- * sentence and the link to every season.
+ * sentence and the link to every season; nothing under the search, a sentence.
  */
 import { type Locale, translator } from '@platform/i18n';
 import { listed, type PublicResource, type ResourceFilter } from '@platform/resources/listing';
 
 import { filterHref } from '../../resources.ts';
 import ResourceCard from './ResourceCard.astro';
+import { matches, searchKey } from './search.ts';
 
 interface Props {
   /** Every published resource. */
   resources: readonly PublicResource[];
   filter: ResourceFilter;
+  /** The titles asked for, or empty. */
+  query?: string;
   /** The visitor's language; the request's when not given. */
   locale?: Locale;
 }
 
-const { resources, filter } = Astro.props;
+const { resources, filter, query = '' } = Astro.props;
 const locale = Astro.props.locale ?? Astro.locals.locale;
 const t = translator(locale);
-const groups = listed(resources, filter);
+const groups = listed(resources, filter).map((group) => {
+  const rows = group.resources.map((resource) => {
+    const key = searchKey(Object.values(resource.title).join(' '));
+    return { resource, key, hidden: !matches(key, query) };
+  });
+  return { kind: group.kind, rows, hidden: rows.every((row) => row.hidden) };
+});
 ---
 
 {resources.length === 0 ? (
@@ -40,20 +51,33 @@ const groups = listed(resources, filter);
     </a>
   </div>
 ) : (
-  <div class="flex flex-col gap-12">
+  <div class="flex flex-col gap-10">
     {groups.map((group) => (
-      <section aria-labelledby={`resources-${group.kind}`} class="flex min-w-0 flex-col gap-6">
-        <h2 id={`resources-${group.kind}`} class="text-title text-ink wrap-break-word">
+      <section
+        aria-labelledby={`resources-${group.kind}`}
+        hidden={group.hidden}
+        class="flex min-w-0 flex-col gap-4 [&[hidden]]:hidden"
+        data-search-group
+      >
+        <h2 id={`resources-${group.kind}`} class="text-heading text-ink wrap-break-word">
           {t(`resources.public.kind.${group.kind}`)}
         </h2>
-        <ul class="grid grid-cols-1 gap-6 md:grid-cols-2">
-          {group.resources.map((resource) => (
-            <li class="min-w-0">
-              <ResourceCard resource={resource} locale={locale} />
+        <ul class="min-w-0 rounded-card bg-panel [&>li:not([hidden])~li:not([hidden])]:border-t [&>li:not([hidden])~li:not([hidden])]:border-hair">
+          {group.rows.map((row) => (
+            <li class="min-w-0" hidden={row.hidden} data-search-key={row.key}>
+              <ResourceCard resource={row.resource} locale={locale} />
             </li>
           ))}
         </ul>
       </section>
     ))}
+    <p
+      role="status"
+      class="text-body text-ink-2"
+      hidden={groups.some((group) => !group.hidden)}
+      data-search-none
+    >
+      {t('resources.public.noMatch')}
+    </p>
   </div>
 )}

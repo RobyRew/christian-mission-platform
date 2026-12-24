@@ -1,7 +1,7 @@
 ---
 /**
  * The final call (docs/plan/05-design.md §5, row 11): a large line and one action.
- * The action is the site's apply address, the site's donate action, or the block's own link
+ * The action is the site's apply address, the giving section of Get involved, or the block's own link
  * (docs/slices/P1-04.md, "src/components/"). The apply and donate labels are the frame's own words.
  *
  * The block is not drawn when its action has nothing to lead to: an apply action while the site has no
@@ -9,11 +9,11 @@
  * or label is blank, or a blank line. A text with a variable that has no value in `values` is missing
  * (docs/slices/P1-01.md, decision 13), so a line or a link label that does not resolve leaves the block out.
  */
-import { type DonateForm, donateForm } from '@platform/core/donate';
 import { translator, type Locale } from '@platform/i18n';
 import type { CallToActionBlock } from '../blocks.ts';
 import { safeHref } from '../links.ts';
 import { fallbackLang, resolvedText, type Values } from '../values.ts';
+import { giveHref } from './give.ts';
 
 interface Props {
   block: CallToActionBlock;
@@ -34,9 +34,13 @@ const { block, locale, apply, donateButtonId, from, values, class: classes } = A
 const t = translator(locale);
 const line = resolvedText(block.line, locale, values) ?? '';
 
-type Drawn =
-  | { kind: 'link'; href: string; label: string; lang?: 'en' | undefined }
-  | { kind: 'donate'; form: DonateForm; label: string };
+interface Drawn {
+  href: string;
+  label: string;
+  lang?: 'en' | undefined;
+  /** Donate keeps the secondary style it has everywhere (05 §2). */
+  quiet?: true;
+}
 
 function drawnAction(): Drawn | undefined {
   const { action } = block;
@@ -44,16 +48,16 @@ function drawnAction(): Drawn | undefined {
     case 'apply':
       return apply === undefined || apply === ''
         ? undefined
-        : { kind: 'link', href: apply, label: t('shell.apply') };
+        : { href: apply, label: t('shell.apply') };
     case 'donate':
       return donateButtonId === undefined || donateButtonId === ''
         ? undefined
-        : { kind: 'donate', form: donateForm(donateButtonId, from), label: t('shell.donate') };
+        : { href: giveHref(from), label: t('shell.donate'), quiet: true };
     case 'link': {
       const label = resolvedText(action.label, locale, values) ?? '';
       const target = safeHref(action.href);
       return label !== '' && 'href' in target
-        ? { kind: 'link', href: target.href, label, lang: fallbackLang(action.label, locale) }
+        ? { href: target.href, label, lang: fallbackLang(action.label, locale) }
         : undefined;
     }
   }
@@ -64,7 +68,7 @@ const drawn = drawnAction();
 // the large height of the main action.
 const primary = 'rw-btn rw-btn--primary rw-btn--lg rounded-full px-7 text-body shadow-none';
 const secondary =
-  'rw-btn rw-btn--lg cursor-pointer rounded-full border-ink bg-transparent px-7 text-body hover:bg-fill';
+  'rw-btn rw-btn--lg rounded-full border-ink bg-transparent px-7 text-body hover:bg-fill';
 ---
 
 {line !== '' && drawn !== undefined && (
@@ -72,19 +76,8 @@ const secondary =
     <h2 lang={fallbackLang(block.line, locale)} class="max-w-measure text-title text-ink">
       {line}
     </h2>
-    {drawn.kind === 'link' ? (
-      <a href={drawn.href} lang={drawn.lang} class={primary}>
-        {drawn.label}
-      </a>
-    ) : (
-      <form method="post" action={drawn.form.action} target="_top" class="contents">
-        {drawn.form.fields.map(({ name, value }) => (
-          <input type="hidden" name={name} value={value} />
-        ))}
-        <button type="submit" class={secondary}>
-          {drawn.label}
-        </button>
-      </form>
-    )}
+    <a href={drawn.href} lang={drawn.lang} class={drawn.quiet === true ? secondary : primary}>
+      {drawn.label}
+    </a>
   </section>
 )}

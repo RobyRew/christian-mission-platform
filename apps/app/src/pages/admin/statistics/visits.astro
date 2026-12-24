@@ -60,6 +60,14 @@ const figures = page?.figures;
       : t('panel.page.visits')
   }
   locale={locale}
+  help={
+    figures === undefined
+      ? undefined
+      : t('statistics.visits.intro', {
+          first: dateText(locale, figures.first),
+          last: dateText(locale, figures.last),
+        })
+  }
 >
   <Status url={Astro.url} locale={locale} refusal={refusal} />
   {page === undefined || figures === undefined ? (
@@ -72,12 +80,6 @@ const figures = page?.figures;
     )
   ) : (
     <>
-      <p class="pk-section-text">
-        {t('statistics.visits.intro', {
-          first: dateText(locale, figures.first),
-          last: dateText(locale, figures.last),
-        })}
-      </p>
       <Tabs label={t('statistics.periodLabel')} tabs={tabs} />
 
       <div class="pk-stats">

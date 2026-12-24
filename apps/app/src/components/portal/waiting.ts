@@ -48,7 +48,9 @@ export interface Waiting {
   tasks: TaskCard[];
   /** Whether more tasks are due than are drawn. */
   moreTasks: boolean;
-  /** The money of the teams the person leads. */
+  /** How many tasks are due in all, drawn or not. */
+  tasksInAll: number;
+  /** The teams the person leads whose money asks something of them. */
   money: PortalTeam[];
   /** How many writes sent from a device in the last seven days the rules refused. */
   refused: number;
@@ -84,15 +86,18 @@ export function surveysToAnswer(surveys: readonly OwnSurvey[]): OwnSurvey[] {
   return surveys.filter((survey) => survey.open && survey.state !== 'sent');
 }
 
-/** The tasks due: not done, with a due day, the soonest first; `more` when they are more than `most`. */
+/**
+ * The tasks due: not done, with a due day, the soonest first, at most `most`; `more` when they are more than that,
+ * and how many they are in all.
+ */
 export function tasksDue(
   tasks: readonly TaskCard[],
   most: number = TASKS_MOST,
-): { tasks: TaskCard[]; more: boolean } {
+): { tasks: TaskCard[]; more: boolean; all: number } {
   const due = tasks
     .filter((task) => task.state !== 'done' && task.dueOn !== null)
     .sort((one, other) => (one.dueOn ?? '').localeCompare(other.dueOn ?? ''));
-  return { tasks: due.slice(0, most), more: due.length > most };
+  return { tasks: due.slice(0, most), more: due.length > most, all: due.length };
 }
 
 /** The next events: not cancelled, starting at or after `now`, the soonest first, at most `most`. */
@@ -169,6 +174,7 @@ export async function loadWaiting(
     surveys: surveysToAnswer(surveys),
     tasks: due.tasks,
     moreTasks: due.more,
+    tasksInAll: due.all,
     money,
     refused,
   };

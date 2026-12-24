@@ -2,7 +2,7 @@
 /**
  * The summary at the top of a form refused for its fields (docs/slices/P1-09.md, decision 8 step 6): a
  * heading and one link per field at fault, in the order of the form, each to the field and saying the
- * field's label and its message, with the height of a touch target (ruling 20 after the review). The markup
+ * field's label and its message (a colon between them, unless the label is a question), with the height of a touch target (ruling 20 after the review). The markup
  * gives focus to the first field at fault (its `autofocus`); the summary is where a visitor finds every fault
  * at once. Nothing is drawn without a fault.
  *
@@ -32,6 +32,8 @@ const Heading = level === 2 ? 'h2' : 'h3';
 const t = translator(Astro.locals.locale);
 const faults = [...faultsOf(errors).byField.values()];
 const headingId = `${form}-summary`;
+/** A label before its message: a question closes itself. */
+const worded = (label: string): string => (label.endsWith('?') ? label : `${label}:`);
 ---
 
 {faults.length > 0 && (
@@ -57,7 +59,7 @@ const headingId = `${form}-summary`;
             href={`#${fieldIds(form, fault.field).id}`}
             class="inline-flex min-h-target max-w-full items-center py-2 text-small text-danger underline wrap-break-word"
           >
-            {labels[fault.field] ?? fault.field}: {faultText(fault, t)}
+            {worded(labels[fault.field] ?? fault.field)} {faultText(fault, t)}
           </a>
         </li>
       ))}

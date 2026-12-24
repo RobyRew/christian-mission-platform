@@ -265,6 +265,20 @@ describe('/chat', () => {
   });
 });
 
+describe('the frame of the chat and a notice above it', () => {
+  test('a guardian’s notice stands before the frame, which takes what is left of the window', async () => {
+    vi.mocked(ownGates).mockResolvedValue([
+      { season: '5eed0002-0000-4000-8000-000000000001', name: { en: 'Example Season' } },
+    ] as unknown as Awaited<ReturnType<typeof ownGates>>);
+    const { body } = await draw(MISSIONARY, WITH_CHAT, SECRET);
+    // The layout gives its page's last child the rest of the height (portal.css, `pt--app`).
+    expect(body).toMatch(/<body[^>]*class="[^"]*\bpt--app\b/);
+    const notice = body.indexOf('Example Season');
+    expect(notice).toBeGreaterThan(-1);
+    expect(notice).toBeLessThan(body.indexOf('<iframe'));
+  });
+});
+
 describe('the badge of the Chat tab', () => {
   test('is drawn with the unread total when the chat is set up and the tab is drawn for the person', async () => {
     const drawn = await draw(MISSIONARY, WITH_CHAT, SECRET);

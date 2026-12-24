@@ -21,6 +21,7 @@ import {
   migratedDatabase,
 } from '../../../packages/db/test/support/database.ts';
 import { REFUSAL_WORDS } from '../src/components/checklists/words.ts';
+import { loadPortalTeams } from '../src/components/finance/load.ts';
 import { withSessionFactor } from '../src/components/portal/load.ts';
 import { loadSyncPage } from '../src/components/sync/load.ts';
 import { SYNC_PATH } from '../src/components/sync/paths.ts';
@@ -270,6 +271,53 @@ describe('teamExpenseWrite joins the photo in the same transaction as the expens
         [asset],
       ),
     ).toBe(made?.id);
+  });
+});
+
+describe('loadPortalTeams gives a leader what the money asks of them, not of the team', () => {
+  /** Rewrites rows as the superuser, past the triggers that hold the rules of a post. */
+  async function rewrite(table: 'cash_advance' | 'expense', text: string, values: unknown[]) {
+    await withClient(database.urls.admin, async (client) => {
+      await client.query('begin');
+      await client.query(`alter table ${table} disable trigger user`);
+      await client.query(text, values);
+      await client.query(`alter table ${table} enable trigger user`);
+      await client.query('commit');
+    });
+  }
+  async function asked(): Promise<object[]> {
+    const actor = await loadActor(app, NADIA, { secondFactor: true });
+    if (actor === undefined) throw new Error('The seed holds no Nadia');
+    return (await loadPortalTeams(app, actor)).map(({ team, asks }) => ({ team: team.id, asks }));
+  }
+
+  test('an advance and a queried expense count for their own leader and author alone', async () => {
+    const other = await adminValue<string>(
+      `insert into person (given_name, family_name, source) values ('Ines', 'Example', 'staff')
+       returning id::text as value`,
+    );
+    await rewrite('cash_advance', 'delete from cash_advance where team_id = $1', [TEAM_NORTH]);
+    await rewrite(
+      'cash_advance',
+      `insert into cash_advance (season_id, team_id, leader_id, amount_minor, currency, handed_on, handed_by)
+       values ($1, $2, $3, 1000, 'MDL', '2026-07-01', $4)`,
+      [SUMMER_CAMPS, TEAM_NORTH, NADIA, other],
+    );
+    // The seed's queried expense of the team is Nadia's.
+    expect(await asked()).toEqual([{ team: TEAM_NORTH, asks: { confirm: 1, answer: 1 } }]);
+
+    await rewrite('cash_advance', 'update cash_advance set leader_id = $1 where team_id = $2', [
+      other,
+      TEAM_NORTH,
+    ]);
+    expect(await asked()).toEqual([{ team: TEAM_NORTH, asks: { confirm: 0, answer: 1 } }]);
+
+    await rewrite(
+      'expense',
+      "update expense set author_id = $1 where team_id = $2 and state = 'queried'",
+      [other, TEAM_NORTH],
+    );
+    expect(await asked()).toEqual([]);
   });
 });
 
@@ -554,6 +602,37 @@ describe('the worker carries only the posts of WRITES paths', () => {
     const [entry] = [...running.queue.values()];
     expect(entry?.path).toBe('/portal/tasks');
     expect(entry?.fields.map(([name]) => name)).toContain('sync_key');
+  });
+
+  test('a change of a task leads back to the page it was made on, at that task', async () => {
+    const change = new URLSearchParams({ action: 'task.state', task: TASK });
+    for (const [path, page] of [
+      ['/portal/tasks/offline', '/portal/tasks'],
+      [`/portal/team/tasks/${TASK}`, `/portal/team/tasks/${TASK}`],
+    ] as const) {
+      const running = startWorker(() => 'down');
+      const answer = (await running.dispatch(
+        'fetch',
+        navigation(path, 'POST', change),
+      )) as Response;
+      const led = new URL(answer.headers.get('location') ?? '');
+      expect(led.pathname + led.hash).toBe(`${page}#task-${TASK}`);
+      expect(running.queue.size).toBe(1);
+      // Taken back: the write is gone, and the person is at the task again.
+      const [id = ''] = [...running.queue.keys()];
+      const back = new URLSearchParams({
+        action: 'sync.forget',
+        entry: id,
+        back: `task-${TASK}`,
+      });
+      const after = (await running.dispatch(
+        'fetch',
+        navigation(SYNC_PATH, 'POST', back),
+      )) as Response;
+      const home = new URL(after.headers.get('location') ?? '');
+      expect(home.pathname + home.hash).toBe(`/portal/tasks#task-${TASK}`);
+      expect(running.queue.size).toBe(0);
+    }
   });
 
   test('a post to another page of the portal is not kept', async () => {

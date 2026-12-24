@@ -27,7 +27,7 @@ import type pg from 'pg';
 import { loadMore } from '../portal/load.ts';
 import { UnknownAction } from '../staff/form.ts';
 
-/** The path of the page. */
+/** The address the emails sent name; it leads to the page of notifications (pages/settings/notifications.astro). */
 export const NOTIFICATIONS_PATH = '/settings/notifications';
 
 /** A season whose daily digest the person receives, its name, and whether its digest is on. */
@@ -130,6 +130,11 @@ export interface NoticeChoice {
   kind: NotificationKind | 'campaigns';
   season?: string;
   enabled: boolean;
+}
+
+/** The row of a choice on the page (pages/notifications/settings.astro), where its post comes back. */
+export function noticeAnchor(choice: NoticeChoice): string {
+  return choice.season === undefined ? `notice-${choice.kind}` : `notice-season-${choice.season}`;
 }
 
 /**

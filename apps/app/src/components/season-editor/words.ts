@@ -4,11 +4,17 @@
  * not name falls back to a line that quotes the code. The lines of `?done` and `?error` (ruling 26) are
  * drawn by ../staff/StatusLine.astro with the prefix `season` and the routes of `ERROR_SOURCES`.
  */
+import { siteDateLocale } from '@platform/content/dates';
 import type { SeasonState } from '@platform/core/season/states';
 import type { ReadinessItem } from '@platform/season/readiness';
 import type { Locale, Translate } from '@platform/i18n';
 
+import { pagePath } from '../page-editor/paths.ts';
+import { pageName } from '../page-editor/words.ts';
+import { resourcePath } from '../resource-editor/paths.ts';
 import { isMessageKey, languageLabel } from '../staff/words.ts';
+
+import { seasonPath } from './paths.ts';
 
 /** The tone of a state's badge in the control panel (components/panel/Badge.astro): its word says it. */
 export function stateTone(state: SeasonState): 'neutral' | 'ok' | 'warn' | 'info' {
@@ -54,8 +60,8 @@ export function itemText(t: Translate, item: Pick<ReadinessItem, 'code'>): strin
 
 /**
  * The names the editor gives what a readiness item names by key, in the page's language (part 2, ruling
- * 48): a region by its name, a block and a resource by the title the store gives them. A key without one
- * is shown as it is.
+ * 48): a region by its name, a block and a resource by the title the store gives them, a block without one
+ * by its kind. A key without a name is shown as it is.
  */
 export interface ItemNames {
   regions: ReadonlyMap<string, string>;
@@ -75,44 +81,110 @@ export function regionsOnly(regions: ReadonlyMap<string, string>): ItemNames {
   return { regions, blocks: new Map(), resources: new Map() };
 }
 
-/** The parts of an item that name what it is about, each with its label, in a fixed order. */
-export function itemParts(
-  t: Translate,
+/** One line of a group of items: what the items are about, where it is mended, and what each says of it. */
+export interface ItemRow {
+  /** The page, region, resource, field or question, by its name; empty for an item that names none. */
+  subject: string;
+  /** Where a person mends it, for a reader who is on a season's own page. */
+  href: string | undefined;
+  /** What is missing there: "Romanian", "Spanish: The mission, Questions". */
+  details: string[];
+}
+
+/** The part of a season's page that holds what an item is about (`?open=` of the page). */
+const PART_OF_CODE: Readonly<Record<string, string>> = {
+  date_missing: 'identity',
+  name_untranslated: 'identity',
+  training_missing: 'identity',
+  evaluation_missing: 'identity',
+  start_hour_default: 'identity',
+  words_missing: 'words',
+  words_untranslated: 'words',
+  cost_missing: 'costs',
+  contact_missing: 'contacts',
+  hero_missing: 'hero',
+  hero_not_ready: 'hero',
+};
+
+/** Whether the reader may open the page of a pattern: `sees` of ../../staff.ts, for one actor. */
+export type Opens = (pattern: string, params: Readonly<Record<string, string>>) => boolean;
+
+/**
+ * Where what an item names is mended: the page's editor, the resource, the questions, a part of the season.
+ * None where `opens` refuses the reader: a coordinator of one season edits no page of the organisation.
+ */
+function mendPath(
   item: ReadinessItem,
-  names: ItemNames,
-): { label: string; value: string }[] {
-  const parts: { label: string; value: string }[] = [];
-  if (item.field !== undefined) {
-    parts.push({ label: t('season.itemPart.field'), value: fieldName(t, item.field) });
-  }
-  if (item.region !== undefined) {
-    parts.push({
-      label: t('season.itemPart.region'),
-      value: names.regions.get(item.region) ?? item.region,
-    });
-  }
-  if (item.locale !== undefined) {
-    parts.push({ label: t('season.itemPart.locale'), value: languageName(t, item.locale) });
-  }
-  if (item.page !== undefined) parts.push({ label: t('season.itemPart.page'), value: item.page });
-  if (item.block !== undefined) {
-    const title =
-      item.page === undefined ? undefined : names.blocks.get(blockId(item.page, item.block));
-    parts.push({ label: t('season.itemPart.block'), value: title ?? item.block });
-  }
-  if (item.variable !== undefined) {
-    parts.push({ label: t('season.itemPart.variable'), value: item.variable });
+  season: string | undefined,
+  opens: Opens,
+): string | undefined {
+  if (item.page !== undefined) {
+    return opens('/admin/pages/[key]', { key: item.page }) ? pagePath(item.page) : undefined;
   }
   if (item.resource !== undefined) {
-    parts.push({
-      label: t('season.itemPart.resource'),
-      value: names.resources.get(item.resource) ?? item.resource,
-    });
+    return opens('/admin/resources/[resource]', { resource: item.resource })
+      ? resourcePath(item.resource)
+      : undefined;
   }
-  if (item.question !== undefined) {
-    parts.push({ label: t('season.itemPart.question'), value: item.question });
+  if (season === undefined) return undefined;
+  if (item.code.startsWith('form_')) {
+    return opens('/admin/seasons/[season]/questions', { season })
+      ? `${seasonPath(season)}/questions`
+      : undefined;
   }
-  return parts;
+  const part = PART_OF_CODE[item.code];
+  return part === undefined ? undefined : `${seasonPath(season)}?open=${part}`;
+}
+
+/** What an item names, by its name in the page's language. */
+function subjectOf(t: Translate, item: ReadinessItem, names: ItemNames): string {
+  if (item.page !== undefined) return pageName(t, item.page);
+  if (item.region !== undefined) return names.regions.get(item.region) ?? item.region;
+  if (item.resource !== undefined) return names.resources.get(item.resource) ?? item.resource;
+  if (item.question !== undefined) return item.question;
+  if (item.field !== undefined) return fieldName(t, item.field);
+  return '';
+}
+
+/**
+ * The items of one group, a line for each thing they are about: thirty blocks of eight pages were thirty
+ * lines of labels, and none led to the page. The blocks a language is missing in follow the language, in the
+ * order of the items.
+ */
+export function itemRows(
+  t: Translate,
+  items: readonly ReadinessItem[],
+  names: ItemNames,
+  season: string | undefined,
+  opens: Opens,
+): ItemRow[] {
+  const rows = new Map<string, { row: ItemRow; blocks: Map<string, string[]> }>();
+  for (const item of items) {
+    const subject = subjectOf(t, item, names);
+    const href = mendPath(item, season, opens);
+    const key = `${href ?? ''} ${subject}`;
+    const entry = rows.get(key) ?? {
+      row: { subject, href, details: [] },
+      blocks: new Map<string, string[]>(),
+    };
+    rows.set(key, entry);
+    const block =
+      item.block === undefined || item.page === undefined
+        ? undefined
+        : (names.blocks.get(blockId(item.page, item.block)) ?? item.block);
+    const what = item.variable ?? block;
+    const language = item.locale === undefined ? '' : languageName(t, item.locale);
+    if (what === undefined && language === '') continue;
+    const said = entry.blocks.get(language) ?? [];
+    if (what !== undefined && !said.includes(what)) said.push(what);
+    entry.blocks.set(language, said);
+  }
+  return [...rows.values()].map(({ row, blocks }) => ({
+    ...row,
+    details: [...blocks].map(([language, said]) =>
+      [language, said.join(', ')].filter((part) => part !== '').join(': '),
+    ),
+  }));
 }
 
 /**
@@ -138,23 +210,28 @@ export function languageName(t: Translate, locale: Locale): string {
 
 /** A calendar day `YYYY-MM-DD` written in the page's language, as the day it names wherever one reads it. */
 export function dayText(locale: Locale, day: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
-    new Date(`${day}T00:00:00Z`),
-  );
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
 }
 
 /** An instant written in the page's language, in the season's time zone. */
 export function instantText(locale: Locale, at: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone,
   }).format(at);
 }
 
-/** An amount in minor units written as the currency is written in the page's language. */
+/** An amount in minor units written as the currency is written in the page's language, "€100" when it is whole. */
 export function amountText(locale: Locale, amountMinor: number, currency: string): string {
-  const format = new Intl.NumberFormat(locale, { style: 'currency', currency });
+  const format = new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    trailingZeroDisplay: 'stripIfInteger',
+  });
   const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
   return format.format(amountMinor / 10 ** digits);
 }

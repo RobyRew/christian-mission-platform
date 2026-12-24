@@ -37,7 +37,6 @@
  *   wrappers keep room for the tallest marks of the type and for the focus ring. With reduced motion there
  *   is no entrance.
  */
-import { donateForm } from '@platform/core/donate';
 import { resolveText } from '@platform/core/season/variables';
 import type { HeroBlock } from '@platform/content/blocks';
 import { safeHref } from '@platform/content/links';
@@ -62,14 +61,12 @@ interface Props {
   values: Values | undefined;
   organisation: string;
   action: MainAction | null;
-  /** The host of the other site the visitor came from, counted with a click of the donate action. */
-  from?: string | undefined;
   images: Map<string, PublicImage>;
   src: (name: string) => string;
   now: Date;
 }
 
-const { block, season, state, locale, values, organisation, action, from, images, src, now } =
+const { block, season, state, locale, values, organisation, action, images, src, now } =
   Astro.props;
 const t = translator(locale);
 
@@ -129,7 +126,6 @@ const link =
         arrow: linkTarget.href.includes('#') ? '↓' : '→',
       }
     : undefined;
-const donate = action?.kind === 'donate' ? donateForm(action.buttonId, from) : undefined;
 const hasActions = action !== null || link !== undefined;
 
 /** The picture: the season's hero, else the hero block's, with its alternative text resolved. */
@@ -172,14 +168,17 @@ const counts =
     <div class:list={['min-w-0 lg:self-start', picture !== undefined && counts && 'hero-copy']}>
       <div
         class:list={[
-          'relative flex flex-col gap-2.5 bg-ground',
+          'hero-panel relative flex flex-col gap-2.5 bg-ground',
           picture !== undefined &&
-            '-ms-gutter -mt-16 min-h-16 w-[calc(100%-1.5rem)] rounded-tr-media ps-gutter pe-5 pt-4.5 md:-mt-24 md:min-h-24 md:w-[min(78%,47.5rem)] md:pe-8 md:pt-6 lg:-mt-32 lg:min-h-32 lg:w-[calc(100%+var(--gutter))] lg:pt-7',
+            '-ms-gutter -mt-16 min-h-16 w-[calc(100%-min(1.5rem,7.5vw))] rounded-tr-media ps-gutter pe-[min(1.25rem,6.25vw)] pt-4.5 md:-mt-24 md:min-h-24 md:w-[min(78%,47.5rem)] md:pe-8 md:pt-6 lg:-mt-32 lg:min-h-32 lg:w-[calc(100%+var(--gutter))] lg:pt-7',
         ]}
       >
         {seasonName !== '' && (
           <div class="hero-clip">
-            <p class="hero-rise max-w-measure text-small font-semibold text-ink-2">{seasonName}</p>
+            {/* A step down before a word of the season's name is parted, as the headline under it. */}
+            <p class="hero-rise max-w-measure text-[length:min(var(--text-small),7.5vw)] font-semibold text-ink-2">
+              {seasonName}
+            </p>
           </div>
         )}
         <div class="hero-clip">
@@ -207,7 +206,11 @@ const counts =
           <div class="hero-clip hero-clip--ring">
             <div class="hero-rise hero-step-3 flex flex-wrap items-center gap-x-3 gap-y-2">
               {action?.kind === 'apply' && (
-                <Button href={action.href} data-apply-anchor>
+                <Button
+                  href={action.href}
+                  class="h-auto max-w-full py-2 text-center whitespace-normal"
+                  data-apply-anchor
+                >
                   {applyLabel}
                 </Button>
               )}
@@ -217,15 +220,10 @@ const counts =
               {action?.kind === 'notify' && (
                 <Button href={action.href}>{t('home.action.notify')}</Button>
               )}
-              {donate !== undefined && (
-                <form method="post" action={donate.action} target="_top" class="contents">
-                  {donate.fields.map(({ name, value }) => (
-                    <input type="hidden" name={name} value={value} />
-                  ))}
-                  <Button type="submit" variant="secondary" size="large" class="cursor-pointer">
-                    {t('shell.donate')}
-                  </Button>
-                </form>
+              {action?.kind === 'donate' && (
+                <Button href={action.href} variant="secondary" size="large">
+                  {t('shell.donate')}
+                </Button>
               )}
               {link !== undefined && (
                 <a
@@ -266,6 +264,16 @@ const counts =
     overflow: clip;
     padding-block: 0.2em;
     margin-block: -0.2em;
+  }
+
+  /*
+   * The headline stands in the panel cut into the photograph, narrower than the page: with enlarged text, and on a
+   * screen of 320, it grows less the larger the text already is, so that a word of thirteen letters ("inscripciones")
+   * keeps to one line of a phone.
+   */
+  .hero-panel {
+    --text-display: min(var(--mp-text-display), calc(13.2vw - 0.5rem));
+    --text-title: min(var(--mp-text-title), calc(13.2vw - 0.5rem));
   }
 
   /* Around the actions and the countdown, room for the focus ring on every side. */

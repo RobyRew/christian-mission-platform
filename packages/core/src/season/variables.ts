@@ -3,6 +3,7 @@
  * values in a locale and the resolution of a text. Pure: the callers read the facts (the store, `web`'s
  * reader) and give them here, so `app`, the worker and `web` resolve by one rule.
  */
+import { siteDateLocale } from '@platform/i18n/dates';
 
 /** A variable: `{name}` with the name of decision 13. Any other brace is text. Global: use with matchAll or replace. */
 export const VARIABLE = /\{([a-z][a-z0-9_]*(?:\.[a-z0-9_-]+){0,2})\}/g;
@@ -82,16 +83,15 @@ export function isKnownVariable(name: string, regions: readonly string[]): boole
 /**
  * The value of every variable of decision 13 that has one for `facts` in `locale`. A name without a value
  * is absent from the map. `cost`, `cost.note` and `contact` are the values of `options.region`, and absent
- * without it. `options.dateLocale` is the `Intl` locale the days and the hours are written in, `locale`
- * without it: the public site gives English as British English, day before month and a 24-hour clock
- * (`siteDateLocale` of `@platform/content/dates`); every other caller gives none.
+ * without it. The days and the hours are written as everywhere (`siteDateLocale` of `@platform/i18n/dates`):
+ * the day before the month and a 24-hour clock, in the emails as on the pages.
  */
 export function seasonValues(
   facts: SeasonFacts,
   locale: Locale,
-  options: { region?: string; dateLocale?: string } = {},
+  options: { region?: string } = {},
 ): ReadonlyMap<string, string> {
-  const dateLocale = options.dateLocale ?? locale;
+  const dateLocale = siteDateLocale(locale);
   const values = new Map<string, string>();
   const put = (name: string, value: string | null | undefined): void => {
     if (value !== null && value !== undefined && value !== '') values.set(name, value);
@@ -193,22 +193,25 @@ function dayDate(day: string | null): Date | null {
   return dayParts(day)?.at ?? null;
 }
 
-/** A time 'HH:MM[:SS]' in the locale's form, read on a fixed day in UTC; nothing when it is not one. */
-function formatHour(time: string | null, locale: string): string | undefined {
+/** A time 'HH:MM[:SS]' in the form of an `Intl` locale, read on a fixed day in UTC; nothing when it is not one. */
+function formatHour(time: string | null, dateLocale: string): string | undefined {
   if (time === null) return undefined;
   const match = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(time);
   if (match === null) return undefined;
   const hour = Number(match[1]);
   const minute = Number(match[2]);
   if (hour > 23 || minute > 59) return undefined;
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(dateLocale, {
     hour: 'numeric',
     minute: '2-digit',
     timeZone: 'UTC',
   }).format(new Date(Date.UTC(2000, 0, 1, hour, minute)));
 }
 
-/** The amount in the locale's currency form, or nothing when the cost has no amount or an unknown currency. */
+/**
+ * The amount in the locale's currency form, or nothing when the cost has no amount or an unknown currency. A
+ * whole amount is written without its zeros (€100, $300): the contribution is one, and "€100.00" read as a price.
+ */
 function formatAmount(
   minor: number | null,
   currency: string | null,
@@ -216,9 +219,11 @@ function formatAmount(
 ): string | undefined {
   if (minor === null || currency === null) return undefined;
   try {
-    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(
-      minorToAmount(minor, currency),
-    );
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency,
+      trailingZeroDisplay: 'stripIfInteger',
+    }).format(minorToAmount(minor, currency));
   } catch {
     return undefined;
   }

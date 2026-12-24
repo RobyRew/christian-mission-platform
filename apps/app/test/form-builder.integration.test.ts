@@ -503,13 +503,16 @@ function formFor(markup: string, action: string, where?: Where): Form {
 type Changes = Record<string, string | string[] | null>;
 
 /**
- * What a browser posts from `form`: its controls with their values, the button whose value is `press` (or
- * the first named one), then `changes` over them.
+ * What a browser posts from `form`: its controls with their values, the button whose value is `press` (or the
+ * form's first, named or not, which is the one Enter presses), then `changes` over them.
  */
 function bodyOf(form: Form, changes: Changes = {}, press?: string): URLSearchParams {
   const body = new URLSearchParams();
-  const buttons = form.controls.filter((each) => each.type === 'submit' && nameOf(each) !== '');
-  const pressed = buttons.find((each) => each.value === press) ?? buttons[0];
+  const buttons = form.controls.filter((each) => each.type === 'submit');
+  const pressed = press === undefined ? buttons[0] : buttons.find((each) => each.value === press);
+  if (press !== undefined && pressed === undefined) {
+    throw new Error(`The form has no button that posts ${press}`);
+  }
   for (const control of form.controls) {
     const name = nameOf(control);
     if (name === '' || control.attributes.has('disabled') || control.type === 'file') continue;
@@ -548,22 +551,6 @@ function optionRows(form: Form): Map<string, Control>[] {
     found.set(index, row);
   }
   return [...found].sort(([a], [b]) => a - b).map(([, row]) => row);
-}
-
-/** The row's field for the option's place: the one that holds a number (ruling 34). */
-function placeOf(row: Map<string, Control> | undefined): string {
-  const place = [...(row?.values() ?? [])].find(
-    (control) => control.type === 'number' || control.attributes.get('inputmode') === 'numeric',
-  );
-  if (place === undefined) throw new Error('The row of the option has no field for its place');
-  return nameOf(place);
-}
-
-/** The row's box that removes the option (ruling 34), ticked. */
-function removalOf(row: Map<string, Control> | undefined): Changes {
-  const box = [...(row?.values() ?? [])].find((control) => control.type === 'checkbox');
-  if (box === undefined) throw new Error('The row of the option has no box to remove it');
-  return { [nameOf(box)]: box.attributes.get('value') ?? 'on' };
 }
 
 /** The question asked before `discard` or `publish`: the part of the page round its form `confirm=yes`. */
@@ -1074,7 +1061,7 @@ describe('34, 45. a season without questions, from its first draft to its second
     expect(await ofType('number')).toEqual(before);
   });
 
-  test('34. update: an option added, two placed the other way round and one removed, the rest keeping their keys', async () => {
+  test('34. update: an option removed as one is added, and two put the other way round, the rest keeping their keys', async () => {
     const before = await ofType('multiple_choice');
     const [alpha, beta, gamma] = before.options;
     if (alpha === undefined || beta === undefined || gamma === undefined) {
@@ -1084,21 +1071,20 @@ describe('34, 45. a season without questions, from its first draft to its second
       ana,
       editor(season),
       'update',
-      (form) => {
-        const drawnRows = optionRows(form);
-        const places = [drawnRows[0], drawnRows[2]].map((row) => placeOf(row));
-        return {
-          ...removalOf(drawnRows[1]),
-          [places[0] ?? '']: valueOf(form, places[1] ?? '') ?? '',
-          [places[1] ?? '']: valueOf(form, places[0] ?? '') ?? '',
-          'options.3.label.en': 'Example delta',
-          minSelected: '1',
-          maxSelected: '3',
-        };
-      },
+      { 'options.3.label.en': 'Example delta', minSelected: '1', maxSelected: '3' },
       having(before.key),
+      'options.1.remove',
     );
     await expectDone(answer, season, 'update');
+    const moved = await submit(
+      ana,
+      editor(season),
+      'update',
+      {},
+      having(before.key),
+      'options.1.up',
+    );
+    await expectDone(moved, season, 'update');
     expect(await ofType('multiple_choice')).toEqual({
       ...before,
       minSelected: 1,
@@ -1118,7 +1104,7 @@ describe('34, 45. a season without questions, from its first draft to its second
     const keys = async (): Promise<string[]> =>
       (await draftOf(season)).schema.questions.map((each) => each.key);
     const [first = '', second = '', ...others] = await keys();
-    const moved = await submit(ana, editor(season), 'move', {}, having(first, 'down'), 'down');
+    const moved = await submit(ana, editor(season), 'move', {}, having(first, 'down'));
     await expectDone(moved, season, 'move');
     expect(await keys()).toEqual([second, first, ...others]);
     const removed = await submit(ana, editor(season), 'remove', {}, having(second));
@@ -1254,13 +1240,29 @@ describe('35, 44. a post that is refused changes nothing', () => {
   );
 
   test('44. update: one option left is 422; add: one option is 422', async () => {
+    // The question keeps two of its options, then loses one of the two.
+    const drawnRows = optionRows(
+      formFor((await view(ana, editor(season))).body, 'update', having(CHOICE)),
+    ).filter((row) => (row.get('key')?.value ?? '') !== '');
+    for (let count = drawnRows.length; count > 2; count -= 1) {
+      const one = await submit(
+        ana,
+        editor(season),
+        'update',
+        {},
+        having(CHOICE),
+        'options.0.remove',
+      );
+      await expectDone(one, season, 'update');
+    }
     const before = await rowsOf(season);
     const left = await submit(
       ana,
       editor(season),
       'update',
-      (form) => removalOf(optionRows(form)[0]),
+      {},
       having(CHOICE),
+      'options.0.remove',
     );
     await expectRefused(left, 422, season, before);
     const page = `${editor(season)}?add=single_choice`;
@@ -1309,7 +1311,7 @@ describe('35, 44. a post that is refused changes nothing', () => {
       update: bodyOf(formFor(drawn.body, 'update', having(WORDS)), {
         'label.en': 'Words of the older window',
       }),
-      move: bodyOf(formFor(drawn.body, 'move', having(WORDS, 'down')), {}, 'down'),
+      move: bodyOf(formFor(drawn.body, 'move', having(WORDS, 'down'))),
       remove: bodyOf(formFor(drawn.body, 'remove', having(WORDS))),
       discard: bodyOf(formFor(drawn.body, 'discard'), { confirm: 'yes' }),
       publish: bodyOf(formFor(drawn.body, 'publish'), { confirm: 'yes' }),
@@ -1693,16 +1695,10 @@ describe('35. a question of 30 options at their limits, in three languages', () 
       ana,
       editor(season),
       'update',
-      (form) => {
-        const [row] = optionRows(form);
-        const place = placeOf(row);
-        const first = Number(valueOf(form, place));
+      () => {
         const fields = largest();
         for (const [language, text] of Object.entries(inThree(HINT_MAX, 'h'))) {
           fields[`hint.${language}`] = text;
-        }
-        for (let index = 0; index < OPTIONS_MAX; index += 1) {
-          fields[place.replace('options.0.', `options.${String(index)}.`)] = String(first + index);
         }
         return fields;
       },

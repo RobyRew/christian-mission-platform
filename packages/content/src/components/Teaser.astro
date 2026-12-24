@@ -16,6 +16,7 @@ import { type Locale, translator } from '@platform/i18n';
 
 import type { FedBlock } from '../blocks.ts';
 import { type BlockFeeds, drawnItems, FEED_PATHS } from '../feeds.ts';
+import { SPLIT_CLASS } from '../section.ts';
 import { fallbackLang, resolvedText, type Values } from '../values.ts';
 import Picture from './Picture.astro';
 
@@ -44,115 +45,126 @@ const lines =
 const voices = block.type === 'testimonials' ? drawnItems(block.type, feeds?.testimonials) : [];
 const tiles = block.type === 'gallery' ? drawnItems(block.type, feeds?.gallery) : [];
 const drawn = feeds === undefined || lines.length + voices.length + tiles.length > 0;
+/** The two lists of lines take the split band: a narrow list alone left most of a laptop's row blank. */
+const split = lines.length > 0;
 const initialOf = (name: string): string => [...name][0] ?? '';
 ---
 
 {drawn && (
-  <section id={block.key} class:list={[classes, 'flex flex-col gap-8']}>
-    <div class="flex flex-wrap items-baseline justify-between gap-4">
-      <h2 lang={headingLang} class="text-title text-ink">
-        {heading}
-      </h2>
-      <a
-        href={all}
-        class="text-body font-semibold text-ink underline underline-offset-2 hover:text-ink-2"
+  <section id={block.key} class={classes}>
+    <div class={split ? SPLIT_CLASS : 'flex flex-col gap-8'}>
+      <div
+        class:list={[
+          'flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2',
+          split && 'lg:flex-col lg:justify-start',
+        ]}
       >
-        {allLabel}
-      </a>
-    </div>
-    {feeds === undefined && (
-      <p class="max-w-measure rounded-card border border-hair p-5 text-body text-ink-2">
-        {t(`content.teaser.${block.type}.preview`)}
-      </p>
-    )}
-    {lines.length > 0 && (
-      <ul class="flex max-w-measure flex-col border-b border-hair">
-        {lines.map((line) => (
-          <li class="border-t border-hair">
-            <a
-              href={line.href}
-              class="flex min-h-target flex-col gap-1 py-3 text-ink hover:text-ink-2"
-            >
-              <span class="flex flex-wrap items-baseline justify-between gap-2">
-                <span lang={line.lang} class="text-body font-semibold wrap-break-word">
-                  {line.title}
-                </span>
-                {line.detail !== undefined && (
-                  <span class="text-small text-ink-2">{line.detail}</span>
-                )}
-              </span>
-              {line.description !== undefined && (
-                <span class="text-small text-ink-2 wrap-break-word">{line.description}</span>
-              )}
-            </a>
-          </li>
-        ))}
-      </ul>
-    )}
-    {voices.length > 0 && (
-      <ul class="grid gap-4 md:grid-cols-3">
-        {voices.map((voice) => (
-          <li class="min-w-0">
-            <figure class="flex h-full min-w-0 flex-col gap-5 rounded-card bg-ground-2 p-5 sm:p-6">
-              <blockquote class="flex-1" lang={voice.lang}>
-                <p class="text-heading text-ink wrap-break-word">
-                  {t('showcase.public.quoted', { quote: voice.quote })}
-                </p>
-              </blockquote>
-              <figcaption class="flex items-center gap-4">
-                {voice.photo === null ? (
-                  <span
-                    aria-hidden="true"
-                    class="flex size-14 flex-none items-center justify-center rounded-full bg-ground text-title text-ink-2"
-                  >
-                    {initialOf(voice.name)}
+        <h2 lang={headingLang} class="text-title text-ink">
+          {heading}
+        </h2>
+        <a
+          href={all}
+          class="inline-flex min-h-target items-center text-body font-semibold text-ink underline underline-offset-2 hover:text-ink-2"
+        >
+          {allLabel}
+        </a>
+      </div>
+      {feeds === undefined && (
+        <p class="max-w-measure rounded-card border border-hair p-5 text-body text-ink-2">
+          {t(`content.teaser.${block.type}.preview`)}
+        </p>
+      )}
+      {lines.length > 0 && (
+        <ul class="flex flex-col border-b border-hair">
+          {lines.map((line) => (
+            <li class="border-t border-hair">
+              <a
+                href={line.href}
+                class="flex min-h-target flex-col gap-1 py-3 text-ink hover:text-ink-2"
+              >
+                <span class="flex flex-wrap items-baseline justify-between gap-2">
+                  <span lang={line.lang} class="text-body font-semibold wrap-break-word">
+                    {line.title}
                   </span>
-                ) : (
-                  <Picture
-                    image={voice.photo}
-                    alt=""
-                    sizes="3.5rem"
-                    src={src}
-                    class="size-14 flex-none rounded-full object-cover"
-                  />
-                )}
-                <span class="flex min-w-0 flex-col">
-                  <span class="font-semibold text-ink wrap-break-word">{voice.name}</span>
-                  {voice.where !== undefined && (
-                    <span class="text-small text-ink-2 wrap-break-word">
-                      {voice.where.map((part, index) => (
-                        <>
-                          {index > 0 && <span> · </span>}
-                          <span>{part}</span>
-                        </>
-                      ))}
-                    </span>
+                  {line.detail !== undefined && (
+                    <span class="text-small text-ink-2">{line.detail}</span>
                   )}
                 </span>
-              </figcaption>
-            </figure>
-          </li>
-        ))}
-      </ul>
-    )}
-    {tiles.length > 0 && (
-      <ul class="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {tiles.map((tile, index) => (
-          <li class:list={[index === 0 && 'col-span-2 row-span-2', index === 3 && 'md:col-span-2']}>
-            <a href={tile.href} class="block h-full overflow-hidden rounded-card">
-              <Picture
-                image={tile.image}
-                alt={tile.alt}
-                sizes={
-                  index === 0 ? '(min-width: 48rem) 50vw, 100vw' : '(min-width: 48rem) 25vw, 50vw'
-                }
-                src={src}
-                class="aspect-square size-full object-cover"
-              />
-            </a>
-          </li>
-        ))}
-      </ul>
-    )}
+                {line.description !== undefined && (
+                  <span class="text-small text-ink-2 wrap-break-word">{line.description}</span>
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {voices.length > 0 && (
+        <ul class="grid gap-4 md:grid-cols-3">
+          {voices.map((voice) => (
+            <li class="min-w-0">
+              <figure class="flex h-full min-w-0 flex-col gap-5 rounded-card bg-ground-2 p-5 sm:p-6">
+                <blockquote class="flex-1" lang={voice.lang}>
+                  <p class="text-heading text-ink wrap-break-word">
+                    {t('showcase.public.quoted', { quote: voice.quote })}
+                  </p>
+                </blockquote>
+                <figcaption class="flex flex-wrap items-center gap-4">
+                  {voice.photo === null ? (
+                    <span
+                      aria-hidden="true"
+                      class="flex size-14 flex-none items-center justify-center rounded-full bg-ground text-title text-ink-2"
+                    >
+                      {initialOf(voice.name)}
+                    </span>
+                  ) : (
+                    <Picture
+                      image={voice.photo}
+                      alt=""
+                      sizes="3.5rem"
+                      src={src}
+                      class="size-14 flex-none rounded-full object-cover"
+                    />
+                  )}
+                  <span class="flex min-w-0 flex-[1_1_5.5rem] flex-col">
+                    <span class="font-semibold text-ink wrap-break-word">{voice.name}</span>
+                    {voice.where !== undefined && (
+                      <span class="text-small text-ink-2 wrap-break-word">
+                        {voice.where.map((part, index) => (
+                          <>
+                            {index > 0 && <span> · </span>}
+                            <span>{part}</span>
+                          </>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                </figcaption>
+              </figure>
+            </li>
+          ))}
+        </ul>
+      )}
+      {tiles.length > 0 && (
+        <ul class="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {tiles.map((tile, index) => (
+            <li
+              class:list={[index === 0 && 'col-span-2 row-span-2', index === 3 && 'md:col-span-2']}
+            >
+              <a href={tile.href} class="block h-full overflow-hidden rounded-card">
+                <Picture
+                  image={tile.image}
+                  alt={tile.alt}
+                  sizes={
+                    index === 0 ? '(min-width: 48rem) 50vw, 100vw' : '(min-width: 48rem) 25vw, 50vw'
+                  }
+                  src={src}
+                  class="aspect-square size-full object-cover"
+                />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   </section>
 )}

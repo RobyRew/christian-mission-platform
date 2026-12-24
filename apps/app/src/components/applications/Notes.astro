@@ -15,7 +15,7 @@ import Icon from '@robyrew/ui/components/Icon.astro';
 
 import FormGroup from '../panel/FormGroup.astro';
 import FormRow from '../panel/FormRow.astro';
-import { utcText } from '../staff/words.ts';
+import When from '../staff/When.astro';
 import type { GroupState } from './load.ts';
 import { applicationPath, detailRoutePath, viewAddress } from './paths.ts';
 import { groupName } from './words.ts';
@@ -52,7 +52,6 @@ const notes: Note[] = state.state === 'open' ? state.values : [];
       </a>
     )}
   </header>
-  {state.state === 'closed' && <p class="ap-hint">{t('applications.group.closed')}</p>}
   {state.state === 'failed' && <p class="ap-hint">{t('applications.group.failed')}</p>}
   {state.state === 'open' && (
     <>
@@ -65,7 +64,7 @@ const notes: Note[] = state.state === 'open' ? state.values : [];
               <p class="ap-note-meta">
                 <strong>{note.author.name ?? t('applications.history.byFormer')}</strong>
                 {' · '}
-                {utcText(locale, note.at)}
+                <When at={note.at} locale={locale} />
               </p>
               <p class="ap-note-text">{note.text}</p>
               {note.removable && (
@@ -98,8 +97,8 @@ const notes: Note[] = state.state === 'open' ? state.values : [];
           <FormRow
             label={t('applications.note.label')}
             for="ap-note-text"
-            hint={t('applications.note.hint')}
-            hintId="ap-note-hint"
+            note={t('applications.note.hint')}
+            noteId="ap-note-hint"
             fault={fault === undefined ? undefined : t('applications.note.fault')}
             faultId="ap-note-fault"
           >

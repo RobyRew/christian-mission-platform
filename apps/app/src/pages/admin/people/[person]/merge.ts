@@ -1,7 +1,7 @@
 /**
  * A merge posted from a person's page (docs/slices/P2-01.md, choice 2; ADM-03), `POST` only, behind
- * `applications.decide` for the organisation. The form names `source`, the record folded in, and `target`,
- * the person it is folded into, one of them the person of the address, and the box `confirm`. The answer is
+ * `applications.decide` for the organisation. The form names the two records (`pair`), and the button pressed
+ * `target`, the one that stands, one of them the person of the address, and the box `confirm`. The answer is
  * 303: to the page of the person that stands with `?done=merge`, or back to the page with `?error=<reason>`
  * (`performMerge`, components/people/actions.ts). A form the page does not read keeps the status `readForm`
  * gives it; any other failure is 500 without a body.

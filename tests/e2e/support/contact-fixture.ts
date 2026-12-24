@@ -124,7 +124,8 @@ export interface StoredProposal {
   site: string;
   siteDetail: string | null;
   aim: string;
-  reason: string;
+  /** Null for a proposal of the form that asks one text. */
+  reason: string | null;
 }
 
 /** A row of `contact_message` a test stored, with its proposal when it is one. */
@@ -205,7 +206,7 @@ export async function storedMessages(): Promise<StoredMessage[]> {
             site: row.site ?? '',
             siteDetail: row.site_detail,
             aim: row.aim ?? '',
-            reason: row.reason ?? '',
+            reason: row.reason,
           },
   }));
 }

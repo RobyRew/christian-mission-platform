@@ -205,6 +205,14 @@ describe('setTabs', () => {
     expect(below.map((tab) => tab.pattern)).toEqual(tabs.map((tab) => tab.pattern));
   });
 
+  test('puts at most five of a season\'s tabs before "More", its own page first', () => {
+    const tabs = setTabs(contextOf(DIRECTOR, '/admin/seasons/[season]', season));
+    const first = tabs.filter((tab) => tab.later !== true);
+    expect(first.length).toBeLessThanOrEqual(5);
+    expect(first[0]?.pattern).toBe('/admin/seasons/[season]');
+    expect(tabs.length).toBeGreaterThan(first.length);
+  });
+
   test('keeps the tabs the person sees for the record the address names', () => {
     const own = setTabs(contextOf(COORDINATOR_A, '/admin/seasons/[season]', season));
     expect(own.length).toBeGreaterThan(1);

@@ -9,6 +9,8 @@ import { QUESTION_TYPES, type QuestionType } from '@platform/forms/definition';
 import { LABEL_MAX, MAX_QUESTIONS } from '@platform/forms/limits';
 import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
 
+import Part from '../makers/Part.astro';
+import Action from '../panel/Action.astro';
 import type { Faults, Values } from '../staff/form.ts';
 import { languageOf } from '../staff/paths.ts';
 import Translated from '../staff/Translated.astro';
@@ -31,11 +33,13 @@ interface Props {
   locale: Locale;
   url: URL;
   self: string;
+  /** Drawn open: the draft has no question yet, or the form is full and says so. */
+  open: boolean;
 }
 
-const { type, room, draft, expected, values, faults, locale, url, self } = Astro.props;
+const { type, room, draft, expected, values, faults, locale, url, self, open } = Astro.props;
 const t = translator(locale);
-const heading = `${ADD_ID}-heading`;
+const heading = `${ADD_ID}-title`;
 const select = controlId(ADD_ID, 'type');
 const fault = faults.get('type');
 const language = languageOf(url);
@@ -49,10 +53,12 @@ const rows = Math.max(FIRST_ROWS, ...posted);
 const refused = Object.keys(values).length > 0;
 ---
 
-<section class="pk-card" id={ADD_ID} aria-labelledby={heading}>
-  <h3 class="pk-card-title" id={heading}>
-    {t('questions.add.title')}
-  </h3>
+<Part
+  id={ADD_ID}
+  title={t('questions.add.title')}
+  adds
+  open={open || type !== undefined || refused}
+>
   {!room && <p>{t('questions.add.full', { max: String(MAX_QUESTIONS) })}</p>}
   {!room && !refused ? null : type === undefined ? (
     <form method="get" action={`${url.pathname}#${ADD_ID}`} class="se-inline fb-choose">
@@ -77,9 +83,7 @@ const refused = Object.keys(values).length > 0;
           </p>
         )}
       </div>
-      <button type="submit" class="se-button">
-        {t('questions.button.choose')}
-      </button>
+      <Action>{t('questions.button.choose')}</Action>
     </form>
   ) : (
     <form method="post" action={self} class="se-form" aria-labelledby={heading}>
@@ -116,11 +120,9 @@ const refused = Object.keys(values).length > 0;
         />
       )}
       <p class="se-hint">{t('questions.add.next')}</p>
-      <div class="se-actions">
-        <button type="submit" class="se-button">
-          {t('questions.button.add')}
-        </button>
+      <div class="mk-actions">
+        <Action>{t('questions.button.add')}</Action>
       </div>
     </form>
   )}
-</section>
+</Part>

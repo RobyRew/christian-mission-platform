@@ -39,6 +39,8 @@ import {
   expectNoScript,
   follow,
   keyTo,
+  openRow,
+  openTranslations,
   screenRules,
   signIn,
   submit,
@@ -174,7 +176,7 @@ function statusLine(page: Page): Locator {
 
 /** The part of a resource's page that holds the item of a language, by the language's name. */
 function itemPart(page: Page, language: 'en' | 'ro' | 'es', words: Messages = en): Locator {
-  return page.getByRole('region', {
+  return page.locator('details#resource-items').getByRole('group', {
     name: words[`resources.admin.language.${language}`],
     exact: true,
   });
@@ -261,6 +263,7 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
       );
       const legend = en['resources.admin.field.title'];
       await typeInto(page, textField(page, legend, en['resources.admin.language.en']), title.en);
+      await openTranslations(page, page.getByRole('group', { name: legend, exact: true }));
       await typeInto(page, textField(page, legend, en['resources.admin.language.ro']), title.ro);
       const create = page.getByRole('button', { name: en['resources.admin.button.create'] });
       await expectPrimary(page, create);
@@ -279,6 +282,7 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
 
       // The PDF of Romanian. The file field is reached with the keyboard; the file is given by the runner, in
       // place of the platform's picker, which is outside the page.
+      await openRow(page, page.locator('details#item-ro'));
       const file = itemPart(page, 'ro').getByLabel(en['resources.admin.field.file']);
       await keyTo(page, file);
       await file.setInputFiles({
@@ -292,6 +296,7 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
         'upload',
         path,
       );
+      await openRow(page, page.locator('details#item-ro'));
       await expect(
         itemPart(page, 'ro').getByRole('link', {
           name: fill(en['resources.public.pdf'], {
@@ -302,6 +307,7 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
       ).toBeVisible();
 
       // The link of English.
+      await openRow(page, page.locator('details#item-en'));
       await typeInto(
         page,
         itemPart(page, 'en').getByLabel(en['resources.admin.field.url'], { exact: true }),
@@ -313,12 +319,14 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
         'link.set',
         path,
       );
+      await openRow(page, page.locator('details#item-en'));
       await expect(
         itemPart(page, 'en').getByRole('link', { name: LINK, exact: true }),
       ).toHaveAttribute('href', LINK);
 
       // The seeded season.
       const season = page.getByRole('checkbox', { name: CURRENT_SEASON.name.en, exact: true });
+      await openRow(page, page.locator('details#seasons'));
       await keyTo(page, season);
       await page.keyboard.press('Space');
       await expect(season).toBeChecked();
@@ -328,27 +336,30 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
         'seasons',
         path,
       );
+      await openRow(page, page.locator('details#seasons'));
       await expect(season).toBeChecked();
 
       // Published: "Publish" is the one primary action until it is pressed.
       await expectPrimary(page, publish);
       await act(page, publish, 'publish', path);
 
-      // On the public page, under the featured season: its English link, and its Romanian PDF, whose file is
-      // opened with the keyboard and holds the bytes uploaded.
+      // On the public page, whose season is the featured one: its English link as the row's button, and its
+      // Romanian PDF beside it, whose file is opened with the keyboard and holds the bytes uploaded.
       await page.goto(PUBLIC_PAGE);
       const card = page.getByRole('article', { name: title.en, exact: true });
       await expect(card).toBeVisible();
-      await expect(card.getByText(CURRENT_SEASON.name.en)).toBeVisible();
+      await expect(page.locator('[data-season-menu] > summary')).toContainText(
+        CURRENT_SEASON.name.en,
+      );
       await expect(
         card.getByRole('link', {
-          name: fill(en['resources.public.link'], {
+          name: fill(en['resources.public.openIn'], {
             language: en['resources.public.language.en'],
           }),
         }),
       ).toHaveAttribute('href', LINK);
       const pdf = card.getByRole('link', {
-        name: fill(en['resources.public.pdf'], {
+        name: fill(en['resources.public.downloadIn'], {
           language: en['resources.public.language.ro'],
           size: '3 kB',
         }),
@@ -388,7 +399,9 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
       // the list, which no longer holds it.
       await page.goto(`${APP_ORIGIN}${path}`);
       const remove = en['resources.admin.button.delete'];
-      const asked = await submit(page, page.getByRole('button', { name: remove }));
+      const erase = page.getByRole('button', { name: remove });
+      await openRow(page, page.locator('details.mk-fold').filter({ hasText: remove }));
+      const asked = await submit(page, erase);
       expect(asked.status()).toBe(200);
       await expectNoScript(page);
       const question = page.getByRole('alert');
@@ -434,6 +447,14 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
         const response = await page.goto(`${APP_ORIGIN}${path}?${parameters.toString()}`);
         expect(response?.status(), path).toBe(status);
         await expect(page.locator('html')).toHaveAttribute('lang', lang);
+        await openEvery();
+      }
+
+      /** Opens every row and fold of the page, so that what each holds is used and measured. */
+      async function openEvery(): Promise<void> {
+        await page.locator('main :is(.mk-part > details, details.mk-fold)').evaluateAll((rows) => {
+          for (const row of rows) if (row instanceof HTMLDetailsElement) row.open = true;
+        });
       }
 
       /**
@@ -445,6 +466,7 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
        */
       async function review(screen: string, primaries: number): Promise<void> {
         await expectNoScript(page);
+        await openEvery();
         await expect(page.locator('main .rw-btn--primary'), screen).toHaveCount(primaries);
         for (const [width, height] of WIDTHS) {
           const at = `${screen} at ${String(width)}`;
@@ -458,6 +480,17 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
             !(await sheet.evaluate((element) => element.matches(':popover-open')))
           ) {
             await opener.click();
+          }
+          // From 768 pixels the filters are a row of the page. A sheet left open from the phone's width would
+          // stay in the top layer, over the list, until it is dismissed: it is closed, as a tap beside it does.
+          if (width >= 768) {
+            await sheet.evaluateAll((elements) => {
+              for (const element of elements) {
+                if (element instanceof HTMLElement && element.matches(':popover-open')) {
+                  element.hidePopover();
+                }
+              }
+            });
           }
           const measured = await page.evaluate(() => {
             const controls = document.querySelectorAll(
@@ -562,6 +595,12 @@ test.describe(`the resource editor (resource-editor) ${HOME_TAG}`, () => {
         .selectOption('song');
       const refusedTitle = page.locator('#resource-title-en');
       await refusedTitle.fill('<b>Example</b>');
+      await openTranslations(
+        page,
+        page
+          .locator('fieldset.se-translated')
+          .filter({ has: page.locator('#resource-description-ro') }),
+      );
       await page.locator('#resource-description-ro').fill('Un cântec exemplu pentru seară.');
       expect((await submit(page, button('resources.admin.button.create'))).status()).toBe(422);
       await expect(refusedTitle).toHaveValue('<b>Example</b>');

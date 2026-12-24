@@ -1,0 +1,66 @@
+---
+/**
+ * One row of "Waiting for you" (./WaitingList.astro): the kit's ListRow, or the same row with, for a checklist, a bar
+ * of how much of it is done under its name, and, for what is ahead, its day: at the row's end on a wide screen, first
+ * on the second line on a phone, where at the end it left the name a column of two words.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import ListRow from '../panel/ListRow.astro';
+
+import Progress from './Progress.astro';
+import type { WaitingRow } from './waiting-rows.ts';
+
+interface Props {
+  row: WaitingRow;
+  locale: Locale;
+}
+
+const { row, locale } = Astro.props;
+const t = translator(locale);
+---
+
+{row.progress === undefined && row.detail === undefined ? (
+  <ListRow
+    label={row.label}
+    description={row.description}
+    badge={row.badge?.text}
+    tone={row.badge?.tone}
+    href={row.href}
+    icon={row.icon}
+  />
+) : (
+  <li class="pk-li">
+    <a class="pk-row" href={row.href}>
+      <span class="pk-row-icon">
+        <Icon name={row.icon} size={18} />
+      </span>
+      <span class="pk-row-text">
+        <span class="pk-row-label">{row.label}</span>
+        {row.progress !== undefined && (
+          <Progress
+            inline
+            done={row.progress.done}
+            all={row.progress.all}
+            label={row.label}
+            text={t('portal.waiting.progress', {
+              done: String(row.progress.done),
+              all: String(row.progress.all),
+            })}
+          />
+        )}
+        {row.detail !== undefined && (
+          <span class="pk-row-description">
+            <span class="pe-day">
+              {row.description === undefined ? row.detail : `${row.detail}\u00a0· `}
+            </span>
+            {row.description}
+          </span>
+        )}
+      </span>
+      {row.detail !== undefined && <span class="pk-row-detail">{row.detail}</span>}
+      <Icon name="chevronRight" size={16} class="pk-row-chevron" />
+    </a>
+  </li>
+)}

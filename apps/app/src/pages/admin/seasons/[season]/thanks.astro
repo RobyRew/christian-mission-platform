@@ -10,20 +10,21 @@
  */
 import { seasonText } from '@platform/apply/application';
 import { normalId } from '@platform/core/access/scopes';
-import type { Locale } from '@platform/i18n';
+import { LOCALES, type Locale } from '@platform/i18n';
 import type { ThanksTab } from '@platform/season/thanks/thanks';
 
 import Action from '../../../../components/panel/Action.astro';
 import Badge from '../../../../components/panel/Badge.astro';
 import Card from '../../../../components/panel/Card.astro';
 import Empty from '../../../../components/panel/Empty.astro';
-import FormGroup from '../../../../components/panel/FormGroup.astro';
-import FormRow from '../../../../components/panel/FormRow.astro';
 import List from '../../../../components/panel/List.astro';
 import ListRow from '../../../../components/panel/ListRow.astro';
 import Notice from '../../../../components/panel/Notice.astro';
+import { NO_FAULTS } from '../../../../components/season-editor/form.ts';
+import type { Values } from '../../../../components/staff/form.ts';
+import Translated from '../../../../components/staff/Translated.astro';
 import { withQuery } from '../../../../components/staff/paths.ts';
-import { languageLabel, utcText } from '../../../../components/staff/words.ts';
+import { utcText } from '../../../../components/staff/words.ts';
 import { performThanksAction } from '../../../../components/thanks/actions.ts';
 import { loadThanksTab } from '../../../../components/thanks/load.ts';
 import { rolesPath, statePath, thanksPath } from '../../../../components/thanks/paths.ts';
@@ -39,6 +40,7 @@ import Panel from '../../../../layouts/Panel.astro';
 import { listBack } from '../../../../components/form-builder/empty-back.ts';
 import { asStaff, readForm, staffRequest } from '../../../../staff.ts';
 import '../../../../components/staff/editor.css';
+import '../../../../components/makers/makers.css';
 import '../../../../components/campaigns/campaigns.css';
 import '../../../../components/thanks/thanks.css';
 
@@ -94,10 +96,12 @@ const value = (field: 'title' | 'body', language: Locale): string =>
     ? (written.get(`${field}.${language}`) ?? '')
     : (page?.thanks?.[field][language] ?? '');
 /** English, which every thank-you holds, and the languages beside it, folded unless one holds words. */
-const ENGLISH: readonly Locale[] = ['en'];
-const OTHERS: readonly Locale[] = ['ro', 'es'];
-const otherWritten = OTHERS.some(
-  (language) => value('title', language) !== '' || value('body', language) !== '',
+/** What the form holds, by its fields' names: what was posted and refused, else what is stored. */
+const formValues: Values = Object.fromEntries(
+  LOCALES.flatMap((language) => [
+    [`title.${language}`, value('title', language)],
+    [`body.${language}`, value('body', language)],
+  ]),
 );
 const period =
   page === undefined ? null : periodText(t, page.season.startsOn, page.season.endsOn, locale);
@@ -106,12 +110,16 @@ const title =
     ? t('error.server.title')
     : name === undefined
       ? t('season.refused.missing')
-      : t('thanks.tab.title', { name });
+      : name;
 ---
 
 {Astro.locals.seeOther === undefined && (
   <Panel
     title={title}
+    documentTitle={
+      name === undefined ? undefined : t('season.tab.title', { tab: t('panel.page.thanks'), name })
+    }
+    help={page === undefined ? undefined : t('thanks.tab.intro')}
     locale={locale}
     names={name === undefined ? {} : { '/admin/seasons/[season]': name }}
   >
@@ -125,7 +133,6 @@ const title =
       </Empty>
     ) : (
       <div class="th-stack">
-        <p class="pk-section-text">{t('thanks.tab.intro')}</p>
         {done !== undefined && (
           <Notice tone="done">
             <p>{done}</p>
@@ -159,88 +166,51 @@ const title =
             <Card
               title={page.thanks === null ? t('thanks.form.new') : t('thanks.form.edit')}
               id="thanks-form"
-              description={t('thanks.form.hint')}
             >
-              <form method="post" action={self}>
+              <form method="post" action={self} class="se-form">
                 {page.thanks !== null && (
                   <input type="hidden" name="expected" value={String(page.thanks.version)} />
                 )}
-                {ENGLISH.map((language) => (
-                  <div class="cm-language" lang={language}>
-                    <FormGroup title={languageLabel(t, 'season', language)}>
-                      <FormRow label={t('announcement.field.title')} for={`title-${language}`}>
-                        <input
-                          id={`title-${language}`}
-                          name={`title.${language}`}
-                          maxlength="120"
-                          required
-                          value={value('title', language)}
-                        />
-                      </FormRow>
-                      <FormRow
-                        label={t('announcement.field.body')}
-                        for={`body-${language}`}
-                        hint={t('announcement.field.bodyHint')}
-                        hintId={`body-${language}-hint`}
-                      >
-                        <textarea
-                          id={`body-${language}`}
-                          name={`body.${language}`}
-                          rows="6"
-                          maxlength="8000"
-                          required
-                          aria-describedby={`body-${language}-hint`}
-                        >{value('body', language)}</textarea>
-                      </FormRow>
-                    </FormGroup>
-                  </div>
-                ))}
-                <details class="cm-more" open={otherWritten}>
-                  <summary>{t('announcement.page.otherLanguages')}</summary>
-                  {OTHERS.map((language) => (
-                    <div class="cm-language" lang={language}>
-                      <FormGroup
-                        title={languageLabel(t, 'season', language)}
-                        description={t('announcement.page.otherHint')}
-                      >
-                        <FormRow label={t('announcement.field.title')} for={`title-${language}`}>
-                          <input
-                            id={`title-${language}`}
-                            name={`title.${language}`}
-                            maxlength="120"
-                            value={value('title', language)}
-                          />
-                        </FormRow>
-                        <FormRow label={t('announcement.field.body')} for={`body-${language}`}>
-                          <textarea
-                            id={`body-${language}`}
-                            name={`body.${language}`}
-                            rows="6"
-                            maxlength="8000"
-                          >{value('body', language)}</textarea>
-                        </FormRow>
-                      </FormGroup>
-                    </div>
-                  ))}
-                </details>
-                <FormGroup
-                  description={
-                    page.thanks === null
-                      ? undefined
-                      : t('thanks.form.saved', { at: utcText(locale, page.thanks.updatedAt) })
-                  }
-                >
-                  <Fragment slot="actions">
-                    <Action kind="primary" name="action" value="save" icon="check">
-                      {t('thanks.button.save')}
-                    </Action>
-                  </Fragment>
-                </FormGroup>
+                <Translated
+                  prefix="season"
+                  id="title"
+                  name="title"
+                  legend={t('announcement.field.title')}
+                  values={formValues}
+                  faults={NO_FAULTS}
+                  locale={locale}
+                  max={120}
+                  required
+                />
+                <Translated
+                  prefix="season"
+                  id="body"
+                  name="body"
+                  legend={t('announcement.field.body')}
+                  values={formValues}
+                  faults={NO_FAULTS}
+                  locale={locale}
+                  max={8000}
+                  multiline
+                  required
+                  stacked
+                  hint={t('announcement.field.bodyHint')}
+                />
+                <div class="mk-actions">
+                  <Action kind="primary" name="action" value="save">
+                    {t('thanks.button.save')}
+                  </Action>
+                  {page.thanks !== null && (
+                    <span class="se-hint">
+                      {t('thanks.form.saved', { at: utcText(locale, page.thanks.updatedAt) })}
+                    </span>
+                  )}
+                </div>
               </form>
               {page.thanks !== null && (
                 <form method="post" action={self}>
                   <input type="hidden" name="expected" value={String(page.thanks.version)} />
-                  <Action kind="danger" name="action" value="remove" icon="trash">
+                  <Action kind="quiet" name="action" value="remove" icon="trash">
                     {t('thanks.button.remove')}
                   </Action>
                 </form>

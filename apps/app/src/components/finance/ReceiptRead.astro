@@ -1,0 +1,78 @@
+---
+/**
+ * The receipt a new expense is filled from (docs/slices/P3-02.md, FIN-07), small at the top of its form: the
+ * photograph, whether anything was read of it (the tick that marks each field it filled is explained here
+ * once), the official receipt behind the code, the way to give the code's link by hand when nothing was read,
+ * and the way to start again with another one. That no code was read is said only in a browser that reads codes:
+ * in another nobody looked for one.
+ */
+import type { Capture } from '@platform/season/finance/receipts';
+import { type Locale, translator } from '@platform/i18n';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import ReceiptPhoto from './ReceiptPhoto.astro';
+
+interface Props {
+  locale: Locale;
+  capture: Capture;
+  /** Whether a field of the form was filled from it. */
+  filled: boolean;
+  /** Where one photograph is read, by its id. */
+  photoHref: (receipt: string) => string;
+  /** The page without the capture, to start again. */
+  againHref: string;
+  /** The first step with the field for the code's link in sight. */
+  linkHref: string;
+  /** Whose expense it is, in the panel, where the capture has fixed it. */
+  team?: string | undefined;
+}
+
+const { locale, capture, filled, photoHref, againHref, linkHref, team } = Astro.props;
+const t = translator(locale);
+const { photo, code } = capture;
+---
+
+<section class="fi-read" aria-label={t('finance.receipt.photos')}>
+  {photo !== null && (
+    <ReceiptPhoto photo={photo} href={photoHref(photo.id)} size="small" locale={locale} />
+  )}
+  <div class="fi-read-text">
+    {team !== undefined && <strong>{team}</strong>}
+    {filled ? (
+      <p class="fi-read-legend">
+        <span class="fi-tick">
+          <Icon name="check" size={14} />
+        </span>
+        {t('finance.shot.filled')}
+      </p>
+    ) : (
+      <p hidden data-code-looked>
+        {t('finance.shot.nothing')}
+      </p>
+    )}
+    {photo !== null && photo.kind === 'image' && !photo.ready && (
+      <p class="fi-sub" data-photo-preparing>
+        {t('finance.receipt.preparing')}
+      </p>
+    )}
+    <p class="fi-links">
+      {code !== null && (
+        <a href={code.link} target="_blank" rel="noopener noreferrer">
+          {t('finance.receipt.official')}
+        </a>
+      )}
+      {!filled && <a href={linkHref}>{t('finance.shot.noCode')}</a>}
+      <a href={againHref}>{t('finance.receipt.again')}</a>
+    </p>
+  </div>
+</section>
+
+<script>
+  // A browser that reads codes looked for one before the photograph left (PhotoPick.astro): it says when there
+  // was none.
+  if ('BarcodeDetector' in window) {
+    for (const said of document.querySelectorAll<HTMLElement>('[data-code-looked]')) {
+      said.hidden = false;
+    }
+  }
+</script>

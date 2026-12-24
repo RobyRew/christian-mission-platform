@@ -1,13 +1,14 @@
 ---
 /**
- * The statuses of the view with their counts under its other filters (docs/slices/P1-13.md, decision 7): the
- * table's chips, drawn as tiles. Each is a link that sets `status` to it and keeps the rest of the view; the
- * first, "All", clears it. The tile of the view's one status is marked by `aria-current` and its border, so
- * not by a colour alone. On a phone the tiles scroll sideways in one row.
+ * The statuses of the view with their counts under its other filters (docs/slices/P1-13.md, decision 7): a row
+ * of chips. Each is a link that sets `status` to it and keeps the rest of the view; the first, "All", clears
+ * it. The chip of each status of the view is marked by `aria-current` and a tick, so not by a colour alone: a
+ * list opened from the overview narrows to two of them. On a phone the row scrolls sideways, the marked first.
  */
 import type { Status, View } from '@platform/apply/staff/view';
 import { STATUSES } from '@platform/apply/staff/view';
 import { type Locale, translator } from '@platform/i18n';
+import ChoiceChips from '@platform/ui/components/ChoiceChips.astro';
 
 import { tableAddress } from './paths.ts';
 import { countText, statusName } from './words.ts';
@@ -22,37 +23,22 @@ interface Props {
 const { view, counts, url, locale } = Astro.props;
 const t = translator(locale);
 const all = STATUSES.reduce((sum, status) => sum + counts[status], 0);
-const tiles = [
+const chips = [
   {
-    key: 'all',
-    label: t('applications.counts.all'),
-    value: all,
+    value: 'all',
+    label: `${t('applications.counts.all')} ${countText(locale, all)}`,
     href: tableAddress(url, view, { status: [] }),
-    current: view.status.length === 0,
+    checked: view.status.length === 0,
   },
   ...STATUSES.map((status) => ({
-    key: status,
-    label: statusName(t, status),
-    value: counts[status],
+    value: status as string,
+    label: `${statusName(t, status)} ${countText(locale, counts[status])}`,
     href: tableAddress(url, view, { status: [status] }),
-    current: view.status.length === 1 && view.status[0] === status,
+    checked: view.status.includes(status),
   })),
 ];
 ---
 
-<nav class="ap-counts" aria-label={t('applications.counts.label')}>
-  <ul>
-    {tiles.map((tile) => (
-      <li>
-        <a
-          class:list={['ap-count', `ap-count--${tile.key}`]}
-          href={tile.href}
-          aria-current={tile.current ? 'page' : undefined}
-        >
-          <span class="ap-count-label">{tile.label}</span>
-          <span class="ap-count-value">{countText(locale, tile.value)}</span>
-        </a>
-      </li>
-    ))}
-  </ul>
-</nav>
+<div class="ap-counts">
+  <ChoiceChips name="status" legend={t('applications.counts.label')} options={chips} />
+</div>

@@ -1,11 +1,20 @@
 ---
 /**
- * One row of a List (docs/panel.md). With `href` the whole row is a link, a chevron at its end, 44 points
- * high at least; without, the row holds its slot at its end (a button, a form, a Badge). `detail` is a value
- * at the end, `description` a line under the name, `badge` a count beside the chevron.
+ * One row of a List (docs/panel.md). With `href` the row is a link, a chevron at its end, 44 points high at
+ * least; without, the row holds its slot at its end (a button, a form, a Badge). `detail` is a value at the
+ * end, `description` a line under the name, `badge` a count beside the chevron, or, with `tone`, a word of
+ * state.
+ *
+ * - `unread` puts a dot before the name and draws its words bold, with a word for a screen reader.
+ * - The slot `end` holds what a row does beside being a link (a button, a small form): it stands outside the
+ *   link, at the row's end, so that neither is inside the other.
  */
+import { translator } from '@platform/i18n';
 import type { IconName } from '@robyrew/ui/icons';
 import Icon from '@robyrew/ui/components/Icon.astro';
+
+import Badge from './Badge.astro';
+import { drawnLocale } from './locale.ts';
 
 interface Props {
   label: string;
@@ -14,52 +23,68 @@ interface Props {
   detail?: string | undefined;
   icon?: IconName | undefined;
   badge?: string | undefined;
+  /** Draws `badge` as a Badge of this tone at the row's end: a word of state in place of a count. */
+  tone?: 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | undefined;
+  /** What the row leads to was not read yet. */
+  unread?: boolean;
   /** The row leads to the page drawn. */
   current?: boolean;
   /** The language of the row's name, when it is not the page's. */
   lang?: string | undefined;
 }
 
-const { label, href, description, detail, icon, badge, current = false, lang } = Astro.props;
+const {
+  label,
+  href,
+  description,
+  detail,
+  icon,
+  badge,
+  tone,
+  unread = false,
+  current = false,
+  lang,
+} = Astro.props;
+const Main = href === undefined ? 'div' : 'a';
+const hasEnd = Astro.slots.has('end');
+const unreadWord = unread ? translator(drawnLocale(Astro))('panel.unread') : undefined;
 ---
 
-<li class="pk-li">
-  {href !== undefined ? (
-    <a class="pk-row" href={href} aria-current={current ? 'page' : undefined}>
-      {icon !== undefined && (
-        <span class="pk-row-icon">
-          <Icon name={icon} size={18} />
-        </span>
-      )}
-      <span class="pk-row-text">
-        <span class="pk-row-label" lang={lang}>
-          {label}
-        </span>
-        {description !== undefined && <span class="pk-row-description">{description}</span>}
+<li class:list={['pk-li', hasEnd && 'pk-li--end']}>
+  <Main
+    class:list={['pk-row', href === undefined && 'pk-row--static', unread && 'pk-row--unread']}
+    href={href}
+    aria-current={href !== undefined && current ? 'page' : undefined}
+  >
+    {icon !== undefined && (
+      <span class="pk-row-icon">
+        <Icon name={icon} size={18} />
       </span>
-      {detail !== undefined && <span class="pk-row-detail">{detail}</span>}
-      {badge !== undefined && <span class="pk-count">{badge}</span>}
-      <Icon name="chevronRight" size={16} class="pk-row-chevron" />
-    </a>
-  ) : (
-    <div class="pk-row pk-row--static">
-      {icon !== undefined && (
-        <span class="pk-row-icon">
-          <Icon name={icon} size={18} />
-        </span>
-      )}
-      <span class="pk-row-text">
-        <span class="pk-row-label" lang={lang}>
-          {label}
-        </span>
-        {description !== undefined && <span class="pk-row-description">{description}</span>}
+    )}
+    <span class="pk-row-text">
+      <span class="pk-row-label" lang={lang}>
+        {unreadWord !== undefined && <span class="pn-hidden">{unreadWord}: </span>}
+        {label}
       </span>
-      {detail !== undefined && <span class="pk-row-detail">{detail}</span>}
-      {Astro.slots.has('default') && (
-        <span class="pk-row-end">
-          <slot />
-        </span>
-      )}
+      {description !== undefined && <span class="pk-row-description">{description}</span>}
+    </span>
+    {detail !== undefined && <span class="pk-row-detail">{detail}</span>}
+    {badge !== undefined &&
+      (tone === undefined ? (
+        <span class="pk-count">{badge}</span>
+      ) : (
+        <Badge tone={tone}>{badge}</Badge>
+      ))}
+    {href !== undefined && <Icon name="chevronRight" size={16} class="pk-row-chevron" />}
+    {href === undefined && Astro.slots.has('default') && (
+      <span class="pk-row-end">
+        <slot />
+      </span>
+    )}
+  </Main>
+  {hasEnd && (
+    <div class="pk-row-end pk-row-beside">
+      <slot name="end" />
     </div>
   )}
 </li>

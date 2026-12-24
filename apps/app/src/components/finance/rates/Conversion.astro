@@ -4,7 +4,7 @@
  * alike: what the database keeps for its current revision (the amount in the base currency, the rate used,
  * its day and source, whether it is provisional), and the amount in each of the four currencies at the rates
  * of the day of the rate used or of a day the reader asks (`?at=`, a form that gets). Nothing it shows is
- * stored. No script.
+ * stored. Folded to one row with the figure in the base currency, and open when a day was asked. No script.
  */
 import type { ExpenseRow } from '@platform/season/finance/expenses';
 import type { ExpenseConversion } from '@platform/season/finance/rates';
@@ -12,10 +12,10 @@ import { LANGUAGE_PARAMETER, type Locale, translator } from '@platform/i18n';
 
 import Action from '../../panel/Action.astro';
 import Badge from '../../panel/Badge.astro';
-import Card from '../../panel/Card.astro';
 import List from '../../panel/List.astro';
 import ListRow from '../../panel/ListRow.astro';
 import { languageOf, withQuery } from '../../staff/paths.ts';
+import Fold from '../Fold.astro';
 import { dayText, moneyText } from '../words.ts';
 
 import { rateLineText, sourceText } from './words.ts';
@@ -37,14 +37,23 @@ const decided = expense.state === 'accepted' || expense.state === 'rejected';
 const language = languageOf(url);
 ---
 
-<Card title={t('finance.conversion.title')} id="conversion">
+<Fold
+  title={t('finance.conversion.title')}
+  id="conversion"
+  detail={
+    stored === undefined || stored.baseMinor === null || stored.source === 'same'
+      ? undefined
+      : moneyText(locale, { amountMinor: stored.baseMinor, currency: stored.base })
+  }
+  open={conversion.asked}
+>
   {stored !== undefined && stored.provisional && stored.source !== 'none' && (
-    <Fragment slot="actions">
+    <p>
       <Badge tone="warn">{t('finance.conversion.provisional')}</Badge>
-    </Fragment>
+    </p>
   )}
   {stored !== undefined && (
-    <dl class="fi-facts">
+    <dl class="fi-lines">
       <div>
         <dt>{t('finance.conversion.base')}</dt>
         <dd>
@@ -122,4 +131,4 @@ const language = languageOf(url);
       )}
     </div>
   </form>
-</Card>
+</Fold>

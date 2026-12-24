@@ -5,13 +5,13 @@
  * stand, leading to the survey. The database gives the person's own rows alone. No script.
  */
 import { seasonText } from '@platform/apply/application';
-import { formatDate } from '@platform/forms/format';
 import type { OwnSurvey } from '@platform/season/surveys/own';
 
 import { applicantRequest } from '../../applicant.ts';
 import Empty from '../../components/panel/Empty.astro';
 import List from '../../components/panel/List.astro';
 import ListRow from '../../components/panel/ListRow.astro';
+import { shortDay } from '../../components/portal/words.ts';
 import { failure } from '../../components/staff/refusal.ts';
 import { withQuery } from '../../components/staff/paths.ts';
 import Lines from '../../components/surveys/Lines.astro';
@@ -40,7 +40,7 @@ function detail(row: OwnSurvey): string {
   const season = seasonText(row.survey.seasonName, locale);
   return row.survey.closesOn === null
     ? season
-    : t('survey.own.until', { season, day: formatDate(row.survey.closesOn, locale) });
+    : t('survey.own.until', { season, day: shortDay(row.survey.closesOn, locale) });
 }
 ---
 
@@ -72,6 +72,7 @@ function detail(row: OwnSurvey): string {
               description={detail(row)}
               detail={respondentText(t, row.state)}
               href={withQuery(ownSurveyPath(row.survey.id), Astro.url)}
+              icon={row.state === 'sent' ? 'checkCircle' : 'poll'}
             />
           ))}
         </List>

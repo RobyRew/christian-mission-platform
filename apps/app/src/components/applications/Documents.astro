@@ -3,8 +3,9 @@
  * The files of an application (docs/slices/P1-13.md, decision 19): each with its name, its kind and size,
  * whether it answers a question or was added by staff, and a link that downloads it. For someone who decides,
  * a file staff added has "Remove", which asks first, and the form adds a PDF or a picture under a name, with
- * the sentence that health papers and a guardian's form do not belong here. Both forms are multipart and
- * carry the version the page was drawn with.
+ * the sentence that health papers and a guardian's form do not belong here, always drawn with it. "Add a
+ * file" opens that form, which a refused file leaves open. Both forms are multipart and carry the version the
+ * page was drawn with.
  */
 import type { DocumentLine } from '@platform/apply/staff/detail';
 import { MOST_DOCUMENTS } from '@platform/apply/staff/documents';
@@ -15,7 +16,7 @@ import Icon from '@robyrew/ui/components/Icon.astro';
 
 import FormGroup from '../panel/FormGroup.astro';
 import FormRow from '../panel/FormRow.astro';
-import { utcText } from '../staff/words.ts';
+import When from '../staff/When.astro';
 import { detailRoutePath, documentPath, viewAddress } from './paths.ts';
 
 interface Props {
@@ -65,7 +66,7 @@ function sizeOf(bytes: number): string {
             {' · '}
             {sizeOf(each.bytes)}
             {' · '}
-            {utcText(locale, each.at)}
+            <When at={each.at} locale={locale} />
             {each.kind === 'image' &&
               each.state === 'pending' &&
               ` · ${t('applications.document.pending')}`}
@@ -99,49 +100,53 @@ function sizeOf(bytes: number): string {
   </ul>
 )}
 {manage && added < MOST_DOCUMENTS && (
-  <form method="post" action={action} enctype="multipart/form-data" class="ap-form">
-    <input type="hidden" name="action" value="add" />
-    <input type="hidden" name="expected" value={String(version)} />
-    <FormGroup
-      title={t('applications.document.add')}
-      id="ap-file-title"
-      description={t('applications.document.hint')}
-    >
-      <FormRow
-        label={t('applications.document.file')}
-        for="ap-file"
-        fault={fault === undefined ? undefined : t('applications.document.fault')}
-        faultId="ap-file-fault"
-      >
-        <input
-          type="file"
-          id="ap-file"
-          name="file"
-          required
-          accept={acceptAttribute(['pdf', 'image'])}
-          aria-invalid={fault === undefined ? undefined : 'true'}
-          aria-describedby={fault === undefined ? undefined : 'ap-file-fault'}
-        />
-      </FormRow>
-      <FormRow
-        label={t('applications.document.name')}
-        for="ap-file-name"
-        hint={t('applications.document.nameHint')}
-        hintId="ap-file-name-hint"
-      >
-        <input
-          type="text"
-          id="ap-file-name"
-          name="name"
-          maxlength="200"
-          aria-describedby="ap-file-name-hint"
-        />
-      </FormRow>
-      <Fragment slot="actions">
-        <button type="submit" class="se-button pk-button pk-button--secondary">
-          {t('applications.document.upload')}
-        </button>
-      </Fragment>
-    </FormGroup>
-  </form>
+  <details class="ap-open" open={fault !== undefined}>
+    <summary class="se-button pk-button pk-button--secondary">
+      <Icon name="plus" size={18} />
+      <span>{t('applications.document.add')}</span>
+    </summary>
+    <form method="post" action={action} enctype="multipart/form-data" class="ap-form">
+      <input type="hidden" name="action" value="add" />
+      <input type="hidden" name="expected" value={String(version)} />
+      <FormGroup>
+        <FormRow
+          label={t('applications.document.file')}
+          for="ap-file"
+          note={t('applications.document.hint')}
+          noteId="ap-file-note"
+          fault={fault === undefined ? undefined : t('applications.document.fault')}
+          faultId="ap-file-fault"
+        >
+          <input
+            type="file"
+            id="ap-file"
+            name="file"
+            required
+            accept={acceptAttribute(['pdf', 'image'])}
+            aria-invalid={fault === undefined ? undefined : 'true'}
+            aria-describedby={fault === undefined ? 'ap-file-note' : 'ap-file-note ap-file-fault'}
+          />
+        </FormRow>
+        <FormRow
+          label={t('applications.document.name')}
+          for="ap-file-name"
+          hint={t('applications.document.nameHint')}
+          hintId="ap-file-name-hint"
+        >
+          <input
+            type="text"
+            id="ap-file-name"
+            name="name"
+            maxlength="200"
+            aria-describedby="ap-file-name-hint"
+          />
+        </FormRow>
+        <Fragment slot="actions">
+          <button type="submit" class="se-button pk-button pk-button--secondary">
+            {t('applications.document.upload')}
+          </button>
+        </Fragment>
+      </FormGroup>
+    </form>
+  </details>
 )}

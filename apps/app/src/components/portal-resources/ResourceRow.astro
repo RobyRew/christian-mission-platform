@@ -1,0 +1,65 @@
+---
+/**
+ * A resource as a row of a list (docs/slices/P2-05.md): its picture, or its number in the set list, its title and,
+ * at the row's end, a tick that this device keeps it, which says so to a screen reader and under a pointer (an arrow
+ * into a tray is what a button to download looks like). Only
+ * what is for leaders alone says for whom it is. The search of the page hides the rows it does not find.
+ */
+import { type Locale, translator } from '@platform/i18n';
+import type { ResourceKind } from '@platform/resources/input';
+import Icon from '@robyrew/ui/components/Icon.astro';
+
+import { folded } from './filter.ts';
+
+interface Props {
+  title: string;
+  lang?: string | undefined;
+  href: string;
+  kind: ResourceKind;
+  locale: Locale;
+  /** Its place in the set list, in the picture's place. */
+  number?: number | undefined;
+  offline?: boolean;
+  leaders?: boolean;
+  /** The search of the address did not find it. */
+  hidden?: boolean;
+}
+
+const {
+  title,
+  lang,
+  href,
+  kind,
+  locale,
+  number,
+  offline = false,
+  leaders = false,
+  hidden = false,
+} = Astro.props;
+const t = translator(locale);
+---
+
+<li class="pk-li" data-name={folded(title)} hidden={hidden}>
+  <a class="pk-row" href={href}>
+    <span class:list={['pk-row-icon', number !== undefined && 'rd-number']}>
+      {number === undefined ? (
+        <Icon name={kind === 'song' ? 'music' : 'fileText'} size={18} />
+      ) : (
+        String(number)
+      )}
+    </span>
+    <span class="pk-row-text">
+      <span class="pk-row-label" lang={lang}>
+        {title}
+      </span>
+      {leaders && <span class="pk-row-description">{t('resources.level.leaders')}</span>}
+    </span>
+    {offline && (
+      <span class="rd-kept" title={t('resources.portal.kept')}>
+        <Icon name="checkCircle" size={16} />
+        <span class="pn-hidden">{t('resources.portal.kept')}</span>
+      </span>
+    )}
+    <Icon name="chevronRight" size={16} class="pk-row-chevron" />
+  </a>
+</li>

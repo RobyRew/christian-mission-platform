@@ -21,7 +21,7 @@ import {
   HOME_TAG,
   IDP_ORIGIN,
 } from '../support/servers.ts';
-import { screenRules } from '../support/staff-browser.ts';
+import { openRow, openTranslations, screenRules } from '../support/staff-browser.ts';
 
 // docs/slices/P1-01.md, part 2, acceptance test 30: a Coordinator of the organisation creates a draft,
 // fills its dates, a cost and the words of a state, reads the readiness items, announces the season and
@@ -228,6 +228,15 @@ function stateTab(page: Page): Locator {
     .getByRole('link', { name: en['panel.page.seasonState'], exact: true });
 }
 
+/**
+ * Opens the list of a season's pages with the keyboard: on a phone the twelve tabs are one button with the name of
+ * the page drawn (components/panel/Tabs.astro).
+ */
+async function openTabs(page: Page): Promise<void> {
+  await keyTo(page, page.locator('button.pk-tabs-button'));
+  await page.keyboard.press('Enter');
+}
+
 /** The panel's link back to the parent page, named by the parent: on a phone, the bar's (decision 7). */
 function backLink(page: Page, parent: string): Locator {
   return page.locator('main .pn-back').filter({ hasText: parent });
@@ -318,14 +327,21 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await expectNoScript(page);
     const nameGroup = page.getByRole('group', { name: en['season.field.name'] });
     await typeInto(page, nameGroup.getByLabel(en['season.language.en']), name);
+    await openTranslations(page, nameGroup);
     await typeInto(page, nameGroup.getByLabel(en['season.language.ro']), `Vară exemplu ${suffix}`);
     await typeInto(
       page,
       nameGroup.getByLabel(en['season.language.es']),
       `Verano ejemplo ${suffix}`,
     );
-    await typeInto(page, page.getByLabel(en['season.field.slug']), `example-summer-${suffix}`);
-    await expect(page.getByLabel(en['season.field.time_zone'])).toHaveValue('Europe/Bucharest');
+    await typeInto(
+      page,
+      page.getByLabel(en['season.field.slug'], { exact: true }),
+      `example-summer-${suffix}`,
+    );
+    await expect(page.getByLabel(en['season.field.time_zone'], { exact: true })).toHaveValue(
+      'Europe/Bucharest',
+    );
     await press(
       page,
       page.getByRole('button', { name: en['season.button.create'] }),
@@ -336,11 +352,12 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     const statePath = `${seasonPath}/state`;
     await expect(statusLine(page)).toHaveText(en['season.done.create']);
     await expect(
-      page.getByText(en['season.page.inState'].replace('{state}', en['season.state.draft'])),
+      page.locator('.mk-head-state').getByText(en['season.state.draft'], { exact: true }),
     ).toBeVisible();
     await expectNoScript(page);
 
     // The readiness before the announcement: the three public dates are missing and block it.
+    await openTabs(page);
     await press(page, stateTab(page), statePath);
     await expectNoScript(page);
     const announce = step(page, en['season.state.announced']);
@@ -361,34 +378,48 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await expect(page.getByText(en['season.statePage.noHistory'])).toBeVisible();
 
     // The dates.
+    await openTabs(page);
     await press(page, detailsTab(page), seasonPath);
     const identity = page.getByRole('region', { name: en['season.section.season'] });
     await enterDate(
       page,
-      identity.getByLabel(en['season.field.registration_opens_on']),
+      identity.getByLabel(en['season.field.registration_opens_on'], { exact: true }),
       '2027-12-01',
     );
     await enterDate(
       page,
-      identity.getByLabel(en['season.field.registration_closes_on']),
+      identity.getByLabel(en['season.field.registration_closes_on'], { exact: true }),
       '2028-05-31',
     );
-    await enterDate(page, identity.getByLabel(en['season.field.starts_on']), '2028-08-07');
-    await enterDate(page, identity.getByLabel(en['season.field.ends_on']), '2028-08-18');
+    await enterDate(
+      page,
+      identity.getByLabel(en['season.field.starts_on'], { exact: true }),
+      '2028-08-07',
+    );
+    await enterDate(
+      page,
+      identity.getByLabel(en['season.field.ends_on'], { exact: true }),
+      '2028-08-18',
+    );
     await press(page, identity.getByRole('button', { name: en['season.button.save'] }), seasonPath);
     await expect(statusLine(page)).toHaveText(en['season.done.save']);
     await expect(
       page
         .getByRole('region', { name: en['season.section.season'] })
-        .getByLabel(en['season.field.starts_on']),
+        .getByLabel(en['season.field.starts_on'], { exact: true }),
     ).toHaveValue('2028-08-07');
 
-    // A cost in the first region.
+    // A cost in the first region: its part opens, then the region's row.
+    const costs = page.locator('details#costs');
+    await openRow(page, costs);
+    await openRow(page, costs.locator('details').filter({ hasText: REGION_NAME }).first());
     const cost = page
       .getByRole('region', { name: en['season.section.costs'] })
       .getByRole('form', { name: REGION_NAME });
-    await typeInto(page, cost.getByLabel(en['season.field.amount_minor']), '150');
-    await typeInto(page, cost.getByLabel(en['season.field.currency']), 'EUR');
+    await typeInto(page, cost.getByLabel(en['season.field.amount_minor'], { exact: true }), '150');
+    const currency = cost.getByLabel(en['season.field.currency'], { exact: true });
+    await keyTo(page, currency);
+    await currency.selectOption('EUR');
     await typeInto(
       page,
       cost
@@ -396,7 +427,15 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
         .getByLabel(en['season.language.en']),
       'Travel and meals included.',
     );
-    await press(page, cost.getByRole('button', { name: en['season.button.saveCost'] }), seasonPath);
+    // The button stands under the form, beside the one that removes a cost.
+    const region = page
+      .getByRole('region', { name: en['season.section.costs'] })
+      .getByRole('group', { name: REGION_NAME, exact: true });
+    await press(
+      page,
+      region.getByRole('button', { name: en['season.button.saveCost'], exact: true }),
+      seasonPath,
+    );
     await expect(statusLine(page)).toHaveText(en['season.done.cost.set']);
     await expect(
       page
@@ -404,15 +443,18 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
         .getByText(/150.* · Travel and meals included\./u),
     ).toBeVisible();
 
-    // The words of the announced state, in the three languages.
+    // The words of the announced state, in the three languages: its part opens, then the state's row.
+    await openRow(page, page.locator('details#words'));
+    await openRow(page, page.locator('details#words-announced'));
     const words = page
       .getByRole('region', { name: en['season.section.words'] })
       .getByRole('form', { name: en['season.state.announced'], exact: true });
     const headline = words.getByRole('group', { name: en['season.field.headline'] });
     await typeInto(page, headline.getByLabel(en['season.language.en']), 'Example camps are coming');
+    await openTranslations(page, headline);
     await typeInto(page, headline.getByLabel(en['season.language.ro']), 'Taberele exemplu vin');
     await typeInto(page, headline.getByLabel(en['season.language.es']), 'Llegan los campamentos');
-    const sentence = words.getByRole('group', { name: en['season.field.sentence'] });
+    const sentence = words.getByRole('group', { name: en['season.words.sentence'] });
     await typeInto(page, sentence.getByLabel(en['season.language.en']), 'Registration opens soon.');
     await press(
       page,
@@ -420,6 +462,8 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       seasonPath,
     );
     await expect(statusLine(page)).toHaveText(en['season.done.words.set']);
+    await openRow(page, page.locator('details#words'));
+    await openRow(page, page.locator('details#words-announced'));
     await expect(
       page
         .getByRole('region', { name: en['season.section.words'] })
@@ -429,6 +473,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     ).toHaveValue('Example camps are coming');
 
     // The readiness now: nothing blocks; the warnings are listed, and the announcement is offered.
+    await openTabs(page);
     await press(page, stateTab(page), statePath);
     const ready = step(page, en['season.state.announced']);
     await expect(
@@ -438,6 +483,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await expect(
       ready.getByRole('heading', { level: 4, name: en['season.statePage.warnings'] }),
     ).toBeVisible();
+    await openRow(page, ready.locator('details.mk-fold'));
     await expect(
       ready.getByRole('heading', { level: 5, name: en['season.item.contact_missing'] }),
     ).toBeVisible();
@@ -458,9 +504,7 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     await expect(statusLine(page).first()).toHaveText(en['season.done.state']);
     await expect(statusLine(page).nth(1)).toHaveText(en['season.statePage.noticeSent']);
     await expect(
-      page.getByText(
-        en['season.statePage.current'].replace('{state}', en['season.state.announced']),
-      ),
+      page.locator('.mk-head-state').getByText(en['season.state.announced']),
     ).toBeVisible();
     await expect(page.getByRole('region', { name: en['season.statePage.changed'] })).toBeVisible();
     const history = page.getByRole('region', { name: en['season.statePage.history'] });
@@ -468,11 +512,12 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
     const rows = history.getByRole('row').filter({ has: page.getByRole('cell') });
     await expect(rows).toHaveCount(1);
     const cells = rows.first().getByRole('cell');
+    await expect(rows.first().getByRole('rowheader')).toHaveText(en['season.state.announced']);
     await expect(cells.nth(0)).toHaveText(en['season.state.draft']);
-    await expect(cells.nth(1)).toHaveText(en['season.state.announced']);
-    await expect(cells.nth(2)).toHaveText(en['season.statePage.person']);
+    await expect(cells.nth(1)).toHaveText(en['season.statePage.person']);
 
     // The list shows the season in its new state.
+    await openTabs(page);
     await press(page, detailsTab(page), seasonPath);
     await press(page, backLink(page, en['panel.page.seasons']), SEASONS_PATH);
     const row = page.getByRole('row').filter({ has: page.getByRole('link', { name }) });
@@ -579,14 +624,14 @@ test.describe(`the season editor (season-editor) ${HOME_TAG}`, () => {
       await page.goto(`${APP_ORIGIN}${SEASONS_PATH}/new`);
       const nameGroup = page.getByRole('group', { name: en['season.field.name'] });
       await typeInto(page, nameGroup.getByLabel(en['season.language.en']), 'Example Winter');
-      await typeInto(page, page.getByLabel(en['season.field.slug']), 'Not a slug');
+      await typeInto(page, page.getByLabel(en['season.field.slug'], { exact: true }), 'Not a slug');
       await keyTo(page, page.getByRole('button', { name: en['season.button.create'] }));
       const [refused] = await Promise.all([
         page.waitForResponse((answer) => answer.request().method() === 'POST'),
         page.keyboard.press('Enter'),
       ]);
       expect(refused.status(), `new refused at ${String(width)}`).toBe(422);
-      const slug = page.getByLabel(en['season.field.slug']);
+      const slug = page.getByLabel(en['season.field.slug'], { exact: true });
       await expect(slug).toHaveValue('Not a slug');
       await expect(slug).toHaveAttribute('aria-invalid', 'true');
       await expect(slug).toHaveAccessibleDescription(new RegExp(en['season.fault.format'], 'u'));

@@ -113,6 +113,15 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.75rem;
+  margin-inline-start: auto;
+}
+
+/*
+ * The language control stands at the line's end also where the bar has wrapped: its list opens from there towards
+ * the start, and from the start of a line it opened past the screen's edge.
+ */
+.app-tools > .app-language-menu--bar {
+  margin-inline-start: auto;
 }
 
 /* Text for assistive technology only. */
@@ -210,7 +219,7 @@
   z-index: 20;
   inset-inline-end: 0;
   top: calc(100% + 0.25rem);
-  min-width: max(100%, 12rem);
+  min-width: max(100%, min(12rem, 100vw - 2 * var(--gutter)));
   border: 0.0625rem solid var(--hair);
   border-radius: var(--rw-r-card);
   background: color-mix(in srgb, var(--panel) 88%, transparent);
@@ -280,6 +289,29 @@
 
 .app-account form {
   margin: 0;
+}
+
+/* On a phone the handle alone says whose account it is, so that the bar keeps to two lines; the words stay for a
+   screen reader. */
+@media (max-width: 47.999rem) {
+  /* The name and the language on the first line, the account on the second. */
+  .app-tools:has(.app-account) {
+    display: contents;
+  }
+
+  .app-account {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+
+  .app-who-label {
+    position: absolute;
+    width: 0.0625rem;
+    height: 0.0625rem;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .app-sign-out {
@@ -376,5 +408,25 @@
 @media (min-width: 48rem) {
   .app-main {
     padding-block: 3rem 6rem;
+  }
+}
+
+/*
+ * Text at twice its size on a phone: a button's words take a second line before the button passes the column, and a
+ * long word is hyphenated.
+ */
+@media (max-width: 18rem) {
+  .app-main .rw-btn {
+    max-width: 100%;
+    height: auto;
+    padding-block: 0.5rem;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .app-main h1 {
+    font-size: min(var(--mp-text-heading), 11vw);
+    overflow-wrap: break-word;
+    hyphens: auto;
   }
 }

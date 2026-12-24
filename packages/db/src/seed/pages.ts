@@ -87,6 +87,11 @@ const HOME_BLOCKS: readonly unknown[] = [
     items: [
       {
         label: { en: 'Apply', ro: 'Înscrie-te', es: 'Inscríbete' },
+        date: {
+          en: 'Until {season.registration_closes}',
+          ro: 'Până pe {season.registration_closes}',
+          es: 'Hasta el {season.registration_closes}',
+        },
         text: {
           en: 'One form, in about ten minutes.',
           ro: 'Un formular, în aproximativ zece minute.',
@@ -94,14 +99,25 @@ const HOME_BLOCKS: readonly unknown[] = [
       },
       {
         label: { en: 'Hear back' },
+        date: {
+          en: 'Within two weeks',
+          ro: 'În cel mult două săptămâni',
+          es: 'En menos de dos semanas',
+        },
         text: { en: 'A coordinator writes to you.' },
       },
       {
         label: { en: 'Training day', ro: 'Ziua de instruire' },
+        date: {
+          en: '{season.training_day}',
+          ro: '{season.training_day}',
+          es: '{season.training_day}',
+        },
         text: { en: 'A Saturday of preparation with your team.' },
       },
       {
         label: { en: 'The mission', ro: 'Misiunea', es: 'La misión' },
+        date: { en: '{season.start}', ro: '{season.start}', es: '{season.start}' },
       },
     ],
   },
@@ -183,7 +199,11 @@ const ABOUT_BLOCKS: readonly unknown[] = [
     type: 'people',
     heading: { en: 'The team', ro: 'Echipa', es: 'El equipo' },
     people: [
-      { name: 'Dan Example', role: { en: 'Director', ro: 'Director', es: 'Director' } },
+      {
+        name: 'Dan Example',
+        role: { en: 'Director', ro: 'Director', es: 'Director' },
+        contact: 'director',
+      },
       {
         name: 'Sam Example',
         role: { en: 'Coordinator', ro: 'Coordonator' },
@@ -196,7 +216,8 @@ const ABOUT_BLOCKS: readonly unknown[] = [
 
 /**
  * Mission (P1-07 decision 16): how to take part and questions, with texts that name the featured season's
- * start and the close of its registration. The season's own section is drawn from the season, not from
+ * start and the close of its registration. One step has a day of its own, an invented one, as the editor
+ * writes a day that is not the season's. The season's own section is drawn from the season, not from
  * blocks (decision 7).
  */
 const MISSION_BLOCKS: readonly unknown[] = [
@@ -207,26 +228,34 @@ const MISSION_BLOCKS: readonly unknown[] = [
     items: [
       {
         label: { en: 'Apply', ro: 'Înscrie-te', es: 'Inscríbete' },
+        date: {
+          en: 'Until {season.registration_closes}',
+          ro: 'Până pe {season.registration_closes}',
+          es: 'Hasta el {season.registration_closes}',
+        },
         text: {
-          en: 'Send the form before {season.registration_closes}.',
-          ro: 'Trimite formularul înainte de {season.registration_closes}.',
+          en: 'One form, in about ten minutes.',
+          ro: 'Un formular, în aproximativ zece minute.',
         },
       },
       {
         label: { en: 'Meet your team' },
+        date: { en: '19 June 2027', ro: '19 iunie 2027', es: '19 de junio de 2027' },
         text: { en: 'A coordinator calls you and introduces the people you will travel with.' },
       },
       {
         label: { en: 'Training day', ro: 'Ziua de instruire' },
+        date: {
+          en: '{season.training_day}',
+          ro: '{season.training_day}',
+          es: '{season.training_day}',
+        },
         text: { en: 'A day of preparation together, a few weeks before the camps.' },
       },
       {
         label: { en: 'The camps', ro: 'Taberele', es: 'Los campamentos' },
-        text: {
-          en: 'The camps begin on {season.start}.',
-          ro: 'Taberele încep pe {season.start}.',
-          es: 'Los campamentos empiezan el {season.start}.',
-        },
+        date: { en: '{season.start}', ro: '{season.start}', es: '{season.start}' },
+        text: { en: 'Your team travels together and sleeps in the village.' },
       },
     ],
   },
@@ -344,29 +373,11 @@ const RULES_BLOCKS: readonly unknown[] = [
 ];
 
 /**
- * Get involved (P1-07 decision 16): the ways to take part, the donate band whose link names the "other
- * ways to give" block of the same page by its key, that block, and a call to apply.
+ * Get involved (P1-07 decision 16): the donate band whose link names the "other ways to give" block of the
+ * same page by its key, that block, and a call to apply. The ways to take part are the cards the page draws
+ * itself (apps/web/src/components/WaysIn.astro), which a block of steps repeated.
  */
 const GET_INVOLVED_BLOCKS: readonly unknown[] = [
-  {
-    key: 'bseedgstep1',
-    type: 'steps',
-    heading: { en: 'Ways to take part', ro: 'Cum te poți implica', es: 'Formas de participar' },
-    items: [
-      {
-        label: { en: 'Join a team', ro: 'Intră într-o echipă', es: 'Únete a un equipo' },
-        text: { en: 'Ten days of camps with the little ones of a village.' },
-      },
-      {
-        label: { en: 'Pray with us', ro: 'Roagă-te cu noi' },
-        text: { en: 'A short letter each week of the camps tells you what to pray for.' },
-      },
-      {
-        label: { en: 'Tell a friend' },
-        text: { en: 'Many volunteers came because someone they knew had been.' },
-      },
-    ],
-  },
   {
     key: 'bseedgdona1',
     type: 'donate',
@@ -465,9 +476,9 @@ const TERMS_BLOCKS: readonly unknown[] = [
 /**
  * Contact (P1-09 decision 20): a hero without a picture, whose headline is the page's name and whose
  * sentence is the introduction, drawn as the page's lead under its `h1` as /contact/location draws its own;
- * a people grid of two invented names without pictures, so that each card shows a monogram; then a rich
- * text with its own heading on how a message is answered. The form and the location proposal's button are
- * drawn by the page, not from blocks.
+ * a people grid of two invented names without pictures, so that each card shows a monogram, the first with a
+ * button that opens the form, the second without; then a rich text with its own heading on how a message is
+ * answered. The form and the location proposal's button are drawn by the page, not from blocks.
  */
 const CONTACT_BLOCKS: readonly unknown[] = [
   {
@@ -484,7 +495,7 @@ const CONTACT_BLOCKS: readonly unknown[] = [
     type: 'people',
     heading: { en: 'Who answers', ro: 'Cine răspunde', es: 'Quién responde' },
     people: [
-      { name: 'Ana Example', role: { en: 'Office', es: 'Oficina' } },
+      { name: 'Ana Example', role: { en: 'Office', es: 'Oficina' }, contact: 'general' },
       {
         name: 'Sam Example',
         role: { en: 'Coordinator', ro: 'Coordonator' },

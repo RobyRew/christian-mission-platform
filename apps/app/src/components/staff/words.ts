@@ -5,7 +5,10 @@
  * their messages, and the routes whose refusals come back as `?error=<route>.<code>`; each is a parameter
  * here. A text in three languages and an instant are written one way on every screen.
  */
-import { type Locale, type MessageKey, MESSAGES, type Translate } from '@platform/i18n';
+import { siteDateLocale } from '@platform/content/dates';
+import { type Locale, type MessageKey, MESSAGES, type Translate, translator } from '@platform/i18n';
+
+import { DEFAULT_TIME_ZONE } from '../season-editor/values.ts';
 
 /** The prefix of an editor's messages. */
 export type EditorPrefix = 'season' | 'content' | 'resources.admin' | 'inbox' | 'questions';
@@ -68,18 +71,83 @@ export function textIn(text: { en: string; ro?: string; es?: string }, locale: L
   return text[locale] ?? text.en;
 }
 
-/**
- * An instant written in the page's language, in UTC with the zone named: the organisation has none. The
- * parts are named one by one, since `Intl` takes no `timeZoneName` beside `dateStyle` and `timeStyle`.
- */
-export function utcText(locale: Locale, at: Date): string {
-  return new Intl.DateTimeFormat(locale, {
+/** The organisation's time zone, as the seasons have it unless they name another. */
+const ORGANISATION_ZONE = DEFAULT_TIME_ZONE;
+
+/** The calendar day of `at` in `zone`, as `YYYY-MM-DD`. */
+function dayIn(at: Date, zone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
     year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: zone,
+  }).format(at);
+}
+
+/** The hour and the minutes, on a clock of 24 hours in every language. */
+const CLOCK = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
+
+/** The date of `at`: the day and the month, and the year when it is not this one. */
+function dateText(locale: Locale, at: Date, zone: string, now: Date): string {
+  const sameYear = dayIn(at, zone).slice(0, 4) === dayIn(now, zone).slice(0, 4);
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    ...(sameYear ? {} : { year: 'numeric' }),
     month: 'short',
     day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
+    timeZone: zone,
+  }).format(at);
+}
+
+function clockText(locale: Locale, at: Date, zone: string): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), { ...CLOCK, timeZone: zone }).format(at);
+}
+
+/**
+ * An instant inside a sentence ("Saved 2 Dec, 09:20", "Publicată pe 2 dec., 09:20"), in the season's or the
+ * organisation's time zone and without its name, which every line used to carry; the year only when it is
+ * another one. It never says "today": the sentences of the three languages put "on", "pe" and "el" before
+ * it. An instant that stands alone is written by `whenText`, or by When.astro, which adds the whole of it.
+ */
+export function utcText(
+  locale: Locale,
+  at: Date,
+  zone: string = ORGANISATION_ZONE,
+  now: Date = new Date(),
+): string {
+  return `${dateText(locale, at, zone, now)}, ${clockText(locale, at, zone)}`;
+}
+
+/**
+ * An instant that stands alone, such as a cell or the end of a row: "Today, 09:20", "Yesterday, 18:05",
+ * "2 Dec, 09:20", and "2 Dec 2025, 09:20" in another year, in `zone`.
+ */
+export function whenText(
+  locale: Locale,
+  at: Date,
+  zone: string = ORGANISATION_ZONE,
+  now: Date = new Date(),
+): string {
+  const day = dayIn(at, zone);
+  const today = dayIn(now, zone);
+  const yesterday = new Date(`${today}T12:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  const t = translator(locale);
+  const time = clockText(locale, at, zone);
+  if (day === today) return t('panel.when.today', { time });
+  if (day === yesterday.toISOString().slice(0, 10)) return t('panel.when.yesterday', { time });
+  return utcText(locale, at, zone, now);
+}
+
+/** The whole of an instant, its zone named: the title of the element that shows a short form of it. */
+export function fullText(locale: Locale, at: Date, zone: string = ORGANISATION_ZONE): string {
+  return new Intl.DateTimeFormat(siteDateLocale(locale), {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    ...CLOCK,
+    second: '2-digit',
+    timeZone: zone,
     timeZoneName: 'short',
   }).format(at);
 }
