@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { withDatabase } from '../../src/address.ts';
-import { withClient } from '../../src/client.ts';
+import { type Client, withClient } from '../../src/client.ts';
 import { createDatabase } from '../../src/database.ts';
 import { migrate, readMigrations } from '../../src/migrate.ts';
 import { secureDatabase } from '../../src/secure.ts';
@@ -33,10 +33,32 @@ export function migratorUrl(): string {
   return setting('DATABASE_MIGRATOR_URL');
 }
 
+/** How long a drop waits for the sessions of its database to end by themselves. */
+const SESSIONS_END_MS = 2000;
+
+/**
+ * Waits until no session is left in the database `name`, for `SESSIONS_END_MS` at most. The driver's
+ * `pool.end()` resolves before its connections are closed. A forced drop right after it ended such a session
+ * itself; the server's word of it (57P01) then reached a connection nobody listened to any more, and the run
+ * failed on an uncaught error with every test passed.
+ */
+async function sessionsEnded(client: Client, name: string): Promise<void> {
+  const until = Date.now() + SESSIONS_END_MS;
+  for (;;) {
+    const { rows } = await client.query<{ left: number }>(
+      'select count(*)::int as left from pg_stat_activity where datname = $1',
+      [name],
+    );
+    if ((rows[0]?.left ?? 0) === 0 || Date.now() >= until) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 export interface FreshDatabase {
   name: string;
   /** Connects to the database as `migrator`, its owner. */
   url: string;
+  /** Drops it once its sessions have ended, or after two seconds with the sessions that are left. */
   drop(): Promise<void>;
 }
 
@@ -68,6 +90,7 @@ export async function freshDatabase(options: DatabaseOptions = {}): Promise<Fres
     url: withDatabase(migratorUrl(), name),
     drop: () =>
       withClient(adminUrl(), async (client) => {
+        await sessionsEnded(client, name);
         await client.query(`drop database if exists ${client.escapeIdentifier(name)} with (force)`);
       }),
   };
